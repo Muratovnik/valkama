@@ -343,6 +343,16 @@ function Get-TrayWords([string]$Locale = (Get-TrayLocale)) {
             Backend = "изменился код сервера"
             Identity = "версия сервера не совпадает с версией программы запуска"
             ConfirmRestart = "Перезапустить сейчас? Сессии агентов продолжат работу."
+            Busy = "Valkama выполняет предыдущую команду. Дождитесь её завершения."
+            Wait = "Подождите немного перед повторным открытием Valkama."
+            BusyLabel = "занято"
+            WaitLabel = "подождите"
+            RestartFailed = "Перезапуск сервера Valkama завершился ошибкой."
+            NoReply = "Проверка Valkama завершилась без ответа."
+            Unverified = "Не удалось проверить, какой процесс занимает порт $Port. Сервер не остановлен. Проверьте программу запуска Valkama и повторите попытку."
+            Foreign = "Порт $Port занят другим процессом. Valkama не останавливала его. Проверьте процесс или выберите другой порт."
+            CheckFailed = "Не удалось проверить сервер Valkama. Перед повторной попыткой проверьте, какой процесс занимает порт $Port."
+            StartFailed = "Не удалось запустить приложение."
         }
     }
     return @{
@@ -356,6 +366,16 @@ function Get-TrayWords([string]$Locale = (Get-TrayLocale)) {
         Backend = "its server code has changed since it started"
         Identity = "its runtime identity no longer matches the managed launcher source"
         ConfirmRestart = "Restart it now? Agent sessions are not affected."
+        Busy = "Valkama is still working. Wait for the previous command to finish."
+        Wait = "Wait a moment before opening Valkama again."
+        BusyLabel = "busy"
+        WaitLabel = "please wait"
+        RestartFailed = "Could not restart the Valkama server."
+        NoReply = "The Valkama check ended without an answer."
+        Unverified = "Valkama could not verify who owns port $Port, so it left the listener untouched. Verify the managed launcher, then click again."
+        Foreign = "Port $Port is held by a process not started by the managed Valkama launcher. Valkama left it untouched. Stop that process or choose another port, then click again."
+        CheckFailed = "Could not check the Valkama server. Check the owner of port $Port before trying again."
+        StartFailed = "Could not start the app."
     }
 }
 
@@ -377,11 +397,10 @@ function Get-StaleMessage($Reasons, $Words) {
 function Get-FailureMessage($Answer) {
     # A refusal of a foreign owner says what the launcher said about it, which
     # names the program and process holding the port.
-    if ($Answer.kind -eq "unverified") {
-        return "Valkama could not verify who owns port $Port, so it left the listener untouched. Verify the managed launcher, then click again.`n`n$($Answer.detail)".Trim()
-    }
-    if ($Answer.detail) { return [string]$Answer.detail }
-    return "Port $Port is held by a process not started by the managed Valkama launcher. Valkama left it untouched. Stop that process or choose another port, then click again."
+    $words = Get-TrayWords
+    if ($Answer.kind -eq "unverified") { return "$($words.Unverified)`n`n$($Answer.detail)".Trim() }
+    if ($Answer.kind -eq "foreign") { return "$($words.Foreign)`n`n$($Answer.detail)".Trim() }
+    return "$($words.CheckFailed)`n`n$($Answer.detail)".Trim()
 }
 
 function Measure-Step([System.Collections.Generic.List[string]]$Steps, [string]$Name, [scriptblock]$Work) {
@@ -399,7 +418,7 @@ function Open-App([string]$Program) {
         return New-TrayResult "opened" "opened $Program" ($steps -join " ")
     }
     catch {
-        return New-TrayResult "failed" "Could not start $Program.`n`n$($_.Exception.Message)" ($steps -join " ")
+        return New-TrayResult "failed" "$((Get-TrayWords).StartFailed) $Program`n`n$($_.Exception.Message)" ($steps -join " ")
     }
 }
 
@@ -435,7 +454,8 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
                 if (-not $Restart -and (@($answer.reasons) -join ",") -ceq "unreadable") {
                     return New-TrayResult "starting" $words.Transition $trace
                 }
-                $message = "$(Get-StaleMessage $answer.reasons $words)`n`n$($words.ConfirmRestart)"
+                $message = Get-StaleMessage $answer.reasons $words
+                if (-not $Restart) { $message += "`n`n$($words.ConfirmRestart)" }
                 return New-TrayResult "stale" $message $trace $answer.owner
             }
             default { return New-TrayResult "failed" (Get-FailureMessage $answer) $trace }
@@ -444,7 +464,7 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
     catch {
         # A click must never kill the icon, and WinForms swallows handler
         # errors, so the failure is carried back as a value instead.
-        return New-TrayResult "failed" $_.Exception.Message ($steps -join " ")
+        return New-TrayResult "failed" "$((Get-TrayWords).CheckFailed)`n`n$($_.Exception.Message)" ($steps -join " ")
     }
 }
 
@@ -457,7 +477,7 @@ function Open-Valkama {
 function Invoke-RestartWork($Owner) {
     $result = Open-ManagedValkama -Restart -Owner $Owner
     if ($result.outcome -ne 'opened') {
-        return New-TrayResult "failed" "Could not restart the Valkama server. $($result.message)" $result.steps
+        return New-TrayResult "failed" "$((Get-TrayWords).RestartFailed) $($result.message)" $result.steps
     }
     return $result
 }
@@ -551,11 +571,11 @@ function Complete-TrayWork {
         if ($null -eq $result) {
             # The worker's own error is the only account of what went wrong.
             $why = @($work.Worker.Streams.Error | ForEach-Object { [string]$_ }) -join "`n"
-            $result = New-TrayResult "failed" "The Valkama check ended without an answer.`n`n$why"
+            $result = New-TrayResult "failed" "$((Get-TrayWords).NoReply)`n`n$why"
         }
     }
     catch {
-        $result = New-TrayResult "failed" $_.Exception.Message
+        $result = New-TrayResult "failed" "$((Get-TrayWords).CheckFailed)`n`n$($_.Exception.Message)"
     }
     finally {
         $work.Worker.Dispose()
@@ -570,10 +590,11 @@ function Complete-Open($Result, [Diagnostics.Stopwatch]$Watch) {
     try {
         Write-TrayLog "$($Result.outcome) after $($Watch.ElapsedMilliseconds) ms: $($Result.message) ($($Result.steps))"
         if ($Result.outcome -eq "opened") { return }
-        if ($Result.outcome -eq "stale" -and (Confirm-Restart $Result.message)) {
+        if ($Result.outcome -eq "stale") {
+            if (-not (Confirm-Restart $Result.message)) { return }
             Write-TrayLog "restart confirmed"
-            $restarting = $true
             Start-TrayWork "Invoke-RestartWork" "Complete-Restart" $null $Result.owner
+            $restarting = $true
             return
         }
         if ($Result.outcome -eq "starting") {
@@ -597,6 +618,13 @@ function Complete-Restart($Result, $Context) {
     }
 }
 
+function Get-TrayBlock([switch]$Restart) {
+    if ($script:Busy) { return 'Busy' }
+    if (-not $Restart -and ([DateTime]::UtcNow - $script:LastClickAt).TotalMilliseconds -lt $ClickQuietMilliseconds) {
+        return 'Wait'
+    }
+}
+
 function Invoke-Open {
     # Clicks are gated by time as well as by the busy flag: a click queued
     # while the icon's thread was occupied arrives after the flag has cleared,
@@ -604,9 +632,11 @@ function Invoke-Open {
     # startup.
     $now = [DateTime]::UtcNow
     $sinceLast = ($now - $script:LastClickAt).TotalMilliseconds
-    if ($script:Busy -or $sinceLast -lt $ClickQuietMilliseconds) {
+    $block = Get-TrayBlock
+    if ($block) {
         $why = if ($script:Busy) { "an open is in flight" } else { "$([int]$sinceLast) ms after the last one" }
         Write-TrayLog "click ignored: $why"
+        Show-TrayNotice (Get-TrayWords)[$block]
         return
     }
     $script:LastClickAt = $now
@@ -622,8 +652,10 @@ function Invoke-Open {
 }
 
 function Invoke-MenuRestart {
-    if ($script:Busy) {
+    $block = Get-TrayBlock -Restart
+    if ($block) {
         Write-TrayLog "restart ignored: an open is in flight"
+        Show-TrayNotice (Get-TrayWords)[$block]
         return
     }
     $script:Busy = $true
@@ -643,6 +675,11 @@ function Update-TrayMenu($Menu) {
     $script:Notify.Text = $words.Tooltip
     foreach ($name in 'Open', 'Restart', 'Hide') {
         $Menu.Items[$name].Text = $words[$name]
+    }
+    foreach ($name in 'Open', 'Restart') {
+        $block = Get-TrayBlock -Restart:($name -eq 'Restart')
+        $Menu.Items[$name].Enabled = -not $block
+        if ($block) { $Menu.Items[$name].Text += " — " + $words[$block + 'Label'] }
     }
 }
 

@@ -29,6 +29,7 @@ const group = useTemplateRef<InstanceType<typeof SettingsGroup>>('group')
 const enteredFrom = typeof document === 'undefined' ? null : document.activeElement
 const pollStore = useQuotaSettingsStore()
 const { shown, loadFailed } = storeToRefs(pollStore)
+const pollDefault = computed(() => (shown.value?.poll ? t('settings.quotaPoll.off') : undefined))
 // Keep the panel until its visible wait has finished. Both the switch and Retry
 // must exist before a deep link can give them focus.
 const { held } = useLoadingPresence(() => shown.value === null && !loadFailed.value)
@@ -95,6 +96,7 @@ onBeforeMount(pollStore.load)
       v-else
       :label="t('settings.quotaPoll.label')"
       :hint="t('settings.quotaPoll.hint')"
+      :default-value="pollDefault"
       :failure="failure"
     >
       <ToggleSwitch

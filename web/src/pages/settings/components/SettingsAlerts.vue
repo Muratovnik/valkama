@@ -34,6 +34,31 @@ const { readiness, checking, sending, testOutcome, recheck, sendTest } = useAler
 
 const EVENTS_LABEL_ID = 'settings-alerts-events-label'
 
+// The alert service returns effective values only. Keep the comparison in step with
+// server/alerts/settings.py, even while the master switch masks the saved choices.
+const eventDefaults: Record<AlertEvent, boolean> = {
+  question: true,
+  review: true,
+  launchFailed: false,
+  quota: true,
+}
+const enabledDefault = computed(() => (settings.value?.enabled ? undefined : t('alerts.on')))
+const contentDefault = computed(() =>
+  settings.value?.content === 'title' ? undefined : t('alerts.content.title'),
+)
+
+function eventNote(event: AlertEvent) {
+  const record = settings.value
+  if (!record) return ''
+  const value = record.events[event]
+  const initial = eventDefaults[event]
+  const words = (on: boolean) => t(on ? 'alerts.on' : 'alerts.off')
+  const notes = []
+  if (!record.enabled) notes.push(t('settings.savedChoice', { value: words(value) }))
+  if (value !== initial) notes.push(t('settings.defaultValue', { value: words(initial) }))
+  return notes.join(' · ')
+}
+
 const contentOptions = computed<ChoiceOption[]>(() =>
   ALERT_CONTENTS.map((value) => ({ value, label: t(`alerts.content.${value}`) })),
 )
@@ -123,6 +148,7 @@ function readinessDetail(answer: AlertReadiness): string {
       <SettingsRow
         :label="t('alerts.enabled')"
         :hint="t('alerts.enabledHint')"
+        :default-value="enabledDefault"
         :failure="failureOf('enabled')"
       >
         <ToggleSwitch
@@ -163,7 +189,10 @@ function readinessDetail(answer: AlertReadiness): string {
                 :aria-describedby="eventFailureId(event)"
                 @change="update({ key: event, value: ($event.target as HTMLInputElement).checked })"
               />
-              {{ t(`alerts.event.${event}`) }}
+              <span
+                >{{ t(`alerts.event.${event}`) }}
+                <small class="settings-alerts-note">{{ eventNote(event) }}</small>
+              </span>
             </label>
             <FieldError
               v-if="failureOf(event)"
@@ -178,6 +207,7 @@ function readinessDetail(answer: AlertReadiness): string {
       <SettingsRow
         :label="t('alerts.contentLabel')"
         :hint="contentHint"
+        :default-value="contentDefault"
         :failure="failureOf('content')"
         stack
       >
@@ -302,6 +332,11 @@ function readinessDetail(answer: AlertReadiness): string {
 
 .settings-alerts-events {
   display: grid;
+}
+
+.settings-alerts-note {
+  display: block;
+  font: var(--font-detail);
 }
 
 /* The whole line takes the press, and the box stands on its first line however it wraps. */

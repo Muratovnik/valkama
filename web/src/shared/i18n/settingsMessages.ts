@@ -16,6 +16,8 @@ export const settingsMessages = {
         diagnostics: 'Diagnostics',
       },
       interface: 'Interface',
+      defaultValue: 'Default: {value}',
+      savedChoice: 'Saved: {value}',
       scope: {
         client: 'This browser or app',
         installation: 'This Valkama installation',
@@ -74,6 +76,8 @@ export const settingsMessages = {
         diagnostics: 'Диагностика',
       },
       interface: 'Интерфейс',
+      defaultValue: 'По умолчанию: {value}',
+      savedChoice: 'Сохранено: {value}',
       scope: {
         client: 'Этот браузер или приложение',
         installation: 'Эта установка Valkama',
