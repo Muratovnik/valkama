@@ -261,7 +261,7 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
       v-if="groups.length"
       size="compact"
       align="start"
-      icon="layers"
+      icon="grouping"
       :label="t('workItem.viewMenu.grouping')"
       :entries="groups"
     />

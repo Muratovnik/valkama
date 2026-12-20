@@ -51,16 +51,15 @@ Select **Needs my answer**, then **Turn results** to
 
 ## Arranging tab groups
 
-Each group has its own strip and selected tab. During a drag, a line marks
-the new position on a strip. Move into a pane to see the available
-destinations. Press **Escape** before releasing
-to cancel.
+Each group has its own strip and selected tab. When you drag a tab, a copy
+follows the pointer. The highlighted area previews where it will go.
+Press **Escape** before releasing to cancel.
 
 - Drop the tab along a strip to choose its position. Drop it in the centre
   of another group to open it there.
 - Drop it at the left, right, top or bottom of a group to split that group.
-  Only edges with room for both groups appear. Drag a divider or focus it
-  and use the arrow keys to give one group more room.
+  A split needs room for both groups. Drag a divider or focus it and use
+  the arrow keys to give one group more room.
 - Moving or closing the last tab in a group gives its space back to the
   neighboring group. The final workspace stays open.
 
@@ -87,10 +86,11 @@ between the two and the arrow keys adjust the width.
 Under **Spaces**, select a name to open its board or the arrow beside it
 to see conversations. **Find a conversation** also searches the names
 and references of linked tasks. Clear the search before changing the order.
-Use a space or conversation's menu to move it, or focus it and press
-**Alt+Shift+Up** or **Alt+Shift+Down**. **Restore default order** resets
-that list. The order belongs to this browser or desktop app. The live
-queue continues to follow activity across spaces.
+Hover over a row to reveal its handle. Drag the handle to move a space or
+conversation, or open its menu. With the row focused, **Alt+Shift+Up** or
+**Alt+Shift+Down** moves it one place. **Restore default order** resets that
+list. The order belongs to this browser or desktop app. The live queue
+continues to follow activity across spaces.
 
 ## Choosing a project
 
