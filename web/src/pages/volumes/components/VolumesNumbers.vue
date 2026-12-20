@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The current inventory and the work closed in the selected period have separate headings.
- * The oldest card and question ages use a short visible value and name its meaning in the hint.
+ * The snapshot heading explains the short ages present below it, once for each kind of wait.
  *
  * A category's number counts its tasks, goals and stages, which the board's filter by category
  * shows together; under a filter only tasks match, and the number counts them alone. A number
@@ -146,18 +146,32 @@ const numbers = computed(() =>
     expanded: number.target.kind === 'commits' ? props.commitsOpen : undefined,
   })),
 )
-const groups = computed(() => [
-  {
-    key: 'current',
-    label: t('volumes.numbers.current'),
-    numbers: numbers.value.filter((number) => !number.inPeriod),
-  },
-  {
-    key: 'period',
-    label: t('volumes.numbers.period', { range: words.dateRange(props.period) }),
-    numbers: numbers.value.filter((number) => number.inPeriod),
-  },
-])
+const snapshotHeading = computed(() =>
+  [
+    t('volumes.numbers.current'),
+    props.counts.categories.some((row) => row.oldest) && t('volumes.numbers.timeInState'),
+    props.counts.waiting_owner.oldest && t('volumes.numbers.questionAge'),
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
+const groups = computed(() => {
+  const period = t('volumes.numbers.period', { range: words.dateRange(props.period) })
+  return [
+    {
+      key: 'current',
+      label: t('volumes.numbers.current'),
+      heading: snapshotHeading.value,
+      numbers: numbers.value.filter((number) => !number.inPeriod),
+    },
+    {
+      key: 'period',
+      label: period,
+      heading: period,
+      numbers: numbers.value.filter((number) => number.inPeriod),
+    },
+  ]
+})
 
 function press(number: VolumesNumber) {
   if (number.target.kind !== 'none') emit('open', number.target)
@@ -176,7 +190,7 @@ function press(number: VolumesNumber) {
       :data-count-window="group.key"
       :aria-label="group.label"
     >
-      <h2 class="volumes-number-group-title">{{ group.label }}</h2>
+      <h2 class="volumes-number-group-title">{{ group.heading }}</h2>
       <ul class="volumes-number-list">
         <li
           v-for="number in group.numbers"

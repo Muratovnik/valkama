@@ -37,6 +37,8 @@ export const volumesMessages = {
       'Goals, work outside goals, the flow and the estimates count the main store’s spaces only.',
     numbers: {
       current: 'Current snapshot',
+      timeInState: 'Longest time in current state',
+      questionAge: 'Oldest unanswered question',
       period: 'Closed · {range}',
       waiting: 'Waiting for me',
       commits: 'Commits on no card',
@@ -206,6 +208,8 @@ export const volumesMessages = {
       'Цели, работа вне целей, поток и оценки считают только пространства основного хранилища.',
     numbers: {
       current: 'Срез на сейчас',
+      timeInState: 'Дольше всего в текущем статусе',
+      questionAge: 'Самый давний вопрос без ответа',
       period: 'Закрыто · {range}',
       waiting: 'Ждут меня',
       commits: 'Коммиты без карточки',
