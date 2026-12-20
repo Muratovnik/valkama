@@ -4,6 +4,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import ResultNotice from '@/features/session-open/ResultNotice.vue'
 import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -16,7 +17,6 @@ import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
-import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope | null }>()
 const emit = defineEmits<{ summary: [label: string] }>()
@@ -149,17 +149,12 @@ defineExpose({ refresh: () => void refresh(true) })
       role="status"
       >{{ loading }}</span
     >
-    <p
+    <ResultNotice
       v-else-if="failure"
-      role="status"
+      @retry="refresh(true)"
     >
       {{ t('requests.hub.resultsFailed') }} {{ reason }}
-      <VButton
-        size="compact"
-        @click="refresh(true)"
-        >{{ t('requests.hub.resultsRetry') }}</VButton
-      >
-    </p>
+    </ResultNotice>
     <p v-else-if="!items.length">{{ t('requests.hub.noResults') }}</p>
     <ul
       v-if="items.length"
@@ -188,17 +183,13 @@ defineExpose({ refresh: () => void refresh(true) })
           :datetime="row.at"
           >{{ date }}</time
         >
-        <p
+        <ResultNotice
           v-if="retry"
-          role="status"
+          class="receipt-notice"
+          @retry="opened(row)"
         >
           {{ t('requests.hub.resultUnsaved') }}
-          <VButton
-            size="compact"
-            @click="opened(row)"
-            >{{ t('requests.hub.resultsRetry') }}</VButton
-          >
-        </p>
+        </ResultNotice>
       </li>
     </ul>
     <p
@@ -221,6 +212,10 @@ defineExpose({ refresh: () => void refresh(true) })
 
 .turn-results {
   gap: var(--space-2);
+}
+
+.receipt-notice {
+  margin-block: var(--space-1) var(--space-2);
 }
 
 .turn-list {

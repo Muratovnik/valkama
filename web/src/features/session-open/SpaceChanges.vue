@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ResultNotice from '@/features/session-open/ResultNotice.vue'
 import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -118,6 +119,8 @@ defineExpose({
 <template>
   <section
     ref="root"
+    class="space-changes"
+    :class="{ expanded: visible }"
     :aria-label="t('requests.hub.changes')"
   >
     <VButton
@@ -133,28 +136,19 @@ defineExpose({
       >
         {{ t('requests.hub.changesLoading') }}
       </p>
-      <p
+      <ResultNotice
         v-else-if="failed"
-        role="status"
+        @retry="load"
       >
         {{ t('requests.hub.changesFailed') }}
-        <VButton
-          size="compact"
-          @click="load"
-          >{{ t('requests.hub.resultsRetry') }}</VButton
-        >
-      </p>
-      <p
+      </ResultNotice>
+      <ResultNotice
         v-else-if="page?.reset"
-        role="status"
+        :action="t('requests.hub.changesRestart')"
+        @retry="mark"
       >
         {{ t('requests.hub.changesMoved') }}
-        <VButton
-          size="compact"
-          @click="mark"
-          >{{ t('requests.hub.changesRestart') }}</VButton
-        >
-      </p>
+      </ResultNotice>
       <template v-else-if="page">
         <p v-if="first">{{ t('requests.hub.baseline') }}</p>
         <p
@@ -189,3 +183,17 @@ defineExpose({
     </template>
   </section>
 </template>
+
+<style scoped>
+.space-changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  justify-items: start;
+
+  &.expanded {
+    padding-block-end: var(--space-3);
+    border-block-end: 1px solid var(--color-rule);
+  }
+}
+</style>
