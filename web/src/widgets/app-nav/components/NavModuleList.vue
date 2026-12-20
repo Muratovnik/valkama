@@ -259,7 +259,7 @@ function currentState(module: ModuleManifest) {
     padding-inline-end: var(--space-1);
   }
 
-  .compact &:not(.module-planning) {
+  .compact & {
     min-height: var(--size-control-height-compact);
   }
 }

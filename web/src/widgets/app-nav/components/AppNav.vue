@@ -113,6 +113,11 @@ const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities'
 const destinations = computed(() =>
   GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
 )
+const spacesIcon = computed(
+  () =>
+    destinations.value.find((module) => module.module_id === 'planning')?.icon_key ??
+    'layout-dashboard',
+)
 
 const systemModules = computed(() =>
   props.modules.filter((module) => module.navigation_group === 'system'),
@@ -472,14 +477,20 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
               v-for="section in sections"
               :key="section.key"
             >
-              <template v-if="section.key === 'work' && !across">
-                <div
-                  v-show="!folded"
-                  class="nav-queue-heading reveal-row"
-                  :data-order-scope="section.controls?.drag?.bucket"
-                  :data-order-index="section.controls?.drag?.index"
-                  data-order-row
-                >
+              <NavWorkGroup
+                v-if="section.key === 'work' && !across"
+                class="nav-live"
+                :class="{ 'nav-live-folded': !liveExpanded }"
+                :data-order-scope="section.controls?.drag?.bucket"
+                :data-order-index="section.controls?.drag?.index"
+                :fold-id="liveFoldId"
+                :list-id="liveListId"
+                :open="navOpen"
+                :shown="liveShown"
+                :target="liveTarget"
+                @go="go"
+              >
+                <template #heading>
                   <VButton
                     :id="liveFoldId"
                     v-tooltip.clipped="liveLabel"
@@ -505,27 +516,17 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                       :value="liveStore.count"
                     />
                   </VButton>
+                </template>
+                <template #order>
                   <OrderGrip
                     v-if="section.controls"
-                    class="reveal"
                     size="inline"
                     :drag="section.controls.drag"
                     :label="section.moveLabel"
                     :entries="section.controls.actions"
                   />
-                </div>
-                <NavWorkGroup
-                  class="nav-live"
-                  :data-order-scope="section.controls?.drag?.bucket"
-                  :data-order-index="section.controls?.drag?.index"
-                  :fold-id="liveFoldId"
-                  :list-id="liveListId"
-                  :open="navOpen"
-                  :shown="liveShown"
-                  :target="liveTarget"
-                  @go="go"
-                />
-              </template>
+                </template>
+              </NavWorkGroup>
               <NavSpaces
                 v-else-if="section.key === 'spaces'"
                 v-show="!folded"
@@ -582,7 +583,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                     icon
                   >
                     <VIcon
-                      name="layers"
+                      :name="spacesIcon"
                       :size="20"
                     />
                   </VButton>
@@ -599,7 +600,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @click="showSpaces"
               >
                 <VIcon
-                  name="layers"
+                  :name="spacesIcon"
                   :size="20"
                 />
               </VButton>
@@ -692,7 +693,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   </aside>
 </template>
 
-<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .app-nav-shell {
   /* The width the reader chose, which the element's own style writes over. */
@@ -795,35 +795,25 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-height: calc(7 * var(--size-control-height));
-}
-
-.nav-queue-heading {
-  display: flex;
-  flex: none;
-  align-items: center;
-}
-
-.nav-entry-fold {
-  flex: 1;
-  justify-content: flex-start;
-  min-inline-size: 0;
-  font-weight: 600;
-}
-
-@container nav (width < 248px) {
-  .nav-queue-heading .nav-entry-fold {
-    padding-inline: var(--space-1);
-  }
 }
 
 .nav-live {
   flex: 1 1 58%;
   max-height: max-content;
 
-  .nav-queue-heading:has([aria-expanded='false'].nav-entry-fold) + & {
+  &.nav-live-folded {
     flex: none;
+  }
+
+  & .nav-entry-fold {
+    flex: 1;
+    gap: var(--space-2);
+    justify-content: flex-start;
+    min-inline-size: 0;
+    padding-inline: var(--space-2);
+    font-weight: 600;
   }
 }
 

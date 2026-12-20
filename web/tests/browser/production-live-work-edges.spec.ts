@@ -65,6 +65,7 @@ interface RowBoxes {
   meta: Box | null
   pin: Box | null
   reference: string
+  session: boolean
   sign: Box | null
   stacked: boolean
   title: Box
@@ -95,6 +96,7 @@ function rows(page: Page, within: string) {
         reference:
           row.querySelector('.nav-row-link')?.getAttribute('aria-label')?.split(' ')[0] ?? '',
         depth: row.style.getPropertyValue('--nav-row-depth'),
+        session: row.querySelector('.nav-row-glyph') !== null,
         stacked: row.classList.contains('nav-row-stacked'),
       }
     }),
@@ -133,12 +135,16 @@ function leadRoom(page: Page, within: string) {
  * difference must be the lead and gap an open row's grid gives. Elsewhere a level shares one edge.
  */
 function titlesOneEdge(all: RowBoxes[], width: number, room: { gap: number; lead: number }) {
+  const sessions = all.filter((row) => row.session)
+  expect(sessions).toHaveLength(2)
+  oneEdge(sessions, (row) => row.words.left, 'session words')
+  const items = all.filter((row) => !row.session)
   if (width > 760) {
-    oneEdge(all, (row) => row.words.left, 'words')
+    oneEdge(items, (row) => row.words.left, 'task words')
     return
   }
-  const closed = all.filter((row) => CLOSED_ROWS.has(row.reference))
-  const open = all.filter((row) => !CLOSED_ROWS.has(row.reference))
+  const closed = items.filter((row) => CLOSED_ROWS.has(row.reference))
+  const open = items.filter((row) => !CLOSED_ROWS.has(row.reference))
   expect(closed.length, 'closed rows in the frame').toBeGreaterThan(0)
   oneEdge(
     open.filter((row) => row.stacked),

@@ -151,8 +151,11 @@ test('the rail’s list stands on one grid at 1280', async ({ page }) => {
   // A press with the pointer rings nothing either.
   await page.locator('.nav-tree-fold').first().click()
   expect(await nothingRinged(page, '.nav-work-list')).toEqual([])
-  await page.keyboard.press('Shift+Tab')
+  await page.getByRole('button', { name: 'Filter the live queue' }).click()
   const search = page.getByRole('searchbox', { name: 'Filter the live queue' })
+  await page.keyboard.press('Tab')
+  await expect(page.locator('.nav-tree-fold').first()).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
   await expect(search).toBeFocused()
   const field = await search.getAttribute('class')
   await expect.poll(() => nothingRinged(page, '.nav-work-list')).toEqual([field])
