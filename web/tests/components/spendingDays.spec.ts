@@ -174,17 +174,11 @@ describe('the days', () => {
   })
 
   it('distinguish a partial cost, a day with no price and a day with no work', async () => {
+    const partial = { seconds: 3600, cost: 2, unpriced: 25 }
+    const unpriced = { seconds: 3600, cost: null, unpriced: 500 }
     const usage = week([
-      {
-        day: 0,
-        group: { work_item: task(1, 'One') },
-        spend: { seconds: 3600, cost: 2, unpriced: 25 },
-      },
-      {
-        day: 1,
-        group: { work_item: task(2, 'Two') },
-        spend: { seconds: 3600, cost: null, unpriced: 500 },
-      },
+      { day: 0, group: { work_item: task(1, 'One') }, spend: partial },
+      { day: 1, group: { work_item: task(2, 'Two') }, spend: unpriced },
     ])
     const options = { measure: 'cost' as const, readAt: AFTER }
     const chart = mountDays(usage, options)
