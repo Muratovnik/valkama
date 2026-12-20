@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useVisiblePicks } from '@/widgets/work-item-views/composables/useTileSelection.ts'
@@ -13,6 +13,8 @@ import { PRIORITIES } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useMoreRows } from '@/shared/lib/useMoreRows.ts'
@@ -70,6 +72,19 @@ const pausing = ref(false)
 const running = ref(false)
 let anchor = ''
 let present = true
+// The frame can restore a disabled button, but Apply and Pause leave the dialog altogether.
+const pause = useTemplateRef<InstanceType<typeof VButton>>('pause')
+const resume = useTemplateRef<InstanceType<typeof VButton>>('resume')
+const done = useTemplateRef<InstanceType<typeof VButton>>('done')
+watch(
+  running,
+  (saving) => {
+    if (!present || !focusOnNothing()) return
+    const next = saving ? pause.value : (resume.value ?? done.value)
+    moveFocus(next?.$el as HTMLElement | undefined)
+  },
+  { flush: 'post' },
+)
 watch(
   () => props.space,
   (space, previous) => {
@@ -579,6 +594,7 @@ defineExpose({ tileSelection, selectingOnBoard })
       >
       <VButton
         v-else
+        ref="done"
         :disabled="busy"
         @click="emit('close')"
         >{{ t('drawer.close') }}</VButton
@@ -608,12 +624,14 @@ defineExpose({ tileSelection, selectingOnBoard })
       </template>
       <VButton
         v-else-if="remaining.length && running"
+        ref="pause"
         :disabled="pausing"
         @click="pausing = true"
         >{{ t('workItem.bulk.pause') }}</VButton
       >
       <VButton
         v-else-if="remaining.length"
+        ref="resume"
         variant="primary"
         :disabled="busy"
         @click="run()"
