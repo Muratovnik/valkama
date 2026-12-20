@@ -220,11 +220,20 @@ function release() {
 
 // Capture the field before the browser drops focus from a hidden host.
 let resumeFocus: HTMLElement | null = null
-watch(suspended, (hidden) => {
-  if (!hidden) return
-  const field = document.activeElement
-  resumeFocus = field instanceof HTMLElement && surface.value?.contains(field) ? field : null
-})
+let returnTo: OverlayOwnership['returnTo'] | undefined
+watch(
+  [suspended, () => props.open && props.interactive, () => props.contentKey],
+  ([hidden, open, key], previous) => {
+    if (!open || key !== previous[2]) {
+      resumeFocus = null
+      returnTo = undefined
+    } else if (hidden) {
+      const field = document.activeElement
+      resumeFocus = field instanceof HTMLElement && surface.value?.contains(field) ? field : null
+      returnTo = ownership.value?.returnTo
+    }
+  },
+)
 
 watch(
   [shown, () => props.interactive],
@@ -232,12 +241,11 @@ watch(
     if (open && interactive) {
       // Only the top surface claims focus and scroll. A mounted drawer can remain
       // visible under a command dialog without becoming a second dialog owner.
-      ownership.value = claimOverlayOwnership(
-        () => surface.value,
-        props.layer,
-        closeOverlay,
-        props.allowPagePointer,
-      )
+      ownership.value = claimOverlayOwnership(() => surface.value, props.layer, closeOverlay, {
+        allowPagePointer: props.allowPagePointer,
+        resume: returnTo,
+      })
+      returnTo = undefined
       measureViewport()
       restoreDrawerWidth()
     } else {

@@ -86,6 +86,12 @@ type Edit = { add_label: string; expected_revision: number; id: string }
 
 const commands = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
+async function start(page: Page, { width, locale }: (typeof CASES)[number]) {
+  await page.setViewportSize({ width, height: 720 })
+  await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
+  await installBackend(page)
+}
+
 async function helpButton(page: Page, words: (typeof CASES)[number]) {
   const sections = commands(page, words.sections)
   if (await sections.isVisible()) await sections.click()
@@ -167,12 +173,7 @@ test('board actions distinguish on-screen marks from all matches and drop a prio
 
 for (const words of CASES) {
   test(`shortcut help follows the active settings tab in ${words.locale}`, async ({ page }) => {
-    await page.setViewportSize({ width: words.width, height: 720 })
-    await page.addInitScript(
-      (locale) => localStorage.setItem('valkama-locale', locale),
-      words.locale,
-    )
-    await installBackend(page)
+    await start(page, words)
     await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
     await expect(page.locator('.settings-general')).toBeVisible()
     const launcher = await helpButton(page, words)
@@ -185,12 +186,7 @@ for (const words of CASES) {
   test(`an empty board opens shortcut help directly at ${words.width}px in ${words.locale}`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: words.width, height: 720 })
-    await page.addInitScript(
-      (locale) => localStorage.setItem('valkama-locale', locale),
-      words.locale,
-    )
-    await installBackend(page)
+    await start(page, words)
     await openBoard(page)
     const input = page.locator('.workspace-filter input')
     await input.press('?')
@@ -215,12 +211,7 @@ for (const words of CASES) {
   test(`View controls fit at 720px and scrolling reaches a distant fold in ${words.locale}`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: words.width, height: 720 })
-    await page.addInitScript(
-      (locale) => localStorage.setItem('valkama-locale', locale),
-      words.locale,
-    )
-    await installBackend(page)
+    await start(page, words)
     await serveSpace(
       page,
       [
@@ -288,12 +279,7 @@ for (const words of CASES)
   test(`Work commands at ${words.width}px in ${words.locale}: local keys and all 51 matches`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: words.width, height: 720 })
-    await page.addInitScript(
-      (locale) => localStorage.setItem('valkama-locale', locale),
-      words.locale,
-    )
-    await installBackend(page)
+    await start(page, words)
     const items = Array.from({ length: 51 }, (_, index) =>
       brief(101 + index, stateOf(1), { title: `Fixture task ${101 + index}`, revision: index + 1 }),
     )

@@ -61,6 +61,7 @@ function measureHead(page: Page) {
     const visible = (element: Element) => {
       const box = element.getBoundingClientRect()
       return (
+        !element.closest('.visually-hidden') &&
         box.width > 0 &&
         box.height > 0 &&
         element.checkVisibility({ visibilityProperty: true, opacityProperty: true })

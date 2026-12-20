@@ -331,7 +331,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
             }"
             size="compact"
             variant="ghost"
-            class="workspace-reveal"
+            class="workspace-match-action workspace-reveal"
             :aria-description="t('workItem.revealFirst')"
             @click="emit('reveal')"
           >
@@ -349,6 +349,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
           <VButton
             size="compact"
             variant="ghost"
+            class="workspace-match-action"
             :aria-description="resetDescription"
             @click="reset"
             >{{ resetLabel }}</VButton
@@ -367,6 +368,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
           variant="text"
           :aria-label="commandLabel"
           :aria-expanded="picking"
+          reach
           @click="emit('bulk')"
         >
           <VIcon
@@ -510,6 +512,12 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
    fact after it. */
 .workspace-fact {
   white-space: nowrap;
+}
+
+/* The icon and label have different baselines. Align their targets to the
+   count so the board stays put as soon as the first match appears. */
+.workspace-match-action {
+  vertical-align: middle;
 }
 
 .workspace-reveal {
