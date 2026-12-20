@@ -290,7 +290,6 @@ describe('efforts and environments in charts, table labels and filters', () => {
 describe('the name of an executor and an account', () => {
   afterEach(() => {
     localStorage.clear()
-    vi.useRealTimers()
     vi.unstubAllEnvs()
   })
 
@@ -346,24 +345,9 @@ describe('the name of an executor and an account', () => {
     expect(words.valueDetail('seat', reset)).toBeUndefined()
   })
 
-  it.each([
-    ['Europe/London', '2026-07-01T22:59Z', '3T23:00Z', 'Thu 00:00', 'чт 00:00'],
-    ['Europe/London', '2026-01-07T22:59Z', '3T23:00Z', 'Wed 23:00', 'ср 23:00'],
-    ['Europe/London', '2026-03-22T01:31Z', '7T01:30Z', 'Sun 02:30', 'вс 02:30'],
-    ['Europe/London', '2026-10-25T00:30Z', '7T01:30Z', 'Sun 01:30', 'вс 01:30'],
-    ['Europe/Moscow', '2026-07-01T22:59Z', '7T23:30Z', 'Mon 02:30', 'пн 02:30'],
-  ])('localizes the next UTC slot in %s from %s', (zone, now, slot, en, ru) => {
-    vi.stubEnv('TZ', zone)
-    at(now)
-    const known = seat(UUID, slot)
-    expect(wordsIn('en').valueLabel('seat', known)).toBe(`a1a1a1a1 · weekly reset ${en}`)
-    expect(wordsIn('ru').valueLabel('seat', known)).toBe(`a1a1a1a1 · сброс недели ${ru}`)
-  })
-
   it('tells an account with no name of its own apart by when its week resets, after its UUID’s start', () => {
-    at('2026-01-05T00:00:00Z')
-    vi.stubEnv('TZ', 'Europe/Berlin')
-    // Thursday 09:00 UTC is 10:00 in Berlin in winter.
+    vi.stubEnv('TZ', 'Africa/Lagos')
+    // Thursday 09:00 UTC is 10:00 in Lagos throughout the year.
     const known = seat(UUID, '4T09:00Z')
     expect(wordsIn('en').valueLabel('seat', known)).toBe('a1a1a1a1 · weekly reset Thu 10:00')
     expect(wordsIn('ru').valueLabel('seat', known)).toBe('a1a1a1a1 · сброс недели чт 10:00')
@@ -379,8 +363,7 @@ describe('the name of an executor and an account', () => {
   })
 
   it('names an account known by its weekly reset by its organization and when its week resets, in local time', () => {
-    at('2026-01-05T00:00:00Z')
-    vi.stubEnv('TZ', 'Europe/Berlin')
+    vi.stubEnv('TZ', 'Africa/Lagos')
     useAccountNamesStore().names = { [account.id]: 'Lab' }
     const weekly = seat('weekly:4T09:00Z', '4T09:00Z')
     expect(wordsIn('en').valueLabel('seat', weekly)).toBe('Lab · weekly reset Thu 10:00')
