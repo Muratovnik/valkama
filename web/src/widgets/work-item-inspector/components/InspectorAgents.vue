@@ -16,20 +16,20 @@
  * The same grouping keeps names and transcript links stable across Agents and Analytics.
  * Only Analytics reads whole sessions. Direct shares and tree shares are separate scopes.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useIntervalFn, useTimestamp } from '@vueuse/core'
 
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
+import AgentSessionLink from '@/widgets/work-item-inspector/components/AgentSessionLink.vue'
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
 import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
-import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { agentFacts } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import type { TimeWords } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
-import { agentRowGroups } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import { agentRowGroups, sessionRoster } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { useSessionUsage } from '@/widgets/work-item-inspector/utils/useSessionUsage.ts'
 import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
@@ -41,12 +41,10 @@ import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import { useSessionLabel, useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import RichText from '@/shared/ui/RichText.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{ agents: readonly WorkItemAgent[]; analytics?: boolean }>()
 
-const expanded = ref(false)
 const { t, d } = useI18n()
 const inspector = injectInspectorUsage()
 const usage = inspector?.read
@@ -124,37 +122,43 @@ function elapsedLabel({ ended, elapsed }: ReturnType<typeof agentFacts>) {
 }
 
 const sessionLabel = useSessionLabel()
+const direct = computed(() => agentRowGroups(props.agents, spent.value?.agents ?? [], sessionLabel))
 const groups = computed(() =>
-  agentRowGroups(props.agents, spent.value?.agents ?? [], sessionLabel).map((group) => ({
-    ...group,
-    ambiguity: groupAmbiguity(group.agents),
-    spends: group.rows.some((row) => row.spent),
-    rows: group.rows.map(({ agent, key, spent: run, childId, shortId }) => {
-      const name = agent?.label === agent?.agent_type ? '' : agent?.label
-      const type = agent?.agent_type ? t('workItem.agents.type', { type: agent.agent_type }) : ''
-      const ambiguous = Boolean(agent && isAmbiguous(agent))
-      const link = agent ? linkWords(agent) : ''
-      const hiddenId = name || type || shortId === childId ? '' : childId
-      return {
-        key,
-        agent,
-        shortId,
-        name,
-        type,
-        ambiguous,
-        link,
-        readLabel: [name || type, shortId, group.shortSession].filter(Boolean).join(', '),
-        childId,
-        hint: [hiddenId, ambiguous ? link : ''].filter(Boolean).join('\n') || undefined,
-        figures: run ? figures({ ...run }, estimated.value) : [],
-        facts: agent ? agentFacts(agent, now.value, words.value) : null,
-      }
-    }),
-  })),
+  direct.value.map((group) => {
+    const roster = sessionRoster(group.rows, props.analytics)
+    const spends = group.rows.some((row) => row.spent)
+    return {
+      ...group,
+      heading: t(roster.heading),
+      ambiguity: groupAmbiguity(group.agents),
+      shareLabel: props.analytics && spends ? t('workItem.usage.directScope') : undefined,
+      rows: roster.rows.map(({ agent, key, spent: run, childId, shortId }) => {
+        const name = agent?.label === agent?.agent_type ? '' : agent?.label
+        const type = agent?.agent_type ? t('workItem.agents.type', { type: agent.agent_type }) : ''
+        const ambiguous = Boolean(agent && isAmbiguous(agent))
+        const link = agent ? linkWords(agent) : ''
+        const hiddenId = name || type || shortId === childId ? '' : childId
+        return {
+          key,
+          agent,
+          shortId,
+          name,
+          type,
+          ambiguous,
+          link,
+          readLabel: [name || type, shortId, group.shortSession].filter(Boolean).join(', '),
+          childId,
+          hint: [hiddenId, ambiguous ? link : ''].filter(Boolean).join('\n') || undefined,
+          figures: run ? figures({ ...run }, estimated.value) : [],
+          facts: agent ? agentFacts(agent, now.value, words.value) : null,
+        }
+      }),
+    }
+  }),
 )
 
 const ownKeys = computed(
-  () => new Set(groups.value.flatMap((group) => group.rows.map((row) => row.key))),
+  () => new Set(direct.value.flatMap((group) => group.rows.map((row) => row.key))),
 )
 const sessions = useSessionUsage(
   () => (props.analytics && usage ? groups.value.map((group) => group.usageSession) : []),
@@ -180,20 +184,13 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
       >
         {{ t('workItem.usage.treeScope') }}
       </p>
-      <div class="analytics-summary"><InspectorCardUsage @details="expanded = !expanded" /></div>
-      <AgentsUsageSummary v-model:expanded="expanded" />
+      <AgentsUsageSummary />
     </template>
     <InspectorTreeSessions
       :key="String(analytics)"
       :own-keys="ownKeys"
       :analytics="analytics"
     />
-    <p
-      v-if="analytics && groups.length"
-      class="agent-group-link"
-    >
-      {{ t('workItem.usage.directScope') }}
-    </p>
     <div
       v-for="group in groups"
       :key="group.session"
@@ -204,16 +201,12 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         v-if="group.session"
         class="agent-group-head"
       >
-        <div class="agent-session">
-          <span class="agent-session-name">{{ t('reference.session') }}</span>
-          <TranscriptAction
-            class="agent-group-id agent-id"
-            :session="group.session"
-            :client="group.executor?.family"
-            :short-id="group.shortSession"
-          />
-          <SessionCopy :session="group.session" />
-        </div>
+        <AgentSessionLink
+          :heading="group.heading"
+          :session="group.session"
+          :client="group.executor?.family"
+          :short-id="group.shortSession"
+        />
         <OpenAction
           v-if="group.executor?.session"
           :session="group.executor.session"
@@ -232,7 +225,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         :failed="sessionFailed(group)"
       >
         <div
-          v-if="hasRows || group.spends"
+          v-if="hasRows || group.shareLabel"
           class="agent-columns"
         >
           <span>{{ t('workItem.usage.measuredTime') }}</span>
@@ -241,12 +234,22 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         </div>
       </AgentSessionUsage>
       <p
+        v-if="group.shareLabel"
+        class="agent-share"
+      >
+        {{ group.shareLabel }}
+      </p>
+      <p
         v-if="group.ambiguity"
         class="agent-group-link"
       >
         {{ group.ambiguity }}
       </p>
-      <ul class="agent-list">
+      <ul
+        v-if="group.rows.length"
+        class="agent-list"
+        :aria-label="group.shareLabel"
+      >
         <li
           v-for="{
             agent,
@@ -407,8 +410,9 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 .agents {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5) var(--space-4);
+  gap: var(--space-3) var(--size-column-gutter);
   min-width: 0;
+  max-inline-size: 46rem;
 
   > * {
     grid-column: 1 / -1;
@@ -417,15 +421,20 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 }
 
 /* Separate sessions without interrupting the rows of agents within one session. */
+.agent-group:not(:first-child) {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-rule);
+}
+
 .agent-group + .agent-group {
-  padding-block-start: var(--space-2);
+  margin-block-start: var(--space-4);
 }
 
 /* Use one set of column widths through the session, run and totals rows. */
 .agent-group {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--space-4);
+  row-gap: var(--space-3);
   min-width: 0;
 
   > * {
@@ -440,37 +449,18 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   text-align: end;
 }
 
-.agent-session {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-}
-
 .agent-group-head {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-control);
 }
 
-.agent-session-name {
-  font: var(--font-field-label);
-}
-
-.agent-group-id {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-dense);
-}
-
-/* One line for the group's ambiguous rows, in the quiet ink the rows' facts use. */
-.analytics-summary {
-  display: grid;
-  gap: var(--space-2);
+.agent-share {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font: var(--font-group-heading);
 }
 
 .agent-role,
@@ -479,6 +469,10 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
+}
+
+.agent-role {
+  flex: none;
 }
 
 .agent-list {

@@ -1,18 +1,19 @@
 /**
- * «What the context went to» on an item's Agents tab: the read's first five sources, the rest and
+ * «What the context went to» on an item's Analytics tab: the read's first five sources, the rest and
  * what no record explains, each with its share of the work's tokens and its cost, which add up to
  * 100 % and to the head's cost; a goal's says it counts the contents; a running turn's rows say
  * so; while runs are read again a line says where they stand; with no context, no block. Every
  * expected figure is the fixture's own (`contextUsage`): shares of 31, 14, 9, 7, 6, 30 and 3 per
  * cent and costs that add up to $240.67.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { shareOut } from '@/widgets/work-item-inspector/utils/contextRows.ts'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 
 import { contextUsage, NO_TOKENS, noUsage, richUsage } from '../fixtures/usage.ts'
+import { serveGoalVolumes } from '../support/volumesDouble.ts'
 import { mountSummary } from './usageSummaryHost.ts'
 
 type Wrapper = ReturnType<typeof mountSummary>
@@ -158,7 +159,11 @@ describe('what the context went to', () => {
     ])
   })
 
-  it('says a goal counts its contents', () => {
+  it('says a goal counts its contents', ({ onTestFinished }) => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    serveGoalVolumes([])
     const wrapper = mountSummary(richUsage({ scope: 'tree', context: contextUsage() }), {
       container: true,
     })

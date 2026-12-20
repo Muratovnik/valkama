@@ -20,6 +20,7 @@ import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
+defineProps<{ expanded?: boolean }>()
 const emit = defineEmits<{ details: [] }>()
 const { t } = useI18n()
 const words = useGoalSpendWords()
@@ -33,11 +34,14 @@ const { rows } = useGoalVolumes({
 const row = computed(() =>
   usage?.isContainer.value ? rows.value.get(usage.reference()) : undefined,
 )
-const timeline = computed(() =>
-  usage?.isContainer.value && (row.value || usage.read.usage.value)
-    ? itemTimelineLink(usage.reference(), 'goal', usage.read.usage.value)
-    : '',
-)
+const timeline = computed(() => {
+  if (!usage || !(row.value || usage.read.usage.value)) return null
+  const goal = usage.isContainer.value
+  return {
+    href: itemTimelineLink(usage.reference(), goal ? 'goal' : 'item', usage.read.usage.value),
+    label: t(goal ? 'workItem.usage.goalTimeline' : 'workItem.usage.taskTimeline'),
+  }
+})
 const tree = computed(() => {
   const read = usage?.read.usage.value
   return read?.scope === 'tree' &&
@@ -77,10 +81,11 @@ const figures = computed(() => {
 <template>
   <InspectorUsageLine
     :separate-agent-totals="Boolean(tree && figures.length)"
+    :expanded="expanded"
     @details="emit('details')"
   />
   <div
-    v-if="figures.length || timeline"
+    v-if="figures.length || mismatch"
     class="goal-spend"
     data-part="goal-spend"
     data-hint-walk
@@ -114,17 +119,30 @@ const figures = computed(() => {
         <dd class="metric-value">{{ part.text }}</dd>
       </div>
     </dl>
+  </div>
+  <div
+    v-if="timeline"
+    class="usage-links"
+  >
     <ScreenLink
-      v-if="timeline"
       data-card-analytics="timeline"
-      :href="timeline"
-      >{{ t('workItem.usage.goalTimeline') }}</ScreenLink
+      :href="timeline.href"
+      >{{ timeline.label }}</ScreenLink
     >
+    <slot />
   </div>
 </template>
 
 <style scoped src="@/shared/ui/metricGroup.css"></style>
 <style scoped>
+.usage-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  font: var(--font-detail);
+}
+
 .goal-spend {
   display: grid;
   gap: var(--space-2);

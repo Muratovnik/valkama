@@ -3,25 +3,16 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { saysAnything, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
-import ScreenLink from '@/shared/ui/ScreenLink.vue'
-
-const props = defineProps<{ separateAgentTotals?: boolean }>()
+const props = defineProps<{ expanded?: boolean; separateAgentTotals?: boolean }>()
 const emit = defineEmits<{ details: [] }>()
 
 const { t } = useI18n()
 const { durations, itemCost, notes, pricingGap, tokenFigure } = useUsageWords()
-const context = injectInspectorUsage()
-const read = context?.read
+const read = injectInspectorUsage()?.read
 const usage = computed(() => read?.usage.value ?? null)
-const timeline = computed(() =>
-  context && !context.isContainer.value
-    ? itemTimelineLink(context.reference(), 'item', usage.value)
-    : '',
-)
 
 /** Keep the meaning with each reading, even when the first one is missing. */
 const facts = computed(() => {
@@ -64,12 +55,13 @@ const explanation = computed(() => {
 <template>
   <div
     v-if="facts.length"
-    class="usage-actions"
+    class="usage-summary"
   >
     <button
       class="usage-line"
       type="button"
       :aria-description="explanation"
+      :aria-expanded="expanded"
       @click="emit('details')"
     >
       <span
@@ -94,28 +86,15 @@ const explanation = computed(() => {
         </span>
       </span>
     </button>
-    <ScreenLink
-      v-if="timeline"
-      data-card-analytics="timeline"
-      :href="timeline"
-      >{{ t('workItem.usage.taskTimeline') }}</ScreenLink
-    >
   </div>
 </template>
 
 <style scoped src="@/shared/ui/metricGroup.css"></style>
 <style scoped>
-.usage-actions {
+.usage-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  justify-items: start;
-  font: var(--font-detail);
   container: card-usage / inline-size;
-}
-
-.usage-facts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .usage-reading {
@@ -127,6 +106,10 @@ const explanation = computed(() => {
 
 .usage-price-note {
   text-wrap: pretty;
+}
+
+.usage-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @container card-usage (width >= 44rem) {
