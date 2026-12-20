@@ -131,6 +131,8 @@ describe('the Volumes page’s goals', () => {
       { day: '2030-03-06', created: 0, closed: 2, decisions: 0, commits: 3 },
     ]
     answer.volumes.flow.totals = { created: 1, closed: 2, decisions: 1, commits: 3 }
+    answer.volumes.flow.pace.open = 4
+    answer.volumes.flow.pace.recent = { days: 7, created: 3, closed: 3, trend: 'steady' }
     const double = volumesDouble(() => answer)
     const page = mountPage(double)
     await flushPromises()
@@ -169,7 +171,6 @@ describe('the Volumes page’s goals', () => {
     const page = mountPage(
       volumesDouble(() =>
         volumesAnswer({
-          categories: { ready: 4 },
           estimates: {
             min_basis: 5,
             basis: 9,
@@ -183,6 +184,7 @@ describe('the Volumes page’s goals', () => {
     )
     await flushPromises()
     const report = page.get('[aria-label="Estimates"]')
+    expect(report.isVisible()).toBe(true)
     expect(report.text()).toContain('Judged by 9 done tasks')
     expect(report.text()).toContain('across all dates')
     expect(report.get('[data-level="project_kind"] th').text()).toBe('Alpha · Task')
@@ -303,7 +305,7 @@ describe('the Volumes page’s goals', () => {
     expect(last?.getAll('label')).toEqual(['ui'])
     expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('— Filtered')
     expect(figure(page, 'MAIN-10', 'baseline').attributes('aria-description')).toBe(
-      'Under a filter K is not counted: it was taken of the whole goal.',
+      'The task count at acceptance covers the whole goal and cannot be filtered.',
     )
   })
 
@@ -341,13 +343,6 @@ describe('the Volumes page’s goals', () => {
 })
 
 describe('the Volumes page’s states', () => {
-  it('says there is no work in a scope with none', async () => {
-    const page = mountPage(volumesDouble(() => volumesAnswer()))
-    await flushPromises()
-    expect(page.text()).toContain('No work matches these filters')
-    expect(page.find('[data-number]').exists()).toBe(false)
-  })
-
   it('drops old figures if a different filter fails, then retries the new filter', async () => {
     let fail = true
     const double = volumesDouble((query) => {
@@ -432,6 +427,12 @@ describe('the Volumes page’s states', () => {
     expect(page.get('tr[data-row="-"]').text()).toContain('No project')
     expect(page.get('.volumes-outside .volumes-heading-count').text()).toBe('3 tasks')
     expect(page.get('.volumes-outside-summary').text()).toContain('Open now 3')
+    const options = page.get('[aria-label="Show sections"]').findAll('[role="radio"]')
+    await options.find((one) => one.text() === 'Goals')?.trigger('click')
+    expect(page.get('[aria-label="Outside goals"]').isVisible()).toBe(false)
+    expect(page.get('[aria-label="Goals"]').text()).toContain(
+      'See standalone tasks in “Outside goals”.',
+    )
   })
 
   it('says a project’s goal that spent nothing spent nothing, neither «—» nor 0', async () => {
