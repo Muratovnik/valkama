@@ -6,8 +6,18 @@ import { useEventListener } from '@vueuse/core'
 import { workspaceTargets } from '@/app/composables/workspaceTargets'
 import type { Destination } from '@/app/composables/workspaceTargets'
 
+import { ghostPosition } from '@/shared/ui/dragGhost.ts'
+
 type Drop =
-  | { group: string; height: number; index: number; kind: 'order'; line: number; top: number }
+  | {
+      group: string
+      height: number
+      index: number
+      kind: 'order'
+      left: number
+      top: number
+      width: number
+    }
   | { group: string; kind: Destination }
 type Destinations = (group: string) => { horizontal: boolean; join: boolean; vertical: boolean }
 type Press = {
@@ -22,20 +32,15 @@ type Press = {
 const THRESHOLD = 8
 const SCROLL_EDGE = 32
 
-// Keep the initial grab point even when the real strip scrolls underneath.
-// Only the copy stops at the viewport edge. Drop tests use the pointer itself.
-function carry(press: Press, event: PointerEvent, overPane: boolean) {
-  const { left, top, width, height } = press.box
-  const x = Math.max(0, Math.min(left + event.clientX - press.x, window.innerWidth - width))
-  const y = Math.max(0, Math.min(top + event.clientY - press.y, window.innerHeight - height))
-  return { key: press.key, width, height, x, y, overPane }
+function carry(press: Press, event: PointerEvent) {
+  return { key: press.key, ...ghostPosition(press.box, press, event) }
 }
 
 function buttons(frame: HTMLElement) {
   return [...frame.querySelectorAll<HTMLElement>('[aria-selected]')]
 }
 
-/** Place a marker between the tabs that will remain after the move. */
+/** Preview the space this tab will occupy, leaving the strip still for hit testing. */
 function insertion(
   frame: HTMLElement,
   press: Press,
@@ -50,9 +55,14 @@ function insertion(
   const index = before < 0 ? boxes.length : before
   if (index === from) return null
   const bounds = frame.getBoundingClientRect()
-  const offset = boxes[index]?.left ?? boxes.at(-1)?.right ?? bounds.left
-  const line = Math.max(bounds.left, Math.min(offset, bounds.right))
-  return { kind: 'order', index, line, group, top: header.top, height: header.height }
+  const width = Math.min(press.box.width, bounds.width)
+  // Moving forward on the same strip frees one tab's width before the destination.
+  const offset =
+    from >= 0 && index > from
+      ? boxes[index - 1].right - width
+      : (boxes[index]?.left ?? boxes.at(-1)?.right ?? bounds.left)
+  const left = Math.max(bounds.left, Math.min(offset, bounds.right - width))
+  return { kind: 'order', index, left, width, group, top: header.top, height: header.height }
 }
 
 function hit(host: HTMLElement, selector: string, x: number, y: number) {
@@ -123,7 +133,7 @@ export function useWorkspaceDrag(
     const { clientX: x, clientY: y } = event
     const tabs = hit(host, '[data-workspace-tabs]', x, y)
     const zone = !tabs && canSplit() && hit(host, '[data-workspace-zone]', x, y)
-    dragging.value = carry(press, event, Boolean(zone))
+    dragging.value = carry(press, event)
     const group = tabs?.element.dataset.group
     if (tabs && group) {
       const strip = tabs.element.querySelector<HTMLElement>('[data-choice-strip]') ?? tabs.element

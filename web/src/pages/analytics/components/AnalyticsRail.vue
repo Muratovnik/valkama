@@ -24,7 +24,7 @@ import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useStorage } from '@vueuse/core'
-import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
+import { moveArrayElement } from '@vueuse/integrations/useSortable'
 
 import RailTile from '@/pages/analytics/components/RailTile.vue'
 import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.ts'
@@ -34,10 +34,8 @@ import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { listOrder, mergeOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { listOrderActions } from '@/shared/ui/listOrderActions.ts'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
-import VButton from '@/shared/ui/VButton.vue'
+import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
-import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
   /** The rail's name to a reader. */
@@ -87,7 +85,7 @@ const sectionOrder = computed({
   },
 })
 
-const listElement = ref<HTMLElement | null>(null)
+const sequence = computed(() => sectionOrder.value.join('.'))
 const announcement = ref('')
 function announce(index: number) {
   const section = props.sections.find((one) => one.value === sectionOrder.value[index])
@@ -99,16 +97,10 @@ function announce(index: number) {
     })
 }
 
-useSortable(listElement, sectionOrder, {
-  direction: 'vertical',
-  handle: '.rail-order-grip',
-  onEnd(event) {
-    const index = event.newIndex
-    if (index !== undefined && index !== event.oldIndex) {
-      void nextTick(() => announce(index))
-    }
-  },
-})
+function dragAt(index: number) {
+  return { bucket: ids, index, sequence: sequence.value, move: (to: number) => move(index, to) }
+}
+
 function actionsAt(index: number) {
   return listOrderActions(index, sectionOrder.value.length, {
     up: t('analytics.rail.earlier'),
@@ -191,7 +183,6 @@ defineExpose({ focusSelected, revealSelected })
     <!-- A list of rows: a tile's hint stands past the rail's edge, level with its entry,
          rather than under its bar and over the entry after it. -->
     <ul
-      ref="listElement"
       class="analytics-rail-list"
       data-hint-list="rows"
     >
@@ -199,6 +190,9 @@ defineExpose({ focusSelected, revealSelected })
         v-for="(section, index) in entries"
         :key="section.value"
         class="rail-order-row reveal-row"
+        :data-order-scope="ids"
+        :data-order-index="index"
+        data-order-row
       >
         <button
           type="button"
@@ -252,28 +246,13 @@ defineExpose({ focusSelected, revealSelected })
             />
           </span>
         </button>
-        <div class="rail-order-tools reveal">
-          <VMenu
-            :entries="actionsAt(index)"
-            :label="t('analytics.rail.move', { name: section.label })"
-          >
-            <template #trigger>
-              <VButton
-                v-tooltip.name="t('analytics.rail.move', { name: section.label })"
-                class="rail-order-grip"
-                variant="ghost"
-                size="compact"
-                :aria-label="t('analytics.rail.move', { name: section.label })"
-                icon
-              >
-                <VIcon
-                  name="grip-vertical"
-                  :size="16"
-                />
-              </VButton>
-            </template>
-          </VMenu>
-        </div>
+        <OrderGrip
+          class="rail-order-tools reveal"
+          size="compact"
+          :drag="dragAt(index)"
+          :entries="actionsAt(index)"
+          :label="t('analytics.rail.move', { name: section.label })"
+        />
       </li>
     </ul>
   </nav>
@@ -330,12 +309,6 @@ defineExpose({ focusSelected, revealSelected })
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;
-  display: flex;
-
-  & .rail-order-grip {
-    touch-action: none;
-    cursor: grab;
-  }
 }
 
 .analytics-rail-list {

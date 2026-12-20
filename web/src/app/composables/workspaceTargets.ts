@@ -1,6 +1,6 @@
 export type Destination = 'left' | 'right' | 'top' | 'bottom' | 'join'
 
-/** Percentages of one group's content box, shared by drawing and hit testing. */
+/** Hit areas in percent of one group's content box. The resulting pane can be larger. */
 export function workspaceTargets(horizontal: boolean, vertical: boolean, join: boolean) {
   const x = horizontal ? 25 : 0
   const y = vertical ? 25 : 0
@@ -19,10 +19,6 @@ export function workspaceTargets(horizontal: boolean, vertical: boolean, join: b
 function target(kind: Destination, [left, top, width, height]: [number, number, number, number]) {
   return {
     kind,
-    left: `${left}%`,
-    top: `${top}%`,
-    width: `${width}%`,
-    height: `${height}%`,
     contains: (x: number, y: number) =>
       x >= left && x < left + width && y >= top && y < top + height,
   }

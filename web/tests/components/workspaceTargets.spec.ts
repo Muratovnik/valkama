@@ -4,24 +4,17 @@ import { expect, it } from 'vitest'
 import WorkspaceDropTargets from '@/app/components/WorkspaceDropTargets.vue'
 import { workspaceTargets } from '@/app/composables/workspaceTargets'
 
-const labels = { left: 'Left', right: 'Right', top: 'Above', bottom: 'Below', join: 'Move here' }
-
-it('reveals all available targets before hover and only previews the selected pane', async () => {
-  const view = mount(WorkspaceDropTargets, {
-    props: { labels, horizontal: true, vertical: true, join: true, active: null },
-  })
-  expect(view.findAll('[data-workspace-target]').map((target) => target.text())).toEqual(
-    Object.values(labels),
-  )
-  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
-  await view.setProps({ active: 'top' })
+it('draws only the resulting pane, with no labels or surfaces for other edges', async () => {
+  const props = { horizontal: true, vertical: true, join: true, active: null }
+  const view = mount(WorkspaceDropTargets, { props })
+  expect(view.find('div').exists()).toBe(false)
+  await view.setProps({ active: 'top', landing: { height: '240px' } })
+  expect(view.text()).toBe('')
+  expect(view.findAll('[data-workspace-drop]')).toHaveLength(1)
   expect(view.get('[data-workspace-drop]').attributes('data-workspace-drop')).toBe('top')
+  expect(view.get<HTMLElement>('[data-workspace-drop]').element.style.height).toBe('240px')
   await view.setProps({ vertical: false, join: false })
-  expect(view.findAll('[data-workspace-target]').map((target) => target.text())).toEqual([
-    'Left',
-    'Right',
-  ])
-  expect(view.find('[data-workspace-drop]').exists()).toBe(false)
+  expect(view.find('div').exists()).toBe(false)
 })
 
 it('partitions corners and shared boundaries without overlap or gaps', () => {

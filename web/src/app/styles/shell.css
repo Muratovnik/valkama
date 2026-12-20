@@ -112,6 +112,50 @@
   text-overflow: ellipsis;
 }
 
+[data-drag-ghost] {
+  box-shadow: var(--shadow-overlay);
+  pointer-events: none;
+  user-select: none;
+
+  @media (forced-colors: active) {
+    outline: var(--size-focus-ring) solid Highlight;
+  }
+}
+
+[data-order-ghost] {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 120;
+  color: var(--color-text-on-dark);
+  background: var(--color-navigation-raised);
+  overflow: hidden;
+  border-radius: var(--radius-control);
+
+  & > [data-order-row] {
+    height: 100%;
+    list-style: none;
+  }
+}
+
+[data-order-drop],
+[data-workspace-drop] {
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  outline: var(--size-focus-ring) solid var(--color-accent);
+
+  @media (forced-colors: active) {
+    outline-color: Highlight;
+  }
+}
+
+[data-order-drop] {
+  border-radius: var(--radius-control);
+}
+
+[data-workspace-drop] {
+  outline-offset: calc(-1 * var(--size-focus-ring));
+  pointer-events: none;
+}
+
 .sortable-ghost {
   opacity: 0.35;
 }
@@ -121,7 +165,6 @@
    one thing on the screen the reader must not lose. The copy is a list item
    moved out of its list, so it would grow the list's marker back. */
 .sortable-fallback {
-  box-shadow: var(--shadow-overlay);
   /* stylelint-disable-next-line declaration-no-important -- the drop library
      writes its own opacity inline on the copy */
   opacity: 1 !important;

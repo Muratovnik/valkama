@@ -14,7 +14,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { pageAt, record, serve } from './analyticsPage.ts'
-import { shot } from './boardPage.ts'
+import { centre, shot } from './boardPage.ts'
 import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
@@ -289,6 +289,17 @@ test('dragging a rail section preserves the active page and its new place after 
   const name = (await moved.locator('.analytics-rail-name').textContent()) ?? ''
   expect(name).toMatch(/\S/u)
   const handle = rail.getByRole('button', { name: `Move ${name}`, exact: true })
+  await handle.hover()
+  await page.mouse.down()
+  const first = await centre(sections.first())
+  await page.mouse.move(first.x, first.y, { steps: 5 })
+  const ghost = page.locator('[data-drag-ghost]')
+  await expect(ghost).toContainText(name)
+  await expect(ghost).toHaveCSS('pointer-events', 'none')
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
+  await expect(sections.first()).toHaveAccessibleName('Overview')
   await handle.dragTo(sections.first(), { targetPosition: { x: 8, y: 3 } })
   await expect(sections.first()).toHaveAccessibleName(name)
   await expect(rail.locator('[aria-current="page"]')).toHaveAttribute('data-section', 'overview')
