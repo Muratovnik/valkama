@@ -30,6 +30,9 @@ const WORDS = {
     noGoals: 'There are no goals in this scope',
     empty: 'No work matches these filters',
     refreshing: 'Refreshing…',
+    previous: 'Previous snapshot',
+    current: 'Current snapshot',
+    retained: 'Showing the last successful result',
     refreshFailed: 'Could not refresh.',
     closed: '3 of 6',
     left: '≈\u{A0}5\u{A0}h · 40K',
@@ -46,6 +49,9 @@ const WORDS = {
     noGoals: 'В этом охвате нет целей',
     empty: 'По этим условиям задач нет',
     refreshing: 'Обновление…',
+    previous: 'Предыдущий срез',
+    current: 'Срез на сейчас',
+    retained: 'Показаны данные последней успешной загрузки',
     refreshFailed: 'Не удалось обновить.',
     closed: '3 из 6',
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',
@@ -389,6 +395,9 @@ for (const size of SIZES) {
         held.resolve()
       }
       await expect(page.getByText(words.refreshFailed)).toBeVisible()
+      await expect(page.getByText(words.retained)).toBeVisible()
+      await expect(page.getByRole('heading', { name: words.previous })).toBeVisible()
+      await expect(page.getByText(words.current)).toHaveCount(0)
       await expect(refresh).toBeEnabled()
       expect(requests).toBe(1)
       await expect(page.locator('[data-number]')).toHaveCount(10)

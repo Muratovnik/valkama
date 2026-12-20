@@ -46,7 +46,7 @@ const props = defineProps<{
   commits: ReturnType<typeof useVolumesCommits>
 }>()
 
-const { d, t } = useI18n()
+const { d, n, t } = useI18n()
 
 const {
   state,
@@ -92,8 +92,8 @@ const countWords = computed(() => {
   const shown = list.value
   if (!shown) return ''
   return shown.total > shown.items.length
-    ? t('volumes.commits.most', { count: shown.items.length, total: shown.total })
-    : t('volumes.commits.count', { count: shown.total }, shown.total)
+    ? t('volumes.commits.most', { count: n(shown.items.length), total: n(shown.total) })
+    : t('volumes.commits.count', { count: n(shown.total) }, shown.total)
 })
 
 const statusClass = computed(() => (uncertain.value ? 'volumes-subheading' : 'visually-hidden'))

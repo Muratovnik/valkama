@@ -1,6 +1,6 @@
 /**
  * The Volumes page's layout at the widths the shell takes each of its forms in — 1280, 1024, 760,
- * 620 and 390px — in both languages, scrollbars drawn, on the longest data the page meets: counts
+ * 620, 390 and 320px — in both languages, scrollbars drawn, on the longest data the page meets: counts
  * of four figures, ages of months, a goal six levels deep under titles of a sentence and a half,
  * and commits whose subjects and repositories run long. The oracle is DESIGN.md: the figures of a
  * row of numbers stand at one height (System rules, «A KPI figure»); a row's action stands in the
@@ -29,7 +29,7 @@ import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { expectGoalMeasures } from './volumesSpendPage.ts'
 
-const WIDTHS = [1280, 1024, 760, 620, 390] as const
+const WIDTHS = [1280, 1024, 760, 620, 390, 320] as const
 
 const WORDS = {
   en: {
@@ -260,6 +260,9 @@ for (const lang of ['en', 'ru'] as const)
       }, info) => {
         await openPage(page, width)
 
+        const triage = page.locator('[data-number="triage"] [data-part="figure"]')
+        await expect(triage).toHaveText(lang === 'ru' ? '1 234' : '1,234')
+
         // The figures of each row of numbers at one height.
         const rows = await figureRows(page)
         expect(rows.flat()).toHaveLength(10)
@@ -343,6 +346,9 @@ for (const lang of ['en', 'ru'] as const)
         await expect(outside).toBeHidden()
         await page.getByRole('radio', { name: words.all, exact: true }).click()
         await expect(outside).toBeVisible()
+        await expect(
+          outside.getByRole('heading', { name: lang === 'ru' ? /4\s554\s072/ : /4,554,072/ }),
+        ).toBeVisible()
         const rowsOutside = OUTSIDE.byProject.length + OUTSIDE.byLabel.length
         await expect(outside.locator('tr[data-row]')).toHaveCount(rowsOutside)
         const outsideFit = await framesFit(outside)

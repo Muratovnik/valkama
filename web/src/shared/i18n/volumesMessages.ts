@@ -28,6 +28,7 @@ export const volumesMessages = {
       label: 'Label',
     },
     refresh: 'Refresh',
+    retained: 'Showing the last successful result',
     refreshFailed: 'Could not refresh.',
     failed: 'Could not read the volumes.',
     empty: 'No work matches these filters',
@@ -36,6 +37,7 @@ export const volumesMessages = {
     ownStore:
       'Goals, work outside goals, the flow and the estimates count the main store’s spaces only.',
     numbers: {
+      previous: 'Previous snapshot',
       current: 'Current snapshot',
       timeInState: 'Longest time in current state',
       questionAge: 'Oldest unanswered question',
@@ -103,7 +105,7 @@ export const volumesMessages = {
     },
     outside: {
       label: 'Outside goals',
-      open: 'Open now {count}',
+      open: 'Open {count}',
       blocked: ', including {count} blocked',
       period: 'In this period · {done} completed, {cancelled} cancelled',
       byProject: 'By project',
@@ -199,6 +201,7 @@ export const volumesMessages = {
       label: 'Метка',
     },
     refresh: 'Обновить',
+    retained: 'Показаны данные последней успешной загрузки',
     refreshFailed: 'Не удалось обновить.',
     failed: 'Не удалось прочитать объёмы.',
     empty: 'По этим условиям задач нет',
@@ -207,6 +210,7 @@ export const volumesMessages = {
     ownStore:
       'Цели, работа вне целей, поток и оценки считают только пространства основного хранилища.',
     numbers: {
+      previous: 'Предыдущий срез',
       current: 'Срез на сейчас',
       timeInState: 'Дольше всего в текущем статусе',
       questionAge: 'Самый давний вопрос без ответа',
@@ -278,7 +282,7 @@ export const volumesMessages = {
     },
     outside: {
       label: 'Вне целей',
-      open: 'Сейчас открыто {count}',
+      open: 'Открыто {count}',
       blocked: ', из них заблокировано {count}',
       period: 'За период · выполнено {done}, отменено {cancelled}',
       byProject: 'По проектам',

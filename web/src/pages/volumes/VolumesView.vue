@@ -129,6 +129,12 @@ const shown = computed<Volumes | null>(() => {
   return state.status === 'ready' || state.status === 'degraded' ? state.payload : null
 })
 
+const previous = computed(() => read.state.value.status === 'degraded')
+const snapshotTime = computed(() => {
+  const state = read.state.value
+  return state.status === 'degraded' ? new Date(state.observed_at) : now.value
+})
+
 /** Start with the goals when present. In a space with none, the work outside goals
  * remains visible alongside the explanation. A reader's choice wins across filters. */
 const section = computed(() => pickedSection.value ?? (shown.value?.goals.length ? 'goals' : 'all'))
@@ -273,6 +279,7 @@ defineExpose({ refresh: read.refresh })
       </p>
       <PlatformStatePanel
         :state="read.state.value"
+        :degraded-label="t('volumes.retained')"
         :empty-description="t('volumes.emptyDescription')"
         @retry="read.refresh"
       >
@@ -283,7 +290,8 @@ defineExpose({ refresh: read.refresh })
               :commits-open="commitsOpen"
               :commits-unread="commitsUnread"
               :counts="payload.counts"
-              :now="now"
+              :previous="previous"
+              :now="snapshotTime"
               :period="payload.period"
               :scope="scope"
               :view="view"
@@ -317,7 +325,7 @@ defineExpose({ refresh: read.refresh })
             <VolumesFlow
               v-show="showsSection('flow')"
               :flow="payload.flow"
-              :now="now"
+              :now="snapshotTime"
               :period="payload.period"
             />
             <VolumesEstimates

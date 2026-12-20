@@ -46,13 +46,14 @@ const props = defineProps<{
   period: Volumes['period']
   scope: OperatingScope
   view: VolumesView
+  previous?: boolean
 }>()
 const emit = defineEmits<{
   /** A number pressed, with the place it opens. */
   open: [target: VolumesTarget]
 }>()
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 const words = useVolumesWords()
 
 /** What a number's press does, in words, or why it does nothing. */
@@ -82,12 +83,16 @@ const counted = computed<VolumesNumber[]>(() => {
     const parts =
       row.goals === null || row.stages === null
         ? ''
-        : t('volumes.numbers.parts', { tasks: row.tasks, goals: row.goals, stages: row.stages })
+        : t('volumes.numbers.parts', {
+            tasks: n(row.tasks),
+            goals: n(row.goals),
+            stages: n(row.stages),
+          })
     const age = row.oldest ? words.age(row.oldest.since, props.now) : ''
     return {
       key: row.category,
       label: t(`workItem.category.${row.category}`),
-      figure: String(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
+      figure: n(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
       under: age,
       hint: [parts, age && t('volumes.numbers.oldestCard', { age }), opensWords(target)]
         .filter(Boolean)
@@ -104,7 +109,7 @@ const counted = computed<VolumesNumber[]>(() => {
     {
       key: 'waiting',
       label: t('volumes.numbers.waiting'),
-      figure: String(waiting.count),
+      figure: n(waiting.count),
       under: waitingAge,
       hint: [
         waitingAge && t('volumes.numbers.oldestQuestion', { age: waitingAge }),
@@ -117,7 +122,7 @@ const counted = computed<VolumesNumber[]>(() => {
     {
       key: 'commits',
       label: t('volumes.numbers.commits'),
-      figure: commits === null ? UNKNOWN : String(commits),
+      figure: commits === null ? UNKNOWN : n(commits),
       under: '',
       hint: [
         commits === null ? t('volumes.numbers.commitsUnknown') : '',
@@ -146,9 +151,12 @@ const numbers = computed(() =>
     expanded: number.target.kind === 'commits' ? props.commitsOpen : undefined,
   })),
 )
+const snapshotLabel = computed(() =>
+  t(props.previous ? 'volumes.numbers.previous' : 'volumes.numbers.current'),
+)
 const snapshotHeading = computed(() =>
   [
-    t('volumes.numbers.current'),
+    snapshotLabel.value,
     props.counts.categories.some((row) => row.oldest) && t('volumes.numbers.timeInState'),
     props.counts.waiting_owner.oldest && t('volumes.numbers.questionAge'),
   ]
@@ -160,7 +168,7 @@ const groups = computed(() => {
   return [
     {
       key: 'current',
-      label: t('volumes.numbers.current'),
+      label: snapshotLabel.value,
       heading: snapshotHeading.value,
       numbers: numbers.value.filter((number) => !number.inPeriod),
     },

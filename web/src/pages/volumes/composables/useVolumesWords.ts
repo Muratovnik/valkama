@@ -28,7 +28,7 @@ type ProjectGroup = Volumes['outside']['by_project'][number]['project']
 const HOUR = 3600
 
 export function useVolumesWords() {
-  const { t, locale } = useI18n()
+  const { n, t, locale } = useI18n()
   const { compact, comparison, span, tokenAmount } = useGoalSpendWords()
 
   /** Volumes alone knows when the store first counted work towards a card. */
@@ -55,7 +55,7 @@ export function useVolumesWords() {
 
   /** «Closed N of M». */
   const closed = (row: VolumesGoal) =>
-    t('volumes.goals.closedOf', { closed: row.tasks.closed, total: row.tasks.total })
+    t('volumes.goals.closedOf', { closed: n(row.tasks.closed), total: n(row.tasks.total) })
 
   /** How many tasks stood under it at acceptance, or «—» with why the row gives none. */
   function baseline(row: VolumesGoal): Figure {
@@ -64,7 +64,7 @@ export function useVolumesWords() {
         text: UNKNOWN,
         hint: row.baseline_absent ? t(`volumes.goals.absent.${row.baseline_absent}`) : '',
       }
-    const text = String(row.baseline.tasks)
+    const text = n(row.baseline.tasks)
     return row.baseline.basis === 'started'
       ? { text, hint: t('volumes.goals.started') }
       : { text, hint: '' }
@@ -81,17 +81,17 @@ export function useVolumesWords() {
       const open = left.unestimated
       return {
         text: UNKNOWN,
-        hint: t('volumes.goals.unestimated', { count: open }, open),
+        hint: t('volumes.goals.unestimated', { count: n(open) }, open),
         basis: '',
       }
     }
     const hours = Math.max(1, Math.round(left.agent_seconds / HOUR))
     const anew = tokensAnew(left.tokens)
     const text = [span(hours * HOUR), anew ? tokenAmount(anew) : ''].filter(Boolean).join(PARTS)
-    const basis = t('volumes.goals.basis', { count: left.basis }, left.basis)
+    const basis = t('volumes.goals.basis', { count: n(left.basis) }, left.basis)
     const hint =
       left.unestimated > 0
-        ? t('volumes.goals.incomplete', { count: left.unestimated }, left.unestimated)
+        ? t('volumes.goals.incomplete', { count: n(left.unestimated) }, left.unestimated)
         : ''
     return { text: `≈\u{A0}${text}`, hint, basis }
   }
