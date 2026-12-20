@@ -221,7 +221,7 @@ watch(
   ([board, space, { width }]) => {
     if (!board || width === null || openedSpace === space) return
     openedSpace = space
-    if (board.scrollLeft || board.contains(document.activeElement)) return
+    if (props.filtered || board.scrollLeft || board.contains(document.activeElement)) return
 
     const first = firstColumn.value
     if (!first || first === columns.value[0]) return
@@ -235,7 +235,7 @@ function hasVisibleResult(board: HTMLElement) {
   const frame = board.getBoundingClientRect()
   for (const tile of board.querySelectorAll('[data-board-tile]')) {
     const box = tile.getBoundingClientRect()
-    if (box.left >= frame.right || box.right <= frame.left || !box.width) continue
+    if (!box.width || box.left < frame.left || box.right > frame.right) continue
     const top =
       tile.closest('.board-lane')?.querySelector('.lane-head')?.getBoundingClientRect().bottom ??
       tile.closest('.column-scroll')?.getBoundingClientRect().top ??
@@ -245,9 +245,15 @@ function hasVisibleResult(board: HTMLElement) {
   return false
 }
 watch(
-  [root, () => props.spaceId, () => JSON.stringify(props.filter), () => Boolean(firstMatch.value)],
-  ([board], _, onCleanup) => {
-    if (!board || !firstMatch.value) return
+  [
+    root,
+    // A board returning from zero results still has fallback tracks until measured.
+    () => Boolean(firstMatch.value) && (grouped.value || measured.value.width !== null),
+    () => props.spaceId,
+    () => JSON.stringify(props.filter),
+  ],
+  ([board, ready], _, onCleanup) => {
+    if (!board || !ready) return
     const frame = requestAnimationFrame(() => {
       if (!dragging.value && !hasVisibleResult(board)) void revealFirst(false)
     })
