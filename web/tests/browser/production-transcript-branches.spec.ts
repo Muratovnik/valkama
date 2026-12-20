@@ -64,9 +64,10 @@ for (const setup of conversations) {
       await expect(list).toBeHidden()
       await links.press('Enter')
       await expect(mentions).toHaveCount(87)
-      const middle = feed
-        .locator('[data-transcript-entry="sample-child-42"]')
-        .getByRole('button', { name: setup.child })
+      const middle = feed.getByRole('button', {
+        name: `${setup.child} · Review 42 · sample-child-42`,
+        exact: true,
+      })
       await middle.press('Enter')
       await expect(panel.getByText('Fictional child response')).toBeVisible()
       expect(calls.some((query) => query.get('agent_id') === 'sample-child-42')).toBe(true)

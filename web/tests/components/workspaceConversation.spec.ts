@@ -102,7 +102,9 @@ it('keeps both reading positions, pauses the hidden tab and sends links to the w
     expect(reader.text()).not.toContain(target.session_id)
     const parent = feed().element
     parent.scrollTop = 73
-    const trigger = wrapper.get(`[aria-label="${i18n.global.t('transcript.child')}"]`)
+    const trigger = wrapper.get(
+      `[aria-label="${i18n.global.t('transcript.child')} · Review · sample-agent"]`,
+    )
     await trigger.trigger('click')
     await flushPromises()
     const report = feed().element

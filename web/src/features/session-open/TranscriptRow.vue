@@ -92,6 +92,12 @@ const byline = computed(() => ({
 }))
 const longName = computed(() => toolMessage.value && speaker.value.length > 36)
 const inlineHeading = computed(() => hasDetails.value && !longName.value && !props.entry.child)
+const childLabel = computed(() => {
+  const { child, name } = props.entry
+  return [t('transcript.child'), name, child?.agent_id ?? child?.session_id]
+    .filter(Boolean)
+    .join(' · ')
+})
 function openChild(event: MouseEvent) {
   if (props.entry.child && event.currentTarget instanceof HTMLElement) {
     emit('inspect')
@@ -119,10 +125,10 @@ function openChild(event: MouseEvent) {
     >
       <VButton
         v-if="entry.child"
-        v-tooltip.name="t('transcript.child')"
+        v-tooltip.name="childLabel"
         variant="ghost"
         size="inline"
-        :aria-label="t('transcript.child')"
+        :aria-label="childLabel"
         icon
         @click="openChild"
       >
