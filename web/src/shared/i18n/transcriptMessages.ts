@@ -8,6 +8,7 @@ export const transcriptMessages = {
     returnToChat: 'Back to conversation',
     linked: 'Linked item',
     folded: 'Collapsed. Press Enter to expand.',
+    actions: 'Conversation actions',
     preview: 'Preview conversation',
     openTab: 'Open conversation in a tab',
     backToQuestions: 'Back to questions',
@@ -82,6 +83,7 @@ export const transcriptMessages = {
     details: 'Session details',
   },
   ru: {
+    actions: 'Действия с перепиской',
     resizePane: 'Ширина соседней панели',
     pinPane: 'Закрепить вкладку',
     unpinPane: 'Открепить вкладку',

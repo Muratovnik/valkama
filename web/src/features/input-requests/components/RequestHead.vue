@@ -21,6 +21,7 @@ import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import EntryHead from '@/shared/ui/EntryHead.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
   /** The answer can be changed from here. */
@@ -130,11 +131,18 @@ defineExpose({ height })
         :label="t('requests.changeAnswer')"
         @click="emit('change-answer')"
       />
-      <EntryAction
+      <VMenu
         v-if="preview"
-        icon="message-square"
-        :label="t('transcript.preview')"
-        @click="preview"
+        :label="t('transcript.actions')"
+        :entries="[
+          {
+            key: 'preview',
+            kind: 'action',
+            label: t('transcript.preview'),
+            opens: true,
+            select: preview,
+          },
+        ]"
       />
       <slot name="actions" />
     </template>

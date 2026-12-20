@@ -183,6 +183,7 @@ function press(event: MouseEvent) {
       const sessionTitle = session.value.title || session.value.folder
       reader.open({
         session_id: id,
+        agent_id: executor.agent || undefined,
         ...(executor.family ? { client: executor.family } : {}),
         ...(sessionTitle ? { sessionTitle } : {}),
       })

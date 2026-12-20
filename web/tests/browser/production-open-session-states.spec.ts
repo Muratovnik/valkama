@@ -200,7 +200,7 @@ for (const locale of ['en', 'ru'] as const)
       await expect
         .poll(() => markNames(head))
         .toContain(locale === 'en' ? 'by your setting' : 'по настройке')
-      const name = head.locator('.open-action-name')
+      const name = page.locator('.drawer .card-holder-value .open-action-name')
       await expect(name).toHaveText('claude')
       const id = page.locator('.drawer .card-holder-value').getByRole('button', {
         name:
@@ -208,7 +208,7 @@ for (const locale of ['en', 'ru'] as const)
             ? 'Read transcript for claude, 6f1c2a8e…0001'
             : 'Читать переписку, claude, 6f1c2a8e…0001',
       })
-      await expect(id).toHaveText('6f1c2a8e…0001')
+      await expect(id.locator('.holder-id')).toHaveText('6f1c2a8e…0001')
       const cut = await name.evaluate((node) => node.scrollWidth > node.clientWidth)
       expect(cut, 'the holder’s name is cut').toBe(false)
       // Nothing of the card reaches past the drawer's edge on a phone either.
@@ -334,24 +334,27 @@ for (const [locale, said, parent] of [
  * section on show holds: Overview keeps its place in the page while another is up.
  */
 const whyGaps = (page: Page) =>
-  page.locator('.drawer .open-action-still:visible').evaluateAll((all) =>
-    all.map((still) => {
-      const glyph = still.querySelector('.open-action-why svg')?.getBoundingClientRect()
-      const walker = document.createTreeWalker(still, NodeFilter.SHOW_TEXT)
-      let last: DOMRect | undefined
-      for (let at = walker.nextNode(); at; at = walker.nextNode()) {
-        if (!at.textContent?.trim() || at.parentElement?.closest('.info-tip')) continue
-        const range = document.createRange()
-        range.selectNodeContents(at)
-        last = [...range.getClientRects()].at(-1) ?? last
-      }
-      if (!glyph || !last) return Number.NaN
-      const level = Math.abs(glyph.top + glyph.height / 2 - (last.top + last.height / 2)) <= 4
-      if (level) return Math.round(glyph.left - last.right)
-      const below = glyph.top >= last.bottom - 1
-      return below ? Math.round(glyph.left - still.getBoundingClientRect().left) : Number.NaN
-    }),
-  )
+  page
+    .locator('.drawer .open-action-root:visible')
+    .filter({ has: page.locator('.open-action-still') })
+    .evaluateAll((all) =>
+      all.map((still) => {
+        const glyph = still.querySelector('.open-action-why svg')?.getBoundingClientRect()
+        const walker = document.createTreeWalker(still, NodeFilter.SHOW_TEXT)
+        let last: DOMRect | undefined
+        for (let at = walker.nextNode(); at; at = walker.nextNode()) {
+          if (!at.textContent?.trim() || at.parentElement?.closest('.info-tip')) continue
+          const range = document.createRange()
+          range.selectNodeContents(at)
+          last = [...range.getClientRects()].at(-1) ?? last
+        }
+        if (!glyph || !last) return Number.NaN
+        const level = Math.abs(glyph.top + glyph.height / 2 - (last.top + last.height / 2)) <= 4
+        if (level) return Math.round(glyph.left - last.right)
+        const below = glyph.top >= last.bottom - 1
+        return below ? Math.round(glyph.left - still.getBoundingClientRect().left) : Number.NaN
+      }),
+    )
 
 for (const locale of ['en', 'ru'] as const)
   for (const width of [1500, 390])
@@ -372,7 +375,7 @@ for (const locale of ['en', 'ru'] as const)
 test('a holder’s name and what keeps it from opening are told apart', async ({ page }) => {
   await openCard(page)
   const lost = page
-    .locator('.drawer .step-holder .open-action-still')
+    .locator('.drawer .step-holder .open-action-root')
     .filter({ hasText: 'not in client' })
   const inks = await lost.evaluate((still) =>
     ['.open-action-name', '.open-action-place'].map(

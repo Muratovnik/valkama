@@ -108,3 +108,26 @@ for (const { source, disclosure, branch } of [
     await expect.poll(() => inSightClear(entry)).toBe(true)
   })
 }
+
+test('a tab resumes its branch and an explicit holder link restores parent messages', async ({
+  page,
+}) => {
+  const setup = conversations[0]
+  await openCard(page, { ...setup, width: 390 })
+  await transcriptFixture(page, true)
+  const panel = await openFirstConversation(page, setup)
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  const card = tabs.getByRole('tab', { name: /MAIN-264/u })
+  const reader = tabs.getByRole('tab', { name: /6f1c2a8e/u })
+  const feed = panel.getByRole('region', { name: setup.feed, exact: true })
+  await feed.getByRole('button', { name: setup.child }).click()
+  await expect(feed).toContainText('Fictional child response')
+  await card.click()
+  await reader.click()
+  await expect(feed).toContainText('Fictional child response')
+  await card.click()
+  await page.locator('.card-holder').getByRole('button', { name: setup.read }).click()
+  await expect(feed).toContainText('Which check failed?')
+  await expect(feed).not.toContainText('Fictional child response')
+  await expect(reader).toHaveAttribute('aria-selected', 'true')
+})

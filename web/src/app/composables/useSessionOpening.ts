@@ -20,6 +20,7 @@ import type { ModuleRegistration } from '@/shared/api/platformModuleContract.ts'
 import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import { overlayTop } from '@/shared/ui/overlayStack.ts'
 
@@ -30,7 +31,7 @@ interface SessionOpeningInputs {
   /** The session an address named, until it is opened. */
   pendingSession: Ref<string>
   current: () => string
-  read: (target: TranscriptTarget, source?: string) => boolean
+  read: (target: TranscriptSelection, source?: string) => boolean
   refused: () => void
   scope: () => PlatformRoute['scope']
   writable: () => boolean
@@ -65,7 +66,7 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
       actor = null,
       source,
     }: {
-      actor?: TranscriptTarget | null
+      actor?: (TranscriptTarget & { title?: string }) | null
       mode?: 'read' | 'details' | 'preview' | 'navigate'
       source?: string
     } = {},

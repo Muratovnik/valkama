@@ -302,6 +302,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               :client="agent?.executor?.family"
               :agent="childId"
               :label="readLabel"
+              :session-title="name || type"
             />
           </div>
           <UsageFacts
