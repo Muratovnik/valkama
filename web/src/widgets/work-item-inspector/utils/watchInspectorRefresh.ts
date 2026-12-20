@@ -25,13 +25,14 @@ function relations(board: PlanningReadModel, row: WorkItemRow) {
   const byId = WORK_ITEM_TREE.isContainer(row)
     ? new Map(board.work_items.map((item) => [item.work_item_id, item]))
     : null
+  const related = board.work_items.filter(
+    (item) =>
+      ends.has(item.work_item_id) ||
+      (byId && ancestorsOf(item, byId).some((parent) => parent.work_item_id === id)),
+  )
   return JSON.stringify([
     links,
-    board.work_items.filter(
-      (item) =>
-        ends.has(item.work_item_id) ||
-        (byId && ancestorsOf(item, byId).some((parent) => parent.work_item_id === id)),
-    ),
+    related.map((item) => [item, board.live_work?.[item.work_item_id]]),
     board.other_space_ends?.filter((item) => ends.has(item.work_item_id)),
     board.live_work?.[id],
   ])
@@ -40,7 +41,27 @@ function relations(board: PlanningReadModel, row: WorkItemRow) {
 function snapshot(card: Card) {
   const board = card.board
   const row = board?.work_items.find((item) => item.reference === card.reference)
-  return board && row ? { row, related: relations(board, row) } : null
+  return board && row ? { board, row, related: relations(board, row) } : null
+}
+
+/** A mention quotes the other item's current words. Editing those need not tell this item again. */
+function sourcesChanged(before: PlanningReadModel, after: PlanningReadModel, item: WorkItem) {
+  const sources = new Set(item.mentions?.map((mention) => mention.from))
+  for (const comment of item.comments) for (const told of comment.mentions ?? []) sources.add(told)
+  if (item.deferred?.until_item) sources.add(item.deferred.until_item)
+  if (!sources.size) return false
+  const read = (board: PlanningReadModel) =>
+    board.work_items.filter((row) => sources.has(row.reference))
+  const current = read(after)
+  return current.length !== sources.size || JSON.stringify(read(before)) !== JSON.stringify(current)
+}
+
+function agrees(row: WorkItemRow, item: WorkItem) {
+  return Object.entries(row).every(
+    ([key, value]) =>
+      !Object.hasOwn(item, key) ||
+      JSON.stringify(item[key as keyof WorkItem]) === JSON.stringify(value),
+  )
 }
 
 function covered(
@@ -50,7 +71,9 @@ function covered(
 ) {
   if (!before || !after || !item || before.related !== after.related) return false
   const { row } = after
-  if (item.work_item_id !== row.work_item_id || item.revision !== row.revision) return false
+  // Closed items have no activity time that could reveal a new mention from another item.
+  if (!row.open || !agrees(row, item) || sourcesChanged(before.board, after.board, item))
+    return false
   if (before.row.revision === row.revision)
     return JSON.stringify(before.row) === JSON.stringify(row)
   // The write already read this revision. A comment or question may have followed it independently.

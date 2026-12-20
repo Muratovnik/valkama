@@ -8,6 +8,7 @@ import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import { fetchPlanning, fetchWorkItem, subscribePlanning } from '@/shared/api/planningApi.ts'
 import { validateReadModel } from '@/shared/api/planningModel.ts'
+import type { PlanningReadModel, WorkItem, WorkItemRow } from '@/shared/api/planningModel.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
@@ -54,13 +55,18 @@ vi.mock('@/pages/planning/utils/inspectorView.ts', async (load) => {
   }
 })
 
-async function openCard() {
+type Fixture = { board: PlanningReadModel; item: WorkItem; other: WorkItemRow; row: WorkItemRow }
+async function openCard(prepare?: (fixture: Fixture) => void) {
   serveWrites({})
   vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
   const board = validateReadModel(structuredClone(planningReadModel))
   board.links = []
+  const [row, other] = board.work_items
+  if (!row || !other) throw new Error('Expected both items')
+  const item: WorkItem = { ...workItem, links: [] }
+  prepare?.({ board, item, row, other })
   vi.mocked(fetchPlanning).mockResolvedValue(structuredClone(board))
-  vi.mocked(fetchWorkItem).mockResolvedValue({ ...workItem, links: [] })
+  vi.mocked(fetchWorkItem).mockResolvedValue(item)
   const wrapper = mount(PlanningModuleSurface, {
     props: {
       context: {
@@ -101,13 +107,121 @@ async function openCard() {
   await flushPromises()
   expect(fetchWorkItem).toHaveBeenCalledOnce()
   const stream = vi.mocked(subscribePlanning).mock.calls.at(-1)?.[1]
-  const [row, other] = board.work_items
-  if (!stream || !row || !other) throw new Error('Expected the space stream and both items')
-  return { wrapper, board, stream, row, other }
+  if (!stream) throw new Error('Expected the space stream')
+  return { wrapper, board, stream, row, other, item }
 }
 
 describe('open card reads', () => {
   useInspectorHarness()
+  it('keeps the manual refresh when an unrelated stream frame wins the space read', async () => {
+    const { wrapper, board, other, stream } = await openCard()
+    let finish!: (board: PlanningReadModel) => void
+    vi.mocked(fetchPlanning).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const refresh = wrapper.vm.refresh()
+    other.revision++
+    stream.snapshot(structuredClone(board))
+    await flushPromises()
+    finish(board)
+    await refresh
+    await flushPromises()
+    expect(fetchWorkItem).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+  it.each([true, false])(
+    'refreshes a mention from another item (existing quote %s)',
+    async (existing) => {
+      const mention = {
+        from: planningReadModel.work_items[1]?.reference ?? null,
+        quote: 'Original words',
+        in: 'description' as const,
+        comment_id: null,
+        at: workItem.created_at,
+        author: 'Sam',
+        by_person: true,
+      }
+      const { wrapper, board, stream, other, item } = await openCard(({ item, row }) => {
+        if (existing) item.mentions = [mention]
+        else {
+          item.open = false
+          row.open = false
+        }
+      })
+      if (existing) expect(wrapper.text()).toContain('Original words')
+      else other.comment_count++
+      other.revision++
+      vi.mocked(fetchWorkItem).mockResolvedValue({
+        ...item,
+        mentions: [
+          {
+            ...mention,
+            quote: 'New words',
+            in: existing ? 'description' : 'comment',
+            comment_id: existing ? null : 7,
+          },
+        ],
+      })
+      stream.snapshot(structuredClone(board))
+      await flushPromises()
+      expect(wrapper.text()).toContain('New words')
+      wrapper.unmount()
+    },
+  )
+
+  it('updates goal participants when only a step holder leaves', async () => {
+    const { wrapper, board, stream, item } = await openCard(({ board, item, row, other }) => {
+      const goal = { kind: 'goal', state: null, container_state: 'in_progress' } as const
+      Object.assign(item, goal)
+      Object.assign(row, goal)
+      other.parent_id = row.work_item_id
+      other.checklist = structuredClone(workItem.checklist)
+      board.live_work = { [other.work_item_id]: { state: 'working' } }
+      item.participants = [
+        {
+          session: 'worker',
+          label: 'Sam',
+          client: 'client',
+          last_seen: item.updated_at,
+          follows: false,
+          holds: [other.reference],
+        },
+      ]
+    })
+    board.live_work = {}
+    vi.mocked(fetchWorkItem).mockResolvedValue({ ...item, participants: [] })
+    stream.snapshot(structuredClone(board))
+    await flushPromises()
+    expect(wrapper.getComponent({ name: 'InspectorFacts' }).props('item')).toMatchObject({
+      participants: [],
+    })
+    wrapper.unmount()
+  })
+
+  it('honours a newer title even when the board echoes the revision just saved', async () => {
+    const { wrapper, board, row, item } = await openCard()
+    serveWrites({
+      '/api/planning/work-item/update': () => {
+        row.revision++
+        row.labels = ['review']
+        const saved = { ...item, revision: row.revision, labels: row.labels }
+        row.title = 'Renamed while loading'
+        vi.mocked(fetchWorkItem)
+          .mockResolvedValueOnce(saved)
+          .mockResolvedValue({ ...saved, title: row.title })
+        vi.mocked(fetchPlanning).mockResolvedValue(structuredClone(board))
+        return json(saved)
+      },
+    })
+    wrapper.getComponent({ name: 'InspectorFacts' }).vm.$emit('fact', { labels: ['review'] })
+    await flushPromises()
+    expect(wrapper.getComponent({ name: 'InspectorFacts' }).props('item')).toMatchObject({
+      title: row.title,
+    })
+    wrapper.unmount()
+  })
   it.each([false, true])(
     'reads the saved record once and ignores an unrelated change (stream first %s)',
     async (streamFirst) => {

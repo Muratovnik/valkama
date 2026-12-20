@@ -185,6 +185,7 @@ const version = ref(0)
  */
 const cardVersion = ref(0)
 const forcedRead = ref(0)
+let manualRead: number | undefined
 /** The space answered again; the card hears it only when it is news to what was drawn. */
 function spaceAnswered(drawn: boolean) {
   version.value += 1
@@ -377,7 +378,12 @@ const { connection: liveConnection, reconnect } = usePlanningSubscription(
     // card twice. Back from a dropped connection it is news whatever it says: what the
     // space does not carry, a question or a history, may have moved while the page was away.
     if (!returning && holdsResource(resource.value, key, next)) return
-    if (returning) forcedRead.value++
+    // The stream supersedes the pending space read and takes over its manual refresh.
+    if (
+      returning ||
+      (resource.value.pendingKey === key && manualRead === resource.value.generation)
+    )
+      forcedRead.value++
     const drawn = returning || model.value !== null
     resource.value = beginResource(resource.value, key)
     resource.value = resolveResource(resource.value, resource.value.generation, key, next)
@@ -401,6 +407,7 @@ async function loadPlanning(forceCard = false) {
   const key = planningKey.value
   resource.value = beginResource(resource.value, key)
   const generation = resource.value.generation
+  if (forceCard) manualRead = generation
   if (routeSelection.value.status === 'unavailable' || target === null) {
     resource.value = { ...cancelResource(resource.value), data: null }
     planning.value = uiUnavailable(t('platform.planning.otherSpace'))
