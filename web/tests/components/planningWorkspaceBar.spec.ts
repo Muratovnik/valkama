@@ -268,7 +268,7 @@ describe('the work bar', () => {
       const wrapper = bar(
         {
           counts: { ...COUNTS, matchedOpen, matchedClosed },
-          filter: { text: '', closed },
+          filter: { text: '', closed: { from: '', to: '', ...closed } },
           filtered: true,
         },
         locale,
