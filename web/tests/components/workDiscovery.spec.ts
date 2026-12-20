@@ -254,8 +254,8 @@ describe('supporting copy', () => {
     expect(wrapper.emitted('attach')).toEqual([[{ value: 'note-1', label: 'Release decision' }]])
   })
   it.each([
-    ['en', 'New work'],
-    ['ru', 'Новая работа'],
+    ['en', 'New task'],
+    ['ru', 'Новая задача'],
   ])(
     'creates work with the concise %s title and existing form semantics',
     async (locale, title) => {
@@ -267,7 +267,7 @@ describe('supporting copy', () => {
           stubs: { OverlayHost: { template: '<div><slot /></div>' } },
         },
       })
-      expect(wrapper.text()).toContain(title)
+      expect(wrapper.get('h2').text()).toBe(title)
       await wrapper.get('input').setValue('  Ship the improvement  ')
       await wrapper.get('form').trigger('submit')
       await flushPromises()

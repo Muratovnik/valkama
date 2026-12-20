@@ -105,7 +105,7 @@ test('in a narrow window two fields side by side keep their inputs level, whatev
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.getByRole('button', { name: 'New task' }).click()
-  const dialog = page.getByRole('dialog', { name: 'New work' })
+  const dialog = page.getByRole('dialog', { name: 'New task' })
   await expect(dialog).toHaveCSS('transform', 'none')
   const project = await dialog.getByRole('combobox', { name: 'Project' }).boundingBox()
   const labels = await dialog.locator('.combo-box').first().boundingBox()

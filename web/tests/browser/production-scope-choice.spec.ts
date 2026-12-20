@@ -167,7 +167,7 @@ for (const lang of ['en', 'ru']) {
       await page.getByRole('button', { name: create, exact: true }).click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toHaveAccessibleName(
-        lang === 'ru' ? 'Новая работа в SIDE' : 'New work item in SIDE',
+        lang === 'ru' ? 'Новая задача в SIDE' : 'New task in SIDE',
       )
       const project = dialog.getByRole('combobox', {
         name: lang === 'ru' ? 'Проект' : 'Project',

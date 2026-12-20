@@ -20,7 +20,13 @@ export const workItemComposeMessages = {
       chooseOpenParent: 'Choose an open parent or clear the parent field.',
       project: 'Project',
       anyProject: 'Any project',
-      newInSpace: 'New work item in {key}',
+      newTitle: {
+        bug: 'New bug',
+        goal: 'New goal',
+        improvement: 'New improvement',
+        stage: 'New stage',
+      },
+      newInSpace: '{heading} in {key}',
       created: 'Created {reference}.',
       destination: 'Will be created in {space}, in “{state}”.',
       destinationUnreadable:
@@ -50,7 +56,13 @@ export const workItemComposeMessages = {
       chooseOpenParent: 'Выберите открытого родителя или очистите поле «Родитель».',
       project: 'Проект',
       anyProject: 'Любой проект',
-      newInSpace: 'Новая работа в {key}',
+      newTitle: {
+        bug: 'Новый дефект',
+        goal: 'Новая цель',
+        improvement: 'Новое улучшение',
+        stage: 'Новый этап',
+      },
+      newInSpace: '{heading} в {key}',
       created: 'Создана карточка {reference}.',
       destination: 'Будет создано в {space}, состояние «{state}».',
       destinationUnreadable:

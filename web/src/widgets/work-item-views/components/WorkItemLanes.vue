@@ -41,6 +41,7 @@ import { useColumnsInView } from '@/widgets/work-item-views/composables/useColum
 import { useLandedCells } from '@/widgets/work-item-views/composables/useLandedCells.ts'
 import { useLaneClearance } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import { useLaneCollapse } from '@/widgets/work-item-views/composables/useLaneCollapse.ts'
+import { columnSummary } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { outOfSight } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardLane, HeldIn } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
@@ -60,8 +61,6 @@ const props = defineProps<{
   filtered: boolean
   folded: ReadonlySet<string>
   lanes: BoardLane[]
-  /** What an agent's session is doing on each item with live work, by item id. */
-  live: Readonly<Record<string, LiveWork>>
   /** Whose folded lanes these are: the planning space. */
   spaceId: string
   states: WorkflowState[]
@@ -70,6 +69,8 @@ const props = defineProps<{
   waiting: Map<string, string>
   writable: boolean
   hintId?: string
+  /** What an agent's session is doing on each item with live work, by item id. */
+  live?: Readonly<Record<string, LiveWork>>
   movingColumn?: string
   selectedId?: string | null
 }>()
@@ -156,12 +157,16 @@ const stateItems = computed(() => {
   return items
 })
 
-const hasActivityLine = computed(() =>
-  props.states.some(
-    (state) =>
-      state.category === 'active' && !isFoldedState(state) && stateItems.value.has(state.state_id),
-  ),
+const columns = computed(() =>
+  props.states.map((state) => ({
+    state,
+    ...columnSummary(state, stateItems.value.get(state.state_id) ?? [], props.live),
+  })),
 )
+const hasActivityLine = computed(() =>
+  columns.value.some(({ state, working }) => !isFoldedState(state) && working !== 0),
+)
+const tileActivity = computed(() => props.live ?? {})
 
 function isFolded(lane: BoardLane): boolean {
   return folded(lane, props.filtered)
@@ -256,9 +261,7 @@ defineExpose({ reveal })
       class="lanes-track"
     >
       <WorkItemLanesHead
-        :states="props.states"
-        :items="stateItems"
-        :live="props.live"
+        :columns="columns"
         :folded="props.folded"
         :moving-column="props.movingColumn"
         @fold="emit('fold', $event)"
@@ -317,7 +320,7 @@ defineExpose({ reveal })
                 :selected-id="props.selectedId"
                 :stages="lane.stages"
                 :waiting="props.waiting"
-                :live="props.live"
+                :live="tileActivity"
                 :filter="props.filter"
                 :hint-id="props.hintId"
                 :landable="isLanding(lane)"

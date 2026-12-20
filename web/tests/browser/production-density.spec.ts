@@ -21,9 +21,9 @@ import { largeChainHere, serve as serveChain, showChain } from './chainFixtures.
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
-/** The button that grouped the board before the view's menu held the grouping. */
+/** The old button selected a specific grouping directly. */
 const GROUPING = 'Group the board by goal'
-const VIEW = 'View: Kanban · Sort'
+const VIEW = 'View: Kanban'
 
 /** What a part of the page is drawn at. */
 const drawn = (part: Locator) =>
@@ -203,6 +203,9 @@ const allOneRow = async (page: Page) =>
   page.locator('.workspace-tools').evaluate((row) =>
     [
       '[data-workspace-view]',
+      'button[aria-label="Grouping"]',
+      'button[aria-label^="Sort:"]',
+      'button[aria-label="Saved views"]',
       '[data-scope-choice="board"]',
       'input[role="combobox"]',
       '.workspace-action',
@@ -212,11 +215,13 @@ const allOneRow = async (page: Page) =>
     }),
   )
 
-/** The view's menu: its button in the bar, and a choice of its grouping by the keyboard. */
+const grouping = (page: Page) => page.getByRole('button', { name: 'Grouping', exact: true })
 const viewMenu = (page: Page) =>
   page.locator('.workspace-tools').getByRole('button', { name: VIEW })
 async function groupFromKeyboard(page: Page, choice: string) {
   await viewMenu(page).focus()
+  await page.keyboard.press('Tab')
+  await expect(grouping(page)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menu')).toBeVisible()
   await page.getByRole('menuitemradio', { name: choice }).focus()
@@ -224,15 +229,13 @@ async function groupFromKeyboard(page: Page, choice: string) {
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
-test('the view’s menu is the control its neighbours are, and holds how the view is arranged', async ({
-  page,
-}) => {
+test('the keyboard reaches every view control on the way to the filter', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   await serve(page)
   await openBoard(page, {})
   await expect(page.locator('.workspace-tools').getByRole('switch')).toHaveCount(0)
-  // No grouping or preset stands in the row as a button of its own.
+  // Individual grouping choices stay inside the menu.
   await expect(
     page.locator('.workspace-tools').getByRole('button', { name: GROUPING }),
   ).toHaveCount(0)
@@ -242,12 +245,15 @@ test('the view’s menu is the control its neighbours are, and holds how the vie
   // Every control of the row stands at one top and one height.
   expect(new Set(await allOneRow(page)).size).toBe(1)
 
-  // Tab goes from the view menu to the scope picker and then the field. The grouping is
-  // chosen from the keyboard in the menu, and focus comes back to its button.
+  // A keyboard choice restores the grouping trigger. Tab continues in reading order.
   await groupFromKeyboard(page, 'By goal')
-  await expect(viewMenu(page)).toBeFocused()
+  await expect(grouping(page)).toBeFocused()
   await expect(page.locator('.board-lane').first()).toBeVisible()
   expect(new Set(await allOneRow(page)).size).toBe(1)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: /^Sort:/u })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Saved views' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Space and project' })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -257,10 +263,12 @@ test('the view’s menu is the control its neighbours are, and holds how the vie
   expect(new Set(await allOneRow(page)).size).toBe(1)
 })
 
-/** Every control of the bar as it is drawn: a choice in the view's menu may not move one of them. */
+/** Every control of the bar as it is drawn: a choice of grouping may not move one of them. */
 const barControls = (page: Page) =>
   page
-    .locator('[data-workspace-view], [data-scope-choice="board"], .filter-box, .workspace-action')
+    .locator(
+      '[data-workspace-view], button[aria-label="Grouping"], button[aria-label^="Sort:"], button[aria-label="Saved views"], [data-scope-choice="board"], .filter-box, .workspace-action',
+    )
     .evaluateAll((controls) =>
       controls
         .filter((control) => getComputedStyle(control).display !== 'none')
@@ -285,11 +293,11 @@ for (const width of [1680, 1440, 1260, 1024, 996, 960, 900, 760, 700, 390]) {
     await openBoard(page, {})
     await expect(viewMenu(page)).toBeVisible()
     const resting = await barControls(page)
-    await viewMenu(page).click()
+    await grouping(page).click()
     await page.getByRole('menuitemradio', { name: 'By goal' }).click()
     await expect(page.locator('.board-lane').first()).toBeVisible()
     expect(await barControls(page)).toEqual(resting)
-    await viewMenu(page).click()
+    await grouping(page).click()
     await page.getByRole('menuitemradio', { name: 'No grouping' }).click()
     await expect(page.locator('.board-lane')).toHaveCount(0)
     expect(await barControls(page)).toEqual(resting)
@@ -329,7 +337,7 @@ test('a window of 1024px keeps the view menu’s word on the row, at the field�
   await installBackend(page)
   await serve(page)
   await openBoard(page, {})
-  await expect(viewMenu(page)).toHaveText('Kanban · Sort', { useInnerText: true })
+  await expect(viewMenu(page)).toHaveText('Kanban', { useInnerText: true })
   const box = await viewMenu(page).boundingBox()
   expect(box?.height).toBe(36)
   const field = await page.locator('.filter-box').boundingBox()

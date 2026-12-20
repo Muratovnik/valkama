@@ -74,7 +74,8 @@ async function openComposer(page: Page) {
   await installBackend(page)
   await page.goto(boardRoute())
   await page.getByRole('button', { name: 'New task' }).click()
-  const dialog = page.getByRole('dialog', { name: 'New work' })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAccessibleName('New task')
   await expect(dialog).toHaveCSS('transform', 'none')
   return dialog
 }
@@ -128,6 +129,7 @@ for (const width of [1280, 390]) {
     const priority = dialog.getByRole('combobox', { name: 'Priority', exact: true })
     await chooseWithPointer(page, kind, /^Goal$/u)
     await expect(kind).toContainText('Goal')
+    await expect(dialog).toHaveAccessibleName('New goal')
     await chooseWithPointer(page, priority, /^High/u)
     await expect(priority).toContainText('High')
 

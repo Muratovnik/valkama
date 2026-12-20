@@ -6,28 +6,21 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
-import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
-  category: WorkflowState['category']
-  items: readonly WorkItemBrief[]
-  live: Readonly<Record<string, LiveWork>>
+  count: number
+  working: number | null
 }>()
 const { t } = useI18n()
-// Count matching cards, including off-screen pages and work on individual checklist steps.
-const working = computed(
-  () => props.items.filter((item) => props.live[item.work_item_id]?.state === 'working').length,
-)
 const hint = computed(() =>
-  working.value
-    ? t('workItem.columnActivity', { working: working.value, total: props.items.length })
+  props.working
+    ? t('workItem.columnActivity', { working: props.working, total: props.count })
     : t('workItem.columnSignalHint'),
 )
 const label = computed(() =>
-  working.value
-    ? t('workItem.columnWorking', { count: working.value })
+  props.working
+    ? t('workItem.columnWorking', { count: props.working })
     : t('workItem.columnNoSignal'),
 )
 </script>
@@ -39,10 +32,10 @@ const label = computed(() =>
       <span
         class="column-count"
         data-column-total
-        >{{ items.length }}</span
+        >{{ count }}</span
       >
     </div>
-    <template v-if="category === 'active' && items.length">
+    <template v-if="working !== 0">
       <span
         v-tooltip.detail="hint"
         class="column-working"

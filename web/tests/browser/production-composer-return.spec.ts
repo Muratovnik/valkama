@@ -25,7 +25,7 @@ test('creating in the background leaves the portfolio and its focus alone at 390
   const board = page.locator('.work-item-board')
   await expect(board).toBeVisible()
   await page.getByRole('button', { name: 'New task', exact: true }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'New work', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'New task', exact: true })
   await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill(workItem.title)
   await dialog.getByRole('button', { name: 'Create work item', exact: true }).click()
   try {

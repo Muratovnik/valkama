@@ -1,5 +1,5 @@
 /**
- * The Work header's view menu as the saved-view specs drive it: the space the read answers, its
+ * The Work header's saved views menu as the saved-view specs drive it: the space the read answers, its
  * address, the menu's words in each language, and the menu opened, chosen from and listed.
  */
 import { expect } from '@playwright/test'
@@ -14,7 +14,8 @@ import { planningReadFor } from './planningReadFixture.ts'
 
 export const WORDS = {
   en: {
-    menu: /^View: (?:(?:Kanban|List) · Sort|Graph)$/u,
+    menu: 'Saved views',
+    group: 'Grouping',
     grouping: 'By goal',
     flat: 'No grouping',
     save: 'Save view…',
@@ -30,7 +31,8 @@ export const WORDS = {
     gone: ['Workable', 'Assigned', 'Has a holder', 'By goal', 'Group the board by goal'],
   },
   ru: {
-    menu: /^Вид: (?:(?:Канбан|Список) · Сортировка|Граф)$/u,
+    menu: 'Сохранённые виды',
+    group: 'Группировка',
     grouping: 'По цели',
     flat: 'Без группировки',
     save: 'Сохранить вид…',
@@ -90,7 +92,7 @@ export async function openSpace(page: Page, space = spaceRef, state: Record<stri
 }
 
 export const menuButton = (page: Page, locale: Locale) =>
-  page.locator('.workspace-head').getByRole('button', { name: WORDS[locale].menu })
+  page.locator('.workspace-head').getByRole('button', { name: WORDS[locale].menu, exact: true })
 
 export async function openMenu(page: Page, locale: Locale) {
   await menuButton(page, locale).click()

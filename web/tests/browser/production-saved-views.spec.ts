@@ -1,10 +1,9 @@
 /**
- * The Work header after its presets and its grouping button left it, in the built
+ * The Work header and its separate view controls in the built
  * application, in English and in Russian, at a desk's width and a phone's.
  *
- * The filter menu offers the conditions that used to be presets. The current view
- * opens the menu for switching and grouping views. That menu also saves the address
- * state under a name for the space, restores it, and deletes it. A view saved in one space
+ * The filter menu offers the conditions that used to be presets. The saved views
+ * menu saves the address state under a name for the space, restores it, and deletes it. A view saved in one space
  * is not offered in another, and a reload keeps the list, because it is the
  * owner's setting on this machine.
  *
@@ -31,6 +30,7 @@ import {
 } from './savedViewsPage.ts'
 import { sixtyLabelSpace } from './served/filter.ts'
 import { test } from './test.ts'
+import { chooseGrouping } from './workspacePage.ts'
 
 /** The references the stage draws now. */
 const drawn = (page: Page) =>
@@ -86,7 +86,10 @@ function measureHead(page: Page) {
 }
 
 for (const locale of ['en', 'ru'] as const)
-  for (const width of [1280, 390])
+  for (const [width, rows] of [
+    [1280, 1],
+    [390, 2],
+  ] as const)
     test(`the Work header holds the view's menu and no presets (${locale}, ${width}px)`, async ({
       page,
     }) => {
@@ -95,7 +98,7 @@ for (const locale of ['en', 'ru'] as const)
       await openSpace(page)
       const head = page.locator('.workspace-head')
 
-      // No preset and no grouping stands in the header as a button of its own.
+      // Individual presets and grouping choices stay inside their menus.
       for (const word of words.gone)
         await expect(head.getByRole('button', { name: word, exact: true })).toHaveCount(0)
       await expect(menuButton(page, locale)).toBeVisible()
@@ -106,7 +109,7 @@ for (const locale of ['en', 'ru'] as const)
       const heights = new Set(geometry.controls.map((control) => Math.round(control.height)))
       expect([...heights], JSON.stringify(geometry.controls)).toHaveLength(1)
       const tops = new Set(geometry.controls.map((control) => Math.round(control.top)))
-      expect([...tops], 'one row').toHaveLength(1)
+      expect([...tops], 'the filter and action wrap together on a phone').toHaveLength(rows)
       expect(geometry.outside, 'reaching past the head').toEqual([])
       await expectNoSilentClipping(page, `Work header ${locale} ${width}px`, '.workspace-head')
 
@@ -125,15 +128,15 @@ for (const locale of ['en', 'ru'] as const)
         await expect.poll(() => routeState(page)).toEqual({ view: 'kanban' })
       }
 
-      // The view's menu groups the board into lanes and back.
-      await choose(page, locale, 'menuitemradio', words.grouping)
+      await chooseGrouping(page, words.grouping, words.group)
       await expect.poll(() => routeState(page)).toEqual({ view: 'kanban', group: 'goal' })
       await expect(page.locator('.board-lane').first()).toBeVisible()
-      // Grouped, the row is still one row of one height, whole.
+      // Grouping keeps the controls in place.
       const grouped = await measureHead(page)
       expect(new Set(grouped.controls.map((control) => Math.round(control.height))).size).toBe(1)
       expect(grouped.outside).toEqual([])
-      await choose(page, locale, 'menuitemradio', words.flat)
+      expect(grouped.controls).toEqual(geometry.controls)
+      await chooseGrouping(page, words.flat, words.group)
       await expect.poll(() => routeState(page)).toEqual({ view: 'kanban' })
       await expect(page.locator('.board-lane')).toHaveCount(0)
     })

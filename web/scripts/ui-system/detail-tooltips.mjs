@@ -24,7 +24,7 @@ export const DETAIL_TOOLTIPS = new Map([
   ],
   [
     `pages/planning/PlanningViewMenu.vue <VButton> v-tooltip.detail="t('workItem.viewMenu.hint')"`,
-    'that the current view also opens its settings and the choice of other views',
+    'that the current view name opens the choice of views',
   ],
   [
     'pages/planning/PlanningWorkspaceBar.vue <VButton> v-tooltip.detail="createHint"',

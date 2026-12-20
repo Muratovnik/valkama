@@ -89,7 +89,6 @@ const props = withDefaults(
     filter: () => EMPTY_WORK_FILTER,
     filtered: false,
     grouping: 'none',
-    live: () => ({}),
     projects: null,
     scopeItems: undefined,
     sort: () => QUEUE_ORDER,

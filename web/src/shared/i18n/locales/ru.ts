@@ -883,7 +883,6 @@ export const ru = {
     labels: 'Метки',
     parent: 'Родитель',
     create: 'Новая задача',
-    newTitle: 'Новая работа',
     cancel: 'Отмена',
     checklist: 'Условия',
     reviewOpen: 'Не выполнено',

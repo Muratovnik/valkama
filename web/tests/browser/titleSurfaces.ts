@@ -217,7 +217,7 @@ export const TITLE_SURFACES: Record<string, (page: Page, title: string) => Promi
       .first()
       .click()
     await page
-      .getByRole('dialog', { name: 'New work' })
+      .getByRole('dialog', { name: 'New task' })
       .getByRole('combobox', { name: 'Parent' })
       .click()
     const option = page.getByRole('option').filter({ hasText: workItemRef.reference })

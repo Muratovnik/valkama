@@ -29,6 +29,7 @@ import {
   BarChart3,
   Bell,
   Bold,
+  Bookmark,
   Bot,
   Bug,
   ChartBar,
@@ -164,6 +165,7 @@ const ICONS: Record<string, Component> = {
   'sort': ArrowUpDown,
   'bell': Bell,
   'board': SquareKanban,
+  'bookmark': Bookmark,
   // A goal's card, opened beside the board, and its chain drawn on the board: a lane
   // heading's two actions.
   'card': PanelRightOpen,

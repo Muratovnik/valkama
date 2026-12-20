@@ -5,7 +5,7 @@
  * disabled while it waits, so a second press sends nothing.
  *
  * Read in the window of a space with eleven projects, saved from its Save and from its default
- * project's choice with Enter, and in «New work», created from its description with Ctrl+Enter,
+ * project's choice with Enter, and in «New task», created from its description with Ctrl+Enter,
  * at a desktop's and a narrow window's widths, in both languages. Served
  * `spaceWindowBackend.ts`'s double and `served/graphSpaceFrames.ts`.
  */
@@ -97,11 +97,11 @@ for (const { width, height } of [
       })
     })
 
-/** What «New work» is called and says, in each language. */
+/** What «New task» is called and says, in each language. */
 const COMPOSER = {
   'ru-RU': {
     open: 'Новая задача',
-    dialog: 'Новая работа',
+    dialog: 'Новая задача',
     title: 'Название',
     description: 'Описание',
     noAnswer:
@@ -109,7 +109,7 @@ const COMPOSER = {
   },
   'en-US': {
     open: 'New task',
-    dialog: 'New work',
+    dialog: 'New task',
     title: 'Title',
     description: 'Description',
     noAnswer:
@@ -119,7 +119,7 @@ const COMPOSER = {
 
 for (const width of [1280, 620] as const)
   for (const locale of ['ru-RU', 'en-US'] as const)
-    test.describe(`«New work» at ${String(width)} in ${locale}`, () => {
+    test.describe(`«New task» at ${String(width)} in ${locale}`, () => {
       test.use({ locale })
 
       test('a description sent with Ctrl+Enter has the focus and its caret back when the write outcome is unknown', async ({

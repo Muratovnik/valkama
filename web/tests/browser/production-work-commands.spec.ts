@@ -16,7 +16,9 @@ const CASES = [
     groupings: ['No grouping', 'By goal', 'By stage', 'By project'],
     save: 'Save view…',
     sort: 'Sort: Queue order…',
-    view: 'View: Kanban · Sort',
+    view: 'View: Kanban',
+    group: 'Grouping',
+    views: 'Saved views',
     apply: 'Apply (51)',
     bulk: 'Bulk edit tasks…',
     sections: 'Product areas',
@@ -46,7 +48,9 @@ const CASES = [
     groupings: ['Без группировки', 'По цели', 'По этапу', 'По проекту'],
     save: 'Сохранить вид…',
     sort: 'Сортировка: Порядок очереди…',
-    view: 'Вид: Канбан · Сортировка',
+    view: 'Вид: Канбан',
+    group: 'Группировка',
+    views: 'Сохранённые виды',
     apply: 'Применить (51)',
     bulk: 'Массовое редактирование…',
     sections: 'Разделы продукта',
@@ -125,7 +129,7 @@ for (const words of CASES) {
     await expectNoSilentClipping(page, 'Empty board with direct shortcut help')
   })
 
-  test(`One view menu fits at 720px and scrolling reaches a distant fold in ${words.locale}`, async ({
+  test(`View controls fit at 720px and scrolling reaches a distant fold in ${words.locale}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: words.width, height: 720 })
@@ -155,12 +159,24 @@ for (const words of CASES) {
     const modes = menu.locator('[data-choice="mode"]').getByRole('menuitemradio')
     await expect(modes).toHaveText([...words.modes])
     await expect(modes.first()).toBeChecked()
-    for (const name of [...words.modes, ...words.groupings])
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(words.modes.length)
+    for (const name of words.modes)
       await expect(menu.getByRole('menuitemradio', { name, exact: true })).toBeInViewport({
         ratio: 1,
       })
-    for (const name of [words.sort, words.save])
-      await expect(menu.getByRole('menuitem', { name, exact: true })).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Escape')
+    await commands(page, words.group).click()
+    await expect(menu.getByRole('menuitemradio')).toHaveText([...words.groupings])
+    for (const name of words.groupings)
+      await expect(menu.getByRole('menuitemradio', { name, exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+    await page.keyboard.press('Escape')
+    await expect(commands(page, words.sort)).toBeInViewport({ ratio: 1 })
+    await commands(page, words.views).click()
+    await expect(menu.getByRole('menuitem', { name: words.save, exact: true })).toBeInViewport({
+      ratio: 1,
+    })
     await page.keyboard.press('Escape')
     const bulk = commands(page, words.bulk)
     await expect(bulk).toBeInViewport({ ratio: 1 })
