@@ -25,6 +25,16 @@ const childId = (row: AgentRow) => row.agent?.agent_id || row.spent?.agent_id ||
 /** A run's key; the session's own run has no agent, and `join` writes nothing for it. */
 const rowKey = (session: string, agent: string | null) => [session, agent].join(':')
 
+/** On Agents the session link represents its own run. Analytics needs the run's
+ * separate row because the whole session can also include work on other items. */
+export function sessionRoster<Row extends AgentRow>(rows: Row[], analytics: boolean) {
+  const main = !analytics && rows.some((row) => row.spent?.agent_id === null)
+  return {
+    heading: main ? 'workItem.usage.role.main' : 'reference.session',
+    rows: main ? rows.filter((row) => row.spent?.agent_id !== null) : rows,
+  }
+}
+
 /** One scope for every tab and the holder that stays above them. Match what can be
  * seen, including names with no executor and runs that only the usage read knows. */
 export function cardSessionLabels(item: WorkItem | null, spent: readonly UsageAgent[]) {

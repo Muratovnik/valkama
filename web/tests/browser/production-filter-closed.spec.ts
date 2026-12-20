@@ -26,7 +26,7 @@ import { test } from './test.ts'
 const DAYS = { cat: 'completed', period: 'custom', from: '2026-10-21', to: '2026-10-25' }
 const WORDS = {
   en: {
-    own: 'Closed on my days',
+    own: 'Closed in range',
     today: 'Closed today',
     from: 'Closed from',
     row: 'Closed in a period',
@@ -35,7 +35,7 @@ const WORDS = {
     period: 'Today',
   },
   ru: {
-    own: 'Закрыто за свои дни',
+    own: 'Закрыто за период',
     today: 'Закрыто сегодня',
     from: 'Закрыто с',
     row: 'Закрыто за период',
@@ -65,6 +65,9 @@ for (const { width, locale } of CASES) {
     // The condition's chip first, as the conditions stand before the facets, then the state's.
     await expect(chips(page)).toHaveCount(2)
     await expect(chips(page).first()).toHaveText(WORDS[locale].own)
+    await expect(page.locator('.workspace-figures')).toContainText(
+      locale === 'ru' ? 'Закрыто 2' : 'Closed 2',
+    )
     // The days of the reader's own beside the chips, whole inside the window.
     const days = page.locator('.workspace-chips input[type="date"]')
     await expect(days).toHaveCount(2)
@@ -140,7 +143,7 @@ for (const width of [1280, 390]) {
     const list = await boxOf(menu(page))
     expect(list.y).toBeGreaterThanOrEqual(head.y + head.height)
     await page.screenshot({ path: info.outputPath(`custom-menu-${width}.png`) })
-    await page.getByRole('button', { name: 'Remove from filter: Closed on my days' }).click()
+    await page.getByRole('button', { name: 'Remove from filter: Closed in range' }).click()
     await expect(chips(page).first()).toBeFocused()
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-406', 'MAIN-421', 'MAIN-422'])
     await page.keyboard.press('Enter')

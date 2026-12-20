@@ -103,29 +103,7 @@ function shownLines(list: Locator) {
   )
 }
 
-interface Line {
-  /** The middle of the row's sign, or NaN for a row with none. */
-  center: number
-  /** Where the second line starts, or NaN for a row of one line. */
-  detail: number
-  /** The middle of the row's title, down from the row's top: where its first line stands. */
-  firstLine: number
-  /** The folded row of some work. */
-  fold: boolean
-  height: number
-  key: string
-  leadless: boolean
-  left: number
-  /** Lines of text the row's words take: one each. */
-  lines: number[]
-  /** Where the row's number and its words start: its title, or its goal before it. */
-  number: number
-  stacked: boolean
-  title: number
-  top: number
-  two: boolean
-  width: number
-}
+type Line = Awaited<ReturnType<typeof measure>>[number]
 
 /** Every visible row and fold of the list, with its box and how many lines its words take. */
 function measure(list: Locator) {
@@ -161,43 +139,56 @@ function measure(list: Locator) {
           height: box.height,
           lines: words.map((word) => word.getClientRects().length),
           number: left('.nav-row-number, .nav-row-glyph'),
-          title: left('.nav-row-words'),
+          session: node.querySelector('.nav-row-glyph') !== null,
+          title: left(node.querySelector('.nav-row-glyph') ? '.nav-row-title' : '.nav-row-words'),
           detail: left('.nav-row-detail'),
           center: sign ? sign.left + sign.width / 2 : Number.NaN,
           firstLine: title ? title.top + Math.min(title.height, leading) / 2 - box.top : Number.NaN,
         }
       }),
-  ) as Promise<Line[]>
+  )
 }
 
 const near = (one: number, other: number, label: string) =>
   expect(Math.abs(one - other), label).toBeLessThanOrEqual(0.5)
 
-function holdsTheGrid(lines: Line[], rowHeight: number) {
-  const rows = lines.filter((line) => !Number.isNaN(line.title))
-  const one = rows.find((line) => !line.two && !line.leadless)
-  expect(one, 'a row of one line').toBeDefined()
-  expect(rows.some((line) => line.two)).toBe(true)
+function heights(lines: Line[], rowHeight: number) {
   for (const line of lines) {
     expect(line.lines.length).toBeGreaterThan(0)
     expect(
       line.lines.every((count) => count === 1),
       `${line.key} wraps`,
     ).toBe(true)
-    if (line.stacked) {
+    if (line.session && line.two) {
+      expect(line.height, line.key).toBeGreaterThan(rowHeight)
+      expect(line.firstLine, line.key).toBeLessThan(rowHeight)
+      expect(line.title, line.key).toBeGreaterThan(line.number)
+    } else if (line.stacked) {
       expect(line.height, line.key).toBeGreaterThan(rowHeight)
       expect(line.firstLine, line.key).toBeGreaterThan(rowHeight)
+    } else if (line.fold) {
+      expect(line.height, line.key).toBeGreaterThanOrEqual(rowHeight)
     } else {
       near(line.height, rowHeight, `${line.key} height`)
     }
-    if (line.two) near(line.detail, line.title, `${line.key} status under the title`)
-    else expect(Number.isNaN(line.detail), `${line.key} has no status line`).toBe(true)
+    if (!line.two) expect(Number.isNaN(line.detail), `${line.key} has no status line`).toBe(true)
   }
+}
+
+function holdsTheGrid(lines: Line[], rowHeight: number) {
+  const rows = lines.filter((line) => !Number.isNaN(line.title))
+  const one = rows.find((line) => !line.session && !line.two && !line.leadless)
+  expect(one, 'a row of one line').toBeDefined()
+  expect(rows.some((line) => line.two)).toBe(true)
+  heights(lines, rowHeight)
   const signs = rows.filter((line) => !Number.isNaN(line.center))
+  expect(signs.length).toBeGreaterThan(0)
   for (const line of signs) near(line.center, signs[0].center, `${line.key} sign`)
-  const stacked = rows.find((line) => line.two)
+  const stacked = rows.find((line) => line.two && !line.session)
   expect(stacked).toBeDefined()
   for (const line of rows.filter((each) => !each.leadless)) {
+    if (line.two) near(line.detail, stacked?.title ?? 0, `${line.key} full-width status`)
+    if (line.session) continue
     const peer = line.stacked ? stacked : one
     near(line.title, peer?.title ?? 0, `${line.key} title`)
     if (line.two) near(line.firstLine, peer?.firstLine ?? 0, `${line.key} title baseline`)
@@ -322,9 +313,10 @@ for (const { locale, words } of [
   {
     locale: 'en-US',
     words: {
-      held: '1 more held by a session',
-      long: '4 h+ · 1 without detected activity',
-      quiet: '1 more silent for over a day',
+      held: 'Held, no work seen · 1',
+      long: 'Waiting 4 h or more · 1',
+      breakdown: '4 h+ · 1 without detected activity',
+      quiet: 'No signal for over a day · 1',
       pinned: 'Pinned',
       elsewhere: 'Sessions outside any space',
     },
@@ -332,9 +324,10 @@ for (const { locale, words } of [
   {
     locale: 'ru-RU',
     words: {
-      held: 'ещё 1\u{A0}у сессии',
-      long: '4 ч+ · 1 без признаков работы',
-      quiet: 'ещё 1\u{A0}молчит больше суток',
+      held: 'Взяты, нет сигналов · 1',
+      long: 'Ожидание от 4 ч · 1',
+      breakdown: '4 ч+ · 1 без признаков работы',
+      quiet: 'Нет сигналов за сутки · 1',
       pinned: 'Закреплённые',
       elsewhere: 'Сессии вне пространств',
     },
@@ -366,6 +359,9 @@ for (const { locale, words } of [
     }) => {
       const list = await openRail(page)
       expect(await shownLines(list)).toEqual(shown)
+      await expect(list.getByRole('button', { name: words.long })).toHaveAccessibleDescription(
+        words.breakdown,
+      )
       await goalOnSecondLine(list)
       holdsTheGrid(await measure(list), 28)
       await opensInPlace(list, 28)
@@ -373,7 +369,9 @@ for (const { locale, words } of [
 
     test('does the same in the phone’s panel, at 390', async ({ page }) => {
       const body = await openPanel(page)
-      expect(await shownLines(body)).toEqual(shown)
+      expect(await shownLines(body)).toEqual(
+        shown.map((name) => (name === words.long ? words.breakdown : name)),
+      )
       await goalOnSecondLine(body)
       holdsTheGrid(await measure(body), 44)
       await opensInPlace(body, 44)

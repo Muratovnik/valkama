@@ -35,13 +35,15 @@
  * the norm of a ready column is work the queue gives.
  *
  * The registry omits default values. When there is no exception to name,
- * the head has room to give the kind and low priority their words.
+ * the head has room to name low priority beside its arrow.
  *
  * The title opens the sheet. Tab reaches the current tile's time control
  * and, while focus is inside the tile, its label buttons.
  */
 import { computed, h, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useTileSelection } from '@/widgets/work-item-views/composables/useTileSelection.ts'
 
 import { drawHead, drawMarks } from '@/entities/work-item/components/drawMarks.ts'
 import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
@@ -99,6 +101,12 @@ const open = () => emit('open', props.item.reference)
 const current = computed(() => (props.opened ? 'true' : undefined))
 
 const { locale, t } = useI18n()
+const selection = useTileSelection()
+const canPick = computed(() => selection?.value?.available(props.item.work_item_id))
+const checked = computed(() => selection?.value?.checked(props.item.work_item_id))
+function pickItem(event: Event) {
+  selection?.value?.mark(props.item.work_item_id, (event.target as HTMLInputElement).checked)
+}
 const id = useId()
 
 /** The runs of the tile, in reading order; the registry decides each mark. */
@@ -115,7 +123,7 @@ const leadRun = computed(() => {
   return exceptions.value
     ? marks
     : marks.map((mark) =>
-        mark.facet === 'kind' || mark.value === 'low'
+        mark.facet === 'priority' && mark.value === 'low'
           ? { ...mark, form: 'glyph-word' as const }
           : mark,
       )
@@ -197,6 +205,21 @@ const describedBy = computed(() => {
     @focusout="entered = false"
   >
     <span class="tile-line">
+      <label
+        v-if="canPick"
+        class="tile-check"
+      >
+        <input
+          ref="pick"
+          type="checkbox"
+          :value="item.work_item_id"
+          :aria-label="t('workItem.bulk.pick', { reference: item.reference, title: item.title })"
+          :tabindex="props.tabStop"
+          :checked="checked"
+          @change="pickItem"
+          @keydown="emit('keydown', $event)"
+        />
+      </label>
       <component
         :is="drawHead(leadRun, { surface: 'tile', words }, [referenceNode()])"
         :id="leadId"
@@ -346,6 +369,17 @@ const describedBy = computed(() => {
   min-width: 0;
   color: var(--color-text-tertiary);
   font: var(--font-detail);
+}
+
+.tile-check {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: var(--size-control-inline);
+  min-block-size: var(--size-control-inline);
+  cursor: pointer;
 }
 
 /* The stage, in the reference's tone and size: it says where the work stands, as the

@@ -188,6 +188,7 @@ function forCard(reference: string, show: () => void) {
 }
 const scopeTarget = computed(() => planningSurface.value?.scopeTarget ?? null)
 defineExpose({
+  keyView: computed(() => planningSurface.value?.keyView),
   suspendedDialog,
   scopeTarget,
   forCard,

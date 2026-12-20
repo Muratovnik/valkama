@@ -8,7 +8,6 @@ import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { WorkItemRow } from '@/shared/api/planningModel.ts'
-import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 import { boardWorkflow } from '../fixtures/board.ts'
@@ -104,11 +103,11 @@ describe('a chain narrows the board and the list', () => {
     },
   )
 
-  it('offers the grouping in the view’s menu on the board and hands the choice up', () => {
+  it('offers the grouping in its own menu on the board and hands the choice up', () => {
     const wrapper = workspace('kanban')
-    const entries = wrapper.getComponent(VMenu).props('entries') as MenuEntry[]
+    const entries = wrapper.findAllComponents(VMenu).flatMap((menu) => menu.props('entries'))
     const grouping = entries.find((entry) => entry.key === 'grouping')
-    if (grouping?.kind !== 'choice') throw new Error('the grouping is a choice of the view’s menu')
+    if (grouping?.kind !== 'choice') throw new Error('the grouping is a menu choice')
     expect(grouping.value).toBe('none')
     expect(grouping.options.map((option) => option.label)).toEqual([
       'No grouping',

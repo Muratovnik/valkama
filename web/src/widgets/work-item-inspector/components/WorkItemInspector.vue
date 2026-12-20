@@ -506,6 +506,7 @@ defineExpose({ close, openFrom, dirty })
         :item="item"
         :reference="reference"
         :resource-ref="resourceRef"
+        :timing="timing"
         @extra-date="extraDate = $event"
       />
     </template>
@@ -528,12 +529,12 @@ defineExpose({ close, openFrom, dirty })
       #facts="{ pinned }"
     >
       <span
-        v-if="extraDate"
+        v-if="extraDate && !timing"
         class="inspector-updated"
         >{{ extraDate }}</span
       >
       <WorkItemTiming
-        v-if="timing"
+        v-if="extraDate && timing"
         class="inspector-timing"
         :timing="timing"
         :updated-at="item.updated_at"

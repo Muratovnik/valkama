@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * Work going on now, under «Work» on the rail: the list on a rail with room for words,
- * and on a phone's rail a button that opens the same list in a panel over the page.
+ * The live queue appears directly on a wide rail. On a phone the queue button opens
+ * the same list in a panel over the page.
  *
- * The list (data-nav-activity) scrolls by itself, so the rail's head, its actions, «Work» and the foot stay
- * where they are however long it grows. Escape inside it folds it and gives focus back
- * to the fold on «Work», which the entry above draws (`NavModuleList`).
+ * The list (data-nav-activity) scrolls independently of its heading and the rest of the
+ * rail. Escape folds it and returns focus to the queue button in `AppNav`.
  *
  * The button counts the rows of work to follow now, items and sessions on no item, as the
  * list stands them in sight (`liveCount`). A press opens the panel; a
@@ -23,6 +22,7 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import NavList from '@/widgets/app-nav/components/NavList.vue'
 import NavWorkTree, { NAME_INDENT_TOUCH } from '@/widgets/app-nav/components/NavWorkTree.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { provideRowOpen } from '@/widgets/app-nav/composables/useRowOpen.ts'
@@ -40,7 +40,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  /** The fold on «Work» that this list answers to. */
+  /** The queue button that expands this list. */
   foldId: string
   listId: string
   open: NavOpen
@@ -61,7 +61,7 @@ const panelOpen = ref(false)
 const { context: openContext, finished: openFinished, panel: openPanel } = provideRowOpen()
 
 const railButton = useTemplateRef<HTMLElement>('rail-button')
-const list = useTemplateRef<HTMLElement>('list')
+const list = useTemplateRef<InstanceType<typeof NavList>>('list')
 const sheetTree = useTemplateRef<{ $el: HTMLElement }>('sheet-tree')
 
 /**
@@ -69,7 +69,7 @@ const sheetTree = useTemplateRef<{ $el: HTMLElement }>('sheet-tree')
  * overlay returns it only to a control still on the page, and a refresh that dropped the row,
  * faded it or moved it into a fold took that control away, so focus fell to the page's body,
  * out of the list and its keys. It comes to the list's head: in the phone's panel the panel's
- * first control, else the fold on «Work», or the rail's button where the rail has no room for
+ * first control, else the queue heading, or the rail's button where the rail has no room for
  * the list.
  */
 async function landFocus() {
@@ -97,7 +97,7 @@ if (reading) {
       if (!now || before) return
       const trigger = document.activeElement
       openedFromList = Boolean(
-        list.value?.contains(trigger) || sheetTree.value?.$el.contains(trigger),
+        list.value?.$el.contains(trigger) || sheetTree.value?.$el.contains(trigger),
       )
     },
     { flush: 'sync' },
@@ -118,7 +118,7 @@ function go(route: PlatformRoute) {
   emit('go', route)
 }
 
-/** Escape that no group inside took folds the list and gives focus to the fold on «Work». */
+/** Escape outside a group folds the list and returns focus to the queue heading. */
 function escape(event: KeyboardEvent) {
   if (!props.open.isOpen('work')) return
   event.preventDefault()
@@ -126,7 +126,12 @@ function escape(event: KeyboardEvent) {
   placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(props.foldId)}`))
 }
 
-const listShown = computed(() => props.open.isOpen('work'))
+const pending = computed(() => store.frame === null)
+const empty = computed(
+  () =>
+    !store.elsewhere.length &&
+    !store.spaces.some((space) => space.rows.length || space.sessions.length),
+)
 const countWords = computed(() =>
   store.stale ? t('liveWork.stale') : t('liveWork.open', { count: store.count }),
 )
@@ -137,28 +142,33 @@ const countWords = computed(() =>
     class="nav-work"
     :class="{ 'nav-work-compact': compact, 'beside-warning': besideWarning }"
   >
-    <!-- The keys land here on their way up from the controls inside the list. -->
-    <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
-    <div
-      v-if="!compact && store.frame !== null"
-      v-show="listShown"
-      :id="listId"
+    <NavList
+      v-if="!compact"
       ref="list"
-      class="nav-work-list"
-      data-nav-activity
+      class="nav-work-section"
+      section="work"
+      :empty="empty"
+      :pending="pending"
+      :list-id="listId"
+      :open="open"
       @keydown.esc="escape"
     >
-      <NavWorkTree
-        size="rail"
-        :prefix="`${prefix}-rail`"
-        :spaces="store.spaces"
-        :elsewhere="store.elsewhere"
-        :open="open"
-        :shown="shown"
-        :target="target"
-        @go="go"
-      />
-    </div>
+      <template #heading><slot name="heading" /></template>
+      <template #order><slot name="order" /></template>
+      <template #default="{ query }">
+        <NavWorkTree
+          size="rail"
+          :prefix="`${prefix}-rail`"
+          :query="query"
+          :spaces="store.spaces"
+          :elsewhere="store.elsewhere"
+          :open="open"
+          :shown="shown"
+          :target="target"
+          @go="go"
+        />
+      </template>
+    </NavList>
     <button
       ref="rail-button"
       v-tooltip.name="countWords"
@@ -187,22 +197,32 @@ const countWords = computed(() =>
     </button>
     <SidePanel
       :open="panelOpen"
-      :title="t('liveWork.title')"
+      :title="t('liveWork.queue')"
       :close-label="t('liveWork.close')"
       :title-indent="NAME_INDENT_TOUCH"
       @close="panelOpen = false"
     >
-      <NavWorkTree
-        ref="sheet-tree"
-        size="touch"
-        :prefix="`${prefix}-panel`"
-        :spaces="store.spaces"
-        :elsewhere="store.elsewhere"
+      <NavList
+        v-slot="{ query }"
+        section="work"
+        :list-id="`${prefix}-sheet`"
         :open="open"
-        :shown="shown"
-        :target="target"
-        @go="go"
-      />
+        :empty="empty"
+        touch
+      >
+        <NavWorkTree
+          ref="sheet-tree"
+          size="touch"
+          :prefix="`${prefix}-panel`"
+          :query="query"
+          :spaces="store.spaces"
+          :elsewhere="store.elsewhere"
+          :open="open"
+          :shown="shown"
+          :target="target"
+          @go="go"
+        />
+      </NavList>
     </SidePanel>
     <OpenPanel
       v-if="openPanel"
@@ -222,15 +242,6 @@ const countWords = computed(() =>
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-/* The one part of the rail that scrolls: whatever the list holds, the rail around it
-   stays put. The scrollbar takes its room from the list's own end. */
-.nav-work-list {
-  min-height: 0;
-  padding-block: var(--space-1);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 /* Only a rail with no room for a word has the button, in the place an entry has. */
@@ -255,7 +266,7 @@ const countWords = computed(() =>
 }
 
 @container nav (width < 150px) {
-  .nav-work-list {
+  .nav-work-section {
     display: none;
   }
 

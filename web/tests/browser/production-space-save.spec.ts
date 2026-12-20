@@ -177,6 +177,7 @@ test('a saved space with an incomplete registry rollback needs review before ano
   await installSpaceWindowBackend(page, state)
   const { dialog, name, save } = await configure(page, 'DRF')
   await name.fill('Renamed')
+  await dialog.getByRole('button', { name: words.add, exact: true }).click()
   await dialog.getByRole('combobox', { name: words.add }).click()
   await page.getByRole('option', { name: /lighthouse/u }).click()
   await save.click()
@@ -209,6 +210,7 @@ test.describe('project drafts', () => {
     const { dialog, save } = await configure(page, 'ATL')
     const row = dialog.locator('[data-project="keenetic"]')
     const add = async () => {
+      await dialog.getByRole('button', { name: words.add, exact: true }).click()
       await dialog.getByRole('combobox', { name: words.add }).fill('Keenetic')
       await expect(row).toHaveCount(0)
       await page.getByRole('option', { name: /Keenetic/u }).tap()
@@ -225,6 +227,7 @@ test.describe('project drafts', () => {
     expect(state.projects).toEqual(initial)
     await page.getByRole('button', { name: words.configure('ATL') }).tap()
     await add()
+    await dialog.getByRole('button', { name: words.add, exact: true }).tap()
     await dialog.locator('[data-part="from-folder"]').tap()
     const folder = dialog.getByLabel(words.folder, { exact: true })
     await folder.fill('D:/samples/atlas-api')
@@ -262,7 +265,7 @@ for (const size of SIZES) {
     const words = WORDS[size.lang]
     const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
 
-    test('confirmed replacements hand focus to the next project or the search', async ({
+    test('confirmed replacements hand focus to the next project or Add project', async ({
       page,
     }) => {
       await installSpaceWindowBackend(page, spaceWindowWorld())
@@ -270,6 +273,7 @@ for (const size of SIZES) {
       await openPortfolio(page, size.width === 1280 ? { ...size, height: 720 } : size)
       await page.getByRole('button', { name: words.configure('ATL') }).click()
       const dialog = page.getByRole('dialog', { name: words.editTitle('ATL') })
+      await dialog.getByRole('button', { name: words.add, exact: true }).click()
       const search = dialog.getByRole('combobox', { name: words.add })
       await search.click()
       await search.fill('light')
@@ -295,7 +299,7 @@ for (const size of SIZES) {
       )
       await confirm.press('Enter')
       await expect(dialog.locator('[data-project]')).toHaveCount(0)
-      await expect(search).toBeFocused()
+      await expect(dialog.getByRole('button', { name: words.add, exact: true })).toBeFocused()
     })
   })
 }

@@ -114,7 +114,7 @@ export function useRailTiles(options: {
     if (change.direction === 'unplaced') return t('analytics.rail.unplaced')
     if (change.direction === 'from')
       return t('analytics.rail.from', { before: words.figure(measure, change.before) })
-    return words.lineChange(measure, change, figures.total, spentOf(usage.comparison.total))
+    return words.lineChange(measure, change)
   }
 
   function overviewTile(measure: Measure): RailTileModel {

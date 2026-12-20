@@ -113,6 +113,7 @@ for (const size of SIZES) {
       await openPortfolio(page, size)
       await page.getByRole('button', { name: words.configure('LNG') }).click()
       const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
+      await dialog.getByRole('button', { name: words.add, exact: true }).click()
       const search = dialog.getByRole('combobox', { name: words.add })
       await search.click()
       const options = page.getByRole('option')

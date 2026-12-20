@@ -135,13 +135,14 @@ const leadless = computed(
   () => touch.value && row.value?.is_terminal === true && sign.value === null,
 )
 const depthStyle = { '--nav-row-depth': 1 }
-const stacked = computed(() => props.lines === 2 || !touch.value)
+const stacked = computed(() => props.lines === 2 || (!touch.value && row.value !== null))
 const rowClass = computed(() => ({
   'current': props.current,
   'muted': muted.value,
   'pinned': pinned.value,
   'nav-row-two': props.lines === 2,
   'nav-row-stacked': stacked.value,
+  'nav-row-session': session.value !== null,
   'nav-row-touch': touch.value,
   'nav-row-leadless': leadless.value,
 }))
@@ -314,12 +315,15 @@ function press(event: MouseEvent) {
 .nav-row-stacked {
   grid-template-columns: var(--nav-row-lead) minmax(0, 1fr) auto;
   row-gap: 0;
-  background: var(--color-navigation-raised);
 
   .nav-row-actions {
     display: flex;
     grid-area: 1 / 3;
   }
+}
+
+.nav-row-session.nav-row-two {
+  --nav-row-line: var(--size-control-inline);
 }
 
 /* The sign stands in the lead's one cell, as tall as the first line. The lead paints over the

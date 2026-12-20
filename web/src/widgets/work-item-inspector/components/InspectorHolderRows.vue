@@ -14,9 +14,8 @@
  * on it, the row says «Участники: N» and names those sessions, each with the tasks it holds in
  * its hint. Empty containers omit this row.
  *
- * The action ends the holder's row where the drawer is wide and stands at full width under
- * everything else where it is not, within reach of a thumb. Its place is exposed: the host
- * shows the action again in the bar once this one has scrolled away.
+ * The action follows the holder directly. Its place is exposed so the host can
+ * show the action again in the bar once this one has scrolled away.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

@@ -23,16 +23,25 @@ const { t, d } = useI18n()
 const wordsOf = useWorkTimingWords()
 const words = computed(() => wordsOf(props.timing))
 const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), 'activity'))
+const caption = computed(() => {
+  const date = new Date(props.timing.last_activity_at)
+  return t('workTiming.activityAt', {
+    date: date.getFullYear() === new Date().getFullYear() ? d(date, 'day') : lastActivity.value,
+  })
+})
 const stateSince = computed(() =>
   props.timing.state_since
     ? t('workTiming.stateSince', { date: d(new Date(props.timing.state_since), 'activity') })
     : '',
 )
-const activityCaption = computed(() =>
-  props.updatedAt === props.timing.last_activity_at ? '' : words.value.activity,
-)
 const statePrimary = computed(() => props.stateFirst && Boolean(props.timing.state_since))
 const primary = computed(() => (statePrimary.value ? words.value.state : words.value.activity))
+const visible = computed(() => (statePrimary.value ? primary.value : words.value.age))
+const updated = computed(() =>
+  props.updatedAt && props.updatedAt !== props.timing.last_activity_at
+    ? t('workItem.head.updated', { date: d(new Date(props.updatedAt), 'activity') })
+    : '',
+)
 const primaryAt = computed(
   () =>
     // An absent date must not produce a misleading datetime attribute.
@@ -45,9 +54,10 @@ const primaryAt = computed(
     <ActivityDetail
       v-if="standalone"
       :timing="timing"
-      :label="words.activity"
-      :age="activityCaption"
+      :label="caption"
+      :age="words.age"
       :date="lastActivity"
+      :updated="updated"
       :state-since="stateSince"
       :state="words.state"
     />
@@ -62,6 +72,7 @@ const primaryAt = computed(
           variant="text"
           size="inline"
           aria-haspopup="dialog"
+          :aria-label="primary"
           :tabindex="tabStop"
           :aria-controls="popup.controls"
           :aria-expanded="popup.expanded"
@@ -69,11 +80,12 @@ const primaryAt = computed(
           @keydown.enter.stop
           @click.stop="toggle"
         >
-          <time :datetime="primaryAt">{{ primary }}</time>
           <VIcon
-            name="chevron-down"
+            v-if="!statePrimary"
+            name="clock"
             :size="14"
           />
+          <time :datetime="primaryAt">{{ visible }}</time>
         </VButton>
       </template>
       <TimingReading

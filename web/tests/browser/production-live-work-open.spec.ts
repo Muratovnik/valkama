@@ -42,7 +42,7 @@ async function open(page: Page, width: number) {
   await page.evaluate(() => document.fonts.ready)
   if (width > 760) return { within: '.nav-work-list', streams }
   await page.locator('.nav-work-rail').click()
-  await settled(page.getByRole('dialog', { name: /Work|Работа/u }))
+  await settled(page.getByRole('dialog', { name: /^(Live queue|Очередь)$/u }))
   return { within: '.side-panel-body', streams }
 }
 

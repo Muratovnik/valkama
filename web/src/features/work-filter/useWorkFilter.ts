@@ -16,8 +16,8 @@
  *
  * A facet's value chip has the operator before it, «=» or, pressed, «≠», which turns the value
  * into one the work must not carry; a condition is no value and has none. The labels say how they
- * combine in the word between two of them; a label negated is kept out whatever «any» lets in, so
- * the word before it is always «and».
+ * combine in a word between a pair or one heading for a longer selection.
+ * Exclusions keep their explicit negative wording under either rule.
  */
 import { computed } from 'vue'
 import type { Ref } from 'vue'
@@ -76,7 +76,7 @@ export function useWorkFilter(input: {
     label: t('workItem.filter.label'),
     menuLabel: t('workItem.filter.menuLabel'),
     placeholder: t('workItem.filter.placeholder'),
-    shortPlaceholder: t('workItem.filter.placeholderShort'),
+    shortPlaceholder: t('workItem.filter.placeholderSearch'),
     words: {
       facets: t('workItem.filter.facets'),
       back: (facet: string) => t('workItem.filter.back', { facet }),
@@ -119,18 +119,27 @@ export function useWorkFilter(input: {
     }
   }
 
+  const labelRule = computed(() => filter.value.labelsMatch ?? 'all')
+  const labelSummary = computed(() => {
+    const included = filter.value.labels?.length ?? 0
+    if (included < 3) return undefined
+    const rule = t(`workItem.filter.labelsMatch.${labelRule.value}.name`)
+    return `${rule} (${included})`
+  })
+
   const chips = computed<FacetChip[]>(() => {
-    const firstLabel = tokens.value.findIndex((token) => token.facet === 'labels')
-    const word = t(`workItem.filter.labelsMatch.${filter.value.labelsMatch ?? 'all'}.join`)
+    const word = t(`workItem.filter.labelsMatch.${labelRule.value}.join`)
     const and = t('workItem.filter.labelsMatch.all.join')
     return tokens.value.map((token, index) => {
       const name = tokenName(token, t, words.value)
-      const label = token.facet === 'labels' && index > firstLabel
+      const previous = tokens.value[index - 1]
+      // Only a pair or the transition from included to excluded needs a connector.
+      const connect = previous?.facet === 'labels' && !previous.not && !labelSummary.value
       return {
         key: tokenKey(token),
-        name,
+        name: token.facet === 'labels' && !token.not && labelSummary.value ? token.value : name,
         removeName: t('workItem.filter.remove', { name }),
-        ...(label ? { join: token.not ? and : word } : {}),
+        ...(token.facet === 'labels' && connect ? { join: token.not ? and : word } : {}),
         ...operatorOf(token),
       }
     })
@@ -142,6 +151,7 @@ export function useWorkFilter(input: {
     chips,
     choose,
     field,
+    labelSummary,
     pick,
     source,
     text,

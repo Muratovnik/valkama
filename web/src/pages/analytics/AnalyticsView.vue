@@ -634,6 +634,7 @@ defineExpose({ refresh })
           v-else
           :state="read.state.value"
           :empty-description="emptyDescription"
+          reason-as-title
           @retry="read.retry"
         >
           <template

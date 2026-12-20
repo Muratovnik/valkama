@@ -91,8 +91,8 @@ watch([open, () => props.project, refreshes], async ([show, project], _, onClean
           />
           <VButton
             size="compact"
-            :disabled="pending"
-            @click="refreshes++"
+            :aria-disabled="pending"
+            @click="!pending && refreshes++"
             >{{ say('refresh') }}</VButton
           >
         </div>

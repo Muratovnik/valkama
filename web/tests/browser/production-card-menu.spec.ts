@@ -22,8 +22,8 @@ const CARD = serializePlatformRoute({
 })
 
 const WORDS = {
-  en: { more: 'More', pin: 'Pin to Work', close: 'Close' },
-  ru: { more: 'Ещё', pin: 'Закрепить в «Работе»', close: 'Закрыть' },
+  en: { more: 'More', pin: 'Pin to the live queue', close: 'Close' },
+  ru: { more: 'Ещё', pin: 'Закрепить в очереди', close: 'Закрыть' },
 } as const
 
 /** The busy frame with the card's own item among its rows, not pinned. */
@@ -66,8 +66,9 @@ for (const locale of ['ru', 'en'] as const)
       await expect(trigger).toBeVisible()
       await expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
       // The identity line holds who the item is and no pin.
-      await expect(drawer.locator('.card-identity button[aria-label*="Work"]')).toHaveCount(0)
-      await expect(drawer.locator('.card-identity button[aria-label*="Работ"]')).toHaveCount(0)
+      await expect(
+        drawer.locator('.card-identity').getByRole('button', { name: words.pin }),
+      ).toHaveCount(0)
 
       // The trigger stands on the bar's middle, clear of the identity.
       await expect(bar.getByRole('button', { name: words.close, exact: true })).toHaveCount(0)

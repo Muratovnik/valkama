@@ -171,6 +171,11 @@ export function figureOf(measure: Measure, spent: Spent): number | null {
   return measureOf(measure, spent) ?? (spentAnything(spent) ? null : 0)
 }
 
+/** A subtotal still belongs on screen, but cannot establish a change or an hourly rate. */
+export function partialCost(measure: Measure, spent: Spent) {
+  return measure === 'cost' && spent.cost !== null && spent.unpriced > 0
+}
+
 /**
  * How a figure moved from the period before: by how much; that the period before spent nothing,
  * so a rise has no percentage; or which side has no figure to compare (`absent`).
@@ -178,7 +183,10 @@ export function figureOf(measure: Measure, spent: Spent): number | null {
 type Change =
   | { direction: 'down' | 'same' | 'up'; ratio: number }
   | { direction: 'none' }
-  | { direction: 'absent'; missing: 'before' | 'both' | 'now' }
+  | {
+      direction: 'absent'
+      missing: 'before' | 'both' | 'now' | 'partialNow' | 'partialBefore' | 'partialBoth'
+    }
 
 /** Under half a percent either way is no change a person reads. */
 const STILL = 0.005
@@ -192,6 +200,10 @@ function changeOf(measure: Measure, now: Spent, before: Spent): Change {
   const was = figureOf(measure, before)
   if (at === null) return { direction: 'absent', missing: was === null ? 'both' : 'now' }
   if (was === null) return { direction: 'absent', missing: 'before' }
+  const partialBefore = partialCost(measure, before)
+  if (partialCost(measure, now))
+    return { direction: 'absent', missing: partialBefore ? 'partialBoth' : 'partialNow' }
+  if (partialBefore) return { direction: 'absent', missing: 'partialBefore' }
   if (was <= 0) return { direction: 'none' }
   const ratio = (at - was) / was
   if (Math.abs(ratio) < STILL) return { direction: 'same', ratio: 0 }

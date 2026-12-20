@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { filterIndicator } from '@/features/work-filter/filterOptions.ts'
 import type { WorkFilterRow } from '@/features/work-filter/filterOptions.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
@@ -33,10 +34,6 @@ const rows = computed(() => {
   return list.value.rows.filter((row) => holdsTerm(row.text, term))
 })
 const shown = computed(() => rows.value.slice(0, limit.value))
-function indicator(row: WorkFilterRow) {
-  if (!row.selected) return ''
-  return row.icon === 'close' ? '−' : '✓'
-}
 </script>
 <template>
   <VDisclosure
@@ -55,6 +52,7 @@ function indicator(row: WorkFilterRow) {
         <ToggleChip
           v-for="choice in list.choices"
           :key="choice.key"
+          indicator="check"
           :pressed="!!choice.selected"
           :aria-label="choice.name"
           @toggle="emit('choose', choice.key)"
@@ -72,11 +70,11 @@ function indicator(row: WorkFilterRow) {
           v-for="row in shown"
           :key="row.key"
           class="filter-row"
+          :indicator="filterIndicator(row)"
           :pressed="!!row.selected"
           :aria-label="row.name ?? row.text"
           @toggle="emit('pick', row.key)"
         >
-          <span aria-hidden="true">{{ indicator(row) }}</span>
           <FacetChoiceMark
             v-if="row.mark"
             :mark="row.mark"

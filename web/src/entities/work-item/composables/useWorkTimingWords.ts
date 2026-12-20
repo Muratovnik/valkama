@@ -10,14 +10,16 @@ export function useWorkTimingWords() {
   const { t } = useI18n()
   const now = useMinuteClock()
   const words = computed(() => spanWordsOf(t))
-  return (timing: NonNullable<WorkItemBrief['timing']>) => ({
-    state: timing.state_since
-      ? t('workTiming.state', {
-          duration: spanWords(now.value - Date.parse(timing.state_since), words.value),
-        })
-      : '',
-    activity: t('workTiming.activity', {
-      age: agoWords(Date.parse(timing.last_activity_at), now.value, words.value),
-    }),
-  })
+  return (timing: NonNullable<WorkItemBrief['timing']>) => {
+    const age = agoWords(Date.parse(timing.last_activity_at), now.value, words.value)
+    return {
+      age,
+      state: timing.state_since
+        ? t('workTiming.state', {
+            duration: spanWords(now.value - Date.parse(timing.state_since), words.value),
+          })
+        : '',
+      activity: t('workTiming.activity', { age }),
+    }
+  }
 }

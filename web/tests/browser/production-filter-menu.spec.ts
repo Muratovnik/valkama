@@ -37,7 +37,7 @@ test('Filters has a panel; only an explicit key opens the shortcuts, a facet its
   await board(page)
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible()
   await field(page).click()
-  await expect(field(page)).toHaveAttribute('placeholder', 'Filter: reference, title…')
+  await expect(field(page)).toHaveAttribute('placeholder', 'Search by reference or title')
   await expanded(page, 'false')
   await expect(menu(page)).toBeHidden()
 
@@ -75,7 +75,7 @@ test('`/` from the page comes to the field and opens the menu', async ({ page })
 
 test('Tab reaches the field without opening the menu, and ↓ opens it', async ({ page }) => {
   await board(page)
-  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).focus()
+  await page.getByRole('button', { name: 'Saved views', exact: true }).focus()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Space and project' })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -297,7 +297,7 @@ test('a press in the open field keeps the menu; a press elsewhere closes it', as
   // The view's menu stands beside it, and a press there is not a press in the menu.
   await field(page).press('ArrowDown')
   await expanded(page, 'true')
-  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
+  await page.getByRole('button', { name: 'View: Kanban', exact: true }).click()
   await expect(page.getByRole('menu')).toBeVisible()
   await expanded(page, 'false')
 })

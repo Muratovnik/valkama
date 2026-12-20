@@ -1,7 +1,6 @@
 import { computed, readonly, ref, shallowRef, watch } from 'vue'
 
 import {
-  EMPTY_WORK_FILTER,
   readWorkFilter,
   saveWorkFilter,
   toggleToken,
@@ -88,6 +87,5 @@ export function usePlanningFilter(route: FilterRoute) {
     restore: (state: RouteState) => write(readWorkFilter(state), state),
     /** A mark clicked on a view: in it goes, or out if it was in. */
     toggle: (token: WorkFilterToken) => set(toggleToken(filter.value, token)),
-    reset: () => set(EMPTY_WORK_FILTER),
   }
 }

@@ -18,10 +18,12 @@ import { messages } from '@/shared/i18n/index.ts'
 import { boardId, boardItem, boardWorkflow } from '../fixtures/board.ts'
 import { board, live, space, tile } from '../support/workItemBoardHarness.ts'
 
+type StackEvents = { onEnd: (event: object) => void; onStart: (event: object) => void }
+type Ending = 'drop' | 'Escape' | 'pointercancel' | 'outside' | 'blur'
+
 /** Each stack's list and the options it gave the drop library, in mount order. */
 const sortables = vi.hoisted(
-  () =>
-    [] as { list: { value: HTMLElement | null }; options: { onEnd: (event: object) => void } }[],
+  () => [] as { list: { value: HTMLElement | null }; options: StackEvents }[],
 )
 vi.mock('@vueuse/integrations/useSortable', () => ({
   useSortable: (list: (typeof sortables)[number]['list'], _items: unknown, options: object) => {
@@ -30,15 +32,52 @@ vi.mock('@vueuse/integrations/useSortable', () => ({
   },
 }))
 
-/** A drop as the library ends one: the tile already in the stack of `state`, at `at`. */
-function drop(wrapper: ReturnType<typeof board>, reference: string, state: string, at = 0) {
+/** Sortable has moved the tile to the visited stack before the pointer is released. */
+function drop(
+  wrapper: ReturnType<typeof board>,
+  reference: string,
+  state: string,
+  { at = 0, ending = 'drop' }: { at?: number; ending?: Ending } = {},
+) {
   const item = wrapper.get(`li[data-reference="${reference}"]`).element as HTMLElement
   const from = item.parentElement as HTMLElement
   const to = wrapper.get(`.work-item-stack[data-state="${state}"]`).element as HTMLElement
   const oldIndex = [...from.children].indexOf(item)
-  to.insertBefore(item, to.children[at] ?? null)
   const sortable = sortables.find((entry) => entry.list.value === from)
-  sortable?.options.onEnd({ from, to, item, oldIndex })
+  if (!sortable) throw new Error('Missing source stack')
+  const end = (originalEvent: Event) =>
+    sortable.options.onEnd({ from, to, item, oldIndex, originalEvent })
+  const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint')
+  Object.defineProperty(document, 'elementsFromPoint', {
+    configurable: true,
+    value: () => [ending === 'outside' ? document.body : to],
+  })
+  try {
+    document.addEventListener('pointercancel', end, { once: true })
+    sortable.options.onStart({ from, item, originalEvent: new PointerEvent('pointermove') })
+    to.insertBefore(item, to.children[at] ?? null)
+    switch (ending) {
+      case 'Escape': {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        break
+      }
+      case 'blur': {
+        window.dispatchEvent(new Event('blur'))
+        break
+      }
+      case 'pointercancel': {
+        document.dispatchEvent(new PointerEvent('pointercancel'))
+        break
+      }
+      default: {
+        end(new PointerEvent('pointerup'))
+      }
+    }
+  } finally {
+    document.removeEventListener('pointercancel', end)
+    if (original) Object.defineProperty(document, 'elementsFromPoint', original)
+    else Reflect.deleteProperty(document, 'elementsFromPoint')
+  }
 }
 
 beforeEach(() => {
@@ -173,9 +212,30 @@ describe('a tile on the board is never placed by hand', () => {
     }
   })
 
+  it.each(['Escape', 'pointercancel', 'outside', 'blur'] as const)(
+    'restores the original stack without a move on %s after visiting another column',
+    async (ending) => {
+      const wrapper = board()
+      const held = tile(wrapper, 'MAIN-11').element
+      held.focus()
+      drop(wrapper, 'MAIN-11', 'todo', { ending })
+      await flushPromises()
+      expect(wrapper.emitted('place')).toBeUndefined()
+      expect(wrapper.emitted('open')).toBeUndefined()
+      expect(
+        wrapper
+          .findAll('[data-state="backlog"] li[data-reference]')
+          .map((li) => li.attributes('data-reference')),
+      ).toEqual(['MAIN-10', 'MAIN-11', 'MAIN-12'])
+      expect(live(wrapper)).toBe('')
+      if (ending === 'Escape') expect(document.activeElement).toBe(held)
+      wrapper.unmount()
+    },
+  )
+
   it('sends nothing for a tile dropped elsewhere in its own column', async () => {
     const wrapper = board()
-    drop(wrapper, 'MAIN-10', 'backlog', 2)
+    drop(wrapper, 'MAIN-10', 'backlog', { at: 2 })
     await wrapper.vm.$nextTick()
     expect(wrapper.emitted('place')).toBeUndefined()
     // Put back where Vue drew it: the order is the one the server sent.
@@ -222,6 +282,8 @@ describe('a tile on the board is never placed by hand', () => {
     expect(wrapper.find('[data-state="todo"] .column-working').exists()).toBe(false)
     await wrapper.setProps({ items: items.slice(0, 4), filtered: true })
     expect(head().get('.column-count').text()).toBe('4')
+    expect(head().find('.column-working').exists()).toBe(false)
+    await wrapper.setProps({ live: undefined })
     expect(head().get('.column-working').text()).toBe('Activity unknown')
     await wrapper.setProps({ live: { [boardId(100)]: { state: 'working' } } })
     expect(head().get('.column-working').text()).toBe('Agents working on: 1')

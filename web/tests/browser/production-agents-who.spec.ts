@@ -11,6 +11,7 @@ import { expect } from '@playwright/test'
 import { DEFAULT_VIEW, readAddress } from '@/shared/api/analyticsAddress.ts'
 
 import { ORG_A, whoUsage } from '../fixtures/usage.ts'
+import { expectReportAlignment } from './agentsUsageAlignment.ts'
 import { CARD, openCardAnalytics, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -273,12 +274,12 @@ for (const width of [1440, 1024, 390]) {
     const { inColumns, spread } = columnSpread(rows)
     expect(spread).toBeLessThanOrEqual(1)
     // The way to Analytics starts at the lists' edge, on one line, inside the tab.
-    const link = section.locator('.work-usage-analytics')
+    const link = section.locator('[data-card-analytics="report"]')
     const { box, size } = await link.evaluate((element) => ({
       box: element.getBoundingClientRect().toJSON() as Box,
       size: Number.parseFloat(getComputedStyle(element).fontSize),
     }))
-    expect(Math.abs(box.left - rows[0].list.left)).toBeLessThanOrEqual(1)
+    await expectReportAlignment(section, rows[0].list.left)
     expect(box.right).toBeLessThanOrEqual(rows[0].list.right + 0.5)
     // A second line would make it at least two of its letters tall.
     expect(box.bottom - box.top).toBeLessThan(2 * size)
@@ -309,7 +310,7 @@ for (const width of [1440, 1024, 390]) {
       box: element.getBoundingClientRect().toJSON() as Box,
       size: Number.parseFloat(getComputedStyle(element).fontSize),
     }))
-    expect(Math.abs(box.left - list.left)).toBeLessThanOrEqual(1)
+    await expectReportAlignment(section, list.left)
     expect(box.right).toBeLessThanOrEqual(list.right + 0.5)
     const lines = Math.round((box.bottom - box.top) / (size * 1.25))
     info.annotations.push({

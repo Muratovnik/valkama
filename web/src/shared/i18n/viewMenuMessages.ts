@@ -1,6 +1,5 @@
 /**
- * The current view names the menu for switching, grouping, sorting and saving views.
- * The short name fits beside the scope, filter and primary action on a phone.
+ * The view switch and the commands beside it in the Work header.
  */
 export const viewMenuMessages = {
   en: {
@@ -15,6 +14,13 @@ export const viewMenuMessages = {
       filter: 'Find tasks in this view',
       showing: 'Showing {shown} of {total}',
       selected: 'Selected: {count}',
+      pick: 'Select {reference} {title}',
+      editable: 'Editable: {count} of {total}',
+      offscreen: 'Off screen: {count}',
+      screen: 'On screen ({count})',
+      all: 'All matches ({count})',
+      reset: 'Selection cleared after the filter changed.',
+      exit: 'Exit selection',
       choose: 'Choose tasks',
       next: 'Choose action ({count})',
       hidden: 'Hidden selection: {count}. Continue to keep it.',
@@ -45,9 +51,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'View',
-      sortable: 'View: {view} · Sort',
       current: 'View: {view}',
-      hint: 'Switch or configure the view',
+      hint: 'Switch view',
       grouping: 'Grouping',
       groupNone: 'No grouping',
       groupGoal: 'By goal',
@@ -119,6 +124,13 @@ export const viewMenuMessages = {
       filter: 'Найти задачу в этом виде',
       showing: 'Показано {shown} из {total}',
       selected: 'Выбрано: {count}',
+      pick: 'Выбрать {reference} {title}',
+      editable: 'Доступно: {count} из {total}',
+      offscreen: 'Вне экрана: {count}',
+      screen: 'На экране ({count})',
+      all: 'Все по фильтру ({count})',
+      reset: 'Фильтр изменился. Выбор снят.',
+      exit: 'Выйти из выбора',
       choose: 'Выберите задачи',
       next: 'К действию ({count})',
       hidden: 'Из них скрыто: {count}. При переходе они останутся в выборе.',
@@ -149,9 +161,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'Вид',
-      sortable: 'Вид: {view} · Сортировка',
       current: 'Вид: {view}',
-      hint: 'Сменить или настроить вид',
+      hint: 'Сменить вид',
       grouping: 'Группировка',
       groupNone: 'Без группировки',
       groupGoal: 'По цели',

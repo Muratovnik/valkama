@@ -98,6 +98,22 @@ describe('the history tab', () => {
 })
 
 describe('discussion entries', () => {
+  it('offers the same named Reply icon on a comment, reply, report and question', () => {
+    const report = root(3, {
+      kind: 'report',
+      body: '',
+      report: { done: 'Sent the list.', next: 'Review it.' },
+    })
+    const wrapper = open(card([root(1), reply(2, 1), report]), { questions: [asked()] })
+    const actions = wrapper.findAll('button[aria-label="Reply"]')
+    expect(actions).toHaveLength(4)
+    for (const action of actions) {
+      expect(action.text()).toBe('')
+      expect(action.attributes('data-tooltip')).toBe('Reply')
+      expect(action.get('svg').isVisible()).toBe(true)
+    }
+  })
+
   it('counts an entry with its replies once, as the list shows it, and a question as one', () => {
     // Two comments with a reply under one of them, and a question: three entries at the top.
     const replied = card([root(1), reply(2, 1), root(3)])

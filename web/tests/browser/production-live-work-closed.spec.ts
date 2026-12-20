@@ -29,7 +29,7 @@ async function openPanel(page: Page) {
   await expect.poll(() => streams.open()).toHaveLength(1)
   await streams.live(closedFrame())
   await page.locator('.nav-work-rail').click()
-  const panel = page.getByRole('dialog', { name: 'Work' })
+  const panel = page.getByRole('dialog', { name: 'Live queue' })
   await expect(panel).toBeVisible()
   await settled(panel)
   await openFolds(page, PANEL)

@@ -20,6 +20,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 import UsageAccounts from '@/widgets/work-item-inspector/components/UsageAccounts.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
@@ -252,25 +253,36 @@ const breakdownTitle = computed(() =>
 
 <template>
   <section
-    v-if="usage"
+    v-if="usage || inspector?.isContainer.value"
     class="work-usage"
     :aria-label="t('workItem.usage.work')"
   >
-    <p class="work-usage-figures">
-      <WhyWords
-        class="work-usage-figure"
-        :text="`${sessionsLabel} ${usage.sessions}`"
-        :why="sessionsHint"
-        >{{ sessionsLabel }} <span class="work-usage-value">{{ usage.sessions }}</span></WhyWords
+    <div class="work-usage-head">
+      <InspectorCardUsage
+        :expanded="expanded"
+        @details="expanded = !expanded"
       >
-    </p>
-    <ScreenLink
-      v-if="analytics"
-      data-card-analytics="report"
-      class="work-usage-analytics"
-      :href="analytics.href"
-      >{{ analytics.words }}</ScreenLink
-    >
+        <ScreenLink
+          v-if="analytics"
+          data-card-analytics="report"
+          class="work-usage-analytics"
+          :href="analytics.href"
+          >{{ analytics.words }}</ScreenLink
+        >
+        <p
+          v-if="usage"
+          class="work-usage-figures"
+        >
+          <WhyWords
+            class="work-usage-figure"
+            :text="`${sessionsLabel} ${usage.sessions}`"
+            :why="sessionsHint"
+            >{{ sessionsLabel }}
+            <span class="work-usage-value">{{ usage.sessions }}</span></WhyWords
+          >
+        </p>
+      </InspectorCardUsage>
+    </div>
     <p
       v-if="modelNote"
       class="work-usage-note"
@@ -278,6 +290,7 @@ const breakdownTitle = computed(() =>
       {{ modelNote }}
     </p>
     <VDisclosure
+      v-if="usage"
       v-model:open="expanded"
       subgrid
     >
@@ -387,7 +400,7 @@ const breakdownTitle = computed(() =>
     </VDisclosure>
   </section>
   <p
-    v-else-if="!failed && !recorded?.mcp?.writes && recorded"
+    v-if="!usage && !failed && !recorded?.mcp?.writes && recorded"
     class="work-usage-note"
   >
     {{ t('workItem.usage.noWork') }}
@@ -416,18 +429,23 @@ const breakdownTitle = computed(() =>
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, auto);
   grid-column: 1 / -1;
-  gap: var(--space-4) var(--space-3);
+  gap: var(--space-2) var(--size-column-gutter);
   min-width: 0;
 }
 
-.work-usage-figures,
+.work-usage-head,
 .work-usage-totals,
-.work-usage-analytics,
 .work-usage-note,
 .work-usage-part,
 .work-usage-caption,
 .work-usage-whole {
   grid-column: 1 / -1;
+}
+
+.work-usage-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
 }
 
 /* Figures with their words, a row that wraps between them and keeps each amount whole, as the chain's
@@ -460,11 +478,6 @@ const breakdownTitle = computed(() =>
   color: var(--color-text);
   font-weight: 500;
   white-space: nowrap;
-}
-
-/* The way to the same work on the Analytics page, as long as its words and no wider. */
-.work-usage-analytics {
-  justify-self: start;
 }
 
 .work-usage-note {

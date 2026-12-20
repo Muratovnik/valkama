@@ -96,7 +96,7 @@ test('every sign has one box and one middle in the 288 px rail’s leads', async
 test('every sign has one box and one middle in the phone’s leads, at 390', async ({ page }) => {
   await open(page, 390)
   await page.locator('.nav-work-rail').click()
-  await settled(page.getByRole('dialog', { name: 'Work' }))
+  await settled(page.getByRole('dialog', { name: 'Live queue' }))
   const boxes = await signBoxes(page, '.side-panel-body')
   expect(boxes.length).toBeGreaterThanOrEqual(6)
   expectOneBox(boxes)

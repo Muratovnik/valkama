@@ -31,7 +31,7 @@ test('The Spaces tab, rail and logo open the same overview and Back restores boa
   await expect(overview.locator('[data-part="open-space"]')).toHaveCount(2)
   for (const entry of [
     page
-      .getByRole('navigation', { name: 'Product areas' })
+      .getByRole('navigation', { name: 'Sections' })
       .getByRole('button', { name: 'Spaces', exact: true })
       .and(page.locator('.module-planning')),
     page.getByRole('button', { name: 'Valkama', exact: true }),

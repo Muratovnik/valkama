@@ -954,14 +954,14 @@ by its folder, so a reader walking the radios hears which folder each one is, an
 brings onto it lays a cut folder whole (Hints). A focused remove that leaves with its row hands the
 focus to the next row's remove, else the one before, else to «Add project», where the page lost
 it. The first project added becomes the default. New rows take focus and carry a draft
-mark until saved. The default's folder stands above the list, with its explanation on request.
+mark until saved. The Projects heading offers help on the default folder.
 Exclusion asks before changing the draft. For a departing default the next row, or the first
 after the last, is proposed, and the reader can choose another before confirming. The last
-project leaves the space without a default. Below the rows, «Add project» searches the registered projects
-the space does not have, those in no
-space first, then those of other spaces with what moving one means, each part by name as the
-rows are; what is typed finds a project by its name before one only its folder matches, those
-in no space still first among the names, and a folder's path in the list breaks where its line
+project leaves the space without a default. Below the rows, «Add project» offers
+a search for a registered project and a way to create one from a folder.
+Search the projects the space does not have. Prefer name matches to folder
+matches. Within each set, list unassigned projects first and explain the
+effect of moving one from another space. Wrap long folder paths.
 runs out. Another space's default that space keeps others beside is listed with its reason and
 cannot be chosen. «New project from folder…» takes the folder's path, a name and an identifier,
 on a ground of its own so that its own two buttons do not read as the window's foot; the folder
@@ -1008,9 +1008,10 @@ conversation opens its transcript. A session attached to several tasks has one r
 The search finds it by any of those task names or references. Each group shows the
 first five conversations plus pinned and selected ones. The reader can expand the
 rest. Keep the reader's order for spaces and for conversations in each space
-on this device. Keep the menus for spaces and conversations visible. In an
-unfiltered list, offer moves in the menu and show their Alt+Shift+Up and
-Alt+Shift+Down shortcuts. Keep the live queue in activity order. An editable space's
+on this device. Reveal move handles on hover or keyboard focus and keep
+them available on touch screens. In an unfiltered list, support dragging,
+the move menu and Alt+Shift+Up or Alt+Shift+Down. Keep the live queue in
+activity order. An editable space's
 own menu configures that space or adds a project to it,
 even while another board is selected. Outside the overview the plus beside
 Spaces creates a space.
@@ -1064,10 +1065,9 @@ Dragging along the tab strip changes its order. Once the drag starts, keep a
 copy of the tab under the pointer at the original grab point, including its
 icon, distinguishing words and unsaved change mark. It travels even between
 drop targets and stays inside the window as the strip scrolls. Leave the
-original in place. Over a strip, show a continuous line at the insertion
-point without moving the tabs. Show the available pane targets in every
-group only while the pointer is over a pane. Highlight the resulting pane under
-the pointer. A drop in the centre of another group moves the tab there. A
+original in place. Show one preview at a time, at the prospective position
+on the strip or over the area the pane will occupy. Keep other destinations
+quiet. A drop in the centre of another group moves the tab there. A
 drop along a strip chooses its position. The left, right, top and bottom
 targets split the destination when there is room. Each group needs 360px
 across before a side split and 240px vertically before stacking, plus the
@@ -1150,9 +1150,10 @@ This replaced a tree of parents with their items under them, quiet and pinned it
 by number, which read as a heap, and then a single fold whose one word for held and silent
 work said nothing of what each row was doing.
 
-Put the state sign, task number or client sign and actions above the title
-in the active list. Allow two lines for the title and the full row width
-for both title and status. Session titles break after slashes. Distinguish
+In the queue, group the state, task number and actions above a task title.
+Put the client icon beside a session title. Let short titles use one line
+and long ones wrap to two. Give the status the full row width. Break session
+titles after slashes. Distinguish
 sessions with matching title prefixes by their short identifiers in both lists.
 Keep the duration and its unit together and the agent count beside the state.
 The smaller status line starts under the title and says the state in a word, «работает», «спрашивает» or
@@ -2420,76 +2421,73 @@ the one-off cheaper than the shared thing.
 ### Work
 
 Work presents board, list, and graph views from the same Planning read model.
-The first row starts with a single menu named for the current view, followed by
-the space and project picker, the filter and the primary action, all at compact
-height. Keep an ordinary reference readable even when its clear button appears.
-When the selectors leave too little room, the filter and primary action continue
-on the next line, in keyboard order. A longer query shows an ellipsis at rest and
-scrolls to the caret while editing. The counts say what is shown and how much of it. Keep the view
-name visible even on a phone. The same menu opens with «Kanban», «List» and
-«Graph», marks the current view and offers its grouping, order and saved views.
-Grouping depends on the view: the board's «No
-grouping», «By goal», «By stage» and «By project»; the list's «No grouping», a flat list
-of the whole scope in one order, «By goal», its tree, and «By project»; the graph has
-none, its frames are its grouping.
+The first row starts with a switch named for the current view. It lists
+«Kanban», «List» and «Graph» and marks the current view. Keep the name
+visible even on a phone. Keep «Saved views» available in all three views.
+On a board or list, separate buttons open grouping and sorting. Follow
+these controls with the space and project picker, search and primary action
+at compact height. Where space runs short, search and the primary action
+continue on the next line, in keyboard order. Keep an ordinary reference
+readable beside the clear button. A long query scrolls to the caret during
+editing. The counts describe how much of the available work is shown.
 
-On the board and in the list, the view button shows «Sort» beside the view name,
-or paired arrows in a narrow pane. «Sort» precedes grouping in that menu and opens a dialog with separate
-order and direction fields. The orders include «Queue order», «Time in state», «Updated»,
+The board groups by goal, stage or project. The list groups by goal or
+project. Both offer «No grouping». The graph uses frames for grouping.
+
+«Sort» opens a dialog with separate order and direction fields.
+The orders include «Queue order», «Time in state», «Updated»,
 «Created» and «Priority». The default follows the take-next queue. «Time in state»
 starts with the longest wait since a task entered its current state. Reversing the
 direction puts the shortest wait first. Tasks with no recorded entry time come last
 in both directions. «Direction» names what comes first for the selected order.
 Sorting the list from a column header also selects that column in the dialog. The
 address records the order in `sort` and `desc`, omitting both for the default.
-A tile names the last activity and shows how long ago it happened.
-Press the age to read and copy it with the time spent in the current state
-where recorded. The reading stays open while selecting text. Escape closes
-it and restores focus to the age. Exact dates remain in the task's history
-and in the inspector's clock preview. A list sorted by «Time in state»
+A clock and the elapsed time mark the last activity on a tile. The icon
+has a text alternative. Press the time for details including the time spent
+in the current state where recorded. Keep the text selectable. Escape
+returns focus to the time. The task header offers the event details once
+and distinguishes a different update time. A list sorted by «Time in state»
 shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
-«New task» starts a task in the selected scope. The type can change in the form.
-«Bulk edit tasks…» opens the selection directly when available. The question
-mark beside «Keyboard shortcuts» in navigation opens the current view's guide.
-Scroll the board horizontally to reach columns outside the pane.
-Pressing `?` while a task has focus opens the same guide.
+«New task» starts a task in the selected scope. The form title follows
+the chosen type. In board selection mode, show checkboxes and keep the
+action bar below the work. Distinguish cards on screen, all matches and
+the selection. Changing the filter ends the previous selection. Preview
+the changes before applying them. The list keeps its selection dialog.
+
+«Keyboard shortcuts» in navigation describes actions for the current view.
+A focused task also opens the guide with the question mark key.
+On opening a board, reveal the first populated open column when work
+would otherwise be out of view. Respect subsequent manual scrolling.
 «Save view…» keeps the address's state —
 the view, its grouping, its order and the filter — under a name, per space, in the interface's
 own settings. Choosing a view restores its state. Keep the chosen name when two
 views share that state. Deletion must target the named view the person selected. A
-space never lists another space's views. Nothing in the row is a pressed filter of
-its own any more: everything to the right of the field narrows it, and the two
-conditions that once stood beside it as presets, «Workable» and «Has an
-assignee», are the first group of the filter's menu, with «Waiting for my answer», a task
-whose question to the owner keeps the queue from giving it, «Awaiting triage», a card of
-the space's own triage stack that no review has marked, exactly the cards the line «time to
-triage» of «Needs my answer» counts for the space, and «From another space», a
-card another space holds; that one is a value, so its chip's «≠» keeps every such card
-out instead. «Awaiting triage» reads the mark the list read gives each stack card: a card
-another space holds stands in that space's stack, so it is not taken. The last condition,
-«Closed in a period», is a row with a chevron that steps into its periods, those of the
-period bar — «Today», «This week», «Past 4 weeks» and «Days of my own» — one at a time: a
-card that came to be completed or cancelled within the period's days, each whole on the
-reader's calendar, a preset to the end of today. It keeps exactly the cards the Volumes read
-counts as Done and Cancelled for those days, by the moment the read counts by, when the card
-came to stand where it is, so with the state beside it «Done in a period» and «Cancelled in a
-period» are each one address. Its chip says the period, «Closed this week»; for days of the
-reader's own the chip says «Closed on my days» and the period bar's two day fields stand after
-the chips, the first and the last day taken in, a day set anew narrowing the work at once.
-The address keeps it as the period pages keep theirs: `period`, and `from` and `to` for days of
-the reader's own. «Workable» is the list read's own answer for each card, the one the queue
-gives by, so the filter lets through what claim-ready hands out and follows a rule the
-server adds without a copy of it here: where the owner hands out work by hand, the queue gives
-nothing and no card there reads workable. A usable filter is as wide as a
-phone's, 108px with the longest words; where the view's segments and the action
-cannot stand beside that, the bar takes its phone form, where the menu is its sign
-alone. The filter's
-hint starts with «Filter:» and names what it narrows by, so it does not read as the
-search over every project, «Go to a task» in the navigation; it is whole where it fits
-and short where it would be cut. The field is the shared facet filter (Shared component
-grammar): its facets are state, kind, priority, holder, project, goal or stage, and label,
+space never lists another space's views.
+
+The filter panel holds the period, common conditions and facets together.
+«Waiting for my answer» selects tasks where an open question prevents a claim.
+«Awaiting triage» selects unreviewed work on this space's triage stack.
+«From another space» includes cards held elsewhere. Negate it to exclude them.
+«Workable» and «Has an assignee» can both be selected.
+
+Use the reader's calendar for the selected event, creation or closure.
+«Today», «This week» and
+«Past 4 weeks» run through today. «Days of my own» includes both dates
+entered. Count completion and cancellation at the same instant as Volumes.
+Combine the period with a state to distinguish Done from Cancelled.
+In the panel, show the dates with the period. Apply commits the draft.
+On the board, keep the selected period and any custom dates together.
+The address stores `period` and, for custom dates, `from` and `to`.
+The server decides which tasks are workable using the same rules as
+the claim queue. Manual assignment can leave that queue empty.
+
+Use «Search by reference or title» where it fits and «Search» in a
+narrow field. «Filters» opens the panel for the period and conditions.
+Show an applied condition once on the board, with a way to clear it.
+The shared facet filter offers state, kind, priority, holder, project,
+goal or stage, and label
 under the conditions. «Project» offers the projects the work names, by name, and «No
 project»; «Goal or stage» offers each container as «MAIN-12 · title» with its path of
 references after it, «MAIN-1 › MAIN-12», and keeps the container's whole subtree, the
@@ -2504,8 +2502,9 @@ longest list, and until the list reaches it its head waits at the menu's lower e
 choice is in sight as the menu opens, on a short window too. The menu once
 stood 420px tall with the head 37px under it, and the spec passed on a fixture of few entries.
 The arrows reach that choice as they reach a value, because
-a list has one focus and it stays in the field. The chips say the same in a word
-between two labels. A facet's value is «is» until its chip says otherwise: the chip
+a list has one focus and it stays in the field. Connect two selected labels
+with their matching rule. For longer sets show the rule once for the group.
+A facet's value is «is» until its chip says otherwise. The chip
 starts with its operator, «=», a pressed toggle that turns to «≠» and the chip's words
 to «Label: not ui», so the work must not carry that value; work nobody holds is not held
 by the holder named. Linear asks for the operator the same way, on the chip, rather than
@@ -2515,6 +2514,8 @@ address a negated value rides its facet's own key behind `%-`, which no older li
 is on, so the work does not move as a filter turns on. Identify the population behind
 each count. Distinguish matches from displayed rows and from work available to take.
 If closed matches are hidden, account for them even when open items also match.
+A date filter counts matches for its chosen event, including zero. Creation
+includes tasks that have since closed. Keep matches from other spaces separate.
 Offer an action beside the filtered counts to bring the first card
 in an expanded lane into view and focus it. Keep empty lanes within reach
 and respect a manual scroll.
@@ -2562,9 +2563,9 @@ whole sentence, «Очередь её не выдаёт: она ждёт отв�
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
 line short of room keeps the sign. Elsewhere the column says why: work in triage, put off or
 at work is not ready, and a ready tile the queue gives is the norm and says nothing.
-When there is no exception to name, show the kind beside its glyph and name
-low priority beside the downward arrow. The shaft distinguishes the arrow
-from a menu chevron. With an exception, keep both glyphs and their name hints.
+Use the kind glyph with a name hint and an accessible name, including
+when there is room for the word. Name low priority beside its downward
+arrow when space permits. The shaft distinguishes it from a menu chevron.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
 on its lines rather than anywhere on the sheet, and on the focus a key brings it,
@@ -2688,10 +2689,11 @@ settles immediately. Reads and filters draw their resulting widths directly.
 The Done column, and a lane's Done cell, stand newest closed first, by when the
 item last entered its finished state; nothing there is planned, so the order of work
 the other columns stand in does not apply. No tile is placed by hand in any
-column: a drop within its own column changes nothing, and a tile dropped in
-another column moves to that state, standing last until the board reads the
-space again. A tile dropped on Done from another column closes, wherever the
-drop lands, and stands on top.
+column. A drop within its own column changes nothing. A drop in another
+valid column moves the tile to that state. It stands last until the board
+reads the space again, except on Done, where it closes and stands on top.
+Escape, system cancellation or releasing outside a valid target leaves
+the card in its original state.
 Graph nodes allocate separate rows for status, title, and relationship
 metadata so labels cannot collide.
 A list of fewer than 300 rows paints what fills its height first and draws every
@@ -2768,7 +2770,8 @@ list with no tree inside, so another space's goal opens nothing here. A card the
 parent names it under its title, «in ALPHA-4», as a row below the indent's last level
 names its own: the read names that parent, which lies in the card's space and among none
 of this space's rows. «From another space»
-negated keeps those cards out and their groups with them. The view menu offers «By goal» on the list and on the board alike. A goal or stage with more than 20 open items, or with none open,
+negated keeps those cards out and their groups with them. Both the list and the board
+offer «By goal» under «Grouping». A goal or stage with more than 20 open items, or with none open,
 starts folded. A reader's choice against that rule is kept per space and is
 forgotten once it agrees with the rule. A filter lays out the whole scope and
 shows what it let through with the path to it: a path row is quiet, a reader is
@@ -3551,8 +3554,8 @@ chip's words off its middle. A read-only item with no labels has no such row. Th
 stay under the title, not above it: the title is what the card is found by, and editing
 controls over it would push it down by however many labels wrap. Every value stands at
 one height, the state chip's, so a wrap adds a row of that height and never a half step.
-«Взять» or «Отпустить» ends the holder's row on a wide drawer and stands at
-full width under the facts on a narrow one. The overflow menu holds «Забрать себе».
+Keep «Взять» or «Отпустить» beside the current holder, wrapping the action
+where space runs short. The overflow menu holds «Забрать себе».
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
@@ -3664,7 +3667,9 @@ the card's Analytics tab. Align the first label with the timeline link.
 A goal's timeline opens in Analytics with the goal selected. Keep the
 separate usage report available beside the breakdown. Keep each label with its figure and wrap complete pairs. Use two
 columns until the figures have room for four. Put any count of unpriced tokens
-directly under the cost it qualifies. Say that this count includes cache reads,
+directly under the cost it qualifies. Withhold an hourly rate for an
+incompletely priced period and a comparison when either price is incomplete.
+Say that the unpriced count includes cache reads,
 which the new token count excludes. Offer a retry on a failed read and mark
 any figures still shown as previous readings. Time spent
 counts overlapping intervals once. Show Agent time separately when parallel
@@ -4086,9 +4091,10 @@ Overview as any other does, and Back returns to it if it is still offered. On th
 screen a parent's dozens of rows stood between the next step and the description. The Agents tab keeps transcripts and roles separate from costs. Show additional
 agents on subtasks together under their own disclosure. In Analytics distinguish
 whole sessions, agent shares on the item alone and shares including subtasks.
-Every direct row stands at once, newest first, under the parent session it opens: that session's way back
-stands once at the head of its rows, because in each row it was the same button down the
-whole list. Its short identifier opens the local conversation when available.
+In Agents, a recorded main run identifies the session link. Subagents
+follow under their parent session. Analytics lists runs with measured
+work first, by time spent, then the remaining agents newest first.
+A session's short identifier opens the local conversation when available.
 Opening the external client is a separate action. A row is one record held together by air: what the agent was
 started for (or, for an agent named before that was recorded, its type or its short
 id), the step it holds, its times, then its type, id and how it is known to be here.
@@ -4133,8 +4139,11 @@ for more than a day the same way: its items draw the dashed ring, stand still an
 «молчит с <date>», the day of its last sign of life, and no frame counts them as worked on. The graph does
 not call the session ended; it only stops moving its work.
 
-The related work/session/evidence context is one grouped relationship region,
-not a decorative sequence. Execution history and native session opening stay
+Start the relationship map at the current item. Group adjacent items
+by relationship, label the branches and show the reference and title
+at each node. A repeated node can link back without extending a cycle.
+A long branch reveals its remaining neighbors on request. Keep links to
+work, sessions and evidence together. Execution history and native session opening stay
 inside work-item context. Memory is a typed reference there. The card's Execution
 tab is off by default, and a switch in Settings turns it on. Keep execution
 history available on goals and stages without offering a new attempt.
@@ -4395,11 +4404,11 @@ An item's work has two times, and each has one name wherever it stands. «Time s
 («Затраченное время») is the time that passed while agents worked, which agents working side by
 side share; «Agent time» («Время агентов») adds up each agent's own, the time Analytics counts.
 A card's line says the first and, where agents worked side by side and the two differ, the
-second beside it; the card's Agents tab names them alike, and a task's side panel in Analytics
+second beside it. The card's Analytics tab names them alike, and a task's side panel in Analytics
 says the second of all time. Under one name, «Work», a card's 7 h 38 min beside the 11 h 14 min
 Analytics gave the same task read as two answers to one question.
 
-In the Agents tab the breakdown groups roles, organizations, quota and context. A role with
+In the Analytics tab the breakdown groups roles, organizations, quota and context. A role with
 no launch class needs no qualifier unless several rows share its name. The organization strip
 keeps every boundary. Where two numbers would overlap, the history under the strip still lists
 each change and its time. The quota hint explains the estimate. Any unattributed share stays
@@ -4411,10 +4420,13 @@ quota spend and dimension reports. Ordered pause bins keep the same count scale 
 Pointing to or focusing a period legend entry outlines that series across the plot, so a
 reader can follow the same value even when neighbouring colours are close.
 
-The conversation names a tool once for a compatible adjacent call and result with a unique
-full pair ID. Ambiguous or separated results stay distinct. Use the supplied
-description where available. Timed calls show seconds and repeated calls in a minute
-keep the time. Each detail keeps its own time and full pair ID where
+Fold a run of adjacent, uniquely paired calls and results into one expandable
+summary with the count and names. Keep failures, unmatched calls, child
+navigation and messages visible. Expanding a group reads no input or output.
+Hold an opened or focused row in place as results arrive. When a previous
+page only extends a folded run without increasing its height, offer to load
+the next page explicitly. Keep the supplied description where available.
+Timed calls show seconds. Each detail keeps its own time and full pair ID where
 available. Long tool names and messages can be expanded with the
 keyboard. Each input and result opens separately. Long output scrolls in a focusable area
 limited to 18 lines or 38% of the viewport height, whichever is smaller.
@@ -4433,7 +4445,7 @@ heading offers a copy button for the full id.
 
 How long a run waited for its own background work after its turn ended is «Background» («Фон»):
 not work, so no figure of work, total or share counts it, and it stands beside work under that
-word wherever a session's work is said whole. A session's row at the head of a card's Agents tab
+word wherever a session's work is said whole. A session's row in the card's Analytics tab
 has it on a row of its own right under the session's, its figure in the column of the session's
 time and what it is in the figure's hint; an executor's side panel in Analytics says it between
 the session's agent time of all time and its cost, with what it is in that block's «ⓘ», and «No

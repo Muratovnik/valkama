@@ -78,6 +78,40 @@ function before(first: Element, second: Element): boolean {
 
 const notes = (page: Page, kind: string) => page.findAll(`[data-coverage-note="${kind}"]`)
 
+describe('a scope with no work in the snapshot or closed in the period', () => {
+  it('says there is no work when every measure is zero', async () => {
+    const page = mountPage(volumesDouble(() => volumesAnswer()))
+    await flushPromises()
+    expect(page.text()).toContain('No work matches these filters')
+    expect(page.find('[data-number]').exists()).toBe(false)
+  })
+
+  it.each(['created', 'closed', 'decisions', 'commits'] as const)(
+    'shows the selected period’s %s even with no current work',
+    async (measure) => {
+      const answer = volumesAnswer()
+      const { flow } = answer.volumes
+      flow.days[0][measure] = 1
+      flow.totals[measure] = 1
+      const page = mountPage(volumesDouble(() => answer))
+      await flushPromises()
+      const total = page.get(`[data-measure="${measure}"] dd`)
+      expect(total.isVisible()).toBe(true)
+      expect(total.text()).toBe('1')
+    },
+  )
+
+  it('shows recent movement outside the selected period', async () => {
+    const answer = volumesAnswer()
+    answer.volumes.flow.pace.recent = { days: 7, created: 0, closed: 2, trend: 'converging' }
+    const page = mountPage(volumesDouble(() => answer))
+    await flushPromises()
+    const pace = page.get('[data-region="pace"]')
+    expect(pace.isVisible()).toBe(true)
+    expect(pace.text()).toContain('−2 tasks closed')
+  })
+})
+
 describe('what the top of the Volumes page covers', () => {
   for (const locale of ['en', 'ru'] as const) {
     it(`says over the numbers that a source was not read, and which, in ${locale}`, async () => {
@@ -110,7 +144,7 @@ describe('what the top of the Volumes page covers', () => {
     await flushPromises()
     expect(notes(page, 'incomplete')).toHaveLength(1)
     expect(page.get('[data-number="ready"] [data-part="figure"]').text()).toBe('0')
-    expect(page.text()).not.toContain('There is no work in this scope')
+    expect(page.text()).not.toContain('No work matches these filters')
   })
 })
 

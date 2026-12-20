@@ -233,7 +233,7 @@ describe('the Work filter field', () => {
 
   it('says the menu’s rows in Russian', async () => {
     const wrapper = field(EMPTY_WORK_FILTER, 'ru')
-    expect(input(wrapper).attributes('placeholder')).toBe('Фильтр: номер, название…')
+    expect(input(wrapper).attributes('placeholder')).toBe('Поиск по номеру или названию')
     await input(wrapper).setValue('сборка')
     expect(options(wrapper)).toEqual(['Искать «сборка» во всех проектах'])
   })

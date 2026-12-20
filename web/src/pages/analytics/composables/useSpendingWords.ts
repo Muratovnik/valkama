@@ -245,7 +245,7 @@ export function useSpendingWords() {
    * compared with: the arrow and the share, which period has no figure, or, for an account, that
    * its figure before is not known (`LineChange`).
    */
-  function changeCell(name: Measure, moved: LineChange) {
+  function lineChange(name: Measure, moved: LineChange) {
     if (moved.direction === 'absent')
       return t(`analytics.table.moved.absent.${name}.${moved.missing}`)
     if (moved.direction === 'none' || moved.direction === 'same' || moved.direction === 'unplaced')
@@ -380,30 +380,6 @@ export function useSpendingWords() {
     const amount = measureOf(name, spent)
     return withShare(lineFigure(name, spent), amount === null || whole <= 0 ? null : amount / whole)
   }
-
-  /**
-   * How a line's measure moved, as a table cell says it (`changeCell`), and its remark: a change
-   * of a cost that compares two figures has the tokens they leave out, by the rule
-   * `lineFigureWords` says them for one figure, so a change of incomplete costs never reads as
-   * whole.
-   */
-  function lineChangeWords(
-    name: Measure,
-    moved: LineChange,
-    now: Spent,
-    before: Spent,
-  ): FigureWords {
-    const said = changeCell(name, moved)
-    return moved.direction === 'absent' ||
-      moved.direction === 'none' ||
-      moved.direction === 'unplaced'
-      ? { text: said, remark: '' }
-      : leavingOut(name, said, now.unpriced + before.unpriced)
-  }
-
-  /** How a line's measure moved with its remark beside it (`lineChangeWords`), as one line. */
-  const lineChange = (name: Measure, moved: LineChange, now: Spent, before: Spent) =>
-    besides(lineChangeWords(name, moved, now, before))
 
   /**
    * What a breakdown is by: «by task», or by its pairs with a second dimension, «by model and by
@@ -611,7 +587,6 @@ export function useSpendingWords() {
     figure,
     idLabel,
     lineChange,
-    lineChangeWords,
     lineFigure,
     lineFigureWords,
     lineEnd,

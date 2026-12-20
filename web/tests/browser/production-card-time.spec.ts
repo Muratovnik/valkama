@@ -5,7 +5,7 @@ import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { LONG_TITLE, whole } from './cutFieldPage.ts'
 import { quietPoint } from './hintFramesPage.ts'
-import { copiedTexts, refuseClipboard } from './pageClipboard.ts'
+import { copiedTexts } from './pageClipboard.ts'
 import { blockedWorkItem, planningReadModel, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
@@ -57,13 +57,13 @@ async function tabToTime(page: Page, time: Locator) {
 const cardTime = (page: Page) =>
   visibleCard(page).locator(`time[datetime="${timing.last_activity_at}"]`)
 
-for (const { locale, name, date, activity, state, copy, filter } of [
+for (const { locale, name, date, activity, state, ageText, filter } of [
   {
     locale: 'ru-RU',
     name: /Последнее событие/,
     activity: 'Последнее событие 4 дн. назад',
     state: 'В состоянии 62 дн.',
-    copy: 'Скопировать время',
+    ageText: '4 дн. назад',
     filter: 'Фильтр: метка',
     date: /04 апр\. 2026.*10:17/,
   },
@@ -72,7 +72,7 @@ for (const { locale, name, date, activity, state, copy, filter } of [
     name: /Last activity/,
     activity: 'Last activity 4 d ago',
     state: 'In state for 62 d',
-    copy: 'Copy times',
+    ageText: '4 d ago',
     filter: 'Filter: label',
     date: /Apr 04, 2026.*10:17 AM/,
   },
@@ -121,13 +121,14 @@ for (const { locale, name, date, activity, state, copy, filter } of [
       await expect(first).toBeFocused()
     })
 
-    for (const { view, primary } of [
-      { view: 'kanban', primary: activity },
-      { view: 'list', primary: state },
+    for (const { view, primary, visible } of [
+      { view: 'kanban', primary: activity, visible: ageText },
+      { view: 'list', primary: state, visible: state },
     ]) {
       test(`${view} keeps both readings selectable with the keyboard`, async ({ page }) => {
         const age = await openWork(page, view)
-        await expect(age).toHaveText(primary)
+        await expect(age).toHaveAccessibleName(primary)
+        await expect(age).toHaveText(visible)
         const opener = page.getByRole('button', {
           name: new RegExp(`^${workItemRef.reference}( |$)`),
         })
@@ -141,18 +142,14 @@ for (const { locale, name, date, activity, state, copy, filter } of [
         await expect(age).toBeFocused()
         await page.keyboard.press('Enter')
         const panel = page.getByRole('dialog', { name: primary })
-        const action = panel.getByRole('button', { name: copy })
-        await expect(action).toBeFocused()
+        await expect(panel).toHaveText(`${activity} ${state}`)
+        await expect(panel.getByText(activity, { exact: false })).toBeFocused()
         await expect(panel).toContainText(state)
         await expect(panel).toContainText(activity)
         const expected = `${activity} ${state}`
         expect(await copiedTexts(page)).toEqual([])
         await page.keyboard.press('Control+c')
-        await page.keyboard.press('Enter')
-        await expect.poll(() => copiedLines(page)).toEqual([expected, expected])
-        await refuseClipboard(page)
-        await action.click()
-        await expect(panel.getByRole('status')).toContainText(/Could not copy|Не удалось/)
+        await expect.poll(() => copiedLines(page)).toEqual([expected])
         await page.keyboard.press('Escape')
         await expect(panel).toBeHidden()
         await expect(age).toBeFocused()
@@ -174,8 +171,7 @@ for (const { locale, name, date, activity, state, copy, filter } of [
         const lines = await copiedLines(page)
         expect(lines).toHaveLength(1)
         expect(lines[0]).toContain(state)
-        await panel.getByRole('button', { name: copy }).click()
-        await expect(panel.getByRole('status')).toHaveText(/Times copied|Время скопировано/)
+        await expect(panel).toBeVisible()
         await expect(visibleCard(page)).toHaveCount(0)
       })
 

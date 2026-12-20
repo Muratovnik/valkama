@@ -12,7 +12,7 @@
  * is the space's record and writes through its own queue (`useSpacePlace`), so a refusal of one
  * never takes the other back.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ParticipationLabels from '@/pages/settings/components/ParticipationLabels.vue'
@@ -35,6 +35,8 @@ import type {
 import { LAUNCH_PLACES } from '@/shared/api/planningSpaceModel.ts'
 import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { spaceKeyLabel, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -121,11 +123,25 @@ const launchHint = computed(() => {
   const place = spacePlace.place.value
   return place === null ? '' : t(`settings.participation.launch.hints.${place}`)
 })
-const launchFailure = computed(() =>
-  spacePlace.loadFailed.value
-    ? t('settings.participation.launch.loadFailed')
-    : spacePlace.failure.value,
+const launchFailure = computed(
+  () =>
+    spacePlace.failure.value ||
+    (spacePlace.loadFailed.value ? t('settings.participation.launch.loadFailed') : ''),
 )
+
+const launchRow = useTemplateRef<{ $el: HTMLElement }>('launchRow')
+const retry = useTemplateRef<{ $el: HTMLElement }>('retry')
+async function retryPlace() {
+  const row = launchRow.value?.$el
+  const held = document.activeElement === retry.value?.$el
+  const key = scopeKey.value
+  await spacePlace.load()
+  await nextTick()
+  if (!held || key !== scopeKey.value || !row?.isConnected || !focusOnNothing()) return
+  const target =
+    retry.value?.$el ?? row.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+  if (target) moveFocus(target)
+}
 const placeOptions = computed(() =>
   LAUNCH_PLACES.map((value) => ({
     value,
@@ -226,6 +242,7 @@ const placeOptions = computed(() =>
         :title="t('settings.participation.launch.title')"
       >
         <SettingsRow
+          ref="launchRow"
           data-participation-row="launch"
           :label="t('settings.participation.launch.label')"
           :hint="launchHint"
@@ -241,10 +258,11 @@ const placeOptions = computed(() =>
           />
           <VButton
             v-if="spacePlace.loadFailed.value"
+            ref="retry"
             class="settings-participation-retry"
             variant="secondary"
             size="compact"
-            @click="spacePlace.load"
+            @click="retryPlace"
           >
             {{ t('platform.actions.retry') }}
           </VButton>

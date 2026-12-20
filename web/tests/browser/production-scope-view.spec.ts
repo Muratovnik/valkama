@@ -81,9 +81,9 @@ for (const view of ['graph', 'list'] as const) {
 test('the board’s grouping stays from one space to another', async ({ page }) => {
   await serveTwoSpaces(page)
   await page.goto(firstSpace({ group: 'goal' }))
-  /** The grouping the view's menu checks. */
+  /** The checked grouping survives a change of space. */
   const grouped = async () => {
-    await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
+    await page.getByRole('button', { name: 'Grouping', exact: true }).click()
     const checked = page.getByRole('menuitemradio', { name: 'By goal' })
     await expect(checked).toHaveAttribute('aria-checked', 'true')
     await page.keyboard.press('Escape')

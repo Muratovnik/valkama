@@ -41,7 +41,7 @@ test('keeps moved destinations in order on the rail, its icons and the phone', a
   await analytics.press('Alt+Shift+ArrowUp')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('.nav-destinations').click()
-  const headings = page.getByRole('dialog', { name: 'Product areas' }).locator('.nav-group-heading')
+  const headings = page.getByRole('dialog', { name: 'Sections' }).locator('.nav-group-heading')
   await expect(headings).toHaveCount(0)
   await expect(first).toHaveText('Analytics')
   await move.click()

@@ -327,6 +327,23 @@ for (const size of SIZES) {
   })
 }
 
+test('the tab names the compact report and each stacked sort has room for a tap', async ({
+  page,
+}) => {
+  await openPage(page, { lang: 'en', width: 390, height: 844 }, withSought())
+  const buttons = page.locator('.decisions-table .table-sort')
+  await expect(buttons).toHaveCount(5)
+  const targets = await buttons.evaluateAll((items) =>
+    items.map((button) => button.getBoundingClientRect().height),
+  )
+  for (const height of targets) expect(height).toBeGreaterThanOrEqual(44)
+  const title = page.locator('.context-bar h1')
+  await expect(title).toHaveCount(1)
+  const height = await title.evaluate((node) => node.parentElement?.getBoundingClientRect().height)
+  expect(height).toBeLessThanOrEqual(1)
+  await expect(page.locator('.context-controls')).toBeInViewport()
+})
+
 for (const size of FIT_SIZES) {
   const words = WORDS[size.lang]
   const tag = `${size.lang} ${size.width}`

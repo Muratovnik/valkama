@@ -5,6 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { contrastRatio, relativeLuminance } from '../paletteColors.ts'
 import { installBackend } from './backend.ts'
+import { boxOf, chips, openSpace } from './filterPage.ts'
 import { requestedShot } from './keptShots.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -70,6 +71,35 @@ async function paintedRows(page: Page, chip: Locator) {
   return rows
 }
 
+test.describe('a narrow touch panel', () => {
+  test.use({ hasTouch: true })
+
+  test('a pair of Russian labels fits with its remove buttons and focus rings', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+    await openSpace(page, { width: 320, height: 568, state: { labels: '%any,ui,board' } })
+    const opener = page.getByRole('button', { name: 'Фильтры', exact: true })
+    await opener.tap()
+    const panel = page.getByRole('region', { name: 'Фильтры' })
+    const list = panel.getByRole('list', { name: 'Выбранные признаки' })
+    const labels = list.getByRole('button', { name: /Убрать из фильтра: Метка:/u })
+    await expect(labels).toHaveCount(2)
+    await expect(list.getByText('или', { exact: true })).toBeVisible()
+    await expect(labels.last()).toBeInViewport({ ratio: 1 })
+    await expect(panel.getByRole('button', { name: 'Применить' })).toBeInViewport({ ratio: 1 })
+    expect(await list.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    await labels.last().tap()
+    await expect(labels.first()).toBeFocused()
+    await panel.getByRole('button', { name: 'Применить' }).tap()
+    await expect(opener).toBeFocused()
+    await expect(chips(page)).toHaveText(['Метка: ui'])
+    const count = await boxOf(page.getByRole('status').filter({ hasText: /из \d+/u }))
+    const trigger = await boxOf(opener)
+    expect(count.x - trigger.x - trigger.width).toBeGreaterThanOrEqual(8)
+  })
+})
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`a pressed chip is plain in the ${colorScheme} forced palette`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors: 'active' })
@@ -85,9 +115,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const range = document.createRange()
       range.selectNodeContents(node)
       const word = range.getBoundingClientRect()
-      const { bottom, height } = getComputedStyle(node, '::after')
       return {
-        barRow: Math.round(box.height - Number.parseFloat(bottom) - Number.parseFloat(height) / 2),
+        decoration: getComputedStyle(node, '::after').content,
         middle: Math.round(box.width / 2),
         word: {
           bottom: Math.round(word.bottom - box.top),
@@ -99,10 +128,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
     const column = parts.middle + AROUND
     const rows = await paintedRows(page, chip)
-    const at = (row: number): Rgb => rows[row + AROUND]?.[column] ?? [0, 0, 0]
-
-    // The bar stands off what it lies on.
-    expect(contrast(at(parts.barRow), at(1))).toBeGreaterThanOrEqual(3)
+    // The sign carries the state without a second mark below it.
+    await expect(chip).toHaveText('≠')
+    expect(parts.decoration).toBe('none')
 
     // The word can be read against whatever the palette has put behind it.
     const word = rows
@@ -128,7 +156,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height: 720 })
       await page.emulateMedia({ colorScheme, forcedColors: 'active' })
       await installBackend(page)
-      const labels = Array.from({ length: 36 }, (_, index) => `p-${index}`)
+      const labels = Array.from({ length: 48 }, (_, index) => `p-${index}`)
       await page.goto(
         serializePlatformRoute({
           module_id: 'planning',

@@ -97,6 +97,7 @@ export const ru = {
   workCommands: {
     createHint: 'Создать задачу · {key}, когда задача в фокусе',
     help: 'Сочетания клавиш',
+    panes: 'Перейти в другую группу вкладок',
     open: 'Открыть задачу в фокусе',
     copyLink: 'Скопировать ссылку на задачу',
     previous: 'Перейти к предыдущему элементу',
@@ -883,7 +884,6 @@ export const ru = {
     labels: 'Метки',
     parent: 'Родитель',
     create: 'Новая задача',
-    newTitle: 'Новая работа',
     cancel: 'Отмена',
     checklist: 'Условия',
     reviewOpen: 'Не выполнено',

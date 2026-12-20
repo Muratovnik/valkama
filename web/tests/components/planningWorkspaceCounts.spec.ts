@@ -20,7 +20,7 @@ import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel, WorkItemRow } from '@/shared/api/planningModel.ts'
 import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 
-import { boardGoal, boardItem, boardWorkflow } from '../fixtures/board.ts'
+import { boardGoal, boardItem, boardState, boardWorkflow } from '../fixtures/board.ts'
 import { emptyChain } from '../fixtures/chain.ts'
 import { present } from '../support/present.ts'
 import { goalRow, serveGoalVolumes, spentOf } from '../support/volumesDouble.ts'
@@ -204,42 +204,45 @@ describe('one population above the stage', () => {
   it.each(['none', 'goal', 'stage', 'project'] as const)(
     'keeps a foreign native state reachable in the %s board, with and without a filter',
     async (grouping) => {
-      const source = boardItem(73, 'todo', {
-        other_space: { key: 'SIDE', name: 'Side' },
+      const other_space = { key: 'SIDE', name: 'Side' }
+      const state_id = '71111111-0000-4000-8000-000000000211'
+      const row = boardItem(73, 'todo', {
+        other_space,
         reference: 'SIDE-73',
+        state: { ...boardState('todo'), state_id },
       })
-      const row = {
-        ...source,
-        state: {
-          ...present(source.state, 'native state'),
-          state_id: '71111111-0000-4000-8000-000000000211',
-        },
-      }
       const wrapper = workspace({ grouping, model: { ...model, work_items: [...space, row] } })
       try {
         await flushPromises()
-        const trigger = present(
-          wrapper
-            .findAll('button')
-            .find((button) => button.text() === 'Work from other spaces (1)'),
-          'other spaces',
-        )
+        const summary = 'Work from other spaces (1)'
+        const disclosure = wrapper.findAll('button').find((b) => b.text() === summary)
+        const trigger = present(disclosure, summary)
         expect(trigger.attributes('aria-expanded')).toBe('false')
         await trigger.trigger('click')
         await flushPromises()
         const reference = wrapper.get('button[data-reference="SIDE-73"]')
         expect(reference.isVisible()).toBe(true)
         expect(reference.text()).toContain('From Side')
-        expect(countsLine(wrapper)).toContain('1 from other spaces')
+        expect(countsLine(wrapper)).not.toContain('from other spaces')
         expect(wrapper.find('[data-lane="space:SIDE"]').exists()).toBe(false)
         await wrapper.get('input[role="combobox"]').setValue('SIDE-73')
         const match = wrapper.get('button[data-reference="SIDE-73"]')
         expect(match.isVisible()).toBe(true)
+        expect(countsLine(wrapper)).toContain('1 from other spaces')
         expect(wrapper.findAll('[data-reference="SIDE-73"]')).toHaveLength(1)
         expect(countsLine(wrapper)).not.toContain('Goals and stages')
         await match.trigger('click')
         expect(wrapper.emitted('open')).toEqual([['SIDE-73']])
         expect(wrapper.get('input[role="combobox"]').element).toHaveProperty('value', 'SIDE-73')
+        const aligned = boardItem(74, 'todo', { other_space, reference: 'SIDE-74' })
+        const work_items = [...space, row, aligned]
+        await wrapper.setProps({ model: { ...model, work_items }, routeState: {} })
+        expect(wrapper.text()).toContain(summary)
+        expect(countsLine(wrapper)).toContain('2 from other spaces')
+        for (const view of ['list', 'graph'] as const) {
+          await wrapper.setProps({ view })
+          expect(countsLine(wrapper)).toContain('2 from other spaces')
+        }
       } finally {
         wrapper.unmount()
       }
@@ -273,10 +276,11 @@ describe('one population above the stage', () => {
       messages.en.workBrief.hidden.replace('{count}', String(space.length)),
     )
     const reset = hidden
-      .findAll<HTMLButtonElement>('.workspace-stage button')
-      .find((button) => button.text() === messages.en.workItem.filter.resetAll)
-    present(reset, 'reset button').element.focus()
-    await present(reset, 'reset button').trigger('click')
+      .findAll<HTMLButtonElement>('button')
+      .filter((button) => button.text().startsWith(messages.en.workItem.filter.reset))
+    expect(reset).toHaveLength(1)
+    present(reset[0], 'reset button').element.focus()
+    await present(reset[0], 'reset button').trigger('click')
     await nextTick()
     expect(hidden.getComponent(WorkItemBoard).isVisible()).toBe(true)
     expect(document.activeElement).toBe(hidden.get('input[role="combobox"]').element)

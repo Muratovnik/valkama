@@ -33,7 +33,6 @@ const ROW_GAP = 8
 const GROUP_GAP = 2 * ROW_GAP + 1
 /** The height of a compact control, which every fact of a row stands at. */
 const ROW_HEIGHT = 36
-/** Below this drawer width the action stands under the facts at full width. */
 const WIDE = 1280
 const PHONE = 390
 const BLOCKED_ROWS = ['Состояние', 'Ответственный', 'Приоритет', 'Метки']
@@ -201,6 +200,12 @@ for (const width of [WIDE, PHONE]) {
     const question = await box(drawer.locator('.card-question'))
     expect(state.height).toBe(ROW_HEIGHT)
     expect(question.height).toBe(ROW_HEIGHT)
+    const trigger = drawer.locator('[data-fact="state"]').getByRole('combobox')
+    const answer = drawer.locator('[data-fact="state"]').getByRole('button', { name: 'Ответить' })
+    await expect(trigger).toHaveCSS('background-clip', 'padding-box')
+    await expect(answer).toHaveCSS('background-clip', 'padding-box')
+    await expect(trigger).toHaveCSS('border-block-width', '4px')
+    await expect(answer).toHaveCSS('border-block-width', '4px')
     expect(middle(question)).toBeCloseTo(middle(state), 0)
 
     const values = await Promise.all(names.map((name) => box(row(drawer, name).value)))
@@ -375,6 +380,9 @@ for (const width of [WIDE, PHONE]) {
     await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     expect(await inkOf(action)).toBe(await tokenInk(page, '--color-text'))
     const actionBox = await box(action)
+    const owner = await box(row(drawer, 'Исполнитель').value)
+    expect(actionBox.x - owner.right).toBeCloseTo(ROW_GAP, 0)
+    expect(actionBox.y).toBeCloseTo(owner.y, 0)
     expect(actionBox.height).toBe(ROW_HEIGHT)
     await action.hover()
     await expect(action).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -392,15 +400,6 @@ for (const width of [WIDE, PHONE]) {
     expect(releaseBox.height).toBe(ROW_HEIGHT)
   })
 }
-
-test('on a phone the action stands under the labels at the whole width', async ({ page }) => {
-  const drawer = await openHead(page, { card: ownCard, width: PHONE })
-  const action = await box(drawer.locator('.card-action').getByRole('button'))
-  const labels = await box(row(drawer, 'Метки').value)
-  const block = await box(drawer.locator('.card-facts-block'))
-  expect(action.y).toBeGreaterThan(labels.bottom)
-  expect(action.width).toBeCloseTo(block.width, 0)
-})
 
 test('on a phone a long holder gives way with an ellipsis and stays whole in its tooltip', async ({
   page,

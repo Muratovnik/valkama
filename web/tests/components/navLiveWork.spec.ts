@@ -121,18 +121,11 @@ describe('the order of the list', () => {
     expect(outside.find('a').exists()).toBe(false)
     // Its long wait folds under a fold of its own, kept on the device apart from any space's.
     const fold = outside.get('.nav-fold-toggle')
-    expect(fold.text()).toBe('4 h+ · 1 without detected activity')
+    expect(fold.text()).toBe('Waiting 4 h or more · 1')
     await fold.trigger('click')
     expect(stored()).toEqual({ 'long:': true })
   })
 })
-
-/** Another rail on its own store: a frame that replaced another would fade the rows it dropped. */
-function fresh() {
-  unmountRails()
-  document.body.innerHTML = ''
-  setActivePinia(createPinia())
-}
 
 const folds = (wrapper: Rail) =>
   wrapper.findAll('.nav-work-list .nav-fold-toggle').map((fold) => fold.text())
@@ -155,6 +148,7 @@ describe('finding work in the rail', () => {
   it('keeps focus in the rail if the last session leaves during a search', async () => {
     const session = liveSession('00000000-0000-4000-8000-000000000001', { title: 'Build' })
     const { wrapper, store } = rail(liveFrame([], [session]))
+    await wrapper.get('button[aria-label="Filter the live queue"]').trigger('click')
     const query = wrapper.get<HTMLInputElement>('.nav-work-list input[type="search"]')
     query.element.focus()
     await query.setValue('Build')
@@ -170,6 +164,7 @@ describe('finding work in the rail', () => {
   it('searches inside closed groups without overwriting their saved state', async () => {
     const { wrapper } = rail(folded(1, 1, 1))
     await wrapper.get('.nav-tree-fold').trigger('click')
+    await wrapper.get('button[aria-label="Filter the live queue"]').trigger('click')
     const query = wrapper.get('.nav-work-list input[type="search"]')
     await query.setValue(' main-21 ')
     expect(drawn(wrapper)).toEqual(['MAIN-21'])
@@ -186,51 +181,53 @@ describe('finding work in the rail', () => {
     expect(drawn(wrapper)).toEqual(['MAIN-1', 'MAIN-11', 'MAIN-21'])
   })
 
-  it('matches a session outside all spaces by title', async () => {
+  it('finds an outside session from the folded queue and keeps the query across frames', async () => {
     const session = liveSession('00000000-0000-4000-8000-000000000001', {
       title: 'Проверка сборки',
     })
-    const { wrapper } = rail(
-      liveFrame([liveSpace('MAIN', [liveRow('MAIN-1', { state: 'working' })])], [session]),
-      'ru',
-    )
-    const query = wrapper.get('.nav-work-list input[type="search"]')
+    const { wrapper, store } = rail(liveFrame([], [session]), 'ru')
+    const fold = wrapper.get('.nav-entry-fold')
+    await fold.trigger('click')
+    const toggle = wrapper.get('button[aria-label="Фильтр очереди сессий"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    await flushPromises()
+    const query = wrapper.get<HTMLInputElement>('.nav-work-list input[type="search"]')
+    expect(document.activeElement).toBe(query.element)
     await query.setValue('СБОРКИ')
+    store.accept(
+      liveFrame([liveSpace('MAIN', [liveRow('MAIN-1', { state: 'working' })])], [session]),
+    )
+    await flushPromises()
+    expect(query.element.value).toBe('СБОРКИ')
     expect(drawn(wrapper)).toEqual(['Проверка сборки'])
     await query.setValue('')
     expect(drawn(wrapper)).toEqual(['MAIN-1', 'Проверка сборки'])
+    await query.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(document.activeElement).toBe(toggle.element)
+    expect(query.isVisible()).toBe(false)
+    expect(fold.attributes('aria-expanded')).toBe('true')
   })
 })
 
 describe('the folds', () => {
-  it('names each fold by what it holds, in Russian with each plural form', () => {
-    expect(folds(rail(folded(1, 1, 1), 'ru').wrapper)).toEqual([
-      'ещё 1\u{A0}у сессии',
-      '4 ч+ · 1 без признаков работы',
-      'ещё 1\u{A0}молчит больше суток',
-    ])
-    fresh()
-    expect(folds(rail(folded(2, 3, 4), 'ru').wrapper)).toEqual([
-      'ещё 2\u{A0}у сессий',
-      '4 ч+ · 3 без признаков работы',
-      'ещё 4\u{A0}молчат больше суток',
-    ])
-    fresh()
-    expect(folds(rail(folded(5, 0, 0), 'ru').wrapper)).toEqual(['ещё 5\u{A0}у сессий'])
-  })
-
-  it('names each fold in English, one and many, and draws none that would hold nothing', () => {
-    expect(folds(rail(folded(1, 0, 1)).wrapper)).toEqual([
-      '1 more held by a session',
-      '1 more silent for over a day',
-    ])
-    fresh()
-    expect(folds(rail(folded(2, 2, 2)).wrapper)).toEqual([
-      '2 more held by sessions',
-      '4 h+ · 2 without detected activity',
-      '2 more silent for over a day',
-    ])
-  })
+  it.each([
+    ['ru', [1, 1, 1], 'Взяты, нет сигналов · 1|Ожидание от 4 ч · 1|Нет сигналов за сутки · 1'],
+    ['ru', [2, 3, 4], 'Взяты, нет сигналов · 2|Ожидание от 4 ч · 3|Нет сигналов за сутки · 4'],
+    ['ru', [5, 0, 0], 'Взяты, нет сигналов · 5'],
+    ['en', [1, 0, 1], 'Held, no work seen · 1|No signal for over a day · 1'],
+    [
+      'en',
+      [2, 2, 2],
+      'Held, no work seen · 2|Waiting 4 h or more · 2|No signal for over a day · 2',
+    ],
+  ] as const)(
+    'names the non-empty folds in %s with counts %j',
+    (locale, [held, long, quiet], names) => {
+      expect(folds(rail(folded(held, long, quiet), locale).wrapper)).toEqual(names.split('|'))
+    },
+  )
 
   it('starts each fold folded and opens it in place, its rows on one line', async () => {
     const { wrapper } = rail(folded(1, 1, 1))
@@ -390,7 +387,7 @@ describe('the space folds', () => {
     const spaceFold = wrapper.get('.nav-tree-fold').element
     expect(spaceFold.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(spaceFold)
-    // And past the spaces it folds the list and goes to the fold on «Work».
+    // And past the spaces it folds the list and goes to the fold on «Live queue».
     spaceFold.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     const workFold = wrapper.get('.nav-entry-fold').element
@@ -424,7 +421,7 @@ describe('the count on a phone’s rail', () => {
     const count = () => wrapper.get('.nav-entry-fold').attributes('aria-label')
     // On view: the goal at work, MAIN-12, MAIN-31 and NEXT-5, the session in MAIN and the one
     // outside any space. The held MAIN-13, the quiet rows and the pinned ones are not counted.
-    expect(count()).toBe('Work going on now: 6')
+    expect(count()).toBe('Live queue: 6')
     const dropped = busyFrame()
     dropped.spaces[0].rows = dropped.spaces[0].rows.filter((each) => each.reference !== 'MAIN-12')
     dropped.elsewhere[0] = { ...dropped.elsewhere[0], long: true }
@@ -432,7 +429,7 @@ describe('the count on a phone’s rail', () => {
     await flushPromises()
     // A row that left still fades in the list, but nobody is on it now; a long wait folds.
     expect(drawn(wrapper)).toContain('MAIN-12')
-    expect(count()).toBe('Work going on now: 4')
+    expect(count()).toBe('Live queue: 4')
   })
 })
 

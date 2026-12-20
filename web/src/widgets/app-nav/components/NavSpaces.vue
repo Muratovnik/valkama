@@ -5,10 +5,10 @@
  * data-nav-spaces is the scrollable list, separate from the live queue.
  * Searching temporarily reveals matches beyond both folds and the preview limit.
  */
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
+import NavList from '@/widgets/app-nav/components/NavList.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
@@ -25,14 +25,13 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
-import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
   activeSession: string | null
@@ -63,30 +62,8 @@ const spaceAction = computed(() =>
   t(expanded.value ? 'liveWork.hideChats' : 'workspace.showSpaces'),
 )
 const toggleSpaces = () => props.open.set('spaces', !expanded.value)
-const heading = useTemplateRef<HTMLElement>('heading')
+const list = useTemplateRef<InstanceType<typeof NavList>>('list')
 const words = ref('')
-const searching = ref(false)
-const search = useTemplateRef<InstanceType<typeof VTextInput>>('search')
-const searchOpen = computed(() => searching.value && expanded.value)
-async function toggleSearch() {
-  const open = !searchOpen.value
-  searching.value = open
-  if (open) props.open.set('spaces', true)
-  else words.value = ''
-  await nextTick()
-  placeFocus(
-    open
-      ? search.value?.control()
-      : heading.value?.querySelector<HTMLElement>('[data-chat-search]'),
-  )
-}
-function escapeSearch(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.isComposing) return
-  event.preventDefault()
-  event.stopPropagation()
-  if (words.value) words.value = ''
-  else if (!props.touch) void toggleSearch()
-}
 const query = computed(() => termOf(words.value))
 const folded = ref(new Set<string>())
 watch(query, () => folded.value.clear())
@@ -153,7 +130,6 @@ function toggle(id: string, expanded: boolean) {
   else folded.value.delete(id)
 }
 
-const searchSize = computed(() => (props.touch ? 'default' : 'compact'))
 const arrow = (expanded: boolean) => (expanded ? 'chevron-down' : 'chevron-right')
 const markedSpace = (group: SpaceGroup) =>
   group.current && !props.activeSession ? 'location' : undefined
@@ -172,7 +148,7 @@ function shortcut(event: KeyboardEvent, order?: { shortcut: (event: KeyboardEven
   order?.shortcut(event)
 }
 
-defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('button')) })
+defineExpose({ focusHeading: () => list.value?.focusHeading() })
 </script>
 
 <template>
@@ -181,100 +157,63 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
     :class="{ 'spaces-panel-touch': touch, 'spaces-folded': !expanded }"
     :aria-label="t('liveWork.spaces')"
   >
-    <div
-      ref="heading"
-      class="spaces-heading"
+    <NavList
+      ref="list"
+      v-model="words"
+      section="spaces"
+      :list-id="prefix"
+      :open="open"
+      :touch="touch"
     >
-      <VButton
-        v-if="!touch"
-        v-tooltip.name="spaceAction"
-        class="spaces-toggle"
-        variant="text"
-        size="inline"
-        :aria-label="spaceAction"
-        :aria-expanded="expanded"
-        :aria-controls="prefix"
-        :aria-keyshortcuts="sectionOrder?.keys"
-        icon
-        @keydown="shortcut($event, sectionOrder)"
-        @click="toggleSpaces"
-      >
-        <VIcon
-          :name="arrow(expanded)"
-          :size="16"
-        />
-      </VButton>
-      <VButton
-        v-tooltip.clipped="t('liveWork.spaces')"
-        class="spaces-overview"
-        variant="text"
-        :size="actionSize"
-        :aria-label="t('navigation.home')"
-        :aria-keyshortcuts="sectionOrder?.keys"
-        @keydown="shortcut($event, sectionOrder)"
-        @click="emit('home')"
-        ><span class="one-line">{{ t('liveWork.spaces') }}</span></VButton
-      >
-      <VButton
-        v-if="!touch"
-        v-tooltip.name="t('liveWork.searchSessions')"
-        variant="ghost"
-        size="inline"
-        :aria-label="t('liveWork.searchSessions')"
-        :aria-expanded="searchOpen"
-        :aria-controls="prefix"
-        data-chat-search
-        icon
-        @click="toggleSearch"
-      >
-        <VIcon
-          name="search"
-          :size="16"
-        />
-      </VButton>
-      <VButton
-        v-if="createSpace && !overview"
-        v-tooltip.name="t('spaceWindow.create')"
-        variant="ghost"
-        :size="actionSize"
-        :aria-label="t('spaceWindow.create')"
-        icon
-        @click="createSpace"
-      >
-        <VIcon
-          name="plus"
-          :size="16"
-        />
-      </VButton>
-      <div
-        v-if="!touch"
-        class="space-order"
-      >
-        <slot />
-      </div>
-    </div>
-    <div
-      v-show="expanded"
-      :id="prefix"
-      class="nav-spaces"
-      :class="{ 'nav-spaces-touch': touch }"
-      data-nav-spaces
-    >
-      <VTextInput
-        v-show="touch || searchOpen"
-        ref="search"
-        v-model="words"
-        class="nav-search"
-        type="search"
-        autocomplete="off"
-        :label="t('liveWork.searchSessions')"
-        :placeholder="t('liveWork.searchSessions')"
-        :short-placeholder="t('liveWork.searchSessionsShort')"
-        :size="searchSize"
-        :spellcheck="false"
-        hide-label
-        @keydown="escapeSearch"
-      />
+      <template #heading>
+        <VButton
+          v-if="!touch"
+          v-tooltip.name="spaceAction"
+          class="spaces-toggle"
+          variant="text"
+          size="inline"
+          :aria-label="spaceAction"
+          :aria-expanded="expanded"
+          :aria-controls="prefix"
+          :aria-keyshortcuts="sectionOrder?.keys"
+          icon
+          @keydown="shortcut($event, sectionOrder)"
+          @click="toggleSpaces"
+        >
+          <VIcon
+            :name="arrow(expanded)"
+            :size="16"
+          />
+        </VButton>
+        <VButton
+          v-tooltip.clipped="t('liveWork.spaces')"
+          class="spaces-overview"
+          variant="text"
+          :size="actionSize"
+          :aria-label="t('navigation.home')"
+          :aria-keyshortcuts="sectionOrder?.keys"
+          @keydown="shortcut($event, sectionOrder)"
+          @click="emit('home')"
+          ><span class="one-line">{{ t('liveWork.spaces') }}</span></VButton
+        >
+      </template>
+      <template #actions>
+        <VButton
+          v-if="createSpace && !overview"
+          v-tooltip.name="t('spaceWindow.create')"
+          variant="ghost"
+          :size="actionSize"
+          :aria-label="t('spaceWindow.create')"
+          icon
+          @click="createSpace"
+        >
+          <VIcon
+            name="plus"
+            :size="16"
+          />
+        </VButton>
+      </template>
+      <template #order><slot /></template>
       <p
         v-if="!visible.length && query"
         class="nav-caption"
@@ -286,10 +225,13 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         v-for="group in visible"
         :key="group.id"
         :data-nav-space="group.key"
-        :data-nav-order="group.order?.drag?.bucket"
-        :data-nav-index="group.order?.drag?.index"
+        :data-order-scope="group.order?.drag?.bucket"
+        :data-order-index="group.order?.drag?.index"
       >
-        <header class="space-head">
+        <header
+          class="space-head reveal-row"
+          data-order-row
+        >
           <button
             v-if="group.rows.length"
             v-tooltip.name="t('liveWork.conversations', { name: group.label })"
@@ -323,8 +265,9 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             class="space-name one-line"
             >{{ group.label }}</span
           >
-          <NavOrderMenu
+          <OrderGrip
             v-if="group.actions.length"
+            :class="{ reveal: group.order?.drag }"
             :drag="group.order?.drag"
             :label="group.menuLabel"
             :entries="group.actions"
@@ -340,9 +283,10 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
           <div
             v-for="row in group.rows"
             :key="row.target.session_id"
-            class="conversation-row"
-            :data-nav-order="row.order?.drag?.bucket"
-            :data-nav-index="row.order?.drag?.index"
+            class="conversation-row reveal-row"
+            :data-order-scope="row.order?.drag?.bucket"
+            :data-order-index="row.order?.drag?.index"
+            data-order-row
           >
             <button
               type="button"
@@ -370,8 +314,9 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
                 :size="14"
               />
             </button>
-            <NavOrderMenu
+            <OrderGrip
               v-if="row.order?.actions.length"
+              class="reveal"
               :drag="row.order.drag"
               :label="t('liveWork.move', { name: row.label })"
               :entries="row.order.actions"
@@ -389,7 +334,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
           </button>
         </div>
       </div>
-    </div>
+    </NavList>
     <span
       role="status"
       class="visually-hidden"
@@ -398,12 +343,13 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   </section>
 </template>
 
-<style scoped src="./navSearch.css"></style>
-<style scoped src="./navDrop.css"></style>
+<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .spaces-panel {
+  --nav-row-height: var(--size-control-inline);
+
   display: flex;
-  flex: 1 1 42%;
+  flex: 1 1 calc(100% - var(--nav-activity-share));
   flex-direction: column;
   min-height: calc(3 * var(--size-control-height));
 }
@@ -414,44 +360,22 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   min-height: 0;
 }
 
-.spaces-heading {
-  display: flex;
-  flex: none;
-  justify-content: space-between;
-  align-items: center;
-  padding-top: var(--space-1);
-  font: var(--font-control);
-}
-
-@container nav (width < 248px) {
-  .space-order {
-    display: none;
-  }
-}
-
-.spaces-overview {
+.spaces-panel .spaces-overview {
   flex: 1;
   justify-content: flex-start;
   min-width: 0;
+  padding-inline: var(--space-1);
+  font-weight: 600;
 }
 
-.nav-spaces {
-  --nav-row-height: var(--size-control-inline);
-
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-half);
-  align-content: start;
-  min-height: 0;
-  padding: var(--space-1);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.nav-spaces-touch {
+.spaces-panel-touch {
   --nav-row-height: var(--size-control-target);
+}
 
-  overflow: visible;
+@container nav (150px <= width < 248px) {
+  .spaces-panel .spaces-overview {
+    padding-inline: 0;
+  }
 }
 
 .space-head,

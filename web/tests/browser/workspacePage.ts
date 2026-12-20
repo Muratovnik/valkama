@@ -19,17 +19,25 @@ export async function dismissNumberHint(page: Page, drawer: Locator) {
   await expect(number).toBeFocused()
 }
 
-/** The visible view button is also the only way into the layout and saved views menu. */
+/** The view switch belongs to the visible workspace. */
 export const viewButton = (page: Page) => visibleWorkspace(page).locator('[data-workspace-view]')
 
 export async function selectView(page: Page, name: string) {
   await viewButton(page).click()
-  // A saved view may have the very same name.
   await page
     .locator('[data-choice="mode"]')
     .getByRole('menuitemradio', { name, exact: true })
     .click()
   await expect(page.getByRole('menu')).toBeHidden()
+}
+
+export async function chooseGrouping(page: Page, option: string, label = 'Grouping') {
+  await page.getByRole('button', { name: label, exact: true }).click()
+  await page
+    .locator('[data-choice="grouping"]')
+    .getByRole('menuitemradio', { name: option, exact: true })
+    .click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
 /** The board keeps both selectors in a dialog, even when it occupies one pane. */

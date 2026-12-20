@@ -34,7 +34,14 @@ import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
 import { useWorkspaceEscape } from '@/app/composables/useWorkspaceEscape.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
 import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
-import { prefetchModule, primaryReport } from '@/app/moduleViews.ts'
+import {
+  hidesProjects,
+  hidesScopes,
+  isBoard,
+  overview,
+  prefetchModule,
+  primaryReport,
+} from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
@@ -121,9 +128,11 @@ const {
   pendingRequestCount,
   openRoute,
   openTarget,
-} = useGlobalWorkActions(writeRoute, questionsAsked, cardQuestionAsked, (target) =>
-  cardInPlace(activeManifest.value, { ...route.value, state: stateForEntity() }, target),
-)
+} = useGlobalWorkActions(writeRoute, questionsAsked, cardQuestionAsked, {
+  inPlace: (target) =>
+    cardInPlace(activeManifest.value, { ...route.value, state: stateForEntity() }, target),
+  canFind: () => documentPage.value === null,
+})
 const mainContent = ref<HTMLElement | null>(null)
 const focusMainContent = () => placeFocus(mainContent.value)
 
@@ -244,6 +253,10 @@ const workspaceMinimum = computed(() => minimumSize(layout.value).width)
 const pairedWorkspace = computed(() => workspaceReady.value && layout.value.kind === 'split')
 const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
 const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
+const keyView = computed(() =>
+  workspaceReady.value && current.value?.kind === 'module' ? moduleStage.value?.keyView : undefined,
+)
+const multiplePanes = computed(() => workspaceReady.value && visibleKeys.value.length > 1)
 const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
@@ -264,13 +277,6 @@ const planningConnection = computed(
 const selectedLivePlace = computed(() =>
   current.value?.kind === 'module' || current.value?.kind === 'card' ? liveShown.value : null,
 )
-const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
-const isBoard = (address: PlatformRoute) =>
-  address.module_id === 'planning' && address.scope.kind === 'space'
-const overview = (address: PlatformRoute) =>
-  address.module_id === 'planning' && address.scope.kind === 'global'
-const hidesScopes = (address: PlatformRoute) =>
-  hidesProjects(address) && address.state?.section !== 'participation'
 const connected = (key: string, state: PlanningConnectionState | null) =>
   connections.set(key, state)
 const askedFor = (key: string) => active.value === key && cardQuestionAsked.value
@@ -310,19 +316,11 @@ const displayedConnection = computed(() => {
     return planningConnection.value ?? liveConnection.value ?? connectionState.value
   return liveConnection.value === 'reconnecting' ? 'reconnecting' : connectionState.value
 })
-/**
- * The address names no section at all. The shell then says so in the context bar
- * and marks no section current: the rail and the bar used to name «Work» over a
- * page that said nothing was there.
- */
+// A missing address must not mark the default module as active.
 const routeLost = computed(
   () => Boolean(routeFailure.value) || routeUnavailable.value?.reason === 'unknown-module',
 )
-/**
- * A clean entry stands on the default route only until the remembered one is read, so the
- * chrome names nothing of it: the rail and the bar said «Work» and «Global» and then the
- * place the app actually came back to.
- */
+// Wait for the remembered address before naming a restored module.
 const currentModule = computed(() =>
   routeLost.value ||
   workItemLink.value !== null ||
@@ -559,7 +557,8 @@ const { resumeScope } = usePlatformEntryRestore({
       <template #help="{ open, close: closeHelp }">
         <PlanningKeyHelp
           :open="open"
-          :state="route.state"
+          :view="keyView"
+          :paired="multiplePanes"
           :writable="Boolean(moduleStage?.createPlace)"
           @close="closeHelp"
         />
@@ -623,7 +622,7 @@ const { resumeScope } = usePlatformEntryRestore({
           <template #default="{ tab, visible }">
             <template v-if="tab.kind === 'module'">
               <h1
-                v-if="overview(tab.route) && !compact"
+                v-if="overview(tab.route)"
                 class="visually-hidden"
               >
                 {{ moduleName(tab.manifest) }}
@@ -633,8 +632,9 @@ const { resumeScope } = usePlatformEntryRestore({
                 :title="moduleName(tab.manifest, isBoard(tab.route))"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
+                :title-in-tab="compact"
                 :suspended="!visible || !workspaceReady"
-                :hide-scopes="overview(tab.route) || hidesScopes(tab.route)"
+                :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"

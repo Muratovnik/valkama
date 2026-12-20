@@ -37,6 +37,8 @@ export const volumesMessages = {
       'Goals, work outside goals, the flow and the estimates count the main store’s spaces only.',
     numbers: {
       current: 'Current snapshot',
+      timeInState: 'Longest time in current state',
+      questionAge: 'Oldest unanswered question',
       period: 'Closed · {range}',
       waiting: 'Waiting for me',
       commits: 'Commits on no card',
@@ -69,12 +71,12 @@ export const volumesMessages = {
       closedOf: '{closed} of {total}',
       started: 'at the start of work',
       noGoals: 'There are no goals in this scope',
-      noGoalsDescription: 'The work outside goals is counted below.',
+      noGoalsDescription: 'See standalone tasks in “Outside goals”.',
       under: 'in {reference}',
       otherSpace: 'of {space}',
       partial: 'Some of its work is outside this scope: only the rest is added up.',
       absent: {
-        filtered: 'Under a filter K is not counted: it was taken of the whole goal.',
+        filtered: 'The task count at acceptance covers the whole goal and cannot be filtered.',
         partial: 'Not counted: some of its work is outside this scope.',
         not_accepted: 'Not counted: it has not been accepted.',
         not_started: 'Not counted yet: it was accepted empty and no task under it has started.',
@@ -206,6 +208,8 @@ export const volumesMessages = {
       'Цели, работа вне целей, поток и оценки считают только пространства основного хранилища.',
     numbers: {
       current: 'Срез на сейчас',
+      timeInState: 'Дольше всего в текущем статусе',
+      questionAge: 'Самый давний вопрос без ответа',
       period: 'Закрыто · {range}',
       waiting: 'Ждут меня',
       commits: 'Коммиты без карточки',
@@ -240,12 +244,13 @@ export const volumesMessages = {
       closedOf: '{closed} из {total}',
       started: 'к началу работы',
       noGoals: 'В этом охвате нет целей',
-      noGoalsDescription: 'Работа вне целей посчитана ниже.',
+      noGoalsDescription: 'Самостоятельные задачи смотрите в разделе «Вне целей».',
       under: 'в {reference}',
       otherSpace: 'из {space}',
       partial: 'Часть её работы вне этого охвата: сложено только остальное.',
       absent: {
-        filtered: 'Под фильтром K не считается: он снят по всей цели.',
+        filtered:
+          'Число задач при принятии относится ко всей цели. К нему нельзя применить фильтр.',
         partial: 'Не посчитано: часть её работы вне этого охвата.',
         not_accepted: 'Не посчитано: цель не принята.',
         not_started: 'Ещё не посчитано: принята пустой, и ни одна задача под ней не начата.',

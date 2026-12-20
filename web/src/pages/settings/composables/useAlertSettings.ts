@@ -30,6 +30,7 @@ export function useAlertFailureText() {
 /** The stored alert settings, written through the page's one write queue. */
 export function useAlertSettings(locale: () => string) {
   const { t } = useI18n()
+  const reasonOf = useAlertFailureText()
   const stored = useStoredRecord<AlertSettings, AlertChange['key'], AlertChange>({
     read: fetchAlertSettings,
     write: saveAlertSettings,
@@ -40,7 +41,8 @@ export function useAlertSettings(locale: () => string) {
         : { ...record, [key]: value },
     isApplied: (record, { key, value }) =>
       (isAlertEvent(key) ? record.events[key] : record[key]) === value,
-    failureText: useAlertFailureText(),
+    failureText: (error, uncertain) =>
+      t(uncertain ? 'alerts.unconfirmed' : 'alerts.saveFailed', { reason: reasonOf(error) }),
   })
   const settings = stored.record
   const language = () => (locale() === 'ru' ? 'ru' : 'en')
@@ -53,12 +55,6 @@ export function useAlertSettings(locale: () => string) {
 
   function update(change: AlertChange) {
     stored.put(change.key, change)
-  }
-
-  function failureOf(row: AlertChange['key']): string {
-    const reason = stored.failureOf(row)
-    if (!reason) return ''
-    return t(stored.loadFailed.value ? 'alerts.unconfirmed' : 'alerts.saveFailed', { reason })
   }
 
   function saveLanguage() {
@@ -80,5 +76,5 @@ export function useAlertSettings(locale: () => string) {
 
   onMounted(load)
 
-  return { settings, panelState, load, update, failureOf, saveLanguage }
+  return { settings, panelState, load, update, failureOf: stored.failureOf, saveLanguage }
 }

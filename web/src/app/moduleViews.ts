@@ -1,6 +1,16 @@
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { lazyView } from '@/shared/ui/lazyView.ts'
+
+/** These landing pages and detail views expose different scope controls. */
+export const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
+export const isBoard = (address: PlatformRoute) =>
+  address.module_id === 'planning' && address.scope.kind === 'space'
+export const overview = (address: PlatformRoute) =>
+  address.module_id === 'planning' && address.scope.kind === 'global'
+export const hidesScopes = (address: PlatformRoute) =>
+  hidesProjects(address) && address.state?.section !== 'participation'
 
 /**
  * Settings, Analytics, Agent decisions and Volumes are places the operator visits rather than

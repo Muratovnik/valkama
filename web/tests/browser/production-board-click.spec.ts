@@ -33,7 +33,7 @@ async function pickUp(page: Page, where: Locator) {
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 8, y + 8, { steps: 4 })
-  await expect(page.locator('body > .sortable-fallback')).toBeAttached()
+  await expect(page.locator('body > .sortable-fallback[data-drag-ghost]')).toBeAttached()
   return { x, y }
 }
 
@@ -80,10 +80,17 @@ const ENDINGS: Record<string, (page: Page, where: Locator) => Promise<void>> = {
     await page.mouse.move(5, 5, { steps: 8 })
     await page.mouse.up()
   },
-  'after Escape, which does not cancel a drag': async (page, where) => {
+  'after Escape has already cancelled a drag across columns': async (page, where) => {
     await pickUp(page, where)
+    const to = await centre(where.locator('ul[data-state="dev"]'))
+    await page.mouse.move(to.x, to.y, { steps: 12 })
+    await standsIn(where, 'dev')
     await page.keyboard.press('Escape')
+    await expect(page.locator('[data-drag-ghost]')).toHaveCount(0)
+    await standsIn(where, 'backlog')
+    await expect(tile(where, HELD).locator('.tile-open')).toBeFocused()
     await page.mouse.up()
+    await standsIn(where, 'backlog')
   },
 }
 

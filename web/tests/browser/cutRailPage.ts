@@ -49,7 +49,7 @@ export async function openRail(page: Page, width: number) {
 /** A quiet row keeps one line. The words of an active row wrap onto a second one. */
 export async function openSingleLine(page: Page, width: number) {
   await openRail(page, width)
-  await page.getByRole('button', { name: /more silent for over a day/u }).click()
+  await page.getByRole('button', { name: /No signal for over a day/u }).click()
   const row = liveRow(page, 'MAIN-118')
   await row.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expect(row).toBeInViewport({ ratio: 1 })

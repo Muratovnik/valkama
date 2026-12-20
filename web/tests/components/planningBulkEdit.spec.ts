@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest'
 
 import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 
+import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
+
 import { fetchWorkItem, updateReviewedField } from '@/shared/api/planningApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -16,6 +18,67 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   updateReviewedField: vi.fn(),
   fetchWorkItem: vi.fn(),
 }))
+
+it('uses the filtered board selection, preserves reviewed revisions and clears on a new filter', async () => {
+  const first = workItemFixture('Select this task', 2)
+  const same = { ...first, reference: 'QA-321', work_item_id: 'same', labels: ['review'] }
+  const foreign = {
+    ...first,
+    reference: 'ABC-1',
+    work_item_id: 'away',
+    other_space: { key: 'ABC' },
+  }
+  const wrapper = mount(PlanningBulkEdit, {
+    props: {
+      space: { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' },
+      items: [first, same, foreign],
+      boardFilter: EMPTY_WORK_FILTER,
+      matches: 3,
+    },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      stubs: { teleport: true },
+    },
+    attachTo: document.body,
+  })
+  vi.mocked(updateReviewedField).mockClear().mockRejectedValueOnce(new Error('Conflict'))
+  const click = (name: string) => getButton(wrapper, name).trigger('click')
+  try {
+    expect(wrapper.text()).toContain('Editable: 2 of 3')
+    await click('All matches (2)')
+    expect(wrapper.text()).toContain('Selected: 2')
+    await wrapper.setProps({
+      boardFilter: { ...EMPTY_WORK_FILTER, text: 'Select' },
+      items: [first],
+      matches: 1,
+    })
+    expect(wrapper.text()).toContain('Selection cleared')
+    expect(getButton(wrapper, 'Add label').attributes('disabled')).toBeDefined()
+    await wrapper.setProps({ boardFilter: EMPTY_WORK_FILTER, items: [first, same], matches: 2 })
+    expect(wrapper.text()).toContain('Selected: 0')
+    await click('All matches (2)')
+    await wrapper.setProps({ items: [{ ...first, revision: 5 }, same] })
+    await click('Add label')
+    expect(wrapper.findAllComponents(VTextInput)).toHaveLength(1)
+    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await click('Preview (2)')
+    expect(wrapper.get('[role=dialog]').text()).toContain('Selected: 2')
+    expect(wrapper.text()).toContain('Already set')
+    expect(updateReviewedField).not.toHaveBeenCalled()
+    await click('Apply (1)')
+    await flushPromises()
+    expect(updateReviewedField).toHaveBeenCalledExactlyOnceWith(
+      first.work_item_id,
+      2,
+      'add_label',
+      'review',
+    )
+    expect(getButton(wrapper, 'Read current version').exists()).toBe(true)
+  } finally {
+    wrapper.unmount()
+    vi.mocked(updateReviewedField).mockReset()
+  }
+})
 
 it('previews explicit local rows, keeps partial results and reviews one fresh revision before retry', async () => {
   const first = workItemFixture('First task', 2)

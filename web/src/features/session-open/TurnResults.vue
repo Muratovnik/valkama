@@ -4,6 +4,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import ResultNotice from '@/features/session-open/ResultNotice.vue'
+import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { fetchTurnResults, recordOpenedResult } from '@/shared/api/turnResultApi.ts'
@@ -15,7 +17,6 @@ import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
-import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope | null }>()
 const emit = defineEmits<{ summary: [label: string] }>()
@@ -54,7 +55,11 @@ const rows = computed(() =>
     retry: unsaved.value.has(turnKey(row)),
   })),
 )
-const root = ref<HTMLElement | null>(null)
+const root = useResultFocus((panel, index) => {
+  const remaining = panel.querySelectorAll('li')
+  const next = remaining[Math.min(index, remaining.length - 1)]
+  return next?.querySelector('button') ?? panel.querySelector('button') ?? panel
+})
 let mounted = true
 let current: AbortController | undefined
 const scopeKey = computed(() => JSON.stringify(props.scope))
@@ -64,7 +69,7 @@ function interacting() {
   // a message with no rows must not prevent recovery on the next poll.
   return (
     (items.value.length > 0 && root.value?.matches(':hover')) ||
-    root.value?.contains(document.activeElement)
+    (document.activeElement !== root.value && root.value?.contains(document.activeElement))
   )
 }
 
@@ -134,6 +139,7 @@ defineExpose({ refresh: () => void refresh(true) })
 <template>
   <section
     ref="root"
+    tabindex="-1"
     class="turn-results"
     :aria-label="t('requests.hub.results')"
   >
@@ -143,17 +149,12 @@ defineExpose({ refresh: () => void refresh(true) })
       role="status"
       >{{ loading }}</span
     >
-    <p
+    <ResultNotice
       v-else-if="failure"
-      role="status"
+      @retry="refresh(true)"
     >
       {{ t('requests.hub.resultsFailed') }} {{ reason }}
-      <VButton
-        size="compact"
-        @click="refresh(true)"
-        >{{ t('requests.hub.resultsRetry') }}</VButton
-      >
-    </p>
+    </ResultNotice>
     <p v-else-if="!items.length">{{ t('requests.hub.noResults') }}</p>
     <ul
       v-if="items.length"
@@ -182,17 +183,13 @@ defineExpose({ refresh: () => void refresh(true) })
           :datetime="row.at"
           >{{ date }}</time
         >
-        <p
+        <ResultNotice
           v-if="retry"
-          role="status"
+          class="receipt-notice"
+          @retry="opened(row)"
         >
           {{ t('requests.hub.resultUnsaved') }}
-          <VButton
-            size="compact"
-            @click="opened(row)"
-            >{{ t('requests.hub.resultsRetry') }}</VButton
-          >
-        </p>
+        </ResultNotice>
       </li>
     </ul>
     <p
@@ -215,6 +212,10 @@ defineExpose({ refresh: () => void refresh(true) })
 
 .turn-results {
   gap: var(--space-2);
+}
+
+.receipt-notice {
+  margin-block: var(--space-1) var(--space-2);
 }
 
 .turn-list {

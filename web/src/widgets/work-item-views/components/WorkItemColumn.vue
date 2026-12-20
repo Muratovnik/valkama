@@ -27,6 +27,7 @@ import { useIntersectionObserver } from '@vueuse/core'
 
 import ColumnActivity from '@/widgets/work-item-views/components/ColumnActivity.vue'
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
+import { columnSummary } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -44,12 +45,12 @@ const props = defineProps<{
   emptyLabel: string
   filter: WorkFilter
   items: WorkItemBrief[]
-  /** What an agent's session is doing on each item with live work, by item id. */
-  live: Readonly<Record<string, LiveWork>>
   state: WorkflowState
   waiting: Map<string, string>
   writable: boolean
   hintId?: string
+  /** What an agent's session is doing on each item with live work, by item id. */
+  live?: Readonly<Record<string, LiveWork>>
   moving?: boolean
   selectedId?: string | null
 }>()
@@ -63,6 +64,7 @@ const emit = defineEmits<{
 }>()
 
 const stateName = useStateName()
+const summary = computed(() => columnSummary(props.state, props.items, props.live))
 const name = computed(() => stateName(props.state))
 const { t } = useI18n()
 const foldLabel = computed(() => t('workItem.columnFold.fold', { state: name.value }))
@@ -109,9 +111,8 @@ useIntersectionObserver(
     <header class="column-head">
       <ColumnActivity
         class="column-title"
-        :category="props.state.category"
-        :items="props.items"
-        :live="props.live"
+        :count="summary.count"
+        :working="summary.working"
       >
         <h2 class="column-name">
           <SemanticState
@@ -155,7 +156,7 @@ useIntersectionObserver(
         :selected-id="props.selectedId"
         :limit="drawn"
         :waiting="props.waiting"
-        :live="props.live"
+        :live="props.live ?? {}"
         :filter="props.filter"
         :hint-id="props.hintId"
         :writable="props.writable"

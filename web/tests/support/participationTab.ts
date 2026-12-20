@@ -84,7 +84,7 @@ function serve(double: Double, options: ServeOptions) {
     return new Response('{}', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
-  return { held, launches, writes }
+  return { held, launches, writes, fetchMock }
 }
 
 export function mountTab(

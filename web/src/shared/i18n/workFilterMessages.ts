@@ -16,8 +16,9 @@ export const workFilterMessages = {
   en: {
     filter: {
       label: 'Filter work',
-      placeholder: 'Filter: reference, title…',
+      placeholder: 'Search by reference or title',
       // Where the field is too narrow for the whole hint, a phone's bar.
+      placeholderSearch: 'Search',
       placeholderShort: 'Filter',
       clearText: 'Clear the text',
       menuLabel: 'Facets to filter by',
@@ -55,6 +56,8 @@ export const workFilterMessages = {
         'Match all fields. Within each field, match any value except excluded ones. For labels, choose all or any.',
       event: 'Date event',
       created: 'Created',
+      createdCount: 'Created {count}',
+      closedCount: 'Closed {count}',
       closed: 'Closed',
       createdIn: {
         chip: {
@@ -75,8 +78,8 @@ export const workFilterMessages = {
         chip: {
           today: 'Closed today',
           week: 'Closed this week',
-          weeks4: 'Closed in 4 weeks',
-          custom: 'Closed on my days',
+          weeks4: 'Closed in the past 4 weeks',
+          custom: 'Closed in range',
         },
         from: 'Closed from',
         to: 'Closed to',
@@ -113,7 +116,8 @@ export const workFilterMessages = {
   ru: {
     filter: {
       label: 'Фильтр работы',
-      placeholder: 'Фильтр: номер, название…',
+      placeholder: 'Поиск по номеру или названию',
+      placeholderSearch: 'Поиск',
       placeholderShort: 'Фильтр',
       clearText: 'Очистить текст',
       menuLabel: 'Признаки для фильтра',
@@ -149,6 +153,8 @@ export const workFilterMessages = {
         'Между полями действует «И», внутри поля — «ИЛИ». Исключённые значения не проходят. Для меток можно выбрать все или любую.',
       event: 'Событие',
       created: 'Созданы',
+      createdCount: 'Создано {count}',
+      closedCount: 'Закрыто {count}',
       closed: 'Закрыты',
       createdIn: {
         chip: {
@@ -170,7 +176,7 @@ export const workFilterMessages = {
           today: 'Закрыто сегодня',
           week: 'Закрыто на этой неделе',
           weeks4: 'Закрыто за 4 недели',
-          custom: 'Закрыто за свои дни',
+          custom: 'Закрыто за период',
         },
         from: 'Закрыто с',
         to: 'Закрыто по',

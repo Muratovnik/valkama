@@ -17,13 +17,16 @@ const noCardInPlace = () => null
 /** The host draws nothing: it is there to run the composable. */
 const drawNothing = () => null
 
-function shell() {
+function shell(shown = () => true) {
   const writeRoute = vi.fn<(route: PlatformRoute) => void>()
   let actions: ReturnType<typeof useGlobalWorkActions> | undefined
   const wrapper = mount(
     defineComponent({
       setup() {
-        actions = useGlobalWorkActions(writeRoute, ref(0), ref(false), noCardInPlace)
+        actions = useGlobalWorkActions(writeRoute, ref(0), ref(false), {
+          inPlace: noCardInPlace,
+          canFind: shown,
+        })
         return drawNothing
       },
     }),
@@ -31,6 +34,36 @@ function shell() {
   if (!actions) throw new Error('the composable did not run')
   return { actions, writeRoute, wrapper }
 }
+
+const press = (composing = false, consumed = false) => {
+  const key = new KeyboardEvent('keydown', {
+    code: 'KeyK',
+    ctrlKey: true,
+    isComposing: composing,
+    cancelable: true,
+  })
+  if (consumed) key.preventDefault()
+  window.dispatchEvent(key)
+  return key.defaultPrevented
+}
+
+describe('the finder shortcut', () => {
+  it('leaves the combination alone without a finder or when another control owns it', () => {
+    const shown = ref(false)
+    const { actions, wrapper } = shell(() => shown.value)
+    try {
+      expect(press()).toBe(false)
+      shown.value = true
+      expect(press(true)).toBe(false)
+      press(false, true)
+      expect(actions.finderOpen.value).toBe(false)
+      expect(press()).toBe(true)
+      expect(actions.finderOpen.value).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
 
 describe('a place asked for over the module', () => {
   it('is written, and the questions and the finder close for it', () => {

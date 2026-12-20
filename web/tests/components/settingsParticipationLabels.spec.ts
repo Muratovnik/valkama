@@ -87,6 +87,24 @@ describe('label rules', () => {
     },
   )
 
+  it('keeps newer typing when a lost description answer is confirmed by a read', async () => {
+    const { wrapper, double, held, writes } = mountTab(FLOW, null, { hold: true })
+    await flushPromises()
+    const flow = wrapper.get('[data-participation-label="flow"]')
+    const field = flow.get<HTMLInputElement>('input')
+    await field.setValue('Saved')
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await field.setValue('Next draft')
+    double.write({ space: null, label: 'flow', ready: true, description: 'Saved' })
+    held[0].release({ body: {}, status: 200 })
+    await flushPromises()
+    expect(field.element.value).toBe('Next draft')
+    expect(flow.text()).toContain('Saved')
+    expect(flow.find('[role="alert"]').exists()).toBe(false)
+    expect(writes).toHaveLength(1)
+  })
+
   it('keeps a refused description across a successful change of readiness', async () => {
     const { wrapper, held, writes } = mountTab(FLOW, null, { hold: true })
     await flushPromises()

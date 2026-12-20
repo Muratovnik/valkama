@@ -22,6 +22,20 @@ function change(value: string) {
   else delete next.closed
   filter.value = next
 }
+const event = computed({
+  get: () => filter.value.closed?.event ?? 'closed',
+  set: (value: string) => {
+    if (!filter.value.closed) return
+    const { period, from, to } = filter.value.closed
+    filter.value = {
+      ...filter.value,
+      closed: { period, from, to, ...(value === 'created' ? { event: 'created' as const } : {}) },
+    }
+  },
+})
+const events = computed(() =>
+  ['closed', 'created'].map((value) => ({ value, label: t(`workItem.filter.${value}`) })),
+)
 </script>
 <template>
   <ChoiceSelect
@@ -30,5 +44,12 @@ function change(value: string) {
     :model-value="filter.closed?.period ?? ''"
     :options="options"
     @update:model-value="change"
+  />
+  <ChoiceSelect
+    v-if="filter.closed"
+    v-model="event"
+    size="compact"
+    :label="t('workItem.filter.event')"
+    :options="events"
   />
 </template>

@@ -13,6 +13,7 @@ import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { boardWorkflow } from '../fixtures/board.ts'
 import { installBackend } from './backend.ts'
 import { requestedShot } from './keptShots.ts'
 import {
@@ -106,8 +107,8 @@ function emptySide() {
   return {
     ...emptyBoardFor(SIDE.space_key, 'Side space'),
     workflow: {
-      ...planningReadModel.workflow,
-      states: planningReadModel.workflow.states.map((state) =>
+      ...boardWorkflow,
+      states: boardWorkflow.states.map((state) =>
         state.category === 'triage' ? { ...state, key: 'side-inbox', name: 'Side inbox' } : state,
       ),
     },
@@ -167,20 +168,22 @@ for (const lang of ['en', 'ru']) {
       await page.getByRole('button', { name: create, exact: true }).click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toHaveAccessibleName(
-        lang === 'ru' ? 'Новая работа в SIDE' : 'New work item in SIDE',
+        lang === 'ru' ? 'Новая задача в SIDE' : 'New task in SIDE',
       )
       const project = dialog.getByRole('combobox', {
         name: lang === 'ru' ? 'Проект' : 'Project',
         exact: true,
       })
       await expect(project).toContainText(`Side project · ${from}`)
+      await expect(dialog.getByText(/SIDE.*Todo/u)).toBeVisible()
       await dialog.getByRole('switch', { name: /Side inbox/u }).click()
+      await expect(dialog.getByText(/SIDE.*Side inbox/u)).toBeVisible()
       await dialog
         .getByRole('textbox', { name: lang === 'ru' ? 'Название' : 'Title', exact: true })
         .fill('External work')
       await dialog
         .getByRole('button', {
-          name: lang === 'ru' ? 'Создать работу' : 'Create work item',
+          name: lang === 'ru' ? 'Создать' : 'Create',
           exact: true,
         })
         .click()

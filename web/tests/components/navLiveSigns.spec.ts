@@ -132,7 +132,7 @@ describe('rows with no work moving', () => {
     )
     expect(idle.querySelector('.nav-row-meta')).toBeNull()
     expect(idle.querySelector('.nav-row-pin')?.getAttribute('aria-label')).toBe(
-      'Pinned to Work: press to remove the pin',
+      'Pinned to the live queue: press to remove the pin',
     )
   })
 

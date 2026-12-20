@@ -64,10 +64,12 @@ function bar(
   return wrapper
 }
 
-/** The view's menu entries, and the grouping choice among them if there is one. */
 function viewMenu(wrapper: ReturnType<typeof bar>) {
-  const entries = wrapper.getComponent(MenuStub).props('entries') as MenuEntry[]
-  const grouping = entries.find((entry) => entry.key === 'grouping')
+  const menus = wrapper.findAllComponents(MenuStub)
+  const entries = menus.find((menu) => menu.props('label') === 'View')?.props('entries') ?? []
+  const grouping = menus
+    .flatMap((menu) => menu.props('entries'))
+    .find((entry) => entry.key === 'grouping')
   return { entries, grouping: grouping?.kind === 'choice' ? grouping : undefined }
 }
 
@@ -80,14 +82,14 @@ describe('the work bar', () => {
   it('holds one view menu, one filter field and the action in one row', () => {
     const wrapper = bar()
     const row = wrapper.get('.workspace-tools')
-    expect(row.findAll('.menu-stub')).toHaveLength(1)
+    expect(row.findAll('.menu-stub')).toHaveLength(3)
     expect(row.find('[role="radiogroup"]').exists()).toBe(false)
     expect(row.get('button[aria-label="View: Kanban"]').text()).toBe('Kanban')
     expect(row.get('input[role="combobox"]').attributes('aria-label')).toBe('Filter work')
     const menu = row.get('.menu-stub[aria-label="View"]').element
     const field = row.get('input[role="combobox"]').element
     expect(menu.compareDocumentPosition(field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    // No preset and no grouping stands in the row as a button of its own.
+    // Presets and individual grouping values stay out of the row.
     const buttons = row.findAll('button').map((button) => button.text())
     for (const word of ['Workable', 'Has an assignee', 'Has a holder', 'Assigned', 'By goal'])
       expect(buttons).not.toContain(word)
@@ -98,8 +100,33 @@ describe('the work bar', () => {
     expect(wrapper.find('[aria-label="Work queue"]').exists()).toBe(false)
   })
 
+  it('shows each applied condition once and keeps its controls in the panel', () => {
+    const wrapper = bar({
+      filtered: true,
+      filter: { text: '', asked: true, closed: { period: 'today', from: '', to: '' } },
+    })
+    expect(wrapper.get('input[role="combobox"]').attributes('placeholder')).toBe(
+      'Search by reference or title',
+    )
+    const buttons = wrapper
+      .get('header')
+      .findAll('button')
+      .map((button) => button.text())
+    expect(buttons.filter((word) => word === 'Filters')).toHaveLength(1)
+    expect(buttons.filter((word) => word === 'Waiting for my answer')).toHaveLength(1)
+    expect(wrapper.get('[aria-label="Remove from filter: Waiting for my answer"]').text()).toBe(
+      'Waiting for my answer',
+    )
+    expect(wrapper.get('[aria-label="Remove from filter: Closed today"]').text()).toBe(
+      'Closed today',
+    )
+    expect(wrapper.find('[aria-label="Period"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Date event"]').exists()).toBe(false)
+  })
+
   it('offers the groupings of the current view and omits arrangement on the graph', async () => {
-    const wrapper = bar({ grouping: 'goal' })
+    const wrapper = bar({ grouping: 'goal', sort: { key: 'queue', descending: false } })
+    expect(wrapper.find('button[aria-label="Sort: Queue order…"]').exists()).toBe(true)
     const { grouping } = viewMenu(wrapper)
     expect(grouping).toMatchObject({ label: 'Grouping', value: 'goal' })
     expect(grouping?.options.map((option) => option.label)).toEqual(['No grouping', 'By goal'])
@@ -115,16 +142,25 @@ describe('the work bar', () => {
       'By goal',
       'By project',
     ])
-    await wrapper.setProps({ view: 'graph', grouping: null, groupings: [] })
+    await wrapper.setProps({ view: 'graph', grouping: null, groupings: [], sort: null })
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
-    expect(graph.entries.map((entry) => entry.key)).toEqual(['mode', 'save'])
+    expect(graph.entries.map((entry) => entry.key)).toEqual(['mode'])
+    expect(wrapper.find('button[aria-label^="Sort:"]').exists()).toBe(false)
+    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
+      'View',
+      'Saved views',
+    ])
     expect(wrapper.get('[data-workspace-view]').text()).toBe('Graph')
   })
 
-  it('switches modes in the same menu as grouping and keeps task actions separate', async () => {
+  it('switches modes independently from grouping, saved views and task actions', async () => {
     const wrapper = bar({ bulk: true })
-    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual(['View'])
+    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
+      'View',
+      'Grouping',
+      'Saved views',
+    ])
     await wrapper.get('button[aria-label="Bulk edit tasks…"]').trigger('click')
     expect(wrapper.emitted('bulk')).toEqual([[]])
     const { entries } = viewMenu(wrapper)
@@ -221,6 +257,26 @@ describe('the work bar', () => {
     },
   )
 
+  it.each([
+    ['en', { period: 'today' }, [0, 0], 'Closed 0 · Reset'],
+    ['ru', { period: 'week' }, [0, 3], 'Закрыто 3 · Сбросить'],
+    ['ru', { period: 'today', event: 'created' }, [0, 0], 'Создано 0 · Сбросить'],
+    ['en', { period: 'week', event: 'created' }, [2, 1], 'Created 3 · Reset'],
+  ] as const)(
+    'counts the selected date event in %s even with no matches (%j)',
+    (locale, closed, [matchedOpen, matchedClosed], expected) => {
+      const wrapper = bar(
+        {
+          counts: { ...COUNTS, matchedOpen, matchedClosed },
+          filter: { text: '', closed },
+          filtered: true,
+        },
+        locale,
+      )
+      expect(wrapper.get('.workspace-figures').text()).toBe(expected)
+    },
+  )
+
   it('takes the filter back to nothing from the line of state', async () => {
     const wrapper = bar({ filter: { text: 'x', labels: ['ui'] }, filtered: true })
     await wrapper.get('.workspace-figures button').trigger('click')
@@ -282,6 +338,27 @@ describe('the work bar', () => {
     })
     expect(wrapper.findAll('.filter-chip-join').map((word) => word.text())).toEqual(['or', 'and'])
   })
+
+  it.each([
+    [undefined, 'Labels: all of those picked'],
+    ['any', 'Labels: any of those picked'],
+  ] as const)(
+    'names the label rule once for a long selection (labelsMatch=%s)',
+    (labelsMatch, rule) => {
+      const labels = ['ui', 'api', 'board']
+      const wrapper = bar({
+        filtered: true,
+        filter: { text: '', labels, labelsMatch, not: { labels: ['old'] } },
+      })
+      expect(wrapper.get('.workspace-chips').text()).toContain(`${rule} (3)`)
+      expect(wrapper.findAll('.filter-chip-join')).toHaveLength(0)
+      expect(wrapper.findAll('.filter-chip').map((chip) => chip.text())).toEqual([
+        ...labels,
+        'Label: not old',
+      ])
+      expect(wrapper.get('[aria-label="Remove from filter: Label: board"]').text()).toBe('board')
+    },
+  )
 
   it('marks a negated value in the menu as in the filter, and a press takes it out', async () => {
     const wrapper = bar({

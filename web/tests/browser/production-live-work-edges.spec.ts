@@ -48,7 +48,7 @@ async function open(page: Page, width: number, frame: LiveFrame = edgeFrame()) {
     return RAIL
   }
   await page.locator('.nav-work-rail').click()
-  await settled(page.getByRole('dialog', { name: 'Work' }))
+  await settled(page.getByRole('dialog', { name: 'Live queue' }))
   await openFolds(page, PANEL)
   return PANEL
 }
@@ -65,6 +65,7 @@ interface RowBoxes {
   meta: Box | null
   pin: Box | null
   reference: string
+  session: boolean
   sign: Box | null
   stacked: boolean
   title: Box
@@ -95,6 +96,7 @@ function rows(page: Page, within: string) {
         reference:
           row.querySelector('.nav-row-link')?.getAttribute('aria-label')?.split(' ')[0] ?? '',
         depth: row.style.getPropertyValue('--nav-row-depth'),
+        session: row.querySelector('.nav-row-glyph') !== null,
         stacked: row.classList.contains('nav-row-stacked'),
       }
     }),
@@ -133,12 +135,16 @@ function leadRoom(page: Page, within: string) {
  * difference must be the lead and gap an open row's grid gives. Elsewhere a level shares one edge.
  */
 function titlesOneEdge(all: RowBoxes[], width: number, room: { gap: number; lead: number }) {
+  const sessions = all.filter((row) => row.session)
+  expect(sessions).toHaveLength(2)
+  oneEdge(sessions, (row) => row.words.left, 'session words')
+  const items = all.filter((row) => !row.session)
   if (width > 760) {
-    oneEdge(all, (row) => row.words.left, 'words')
+    oneEdge(items, (row) => row.words.left, 'task words')
     return
   }
-  const closed = all.filter((row) => CLOSED_ROWS.has(row.reference))
-  const open = all.filter((row) => !CLOSED_ROWS.has(row.reference))
+  const closed = items.filter((row) => CLOSED_ROWS.has(row.reference))
+  const open = items.filter((row) => !CLOSED_ROWS.has(row.reference))
   expect(closed.length, 'closed rows in the frame').toBeGreaterThan(0)
   oneEdge(
     open.filter((row) => row.stacked),
@@ -234,7 +240,7 @@ function overTheRing(page: Page) {
 
 /** Tab through the rail's list and read, on every row the keyboard reaches, what covers its ring. */
 async function ringsAlongTheList(page: Page) {
-  await page.getByRole('button', { name: 'Move Work going on now', exact: true }).focus()
+  await page.getByRole('button', { name: 'Move Live queue', exact: true }).focus()
   const seen: string[] = []
   const covered: Record<string, string[]> = {}
   for (let press = 0; press < 60; press += 1) {
@@ -359,7 +365,7 @@ async function startOf(locator: Locator) {
   return box.x
 }
 
-test('the empty list starts its line where «Work» starts its label, and the panel under its heading', async ({
+test('the empty list aligns with the planning label on the rail and the heading in the panel', async ({
   page,
 }) => {
   await open(page, 1280, liveFrame([]))
@@ -370,9 +376,9 @@ test('the empty list starts its line where «Work» starts its label, and the pa
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('.nav-work-rail').click()
-  const panel = page.getByRole('dialog', { name: 'Work' })
+  const panel = page.getByRole('dialog', { name: 'Live queue' })
   await settled(panel)
-  const heading = await startOf(panel.getByRole('heading', { name: 'Work' }))
+  const heading = await startOf(panel.getByRole('heading', { name: 'Live queue' }))
   const line = await startOf(panel.locator('.nav-tree-note-words'))
   expect(Math.abs(line - heading)).toBeLessThan(0.5)
 })
@@ -381,8 +387,8 @@ test('the panel’s heading starts where its spaces’ names do, and every fold 
   page,
 }) => {
   await open(page, 390)
-  const panel = page.getByRole('dialog', { name: 'Work' })
-  const heading = await startOf(panel.getByRole('heading', { name: 'Work' }))
+  const panel = page.getByRole('dialog', { name: 'Live queue' })
+  const heading = await startOf(panel.getByRole('heading', { name: 'Live queue' }))
   const names = await panel
     .locator('.nav-tree-space-name')
     .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left))

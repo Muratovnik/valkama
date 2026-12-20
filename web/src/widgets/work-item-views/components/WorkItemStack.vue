@@ -25,9 +25,10 @@
  * last until the next read places it, and the completed state's stack, ordered
  * by when its items closed, takes it on top, since the newest close leads.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { useSortable } from '@vueuse/integrations/useSortable'
+import Sortable from 'sortablejs'
 import type { SortableEvent } from 'sortablejs'
 
 import WorkItemTile from '@/widgets/work-item-views/components/WorkItemTile.vue'
@@ -42,6 +43,7 @@ import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { markDragGhost } from '@/shared/ui/dragGhost.ts'
 
 /** The drop's provisional place, so a lane can expand its destination cell. */
 export interface StackLanding {
@@ -100,25 +102,62 @@ const waitingOn = (item: WorkItemBrief) => props.waiting.get(item.work_item_id) 
 const stageOf = (item: WorkItemBrief) => props.stages?.get(item.work_item_id) ?? null
 const openedBeside = (item: WorkItemBrief) => item.work_item_id === props.selectedId
 
+// Sortable dispatches the original event, although its types omit it.
+// production-board-release exercises this boundary with the real library.
+type TileDrag = SortableEvent & { originalEvent?: Event }
+let cancelType: 'pointercancel' | 'touchcancel' | undefined
+
+// Sortable has no cancel method. Let its own document listener remove the
+// ghost, stop edge scrolling and end the gesture just as on a browser cancel.
+function cancelDrag() {
+  if (cancelType) document.dispatchEvent(new Event(cancelType))
+}
+
+function escape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.isComposing) return
+  event.preventDefault()
+  event.stopPropagation()
+  cancelDrag()
+}
+
+function startDrag({ originalEvent }: TileDrag) {
+  cancelType = originalEvent?.type.startsWith('pointer') ? 'pointercancel' : 'touchcancel'
+  window.addEventListener('keydown', escape, true)
+  window.addEventListener('blur', cancelDrag)
+  if (Sortable.ghost) markDragGhost(Sortable.ghost)
+  emit('dragging', true)
+}
+
+function endDrag() {
+  cancelType = undefined
+  window.removeEventListener('keydown', escape, true)
+  window.removeEventListener('blur', cancelDrag)
+}
+onBeforeUnmount(() => {
+  cancelDrag()
+  endDrag()
+})
+
+function sameRow(from: HTMLElement, to: HTMLElement) {
+  const row = from.closest('[data-board-row]')
+  return row !== null && row === to.closest('[data-board-row]')
+}
+
+function releasePoint(event?: Event) {
+  if (event instanceof MouseEvent && (event.type === 'pointerup' || event.type === 'mouseup'))
+    return event
+  if (event?.type === 'touchend' && event instanceof TouchEvent) return event.changedTouches[0]
+  return null
+}
+
 /**
- * The stack a drop ended in, with the dragged element standing in its place there.
- *
- * The library reads the pointer on its own 50ms beat rather than at each move,
- * and has no way to read it once more at a release, so a quick hand lets go over
- * a stack it has not read and the element still stands in the last one it did:
- * a column the pointer only passed. So a release over another stack this tile may
- * go to wins. Over a column's head it means that column. A lane's cells share one
- * head between every lane, so that head means no stack. Over anything else, or in
- * a press the browser took back, a release says nothing about where the hand meant.
- *
- * The event that ended the drag is not in the library's documented event or its
- * types, though every event it dispatches carries it; production-board-release
- * fails if it goes away.
+ * Sortable previews a stack every 50ms. Only an actual release in the
+ * source row can commit a move. A column's head identifies its stack,
+ * but the shared header above several lanes identifies none.
  */
-function landedIn(event: SortableEvent): HTMLElement {
-  const { item, to } = event
-  const release = (event as SortableEvent & { originalEvent?: Event }).originalEvent
-  if (!(release instanceof MouseEvent) || release.type === 'pointercancel') return to
+function landedIn({ item, originalEvent, from, to }: TileDrag): HTMLElement {
+  const release = releasePoint(originalEvent)
+  if (!release || !props.writable) return from
   // The element itself is no answer: just read, it is still gliding to its place
   // and can be passing under the pointer on the way.
   const pointed = document
@@ -128,8 +167,8 @@ function landedIn(event: SortableEvent): HTMLElement {
   const under = head
     ? head.parentElement?.querySelector<HTMLElement>('.work-item-stack')
     : pointed?.closest<HTMLElement>('.work-item-stack')
-  if (!under || under === to || under.dataset.group !== props.group) return to
-  under.append(item)
+  if (!under || under.dataset.group !== props.group || !sameRow(from, under)) return from
+  if (under !== from && under !== to) under.append(item)
   return under
 }
 
@@ -142,7 +181,8 @@ function release() {
   })
 }
 
-function dropped(event: SortableEvent) {
+function dropped(event: TileDrag) {
+  endDrag()
   emit('dragging', false)
   release()
   const { from, item } = event
@@ -153,9 +193,13 @@ function dropped(event: SortableEvent) {
   // The optimistic drop stands last, or first where the newest close leads.
   const landing = { position: to.dataset.order === 'closing' ? 1 : to.children.length }
   // Back where Vue put it; the move is drawn from the data that comes back.
+  const focused = document.activeElement
   item.remove()
   from.insertBefore(item, from.children[oldIndex] ?? null)
-  if (from !== to && reference && state) emit('place', { reference, state }, landing)
+  if (from === to) {
+    if (focused === document.body || item.contains(focused))
+      placeFocus(item.querySelector<HTMLElement>('.tile-open'), { preventScroll: true })
+  } else if (reference && state) emit('place', { reference, state }, landing)
 }
 
 const sortable = useSortable(list, [], {
@@ -171,7 +215,8 @@ const sortable = useSortable(list, [], {
   fallbackOnBody: true,
   // A hand shakes by a few pixels on a press (`strayPress`): that is a click, not a drag.
   fallbackTolerance: 4,
-  onStart: () => emit('dragging', true),
+  onMove: ({ from, to }) => sameRow(from, to),
+  onStart: startDrag,
   onEnd: dropped,
   onUpdate() {
     // The integration's default reorders the array it was handed and the DOM
@@ -180,11 +225,17 @@ const sortable = useSortable(list, [], {
 })
 watch(
   () => props.writable,
-  (writable) => sortable.option('disabled', !writable),
+  (writable) => {
+    if (!writable) cancelDrag()
+    sortable.option('disabled', !writable)
+  },
 )
 watch(
   () => props.group,
-  (group) => sortable.option('group', group),
+  (group) => {
+    cancelDrag()
+    sortable.option('group', group)
+  },
 )
 
 function open(reference: string) {

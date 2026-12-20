@@ -13,7 +13,7 @@ import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
 import { createWorkItem } from '@/shared/api/planningApi.ts'
 import { validateWorkItemRecord } from '@/shared/api/planningModel.ts'
-import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
 import { planningReadModel, workItem } from '../browser/planningFixtures.ts'
@@ -41,6 +41,11 @@ const state = (key: string, category: WorkflowState['category'], position: numbe
   position,
 })
 const TRIAGE = state('triage', 'triage', 0)
+const WITH_QUEUE: PlanningWorkflow = {
+  ...planningReadModel.workflow,
+  initial_state_id: TRIAGE.state_id,
+  states: [state('queued', 'ready', 4), TRIAGE],
+}
 
 const GOAL: WorkItemBrief = {
   ...workItem,
@@ -57,7 +62,7 @@ type Props = {
   items?: readonly WorkItemBrief[]
   project?: string
   projects?: typeof PROJECTS | null
-  triage?: WorkflowState | null
+  workflow?: PlanningWorkflow
 }
 
 const mounted: ReturnType<typeof mount>[] = []
@@ -146,15 +151,15 @@ it.each([
     locale: 'en',
     kind: 'Kind',
     priority: 'Priority',
-    action: 'Create work item',
-    instruction: 'Enter a title to create the work item.',
+    action: 'Create',
+    instruction: 'Enter a title.',
   },
   {
     locale: 'ru',
     kind: 'Тип',
     priority: 'Приоритет',
-    action: 'Создать работу',
-    instruction: 'Чтобы создать работу, укажите название.',
+    action: 'Создать',
+    instruction: 'Укажите название.',
   },
 ])(
   'names the fields and explains why an empty title prevents creation in $locale',
@@ -211,14 +216,7 @@ describe('the kind of new work', () => {
 
 describe('the project of new work', () => {
   it('names the actual initial state for ordinary, triage and external creation', async () => {
-    const ready = state('queued', 'ready', 4)
-    const workflow = {
-      ...planningReadModel.workflow,
-      initial_state_id: TRIAGE.state_id,
-      states: [ready, TRIAGE],
-    }
-    const wrapper = mountComposer({ projects: PROJECTS, triage: TRIAGE })
-    await wrapper.setProps({ workflow })
+    const wrapper = mountComposer({ projects: PROJECTS, workflow: WITH_QUEUE })
     const destination = () => wrapper.get('.composer-destination').text()
     expect(destination()).toBe('Will be created in MAIN, in “Queued”.')
     await wrapper.get('[role="switch"]').trigger('click')
@@ -238,7 +236,7 @@ describe('the project of new work', () => {
       .find((button) => button.text() === 'Read destination again')
     await present(again, 'retry destination').trigger('click')
     expect(wrapper.emitted('retry-context')).toHaveLength(1)
-    await wrapper.setProps({ externalWorkflow: workflow })
+    await wrapper.setProps({ externalWorkflow: WITH_QUEUE })
     expect(destination()).toBe('Will be created in SIDE, in “Queued”.')
     await chooseParent(wrapper, 'Parser')
     expect(destination()).toBe('Will be created in MAIN, in “Queued”.')
@@ -341,7 +339,7 @@ describe('the project of new work', () => {
 
 describe('new work left unsorted', () => {
   it('leaves the card in the workflow’s triage state when the switch is on, and only then', async () => {
-    const wrapper = mountComposer({ triage: TRIAGE })
+    const wrapper = mountComposer({ workflow: WITH_QUEUE })
     const toggle = wrapper.get('[role="switch"]')
     expect(toggle.attributes('aria-label')).toBe('Into “Triage”')
     expect(toggle.attributes('aria-checked')).toBe('false')
@@ -351,20 +349,59 @@ describe('new work left unsorted', () => {
   })
 
   it('names the state as the interface does, in Russian too', () => {
-    const wrapper = mountComposer({ triage: TRIAGE }, 'ru')
+    const wrapper = mountComposer({ workflow: WITH_QUEUE }, 'ru')
     expect(wrapper.get('[role="switch"]').text()).toBe('В «Не разобрано»')
   })
 
   it('starts off each time the dialog opens', async () => {
-    const wrapper = mountComposer({ triage: TRIAGE })
+    const wrapper = mountComposer({ workflow: WITH_QUEUE })
     await wrapper.get('[role="switch"]').trigger('click')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
     expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false')
   })
 
+  it.each(['MAIN', 'SIDE'])(
+    'offers no switch when an item in %s already starts in triage',
+    async (space) => {
+      const wrapper = mountComposer({
+        projects: PROJECTS,
+        project: space === 'MAIN' ? 'main' : 'other-tools',
+        externalProject: { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' },
+      })
+      expect(wrapper.get('.composer-destination').text()).toBe(
+        `Will be created in ${space}, in “Backlog”.`,
+      )
+      expect(wrapper.find('[role="switch"]').exists()).toBe(false)
+      const sent = await create(wrapper)
+      expect(sent?.space).toBe(space === 'MAIN' ? SPACE : 'SIDE')
+      expect(sent).not.toHaveProperty('state')
+    },
+  )
+
+  it('drops the explicit state when a parent moves the draft to a space with no alternative', async () => {
+    const wrapper = mountComposer({
+      projects: PROJECTS,
+      project: 'other-tools',
+      externalProject: { project_id: 'other-tools', display_name: 'Tools', space_key: 'SIDE' },
+    })
+    await wrapper.setProps({ externalWorkflow: WITH_QUEUE })
+    await wrapper.get('[role="switch"]').trigger('click')
+    expect(wrapper.get('.composer-destination').text()).toBe(
+      'Will be created in SIDE, in “Triage”.',
+    )
+    await chooseParent(wrapper, 'Parser')
+    expect(wrapper.get('.composer-destination').text()).toBe(
+      'Will be created in MAIN, in “Backlog”.',
+    )
+    expect(wrapper.find('[role="switch"]').exists()).toBe(false)
+    const sent = await create(wrapper)
+    expect(sent).toMatchObject({ space: SPACE, parent: 'MAIN-12' })
+    expect(sent).not.toHaveProperty('state')
+  })
+
   it('draws no switch where the workflow has no one triage state', () => {
-    mountComposer({ triage: null })
+    mountComposer({ workflow: { ...WITH_QUEUE, states: [TRIAGE, state('inbox', 'triage', 1)] } })
     expect(document.querySelector('[role="switch"]')).toBeNull()
     // Two states of the category, and the server could not tell which one a category meant.
     expect(triageState([TRIAGE, state('inbox', 'triage', 1)])).toBeNull()

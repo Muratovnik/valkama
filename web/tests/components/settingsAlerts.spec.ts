@@ -8,86 +8,16 @@ import SettingsAlerts from '@/pages/settings/components/SettingsAlerts.vue'
 import { messages } from '@/shared/i18n/index.ts'
 import SelectionControl from '@/shared/ui/SelectionControl.vue'
 
+import {
+  serve,
+  STATUS_READY,
+  statusOf,
+  STORED,
+  TRIAL_SHOWN,
+  WINDOWS_READY,
+} from '../support/settingsAlerts.ts'
+import type { Answer } from '../support/settingsAlerts.ts'
 import { groupHeads } from '../support/settingsGroups.ts'
-
-type Answer = { body: unknown; status?: number }
-type Held = { body: unknown; release: (answer?: Answer) => void }
-
-const STORED = {
-  enabled: true,
-  events: { question: true, review: false, launchFailed: false, quota: false },
-  content: 'title',
-  locale: 'en',
-}
-const WINDOWS_READY = { state: 'enabled', setting: 0, reason: null }
-const TRIAL_SHOWN = { ...WINDOWS_READY, shown: true }
-
-function statusOf(shortcut: boolean, windows: unknown = WINDOWS_READY) {
-  return { shortcut, windows, helper: true, autostart: 'disabled' }
-}
-
-const STATUS_READY = statusOf(true)
-
-function json({ body, status = 200 }: Answer) {
-  return new Response(JSON.stringify(body), { status })
-}
-
-/** The server this screen talks to; a test replaces the answers it is about. */
-function serve(
-  options: {
-    holdSettings?: boolean
-    holdTest?: boolean
-    holdWrites?: boolean
-    initial?: typeof STORED
-    settings?: () => Answer
-    status?: () => Answer
-    test?: () => Answer
-  } = {},
-) {
-  let stored = options.initial ?? STORED
-  const writes: unknown[] = []
-  const held: Held[] = []
-  const calls: string[] = []
-  const holdable = (body: unknown, answer: () => Answer) =>
-    new Promise<Response>((resolve) => {
-      held.push({
-        body,
-        release: (given) => {
-          resolve(json(given ?? answer()))
-        },
-      })
-    })
-  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-    const url = input as string
-    const method = init?.method ?? 'GET'
-    calls.push(`${method} ${url}`)
-    if (url === '/api/security/bootstrap') return json({ body: { session_token: 'x'.repeat(64) } })
-    // The listener refuses a write that does not say it is JSON.
-    if (method !== 'GET' && new Headers(init?.headers).get('Content-Type') !== 'application/json')
-      return json({ body: { error: { code: 'unsupported', message: 'not JSON' } }, status: 415 })
-    if (url === '/api/alerts/settings' && method === 'POST') {
-      const body = JSON.parse(init?.body as string) as Partial<typeof STORED>
-      writes.push(body)
-      const save = () => {
-        stored = { ...stored, ...body, events: { ...stored.events, ...body.events } }
-        return { body: stored }
-      }
-      return options.holdWrites ? holdable(body, save) : json(save())
-    }
-    if (url === '/api/alerts/settings' && method === 'GET') {
-      const answer = options.settings ?? (() => ({ body: stored }))
-      return options.holdSettings ? holdable(null, answer) : json(answer())
-    }
-    if (url === '/api/alerts/status') return json(options.status?.() ?? { body: STATUS_READY })
-    if (url === '/api/alerts/test') {
-      const answer = options.test ?? (() => ({ body: TRIAL_SHOWN }))
-      return options.holdTest ? holdable(null, answer) : json(answer())
-    }
-    return new Response('{}', { status: 404 })
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  return { calls, held, writes, current: () => stored }
-}
 
 async function mountAlerts(locale = 'en') {
   const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
@@ -293,6 +223,27 @@ describe('SettingsAlerts settings', () => {
     await flushPromises()
     expect(reads).toBe(2)
     expect(writes).toEqual([{ content: 'generic' }])
+    expect(wrapper.getComponent(SelectionControl).props('modelValue')).toBe('generic')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('clears an unverified content warning when a language answer confirms both rows', async () => {
+    let reads = 0
+    const { writes, held } = serve({
+      holdWrites: true,
+      settings: () => ({ body: reads++ ? {} : STORED }),
+    })
+    const wrapper = await mountAlerts()
+    wrapper.getComponent(SelectionControl).vm.$emit('update:modelValue', 'generic')
+    await flushPromises()
+    held[0].release({ body: {} })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Could not verify')
+    await wrapper.setProps({ locale: 'ru' })
+    await flushPromises()
+    held[1].release({ body: { ...STORED, content: 'generic', locale: 'ru' } })
+    await flushPromises()
+    expect(writes).toEqual([{ content: 'generic' }, { locale: 'ru' }])
     expect(wrapper.getComponent(SelectionControl).props('modelValue')).toBe('generic')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })

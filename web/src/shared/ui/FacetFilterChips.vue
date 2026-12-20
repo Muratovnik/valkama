@@ -67,6 +67,8 @@ const props = defineProps<{
   chips: readonly FacetChip[]
   /** The list's name. */
   label: string
+  /** Scroll full rows of chips within a bounded toolbar or panel. */
+  bounded?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -171,6 +173,7 @@ defineExpose({ focusLast })
     v-if="chips.length"
     ref="list"
     class="filter-chips"
+    :class="{ bounded, 'reach-room': bounded }"
     :aria-label="label"
   >
     <li
@@ -190,6 +193,7 @@ defineExpose({ focusLast })
           v-if="chip.operator"
           v-tooltip.name="chip.operator.name"
           class="filter-chip-operator"
+          indicator="content"
           :pressed="chip.operator.pressed"
           :aria-label="chip.operator.name"
           @toggle="emit('negate', chip.key)"
@@ -254,6 +258,31 @@ defineExpose({ focusLast })
   padding: 0;
   margin: 0;
   list-style: none;
+}
+
+/* Fit complete rows and reserve the focus ring on every edge, including
+   the ends reached by the arrow keys. The gap around the list pays for it. */
+.filter-chips.bounded {
+  --space-facet-ring-room: calc(var(--size-focus-ring) + var(--space-half));
+  --size-facet-row: calc(var(--reach-target) + var(--space-1));
+
+  max-block-size: calc(
+    clamp(
+        var(--size-facet-row),
+        round(down, 20vh, var(--size-facet-row)),
+        3 * var(--size-facet-row)
+      ) +
+      2 * var(--space-facet-ring-room) - var(--space-1)
+  );
+  padding: var(--space-facet-ring-room);
+  margin: calc(-1 * var(--space-facet-ring-room));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: var(--space-facet-ring-room);
+}
+
+.bounded .filter-chip-item {
+  max-inline-size: 100%;
 }
 
 /* A chip keeps its word; a row of them that runs out of room wraps rather than

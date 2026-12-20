@@ -24,7 +24,7 @@ export const DETAIL_TOOLTIPS = new Map([
   ],
   [
     `pages/planning/PlanningViewMenu.vue <VButton> v-tooltip.detail="t('workItem.viewMenu.hint')"`,
-    'that the current view also opens its settings and the choice of other views',
+    'that the current view name opens the choice of views',
   ],
   [
     'pages/planning/PlanningWorkspaceBar.vue <VButton> v-tooltip.detail="createHint"',
@@ -205,6 +205,10 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'widgets/app-nav/components/NavConnectionButton.vue <button> v-tooltip.detail="{ text: hint, words: status }"',
     'that a press refreshes now, and while the connection is lost what was lost; while its own words are cut, they come first, whole',
+  ],
+  [
+    'widgets/app-nav/components/NavWorkFold.vue <button> v-tooltip.detail="hint"',
+    'what ties these tasks to a session, or the counts by reason for a long wait',
   ],
   [
     'widgets/app-nav/components/NavWorkRow.vue <span> v-tooltip.detail="stateHint"',

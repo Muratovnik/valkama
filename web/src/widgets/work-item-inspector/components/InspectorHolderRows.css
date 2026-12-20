@@ -2,12 +2,17 @@
    give way. */
 .card-holder-value {
   flex-wrap: nowrap;
-  grid-column: 2;
   gap: var(--space-2);
+  max-width: 100%;
 }
 
 .card-owner-tools {
-  display: contents;
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
 }
 
 /* The words start where a plain holder's do: the margin takes back the inset its fill keeps
@@ -30,9 +35,6 @@
 }
 
 .card-action {
-  grid-column: 3;
-  align-self: center;
-
   &:empty {
     display: none;
   }
@@ -53,13 +55,7 @@
   flex-wrap: wrap;
 }
 
-/* A phone-wide drawer: the one action stands under everything else, at the full width a thumb
-   reaches. In the document it stays next to the holder it is about. */
 @container drawer (width < 520px) {
-  .card-holder-value {
-    grid-column: 2 / -1;
-  }
-
   /* Leave room for the copy button and the session link beside the name.
      Keep the gaps between targets and the full height of each button. */
   .card-holder-link {
@@ -68,29 +64,5 @@
     /* The button starts one inset before the text edge. Count that room
        when deciding whether to keep the session beside the copy button. */
     max-width: calc(100% + var(--space-fill-inset));
-  }
-
-  .card-action {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-}
-
-@container paired (width >= 360px) {
-  .card-owner-tools {
-    display: flex;
-    flex-wrap: wrap;
-    grid-column: 2 / -1;
-    gap: var(--space-2);
-    align-items: center;
-    min-width: 0;
-  }
-
-  .card-holder-value {
-    max-width: 100%;
-  }
-
-  .card-action {
-    order: initial;
   }
 }

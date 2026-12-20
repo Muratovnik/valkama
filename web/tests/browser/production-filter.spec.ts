@@ -15,6 +15,7 @@ import { openBoard, serve } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { chooseGrouping } from './workspacePage.ts'
 import { placeCardRight } from './workspacePlacement.ts'
 
 const board = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
@@ -33,12 +34,6 @@ async function open(page: Page, width = 1440, height = 900) {
 }
 
 const field = (page: Page) => page.getByRole('combobox', { name: 'Filter work' })
-/** The board's grouping, chosen in the Kanban menu. */
-async function group(page: Page, choice: 'By goal' | 'No grouping') {
-  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
-  await page.getByRole('menuitemradio', { name: choice }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-}
 const chips = (page: Page) => page.locator('.workspace-chips .filter-chip')
 
 for (const width of [1440, 1024]) {
@@ -61,7 +56,7 @@ for (const width of [1440, 1024]) {
     expect(geometry.oneLine, 'one row of controls').toBe(true)
     expect(geometry.height).toBeLessThanOrEqual(84)
     // The field has room for its whole hint here.
-    await expect(field(page)).toHaveAttribute('placeholder', 'Filter: reference, title…')
+    await expect(field(page)).toHaveAttribute('placeholder', 'Search by reference or title')
     // The one primary action ends the row.
     const primary = await page.getByRole('button', { name: 'New task', exact: true }).boundingBox()
     expect(Math.abs((primary?.x ?? 0) + (primary?.width ?? 0) - geometry.end)).toBeLessThanOrEqual(
@@ -85,14 +80,14 @@ test('the board explains containers outside columns at wide and phone widths', a
   const rows = page.locator('.workspace-rows')
   await expect(rows).toBeVisible()
   await expect(rows).toContainText('Goals and stages outside columns:')
-  await group(page, 'By goal')
+  await chooseGrouping(page, 'By goal')
   await expect(rows).toBeVisible()
   await expect(rows).toContainText('Goals and stages outside columns:')
-  await group(page, 'No grouping')
+  await chooseGrouping(page, 'No grouping')
   await expect(rows).toBeVisible()
   // The explanation remains available when the line wraps on a phone.
   await page.setViewportSize({ width: 390, height: 844 })
-  await group(page, 'By goal')
+  await chooseGrouping(page, 'By goal')
   await expect(page.locator('.workspace-figures')).toBeVisible()
   await expect(rows).toBeVisible()
   await expectNoSilentClipping(page, 'Board population at 390px')
@@ -239,7 +234,7 @@ for (const width of [1440, 1024, 390]) {
   })
 }
 
-test('on a phone the view menu, scope, the filter and the action share the first line', async ({
+test('on a phone the filter and create action wrap together below the view controls and scope', async ({
   page,
 }) => {
   await open(page, 390, 844)
@@ -254,10 +249,10 @@ test('on a phone the view menu, scope, the filter and the action share the first
       }),
     )
   expect(first).toHaveLength(4)
-  // One line: each starts above where every other ends.
-  expect(Math.max(...first.map((box) => box.top))).toBeLessThan(
-    Math.min(...first.map((box) => box.bottom)),
-  )
+  const [view, scope, filter, create] = first
+  expect(scope.top).toBe(view.top)
+  expect(filter.top).toBeGreaterThanOrEqual(view.bottom)
+  expect(create.top).toBe(filter.top)
   await field(page).press('ArrowDown')
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   await page.getByRole('option', { name: 'phase-1' }).click()
@@ -301,7 +296,7 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
   await open(page, 390, 844)
   // The whole hint was cut to half a word; the short one fits, and the
   // field's name stays whole.
-  await expect(field(page)).toHaveAttribute('placeholder', 'Filter')
+  await expect(field(page)).toHaveAttribute('placeholder', 'Search')
   await expect(field(page)).toHaveAccessibleName('Filter work')
   const hint = await field(page).evaluate((input: HTMLInputElement) => {
     const style = getComputedStyle(input)
@@ -317,24 +312,28 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
     }
   })
   expect(hint.text, JSON.stringify(hint)).toBeLessThanOrEqual(hint.room)
-  // The quick controls have a line between search and counts.
+  // The panel button and the count share a line below search.
   const line = async () =>
     page.locator('.workspace-head').evaluate((head) => {
       const box = (selector: string) =>
         head.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect()
       return {
         height: head.getBoundingClientRect().height,
+        selectors: box('.workspace-filter').top - box('[data-workspace-view]').top,
         rowBottom: box('.workspace-filter').bottom,
-        quickTop: box('.workspace-quick').top,
-        quickBottom: box('.workspace-quick').bottom,
+        openerTop: box('.workspace-opener').top,
+        openerBottom: box('.workspace-opener').bottom,
         figuresTop: box('.workspace-figures').top,
       }
     })
   const resting = await line()
-  expect(resting.quickTop).toBeGreaterThanOrEqual(resting.rowBottom)
-  expect(resting.quickBottom - resting.quickTop).toBeLessThanOrEqual(44)
-  expect(resting.height - (resting.quickBottom - resting.rowBottom)).toBeLessThanOrEqual(100)
-  expect(resting.figuresTop).toBeGreaterThanOrEqual(resting.quickBottom)
+  expect(resting.openerTop).toBeGreaterThanOrEqual(resting.rowBottom)
+  expect(resting.openerBottom - resting.openerTop).toBeLessThanOrEqual(44)
+  expect(resting.selectors).toBe(44)
+  expect(
+    resting.height - resting.selectors - (resting.openerBottom - resting.rowBottom),
+  ).toBeLessThanOrEqual(100)
+  expect(resting.figuresTop).toBe(resting.openerTop)
   // A filter's reset rides the counts' line without another line, so the work
   // does not move as a filter turns on.
   await field(page).fill('MAIN')

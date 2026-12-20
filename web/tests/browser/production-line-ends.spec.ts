@@ -86,14 +86,13 @@ for (const locale of ['en', 'ru'] as const)
       const { drawer } = opened
       await expect(drawer.locator('.thread-entry').first()).toBeVisible()
       await expect(drawer).toHaveCSS('transform', 'none')
-      // Both the labelled action and the icon on a nested reply must fit inside the head.
+      // The same reply icon must fit inside both a root and a nested head.
       const entries = heads(drawer.locator('.thread-entry'))
       const reply = replyLabel[locale]
       expect(await entries.count()).toBeGreaterThan(1)
       for (const entry of await entries.all()) {
         const action = entry.getByRole('button', { name: reply, exact: true })
-        const nested = await entry.evaluate((node) => Boolean(node.closest('.reply')))
-        await expect(action).toHaveText(nested ? '' : reply)
+        await expect(action).toHaveText('')
         await expect(action.locator('svg')).toBeVisible()
         const box = await boxOf(action)
         const head = await boxOf(entry)

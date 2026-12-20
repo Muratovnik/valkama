@@ -170,8 +170,8 @@ test.describe('at 360px, with the navigation menu and compact Create button', ()
   })
 
   test('the navigation menu visibly labels its destinations', async ({ page }) => {
-    await page.getByRole('button', { name: 'Product areas' }).click()
-    const menu = page.getByRole('dialog', { name: 'Product areas' })
+    await page.getByRole('button', { name: 'Sections' }).click()
+    const menu = page.getByRole('dialog', { name: 'Sections' })
     for (const { control, label } of RAIL) {
       await expect(menu.locator(control).first().locator(label)).toBeVisible()
     }

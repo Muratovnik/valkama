@@ -6,6 +6,7 @@ export const WORK_COMMANDS = {
   create: { label: 'workItem.create', keys: ['N'] },
   copyLink: { label: 'workCommands.copyLink', keys: [] },
   find: { label: 'finder.trigger', keys: ['Ctrl+K', '⌘K'] },
+  panes: { label: 'workCommands.panes', keys: ['F6', 'Shift+F6'] },
   findInList: { label: 'workItem.list.find.region', keys: ['Ctrl+F', '⌘F'] },
   nextMatch: { label: 'workItem.list.find.next', keys: ['F3'] },
   previousMatch: { label: 'workItem.list.find.previous', keys: ['Shift+F3'] },

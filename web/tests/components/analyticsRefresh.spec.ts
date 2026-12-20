@@ -197,7 +197,14 @@ describe('a new view', () => {
     control.failing = true
     await page.setProps({ routeState: { period: 'weeks4' } })
     await flushPromises()
-    expect(page.get('[role="alert"]').text()).toContain('could not be loaded')
+    const alert = page.get('[role="alert"]')
+    expect(alert.get('h2').text()).toBe('The usage of agent work could not be loaded.')
+    expect(alert.get('button').text()).toBe('Retry')
+    control.failing = false
+    await alert.get('button').trigger('click')
+    await flushPromises()
+    expect(page.find('[role="alert"]').exists()).toBe(false)
+    expect(time(page)).toBe('6 h')
     expect(mark(page).exists()).toBe(false)
   })
 

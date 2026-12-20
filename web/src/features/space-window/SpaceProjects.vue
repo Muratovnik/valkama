@@ -21,8 +21,8 @@
  * letter and the whole «…» (`ellipsisLeast`): a fixed 1.5em left some starts less, and the
  * browser drew the letter and one dot of the «…».
  *
- * «Add project» is a search over the registered projects the space does not have: those in
- * no space first, then those of other spaces, which say what moving one means. What is typed
+ * «Add project» (data-part="add-project") reveals a search over registered projects
+ * outside this space: those in no space first, then those of other spaces, which say what moving one means. What is typed
  * finds a project by its name before one only its folder matches. The default of a space that
  * keeps other projects is listed and not choosable, with its reason. «New project from folder…»
  * opens `SpaceFolderProject`.
@@ -114,6 +114,22 @@ function add(id: string) {
 
 const rowsBox = useTemplateRef<HTMLElement>('rowsBox')
 const addBox = useTemplateRef<HTMLElement>('addBox')
+const expanded = ref(props.focusAdd)
+const addIcon = computed(() => (expanded.value ? 'chevron-up' : 'plus'))
+
+function focusSearch() {
+  moveFocus(addBox.value?.querySelector<HTMLInputElement>('input'))
+  addBox.value?.scrollIntoView?.({ block: 'nearest' })
+}
+
+async function toggleAdd() {
+  expanded.value = !expanded.value
+  query.value = ''
+  if (expanded.value) {
+    await nextTick()
+    focusSearch()
+  }
+}
 
 /**
  * Takes the project's row away. A focused remove leaves with its row, and the focus goes to the
@@ -136,7 +152,7 @@ async function remove(id: string) {
       ),
     )
     .find(Boolean)
-  moveFocus(near ?? addBox.value?.querySelector<HTMLElement>('input'))
+  moveFocus(near ?? addBox.value?.querySelector<HTMLElement>('[data-part="add-project"]'))
 }
 
 const folderOpen = defineModel<boolean>('folderOpen', { default: false })
@@ -180,6 +196,8 @@ watch(
   async (now, before) => {
     const joined = now.find((row) => !before.some((old) => old.project_id === row.project_id))
     if (!joined) return
+    expanded.value = false
+    query.value = ''
     await nextTick()
     const row = rowsBox.value?.querySelector<HTMLElement>(
       `[data-project="${CSS.escape(joined.project_id)}"]`,
@@ -190,13 +208,14 @@ watch(
 )
 
 onMounted(() => {
-  if (props.focusAdd) moveFocus(addBox.value?.querySelector<HTMLElement>('input'))
+  if (props.focusAdd) focusSearch()
 })
 
 async function closeFolder() {
   folderOpen.value = false
   await nextTick()
-  moveFocus(addBox.value?.querySelector<HTMLElement>('[data-part="from-folder"]'))
+  if (expanded.value)
+    moveFocus(addBox.value?.querySelector<HTMLElement>('[data-part="from-folder"]'))
 }
 
 /**
@@ -244,25 +263,10 @@ const headLeast = (project: string) => {
     class="space-projects"
     :aria-label="t('spaceWindow.projects')"
   >
-    <h3 class="projects-head">{{ t('spaceWindow.projects') }}</h3>
-    <span
-      ref="dots"
-      class="root-dots"
-      aria-hidden="true"
-      >…</span
-    >
-    <p
-      v-if="!draft.projects.length"
-      class="projects-none"
-    >
-      {{ t('spaceWindow.noProjects') }}
-    </p>
-    <p
-      v-else-if="primary"
-      class="project-purpose"
-    >
-      {{ t('spaceWindow.forTasks', { root: primary.root }) }}
+    <div class="projects-heading">
+      <h3 class="projects-head">{{ t('spaceWindow.projects') }}</h3>
       <VButton
+        v-if="primary"
         v-tooltip.detail="helpHint"
         variant="ghost"
         size="compact"
@@ -276,7 +280,13 @@ const headLeast = (project: string) => {
           :size="15"
         />
       </VButton>
-    </p>
+    </div>
+    <span
+      ref="dots"
+      class="root-dots"
+      aria-hidden="true"
+      >…</span
+    >
     <p
       :id="`${group}-purpose`"
       class="project-purpose"
@@ -387,31 +397,45 @@ const headLeast = (project: string) => {
         </div>
       </div>
     </div>
-    <h3 class="projects-head">{{ t('spaceWindow.add') }}</h3>
     <div
+      v-if="!folderOpen"
       ref="addBox"
       class="projects-add"
     >
-      <SearchCombobox
-        class="projects-search"
-        :model-value="picked"
-        :options="options"
-        :label="t('spaceWindow.add')"
-        :placeholder="t('spaceWindow.addPlaceholder')"
-        :empty-label="t('spaceWindow.addEmpty')"
-        :disabled="disabled || folderOpen || excluding"
-        hide-label
-        @update:model-value="add"
-        @search="query = $event"
-      />
       <VButton
-        v-if="!folderOpen"
+        data-part="add-project"
         variant="ghost"
-        data-part="from-folder"
         :disabled="disabled || excluding"
-        @click="folderOpen = true"
-        >{{ t('spaceWindow.fromFolder') }}</VButton
+        :aria-expanded="expanded"
+        @click="toggleAdd"
       >
+        <VIcon
+          :name="addIcon"
+          :size="15"
+        />
+        {{ t('spaceWindow.add') }}
+      </VButton>
+      <template v-if="expanded">
+        <SearchCombobox
+          class="projects-search"
+          :model-value="picked"
+          :options="options"
+          :label="t('spaceWindow.add')"
+          :placeholder="t('spaceWindow.addPlaceholder')"
+          :empty-label="t('spaceWindow.addEmpty')"
+          :disabled="disabled || excluding"
+          hide-label
+          @update:model-value="add"
+          @search="query = $event"
+        />
+        <VButton
+          variant="ghost"
+          data-part="from-folder"
+          :disabled="disabled || excluding"
+          @click="folderOpen = true"
+          >{{ t('spaceWindow.fromFolder') }}</VButton
+        >
+      </template>
     </div>
     <SpaceFolderProject
       v-if="folderOpen"
@@ -441,7 +465,12 @@ const headLeast = (project: string) => {
   font: var(--font-label);
 }
 
-.projects-none,
+.projects-heading {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 .project-purpose {
   margin: 0;
   color: var(--color-text-muted);
@@ -562,14 +591,14 @@ const headLeast = (project: string) => {
 }
 
 .projects-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  align-items: start;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
 }
 
 .projects-search {
-  flex: 1 1 240px;
+  justify-self: stretch;
   min-width: 0;
 }
 

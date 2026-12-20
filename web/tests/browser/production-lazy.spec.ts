@@ -77,7 +77,7 @@ test('the board downloads neither the graph nor Settings, and reaching for eithe
   // Awaited below, and started here: a response that arrives before anyone is
   // waiting for it is never reported, and the wait runs out the test's time.
   const downloaded = page.waitForResponse(GRAPH_CHUNK)
-  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).hover()
+  await page.getByRole('button', { name: 'View: Kanban', exact: true }).hover()
   await expect.poll(() => graph.length).toBe(1)
   await downloaded
   await selectView(page, 'Graph')

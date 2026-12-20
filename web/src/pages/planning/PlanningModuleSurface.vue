@@ -64,7 +64,6 @@ import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
 
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 
-import { triageState } from '@/features/work-item-compose/composerChoices.ts'
 import { useComposerWorkflow } from '@/features/work-item-compose/useComposerWorkflow.ts'
 import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
@@ -512,7 +511,8 @@ async function refresh() {
 }
 
 const scopeTarget = computed(() => workspace.value?.scopeTarget ?? null)
-defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable })
+const keyView = computed(() => workspace.value?.stageView)
+defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable, keyView })
 </script>
 
 <template>
@@ -605,7 +605,6 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     :external-project="externalProject"
     :external-workflow="externalWorkflow"
     :project="workspaceProject"
-    :triage="triageState(model.workflow?.states ?? [])"
     @close="composerOpen = false"
     @created="itemCreated"
     @retry-context="retryComposerContext"

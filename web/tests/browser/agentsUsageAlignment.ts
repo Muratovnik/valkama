@@ -14,13 +14,12 @@ export async function expectPriceNote(line: Locator, text: string) {
 }
 
 /**
- * Where the text of each line of the head starts: the first figure, the link, the line under them
- * when there is one, the caption and the first row's name. One column: they start at one edge.
+ * The first reading and the first action align with the breakdown below them.
  */
 const starts = (head: Element) =>
   [
-    '.work-usage-figures button',
-    '.work-usage-analytics',
+    '[data-fact="time"]',
+    '[data-card-analytics="timeline"]',
     '.work-usage-note',
     '.work-usage-caption',
     '.work-usage-name',
@@ -36,4 +35,17 @@ export async function expectUsageAlignment(head: Locator, count: number) {
   const lefts = await head.evaluate(starts)
   expect(lefts, `the head's lines start at ${lefts.join(', ')}`).toHaveLength(count)
   expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1)
+}
+
+/** Related actions share a line where they fit and return to the same edge when wrapped. */
+export async function expectReportAlignment(section: Locator, left: number) {
+  const timeline = await box(section.locator('[data-card-analytics="timeline"]'))
+  const report = await box(section.locator('[data-card-analytics="report"]'))
+  expect(Math.abs(timeline.x - left)).toBeLessThanOrEqual(1)
+  if (report.y >= timeline.y + timeline.height) {
+    expect(Math.abs(report.x - left)).toBeLessThanOrEqual(1)
+  } else {
+    expect(Math.abs(report.y - timeline.y)).toBeLessThanOrEqual(1)
+    expect(report.x - timeline.x - timeline.width).toBeGreaterThanOrEqual(16)
+  }
 }

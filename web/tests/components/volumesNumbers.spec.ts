@@ -43,6 +43,31 @@ const CATEGORY_NUMBERS = [
 ]
 
 describe('the Volumes page’s numbers', () => {
+  for (const [locale, title, cards, questions] of [
+    ['en', 'Current snapshot', 'Longest time in current state', 'Oldest unanswered question'],
+    ['ru', 'Срез на сейчас', 'Дольше всего в текущем статусе', 'Самый давний вопрос без ответа'],
+  ] as const) {
+    it.each([
+      [0, 0, title],
+      [2, 0, `${title} · ${cards}`],
+      [0, 2, `${title} · ${questions}`],
+      [2, 2, `${title} · ${cards} · ${questions}`],
+    ] as const)(
+      `explains only visible ages in ${locale} (%i active, %i waiting)`,
+      async (active, waiting, heading) => {
+        const page = mountPage(
+          volumesDouble(() =>
+            volumesAnswer({ categories: { active, completed: 1 }, waiting, space: null }),
+          ),
+          GLOBAL,
+          { locale },
+        )
+        await flushPromises()
+        expect(page.get('[data-count-window="current"] h2').text()).toBe(heading)
+      },
+    )
+  }
+
   it('shows ten numbers, an open category’s and the first question’s with their age', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const page = mountPage(
@@ -294,9 +319,7 @@ describe('the Volumes page’s numbers', () => {
   })
 
   it('says «—» for the commits on no card where their list cannot be read for the scope', async () => {
-    const page = mountPage(
-      volumesDouble(() => volumesAnswer({ categories: { active: 1 }, unattached: null })),
-    )
+    const page = mountPage(volumesDouble(() => volumesAnswer({ unattached: null })))
     await flushPromises()
 
     expect(number(page, 'commits').text()).toBe('Commits on no card—')

@@ -10,24 +10,26 @@ The exact shapes of every call are in
 [the connection contract](../connection-contract.md). Launching an agent from a
 card is in [Launching agents from a card](launching-agents.md).
 
-The button above the board, list or graph shows the current view's name.
-Open that menu to switch between **Kanban**, **List** and **Graph**, change
-the layout or open a saved view. Scroll the board horizontally to reach
-columns outside the pane.
+Open the current view above the work to switch between **Kanban**, **List**
+and **Graph**. Use **Saved views** to save or reopen a view in this space.
+Scroll horizontally on the board to reach more columns. To change a task's
+state, drag its card into the destination column. Press **Escape** before
+releasing to cancel.
 
-On a board or list, open the view menu marked **Sort** (paired arrows in
-a narrow pane). Choose **Sort**, then **Priority** and **Highest first** to
-see urgent tasks first within each group. Grouping by project keeps the
-projects in separate rows for comparison. Filtering by project leaves only
-matches for the chosen project.
+On a board or list, choose **Sort**, then **Priority** and **Highest first**
+to see urgent tasks first within each group. Use **Grouping** to compare
+projects in separate groups. To see just one project, open **Filters**,
+select the project and choose **Apply**. The panel also lets you restrict
+the period by when tasks were created or closed.
 
 Choose **New task** to create a task in the selected space. To create a
 different kind of item, change its type in the form.
 
 Choose **Keyboard shortcuts** above **Settings** in navigation. On a narrow
 screen open **Sections** first. You can also focus a task and press **?**.
-The guide lists the current view's keys and lets you search
-for an action. Arrow keys move focus, and **Enter** opens the focused task.
+In a work view, search the guide by action or key. Elsewhere it lists
+the available workspace shortcuts. On a task, arrow keys move focus
+and **Enter** opens the focused task.
 In a writable space, **N** on a task opens the create dialog. On the Russian
 keyboard layout the same physical key is **Т**. Text fields keep those keys.
 
@@ -122,13 +124,21 @@ else's intervening change keeps its revision and the card shows the conflict.
 A label change that accepted a task, or whose reversal could accept a task in
 triage, has no restore action. The editor keeps its own text undo.
 
-From a writable board or list, choose **Bulk edit tasks…**. Check
-individual tasks or Shift-click two rows to select a range. Searching keeps
-your selection and shows how many selected tasks are hidden. **Select only shown**
-replaces the selection with the rows already displayed. **Replace with all matches**
-includes every local match, even beyond the displayed rows, and drops prior
-selections outside the filter. Choose an action, enter its value and preview
-the old and new values. The Apply count excludes tasks already at that value.
+From a writable board or list, choose **Bulk edit tasks…**.
+
+- On the board, check the cards you want to change. **On screen** selects
+  eligible cards currently in view. **All matches** includes eligible tasks
+  in folded columns and beyond the screen. Check the selection count in the
+  bottom bar before choosing an action. Changing the board filter clears
+  the selection.
+- In the list, check individual tasks or Shift-click two rows to select a
+  range. Searching keeps your selection and shows how many selected tasks
+  are hidden. **Select only shown** replaces the selection with the displayed
+  rows. **Replace with all matches** selects every local match and drops
+  selections outside the filter.
+
+Choose the change, enter its value and preview the old and new values.
+The Apply count excludes tasks already at that value.
 You can pause after the current task. Continue in the same dialog to apply
 the remaining changes. Each row has its own revision and result. If it changed meanwhile, read the current version and decide whether
 to apply that row again. A label that would also accept the task is refused.
@@ -244,7 +254,9 @@ The viewer formats Markdown in messages and keeps tool output as text.
 It opens at the latest messages in a Claude Code or Codex journal. Scroll
 up to load earlier entries. An active session receives updates while you
 read. **Go to latest** returns to the end, even in a finished conversation.
-Expand a tool entry to read its input or output. **Copy tool input** and
+A group of calls shows the number of calls and the tool names. Expand the
+group, then an individual call to read its input or output. Errors and
+pending calls stay visible outside the group. **Copy tool input** and
 **Copy tool output** copy the corresponding text. Opening the transcript
 never resumes the client or runs the commands in it.
 

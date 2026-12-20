@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * A full-width link under the row actions. Its subgrid keeps the number beside the sign
- * and leaves the last cell of that line for the actions. A session uses the same layout
- * with a button and a client glyph. Phone folds use a compact link beside the actions.
+ * and leaves the last cell of that line for the actions. A session has no actions,
+ * so its title shares the first line with the sign and client glyph.
  */
 import { computed } from 'vue'
 
@@ -41,7 +41,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   <component
     :is="tag"
     class="nav-row-link"
-    :class="{ led, stacked }"
+    :class="{ led, stacked, session: glyph && detail }"
   >
     <slot v-if="led" />
     <span class="nav-row-numeral">
@@ -155,6 +155,30 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
     }
   }
 
+  &.session {
+    grid-template-rows: auto auto;
+    grid-template-columns: var(--nav-row-lead) auto minmax(0, 1fr) auto;
+    align-items: start;
+
+    .nav-row-numeral {
+      min-block-size: var(--nav-row-line);
+    }
+
+    .nav-row-words {
+      display: contents;
+    }
+
+    .nav-row-title {
+      grid-column: 3 / -1;
+      margin-block-start: calc(var(--nav-row-line) / 2 - 0.5lh);
+      margin-inline-start: var(--space-1);
+    }
+
+    .nav-row-detail {
+      grid-column: 1 / -2;
+    }
+  }
+
   &::before {
     content: '';
     position: absolute;
@@ -205,7 +229,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   grid-template-columns: minmax(0, 1fr);
   row-gap: 0;
   align-content: start;
-  min-block-size: 3lh;
 
   &:has(.nav-row-meta) {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -236,12 +259,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
 .nav-row-detail {
   align-self: start;
   white-space: normal;
-}
-
-@container nav (width < 248px) {
-  .nav-row-pair {
-    min-block-size: 4lh;
-  }
 }
 
 /* The parent's title, the row's context: muted, and the first to give way. It shrinks six

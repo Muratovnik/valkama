@@ -2,15 +2,15 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AgentSessionLink from '@/widgets/work-item-inspector/components/AgentSessionLink.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
-import { agentRowGroups } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import { agentRowGroups, sessionRoster } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import { useSessionLabel } from '@/shared/lib/sessionReading.ts'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ ownKeys: ReadonlySet<string>; analytics?: boolean }>()
@@ -27,12 +27,13 @@ const groups = computed(() => {
   return agentRowGroups([], tree.agents, label).flatMap(({ session, shortSession, rows }) => {
     const extra = props.analytics ? rows : rows.filter(({ key }) => !props.ownKeys.has(key))
     if (!extra.length) return []
-    const children = extra.map((row) => ({
+    const roster = sessionRoster(extra, props.analytics)
+    const children = roster.rows.map((row) => ({
       ...row,
       role: t(row.childId ? 'transcript.subagent' : 'workItem.usage.role.main'),
       facts: props.analytics && row.spent ? figures(row.spent, isEstimated(tree)) : [],
     }))
-    return [{ session, shortSession, children }]
+    return [{ session, shortSession, heading: t(roster.heading), children }]
   })
 })
 const summary = computed(() => {
@@ -63,12 +64,11 @@ const shown = computed({
         :key="group.session"
         class="tree-session"
       >
-        <span>{{ t('reference.session') }}</span>
-        <TranscriptAction
+        <AgentSessionLink
+          :heading="group.heading"
           :session="group.session"
           :short-id="group.shortSession"
         />
-        <SessionCopy :session="group.session" />
         <span
           v-for="row in group.children"
           :key="row.key"

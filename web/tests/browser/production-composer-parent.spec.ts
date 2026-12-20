@@ -1,5 +1,5 @@
 /**
- * The window «Новая работа» at the widths it is drawn at: a desktop's, a narrow window's and
+ * The window «Новая задача» at the widths it is drawn at: a desktop's, a narrow window's and
  * a phone's, a phone's in both languages.
  *
  * Its parent is chosen from every goal and stage of the space, at any depth: a stage five
@@ -41,8 +41,10 @@ const PATH = 'MAIN-1001 › MAIN-1002 › MAIN-1003 › MAIN-1004'
 const WORDS = {
   'ru-RU': {
     open: 'Новая задача',
-    create: 'Создать работу',
-    dialog: 'Новая работа',
+    create: 'Создать',
+    dialog: 'Новая задача',
+    newGoal: 'Новая цель',
+    newStage: 'Новый этап',
     title: 'Название',
     kind: 'Тип',
     goal: 'Цель',
@@ -59,8 +61,10 @@ const WORDS = {
   },
   'en-US': {
     open: 'New task',
-    create: 'Create work item',
-    dialog: 'New work',
+    create: 'Create',
+    dialog: 'New task',
+    newGoal: 'New goal',
+    newStage: 'New stage',
     title: 'Title',
     kind: 'Kind',
     goal: 'Goal',
@@ -122,7 +126,8 @@ async function openWindow(
   await page.goto(BOARD)
   const words = WORDS[locale]
   await page.getByRole('button', { name: words.open, exact: true }).first().click()
-  const dialog = page.getByRole('dialog', { name: words.dialog })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAccessibleName(words.dialog)
   await expect(dialog).toHaveCSS('transform', 'none')
   return { dialog, sent, words }
 }
@@ -181,6 +186,7 @@ for (const { width, locale } of [
       await expect(project).toHaveText('Example Project')
       await choose(page, dialog, words.kind, words.goal)
       await expect(kind).toHaveText(words.goal)
+      await expect(dialog).toHaveAccessibleName(words.newGoal)
       await expect(project).toHaveText(words.anyProject)
       await expect(project).toBeDisabled()
       await expect(project).toHaveAccessibleDescription(/./u)
@@ -191,6 +197,7 @@ for (const { width, locale } of [
       await page.keyboard.type('Stage 1005')
       await page.keyboard.press('Enter')
       await expect(kind).toHaveText(words.stage)
+      await expect(dialog).toHaveAccessibleName(words.newStage)
       const unsorted = dialog.getByRole('switch', { name: words.triage })
       await expect(unsorted).toHaveAttribute('aria-checked', 'false')
       await unsorted.click()
