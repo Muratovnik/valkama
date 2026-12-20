@@ -8,7 +8,7 @@ import TranscriptInlineFrame from '@/features/session-open/TranscriptInlineFrame
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
-import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { moveFocus, walkFocus } from '@/shared/lib/moveFocus.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
@@ -91,7 +91,8 @@ async function back(index: number) {
   trail.value = trail.value.slice(0, index + 1)
   triggers.splice(index)
   await nextTick()
-  if (props.active && trigger?.isConnected) moveFocus(trigger, { preventScroll: true })
+  // The hidden page may have reflowed. Reveal only the part of the trigger now out of view.
+  if (props.active && trigger?.isConnected) walkFocus(trigger)
 }
 </script>
 <template>
