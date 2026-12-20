@@ -142,7 +142,7 @@ describe('waiting in a state', () => {
     expect(line.get('button').attributes('aria-label')).toBe(
       `Last activity ${line.get('time').text()}`,
     )
-    expect(line.get('button svg').exists()).toBe(true)
+    expect(line.find('button svg').exists()).toBe(true)
     await line.setProps({ timing: oldest.timing, stateFirst: true })
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.get('time').text()).toContain('In state for')

@@ -115,7 +115,7 @@ useEventListener(
 <style scoped>
 .activity-facts {
   display: grid;
-  user-select: text;
   gap: var(--space-1);
+  user-select: text;
 }
 </style>

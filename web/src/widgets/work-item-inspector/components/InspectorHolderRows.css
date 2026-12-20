@@ -2,8 +2,8 @@
    give way. */
 .card-holder-value {
   flex-wrap: nowrap;
-  max-width: 100%;
   gap: var(--space-2);
+  max-width: 100%;
 }
 
 .card-owner-tools {

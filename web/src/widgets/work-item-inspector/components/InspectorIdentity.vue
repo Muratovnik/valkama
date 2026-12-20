@@ -153,23 +153,22 @@ useResizeObserver(line, () => void fit())
       />
     </span>
     <span
-      v-if="updated && dateShown"
+      v-if="timing && dateShown"
       ref="dateLabel"
-      class="identity-fact identity-updated"
-      :class="{ 'identity-timing': timing }"
+      class="identity-fact identity-timing"
     >
       <WorkItemTiming
-        v-if="timing"
         :timing="timing"
         :updated-at="item?.updated_at"
         standalone
       />
-      <span
-        v-else
-        class="trimmed-word"
-        >{{ t('workItem.head.updated', { date: updated }) }}</span
-      >
     </span>
+    <span
+      v-else-if="updated && dateShown"
+      ref="dateLabel"
+      class="identity-fact identity-updated trimmed-word"
+      >{{ t('workItem.head.updated', { date: updated }) }}</span
+    >
     <button
       v-if="sourceLink && anchorShown"
       v-tooltip.name="sourceLink.title"
@@ -213,6 +212,10 @@ useResizeObserver(line, () => void fit())
   align-items: center;
 }
 
+.identity-updated {
+  display: block;
+}
+
 .identity-fact + .identity-fact::before {
   content: '·';
   margin-inline-end: var(--space-2);
@@ -245,7 +248,7 @@ useResizeObserver(line, () => void fit())
 
 /* Only the static date steps aside before measuring. The activity button must stay reachable. */
 @container drawer (width < 520px) {
-  .identity-updated:not(.identity-timing) {
+  .identity-updated {
     display: none;
   }
 }
