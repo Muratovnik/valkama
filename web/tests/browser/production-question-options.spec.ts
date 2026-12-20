@@ -322,18 +322,65 @@ test('a screen reader hears the label on each arrow, and the description is ther
   await expect(text).not.toHaveAttribute('aria-details')
 })
 
-test('with nothing chosen the keyboard still meets one radio and one toggle', async ({ page }) => {
-  const { card } = await openQuestion(page, [asked({ fields: [crowdedField] })])
-  await card.getByRole('radio', { name: 'Option 1', exact: true }).focus()
-  await page.keyboard.press('Tab')
-  await expect(card.locator('.request-option').first().getByRole('button')).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(card.getByRole('button', { name: "Don't answer", exact: true })).toBeFocused()
+const pair = { ...crowdedField, options: crowdedField.options.slice(0, 2) }
+const verdict: InputRequestField = {
+  id: 'check',
+  label: 'Review',
+  type: 'verdict',
+  required: true,
+  options: [],
+}
+async function readBoth(card: Locator, held: boolean) {
+  const page = card.page()
+  for (const index of [1, 2]) {
+    await page.keyboard.press('Tab')
+    if (held) {
+      await expect(card.getByText(opening(index))).toBeFocused()
+      await page.keyboard.press('Tab')
+    }
+    const toggle = card.getByRole('button', { name: `Show all: Option ${index}` })
+    await expect(toggle).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(card.getByRole('link', { name: 'a link' })).toHaveCount(index)
+    await page.keyboard.press('Tab')
+    await expect(card.getByRole('link', { name: 'a link' }).nth(index - 1)).toBeFocused()
+  }
+  await expect(card.getByRole('radio')).toHaveCount(held ? 3 : 2)
   await expect(card.getByRole('radio', { checked: true })).toHaveCount(0)
+}
+
+test('Tab reads both options without choosing on an empty form', async ({ page }) => {
+  const { card, requests } = await openQuestion(page, [asked({ fields: [pair] })])
+  await card.getByRole('radio', { name: 'Option 1' }).focus()
+  await readBoth(card, false)
+  expect(requests.writes).toHaveLength(0)
 })
 
-test('the keyboard meets one description on its way to Send, not twelve', async ({ page }) => {
-  const { card } = await openQuestion(page, [asked({ fields: [crowdedField] })])
+test('Tab reads both options before a verdict and an own answer replaces a dependent choice', async ({
+  page,
+}) => {
+  const fields = [verdict, { ...pair, under: { field: 'check', option: 'accept' } }]
+  const { card, requests } = await openQuestion(page, [asked({ fields })])
+  await card.getByRole('button', { name: 'Review', exact: true }).click()
+  await card.getByRole('button', { name: 'Comment: Review' }).focus()
+  await readBoth(card, true)
+  expect(requests.writes).toHaveLength(0)
+  await card.getByRole('radio', { name: 'Accept', exact: true }).click()
+  await card.getByRole('radio', { name: 'Option 2' }).check()
+  await card.getByRole('button', { name: 'Clear selection and write my own answer' }).click()
+  await page.keyboard.type('Either')
+  await send(card).click()
+  expect(requests.writes[0]?.body).toMatchObject({
+    answers: { check: 'accept' },
+    own: { crowded: 'Either' },
+  })
+  expect(requests.writes[0]?.body).not.toHaveProperty('field_notes.crowded')
+})
+
+test('after an arrow the keyboard can read the choice, then switch to an own answer', async ({
+  page,
+}) => {
+  const { card, requests } = await openQuestion(page, [asked({ fields: [pair] })])
   const radio = card.getByRole('radio', { name: 'Option 1', exact: true })
   await radio.focus()
   await page.keyboard.press('ArrowDown')
@@ -348,9 +395,17 @@ test('the keyboard meets one description on its way to Send, not twelve', async 
   // The link inside what was just opened comes first, and then the way on.
   await expect(card.locator('.request-option').nth(1).getByRole('link')).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(card.getByRole('button', { name: "Don't answer", exact: true })).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(send(card)).toBeFocused()
+  await expect(
+    card.getByRole('button', { name: 'Clear selection and write my own answer' }),
+  ).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(card.getByRole('textbox', { name: 'Comment: Option' })).toBeFocused()
+  await expect(card.getByRole('radio', { checked: true })).toHaveCount(0)
+  await page.keyboard.type('A third way')
+  await page.keyboard.press('Control+Enter')
+  await expect(card).toBeFocused()
+  expect(requests.writes[0]?.body).toMatchObject({ answers: {}, own: { crowded: 'A third way' } })
+  expect(requests.writes[0]?.body).not.toHaveProperty('field_notes.crowded')
 })
 
 test('a radio is named by its label alone, and hears a line but not a text', async ({ page }) => {

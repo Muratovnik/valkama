@@ -41,8 +41,6 @@ const props = defineProps<{
   view: DescriptionView
   /** A mark drawn in the control's place says it is chosen, so the word is left to a reader. */
   quietMark?: boolean
-  /** Whether the press on the recommendation's why is a tab stop, as the row's toggle is. */
-  tabStop?: number
 }>()
 const { t } = useI18n()
 provideReferenceLinks((reference, parent) => (props.live ? parent(reference) : null))
@@ -72,7 +70,6 @@ const label = computed(() => {
         v-if="option.recommended"
         :id="noteId"
         class="request-option-note"
-        :tab-stop="tabStop"
         :text="t('requests.recommended')"
         :why="option.why"
       />

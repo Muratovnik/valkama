@@ -12,10 +12,8 @@
  * What is folded opens on its own press, stays open beside another and selects nothing.
  * What is chosen is never left folded: it stands whole under the options
  * (`RequestChosen`) unless it is open in its row, so the toggle of a chosen row only moves
- * it between the two and Send never sends what was not shown. Its toggle is a tab stop
- * only on the row the keyboard stands on, and so is the row's radio while none is chosen,
- * which the browser would otherwise stop on each time: twelve toggles stood between the
- * group and Send.
+ * it between the two and Send never sends what was not shown. Tab reaches every toggle,
+ * even while a verdict holds the choices. Only one radio is a tab stop.
  *
  * A text answer is written in the markdown editor, because the answered request draws
  * it as markdown: `preview` shows it as it will read, shared by the question's text
@@ -57,6 +55,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
 type EditorSuggest = InstanceType<typeof MarkdownEditor>['$props']['suggest']
 
@@ -150,14 +149,9 @@ const {
 } = useOptionDescriptions(options, () => (props.held ? undefined : props.modelValue))
 const moveChoice = (event: KeyboardEvent) => moveRadioChoice(event, '.request-option')
 
-/** The row the keyboard stands on, or where it would land. */
-const active = ref<string | null>(null)
 const chosenOption = computed(() => options.value.find((option) => isChosen(option.id))?.id)
-const standing = computed(() => active.value ?? chosenOption.value ?? options.value[0]?.id ?? null)
-const toggleStop = (option: string) => (standing.value === option ? 0 : -1)
-/** A chosen radio is the group's stop by itself. */
 const radioStop = (option: string) =>
-  chosenOption.value || standing.value === option ? undefined : -1
+  (chosenOption.value ?? options.value[0]?.id) === option ? 0 : -1
 
 /** Moves focus, ringed after a key, to what is to be fixed: the text, or the group. */
 function takeFocus() {
@@ -174,6 +168,7 @@ const noteEditor = ref<InstanceType<typeof RequestNote> | null>(null)
 const {
   open: noteOpen,
   press: pressNote,
+  focus: focusNote,
   written: noteWritten,
 } = useRequestNote(
   () => props.comment,
@@ -182,6 +177,17 @@ const {
 )
 /** A field held for its verdict offers no comment, unless one was written there. */
 const noteAway = computed(() => props.held && !noteWritten.value)
+const answerAction = computed(() =>
+  t(chosenOption.value ? 'requests.clearAndAnswer' : 'requests.writeAnswer'),
+)
+const answerRole = computed(() =>
+  t(chosenOption.value ? 'requests.asComment' : 'requests.asAnswer'),
+)
+const noteHint = computed(() => (chosenOption.value ? '' : t('requests.commentHint')))
+function writeAnswer() {
+  if (chosenOption.value) emit('edit', { value: null })
+  void focusNote()
+}
 defineExpose({ takeFocus })
 </script>
 
@@ -245,7 +251,6 @@ defineExpose({ takeFocus })
         :disabled="disabled"
         :open="isOpen(option.id)"
         :option="option"
-        :toggle-stop="toggleStop(option.id)"
         :view="viewOf(option.id)"
         :pressable="!held"
         @update:open="toggleDescription(option.id)"
@@ -266,7 +271,6 @@ defineExpose({ takeFocus })
             :aria-describedby="row.describedBy"
             :aria-details="detailsOf(option.id)"
             :aria-invalid="invalidMark"
-            @focus="active = option.id"
             @change="pick(option.id, $event)"
           />
           <input
@@ -280,7 +284,6 @@ defineExpose({ takeFocus })
             :aria-labelledby="row.labelId"
             :aria-describedby="row.describedBy"
             :aria-details="detailsOf(option.id)"
-            @focus="active = option.id"
             @keydown="moveChoice"
             @change="pick(option.id, $event)"
           />
@@ -293,15 +296,31 @@ defineExpose({ takeFocus })
       :id="errorId"
       >{{ error }}</FieldError
     >
+    <VButton
+      v-if="!held && (chosenOption || !noteOpen)"
+      class="write-answer"
+      variant="text"
+      size="compact"
+      :disabled="disabled"
+      flush
+      @click="writeAnswer"
+      >{{ answerAction }}</VButton
+    >
+    <span
+      v-if="noteOpen && !held"
+      class="answer-role"
+      role="status"
+      >{{ answerRole }}</span
+    >
     <RequestNote
       v-if="noteOpen"
       ref="noteEditor"
       v-model:preview="preview"
-      :disabled="disabled"
+      :disabled="disabled || held"
       :label="t('requests.commentName', { field: field.label })"
       :maxlength="2000"
       :model-value="comment"
-      :placeholder="t('requests.commentHint')"
+      :placeholder="noteHint"
       :rows="2"
       :suggest="suggest"
       @update:model-value="emit('edit', { comment: $event })"
@@ -315,6 +334,15 @@ defineExpose({ takeFocus })
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.write-answer {
+  justify-self: start;
+}
+
+.answer-role {
+  color: var(--color-text-muted);
+  font: var(--font-field-label);
 }
 
 .request-choices {
