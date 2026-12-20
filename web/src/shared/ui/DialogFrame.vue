@@ -57,8 +57,10 @@ const props = withDefaults(
     steadyScroll?: boolean
     subtitle?: string
     surfaceClass?: string
+    writeAction?: string
     /** No confirmation came back. A retry requires the user to check the outcome. */
     writeUnconfirmed?: boolean
+    writeWarning?: string
     /** A write is on its way. Dismissal and submission wait for its outcome. */
     writing?: boolean
   }>(),
@@ -266,6 +268,7 @@ function keepClear() {
           <DialogWriteNotice
             v-if="writeUnconfirmed"
             part="warning"
+            :warning="writeWarning"
           />
           <p
             v-else-if="error"
@@ -289,6 +292,7 @@ function keepClear() {
         <DialogWriteNotice
           v-else-if="writeUnconfirmed"
           part="retry"
+          :action="writeAction"
           @acknowledge="emit('acknowledge-write')"
         />
         <slot name="footer" />

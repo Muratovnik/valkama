@@ -210,6 +210,8 @@ describe('splitting a part off', () => {
     expect(sent).toEqual([])
 
     await wrapper.findAll('[role="checkbox"]')[1].trigger('click')
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
     expect(submit(wrapper).attributes('disabled')).toBeUndefined()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -243,7 +245,10 @@ describe('splitting a part off', () => {
         await flushPromises()
       }
       await send('First part')
-      await wrapper.setProps({ open: false })
+      await wrapper.setProps({
+        open: false,
+        item: task({ work_item_id: GOAL_ID, reference: 'QA-301' }),
+      })
       await wrapper.setProps({ open: true })
       await send('Next part')
       expect(sent).toHaveLength(2)

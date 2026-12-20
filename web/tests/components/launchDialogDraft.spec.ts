@@ -66,6 +66,9 @@ it.each(['C:/projects/custom', ''])(
     )
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
+    expect(repo.props('modelValue')).toBe(directory)
+    expect(prompt.props('modelValue')).toBe(instruction)
+    await wrapper.setProps({ reference: 'OTHER-72' })
     expect(repo.props('modelValue')).toBe(capabilities.repository)
     expect(prompt.props('modelValue')).toBe('')
   },

@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import VButton from '@/shared/ui/VButton.vue'
 
-defineProps<{ part: 'status' | 'warning' | 'retry' }>()
+defineProps<{ part: 'status' | 'warning' | 'retry'; action?: string; warning?: string }>()
 const emit = defineEmits<{ acknowledge: [] }>()
 const { t } = useI18n()
 </script>
@@ -20,14 +20,14 @@ const { t } = useI18n()
     class="write-notice"
     role="alert"
   >
-    {{ t('dialogWrite.unconfirmed') }}
+    {{ warning || t('dialogWrite.unconfirmed') }}
   </p>
   <VButton
     v-else
     type="button"
     @click="emit('acknowledge')"
   >
-    {{ t('dialogWrite.acknowledge') }}
+    {{ action || t('dialogWrite.acknowledge') }}
   </VButton>
 </template>
 

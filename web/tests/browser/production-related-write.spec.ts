@@ -25,6 +25,32 @@ async function openNewTask(page: Page) {
   return { backend, dialog, drawer, saved, title }
 }
 
+test('the draft keeps the new task, relation and direction across dismissal', async ({ page }) => {
+  const { dialog, drawer, title } = await openNewTask(page)
+  const relation = dialog.getByRole('combobox', { name: 'Relation', exact: true })
+  const direction = dialog.getByRole('combobox', { name: 'Direction', exact: true })
+  await relation.click()
+  await page.getByRole('option', { name: 'Blocks', exact: true }).click()
+  await direction.click()
+  await page.getByRole('option', { name: 'To this task', exact: true }).click()
+  await title.fill('Schedule a rehearsal')
+  for (const dismiss of [
+    () => page.keyboard.press('Escape'),
+    () =>
+      page
+        .locator('[data-overlay-scrim]')
+        .last()
+        .click({ position: { x: 4, y: 4 } }),
+  ]) {
+    await dismiss()
+    await expect(dialog).toBeHidden()
+    await drawer.getByRole('button', { name: 'Add link', exact: true }).click()
+    await expect(title).toHaveValue('Schedule a rehearsal')
+    await expect(relation).toContainText('Blocks')
+    await expect(direction).toContainText('To this task')
+  }
+})
+
 test('finding a saved task writes nothing, and a failed link retries only the link at 390px', async ({
   page,
 }) => {

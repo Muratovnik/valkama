@@ -159,8 +159,9 @@ describe('SettingsAlerts settings', () => {
     await flushPromises()
 
     expect(review?.element.checked).toBe(false)
-    const rows = wrapper.findAll('.settings-row')
-    expect(rows[1]?.get('[role="alert"]').text()).toBe('Not saved: the store is read-only')
+    expect(wrapper.get('[role="group"]').get('[role="alert"]').text()).toBe(
+      'Not saved: the store is read-only',
+    )
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
   })
 
@@ -208,6 +209,36 @@ describe('SettingsAlerts settings', () => {
     expect(boxes.map((box) => box.element.checked)).toEqual([true, true, false, false])
   })
 
+  it('keeps a late refusal and the confirmed language when returning to the panel', async () => {
+    const { writes, held } = serve({ holdWrites: true })
+    const wrapper = mount(
+      {
+        components: { SettingsAlerts },
+        props: { show: Boolean, locale: String },
+        template: '<SettingsAlerts v-if="show" :locale="locale" />',
+      },
+      {
+        props: { show: true, locale: 'en' },
+        global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+      },
+    )
+    await flushPromises()
+    expect(wrapper.text()).toContain('Last confirmed notification language was English.')
+    await wrapper.setProps({ locale: 'ru' })
+    await wrapper.setProps({ show: false })
+    held[0]?.release({ body: { error: 'read-only' }, status: 400 })
+    await flushPromises()
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('read-only')
+    expect(wrapper.text()).toContain('Last confirmed notification language was English.')
+    await wrapper.get('.settings-alerts-retry').trigger('click')
+    expect(writes).toEqual([{ locale: 'ru' }, { locale: 'ru' }])
+    held[1]?.release()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Last confirmed notification language was Русский.')
+  })
+
   it('shows the confirmed language after a refusal and retries only the language', async () => {
     const { writes, held } = serve({ holdWrites: true })
     const wrapper = await mountAlerts()
@@ -216,8 +247,8 @@ describe('SettingsAlerts settings', () => {
     held[0]?.release({ body: { error: 'read-only' }, status: 400 })
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('read-only')
-    expect(wrapper.get('[role="alert"]').text()).toContain('English')
-    await wrapper.get('header button').trigger('click')
+    expect(wrapper.text()).toContain('Last confirmed notification language was English.')
+    await wrapper.get('.settings-alerts-retry').trigger('click')
     await flushPromises()
     expect(writes).toEqual([{ locale: 'ru' }, { locale: 'ru' }])
     held[1]?.release()

@@ -98,8 +98,10 @@ const labels = ref<string[]>([])
 const parent = ref('')
 const project = ref('')
 const triaged = ref(false)
-const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.open && props.space)
+const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.space)
 let intent = ''
+let attempted: Parameters<typeof createWorkItem>[0] | undefined
+const checkWarning = ref('')
 const error = ref('')
 const previewing = ref(false)
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
@@ -120,9 +122,20 @@ const suggest = mentionSuggest(() => props.space)
 provideReferenceLinks(() => null)
 
 watch(
+  () => props.space,
+  () => {
+    intent = ''
+    attempted = undefined
+    checkWarning.value = ''
+  },
+)
+watch(
   [() => props.open, () => props.space],
   ([open]) => {
     if (!open) return
+    previewing.value = false
+    if (intent) return
+    checkWarning.value = ''
     // A retry belongs to this draft even if the first response never arrived.
     intent = crypto.randomUUID()
     title.value = ''
@@ -134,7 +147,6 @@ watch(
     project.value = props.project
     triaged.value = false
     error.value = ''
-    previewing.value = false
   },
   { immediate: true },
 )
@@ -269,24 +281,65 @@ const submittable = computed(
     !unconfirmed.value,
 )
 
-async function submit() {
-  if (!submittable.value) return
-  error.value = ''
+function cancel() {
+  if (!unconfirmed.value) intent = ''
+  emit('close')
+}
+function packet() {
+  return {
+    intent_id: intent,
+    space: externalHome.value ?? props.space,
+    title: title.value.trim(),
+    kind: kind.value,
+    priority: priority.value,
+    description: description.value,
+    labels: [...labels.value],
+    ...(parent.value ? { parent: parent.value } : {}),
+    ...(projectSent.value ? { projects: [projectSent.value] } : {}),
+    ...(triageOverride.value ? { state: triageOverride.value.key } : {}),
+  }
+}
+
+function created(reference: string) {
+  intent = ''
+  attempted = undefined
+  emit('created', reference)
+}
+
+async function verify() {
+  const original = attempted
+  if (!original || !unconfirmed.value || busy.value) return
+  acknowledge()
+  checkWarning.value = ''
   await run(
-    () =>
-      createWorkItem({
-        intent_id: intent,
-        space: externalHome.value ?? props.space,
-        title: title.value.trim(),
-        kind: kind.value,
-        priority: priority.value,
-        description: description.value,
-        labels: labels.value,
-        ...(parent.value ? { parent: parent.value } : {}),
-        ...(projectSent.value ? { projects: [projectSent.value] } : {}),
-        ...(triageOverride.value ? { state: triageOverride.value.key } : {}),
-      }),
-    (created) => emit('created', created.reference),
+    () => createWorkItem(original, 'check'),
+    (result) => {
+      if (JSON.stringify(packet()) === JSON.stringify(original)) created(result.reference)
+      else {
+        error.value = t('compose.savedEarlier')
+      }
+    },
+    (failure) => {
+      const code = planningRefusal(failure)?.code
+      if (code === 'intent_missing') error.value = t('workItem.intent.missing')
+      else {
+        unconfirmed.value = true
+        checkWarning.value = t(
+          code === 'intent_changed' ? 'workItem.intent.changed' : 'workItem.intent.unavailable',
+        )
+      }
+    },
+  )
+}
+
+async function submit() {
+  if (!props.open || !submittable.value) return
+  error.value = ''
+  const body = packet()
+  attempted = body
+  await run(
+    () => createWorkItem(body),
+    (result) => created(result.reference),
     (failure) => {
       const refusal = planningRefusal(failure)
       if (refusal?.code === 'intent_changed') error.value = t('workItem.intent.changed')
@@ -308,7 +361,9 @@ async function submit() {
     :note-id="noteId"
     :title="dialogTitle"
     :close-label="t('workItem.cancel')"
-    @acknowledge-write="acknowledge"
+    :write-action="t('workItem.intent.lookup')"
+    :write-warning="checkWarning"
+    @acknowledge-write="verify"
     @close="emit('close')"
     @submit="submit"
   >
@@ -446,7 +501,7 @@ async function submit() {
         <VButton
           class="composer-action"
           :disabled="busy"
-          @click="emit('close')"
+          @click="cancel"
           >{{ t('workItem.cancel') }}</VButton
         >
         <VButton
