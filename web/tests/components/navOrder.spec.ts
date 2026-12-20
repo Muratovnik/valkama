@@ -22,6 +22,10 @@ it('carries a copy of the row and commits only when released over a peer', async
   const wrapper = mountRail('live')
   const handle = wrapper.get('[aria-label="Move Analytics"]')
   const peer = wrapper.get('.module-volumes')
+  const row = handle.element.closest<HTMLElement>('[data-order-row]')
+  if (!row?.parentElement) throw new Error('Missing source row')
+  row.parentElement.style.setProperty('--nav-row-height', '28px')
+  row.style.minHeight = 'var(--nav-row-height)'
   Object.assign(handle.element, { setPointerCapture: vi.fn() })
   vi.spyOn(document, 'elementFromPoint').mockReturnValue(peer.element)
   const send = (type: string, clientY: number) =>
@@ -34,6 +38,9 @@ it('carries a copy of the row and commits only when released over a peer', async
   expect(copy()).not.toBeNull()
   expect(copy()?.textContent).toContain('Analytics')
   expect(copy()?.getAttribute('aria-hidden')).toBe('true')
+  const copied = copy()?.querySelector('[data-order-row]')
+  if (!copied) throw new Error('Missing copied row')
+  expect(getComputedStyle(copied).minHeight).toBe('28px')
   const first = copy()?.style.transform
   await send('pointermove', 115)
   expect(copy()?.style.transform).not.toBe(first)
