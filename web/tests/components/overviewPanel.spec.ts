@@ -299,7 +299,9 @@ describe('the period before on the overview', () => {
       expect(bounds).toContainEqual(span(cells.period))
       const [from, to] = span(cells.period)
       expect(bounds.filter(([a, b]) => a !== from || b !== to)).toEqual(
-        fourWeeks ? [[+new Date(2026, 9, 14), +new Date(2026, 9, 14, 14, 30)]] : [],
+        fourWeeks
+          ? [[new Date(2026, 9, 14).getTime(), new Date(2026, 9, 14, 14, 30).getTime()]]
+          : [],
       )
       // Before matching hours, the days add up to the figure the tiles compare with.
       const outlined = page.findComponent(SpendingDays).props('before')
