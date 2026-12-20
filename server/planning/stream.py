@@ -51,6 +51,7 @@ class PlanningStream:
 
         with read_snapshot(conn):
             settings = participation.load(conn)
+            asked = frozenset(str(row["work_item_id"]) for row in questions.open_rows(conn))
             inputs = (
                 space,
                 project,
@@ -58,9 +59,9 @@ class PlanningStream:
                 project_registry.read_registry(),
                 settings,
                 [conn.execute(query).fetchall() for query in _GRAPH],
-                questions.open_rows(conn),
+                asked,
             )
-            if inputs == self._inputs and self._current(conn, settings):
+            if inputs == self._inputs and self._current(conn, settings, asked):
                 return None
 
             model = views.planning_payload(conn, space=space, project=project)
@@ -79,7 +80,9 @@ class PlanningStream:
             self._live = model["live_work"]
             return model
 
-    def _current(self, conn: sqlite3.Connection, settings: participation.Settings) -> bool:
+    def _current(
+        self, conn: sqlite3.Connection, settings: participation.Settings, asked: frozenset[str]
+    ) -> bool:
         if self._space_id is None:
             return True
         # Session liveness and deadlines move without advancing an item's
@@ -90,8 +93,10 @@ class PlanningStream:
                 " FROM work_items WHERE claim_ref != ''"
             )
             for row in rows:
-                held = self._claims.get(row["work_item_id"])
-                if held is not None and held != leases.state(conn, row, settings=settings):
+                identity = str(row["work_item_id"])
+                if identity in self._claims and self._claims[identity] != leases.state(
+                    conn, row, settings=settings, asked=identity in asked
+                ):
                     return False
         return self._stale == views.stale_claims(
             conn, settings=settings, space=self._space_id

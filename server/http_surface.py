@@ -1916,6 +1916,7 @@ class Handler(BaseHTTPRequestHandler):
                 return chunk is not None
 
             planning = PlanningStream()
+            last_read: float
 
             def refresh(
                 selected: sqlite3.Connection, key: str | None, project: str | None
