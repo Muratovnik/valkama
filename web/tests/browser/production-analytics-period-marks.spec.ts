@@ -131,13 +131,15 @@ for (const media of [
       ]) {
         const cuts = await mark.evaluate((element) => {
           const ink = getComputedStyle(element).backgroundColor
-          const shape = getComputedStyle(element, '::after')
-          return [shape.borderInlineStartWidth, shape.borderInlineEndWidth].filter(
-            (width) =>
-              Number.parseFloat(width) > 0 &&
-              shape.borderInlineStartColor !== ink &&
-              Number.parseFloat(shape.height) > 0,
-          ).length
+          return ['::before', '::after'].filter((part) => {
+            const shape = getComputedStyle(element, part)
+            return (
+              shape.content !== 'none' &&
+              shape.backgroundColor !== ink &&
+              Number.parseFloat(shape.width) > 0 &&
+              Number.parseFloat(shape.height) > 0
+            )
+          }).length
         })
         expect(cuts, name).toBe(gaps)
       }

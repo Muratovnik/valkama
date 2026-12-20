@@ -63,18 +63,20 @@ interface Named extends SeriesSwatch {
   labelRuns?: readonly TextRun[]
 }
 
+const swatchOf = ({ slot, gaps }: SeriesSwatch) =>
+  slot === undefined ? {} : { slot, ...(gaps ? { gaps } : {}) }
+
 /** The grid of a mark of one series: its swatch and name with a figure, and what is said under. */
 const seriesBody = (
-  { label, labelRuns, slot, gaps }: Named,
+  series: Named,
   figure: string | undefined,
   notes: readonly string[],
 ): TooltipBody => ({
   head: {
-    name: label,
-    ...runsOf(labelRuns),
+    name: series.label,
+    ...runsOf(series.labelRuns),
     ...(figure ? { figure } : {}),
-    ...(slot === undefined ? {} : { slot }),
-    ...(gaps ? { gaps } : {}),
+    ...swatchOf(series),
   },
   rows: [],
   notes,
@@ -124,8 +126,7 @@ function periodBody(
         : [],
     rows: largest.map((segment) => ({
       key: segment.series.key,
-      slot: segment.series.slot,
-      gaps: segment.series.gaps,
+      ...swatchOf(segment.series),
       name: segment.series.label,
       ...runsOf(segment.series.labelRuns),
       figure: format(segment.value),

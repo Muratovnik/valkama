@@ -65,19 +65,16 @@
     --series-gap: var(--color-canvas);
 
     display: grid;
+    grid-auto-flow: column;
 
-    &::after {
+    &::after,
+    &[data-gaps='2']::before {
       content: '';
       justify-self: center;
-      border-inline-start: var(--space-half) solid var(--series-gap);
+      inline-size: var(--space-half);
+      background: var(--series-gap);
       pointer-events: none;
     }
-  }
-
-  &[data-gaps='2']::after {
-    box-sizing: border-box;
-    inline-size: calc(50% + var(--space-half));
-    border-inline-end: var(--space-half) solid var(--series-gap);
   }
 
   &[data-slot='other'] {
