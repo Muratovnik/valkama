@@ -276,10 +276,11 @@ describe('one population above the stage', () => {
       messages.en.workBrief.hidden.replace('{count}', String(space.length)),
     )
     const reset = hidden
-      .findAll<HTMLButtonElement>('.workspace-stage button')
-      .find((button) => button.text() === messages.en.workItem.filter.resetAll)
-    present(reset, 'reset button').element.focus()
-    await present(reset, 'reset button').trigger('click')
+      .findAll<HTMLButtonElement>('button')
+      .filter((button) => button.text().startsWith(messages.en.workItem.filter.reset))
+    expect(reset).toHaveLength(1)
+    present(reset[0], 'reset button').element.focus()
+    await present(reset[0], 'reset button').trigger('click')
     await nextTick()
     expect(hidden.getComponent(WorkItemBoard).isVisible()).toBe(true)
     expect(document.activeElement).toBe(hidden.get('input[role="combobox"]').element)

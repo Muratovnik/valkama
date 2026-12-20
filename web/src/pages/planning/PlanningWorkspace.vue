@@ -207,7 +207,6 @@ const { locale, t } = useI18n()
  */
 const {
   filter,
-  reset: resetFilter,
   restore: restoreView,
   savedState,
   set: setFilter,
@@ -419,15 +418,6 @@ const triageQueue = computed(() =>
 )
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
 const restored = computed(() => wasRestored(props.routeState))
-const resetLabel = computed(() =>
-  t(restored.value ? 'workItem.filter.resetView' : 'workItem.filter.resetAll'),
-)
-/** Reset removes its button, so return focus to the filter that remains. */
-function resetAndFocusFilter() {
-  if (restored.value) restoreView({})
-  else resetFilter()
-  bar.value?.focusField()
-}
 const { field, retainedView, source, rememberFocus, returnToSource } = usePlanningReturn({
   read: () => ({
     place: props.viewPlace,
@@ -601,11 +591,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
           v-if="!matchedItems.length && filtered"
           :title="filteredTitle"
           :description="hiddenDescription"
-        >
-          <template #action
-            ><VButton @click="resetAndFocusFilter">{{ resetLabel }}</VButton></template
-          >
-        </DataEmptyState>
+        />
         <DataEmptyState
           v-else-if="!countedItems.length && !reading && !chainPending"
           :title="emptyTitle"

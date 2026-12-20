@@ -141,7 +141,7 @@ describe('work discovery', () => {
     expect(wrapper.get('.data-empty').text()).toContain('No work matches this filter.')
     await button(wrapper, 'Clear the text').trigger('click')
     expect(wrapper.find('.data-empty').exists()).toBe(true)
-    await button(wrapper, 'Reset the filter').trigger('click')
+    await button(wrapper, 'Reset').trigger('click')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
     expect(wrapper.emitted('view')).toBeUndefined()
   })

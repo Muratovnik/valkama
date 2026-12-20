@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest'
 
 import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilter.ts'
 
+import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 type RouteState = Record<string, string | number | boolean>
@@ -52,7 +53,7 @@ describe('the filter and the address', () => {
     expect(writes).toEqual([{ labels: '%any,ui,board' }])
     await answer()
     expect(filter.filter.value.labelsMatch).toBe('any')
-    filter.reset()
+    filter.set(EMPTY_WORK_FILTER)
     expect(writes.at(-1)).toEqual({})
     expect(filter.filter.value.labelsMatch).toBeUndefined()
   })
@@ -113,7 +114,7 @@ describe('the filter and the address', () => {
     // The view keeps every label; the address keeps what fits and says so.
     expect(filter.filter.value.labels).toEqual(labels)
     expect(filter.stored.value).toBe(false)
-    filter.reset()
+    filter.set(EMPTY_WORK_FILTER)
     expect(filter.stored.value).toBe(true)
   })
 
@@ -126,7 +127,7 @@ describe('the filter and the address', () => {
     await answer()
     const saved = filter.savedState.value
     expect(saved).toEqual({ view: 'list', query, labels: labels.join(',') })
-    filter.reset()
+    filter.set(EMPTY_WORK_FILTER)
     await answer()
     filter.restore(saved)
     await answer()
