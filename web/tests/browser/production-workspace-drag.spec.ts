@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
@@ -11,7 +11,7 @@ import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
 import { visibleCard } from './workspacePage.ts'
-import { placeCardRight } from './workspacePlacement.ts'
+import { openBeside, placeCardRight } from './workspacePlacement.ts'
 
 async function bounds(locator: Locator) {
   const box = await locator.boundingBox()
@@ -101,26 +101,29 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
   await expect(tab).toBeFocused()
 })
 
-async function openBeside(page: Page) {
-  await page.setViewportSize({ width: 1643, height: 885 })
-  await installBackend(page, {
-    card: (read) => ({ ...read, claim: null, claim_ref: '', claim_state: null, links: [] }),
-  })
-  await page.goto(boardRoute())
-  const filter = page.getByRole('combobox', { name: 'Filter work' })
-  await filter.fill(workItem.reference)
-  const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
-  const original = await tile.evaluate((node) => getComputedStyle(node).backgroundColor)
-  await page.locator(`li[data-reference="${workItem.reference}"]`).click()
-  await placeCardRight(page)
-  const card = visibleCard(page)
-  const left = page.locator('[data-workspace-side="left"]')
-  const right = page.locator('[data-workspace-side="right"]')
-  await expect(right.locator('[data-workspace-card]')).toBeVisible()
-  await expect(left.getByRole('combobox', { name: 'Filter work' })).toHaveValue(workItem.reference)
-  await expect(card.getByText(workItem.description, { exact: true })).toBeVisible()
-  return { card, left, right, filter, tile, original }
-}
+test('folding keeps typing in the focused pane and preserves the other draft', async ({ page }) => {
+  const { card, filter, right } = await openBeside(page)
+  const draft = card.locator('.discussion-form').getByRole('textbox')
+  await draft.fill('Check these columns')
+  const history = await page.evaluate(() => window.history.length)
+  await filter.click()
+  await page.keyboard.press('End')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(right).toBeHidden()
+  await expect(filter).toBeFocused()
+  await page.keyboard.type('x')
+  await expect(filter).toHaveValue(`${workItem.reference}x`)
+  expect(await page.evaluate(() => window.history.length)).toBe(history)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(draft).toHaveValue('Check these columns')
+  await draft.click()
+  await page.keyboard.press('End')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(filter).toBeHidden()
+  await expect(draft).toBeFocused()
+  await page.keyboard.type('!')
+  await expect(draft).toHaveValue('Check these columns!')
+})
 
 for (const { group, width, enter } of [
   { group: 'none', width: 760, enter: (button: Locator) => button.click() },

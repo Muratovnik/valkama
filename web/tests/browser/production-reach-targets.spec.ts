@@ -24,7 +24,7 @@ import { talkedOn } from './threadFixtures.ts'
 /** The places measured, each with the box a mouse leaves it: a token's name. */
 const PLACES = [
   ['an entry’s icon action', '.entry-actions button.icon-only', '--size-control-inline'],
-  ['an editor’s tool', '.discussion-form .markdown-tools button', '--size-control-inline'],
+  ['an editor’s tool', '.discussion-form .markdown-toolbar > button', '--size-control-inline'],
   ['a review point’s comment', '.request-point .request-note-toggle', '--size-control-inline'],
 ] as const
 

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /** The strip and the carried tab keep the same distinctive words and draft mark. */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-defineProps<{
+const props = defineProps<{
   tab: {
     icon: string
     label: string
@@ -16,6 +17,7 @@ defineProps<{
   side?: string
 }>()
 const { t } = useI18n()
+const markedEnd = computed(() => props.tab.parts[1]?.startsWith('…'))
 </script>
 
 <template>
@@ -34,6 +36,7 @@ const { t } = useI18n()
       v-tooltip.clipped="tab.label"
       aria-hidden="true"
       class="workspace-label"
+      :class="{ 'with-suffix': markedEnd }"
     >
       <span
         v-for="(part, i) in tab.parts"
@@ -67,14 +70,23 @@ const { t } = useI18n()
   min-width: 0;
   white-space: pre;
 
+  /* The suffix starts with its own ellipsis. Keep just that one at the cut. */
+  &.with-suffix .one-line:first-child {
+    text-overflow: clip;
+  }
+
   .one-line {
     white-space: inherit;
 
     /* Leave a readable beginning, then give the rest to the words that
        distinguish these tabs. The second part must still fit its box. */
     &:first-child:not(:last-child) {
-      flex-shrink: 10;
       min-width: min(6ch, 35%);
+    }
+
+    &:last-child:not(:first-child) {
+      flex-shrink: 0;
+      max-width: 65%;
     }
   }
 }

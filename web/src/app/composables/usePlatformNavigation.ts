@@ -328,6 +328,19 @@ export function usePlatformNavigation(
     await navigate(next, 'replace')
   }
 
+  /** A resize must not supersede an explicit navigation or a desktop lookup.
+   * Keep the focused pane without adding a Back step for a change of width. */
+  async function alignWorkspace(choose: () => PlatformRoute | undefined) {
+    const start = route.value
+    const pending = moving
+    await pending
+    if (disposed || moving !== pending || route.value !== start || routeBlocked.value) return
+    const next = choose()
+    if (!next) return
+    writeRoute(next, 'replace')
+    await moving
+  }
+
   function stayOnRoute() {
     cancelLookup()
     // A private tab keeps the address but supersedes a move still awaiting its leave check.
@@ -443,6 +456,7 @@ export function usePlatformNavigation(
 
   return {
     activeModule,
+    alignWorkspace,
     cardQuestionAsked,
     cardQuestionTaken,
     documentPage,

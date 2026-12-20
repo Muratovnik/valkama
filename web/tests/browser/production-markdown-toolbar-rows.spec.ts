@@ -22,14 +22,15 @@ async function placement(bar: Locator) {
   return bar.evaluate((node) => {
     const own = node.getBoundingClientRect()
     const contentEnd = own.right - Number.parseFloat(getComputedStyle(node).paddingRight)
-    const tools = node.querySelector('.markdown-tools')?.getBoundingClientRect()
+    const tools = node.querySelector(':scope > button')?.getBoundingClientRect()
+    const last = node.querySelector(':scope > button:last-of-type')?.getBoundingClientRect()
     const view = node.querySelector('.segmented')?.getBoundingClientRect()
-    if (!tools || !view) throw new Error('a toolbar without its icons or its switch')
+    if (!tools || !last || !view) throw new Error('a toolbar without its icons or its switch')
     return {
-      ownRow: view.top >= tools.bottom - 0.5,
+      ownRow: view.top >= last.bottom - 0.5,
       sameRow: view.top < tools.bottom && view.bottom > tools.top,
       endGap: Math.round((contentEnd - view.right) * 10) / 10,
-      startGap: Math.round((view.left - tools.left) * 10) / 10,
+      height: own.height,
     }
   })
 }
@@ -72,13 +73,21 @@ for (const locale of ['en', 'ru'] as const)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
 
       await page.setViewportSize({ width: 390, height: 844 })
-      const phone = await placement(await open(page))
+      const toolbar = await open(page)
+      const phone = await placement(toolbar)
       // The 44px icons leave the switch no room beside them at this width.
       expect(phone.ownRow, `the switch on a line of its own: ${JSON.stringify(phone)}`).toBe(true)
       expect(
         Math.abs(phone.endGap),
         `the switch at the line's end: ${JSON.stringify(phone)}`,
       ).toBeLessThanOrEqual(1)
+
+      await page.setViewportSize({ width: 320, height: 690 })
+      await settle(page)
+      const narrow = await placement(toolbar)
+      // When the sixth tool wraps, it can share the second row with the switch.
+      expect(narrow.height).toBeLessThanOrEqual(phone.height + 1)
+      expect(Math.abs(narrow.endGap)).toBeLessThanOrEqual(1)
 
       await page.setViewportSize({ width: 1280, height: 900 })
       const desk = await placement(await open(page))

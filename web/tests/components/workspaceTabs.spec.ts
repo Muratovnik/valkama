@@ -162,7 +162,9 @@ describe('workspace destinations', () => {
     expect(state.active.value).toBe(key)
     const labels = () => state.tabs.value.slice(1).map((tab) => tab.label)
     expect(labels()).toEqual(['TEAM · Release', 'SIDE · Release'])
-    state.openConversation(first, 'Triage', 'TEAM')
+    state.openTranscript(first)
+    expect(labels()).toEqual(['TEAM · Release', 'SIDE · Release'])
+    state.openTranscript({ ...first, sessionTitle: 'Triage' })
     expect(labels()).toEqual(['Triage', 'Release'])
   })
 

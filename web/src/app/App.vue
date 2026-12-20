@@ -58,7 +58,7 @@ import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
-import { inPrimaryStore, resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
+import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
@@ -82,6 +82,7 @@ function localizedFailure(failure: TypedFailure): string {
 
 const {
   activeModule,
+  alignWorkspace,
   cardQuestionAsked,
   cardQuestionTaken,
   documentPage,
@@ -218,12 +219,14 @@ const {
   active,
   activeGroup,
   activeSession,
+  addressedItem,
   selectedSpace,
   card,
   close,
   compact,
   current,
   groupAction,
+  keepFocusedTab,
   layout,
   followReader,
   navigateLink,
@@ -336,15 +339,7 @@ const contextTitle = computed(() => {
   return routeLost.value ? t('platform.route.lostTitle') : moduleTitle.value
 })
 // A late card close can overlap a new route. Only use an item in the new route's space.
-const selectedItem = computed(() => {
-  if (!openCardId.value) return null
-  const { entity, scope } = route.value
-  const selection = resolvePlanningRouteSelection(
-    entity,
-    scope.kind === 'space' ? scope.space_ref : undefined,
-  )
-  return selection.status === 'ready' ? selection.work_item_ref : null
-})
+const selectedItem = computed(() => (openCardId.value ? addressedItem.value : null))
 useWindowTitle(() => {
   if (documentPage.value !== null) return null
   const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
@@ -613,6 +608,7 @@ const { resumeScope } = usePlatformEntryRestore({
           :active="active"
           :layout="layout"
           :active-group="activeGroup"
+          :prepare-compact="(focused) => alignWorkspace(() => keepFocusedTab(focused()))"
           @select="select"
           @close="close"
           @group="groupAction"

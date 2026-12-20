@@ -120,7 +120,7 @@ test('every icon in a comment’s markdown toolbar answers across 44px at 390px'
   await installDiscussionBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
-  const tools = page.locator('.drawer .markdown-tools')
+  const tools = page.locator('.drawer .markdown-toolbar')
   await expect(tools.first()).toBeVisible()
   // The drawer slides in from the edge; a press is measured where it comes to rest.
   await page.evaluate(async () => {

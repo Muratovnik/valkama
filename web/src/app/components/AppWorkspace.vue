@@ -52,6 +52,7 @@ const props = defineProps<{
   activeGroup: string
   layout: WorkspaceLayout
   tabs: readonly T[]
+  prepareCompact: (focused: () => string | undefined) => Promise<void>
 }>()
 const emit = defineEmits<{
   close: [key: string]
@@ -82,6 +83,9 @@ const panels = computed<readonly T[]>((mounted = []) => {
 // Shrink a shared beginning first. Keep the distinguishing word in view even
 // when the rest of the name is longer than the entire strip.
 function splitLabel(label: string) {
+  // A session opened on its own still needs the same identifying end as in the list.
+  const tail = label.search(/…[\da-f]{4,}(?: · |$)/iu)
+  if (tail > 0) return [label.slice(0, tail), label.slice(tail)]
   let shared = 0
   for (const other of props.tabs) {
     if (other.label === label) continue
@@ -114,14 +118,35 @@ const ratios = reactive(new Map<string, number>())
 const minimum = computed(() => minimumSize(props.layout))
 // One narrow strip can visit every tab. Keep the actual groups and divider
 // positions, so widening restores the same layout.
-const compact = computed(
+const needsCompact = computed(
   () =>
     windowWidth.value < Math.max(WORKSPACE_PAIR_WIDTH, minimum.value.width) ||
     (minimum.value.height > minimumSize({ kind: 'group', id: '' }).height &&
       height.value > 0 &&
       height.value < minimum.value.height),
 )
-watch(compact, (value) => emit('compact', value), { immediate: true })
+const compact = ref(false)
+watch(
+  needsCompact,
+  async (single, _, onCleanup) => {
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    // Keep both panes mounted and interactive until the focused pane has its address.
+    // The last group clicked can be stale by the time focus moves to the rail or a menu.
+    const panel = document.activeElement?.closest<HTMLElement>('[data-workspace-panel]')
+    const key = panel?.dataset.key
+    if (single && panel && key && key !== props.active && workspace.value?.contains(panel))
+      await props.prepareCompact(() =>
+        current && panel.contains(document.activeElement) ? key : undefined,
+      )
+    if (!current) return
+    compact.value = single
+    emit('compact', single)
+  },
+  { immediate: true },
+)
 const displayed = computed<WorkspaceLayout>(() =>
   compact.value && props.layout.kind === 'split'
     ? { kind: 'group', id: 'all', keys: props.tabs.map((tab) => tab.key), selected: props.active }
@@ -492,6 +517,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     >
       <ChoiceStrip
         v-if="group.tabs.length"
+        v-slot="{ whole }"
         class="workspace-tabs"
         :chosen="group.index"
         tabs-only
@@ -526,6 +552,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           <template v-if="closable">
             <VButton
               v-for="(tab, position) in group.tabs"
+              v-show="whole(position)"
               :key="tab.key"
               v-tooltip.name="t('workspace.close', { label: tab.name })"
               class="workspace-close reach-grow"
