@@ -277,7 +277,7 @@ describe('the period before on the overview', () => {
     ['the past four weeks', { period: 'weeks4' }],
     ['a custom range', { period: 'custom', from: '2026-11-03', to: '2026-11-11' }],
   ] as const)
-    it(`is one period for the figures and the outline: ${name}`, async () => {
+    it(`compares full totals and marks only matching hours: ${name}`, async () => {
       const served: ReturnType<typeof serveUsage>['usage'][] = []
       stubAnalyticsReads((query) => {
         const answer = serveUsage([...WORLD, EVENING], query)
@@ -290,21 +290,27 @@ describe('the period before on the overview', () => {
       if (!cells) throw new Error('the tiles compare with nothing')
       const shown = served[0]?.period
       if (!shown) throw new Error('the page read nothing')
-      // Every read of a period before the one shown is of the period the figures compare with.
+      // The four-week outline also needs the final morning, without the evening.
       const earlier = served.filter(
         (usage) => Date.parse(usage.period.to) <= Date.parse(shown.from),
       )
-      expect(earlier.length).toBeGreaterThan(0)
-      for (const usage of earlier) expect(span(usage.period)).toEqual(span(cells.period))
-      // And the outline adds up to the figure the tiles compare with.
+      const fourWeeks = 'period' in routeState && routeState.period === 'weeks4'
+      const bounds = earlier.map((usage) => span(usage.period))
+      expect(bounds).toContainEqual(span(cells.period))
+      const [from, to] = span(cells.period)
+      expect(bounds.filter(([a, b]) => a !== from || b !== to)).toEqual(
+        fourWeeks ? [[+new Date(2026, 9, 14), +new Date(2026, 9, 14, 14, 30)]] : [],
+      )
+      // Before matching hours, the days add up to the figure the tiles compare with.
       const outlined = page.findComponent(SpendingDays).props('before')
       expect(Array.isArray(outlined), `the outline stands at ${String(outlined)}`).toBe(true)
       const steps = Array.isArray(outlined) ? outlined : []
       const seconds = steps.reduce((sum, step) => sum + step.agent_seconds, 0)
       expect(seconds).toBe(cells.total.agent_seconds)
-      // The chart is handed it to outline, a figure of the period before at each period.
+
       const drawn = page.getComponent(PeriodColumns).props('columns')
       expect(drawn.length).toBeGreaterThan(0)
+      if (fourWeeks) expect(drawn.at(-1)?.before).toBe(0)
       expect(drawn.filter((column) => column.before === undefined)).toEqual([])
     })
 })
@@ -320,6 +326,7 @@ describe('the overview’s chart', () => {
     }).usage
     const before = usageAnswer({
       first: new Date(2026, 10, 2),
+      end: new Date(2026, 10, 4, 14, 30),
       days: 3,
       groupBy: [],
       stretches: [

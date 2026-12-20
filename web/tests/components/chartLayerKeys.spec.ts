@@ -228,6 +228,7 @@ const threeDays = (first: Date, groupBy: UsageDimension[], groups: readonly Stre
   usageAnswer({
     first,
     days: 3,
+    end: new Date(2026, 10, first.getDate() + 2, 14, 30),
     groupBy,
     stretches: groups.map((group, day) => ({ day, group, spend: { seconds: 3600 } })),
   }).usage
