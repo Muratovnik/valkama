@@ -87,9 +87,9 @@ test('jumping to a filtered card by keyboard reveals its cut title until Escape'
   await page.setViewportSize({ width: 1024, height: 768 })
   await installBackend(page)
   await serveLanes(page)
-  const title = `${'Read the entire title of the card '.repeat(8)}including the end`
-  const result = { ...closedExample(), title }
-  requireBackend(page, 'long title').boardItems = () => [result]
+  const title = `${'Read the entire title of the card '.repeat(5)}including the end`
+  requireBackend(page, 'long title').boardItems = () =>
+    boardSpace().map((row) => (row.reference === 'MAIN-421' ? { ...row, title } : row))
   await openBoard(page, {})
   const field = page.getByRole('combobox', { name: 'Filter work' })
   await field.fill('MAIN-421')
