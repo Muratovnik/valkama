@@ -99,6 +99,33 @@ describe('moving between documents', () => {
     expect(control('Back to docs/one.md')).toBeUndefined()
   })
 
+  it('Back follows the original destination past inserted links with the same caption', async () => {
+    const path = 'docs/one.md'
+    disk[path] = file(path, step('One', 'two.md'))
+    for (const name of ['two', 'other']) {
+      const relative = `docs/${name}.md`
+      disk[relative] = file(relative, `# ${name}`)
+      known[relative] = { status: 'file', project: 'demo', relative, markdown: true }
+    }
+    await opened(path)
+    await flushPromises()
+    link()?.focus()
+    await press('the next')
+    expect(heading()).toBe('two')
+    disk[path] = file(
+      path,
+      '# One\n\nAdded\n\n[the next](other.md) and [the next](two.md)',
+      'b'.repeat(16),
+    )
+    control('Back to docs/one.md')?.click()
+    await flushPromises()
+    const active = document.activeElement
+    expect(active).toBe(surface()?.querySelectorAll('.document-text .rich-reference')[1])
+    if (active instanceof HTMLElement) active.click()
+    await flushPromises()
+    expect(heading()).toBe('two')
+  })
+
   it('a link to a place in the same document moves there, reads nothing and adds no Back', async () => {
     disk['docs/plan.md'] = file(
       'docs/plan.md',

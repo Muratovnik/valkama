@@ -291,11 +291,11 @@ describe('source lines', () => {
     ])
   })
 
-  it('find the next block from a blank line, the first from before it, the last from past it', () => {
+  it('do not substitute the nearest block for a missing line', () => {
     const document = read(PLAN)
-    expect(blockAtLine(document, 7)?.firstLine).toBe(8)
-    expect(blockAtLine(document, 2)?.firstLine).toBe(6)
-    expect(blockAtLine(document, 9999)?.firstLine).toBe(25)
+    expect(blockAtLine(document, 7)).toBeNull()
+    expect(blockAtLine(document, 2)).toBeNull()
+    expect(blockAtLine(document, 9999)).toBeNull()
   })
 
   it('find nothing in a document with no blocks', () => {
