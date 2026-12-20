@@ -11,7 +11,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
-import { serveUsage, task } from '../fixtures/analytics.ts'
+import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { showView } from '../support/chartViews.ts'
@@ -38,6 +38,36 @@ vi.mock('@/shared/api/analyticsUses.ts', () => ({ reportAnalyticsUse: vi.fn() })
 pressEachTest()
 
 describe('a value pressed on the Analytics page', () => {
+  it('keeps the executor tile, split day keys and detail tied to the same session', async () => {
+    const sessions = ['10000001', '10000002'].map((tail) => ({
+      ...value(`aaaaaaaa-0000-4000-8000-0000${tail}`),
+      title: 'Review',
+    }))
+    const work = sessions.map((executor, index) => ({
+      at: MONDAY,
+      group: { executor, model: value('model-a') },
+      spend: { seconds: (2 - index) * 3600 },
+    }))
+    stubAnalyticsReads((query) => serveUsage(work, query))
+    const route = { by: 'executor', across: 'model' }
+    const page = await mountPage(route)
+    const tile = page.get('[data-section="executor"]')
+    expect(tile.get('.rail-tile-lead').text()).toBe('10000001 · Review')
+    expect(tile.get('.mini-share-bar').attributes('aria-label')).toContain('10000002 · Review')
+    const keys = page.findAll('.spending-days [data-hint-list="legend"] [data-series]')
+    expect(keys.map((key) => key.text())).toEqual([
+      '10000001 · Review · model-a',
+      '10000002 · Review · model-a',
+    ])
+    const second = page.get(
+      '.spending-days [data-hint-list="legend"] [aria-label="Details of 10000002 · Review"]',
+    )
+    await second.trigger('click')
+    expect(written(page)).toEqual([
+      [{ ...route, detail: detailOf('executor', 'aaaaaaaa-0000-4000-8000-000010000002') }, 'push'],
+    ])
+  })
+
   it('opens a model’s panel from its bar, and adds the model to the filter from the panel', async () => {
     const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const host = await mountPage({ by: 'model' })

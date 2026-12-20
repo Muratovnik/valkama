@@ -12,7 +12,7 @@
 import { computed } from 'vue'
 
 import { useLineMarks } from '@/pages/analytics/composables/useLineActions.ts'
-import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
+import type { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { measureOf } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
 
@@ -21,7 +21,7 @@ import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type { RankedRow } from '@/shared/ui/chartGeometry.ts'
 
 export function useRankedLines(options: {
-  words?: ReturnType<typeof useSpendingWords>
+  words: ReturnType<typeof useSpendingWords>
   by: () => UsageDimension
   /** A value pressed to open its side panel: its filter value, and its name. */
   inspect: (value: string | null, label: string) => void
@@ -32,8 +32,8 @@ export function useRankedLines(options: {
   /** What every value of the breakdown adds up to, listed or not: what `shared` says each share of. */
   whole: () => number
 }) {
-  const words = options.words ?? useSpendingWords()
-  const marks = useLineMarks({ ...options, words })
+  const { words } = options
+  const marks = useLineMarks(options)
 
   const rows = computed<RankedRow[]>(() =>
     options.lines().map((line) => {

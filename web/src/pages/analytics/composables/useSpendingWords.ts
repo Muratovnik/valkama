@@ -19,6 +19,7 @@ import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 
 import { useExecutionWords } from '@/pages/analytics/composables/useExecutionWords.ts'
+import type { ExecutionRows } from '@/pages/analytics/composables/useExecutionWords.ts'
 import type { PerHour } from '@/pages/analytics/utils/panelAnswer.ts'
 import type { OverviewFigures } from '@/pages/analytics/utils/railFigures.ts'
 import { dayOf, named, withinToday } from '@/pages/analytics/utils/readMoments.ts'
@@ -30,12 +31,7 @@ import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
-import type {
-  UsageDimension,
-  UsageGroupValue,
-  UsageRow,
-  UsageStep,
-} from '@/shared/api/analyticsApi.ts'
+import type { UsageDimension, UsageGroupValue, UsageStep } from '@/shared/api/analyticsApi.ts'
 import { aliasOf } from '@/shared/lib/accountAliases.ts'
 import { accountLabel } from '@/shared/lib/accountLabel.ts'
 import type { AnsweredNames } from '@/shared/lib/accountLabel.ts'
@@ -106,7 +102,7 @@ export interface FigureWords {
 /** A figure and its remark as one: «≈ 1 109,00 $, 40 тыс. токенов без цены». */
 const besides = ({ text, remark }: FigureWords) => [text, remark].filter(Boolean).join(REMARK_JOINT)
 
-export function useSpendingWords(rows?: () => readonly UsageRow[]) {
+export function useSpendingWords(rows?: ExecutionRows) {
   const i18n = useI18n()
   const { t } = i18n
   const usage = useUsageWords()

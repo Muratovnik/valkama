@@ -7,16 +7,14 @@
  * the field says under a choice what its name leaves out (`valueDetail`), so two sessions of one
  * title or an account named by the owner can be told apart where they are chosen.
  */
-import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
+import type { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import type { FilterValues } from '@/pages/analytics/composables/useUsageRead.ts'
 import { filterKey, filterValue, valueKey } from '@/pages/analytics/utils/usageValues.ts'
 
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 
-export function useFilterOptions() {
-  const words = useSpendingWords()
-
+export function useFilterOptions(words: ReturnType<typeof useSpendingWords>) {
   /** The choices of a dimension's filter, from what the period offers and the keys chosen. */
   function options(
     dimension: UsageDimension,

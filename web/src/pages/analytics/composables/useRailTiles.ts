@@ -94,9 +94,12 @@ export function useRailTiles(options: {
   view: () => AnalyticsView
 }) {
   const { t } = useI18n()
-  const words = useSpendingWords()
   const kindWords = useKindWords()
   const rail = useRailReads(options)
+  const words = useSpendingWords(() => {
+    const read = rail.reads.value.executor
+    return read?.status === 'ready' ? read.usage.rows : []
+  })
 
   // A share is said in whole percents, by the page's one rule.
   const { share } = words
