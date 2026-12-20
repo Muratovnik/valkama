@@ -4,7 +4,7 @@
  *
  * The space's name leads each card and its key stands under it, as the space choice names
  * it. The work states open the board with that category selected. Pending questions
- * stand apart because they can overlap those states and open the questions window.
+ * and the total include only the space's own cards. Board filters also cover shared projects.
  *
  * Each state carries `data-number` (`triage`, `ready`, `active`), its name and figure `data-part`
  * `label` and `figure`. The question count uses `data-part="waiting"`, missing data `data-part="absent"`.
@@ -34,6 +34,7 @@ import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
@@ -134,11 +135,16 @@ function projectsLine(space: PortfolioSpace): string {
 </script>
 
 <template>
-  <div
-    v-if="creatable"
-    class="portfolio-head"
-  >
+  <div class="portfolio-head">
+    <div class="portfolio-scope">
+      {{ t('platform.planning.boardScope') }}
+      <VDisclosure>
+        <template #summary>{{ t('platform.planning.countGuide') }}</template>
+        {{ t('platform.planning.countScope') }}
+      </VDisclosure>
+    </div>
     <VButton
+      v-if="creatable"
       data-part="new-space"
       @click="newSpace"
       ><VIcon
@@ -228,6 +234,7 @@ function projectsLine(space: PortfolioSpace): string {
         role="group"
         :aria-label="t('platform.planning.numbers')"
       >
+        <strong class="board-label">{{ t('platform.planning.numbers') }}</strong>
         <VButton
           v-for="number in numbersOf(space)"
           :key="number.key"
@@ -333,6 +340,11 @@ function projectsLine(space: PortfolioSpace): string {
   margin-block-start: auto;
 }
 
+.board-label {
+  font: var(--font-detail);
+  color: var(--color-text-muted);
+}
+
 .space-status {
   justify-content: flex-start;
   text-align: start;
@@ -400,6 +412,13 @@ function projectsLine(space: PortfolioSpace): string {
   flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: flex-end;
-  align-items: center;
+  align-items: flex-start;
+}
+
+.portfolio-scope {
+  flex: 1 1 60ch;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-dense);
 }
 </style>

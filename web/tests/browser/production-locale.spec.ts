@@ -79,7 +79,7 @@ test('Russian «All spaces» names an empty space with no projects in Russian', 
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
 
   const space = page.locator('.portfolio-space').filter({ hasText: 'New space' })
-  await expect(space.locator('.space-count')).toHaveText('Задач: 0')
+  await expect(space.getByText('Своих карточек: 0', { exact: true })).toBeVisible()
   await expect(space.locator('.projects-names')).toHaveText('Проектов нет')
   await expect(space.getByRole('button', { name: 'Открыть пространство' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Пространства', selected: true })).toBeVisible()

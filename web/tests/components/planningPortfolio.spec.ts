@@ -77,6 +77,27 @@ const route = (space_key: string, cat: string) => [
 ]
 
 describe('«All spaces»', () => {
+  it('distinguishes an empty space from a board with a shared project task', async () => {
+    const shared = {
+      ...absent('LINK', 'old_store'),
+      projects: [{ project_id: 'beta', display_name: 'Beta' }],
+      numbers_absent: null,
+      work_item_count: 0,
+      numbers: { triage: 0, ready: 1, active: 0, waiting_owner: 0 },
+    }
+    const view = portfolio('en', [...spaces, shared])
+    const card = view.findAll('article').find((entry) => entry.text().includes('LINK'))
+    if (!card) throw new Error('expected the space sharing Beta')
+    expect(card.text()).toContain('Own cards: 0')
+    expect(view.text()).toContain('cards from other spaces on shared projects')
+    const board = card.get('[role="group"]')
+    expect(board.text()).toContain('Board filters')
+    const ready = board.get('[data-number="ready"]')
+    expect(ready.get('[data-part="figure"]').text()).toBe('1')
+    await ready.trigger('click')
+    expect(view.emitted('go')).toEqual([route('LINK', 'ready')])
+  })
+
   for (const writable of [false, true]) {
     it.each(['en', 'ru'] as const)(
       'shows first space action according to access in %s',
@@ -137,14 +158,14 @@ describe('«All spaces»', () => {
         card.get('.projects-names').text(),
       ]),
     ).toEqual([
-      ['Main work', 'MAIN', '12 work items', 'Alpha · Beta'],
-      ['New space', 'NEW', '0 work items', 'No projects'],
+      ['Main work', 'MAIN', 'Own cards: 12', 'Alpha · Beta'],
+      ['New space', 'NEW', 'Own cards: 0', 'No projects'],
     ])
   })
 
   it('says the same in Russian', () => {
     const card = portfolio('ru').findAll('.portfolio-space')[1]
-    expect(card?.get('.space-count').text()).toBe('Задач: 0')
+    expect(card?.get('.space-count').text()).toBe('Своих карточек: 0')
     expect(card?.get('.projects-names').text()).toBe('Проектов нет')
     const enter = card?.get('[data-part="open-space"]')
     expect(enter?.text()).toBe('Открыть пространство')
@@ -224,7 +245,7 @@ describe('«All spaces»', () => {
       '0',
       '0',
     ])
-    expect(card.get('.space-count').text()).toBe('12 work items')
+    expect(card.get('.space-count').text()).toBe('Own cards: 12')
     expect(card.find('[data-part="waiting"]').exists()).toBe(false)
   })
 
@@ -273,7 +294,7 @@ describe('«All spaces»', () => {
       'No data: an earlier build wrote this space’s store.',
       'The space could not be read.',
     ])
-    expect(cards[0]?.get('.space-count').text()).toBe('5 work items')
+    expect(cards[0]?.get('.space-count').text()).toBe('Own cards: 5')
   })
 
   it('keeps each space accessible even when empty or missing numbers', async () => {
