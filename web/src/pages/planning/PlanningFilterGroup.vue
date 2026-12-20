@@ -70,6 +70,8 @@ function rowName(row: WorkFilterRow) {
         v-model="query"
         type="search"
         :label="t('workItem.filter.searchFor', { name })"
+        hide-label
+        search-icon
       />
       <div class="filter-rows">
         <ToggleChip
