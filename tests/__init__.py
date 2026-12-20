@@ -162,9 +162,10 @@ launcher.AUTOSTART_STORE = RunKeyDouble()
 # A test that leaves an SQLite connection, a child process or a file open fails, here
 # for every way the suite is run: `tests/parallel.py`, `unittest discover`,
 # `tests/affected.py` and one module alone.
-from tests import resource_leaks
+from tests import git_environment, resource_leaks
 
 resource_leaks.install()
+git_environment.install()
 
 
 class LoadNoting(unittest.TextTestResult):
