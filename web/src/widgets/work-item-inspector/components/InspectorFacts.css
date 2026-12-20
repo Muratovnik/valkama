@@ -1,10 +1,8 @@
-/* Three columns: the labels, as wide as the longest of them, the facts, and the action at the
-   end of the holder's row. A row is no box of its own, so its label and its fact share the
-   block's columns and every fact starts at one edge. Auto-placed, so a row that is absent
-   leaves no track and none of the room around it. */
+/* The label column fits the longest name. The value column includes any actions
+   on that value, so they wrap together. */
 .card-facts-block {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-2) var(--space-4);
   align-items: baseline;
   min-width: 0;
@@ -50,14 +48,6 @@
 .card-accepted {
   color: var(--color-text);
   font: var(--font-detail);
-}
-
-/* A phone-wide drawer: two columns, and the action under everything else
-   (`InspectorHolderRows.css`). */
-@container drawer (width < 520px) {
-  .card-facts-block {
-    grid-template-columns: max-content minmax(0, 1fr);
-  }
 }
 
 /* Share a line only where it fits. A blocked item keeps the state and

@@ -98,12 +98,6 @@ function press() {
   min-width: 0;
 }
 
-/* Full width where the head stacks it under the labels; its own label's width
-   where it ends the holder's row or stands in the bar. */
-.write-action {
-  width: 100%;
-}
-
 /* The text weight sets its muted ink on its own root, so a claim names the ink it reads in
    from here, one selector deeper than that weight. */
 .write-actions .write-action.write-action-claim {

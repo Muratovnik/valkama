@@ -9,7 +9,6 @@ import { useEventListener, useTimeoutFn } from '@vueuse/core'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   age: string
@@ -18,6 +17,7 @@ const props = defineProps<{
   state: string
   stateSince: string
   timing: NonNullable<WorkItemBrief['timing']>
+  updated: string
 }>()
 
 const { t } = useI18n()
@@ -89,15 +89,10 @@ useEventListener(
         @pointerleave="leave()"
         @click="press($event, popup.expanded, toggle)"
       >
-        <VIcon
-          name="clock"
-          :size="14"
-        />
         <time
-          v-if="age"
           class="trimmed-word"
           :datetime="timing.last_activity_at"
-          >{{ age }}</time
+          >{{ label }}</time
         >
       </VButton>
     </template>
@@ -106,14 +101,13 @@ useEventListener(
       @pointerenter="stay()"
       @pointerleave="leave()"
     >
-      <time :datetime="timing.last_activity_at">
-        {{ activityAt }}
-      </time>
+      <time :datetime="timing.last_activity_at"> {{ activityAt }} · {{ age }} </time>
       <time
         v-if="timing.state_since"
         :datetime="timing.state_since"
         >{{ stateSince }} · {{ state }}</time
       >
+      <span v-if="updated">{{ updated }}</span>
     </span>
   </InfoTip>
 </template>
@@ -121,6 +115,7 @@ useEventListener(
 <style scoped>
 .activity-facts {
   display: grid;
+  user-select: text;
   gap: var(--space-1);
 }
 </style>

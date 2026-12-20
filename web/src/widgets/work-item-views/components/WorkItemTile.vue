@@ -35,7 +35,7 @@
  * the norm of a ready column is work the queue gives.
  *
  * The registry omits default values. When there is no exception to name,
- * the head has room to give the kind and low priority their words.
+ * the head has room to name low priority beside its arrow.
  *
  * The title opens the sheet. Tab reaches the current tile's time control
  * and, while focus is inside the tile, its label buttons.
@@ -115,7 +115,7 @@ const leadRun = computed(() => {
   return exceptions.value
     ? marks
     : marks.map((mark) =>
-        mark.facet === 'kind' || mark.value === 'low'
+        mark.facet === 'priority' && mark.value === 'low'
           ? { ...mark, form: 'glyph-word' as const }
           : mark,
       )

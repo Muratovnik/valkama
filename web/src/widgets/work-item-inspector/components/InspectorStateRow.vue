@@ -351,6 +351,16 @@ defineExpose({ requestMove })
   max-width: 100%;
 }
 
+/* Match the state chip's painted height while retaining the whole row as a target. */
+.card-row-value :is(.card-question, .card-confirm-close) {
+  border-block: var(--space-1) solid transparent;
+  background-clip: padding-box;
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background-clip: padding-box;
+  }
+}
+
 /* «Answer» speaks in the state chip's word beside it, trimmed to its letters as that word is,
    so the two stand on one baseline with the row's name. */
 .card-question-word {
