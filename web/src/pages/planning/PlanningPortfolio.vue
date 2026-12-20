@@ -129,22 +129,24 @@ const expanded = computed(() => {
 const projectsTitle = (space: PortfolioSpace) =>
   t('platform.planning.allProjects', { space: keyOf(space), count: n(space.projects.length) })
 
-function projectsLine(space: PortfolioSpace): string {
-  return space.projects.map((project) => project.display_name).join(' · ')
+const projectLabel = (space: PortfolioSpace, name: string) =>
+  space.projects.length === 1 && name === space.title ? t('platform.planning.projectWork') : name
+
+function projectBoard(space: PortfolioSpace, project_id: string) {
+  projectSpace.value = null
+  emit('go', {
+    module_id: 'planning',
+    scope: { kind: 'space', space_ref: space.space_ref, project_ref: { project_id } },
+  })
 }
 </script>
 
 <template>
-  <div class="portfolio-head">
-    <div class="portfolio-scope">
-      {{ t('platform.planning.boardScope') }}
-      <VDisclosure>
-        <template #summary>{{ t('platform.planning.countGuide') }}</template>
-        {{ t('platform.planning.countScope') }}
-      </VDisclosure>
-    </div>
+  <div
+    v-if="creatable"
+    class="portfolio-head"
+  >
     <VButton
-      v-if="creatable"
       data-part="new-space"
       @click="newSpace"
       ><VIcon
@@ -196,34 +198,63 @@ function projectsLine(space: PortfolioSpace): string {
       >
         {{ t(`platform.planning.numbersAbsent.${space.numbers_absent}`) }}
       </p>
-      <!-- A space whose store could not be read has no count to show. -->
-      <span
+      <VDisclosure
         v-if="space.work_item_count !== null"
-        class="space-count"
-        >{{ t('platform.planning.workItemCount', { count: n(space.work_item_count) }) }}</span
+        trailing
       >
+        <template #summary>{{ t('platform.planning.composition') }}</template>
+        <strong class="space-count">{{
+          t('platform.planning.workItemCount', { count: n(space.work_item_count) })
+        }}</strong>
+        <p class="count-note">{{ t('platform.planning.countScope') }}</p>
+      </VDisclosure>
       <VButton
-        v-if="space.projects.length"
-        class="space-projects"
+        v-if="space.projects.length > 4"
+        class="space-status"
         variant="text"
+        size="compact"
         aria-haspopup="dialog"
         :aria-label="projectsTitle(space)"
-        flush
-        data-tooltip-area
         @click="projectSpace = space.space_ref"
       >
-        <span class="projects-label"
-          >{{ t('platform.planning.projects') }} ({{ n(space.projects.length) }})
-          <VIcon
-            name="chevron-down"
-            :size="15"
-        /></span>
-        <span
-          v-tooltip.clipped="projectsLine(space)"
-          class="projects-names"
-          >{{ projectsLine(space) }}</span
-        >
+        {{ t('platform.planning.projects') }} ({{ n(space.projects.length) }})
+        <VIcon
+          name="chevron-down"
+          :size="15"
+        />
       </VButton>
+      <ul
+        v-else-if="space.projects.length"
+        class="project-list"
+      >
+        <li
+          v-for="project in space.projects"
+          :key="project.project_id"
+        >
+          <VButton
+            variant="text"
+            size="compact"
+            class="project-link"
+            :aria-label="
+              t('platform.planning.openProject', {
+                project: project.display_name,
+                space: keyOf(space),
+              })
+            "
+            @click="projectBoard(space, project.project_id)"
+          >
+            <span
+              v-tooltip.clipped="project.display_name"
+              class="one-line"
+              >{{ projectLabel(space, project.display_name) }}</span
+            >
+            <VIcon
+              name="arrow-right"
+              :size="15"
+            />
+          </VButton>
+        </li>
+      </ul>
       <span
         v-else
         class="projects-names"
@@ -234,7 +265,6 @@ function projectsLine(space: PortfolioSpace): string {
         role="group"
         :aria-label="t('platform.planning.numbers')"
       >
-        <strong class="board-label">{{ t('platform.planning.numbers') }}</strong>
         <VButton
           v-for="number in numbersOf(space)"
           :key="number.key"
@@ -282,7 +312,18 @@ function projectsLine(space: PortfolioSpace): string {
         v-for="project in expanded.projects"
         :key="project.project_id"
       >
-        {{ project.display_name }}
+        <VButton
+          variant="text"
+          class="project-link"
+          size="compact"
+          @click="projectBoard(expanded, project.project_id)"
+        >
+          {{ project.display_name }}
+          <VIcon
+            name="arrow-right"
+            :size="15"
+          />
+        </VButton>
       </li>
     </ol>
   </DialogFrame>
@@ -340,13 +381,16 @@ function projectsLine(space: PortfolioSpace): string {
   margin-block-start: auto;
 }
 
-.board-label {
+.count-note {
+  margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
 
+.project-link,
 .space-status {
   justify-content: flex-start;
+  margin-inline: calc(-1 * var(--space-compact-button-inset));
   text-align: start;
   text-wrap: balance;
   white-space: normal;
@@ -378,33 +422,23 @@ function projectsLine(space: PortfolioSpace): string {
   white-space: normal;
 }
 
-.space-projects {
-  display: grid;
-  gap: var(--space-1);
-  justify-content: stretch;
-  text-align: start;
-  white-space: normal;
-}
-
-.projects-label {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-}
-
 .projects-names {
-  display: -webkit-box;
   color: var(--color-text-muted);
   font-size: var(--font-size-dense);
-  overflow: hidden;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
 }
 
 .project-list {
   display: grid;
-  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  margin: 0;
   overflow-wrap: anywhere;
+  list-style: none;
+}
+
+.project-link {
+  justify-content: space-between;
+  width: calc(100% + 2 * var(--space-compact-button-inset));
 }
 
 .portfolio-head {
@@ -413,12 +447,5 @@ function projectsLine(space: PortfolioSpace): string {
   gap: var(--space-2);
   justify-content: flex-end;
   align-items: flex-start;
-}
-
-.portfolio-scope {
-  flex: 1 1 60ch;
-  min-width: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
 }
 </style>

@@ -140,7 +140,7 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await expect(scope).toBeFocused()
   await scope.click()
   await choices.getByRole('button', { name: /Configure space/ }).click()
-  const settings = page.getByRole('dialog', { name: /Space MAIN/ })
+  const settings = page.getByRole('dialog', { name: /Space (?:.+ \(MAIN\)|MAIN)$/u })
   await expect(settings).toBeVisible()
   await expect(choices).toBeHidden()
   await page.keyboard.press('Escape')

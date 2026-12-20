@@ -11,6 +11,7 @@ import { openedLinks } from './openSessionPage.ts'
 import {
   globalScope,
   planningReadyFor,
+  projectId,
   shellSpaceFor,
   spaceRef,
   workItem,
@@ -220,7 +221,10 @@ for (const size of [
     await expect(main.locator('.space-key')).toHaveText('MAIN')
     const answer = main.getByRole('button', { name: 'Answer questions in MAIN (1)' })
     await expect(answer).toBeInViewport({ ratio: 1 })
+    const details = main.getByRole('button', { name: 'Space contents' })
+    await details.click()
     await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
+    await details.click()
     await expect(page.locator('[data-part="new-space"]')).toBeVisible()
     await page.screenshot(shot(info, `waiting-${width}.png`))
     await answer.press('Enter')
@@ -326,4 +330,48 @@ test('a status opens its board filter and reset brings the other categories back
     page.getByRole('button', { name: 'Remove from filter: State: In progress' }),
   ).toBeVisible()
   await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
+})
+
+test('select a project from a long list and return to the overview', async ({ page }) => {
+  const local = shellSpaceFor(spaceRef)
+  const projects = [
+    ...Array.from({ length: 5 }, (_, i) => ({
+      project_id: `item-${i}`,
+      display_name: `Sample ${i}`,
+    })),
+    ...local.projects,
+  ]
+  await installBackend(page, { contextSpaces: [{ ...local, projects }] })
+  await page.route('**/api/platform/planning?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('directory_only') !== 'true')
+      return route.fallback()
+    const directory = planningReadyFor()
+    return route.fulfill({
+      json: {
+        interface_version: 'valkama-planning',
+        scope: globalScope,
+        state: {
+          interface_version: 'valkama-ui-state',
+          status: 'ready',
+          payload: {
+            spaces: directory.spaces.map((space) => ({ ...space, projects })),
+            planning_spaces: [],
+          },
+        },
+      },
+    })
+  })
+  await page.goto(portfolio)
+  const list = page.getByRole('button', { name: 'Projects in MAIN (6)' })
+  await list.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Example Project' }).press('Enter')
+  await expect(page.locator('[data-scope-choice="board"]')).toContainText('Example Project')
+  await expect(page).toHaveURL(
+    serializePlatformRoute({
+      module_id: 'planning',
+      scope: { kind: 'space', space_ref: spaceRef, project_ref: { project_id: projectId } },
+    }),
+  )
+  await page.goBack()
+  await expect(list).toBeVisible()
 })

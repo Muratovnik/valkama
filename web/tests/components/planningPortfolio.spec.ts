@@ -109,9 +109,8 @@ describe('«All spaces»', () => {
     const card = view.findAll('article').find((entry) => entry.text().includes('LINK'))
     if (!card) throw new Error('expected the space sharing Beta')
     expect(card.text()).toContain('Own cards: 0')
-    expect(view.text()).toContain('cards from other spaces on shared projects')
     const board = card.get('[role="group"]')
-    expect(board.text()).toContain('Board filters')
+    expect(board.attributes('aria-label')).toBe('Board filters')
     const ready = board.get('[data-number="ready"]')
     expect(ready.get('[data-part="figure"]').text()).toBe('1')
     await ready.trigger('click')
@@ -175,11 +174,31 @@ describe('«All spaces»', () => {
         card.get('.space-title').text(),
         card.get('.space-key').text(),
         card.get('.space-count').text(),
-        card.get('.projects-names').text(),
+        card.findAll('.project-link, .projects-names').map((entry) => entry.text()),
       ]),
     ).toEqual([
-      ['Main work', 'MAIN', 'Own cards: 12', 'Alpha · Beta'],
-      ['New space', 'NEW', 'Own cards: 0', 'No projects'],
+      ['Main work', 'MAIN', 'Own cards: 12', ['Alpha', 'Beta']],
+      ['New space', 'NEW', 'Own cards: 0', ['No projects']],
+    ])
+  })
+
+  it('opens the chosen project in its own space even when a project matches its title', async () => {
+    const [main] = spaces
+    if (!main) throw new Error('expected a space')
+    const view = portfolio('en', [
+      { ...main, title: 'Beta', projects: [{ project_id: 'beta', display_name: 'Beta' }] },
+    ])
+    const project = view.get('.project-link')
+    expect(project.text()).toBe('Project tasks')
+    expect(project.attributes('aria-label')).toContain('Beta')
+    await project.trigger('click')
+    expect(view.emitted('go')).toEqual([
+      [
+        {
+          module_id: 'planning',
+          scope: { kind: 'space', space_ref: main.space_ref, project_ref: { project_id: 'beta' } },
+        },
+      ],
     ])
   })
 

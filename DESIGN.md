@@ -886,8 +886,11 @@ page. Keep zero counts visible. Each row opens the space's board filtered by tha
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
 Align the status rows across cards and give every card the height of the fullest one.
-Limit the project preview to four lines. Reveal clipped names on hover and focus,
-and open the full list on activation. The full-width «Open space» at the foot opens
+Put the count of own cards under «Space contents». Show up to four project
+names on separate lines. For longer lists open all projects in a dialog.
+Each project opens the board narrowed to that project. Give the state labels
+the same starting edge as the space name, with the hover fill extending past it.
+The full-width «Open space» at the foot opens
 the board or resumes its existing tab. Its accessible name includes the space key.
 The second choice in the bar appears only in
 a space with more than one project to choose, and an address that
@@ -933,8 +936,8 @@ other spaces before saving. Keep the name and projects if a competing save takes
 the key in the meantime, and let the reader choose a different key. Keys in
 attached stores do not block a save. A key typed in place of the space's says that the
 space's projects move to it; an emptied one gives the key's form instead, since there is no key
-for them to move to. Once the space has issued a number its key stands as
-text with the reason it does not change, since it is in those numbers; a renamed space says
+for them to move to. Show the saved name and key in the window title. Once the space has issued
+a number, remove the key field. A renamed space says
 that what names the space by its name will no longer find it under the form, over the foot's
 buttons, from the first letter typed, and the foot's buttons go down by those words while the
 form above stays where it stood in the window; no room is held for them, since held over the
@@ -942,9 +945,8 @@ buttons it stood there as a blank of some 100px while nothing was renamed, and h
 name, as a gap between the name and the key farther than between any other two fields.
 The projects stand one a row, by name as the interface's language orders names, whatever the
 browser's language is, so a Russian interface puts Cyrillic names before Latin ones: a radio
-that makes it the default, on the name's first line however the name wraps; its name, which
-takes at most two fifths of the row and wraps there rather than take its folder's room; its
-folder, cut in its middle so that its last folder, which tells one project from the next, stays
+that makes it the default, on the name's first line however the name wraps; its name and marks beside the remove control, with its folder underneath,
+cut in its middle so that its last folder, which tells one project from the next, stays
 whole while the row has room for it, and shown whole in its hint, its «…» against that last
 folder in every row: given the whole room before the last folder, the cut start hid whole
 letters and left what was left of one empty after its «…», from none to some 8px; a last

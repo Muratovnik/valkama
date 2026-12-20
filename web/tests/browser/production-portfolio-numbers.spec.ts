@@ -40,8 +40,7 @@ const WORDS = {
     labels: ['Triage', 'Ready', 'In progress'],
     own: 'Own cards: 412',
     board: 'Board filters',
-    shared: 'cards from other spaces on shared projects',
-    guide: 'What counts here?',
+    guide: 'Space contents',
     detail: 'Triage includes tasks, goals and stages. Ready and In progress count tasks only.',
     waiting: 'Answer questions in MAIN (12)',
     oldStore: 'No data: an earlier build wrote this space’s store.',
@@ -51,8 +50,7 @@ const WORDS = {
     labels: ['Не разобрано', 'Готово к работе', 'В работе'],
     own: 'Своих карточек: 412',
     board: 'Фильтры доски',
-    shared: 'карточки других пространств по общим проектам',
-    guide: 'Что входит в подсчёт?',
+    guide: 'Состав пространства',
     detail:
       'в «Не разобрано» входят задачи, цели и этапы, в «Готово к работе» и «В работе» — только задачи.',
     waiting: 'Ответить на вопросы в MAIN (12)',
@@ -119,18 +117,28 @@ for (const size of SIZES) {
       const cards = page.locator('[data-scroll-owner="planning-portfolio"]').getByRole('article')
       await expect(cards).toHaveCount(3)
       const first = cards.first()
-      await expect(first.getByText(words.own, { exact: true })).toBeVisible()
       const filters = first.getByRole('group', { name: words.board })
-      await expect(filters.getByText(words.board, { exact: true })).toBeVisible()
-      await expect(page.getByText(words.shared)).toBeVisible()
-      const guide = page.getByRole('button', { name: words.guide })
+      await expect(filters).toBeVisible()
+      const guide = first.getByRole('button', { name: words.guide })
+      await expect(first.getByText(words.own, { exact: true })).toBeHidden()
       await guide.press('Enter')
-      await expect(page.getByText(words.detail)).toBeVisible()
+      await expect(first.getByText(words.detail)).toBeVisible()
+      await expect(first.getByText(words.own, { exact: true })).toBeVisible()
       await guide.press('Space')
-      await expect(page.getByText(words.detail)).toBeHidden()
+      await expect(first.getByText(words.detail)).toBeHidden()
       await expect(guide).toBeFocused()
 
       await page.evaluate(() => document.fonts.ready)
+      const titleBox = await first
+        .getByText(SPACES[0]?.title ?? 'Missing title', { exact: true })
+        .boundingBox()
+      const label = filters.getByText(words.labels[0] ?? 'Missing state', { exact: true })
+      const start = await label.boundingBox()
+      await label.hover()
+      expect(start?.x).toBe(titleBox?.x)
+      const hovered = await label.boundingBox()
+      expect(hovered?.x).toBe(start?.x)
+
       for (const { title } of SPACES.slice(0, 2)) {
         const card = page.getByRole('article').filter({ hasText: title })
         const name = card.getByText(title, { exact: true })
@@ -239,7 +247,7 @@ for (const size of SIZES) {
   })
 }
 
-for (const count of [15, 19]) {
+for (const count of [6, 15, 19]) {
   test(`all ${count} projects remain reachable without moving the next space`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await installBackend(page)

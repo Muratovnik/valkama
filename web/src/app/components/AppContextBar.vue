@@ -171,7 +171,6 @@ const projectChoices = computed<ChoiceOption[]>(() => {
       value: projectValue(project.project_id),
       label: project.display_name,
       icon: 'client' as const,
-      title: t('platform.scope.filteredScope', { key: space.space_key }),
       description:
         project.space_key === null
           ? t('platform.scope.externalUnknown', { key: space.space_key })
@@ -373,22 +372,29 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
     >
       <div class="scope-choices">
         <Choices />
-        <strong v-if="spaceEntries.length">{{ t('spaceWindow.menu') }}</strong>
-        <VButton
-          v-for="action in spaceEntries"
-          :key="action.key"
-          class="scope-action"
-          variant="text"
-          :disabled="action.disabled"
-          @click="run(action)"
+        <div
+          v-if="spaceEntries.length"
+          class="scope-actions"
+          role="group"
+          :aria-label="t('spaceWindow.menu')"
         >
-          <VIcon
-            v-if="action.icon"
-            :name="action.icon"
-            :size="16"
-          />
-          {{ action.label }}
-        </VButton>
+          <strong>{{ t('spaceWindow.menu') }}</strong>
+          <VButton
+            v-for="action in spaceEntries"
+            :key="action.key"
+            class="scope-action"
+            variant="text"
+            :disabled="action.disabled"
+            @click="run(action)"
+          >
+            <VIcon
+              v-if="action.icon"
+              :name="action.icon"
+              :size="16"
+            />
+            {{ action.label }}
+          </VButton>
+        </div>
       </div>
     </DialogFrame>
   </Teleport>
@@ -474,21 +480,27 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   }
 }
 
-.scope-choices {
+.scope-actions {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-rule);
 
   & .scope-action {
     justify-content: flex-start;
   }
+}
 
-  & .scope-action + .scope-action:last-child {
-    margin-top: var(--space-3);
-  }
+.scope-choices {
+  display: grid;
+  gap: var(--space-4);
 
   & :is(.operating-scope, .project-scope) {
+    display: grid;
+    gap: var(--space-2);
     min-width: 0;
     max-width: none;
+    font: var(--font-label);
   }
 
   & :deep(.choice-select) {
