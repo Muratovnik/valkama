@@ -155,18 +155,23 @@ const snapshotHeading = computed(() =>
     .filter(Boolean)
     .join(' · '),
 )
-const groups = computed(() => [
-  {
-    key: 'current',
-    label: t('volumes.numbers.current'),
-    numbers: numbers.value.filter((number) => !number.inPeriod),
-  },
-  {
-    key: 'period',
-    label: t('volumes.numbers.period', { range: words.dateRange(props.period) }),
-    numbers: numbers.value.filter((number) => number.inPeriod),
-  },
-])
+const groups = computed(() => {
+  const period = t('volumes.numbers.period', { range: words.dateRange(props.period) })
+  return [
+    {
+      key: 'current',
+      label: t('volumes.numbers.current'),
+      heading: snapshotHeading.value,
+      numbers: numbers.value.filter((number) => !number.inPeriod),
+    },
+    {
+      key: 'period',
+      label: period,
+      heading: period,
+      numbers: numbers.value.filter((number) => number.inPeriod),
+    },
+  ]
+})
 
 function press(number: VolumesNumber) {
   if (number.target.kind !== 'none') emit('open', number.target)
@@ -185,9 +190,7 @@ function press(number: VolumesNumber) {
       :data-count-window="group.key"
       :aria-label="group.label"
     >
-      <h2 class="volumes-number-group-title">
-        {{ group.key === 'current' ? snapshotHeading : group.label }}
-      </h2>
+      <h2 class="volumes-number-group-title">{{ group.heading }}</h2>
       <ul class="volumes-number-list">
         <li
           v-for="number in group.numbers"
