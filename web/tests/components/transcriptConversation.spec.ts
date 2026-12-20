@@ -47,7 +47,7 @@ it.each([true, false])('returns to the end before a new entry, live=%s', async (
     feed.scrollTop = 320
     await history.trigger('scroll')
     const button = wrapper.get('button')
-    expect(button.text()).toBe(i18n.global.t('transcript.latest'))
+    expect(button.attributes('aria-label')).toBe(i18n.global.t('transcript.latest'))
     await button.trigger('click')
     expect(feed.scrollTop).toBe(640)
     expect(load).toHaveBeenCalledTimes(1)
@@ -120,6 +120,7 @@ it('preserves the reader position across earlier pages and new entries and clear
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(3)
+    expect(wrapper.get('button').attributes('aria-label')).toContain('New entries: 1')
     expect(feed.scrollTop).toBe(206)
     expect(
       get.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('after')),
