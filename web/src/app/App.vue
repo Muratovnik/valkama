@@ -241,6 +241,7 @@ const {
   visibleKeys,
   updateState,
 } = useWorkspaceTabs({
+  spaces: () => contextReady.value?.spaces ?? [],
   route,
   manifest: activeManifest,
   ready: workspaceReady,

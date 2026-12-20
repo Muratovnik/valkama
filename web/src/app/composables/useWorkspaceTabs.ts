@@ -16,6 +16,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
+import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
 type Card = {
   readonly dirty: boolean
@@ -29,6 +30,7 @@ type Card = {
  * stay in memory. Stable keys keep editors and scroll owners mounted across groups.
  */
 export function useWorkspaceTabs({
+  spaces,
   route,
   manifest,
   moduleHoldsDialog,
@@ -42,6 +44,7 @@ export function useWorkspaceTabs({
   route: Ref<PlatformRoute>
   moduleHoldsDialog?: (key: string) => boolean
   onLocalSelection?: () => void
+  spaces?: () => readonly SpaceName[]
   translate: (manifest: ModuleManifest, board?: boolean) => string
   write: (route: PlatformRoute, mode?: 'push' | 'replace', onRefused?: () => void) => void
 }) {
@@ -64,7 +67,7 @@ export function useWorkspaceTabs({
   let serial = 0
 
   const tabs = computed(() =>
-    workspaceTabs(entries.value, translate, (key) => cards.get(key)?.dirty ?? false),
+    workspaceTabs(entries.value, translate, (key) => cards.get(key)?.dirty ?? false, spaces?.()),
   )
 
   function append(content: Content, address = route.value, after?: string) {

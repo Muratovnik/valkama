@@ -120,6 +120,8 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await search.fill(workItemRef.reference.toLowerCase())
     const first = dialog.getByRole('option').first()
     await expect(first).toContainText(LONG_TITLE)
+    await expect(first).toHaveAccessibleName(/MAIN-264.*…174000/u)
+    await expect(dialog.getByRole('option').nth(1)).toHaveAccessibleName(/MAIN-264.*…174001/u)
     await expect(first).toHaveAttribute('data-highlighted', '')
     await expect(status).toContainText('Store not attached: AWAY')
     const more = dialog.getByRole('button', { name: 'Show more matches' })
@@ -357,6 +359,7 @@ test.describe('in Russian', () => {
               },
               1,
             ),
+            finderRow({ reference: workItemRef.reference, title: LONG_TITLE, writable: false }, 2),
           ],
           coverage: [
             { space_ref: spaceRef, status: 'searched', reason: null },
@@ -385,6 +388,8 @@ test.describe('in Russian', () => {
     await expect(status).toContainText('Хранилище не подключено: AWAY')
     await expect(dialog.getByRole('button', { name: 'Показать ещё совпадения' })).toBeVisible()
     await expect(dialog.getByRole('option').first()).toHaveAttribute('data-highlighted', '')
+    await expect(dialog.getByRole('option').first()).toHaveAccessibleName(/MAIN-264.*…174000/u)
+    await expect(dialog.getByRole('option').nth(1)).toHaveAccessibleName(/MAIN-264.*…174001/u)
     await expectNoSilentClipping(page, 'Russian finder at 390px')
     await page.screenshot({ path: testInfo.outputPath('w-search-ru-results-390.png') })
   })

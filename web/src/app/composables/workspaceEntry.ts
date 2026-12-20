@@ -5,6 +5,11 @@ import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { sameScope } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { conversationLabels } from '@/shared/lib/actor.ts'
+import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
+import type { SpaceName } from '@/shared/lib/spaceNames.ts'
+
+type Space = Pick<SpaceName, 'space_key' | 'data_scope_id'>
 
 export type Content =
   | { kind: 'module'; manifest: ModuleManifest }
@@ -33,11 +38,16 @@ export function identifies(tab: Entry, route: PlatformRoute) {
 function workspaceLabel(
   row: Entry,
   entries: readonly Entry[],
+  { spaces, conversation }: { spaces: readonly Space[]; conversation: (id: string) => string },
   translate: (manifest: ModuleManifest, board?: boolean) => string,
 ) {
   if (row.kind === 'card') {
-    const project = row.route.scope.kind === 'space' && row.route.scope.project_ref
-    return project ? [row.reference, project.project_id].join(' · ') : row.reference
+    const { scope } = row.route
+    return scope.kind === 'space'
+      ? [spaceKeyLabel(spaces, scope.space_ref, row.reference), scope.project_ref?.project_id]
+          .filter(Boolean)
+          .join(' · ')
+      : row.reference
   }
   if (row.kind === 'conversation') {
     // A retained conversation can outlive its row in the live directory.
@@ -49,15 +59,18 @@ function workspaceLabel(
     const sameSpace = duplicate.some(
       (other) => other !== row && other.kind === 'conversation' && other.space === row.space,
     )
-    const qualifier = sameSpace || !row.space ? `#${row.key}` : row.space
+    const qualifier = sameSpace || !row.space ? conversation(row.target.session_id) : row.space
     return [qualifier, row.title].join(' · ')
   }
-  if (row.kind === 'link') return linkLabel(row.link)
+  if (row.kind === 'link')
+    return row.link.kind === 'item'
+      ? spaceKeyLabel(spaces, row.link.item.space_ref, row.link.item.reference)
+      : linkLabel(row.link)
   const { scope } = row.route
   if (scope.kind === 'global') return translate(row.manifest)
   return [
     row.route.module_id === 'planning' ? null : translate(row.manifest),
-    scope.space_ref.space_key,
+    spaceKeyLabel(spaces, scope.space_ref),
     scope.project_ref?.project_id,
   ]
     .filter(Boolean)
@@ -85,10 +98,21 @@ export function workspaceTabs(
   entries: readonly Entry[],
   translate: (manifest: ModuleManifest, board?: boolean) => string,
   dirty: (key: string) => boolean,
+  directory: readonly Space[] = [],
 ) {
-  const labels = entries.map((row) => workspaceLabel(row, entries, translate))
+  const spaces = [...directory]
+  const sessions = []
+  for (const row of entries) {
+    if (row.kind === 'conversation') sessions.push(row.target.session_id)
+    else if (row.kind === 'link') {
+      if (row.link.kind === 'item') spaces.push(row.link.item.space_ref)
+    } else if (row.route.scope.kind === 'space') spaces.push(row.route.scope.space_ref)
+  }
+  const conversation = conversationLabels(sessions)
+  const label = (row: Entry) => workspaceLabel(row, entries, { spaces, conversation }, translate)
+  const labels = entries.map((row) => label(row))
   return entries.map((row, index) => {
-    const title = labels[index] ?? workspaceLabel(row, entries, translate)
+    const title = labels[index] ?? label(row)
     const duplicate = labels.indexOf(title) !== labels.lastIndexOf(title)
     const board =
       row.kind === 'module' &&

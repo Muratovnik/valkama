@@ -51,19 +51,20 @@ export function spaceName(
 export function spaceKeyLabel(
   spaces: readonly Pick<SpaceName, 'data_scope_id' | 'space_key'>[],
   scope: Pick<SpaceName, 'data_scope_id' | 'space_key'>,
+  label = scope.space_key,
 ): string {
   const { data_scope_id: id, space_key: key } = scope
   const stores = spaces
     .filter((space) => space.space_key === key && space.data_scope_id !== id)
     .map((space) => space.data_scope_id)
-  if (stores.length === 0) return key
+  if (stores.length === 0) return label
   for (let length = 6; length < id.length; length += 1) {
     const start = id.slice(0, length)
-    if (!stores.some((other) => other.startsWith(start))) return `${key} · ${start}…`
+    if (!stores.some((other) => other.startsWith(start))) return `${label} · ${start}…`
     const end = id.slice(-length)
-    if (!stores.some((other) => other.endsWith(end))) return `${key} · …${end}`
+    if (!stores.some((other) => other.endsWith(end))) return `${label} · …${end}`
   }
-  return `${key} · ${id}`
+  return `${label} · ${id}`
 }
 
 /** Same-named spaces in the finder keep their key; repeated keys also need the store. */
@@ -72,13 +73,14 @@ export function distinguishedSpaceName(
   space: Pick<SpaceName, 'data_scope_id' | 'space_key'>,
 ): string {
   const name = spaceName(spaces, space)
+  const key = spaceKeyLabel(spaces, space)
+  if (key !== space.space_key) return name === space.space_key ? key : `${key} · ${name}`
   const others = spaces.filter(
     (item) =>
       item.name.toLocaleLowerCase() === name.toLocaleLowerCase() &&
       (item.space_key !== space.space_key || item.data_scope_id !== space.data_scope_id),
   )
   if (!others.length) return name
-  const key = spaceKeyLabel(others, space)
   return name === space.space_key ? key : `${name} · ${key}`
 }
 

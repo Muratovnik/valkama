@@ -20,6 +20,7 @@
  * fades keeps the place its last state gave it.
  */
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
+import { conversationLabels } from '@/shared/lib/actor.ts'
 import { firstInSession, onView } from '@/shared/lib/liveWorkRows.ts'
 import type { ShownRow } from '@/shared/lib/liveWorkRows.ts'
 import { holdsTerm } from '@/shared/lib/textFold.ts'
@@ -104,7 +105,11 @@ function placeOf(list: LiveList, row: ShownRow): ItemEntry[] | LiveEntry[] | und
 
 /** Names starting alike can look identical after clipping. Use the same short session
  * identity in both lists for any such group, even when their endings differ. */
-export function similarNames<T>(rows: readonly T[], label: (row: T) => string) {
+export function conversationIdentities<T>(
+  rows: readonly T[],
+  label: (row: T) => string,
+  id: (row: T) => string,
+) {
   const beginning = (row: T) => label(row).toLowerCase().slice(0, 16)
   const seen = new Set<string>()
   const repeated = new Set<string>()
@@ -113,17 +118,21 @@ export function similarNames<T>(rows: readonly T[], label: (row: T) => string) {
     if (seen.has(name)) repeated.add(name)
     seen.add(name)
   }
-  return (row: T) => repeated.has(beginning(row))
+  const identity = conversationLabels(rows.map((row) => id(row)))
+  return (row: T) => (repeated.has(beginning(row)) ? identity(id(row)) : undefined)
 }
 
 function appendSessions(list: LiveList, sessions: readonly LiveSession[]) {
-  const similar = similarNames(sessions, (session) => session.title ?? session.folder)
+  const identity = conversationIdentities(
+    sessions,
+    (session) => session.title ?? session.folder,
+    (session) => session.session,
+  )
   for (const session of sessions) {
-    const sameName = similar(session)
     const entry: SessionEntry = {
       kind: 'session',
       session,
-      ...(sameName ? { identity: session.session.slice(-8) } : {}),
+      identity: identity(session),
     }
     if (onView(session)) list.live.push(entry)
     else list.long.push(entry)

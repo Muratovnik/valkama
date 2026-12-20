@@ -86,6 +86,10 @@ export function distinctIdLabels(
 /** Leave room for the last four characters within a session's usual width. */
 export const sessionLabels = (ids: Iterable<string>) => distinctIdLabels(ids, sessionStart, 8)
 
+/** Navigation leads with the tail so conversations begun together differ immediately. */
+export const conversationLabels = (ids: Iterable<string>) =>
+  distinctIdLabels(ids, (value) => value.slice(-8), 6)
+
 /**
  * Who holds a work item or a step, as every surface prints it. The server
  * names a holder whose client proved its session `claude (session 5937…)`,
