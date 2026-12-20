@@ -775,7 +775,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-5);
   min-width: 0;
   min-height: 0;
   padding: var(--space-2) var(--space-3);
@@ -796,7 +796,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-5);
   min-height: calc(7 * var(--size-control-height));
 }
 

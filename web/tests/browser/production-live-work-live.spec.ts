@@ -187,7 +187,7 @@ function holdsTheGrid(lines: Line[], rowHeight: number) {
   const stacked = rows.find((line) => line.two && !line.session)
   expect(stacked).toBeDefined()
   for (const line of rows.filter((each) => !each.leadless)) {
-    if (line.two) near(line.detail, stacked?.title ?? 0, `${line.key} full-width status`)
+    if (line.two) near(line.detail, line.title, `${line.key} status below its title`)
     if (line.session) continue
     const peer = line.stacked ? stacked : one
     near(line.title, peer?.title ?? 0, `${line.key} title`)

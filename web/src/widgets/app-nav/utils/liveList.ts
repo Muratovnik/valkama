@@ -22,7 +22,7 @@
 import type { LiveSession } from '@/shared/api/liveFrameModel.ts'
 import { conversationLabels } from '@/shared/lib/actor.ts'
 import { firstInSession, onView } from '@/shared/lib/liveWorkRows.ts'
-import type { ShownRow } from '@/shared/lib/liveWorkRows.ts'
+import type { ShownRow, ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { holdsTerm } from '@/shared/lib/textFold.ts'
 
 /** An item as the list draws it, with the title of the item it belongs to, if any. */
@@ -37,6 +37,7 @@ export interface ItemEntry {
 interface SessionEntry {
   kind: 'session'
   session: LiveSession
+  folderInHeading?: boolean
   /** Distinguishes two names that would otherwise read alike. */
   identity?: string
 }
@@ -122,7 +123,14 @@ export function conversationIdentities<T>(
   return (row: T) => (repeated.has(beginning(row)) ? identity(id(row)) : undefined)
 }
 
-function appendSessions(list: LiveList, sessions: readonly LiveSession[]) {
+const comparable = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[-_\s]+/gu, ' ')
+
+function appendSessions(list: LiveList, sessions: readonly LiveSession[], space?: ShownSpace) {
+  const heading = space?.projects?.length === 1 ? comparable(space.name) : ''
   const identity = conversationIdentities(
     sessions,
     (session) => session.title ?? session.folder,
@@ -133,6 +141,7 @@ function appendSessions(list: LiveList, sessions: readonly LiveSession[]) {
       kind: 'session',
       session,
       identity: identity(session),
+      folderInHeading: Boolean(heading && comparable(session.folder) === heading),
     }
     if (onView(session)) list.live.push(entry)
     else list.long.push(entry)
@@ -142,6 +151,7 @@ function appendSessions(list: LiveList, sessions: readonly LiveSession[]) {
 export function liveList(
   rows: readonly ShownRow[],
   sessions: readonly LiveSession[] = [],
+  space?: ShownSpace,
 ): LiveList {
   const titles = new Map(rows.map((row) => [row.reference, row.title]))
   const list: LiveList = { live: [], related: [], held: [], long: [], quiet: [], pinned: [] }
@@ -153,7 +163,7 @@ export function liveList(
     }
     placeOf(list, row)?.push(entry)
   }
-  appendSessions(list, sessions)
+  appendSessions(list, sessions, space)
   const seen = new Set<string>()
   list.live = list.live.sort(asking).filter((entry) => {
     if (entry.kind === 'session' || firstInSession(seen, entry.row)) return true
