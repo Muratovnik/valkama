@@ -401,6 +401,9 @@ describe('the Agent decisions page', () => {
     const row = rows(page)[0]
     const link = row.get('a[aria-label="Open card MAIN-1"]')
     expect(link.attributes('href')).toBe('/open/MAIN-1')
+    expect(row.findAll('a[href="/open/MAIN-1"]')).toHaveLength(1)
+    expect(row.get('a[href="/open/MAIN-3"]').text()).toBe('MAIN-3')
+    expect(row.text()).toContain('accepted MAIN-1 under MAIN-3')
     await link.trigger('click', { button: 0 })
     expect(opened).toEqual(['MAIN-1'])
     const event = row.get('a[aria-label^="Open the decision event for MAIN-1"]')

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** Completed turns share the questions dialog. Only a successful session opening records a receipt. */
+/** Reading and launching leave a turn here until the reader explicitly marks it. */
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
 import ResultNotice from '@/features/session-open/ResultNotice.vue'
+import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -13,16 +14,22 @@ import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { failureMessageKey, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { sessionName } from '@/shared/lib/actor.ts'
+import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope | null }>()
 const emit = defineEmits<{ summary: [label: string] }>()
 const { t, d } = useI18n()
 const items = ref<TurnResult[]>([])
 const more = ref(false)
+const paging = ref(false)
+const pageFailed = ref(false)
+const saving = ref(new Set<string>())
+let pages = 1
 const failure = ref<TypedFailure | null>(null)
 const loaded = ref(false)
 const { shown, held } = useLoadingPresence(() => !loaded.value && !failure.value)
@@ -47,9 +54,8 @@ const unsaved = ref(new Set<string>())
 const rows = computed(() =>
   items.value.map((row) => ({
     row,
-    name: row.reference
-      ? [row.reference, row.title].join(' ')
-      : sessionName(row.client, row.session),
+    name:
+      [row.reference, row.title].filter(Boolean).join(' ') || sessionName(row.client, row.session),
     date: d(new Date(row.at), 'activity'),
     key: turnKey(row),
     retry: unsaved.value.has(turnKey(row)),
@@ -73,7 +79,7 @@ function interacting() {
   )
 }
 
-async function refresh(force = false) {
+async function refresh(force = false, append = false) {
   // Focus and visibility often fire together. Keep the pending read for this
   // scope, and only supersede it on scope change, receipt or explicit retry.
   if (document.visibilityState === 'hidden') return
@@ -81,24 +87,54 @@ async function refresh(force = false) {
   current?.abort()
   const request = new AbortController()
   current = request
+  paging.value = append
   try {
-    const answer = await fetchTurnResults(props.scope, request.signal)
+    const scope = props.scope
+    const next = append ? [...items.value] : []
+    const seen = new Set(next.map((row) => row.event_id))
+    let hasMore = false
+    let read = 0
+    do {
+      const last = next.at(-1)
+      const answer = last
+        ? await fetchTurnResults(scope, request.signal, last.event_id)
+        : await fetchTurnResults(scope, request.signal)
+      if (request.signal.aborted) return
+      if (answer.has_more && !answer.items.length) throw new Error('Empty continuation')
+      for (const item of answer.items) {
+        if (seen.has(item.event_id)) throw new Error('Repeated turn result')
+        seen.add(item.event_id)
+        next.push(item)
+      }
+      hasMore = answer.has_more
+      read += 1
+    } while (!append && hasMore && read < pages)
     // A background read may finish after someone moved to an action.
     if (request.signal.aborted || (!force && interacting())) return
-    items.value = answer.items
-    more.value = answer.has_more
+    items.value = next
+    more.value = hasMore
+    pages = append ? pages + 1 : read
+    pageFailed.value = false
     failure.value = null
     loaded.value = true
   } catch (error) {
-    if (!request.signal.aborted) failure.value = typedFailure(error)
+    if (!request.signal.aborted) {
+      pageFailed.value = append
+      failure.value = typedFailure(error)
+    }
   } finally {
-    if (current === request) current = undefined
+    if (current === request) {
+      current = undefined
+      paging.value = false
+    }
   }
 }
 
-async function opened(row: TurnResult) {
+async function markRead(row: TurnResult) {
   const key = scopeKey.value
   const turn = turnKey(row)
+  if (saving.value.has(turn)) return
+  saving.value.add(turn)
   try {
     await recordOpenedResult(row)
     if (!mounted || key !== scopeKey.value) return
@@ -108,6 +144,8 @@ async function opened(row: TurnResult) {
     void refresh(true)
   } catch {
     if (mounted && key === scopeKey.value) unsaved.value.add(turn)
+  } finally {
+    saving.value.delete(turn)
   }
 }
 
@@ -121,6 +159,9 @@ watch(
     current = undefined
     items.value = []
     more.value = false
+    pages = 1
+    pageFailed.value = false
+    paging.value = false
     failure.value = null
     loaded.value = false
     unsaved.value.clear()
@@ -151,7 +192,7 @@ defineExpose({ refresh: () => void refresh(true) })
     >
     <ResultNotice
       v-else-if="failure"
-      @retry="refresh(true)"
+      @retry="refresh(true, pageFailed)"
     >
       {{ t('requests.hub.resultsFailed') }} {{ reason }}
     </ResultNotice>
@@ -166,38 +207,53 @@ defineExpose({ refresh: () => void refresh(true) })
         class="turn-row"
       >
         <div class="turn-action">
-          <OpenAction
-            variant="text"
+          <TranscriptAction
             :session="row.session"
-            :name="name"
-            hide-copy
-            @opened="opened(row)"
+            :client="row.client"
+            :label="name"
+            :short-id="name"
           />
-          <SessionCopy
-            v-if="!row.reference"
+          <SessionCopy :session="row.session" />
+          <OpenAction
+            destination
+            :transcript="false"
+            :family="sessionFamilyOf(row.client)"
             :session="row.session"
           />
         </div>
-        <time
-          class="turn-time"
-          :datetime="row.at"
-          >{{ date }}</time
-        >
+        <div class="turn-details">
+          <time
+            class="turn-time"
+            :datetime="row.at"
+            >{{ row.title || row.reference ? row.client : t('requests.hub.sessionOnly') }} ·
+            {{ date }}</time
+          >
+          <VButton
+            v-if="!retry"
+            variant="text"
+            size="compact"
+            :aria-busy="saving.has(key)"
+            @click="markRead(row)"
+            >{{ t('requests.hub.markRead') }}</VButton
+          >
+        </div>
         <ResultNotice
           v-if="retry"
           class="receipt-notice"
-          @retry="opened(row)"
+          @retry="markRead(row)"
         >
           {{ t('requests.hub.resultUnsaved') }}
         </ResultNotice>
       </li>
     </ul>
-    <p
+    <VButton
       v-if="more"
-      class="turn-time"
+      variant="text"
+      :aria-busy="paging"
+      @click="!paging && refresh(true, true)"
     >
       {{ t('requests.hub.resultsMore') }}
-    </p>
+    </VButton>
   </section>
 </template>
 
@@ -224,8 +280,21 @@ defineExpose({ refresh: () => void refresh(true) })
   list-style: none;
 }
 
+.turn-row {
+  padding-block: var(--space-3);
+}
+.turn-row + .turn-row {
+  border-block-start: 1px solid var(--color-rule);
+}
+.turn-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
 .turn-action {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
   min-width: 0;

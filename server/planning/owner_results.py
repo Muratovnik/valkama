@@ -26,7 +26,7 @@ _OWN_END = "e.kind = 'turn_end' AND COALESCE(e.agent_id, '') = ''"
 # client and this machine need not have identical clocks.
 _LATEST = (
     "WITH latest AS MATERIALIZED ("  # noqa: S608 - the event predicate is constant
-    " SELECT s.id AS session, s.work_item_id, s.client,"
+    " SELECT s.id AS session, s.work_item_id, s.client, s.label,"
     " (SELECT e.id FROM execution_events e WHERE e.session_id = s.id"
     f" AND e.session_id IS NOT NULL AND {_OWN_END}"
     " ORDER BY julianday(coalesce(e.occurred_at, e.received_at)) DESC, e.id DESC LIMIT 1)"
@@ -77,7 +77,7 @@ def _validate(parameters: Mapping[str, list[str]], *extra: str) -> None:
 
 
 def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
-    _validate(parameters)
+    _validate(parameters, "before")
     filters = task_filter.named(parameters.get("task_kind", []), parameters.get("task_label", []))
     scope, space_key, project = (
         parameters.get(key, [""])[0] for key in ("data_scope_id", "space_key", "project_id")
@@ -88,6 +88,20 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
         return {"items": [], "has_more": False}
     space = read_model.space_by_key(conn, space_key) if space_key else None
     conditions, args = item_projects.space_read(conn, space, project or None)
+    if "before" in parameters:
+        raw = parameters["before"][0]
+        if not re.fullmatch(r"[1-9][0-9]{0,15}", raw) or int(raw) > 2**53 - 1:
+            raise model.PlanningError("invalid turn result position")
+        # A receipt or a newer turn can hide the boundary, but its event is immutable.
+        boundary = conn.execute(
+            "SELECT julianday(coalesce(e.occurred_at, e.received_at)) FROM execution_events e"  # noqa: S608 - constant predicate
+            f" WHERE e.id = ? AND {_OWN_END}",
+            (int(raw),),
+        ).fetchone()
+        if boundary is None:
+            raise model.PlanningError("unknown turn result position")
+        conditions.append("(julianday(coalesce(e.occurred_at, e.received_at)), e.id) < (?, ?)")
+        args.extend((boundary[0], int(raw)))
     if filters:
         extra, values = filters.condition()
         conditions.extend(extra)
@@ -96,7 +110,8 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
     query = (
         f"{_LATEST} SELECT r.session, e.id AS event_id,"  # noqa: S608 - fixed SQL and bound filters
         " COALESCE(e.occurred_at, e.received_at) AS at,"
-        f" r.client, i.title, CASE WHEN i.number IS NOT NULL THEN {human_id_sql('p.key', 'i.number')} END"
+        " r.client, COALESCE(i.title, NULLIF(trim(r.label), '')) AS title,"
+        f" CASE WHEN i.number IS NOT NULL THEN {human_id_sql('p.key', 'i.number')} END"
         " AS reference FROM latest r JOIN execution_events e ON e.id = r.event_id"
         f" LEFT JOIN work_items i ON i.work_item_id = COALESCE(r.work_item_id, ({_ITEM_IN_TURN}))"
         " LEFT JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"

@@ -52,7 +52,11 @@ const showsExcerpt = computed(() => props.view === 'excerpt' && !props.open)
 const chosenMark = computed(() => props.live && props.chosen)
 
 const label = computed(() => {
-  const nodes = parseRichInline(props.option.label)
+  const { label, recommended } = props.option
+  const words = recommended
+    ? label.replace(/\s+\((?:recommended|рекомендую|рекомендуется)\)\s*$/iu, '')
+    : label
+  const nodes = parseRichInline(words || label)
   return props.live ? nodes : unlinked(nodes)
 })
 </script>

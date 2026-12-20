@@ -27,6 +27,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   all: []
+  narrow: [scope: QuestionScope]
   close: []
   count: [value: PendingCount | null]
   open: [route: PlatformRoute]
@@ -66,6 +67,7 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
     :results-outside="outside"
     :pane="documentBeside.pane"
     @all="emit('all')"
+    @narrow="emit('narrow', $event)"
     @close="emit('close')"
     @select="(target) => emit('select', target)"
     @open="(route) => emit('open', route)"

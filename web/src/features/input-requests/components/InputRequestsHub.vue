@@ -29,7 +29,8 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
-import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
+import { distinguishedSpaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -54,6 +55,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'all': []
+  'narrow': [scope: QuestionScope]
   'close': []
   'count': [value: PendingCount | null]
   'open': [route: PlatformRoute]
@@ -163,11 +165,29 @@ const directoryQuestions = computed(
   () => section.value === 'questions' && (!props.scope || props.scope.ownQuestionsOnly),
 )
 const subtitle = computed(() => (directoryQuestions.value ? '' : words.value.subtitle))
-const scopeCount = computed(() => {
-  const count = shown.value.count
-  if (!count || count === 'unknown') return words.value.subtitle
-  return [words.value.subtitle, count.incomplete ? `${count.value}+` : count.value].join(' · ')
-})
+const choices = computed(() =>
+  spaces.value.flatMap(({ data_scope_id, space_key }) => {
+    const space = { data_scope_id, space_key }
+    const name = distinguishedSpaceName(spaces.value, space)
+    const scope = { space, project: null, kinds: [], labels: [] }
+    return [
+      {
+        value: JSON.stringify([space, 'own']),
+        label: t('requests.ownSpace', { space: name }),
+        scope: { ...scope, ownQuestionsOnly: true },
+      },
+      {
+        value: JSON.stringify([space, 'board']),
+        label: t('requests.scopeSpace', { space: name }),
+        scope,
+      },
+    ]
+  }),
+)
+function narrow(value: string) {
+  const choice = choices.value.find((option) => option.value === value)
+  if (choice) emit('narrow', choice.scope)
+}
 const hasVisibleAnswer = () => shown.value.entries.some((entry) => seesAnswer(entry))
 const refreshButton = ref<InstanceType<typeof VButton> | null>(null)
 const refreshHint = computed(() =>
@@ -241,7 +261,16 @@ watch(
         v-if="directoryQuestions"
         class="directory-questions"
       >
-        <span>{{ scopeCount }}</span>
+        <ChoiceSelect
+          v-if="!scope && choices.length"
+          size="compact"
+          :options="choices"
+          :label="words.subtitle"
+          :placeholder="words.subtitle"
+          model-value=""
+          @update:model-value="narrow"
+        />
+        <span v-else>{{ words.subtitle }}</span>
         <VButton
           v-if="scope"
           variant="text"
