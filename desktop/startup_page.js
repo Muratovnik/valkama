@@ -236,40 +236,165 @@ function renderSkeletonPage(view, navWidth) {
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: ${c.background}; }
 body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 'Segoe UI', system-ui, sans-serif; }
-.sk { position: fixed; inset: 0; display: grid; grid-template-columns: var(--sk-folded, var(--sk-rail)) minmax(0, 1fr); }
-.sk-rail { display: flex; flex-direction: column; min-height: 0; container-type: inline-size; }
-.sk-head { flex: none; height: 64px; padding: 17px 0 0 16px; color: ${c.onDark}; }
-.sk-mark { display: block; fill: currentColor; }
-.sk-list { display: flex; flex-direction: column; padding: 16px 12px; }
-.sk-foot { margin-top: auto; padding: 0 52px 16px 12px; }
-.sk-entry { position: relative; display: block; height: 40px; }
-.sk-entry + .sk-entry { margin-top: 2px; }
-.sk-list .sk-work { margin-top: 12px; }
-.sk-entry::before, .sk-entry::after { content: ''; position: absolute; border-radius: 5px; background: ${c.raised}; }
-/* An entry's icon and the bar of its label stand where the shell's icon and the line of its words do: the words of a work action start at 44px, a module's at 46px. */
-.sk-entry::before { left: 12px; top: 10px; width: 20px; height: 20px; }
-.sk-entry::after { left: 44px; top: 14.3px; width: 112px; height: 10px; }
-.sk-entry:nth-child(2)::after { width: 124px; }
-.sk-work::after { left: 46px; width: 56px; }
-.sk-foot .sk-entry::after { left: 46px; width: 72px; }
+/* Startup layout */
+.sk {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--sk-folded, var(--sk-rail)) minmax(0, 1fr);
+}
+.sk-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  container-type: inline-size;
+}
+.sk-head {
+  box-sizing: border-box;
+  flex: none;
+  height: 64px;
+  padding: 17px 0 0 16px;
+  color: ${c.onDark};
+}
+.sk-mark {
+  display: block;
+  fill: currentColor;
+}
+.sk-list,
+.sk-foot {
+  --sk-gutter: var(--space-3, 12px);
+  --sk-module-gap: var(--space-3, 12px);
+}
+.sk-list {
+  --sk-height: var(--size-control-height-compact, 36px);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2, 8px) var(--sk-gutter);
+}
+.sk-foot {
+  --sk-height: var(--size-control-height, 40px);
+  margin-top: auto;
+  padding: 0 calc(var(--sk-gutter) + var(--sk-height)) 16px var(--sk-gutter);
+}
+.sk-entry {
+  position: relative;
+  display: block;
+  height: var(--sk-height);
+}
+.sk-entry + .sk-entry {
+  margin-top: 2px;
+}
+.sk-list .sk-work {
+  margin-top: 12px;
+}
+.sk-entry::before,
+.sk-entry::after {
+  content: '';
+  position: absolute;
+  border-radius: 5px;
+  background: ${c.raised};
+}
+/* Match the centre of the text in the interface font, 0.7px above the icon centre. */
+.sk-entry::before {
+  left: var(--sk-gutter);
+  top: calc(var(--sk-height) / 2 - 10px);
+  width: 20px;
+  height: 20px;
+}
+.sk-entry::after {
+  left: calc(2 * var(--sk-gutter) + 20px);
+  top: calc(var(--sk-height) / 2 - 5.7px);
+  width: 112px;
+  height: 10px;
+}
+.sk-entry:nth-child(2)::after {
+  width: 124px;
+}
+.sk-work::after,
+.sk-foot .sk-entry::after {
+  left: calc(var(--sk-gutter) + 22px + var(--sk-module-gap));
+}
+.sk-work::after {
+  width: 56px;
+}
+.sk-foot .sk-entry::after {
+  width: 72px;
+}
+@container (150px <= width < 248px) {
+  .sk-list,
+  .sk-foot {
+    --sk-gutter: var(--space-1, 4px);
+    --sk-module-gap: var(--space-2, 8px);
+  }
+}
 @container (width < 150px) {
-  .sk-foot { padding-inline-end: 12px; }
-  .sk-entry::before { left: 10px; }
-  .sk-entry::after { display: none; }
+  .sk-foot {
+    padding-inline-end: var(--sk-gutter);
+  }
+  .sk-entry::before {
+    left: 10px;
+  }
+  .sk-entry::after {
+    display: none;
+  }
 }
-.sk-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: ${c.canvas}; }
-.sk-tabs { flex: none; margin-bottom: 4px; padding: 4px 12px 0; background: ${c.background}; }
-.sk-tabs::before { content: ''; display: block; width: 112px; height: 36px; border-radius: 8px 8px 0 0; background: ${c.canvas}; }
+.sk-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: ${c.canvas};
+}
+.sk-tabs {
+  flex: none;
+  margin-bottom: 4px;
+  padding: 4px 12px 0;
+  background: ${c.background};
+}
+.sk-tabs::before {
+  content: '';
+  display: block;
+  width: 112px;
+  height: 36px;
+  border-radius: 8px 8px 0 0;
+  background: ${c.canvas};
+}
 @media (pointer: coarse), (width <= 620px) {
-  .sk-tabs::before { height: 44px; }
+  .sk-tabs::before {
+    height: 44px;
+  }
 }
-.sk-panel { display: grid; flex: 1 1 auto; place-items: center; min-height: 0; }
+.sk-panel {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-height: 0;
+}
 @media (width <= 760px) {
-  .sk { grid-template-rows: 60px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
-  .sk-head { display: flex; justify-content: space-between; align-items: center; height: 60px; padding: 8px 12px 8px 16px; }
-  .sk-head::after { width: 110px; height: 32px; background: ${c.raised}; border-radius: 5px; content: ''; }
-  .sk-list, .sk-foot { display: none; }
+  .sk {
+    grid-template-rows: 60px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sk-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 60px;
+    padding: 8px 12px 8px 16px;
+  }
+  .sk-head::after {
+    width: 110px;
+    height: 32px;
+    background: ${c.raised};
+    border-radius: 5px;
+    content: '';
+  }
+  .sk-list,
+  .sk-foot {
+    display: none;
+  }
 }
+/* End startup layout */
 /* What the window waits for, said only once the wait is long enough to read it. */
 .sk-status { display: grid; gap: 8px; justify-items: center; max-width: 440px; padding: 24px; text-align: center; animation: appear 160ms ease-out ${delay}ms both; }
 @keyframes appear { from { opacity: 0; } }

@@ -133,6 +133,25 @@ const rampSteps = (tokens) =>
     ([name, token]) => name.startsWith('--font-size-') && /^\d+px$/.test(token.declared),
   )
 
+// The web page owns the layout. The window needs it before the server can answer.
+const startupLayout =
+  /\/\* Startup layout \*\/\r?\n([\s\S]+?)\r?\n[ \t]*\/\* End startup layout \*\//
+
+function windowLayout(source) {
+  const blocks = [...read('web/index.html').matchAll(new RegExp(startupLayout, 'g'))]
+  if (blocks.length !== 1) throw new Error('expected one startup layout in web/index.html')
+  const colors = new Map([...tokenMap(source, 'PAGE_TOKENS')].map(([key, token]) => [token, key]))
+  // Escape template literal syntax before inserting the window's own colour references.
+  return blocks[0][1]
+    .replaceAll(/^ {6}/gm, '')
+    .replaceAll(/[\\`$]/g, '\\$&')
+    .replaceAll(/var\((--color-[\w-]+)\)/g, (_, token) => {
+      const key = colors.get(token)
+      if (!key) throw new Error(`the startup layout needs ${token} in PAGE_TOKENS`)
+      return `\${c.${key}}`
+    })
+}
+
 const MIRRORS = [
   {
     file: 'web/src/shared/lib/uiSystem.ts',
@@ -223,6 +242,10 @@ const MIRRORS = [
         anchor: /const PAGE_COLORS = \{([^}]*)\}/,
         replace: (tokens, source) =>
           keyedLiterals(bodyOf(source, 'PAGE_COLORS'), tokenMap(source, 'PAGE_TOKENS'), tokens),
+      },
+      {
+        anchor: startupLayout,
+        replace: (_tokens, source) => windowLayout(source),
       },
     ],
   },
