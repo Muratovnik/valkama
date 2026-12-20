@@ -2,8 +2,11 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useVisiblePicks } from '@/widgets/work-item-views/composables/useTileSelection.ts'
+
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
+import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import { fetchWorkItem, planningRefusal, updateReviewedField } from '@/shared/api/planningApi.ts'
 import { PRIORITIES } from '@/shared/api/planningModel.ts'
@@ -19,7 +22,13 @@ import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-const props = defineProps<{ items: readonly SelectableItem[]; space: PlanningSpaceRef }>()
+const props = defineProps<{
+  items: readonly SelectableItem[]
+  space: PlanningSpaceRef
+  boardFilter?: WorkFilter
+  matches?: number
+  panelOpen?: boolean
+}>()
 const emit = defineEmits<{ changed: []; close: [] }>()
 const { t } = useI18n()
 type Field = 'priority' | 'add_label' | 'remove_label'
@@ -47,6 +56,7 @@ const priority = ref<string>('medium')
 const filter = ref('')
 const PAGE_SIZE = 50
 const picked = ref(new Map<string, BulkItem>())
+const resetByFilter = ref(false)
 const rows = ref<Entry[]>([])
 watch([choosing, () => rows.value.length > 0], () => placeFocus(stepHeading.value), {
   flush: 'post',
@@ -98,6 +108,44 @@ const candidates = computed(() => {
       holdsTerm(`${item.reference} ${item.title}`, term),
   )
 })
+const available = computed(() => new Map(candidates.value.map((item) => [item.work_item_id, item])))
+const { visible, track } = useVisiblePicks()
+const onScreen = computed(() =>
+  Array.from(visible).flatMap((node) => available.value.get(node.value) ?? []),
+)
+const tileSelection = {
+  available: (id: string) => available.value.has(id),
+  checked: (id: string) => picked.value.has(id),
+  mark(id: string, checked: boolean) {
+    const item = available.value.get(id)
+    if (item && choosing.value) mark(item, checked)
+  },
+  track,
+}
+const selectingOnBoard = computed(() => Boolean(props.boardFilter && choosing.value))
+const actionTitle = computed(() =>
+  props.boardFilter ? t(`workItem.bulk.${field.value}`) : t('workItem.bulk.field'),
+)
+
+watch(
+  () => JSON.stringify(props.boardFilter),
+  () => {
+    if (!props.boardFilter || applied.value || !picked.value.size) return
+    clearPicked()
+    resetByFilter.value = true
+    editSelection()
+  },
+)
+function chooseField(next: Field) {
+  if (!selected.value.length) return
+  field.value = next
+  choosing.value = false
+}
+function closeDialog() {
+  if (busy.value) return
+  if (props.boardFilter && !applied.value) editSelection()
+  else emit('close')
+}
 const { page: shown, nextPage, revealMore } = useMoreRows(candidates, PAGE_SIZE, [filter])
 const showing = computed(() =>
   candidates.value.length
@@ -110,9 +158,10 @@ const selected = computed(() =>
     return snapshot ? [snapshot] : []
   }),
 )
-const hidden = computed(
-  () => selected.value.length - shown.value.filter((item) => isPicked(item)).length,
-)
+const hidden = computed(() => {
+  const drawn = props.boardFilter ? onScreen.value : shown.value
+  return selected.value.length - drawn.filter((item) => isPicked(item)).length
+})
 function clearHidden() {
   const visible = new Set(shown.value.map((item) => item.work_item_id))
   for (const id of picked.value.keys()) if (!visible.has(id)) picked.value.delete(id)
@@ -123,6 +172,7 @@ function replaceSelection(items: readonly SelectableItem[]) {
   for (const item of items) mark(item, true)
 }
 function mark(item: SelectableItem, checked: boolean) {
+  resetByFilter.value = false
   if (checked && !picked.value.has(item.work_item_id))
     picked.value.set(item.work_item_id, { ...item, labels: [...item.labels] })
   if (!checked) picked.value.delete(item.work_item_id)
@@ -297,15 +347,72 @@ const fieldValue = computed(() =>
   field.value === 'priority' ? t(`priority.${value.value}`) : value.value,
 )
 const changeText = (item: BulkItem) => values(item).join(' → ')
+defineExpose({ tileSelection, selectingOnBoard })
 </script>
 
 <template>
+  <section
+    v-if="boardFilter"
+    class="board-actions"
+    :aria-label="t('workItem.bulk.title')"
+    :inert="panelOpen"
+  >
+    <p
+      class="board-count"
+      role="status"
+    >
+      <strong>{{ t('workItem.bulk.selected', { count: selected.length }) }}</strong>
+      · {{ t('workItem.bulk.offscreen', { count: hidden }) }}
+      <template v-if="matches !== candidates.length">
+        · {{ t('workItem.bulk.editable', { count: candidates.length, total: matches }) }}
+      </template>
+      <template v-if="resetByFilter"> · {{ t('workItem.bulk.reset') }}</template>
+    </p>
+    <div class="bulk-tools">
+      <VButton
+        size="compact"
+        :disabled="!onScreen.length"
+        @click="replaceSelection(onScreen)"
+        >{{ t('workItem.bulk.screen', { count: onScreen.length }) }}</VButton
+      >
+      <VButton
+        size="compact"
+        :disabled="!candidates.length"
+        @click="replaceSelection(candidates)"
+        >{{ t('workItem.bulk.all', { count: candidates.length }) }}</VButton
+      >
+      <VButton
+        size="compact"
+        variant="text"
+        :disabled="!selected.length"
+        @click="clearPicked"
+        >{{ t('workItem.bulk.clear') }}</VButton
+      >
+      <VButton
+        size="compact"
+        variant="text"
+        @click="emit('close')"
+        >{{ t('workItem.bulk.exit') }}</VButton
+      >
+    </div>
+    <div class="bulk-tools">
+      <VButton
+        v-for="action in fields"
+        :key="action.value"
+        size="compact"
+        :disabled="!selected.length"
+        @click="chooseField(action.value)"
+        >{{ action.label }}</VButton
+      >
+    </div>
+  </section>
   <DialogFrame
+    v-if="!selectingOnBoard"
     :open="true"
     :busy="busy"
     :title="t('workItem.bulk.title')"
     :close-label="t('workItem.cancel')"
-    @close="!busy && emit('close')"
+    @close="closeDialog"
   >
     <div class="bulk-fields">
       <strong
@@ -313,7 +420,7 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
         tabindex="-1"
       >
         <template v-if="choosing">{{ t('workItem.bulk.choose') }}</template>
-        <template v-else-if="!rows.length">{{ t('workItem.bulk.field') }}</template>
+        <template v-else-if="!rows.length">{{ actionTitle }}</template>
         <template v-else>{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</template>
       </strong>
       <template v-if="choosing">
@@ -381,6 +488,7 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
       </template>
       <template v-else-if="!rows.length">
         <SegmentedControl
+          v-if="!boardFilter"
           v-model="field"
           :options="fields"
           :label="t('workItem.bulk.field')"
@@ -399,7 +507,10 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
           :error="issue"
         />
         <p class="bulk-count">{{ t('workItem.bulk.selected', { count: selected.length }) }}</p>
-        <ul class="bulk-rows">
+        <ul
+          v-if="!boardFilter"
+          class="bulk-rows"
+        >
           <li
             v-for="item in selected"
             :key="item.work_item_id"
@@ -409,6 +520,7 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
         </ul>
       </template>
       <template v-else>
+        <p class="bulk-count">{{ t('workItem.bulk.selected', { count: rows.length }) }}</p>
         <ul class="bulk-rows">
           <li
             v-for="row in rows"
@@ -501,6 +613,20 @@ const changeText = (item: BulkItem) => values(item).join(' → ')
 </template>
 
 <style scoped>
+.board-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  justify-content: space-between;
+  align-items: center;
+}
+
+.board-count {
+  margin: 0;
+  font: var(--font-detail);
+}
+
 .bulk-fields,
 .bulk-rows,
 .bulk-preview {

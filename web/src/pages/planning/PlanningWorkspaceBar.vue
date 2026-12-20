@@ -79,6 +79,7 @@ const props = defineProps<{
   restored?: boolean
   returnLabel?: string
   revealTarget?: string
+  selecting?: boolean
   /** The order the view on the stage draws in; null for a view with none. */
   sort?: ViewSort | null
 }>()
@@ -106,6 +107,7 @@ const createHint = computed(() =>
   t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
 const commandLabel = computed(() => t('workItem.bulk.open'))
+const picking = computed(() => (props.view === 'kanban' ? props.selecting : undefined))
 
 /**
  * `aria-busy` while a refresh is in flight, and absent otherwise.
@@ -178,7 +180,12 @@ async function finish(next?: WorkFilter) {
   await nextTick()
   placeFocus(opener.value?.querySelector('button'))
 }
-defineExpose({ focusField, scopeTarget, panelOpen })
+const commands = useTemplateRef<HTMLDivElement>('commands')
+function focusBulk() {
+  if (commands.value) placeFocus(commands.value.querySelector('button'))
+  else focusField()
+}
+defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 </script>
 
 <template>
@@ -330,6 +337,7 @@ defineExpose({ focusField, scopeTarget, panelOpen })
       </p>
       <div
         v-if="bulk"
+        ref="commands"
         class="workspace-commands"
       >
         <VButton
@@ -338,6 +346,7 @@ defineExpose({ focusField, scopeTarget, panelOpen })
           size="compact"
           variant="text"
           :aria-label="commandLabel"
+          :aria-expanded="picking"
           @click="emit('bulk')"
         >
           <VIcon
