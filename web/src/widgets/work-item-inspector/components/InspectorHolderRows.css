@@ -15,6 +15,13 @@
   min-width: 0;
 }
 
+/* The session's controls wrap inside the link. Let them measure the available
+   row before wrapping, while a plain name keeps its action next to its words. */
+.card-holder-value:has(.card-holder-link),
+.card-holder-link:not(:has(+ .card-holder-stale)) {
+  flex-grow: 1;
+}
+
 /* The words start where a plain holder's do: the margin takes back the inset its fill keeps
    under the pointer. The name takes the ink a value has, against the label's quiet one. */
 .card-holder-link {
