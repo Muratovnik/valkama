@@ -382,10 +382,10 @@ defineExpose({ requestMove })
 
 .deferral-detail {
   display: grid;
+  flex-basis: 100%;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-1);
   align-items: baseline;
-  flex-basis: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
 }

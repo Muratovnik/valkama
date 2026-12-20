@@ -57,7 +57,6 @@ const moveText = computed(() => transitionParts(props.move.detail, nameState, t,
 .comment-move {
   display: grid;
   padding-block: var(--space-2);
-  border-block-start: 1px solid var(--color-rule);
   overflow-wrap: anywhere;
 }
 </style>
