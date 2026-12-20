@@ -285,7 +285,8 @@ export function useTableModel(source: () => TableSource) {
               {
                 key: 'change',
                 chosen: false,
-                ...words.lineChangeWords(measure, change, now, before),
+                text: words.lineChange(measure, change),
+                remark: '',
                 sort: changeRank(change),
                 words: change.direction !== 'up' && change.direction !== 'down',
               },

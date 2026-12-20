@@ -131,6 +131,9 @@ export const analyticsMessages = {
             both: 'No tokens counted in this period or in {period}',
           },
           cost: {
+            partialBefore: 'Partial cost for {period}',
+            partialNow: 'Cannot compare with {period}',
+            partialBoth: 'Partial costs in both periods',
             before: 'No price for {period} to compare with',
             now: 'No price for this period to compare with {period}',
             both: 'No price for this period or for {period}',
@@ -301,6 +304,9 @@ export const analyticsMessages = {
             both: 'Токены не учтены ни за этот период, ни за период {period}',
           },
           cost: {
+            partialBefore: 'Неполная стоимость за период {period}',
+            partialNow: 'Нет сравнения с периодом {period}',
+            partialBoth: 'Обе суммы неполные',
             before: 'Для периода {period} нет цены, сравнивать не с чем',
             now: 'Для этого периода нет цены, сравнить с периодом {period} нельзя',
             both: 'Нет цены ни для этого периода, ни для периода {period}',

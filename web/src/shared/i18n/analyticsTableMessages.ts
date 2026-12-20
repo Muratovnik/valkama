@@ -27,6 +27,9 @@ export const analyticsTableMessages = {
           both: 'No tokens in either',
         },
         cost: {
+          partialBefore: 'Partial cost before',
+          partialNow: 'Partial cost now',
+          partialBoth: 'Both costs partial',
           before: 'No price before',
           now: 'No price now',
           both: 'No price in either',
@@ -54,6 +57,9 @@ export const analyticsTableMessages = {
           both: 'Оба без токенов',
         },
         cost: {
+          partialBefore: 'Ранее неполная стоимость',
+          partialNow: 'Сейчас неполная стоимость',
+          partialBoth: 'Обе суммы неполные',
           before: 'Ранее без цены',
           now: 'Без цены',
           both: 'Оба без цены',
