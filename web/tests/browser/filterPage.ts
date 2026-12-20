@@ -117,3 +117,74 @@ export async function openFacet(page: Page, facet: string) {
   await menu(page).getByRole('option', { name: facet, exact: true }).click()
   await expect(menu(page).getByRole('option', { name: 'Back to the facets' })).toHaveText(facet)
 }
+
+export async function checkFilterLists(region: Locator, rows: Locator) {
+  await checkFilterHits(
+    region.getByRole('button', { name: /^(Можно брать|Из другого пространства)$/u }),
+    2,
+  )
+  for (const name of ['Цель', 'Этап']) {
+    const group = region.getByRole('button', { name, exact: true })
+    await group.click()
+    const searchStart = await region
+      .getByRole('searchbox', { name: `Поиск · ${name}` })
+      .evaluate((input) => {
+        const style = getComputedStyle(input)
+        return (
+          input.getBoundingClientRect().left +
+          Number.parseFloat(style.paddingLeft) +
+          Number.parseFloat(style.borderLeftWidth)
+        )
+      })
+    const position = await checkFilterHits(rows, 50, searchStart)
+    await checkFilterHits(region.getByRole('button', { name: 'Показать ещё' }), 1)
+    await rows.last().click({ position })
+    await expect(rows.last()).toHaveAttribute('aria-pressed', 'true')
+    await rows.last().click()
+    await group.click()
+  }
+}
+
+async function checkFilterHits(buttons: Locator, count: number, searchStart?: number) {
+  await expect(buttons).toHaveCount(count)
+  const edges = await buttons.evaluateAll(
+    (rows, start) =>
+      rows.map((row) => {
+        row.scrollIntoView({ block: 'center', behavior: 'instant' })
+        const bounds = row.getBoundingClientRect()
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+        const ranges: Range[] = []
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          const content = text.textContent ?? ''
+          if (!content.trim() || text.parentElement?.closest('[aria-hidden="true"]')) continue
+          const range = document.createRange()
+          range.setStart(text, content.search(/\S/u))
+          range.setEnd(text, content.trimEnd().length)
+          ranges.push(range)
+        }
+        const first = ranges.at(0)
+        const last = ranges.at(-1)
+        if (!first || !last) throw new Error(`No label: ${row.outerHTML}`)
+        const end = last.cloneRange()
+        first.setEnd(first.startContainer, first.startOffset + 1)
+        end.setStart(end.endContainer, end.endOffset - 1)
+        if (start !== undefined && Math.abs(first.getBoundingClientRect().left - start) > 1)
+          throw new Error(`Misaligned label ${first.getBoundingClientRect().left} vs ${start}`)
+        const misses = [first, end].flatMap((range) => {
+          const box = range.getBoundingClientRect()
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          return row.contains(hit) && box.top >= bounds.top && box.bottom <= bounds.bottom
+            ? []
+            : [{ label: row.textContent, hit: hit?.textContent, box, bounds }]
+        })
+        const box = end.getBoundingClientRect()
+        return {
+          misses,
+          position: { x: box.x + box.width / 2 - bounds.x, y: box.y + box.height / 2 - bounds.y },
+        }
+      }),
+    searchStart,
+  )
+  expect(edges.flatMap((edge) => edge.misses)).toEqual([])
+  return edges.at(-1)?.position
+}

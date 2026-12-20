@@ -31,9 +31,16 @@ watch(query, () => {
 const list = computed(() => props.values())
 const rows = computed(() => {
   const term = termOf(query.value)
-  return list.value.rows.filter((row) => holdsTerm(row.text, term))
+  return list.value.rows.filter(
+    (row) => holdsTerm(row.text, term) || (row.detail && holdsTerm(row.detail, term)),
+  )
 })
 const shown = computed(() => rows.value.slice(0, limit.value))
+
+function rowName(row: WorkFilterRow) {
+  const name = row.name ?? row.text
+  return row.detail ? `${name} ${row.detail}` : name
+}
 </script>
 <template>
   <VDisclosure
@@ -52,7 +59,6 @@ const shown = computed(() => rows.value.slice(0, limit.value))
         <ToggleChip
           v-for="choice in list.choices"
           :key="choice.key"
-          indicator="check"
           :pressed="!!choice.selected"
           :aria-label="choice.name"
           @toggle="emit('choose', choice.key)"
@@ -72,18 +78,21 @@ const shown = computed(() => rows.value.slice(0, limit.value))
           class="filter-row"
           :indicator="filterIndicator(row)"
           :pressed="!!row.selected"
-          :aria-label="row.name ?? row.text"
+          :aria-label="rowName(row)"
           @toggle="emit('pick', row.key)"
         >
-          <FacetChoiceMark
-            v-if="row.mark"
-            :mark="row.mark"
-          />
-          <span
-            v-else
-            class="value-word"
-            >{{ row.text }}</span
-          >
+          <span class="value-word">
+            <FacetChoiceMark
+              v-if="row.mark"
+              :mark="row.mark"
+            />
+            <template v-else>{{ row.text }}</template>
+            <span
+              v-if="row.detail"
+              class="value-path"
+              >{{ row.detail }}</span
+            >
+          </span>
         </ToggleChip>
         <VButton
           v-if="rows.length > limit"
@@ -110,8 +119,11 @@ const shown = computed(() => rows.value.slice(0, limit.value))
 }
 
 .filter-rows {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
   max-height: min(32vh, 20rem);
   padding: var(--space-1);
+  margin-inline: calc(-1 * var(--space-1));
   overflow: auto;
 }
 
@@ -122,15 +134,23 @@ const shown = computed(() => rows.value.slice(0, limit.value))
 
 .filter-rows .filter-row {
   display: grid;
-  grid-template-columns: 1em minmax(0, 1fr);
-  justify-items: start;
+  grid-template-columns: minmax(0, 1fr) 1em;
+  place-items: baseline start;
+  align-content: center;
   height: auto;
+  padding: var(--space-1) calc(var(--space-text-input-inline) + var(--space-hair));
   text-align: start;
   white-space: normal;
 }
 
 .value-word {
+  grid-area: 1 / 1;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+.value-path {
+  display: block;
+  font: var(--font-detail);
 }
 </style>
