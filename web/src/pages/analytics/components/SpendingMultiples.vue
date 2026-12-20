@@ -73,6 +73,7 @@ const whole = computed(() =>
   ).reduce((sum, line) => sum + (measureOf(props.measure, line.spent) ?? 0), 0),
 )
 const marks = useLineMarks({
+  words,
   by: () => props.by,
   lines: () => drawn.value.map(({ line }) => line),
   inspect: (value, label) => emit('inspect', value, label),

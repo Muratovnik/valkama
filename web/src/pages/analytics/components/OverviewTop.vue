@@ -105,6 +105,7 @@ const {
   follow,
   select,
 } = useRankedLines({
+  words,
   by: () => props.dimension,
   lines: () => lines.value,
   measure: () => props.measure,

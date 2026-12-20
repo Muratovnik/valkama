@@ -11,7 +11,9 @@ import { conversationLabels } from '@/shared/lib/actor.ts'
 /** The ordinary start shown beside the client of an unnamed session. */
 const SESSION_PREFIX = 8
 
-export function useExecutionWords(rows?: () => readonly UsageRow[]) {
+export type ExecutionRows = () => readonly Pick<UsageRow, 'group'>[]
+
+export function useExecutionWords(rows?: ExecutionRows) {
   const i18n = useI18n()
   const { t } = i18n
 

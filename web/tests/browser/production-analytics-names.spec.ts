@@ -15,13 +15,20 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { answerUsage, seatValue, task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAt, withReset } from '../fixtures/quota.ts'
-import { openDimension } from './analyticsFilter.ts'
-import { openPanel, openReport, pageAt, record, serveQuota } from './analyticsPage.ts'
+import { filterParts, openDimension } from './analyticsFilter.ts'
+import {
+  LEGEND_SERIES,
+  openPanel,
+  openReport,
+  pageAt,
+  record,
+  serveQuota,
+} from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { drawLined } from './drawnViews.ts'
 import { wholeText } from './hintFramesPage.ts'
@@ -72,20 +79,22 @@ async function open(page: Page, state: Record<string, string> = {}) {
 const lead = (analytics: Locator, section: string) =>
   analytics.locator(`[data-section="${section}"] .rail-tile-lead`)
 
-for (const locale of ['en-US', 'ru-RU']) {
+const twin = { ...RAIL, id: '1a2b3c4d-0000-4000-8000-000000000002' }
+const twins = WORLD.map((row) =>
+  row.group.executor?.id === REVIEW.id ? { ...row, group: { ...row.group, executor: twin } } : row,
+)
+
+for (const [locale, dimension] of [
+  ['en-US', 'Executor'],
+  ['ru-RU', 'Исполнитель'],
+] as const) {
   test.describe(`Executor identity in ${locale}`, () => {
     test.use({ locale })
     for (const width of [390, 1440]) {
       test(`keeps equal session titles distinct through keyboard selection at ${width}px`, async ({
         page,
       }) => {
-        const twin = { ...RAIL, id: '1a2b3c4d-0000-4000-8000-000000000002' }
-        const world = WORLD.map((row) =>
-          row.group.executor?.id === REVIEW.id
-            ? { ...row, group: { ...row.group, executor: twin } }
-            : row,
-        )
-        await serve(page, {}, world)
+        await serve(page, {}, twins)
         const report = await openReport(page, width, pageAt({ by: 'executor' }))
         const rows = report.locator('.spending-bars .ranked-line')
         await expect(rows).toHaveCount(3)
@@ -94,6 +103,21 @@ for (const locale of ['en-US', 'ru-RU']) {
         await expect(chosen.locator('.ranked-label')).toHaveText('00000002 · Fix the rail')
         await expect(chosen).toHaveAccessibleName(/00000002 · Fix the rail/u)
         await expect(rows.nth(2).locator('.ranked-label')).toHaveText('codex · 9f8e7d6c')
+        const days = report.locator('.spending-days')
+        const key = days.locator(`${LEGEND_SERIES}[data-series="v:${twin.id}"]`)
+        await expect(key).toContainText('00000002 · Fix the rail')
+        await expect(key).toHaveAccessibleName(/00000002 · Fix the rail/u)
+        const segment = days.locator(`.period-segment[data-series="v:${RAIL.id}"]`).first()
+        await expect(segment).toHaveAccessibleName(/00000001 · Fix the rail/u)
+        await segment.hover()
+        await expect(page.locator('.tooltip-hint')).toContainText('00000001 · Fix the rail')
+        await days.locator(`${LEGEND_SERIES}[data-series="v:${RAIL.id}"]`).press('Enter')
+        await expect(page.getByRole('dialog')).toContainText('00000001 · Fix the rail')
+        await expect
+          .poll(() => parsePlatformRoute(page.url()).state?.detail)
+          .toBe(JSON.stringify({ by: 'executor', value: RAIL.id }))
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toBeHidden()
         const request = page.waitForRequest(
           (entry) => new URL(entry.url()).searchParams.get('executor') === twin.id,
         )
@@ -104,6 +128,26 @@ for (const locale of ['en-US', 'ru-RU']) {
             .getByRole('dialog')
             .getByRole('heading', { name: '00000002 · Fix the rail', exact: true }),
         ).toBeVisible()
+      })
+
+      test(`keeps both executor filters identifiable at ${width}px`, async ({ page }) => {
+        await serve(page, {}, twins)
+        await openReport(page, width, pageAt({ by: 'executor' }))
+        const menu = await openDimension(page, dimension)
+        const { chips } = filterParts(page)
+        await menu.getByRole('option', { name: /00000001 · Fix the rail/u }).click()
+        await menu.getByRole('option', { name: /00000002 · Fix the rail/u }).click()
+        await page.keyboard.press('Escape')
+        await expect(chips).toHaveCount(2)
+        const filters = () => parsePlatformRoute(page.url()).state?.filters
+        await expect.poll(filters).toBe(JSON.stringify({ executor: [RAIL.id, twin.id] }))
+        const remove = (id: string) =>
+          chips.getByRole('button', { name: new RegExp(`${id} · Fix the rail`, 'u') })
+        await expect(remove('00000002')).toHaveCount(1)
+        await remove('00000001').click()
+        await expect(chips).toHaveCount(1)
+        await expect(chips).toContainText('00000002 · Fix the rail')
+        await expect.poll(filters).toBe(JSON.stringify({ executor: [twin.id] }))
       })
     }
   })

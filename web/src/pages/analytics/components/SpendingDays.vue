@@ -116,7 +116,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const summaryLabels = useChartSummaryLabels()
-const words = useSpendingWords()
+const words = useSpendingWords(() => props.usage.rows)
 const dayWords = useDayWords()
 
 /** How the period is cut: by days, by hours or by minutes. */
@@ -189,6 +189,7 @@ const stacked = computed(() =>
   stackLines({ ...props, places: places.rows(props.by, props.across) }),
 )
 const marks = useLineMarks({
+  words,
   by: () => props.by,
   lines: () => stacked.value.flatMap((one) => (one.line ? [one.line] : [])),
   inspect: (value, label) => emit('inspect', value, label),

@@ -95,7 +95,6 @@ const emit = defineEmits<{
 }>()
 
 const { locale, t } = useI18n()
-const words = useSpendingWords()
 
 /** The crossed answer on show, once there is one for the split chosen. */
 const crossed = computed(() => {
@@ -119,6 +118,7 @@ const acrossWords = computed(() => (props.across ? t(`analytics.byDimension.${pr
 
 /** The answer the rows are of: by both dimensions while split, the one on show otherwise. */
 const tableUsage = computed(() => crossed.value?.usage ?? props.usage)
+const words = useSpendingWords(() => tableUsage.value.rows)
 /** What a row names: a pair of values while split, whose name column keeps more room, a model's
  * id each, or another dimension's value. */
 const rows = computed(() => {
