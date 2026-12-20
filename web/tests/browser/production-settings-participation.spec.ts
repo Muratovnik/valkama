@@ -10,7 +10,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { participationDouble } from '../support/participationDouble.ts'
+import { participationDouble, POINTS } from '../support/participationDouble.ts'
 import type { ParticipationDoubleState, Write } from '../support/participationDouble.ts'
 import { installBackend } from './backend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -22,17 +22,6 @@ const state = { section: 'participation' }
 const IN_SPACE = serializePlatformRoute({ module_id: 'settings', scope: spaceScope, state })
 const ALL_SPACES = serializePlatformRoute({ module_id: 'settings', scope: globalScope, state })
 const WIDTHS = [1280, 760, 390] as const
-const POINTS = [
-  'finding',
-  'proposed_goal',
-  'task_in_goal',
-  'decision',
-  'cancel_outside',
-  'cancel_shared',
-  'condition',
-  'goal_close',
-  'goal_defer',
-]
 
 /** The participation routes and the space's settings write; routed after the backend, so they win. */
 async function installParticipation(
@@ -98,6 +87,8 @@ for (const width of WIDTHS) {
     await expect(checked(row(page, 'set'))).toHaveText('Default')
 
     await row(page, 'set').getByRole('radio', { name: 'Minimal' }).click()
+    expect(writes).toEqual([])
+    await row(page, 'set').getByRole('button', { name: 'Apply to shared values' }).click()
     for (const key of POINTS) await expect(checked(row(page, key))).toHaveText('Agent')
     await expect.poll(() => writes).toEqual([{ space: null, set: 'minimal' }])
 
@@ -352,13 +343,44 @@ for (const locale of ['en', 'ru'] as const)
     }
   })
 
-/** Each of the set's segments chosen from the keyboard on a phone leaves its lines lined up. */
+test('a matching set still warns before replacing inheritance', async ({ page }) => {
+  await installBackend(page)
+  const { writes } = await installParticipation(page)
+  await open(page, 390)
+  const set = row(page, 'set')
+  await expect(set).toContainText('All decisions and switches already match.')
+  await expect(set).toContainText('including matches: 11')
+  await expect(ownSwitch(page, 'finding')).toHaveAttribute('aria-checked', 'false')
+  await set.getByRole('button', { name: /Apply to space /u }).click()
+  await expect.poll(() => writes).toEqual([{ space: spaceRef, set: 'default' }])
+  await expect(ownSwitch(page, 'finding')).toHaveAttribute('aria-checked', 'true')
+})
+
+test('returning from Diagnostics keeps a shared preview and applies it to shared values', async ({
+  page,
+}) => {
+  await installBackend(page)
+  const { writes } = await installParticipation(page)
+  await open(page, 1280)
+  const shared = page.getByRole('radio', { name: 'Shared values' })
+  await shared.click()
+  const set = row(page, 'set')
+  await set.getByRole('radio', { name: 'Minimal' }).click()
+  await page.getByRole('tab', { name: 'Diagnostics' }).click()
+  await page.getByRole('tab', { name: 'Participation' }).click()
+  await expect(shared).toHaveAttribute('aria-checked', 'true')
+  await expect(checked(set)).toHaveText('Minimal')
+  expect(writes).toEqual([])
+  await set.getByRole('button', { name: 'Apply to shared values' }).click()
+  await expect.poll(() => writes).toEqual([{ space: null, set: 'minimal' }])
+})
+
 test('each segment of a wrapped set chosen by the arrows keeps its lines lined up', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
   await installBackend(page)
-  await installParticipation(page)
+  const { writes } = await installParticipation(page)
   await open(page, 390)
   const set = row(page, 'set')
   await expect(set.getByRole('radio')).toHaveCount(4)
@@ -374,6 +396,7 @@ test('each segment of a wrapped set chosen by the arrows keeps its lines lined u
     expect(phoneSet?.lines.length).toBeGreaterThan(1)
   }
   expect(chosen.size).toBe(4)
+  expect(writes).toEqual([])
 })
 
 const ground = (place: Locator) => place.evaluate((one) => getComputedStyle(one).backgroundColor)

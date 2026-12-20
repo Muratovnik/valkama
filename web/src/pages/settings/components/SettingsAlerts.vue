@@ -43,6 +43,11 @@ const contentHint = computed(() =>
     : t('alerts.contentHint'),
 )
 
+const quotaHint = computed(() =>
+  t('alerts.example.hint', {
+    account: settings.value?.content === 'generic' ? '' : t('alerts.example.named'),
+  }),
+)
 const readinessState = computed(() => readiness.value?.state ?? 'not-observed')
 const readinessText = computed(() =>
   readiness.value ? readinessLabel(readiness.value) : t('alerts.checking'),
@@ -180,6 +185,7 @@ function readinessDetail(answer: AlertReadiness): string {
         :label="t('alerts.contentLabel')"
         :hint="contentHint"
         :failure="failureOf('content')"
+        stack
       >
         <SelectionControl
           class="settings-alerts-control"
@@ -189,6 +195,23 @@ function readinessDetail(answer: AlertReadiness): string {
           :label="t('alerts.contentLabel')"
           @update:model-value="selectContent"
         />
+        <div
+          class="settings-alerts-examples"
+          aria-live="polite"
+        >
+          <strong>{{ t('alerts.example.task') }}</strong>
+          <span>{{ t('alerts.example.heading') }}</span>
+          <span v-if="settings.content !== 'generic'">{{ t('alerts.example.item') }}</span>
+          <span v-if="settings.content === 'prompt'">{{ t('alerts.example.question') }}</span>
+          <strong>{{ t('alerts.example.quota') }}</strong>
+          <span>{{ t('alerts.example.model') }}</span>
+          <span
+            ><template v-if="settings.content !== 'generic'"
+              >{{ t('alerts.example.account') }} · </template
+            >{{ t('alerts.example.use') }}</span
+          >
+          <span>{{ quotaHint }}</span>
+        </div>
       </SettingsRow>
 
       <SettingsRow
@@ -257,6 +280,13 @@ function readinessDetail(answer: AlertReadiness): string {
 </template>
 
 <style scoped>
+.settings-alerts-examples {
+  display: grid;
+  gap: var(--space-1);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
+}
+
 /* The rows' own inset, so the panel stands on the group's ground with air on every side,
    and a read under way puts its dots where the rows' labels will start. */
 .settings-alerts-panel {
