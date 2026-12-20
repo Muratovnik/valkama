@@ -13,15 +13,25 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { boardSpace, LONG_GOAL } from './boardFixtures.ts'
+import { BACKLOG, boardSpace, LONG_GOAL } from './boardFixtures.ts'
 import { openBoard, routeState, shot, tiles } from './boardPage.ts'
 import { brief, serveSpace, stateOf } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { dataScopeId, planningSpace, projectId } from './planningFixtures.ts'
-import { planningReadFor } from './planningReadFixture.ts'
-import { openSpace, seed, WORDS } from './savedViewsPage.ts'
+import {
+  blockedFullWorkItem,
+  blockedWorkItem,
+  dataScopeId,
+  identity,
+  planningSpace,
+  projectId,
+  shellSpaceFor,
+  spaceRef,
+} from './planningFixtures.ts'
+import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
+import { openSpace, WORDS } from './savedViewsPage.ts'
+import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
-import { chooseGrouping } from './workspacePage.ts'
+import { chooseGrouping, visibleCard } from './workspacePage.ts'
 
 const BETA = 'beta-project'
 const named = (id: string, name: string) => ({
@@ -29,6 +39,19 @@ const named = (id: string, name: string) => ({
   display_name: name,
   source: 'named',
 })
+
+const alpha = { key: 'ALPHA', name: 'Alpha space' }
+const destination = { ...spaceRef, space_key: alpha.key }
+const shared = {
+  ...blockedWorkItem,
+  work_item_id: identity(443),
+  planning_space_id: identity(801),
+  reference: 'ALPHA-443',
+  number: 443,
+  title: 'Work of another space',
+  state: BACKLOG,
+  projects: [named(projectId, 'Example Project')],
+}
 
 /**
  * The board's space and four more: a stage under the long goal, a task under that stage, a
@@ -71,20 +94,36 @@ function groupedSpace() {
       withheld: ['question'],
       created_at: '2026-11-01T10:00:00Z',
     }),
-    card(443, {
-      title: 'Work of another space',
-      other_space: { key: 'ALPHA', name: 'Alpha space' },
-      projects: [named(projectId, 'Example Project')],
-    }),
+    { ...shared, comment_count: 0, queue_order: null, other_space: alpha },
   ]
 }
 
 /** The read of the space answers with the grouped space and a second project bound to it. */
 async function serveGrouped(page: Page, width: number) {
-  await seed(page, 'en', width)
-  await page.route('**/api/planning?*', async (route) => {
+  await page.setViewportSize({ width, height: 900 })
+  await installBackend(page, {
+    contextSpaces: [shellSpaceFor(spaceRef), { ...shellSpaceFor(destination), name: alpha.name }],
+  })
+  await page.route('**/api/planning?*', (route) => {
     const query = new URL(route.request().url()).searchParams
-    const response = planningReadFor(query, true)
+    if (query.get('space_key') === alpha.key) {
+      const board = emptyBoardFor(alpha.key, alpha.name)
+      const planning_space = {
+        ...board.planning_space,
+        planning_space_id: shared.planning_space_id,
+      }
+      return route.fulfill({
+        json: {
+          ...board,
+          planning_space,
+          planning_spaces: [
+            { ...board.planning_spaces[0], ...planning_space, work_items: 1, open: 1 },
+          ],
+          work_items: [{ ...shared, comment_count: 0, queue_order: null }],
+        },
+      })
+    }
+    const response = planningReadFor(query)
     if (
       response.status === 200 &&
       'work_items' in response.body &&
@@ -99,7 +138,7 @@ async function serveGrouped(page: Page, width: number) {
         ],
       } as never
     }
-    await route.fulfill({
+    return route.fulfill({
       status: response.status,
       contentType: 'application/json',
       body: JSON.stringify(response.body),
@@ -168,6 +207,28 @@ for (const width of [1280, 390]) {
       'No project',
     ])
     await expectNoSilentClipping(page, 'the Work header', '.workspace-head')
+    const original = page.url()
+    await page.route('**/api/modules/planning/work-item?*', (route) => {
+      const query = new URL(route.request().url()).searchParams
+      expect(Object.fromEntries(query)).toMatchObject({ ...destination, reference: 'ALPHA-443' })
+      return route.fulfill({
+        json: itemAnswer(
+          { kind: 'space', space_ref: destination },
+          { space_ref: destination, reference: shared.reference },
+          { ...blockedFullWorkItem, ...shared, links: [], description: 'Read in Alpha.' },
+        ),
+      })
+    })
+    const tile = page.getByRole('button', { name: 'ALPHA-443 Work of another space', exact: true })
+    await tile.click()
+    await expect(visibleCard(page).getByText('Read in Alpha.', { exact: true })).toBeVisible()
+    await page
+      .locator('[data-workspace-tabs]')
+      .getByRole('button', { name: 'Close ALPHA-443', exact: true })
+      .click()
+    await expect(tile).toBeVisible()
+    await expect(page).toHaveURL(original)
+    expect(routeState(page).group).toBe('project')
   })
 
   test(`the filter keeps what its new conditions and facets say at ${width}px`, async ({
@@ -197,13 +258,13 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: 'Reset', exact: true }).first().click()
 
     await filterBy(page, 'From another space')
-    expect(await drawn(page)).toEqual(['MAIN-443'])
+    expect(await drawn(page)).toEqual(['ALPHA-443'])
     // «≠» on its chip keeps every card of another space out instead.
     await page.getByRole('button', { name: 'Is not: From another space' }).click()
-    expect(await drawn(page)).not.toContain('MAIN-443')
+    expect(await drawn(page)).not.toContain('ALPHA-443')
     expect(routeState(page).elsewhere).toBe('%-other')
     await page.reload()
-    expect(await drawn(page)).not.toContain('MAIN-443')
+    expect(await drawn(page)).not.toContain('ALPHA-443')
     await expect(page.getByText('Not from another space')).toBeVisible()
   })
 }
