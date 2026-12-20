@@ -16,6 +16,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   entry: TranscriptEntry
   target: TranscriptTarget
+  callNumber?: number
   outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
@@ -33,6 +34,11 @@ const body = computed(() => files.value?.request ?? props.entry.text)
 const original = ref(false)
 const toolMessage = computed(() => props.entry.kind === 'tool' || props.entry.kind === 'result')
 const speaker = computed(() => {
+  if (userMessage.value && !props.entry.name) return ''
+  if (props.entry.kind === 'result') {
+    const tool = props.toolName ?? props.entry.name
+    return tool ? `${t('transcript.result')} · ${tool}` : t('transcript.result')
+  }
   const name = props.entry.name || t(`transcript.${props.entry.kind}`)
   return props.toolName && props.toolName !== name ? `${name} · ${props.toolName}` : name
 })
@@ -84,14 +90,14 @@ const fallback = computed<'unknown' | 'received' | undefined>(() => {
   return props.entry.kind === 'tool' ? 'unknown' : undefined
 })
 const byline = computed(() => ({
+  callNumber: props.callNumber,
   speaker: speaker.value,
   at: props.entry.at,
   timestamp: props.repeatTime && !timedCall.value ? '' : formatTime(Boolean(props.sameDay)),
   description: props.entry.kind === 'tool' ? props.entry.text?.trim() : undefined,
   result: props.entry.status ?? props.result?.status ?? props.outcome ?? fallback.value,
 }))
-const longName = computed(() => toolMessage.value && speaker.value.length > 36)
-const inlineHeading = computed(() => hasDetails.value && !longName.value && !props.entry.child)
+const inlineHeading = computed(() => hasDetails.value && !props.entry.child)
 const childLabel = computed(() => {
   const { child, name } = props.entry
   return [t('transcript.child'), name, child?.agent_id ?? child?.session_id]
@@ -118,10 +124,9 @@ function openChild(event: MouseEvent) {
     @focusin="emit('inspect')"
   >
     <TranscriptByline
-      v-if="!inlineHeading"
+      v-if="!inlineHeading && (speaker || byline.timestamp || entry.child)"
       v-bind="byline"
       class="transcript-head"
-      :collapsible="longName"
     >
       <VButton
         v-if="entry.child"
@@ -176,9 +181,12 @@ function openChild(event: MouseEvent) {
           v-if="inlineHeading"
           v-bind="byline"
         />
-        <span :class="{ 'visually-hidden': inlineHeading }">{{
-          detailLabel || t('transcript.callDetails')
-        }}</span>
+        <span
+          v-if="!inlineHeading"
+          class="visually-hidden"
+          >{{ speaker }} #{{ callNumber }}</span
+        >
+        <span class="visually-hidden">{{ detailLabel || t('transcript.callDetails') }}</span>
       </template>
       <template v-if="opened">
         <p
@@ -260,6 +268,12 @@ function openChild(event: MouseEvent) {
 .transcript-original {
   margin-inline-start: auto;
   color: var(--color-text-muted);
+}
+
+.transcript-call-meta,
+.transcript-part {
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--color-rule-strong);
 }
 
 .transcript-source {

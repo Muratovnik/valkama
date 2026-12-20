@@ -81,8 +81,7 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(list.locator('.branch-activity')).toHaveCount(0)
     expect(previews()).toHaveLength(beforeOpening)
     await expect(chosen).toBeInViewport()
-    // The repeated pair ID leaves these as separate rows. A name with its
-    // own toggle and a result opened by its whole row start on the same edge.
+    // The repeated pair ID leaves these as separate rows with aligned status signs.
     const sign = (id: string) =>
       settledBox(
         panel.locator(`[data-transcript-entry="${id}"] [data-dimension="transcript-result"]`),
@@ -120,6 +119,55 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(line).toBeInViewport()
   })
 }
+
+test('slow scrolling holds the first readable message while earlier text settles', async ({
+  page,
+}) => {
+  await openCard(page, { locale: 'en', width: 1024 })
+  const calls = await transcriptFixture(page, true)
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/session-transcript?*', async (route) => {
+    if (!new URL(route.request().url()).searchParams.has('before')) return route.fallback()
+    await waiting
+    return route.fulfill({
+      json: {
+        state: 'ready',
+        before: null,
+        after: 'old',
+        entries: [{ id: 'early', kind: 'assistant', text: 'Earlier message. '.repeat(350) }],
+        live: false,
+        skipped: 0,
+      },
+    })
+  })
+  const panel = await openFirstConversation(page)
+  const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
+  const anchor = feed.getByText('Which check failed?', { exact: true })
+  const offset = async () => {
+    const [row, box] = await Promise.all([settledBox(anchor), settledBox(feed)])
+    return row.y - box.y
+  }
+  await feed.evaluate((el) => {
+    el.scrollTop = 110
+  })
+  await settledBox(feed)
+  expect(calls.filter((query) => query.has('before'))).toHaveLength(0)
+  const pending = page.waitForRequest(
+    (request) => new URL(request.url()).searchParams.get('before') === 'preceding',
+  )
+  await feed.evaluate((el) => el.scrollBy(0, -18))
+  await pending
+  await feed.evaluate((el) => el.scrollBy(0, -80))
+  const before = await offset()
+  await expect(anchor).toBeInViewport()
+  release()
+  await expect(feed.getByText(/Earlier message/u)).toBeAttached()
+  expect(Math.abs((await offset()) - before)).toBeLessThan(2)
+  await expect(anchor).toBeInViewport()
+})
 
 for (const setup of conversations) {
   const width = setup.locale === 'ru' ? 390 : 1280
@@ -277,32 +325,26 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(panel.locator(`[data-transcript-entry="${transcriptResult.id}"]`)).toHaveCount(0)
     const pairId = panel.getByText(transcriptCall.pair_id, { exact: true })
     await expect(pairId).toHaveCount(0)
-    const details = paired.getByRole('button', { name: setup.output, exact: true })
+    const details = paired.getByRole('button', { name: new RegExp(toolName, 'u') })
+    await expect(paired.getByRole('button')).toHaveCount(1)
+    await expect(details).toHaveAccessibleName(new RegExp(setup.output, 'u'))
     await expect(details).toBeVisible()
     await expect(paired.locator('[data-dimension="transcript-result"]')).toHaveAttribute(
       'data-state',
       'ok',
     )
-    const arrow = await settledBox(details.locator('svg'))
-    const text = await settledBox(details.getByText(setup.output, { exact: true }))
+    const arrow = await settledBox(details.locator(':scope > svg'))
+    const text = await settledBox(details.getByText(toolName, { exact: true }))
     expect(arrow.x).toBeGreaterThanOrEqual(text.x + text.width)
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
-    const reveal = paired.getByRole('button').filter({ hasNotText: setup.output })
-    await expect(reveal).toHaveAttribute('aria-expanded', 'false')
+    await expect(details).toHaveAttribute('aria-expanded', 'false')
     await expectCallHeading(page, transcriptCall.id, toolName)
-    const closedHeight = await paired.evaluate((item) => item.clientHeight)
-    await reveal.press('Enter')
-    await expect(reveal).toHaveAttribute('aria-expanded', 'true')
-    await expect(paired.getByText(toolName, { exact: true })).toBeVisible()
-    await expectCallHeading(page, transcriptCall.id, toolName)
-    expect(await paired.evaluate((item) => item.clientHeight)).toBeGreaterThan(closedHeight)
-    await reveal.press('Space')
-    expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await page.clock.fastForward(3100)
     const finalEntry = panel.getByRole('listitem').filter({ hasText: 'Final fictional message' })
     await expectReadable(finalEntry)
     await expect(panel.getByRole('listitem')).toHaveCount(31)
-    await details.click()
+    await details.press('Enter')
+    await expect(details).toHaveAttribute('aria-expanded', 'true')
     await expect(pairId).toHaveCount(1)
     await expect(paired.locator('.transcript-call-meta code')).toHaveText(transcriptResult.pair_id)
     await expect(paired.locator('.transcript-call-meta time')).toHaveAttribute(

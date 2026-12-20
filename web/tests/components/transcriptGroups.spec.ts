@@ -106,7 +106,9 @@ it('holds the chosen disclosure through later layout passes and resumes followin
     height += 40
     resize()
     expect(box.scrollTop).toBe(170)
-    const jump = wrapper.findAll('button').find((button) => button.text() === 'Go to latest')
+    const jump = wrapper
+      .findAll('button')
+      .find((button) => button.attributes('aria-label') === 'Go to latest')
     expect(jump).toBeDefined()
     await jump?.trigger('click')
     height += 60

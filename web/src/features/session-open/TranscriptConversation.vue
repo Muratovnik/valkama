@@ -19,6 +19,7 @@ import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.t
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -66,6 +67,10 @@ const currentDescription = computed(() => {
     : undefined
 })
 const canJump = computed(() => state.value === 'ready' && (away.value || unread.value > 0))
+const jumpLabel = computed(() => {
+  const latest = t('transcript.latest')
+  return unread.value ? `${latest} · ${t('transcript.new', { count: unread.value })}` : latest
+})
 function showLatest() {
   jump()
   moveFocus(feed.value, { preventScroll: true })
@@ -175,6 +180,7 @@ defineExpose({ jumps, labelFor })
                   v-for="member in block.members"
                   :key="member.key"
                   :entry="member.entry"
+                  :call-number="member.callNumber"
                   :result="member.result"
                   :repeat-time="member.repeatTime"
                   :same-day="member.sameDay"
@@ -187,6 +193,7 @@ defineExpose({ jumps, labelFor })
           <TranscriptRow
             v-else
             :entry="block.entry"
+            :call-number="block.callNumber"
             :result="block.result"
             :tool-name="block.toolName"
             :outcome="block.outcome"
@@ -263,16 +270,24 @@ defineExpose({ jumps, labelFor })
       >
       <VButton
         v-if="canJump"
+        v-tooltip.name="jumpLabel"
+        class="transcript-latest"
         variant="secondary"
         size="compact"
+        :aria-label="jumpLabel"
+        icon
         @click="showLatest"
       >
         <VIcon
           name="chevron-down"
           :size="16"
         />
-        <span v-if="unread">{{ t('transcript.new', { count: unread }) }} · </span>
-        {{ t('transcript.latest') }}
+        <span
+          v-if="unread"
+          class="transcript-unread"
+          aria-hidden="true"
+          >{{ unread }}</span
+        >
       </VButton>
       <span
         v-if="skipped"
@@ -357,6 +372,23 @@ defineExpose({ jumps, labelFor })
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
+}
+
+.transcript-latest {
+  position: relative;
+  margin-inline-start: auto;
+  border-radius: 50%;
+}
+
+.transcript-unread {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--space-1));
+  inset-inline-end: calc(-1 * var(--space-1));
+  padding-inline: var(--space-1);
+  color: var(--color-surface-sheet);
+  font: var(--font-note);
+  background: var(--color-text);
+  border-radius: var(--radius-control);
 }
 
 .transcript-command {
