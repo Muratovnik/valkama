@@ -78,7 +78,7 @@ defineExpose({ takeFocus: () => moveFocus(lead.value) })
       role="alert"
       tabindex="-1"
     >
-      {{ t('requests.kinds.listed') }}
+      {{ list.cancels.length ? t('requests.kinds.listed') : t('requests.kinds.noneListed') }}
     </p>
     <template
       v-for="group in groups"

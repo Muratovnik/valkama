@@ -65,6 +65,7 @@ import { useI18n } from 'vue-i18n'
 import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
+import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
@@ -84,6 +85,7 @@ const props = withDefaults(
     answers?: readonly KindAnswer[]
     /** The answer whose step of asking stands, by its place among them. */
     asking?: number | null
+    listed?: CancelList | null
     /** The id of the reason a blocked answer names, wherever it stands. */
     blockedId?: string
     /** Somebody waits on the answer, so it can be refused. */
@@ -96,6 +98,7 @@ const props = withDefaults(
   {
     answers: () => [],
     asking: null,
+    listed: null,
     blockedId: undefined,
     declinable: true,
     later: null,
@@ -140,11 +143,23 @@ const blockedRoom = computed(() =>
 const blockedHere = computed(() => Boolean(blockedWhy.value) && !props.later?.open)
 /** The box an answer's step asks in: the next one, or the one before where it is the last. */
 const confirmAt = (index: number) => (index + 1 < props.answers.length ? index + 1 : index - 1)
+const impactId = useId()
+/** One outside card can wait on several of the cards this answer would cancel. */
+const impact = computed(() => {
+  const { asking, listed } = props
+  if (!listed || asking === null || !props.answers[asking]?.cancels) return ''
+  return t('requests.kinds.impact', {
+    count: listed.cancels.length,
+    waiting: new Set(listed.dependents.map((row) => row.reference)).size,
+  })
+})
+const impactDescription = computed(() => (impact.value && !props.sending ? impactId : undefined))
 const askedWords = (index: number) =>
   t('requests.record.asked', { answer: props.answers[index]?.label ?? '' })
 /** Only a decision with its own consequences needs a message above its buttons. */
 const stepWords = computed(() => {
   if (!byAnswers.value) return ''
+  if (impact.value) return impact.value
   const step = props.asking ?? props.answers.findIndex((answer) => answer.twoStep)
   return step >= 0 ? askedWords(step) : ''
 })
@@ -173,7 +188,12 @@ function kindButton(answer: KindAnswer, index: number) {
   }
   if (step === index) return { ...box, variant: 'secondary' as const, word: t('requests.back') }
   if (step !== null && confirmAt(step) === index)
-    return { ...box, variant: 'danger' as const, word: props.answers[step]?.label ?? '' }
+    return {
+      ...box,
+      variant: 'danger' as const,
+      word: props.answers[step]?.label ?? '',
+      why: impactDescription.value,
+    }
   const blocked = {
     blocked: Boolean(answer.blocked),
     why: answer.blocked ? blockedId.value : undefined,
@@ -246,6 +266,7 @@ defineExpose({ focusWayOut })
       </div>
       <p
         v-if="declining && stepWords && !sending"
+        :id="impactId"
         class="request-asked"
         role="alert"
       >
@@ -275,6 +296,7 @@ defineExpose({ focusWayOut })
       >
       <VButton
         v-if="loneStep"
+        :aria-describedby="impactDescription"
         variant="danger"
         :aria-disabled="busyMark"
         :disabled="disabled"

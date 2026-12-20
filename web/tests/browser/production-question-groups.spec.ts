@@ -132,7 +132,7 @@ for (const { width, locale } of CASES) {
     )
     await expect(listed.locator('[data-cancel-part="waiting"]')).toContainText('MAIN-315')
     await expect(listed.getByRole('alert')).toBeFocused()
-    await expect(one.getByRole('alert').filter({ hasText: words.asked })).toBeVisible()
+    await expect(one.getByRole('alert').filter({ hasText: words.impact(1) })).toBeVisible()
     expect(refused).toEqual([
       expect.objectContaining({ answers: { answer: 'drop', items: EVERY } }),
     ])
@@ -178,7 +178,7 @@ for (const locale of ['en', 'ru'] as const) {
       WAITING,
     )
     await expect(listed.getByRole('alert')).toBeFocused()
-    const asked = one.getByRole('alert').filter({ hasText: words.asked })
+    const asked = one.getByRole('alert').filter({ hasText: words.impact(1) })
     await expect(asked).toBeVisible()
     // The record scrolled the list to bring its answers into view, so there is room back up.
     const scroller = page.getByRole('dialog').locator('.dialog-frame-body')
@@ -194,6 +194,10 @@ for (const locale of ['en', 'ru'] as const) {
 const LONG = {
   error: {
     ...REFUSED.error,
+    dependents: ['MAIN-400', 'MAIN-429'].map((waits_on) => ({
+      ...WAITING.error.dependents[0],
+      waits_on,
+    })),
     cancels: Array.from({ length: 30 }, (_, index) => ({
       ...REFUSED.error.cancels[0],
       reference: `MAIN-${400 + index}`,
@@ -207,6 +211,7 @@ const LONG_TITLE =
 
 for (const size of [
   { locale: 'en', width: 390, height: 900 },
+  { locale: 'en', width: 1280, height: 480, title: LONG_TITLE },
   { locale: 'ru', width: 320, height: 480, title: LONG_TITLE },
   // The list's scrollbar costs the warning one more line at this width.
   { locale: 'ru', width: 320, height: 556, title: LONG_TITLE },
@@ -218,7 +223,7 @@ for (const size of [
     const words = WORDS[size.locale]
     const { one, listed, requests } = await refuse(page, size, LONG)
     const lead = listed.getByRole('alert')
-    const asked = one.getByRole('alert').filter({ hasText: words.asked })
+    const asked = one.getByRole('alert').filter({ hasText: words.impact(30) })
     const confirm = one.getByRole('button', { name: words.drop, exact: true }).last()
     await expect(listed.locator('[data-cancel-part="closes"]').getByRole('listitem')).toHaveCount(
       30,
@@ -245,6 +250,8 @@ for (const size of [
     )
     await page.screenshot({ path: testInfo.outputPath(`long-refusal-${size.width}.png`) })
 
+    await expect(asked).toBeInViewport({ ratio: 1 })
+    await expect(confirm).toHaveAccessibleDescription(words.impact(30))
     // The keys scroll the list from its first line, and it moves no answer: the asking stands.
     await page.keyboard.press('PageDown')
     await expect.poll(() => listed.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
@@ -253,6 +260,14 @@ for (const size of [
     await page.keyboard.press('Tab')
     await page.keyboard.press('Shift+Tab')
     await expect(listed).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(
+      listed
+        .getByText('waits on MAIN-429', { exact: true })
+        .or(listed.getByText('ждёт MAIN-429', { exact: true })),
+    ).toBeInViewport()
+    await expect(asked).toBeInViewport({ ratio: 1 })
+    expect(await box(confirm)).toEqual(answer)
     await page.keyboard.press('Home')
     await expect.poll(() => listed.evaluate((element) => element.scrollTop)).toBe(0)
     await expect(asked).toBeVisible()

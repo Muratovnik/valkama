@@ -155,7 +155,7 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
     await press(wrapper, one.word)
     expect(sent()).toEqual([{ answer: one.option }])
     expect(closes(wrapper)).toBe('MAIN-31 Accepted work MAIN-31 · nobody holds it')
-    expect(wrapper.text()).toContain(`«${one.word}» — are you sure?`)
+    expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 1 · Dependents: 0')
 
     await press(wrapper, one.word)
     expect(sent()).toEqual([
@@ -183,7 +183,7 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
       await press(wrapper, one.word)
       await press(wrapper, one.word)
       expect(closes(wrapper)).toContain('MAIN-32')
-      expect(wrapper.text()).toContain(`«${one.word}» — are you sure?`)
+      expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 2 · Dependents: 0')
 
       await press(wrapper, one.word)
       expect(sent().map((values) => values.cancels)).toEqual([
@@ -194,6 +194,44 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
       expect(wrapper.find('[data-cancel-list]').exists()).toBe(false)
     },
   )
+})
+
+it('counts outside cards once across links even when no other open work closes', async () => {
+  const entry = ofKind('cancel')
+  const outside = {
+    title: 'Release notes',
+    kind: 'task',
+    waits_on: 'MAIN-30',
+    how: 'blocks',
+  } as const
+  vi.mocked(answerInputRequest).mockRejectedValueOnce(
+    refusal({
+      ...listed('latest', []),
+      dependents: [
+        { ...outside, reference: 'MAIN-41' },
+        { ...outside, reference: 'MAIN-41', how: 'deferred' },
+        { ...outside, reference: 'MAIN-42' },
+      ],
+    }),
+  )
+  const wrapper = list(entry)
+  await press(wrapper, 'Cancel')
+  await press(wrapper, 'Cancel')
+  expect(wrapper.get('[data-cancel-list] [role="alert"]').text()).toBe(
+    'No other open work will be cancelled.',
+  )
+  expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 0 · Dependents: 2')
+  expect(wrapper.findAll('[data-cancel-part="waiting"] li')).toHaveLength(3)
+  const next = ofKind('goal')
+  next.request.request_id = 'next-question'
+  await wrapper.setProps({
+    entries: [next],
+    result: requestList([next]),
+    waiting: new Set([requestIdentity(next)]),
+  })
+  await press(wrapper, 'Don’t do')
+  expect(wrapper.get('.request-asked').text()).toBe('«Don’t do» — are you sure?')
+  expect(wrapper.find('[data-cancel-list]').exists()).toBe(false)
 })
 
 describe('a row of the list that waits on work the answer cancels', () => {
