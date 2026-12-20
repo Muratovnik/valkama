@@ -251,7 +251,7 @@ test('«Today» keys its line of an account change in the legend and names the c
   const chart = await openOverview(page, 1440, 900, pageAt({ period: 'today' }))
   const { lines, key } = changeMarks(chart)
   await expect(lines).toHaveCount(2)
-  // The legend keys the line once, though the chart has one series and needs no key for that.
+  // The legend keys the change line once, separately from the series.
   await expect(key).toHaveCount(1)
   await expect(key).toBeVisible()
   await expect(key).toHaveText('account change')

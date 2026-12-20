@@ -269,7 +269,7 @@ for (const [locale, word] of [
     expect(running?.focusable, 'the key only shows').toBe(false)
 
     // The week before is over: nothing on the plot is hatched, and the legend has no such key,
-    // though it still keys the period before (its lone series the chart's title names).
+    // though it still keys the period before.
     await page.goto(pageAt({ period: 'custom', from: '2026-11-02', to: '2026-11-04' }))
     await expect(days.locator('.period-column')).toHaveCount(3)
     await expect(days.locator('.period-incomplete')).toHaveCount(0)

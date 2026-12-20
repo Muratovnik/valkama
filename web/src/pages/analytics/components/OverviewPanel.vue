@@ -211,6 +211,7 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
           :accounts="accounts"
           :before="beforeSteps"
           :by="CHART_BY"
+          :scoped-value="projectScoped"
           :measure="measure"
           :live="live"
           :notice="noticeIn('days')"

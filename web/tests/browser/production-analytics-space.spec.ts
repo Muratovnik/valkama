@@ -14,7 +14,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { answerUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { PAUSES, pausesAnswer, pausesOf } from '../fixtures/pauses.ts'
-import { record, serve } from './analyticsPage.ts'
+import { LEGEND_NAMES, record, serve } from './analyticsPage.ts'
 import { dataScopeId, shellSpaceFor, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -33,7 +33,10 @@ const BY_SPACE: Record<string, TimedStretch[]> = {
   SIDE: [
     {
       at: new Date(2026, 10, 10, 10),
-      group: { work_item: task(2, 'Side work'), project: value('side-project') },
+      group: {
+        work_item: { ...task(2, 'Side work'), reference: 'SIDE-2' },
+        project: value('side-project'),
+      },
       spend: { seconds: 5 * HOUR },
     },
   ],
@@ -90,6 +93,11 @@ for (const { width, locale } of runs) {
     const named = await serveSpaces(page, locale)
     await page.goto(serializePlatformRoute({ module_id: 'analytics', scope: spaceScope }))
     await expect(await timeFigure(page)).toHaveText(hours(2, locale))
+    const project = page.locator('[data-chart="periods"]').locator(LEGEND_NAMES)
+    const taskLink = page.locator('[data-card="work_item"]').getByRole('link', { name: /work/u })
+    await expect(project).toHaveText(['example-project'])
+    await expect(project).toBeVisible()
+    await expect(taskLink).toHaveAttribute('href', '/open/MAIN-1')
     expect(named.length).toBeGreaterThan(0)
     expect(named.filter((space) => space !== 'MAIN')).toEqual([])
     await page.screenshot({ path: info.outputPath(`analytics-space-main-${locale}-${width}.png`) })
@@ -99,6 +107,9 @@ for (const { width, locale } of runs) {
     await page.getByRole('option', { name: /^SIDE/u }).click()
     await expect(page).toHaveURL(new RegExp(`/modules/analytics/space/${dataScopeId}/SIDE`, 'u'))
     await expect(await timeFigure(page)).toHaveText(hours(5, locale))
+    await expect(project).toHaveText(['side-project'])
+    await expect(project).toBeVisible()
+    await expect(taskLink).toHaveAttribute('href', '/open/SIDE-2')
     const after = named.slice(before)
     expect(after.length).toBeGreaterThan(0)
     expect(after.filter((space) => space !== 'SIDE')).toEqual([])
