@@ -120,7 +120,7 @@ const barWords = computed(() => ({
 
 /** The filter on the shared field and chips (`useAnalyticsFilter`), which the bar places. */
 const filter = useAnalyticsFilter({
-  scope: () => JSON.stringify([props.scope, props.view.by]),
+  scope: () => JSON.stringify(['analytics', props.scope, props.view.by]),
   apply: (filters) => emit('amend', { filters }),
   fits: (filters) => addressFits({ ...props.view, filters }, props.stateBytes),
   clear: () => emit('amend', { filters: {} }),

@@ -154,7 +154,8 @@ const filter = useVolumesFilter({
   change,
   view: () => view.value,
   shown: () => shown.value,
-  scope: () => JSON.stringify([props.scope, view.value.period, view.value.from, view.value.to]),
+  scope: () =>
+    JSON.stringify(['volumes', props.scope, view.value.period, view.value.from, view.value.to]),
 })
 const { tasks, chips, field, row, text, refused } = filter
 const filtered = computed(() => chips.value.length > 0)

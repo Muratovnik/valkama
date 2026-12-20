@@ -6,9 +6,11 @@
 import { provideTranscriptSource } from '@/shared/lib/sessionReading.ts'
 import type { TabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
+import { provideFilterDrafts } from '@/shared/ui/useFilterDraft.ts'
 
 const props = defineProps<{ tabs: TabIds; value: string }>()
 provideTranscriptSource(props.value)
+provideFilterDrafts()
 </script>
 
 <template>

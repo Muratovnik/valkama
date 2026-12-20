@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 
 import { useFilterDraft } from '@/shared/ui/useFilterDraft.ts'
 
-it('keeps unapplied choices through searches and drops them on a scope change', async () => {
+it('keeps unapplied choices through searches and isolates them by scope until cancelled', async () => {
   const view = shallowRef({ text: '', labels: ['ready'], project: ['first'] })
   const scope = shallowRef('north')
   const write = vi.fn()
@@ -26,6 +26,22 @@ it('keeps unapplied choices through searches and drops them on a scope change', 
   view.value = { text: 'next', labels: [], project: ['second'] }
   await nextTick()
   expect(panel.open.value).toBe(false)
+  expect(panel.dirty.value).toBe(false)
+  expect(panel.draft.value).toEqual(view.value)
+  panel.draft.value = { ...view.value, labels: ['south choice'] }
+  scope.value = 'north'
+  view.value = { text: 'latest', labels: ['ready'], project: ['first'] }
+  await nextTick()
+  expect(panel.dirty.value).toBe(true)
+  expect(panel.draft.value).toEqual({ ...view.value, labels: ['waiting'] })
+  panel.cancel()
+  scope.value = 'south'
+  view.value = { text: 'south query', labels: [], project: ['second'] }
+  await nextTick()
+  expect(panel.draft.value).toEqual({ ...view.value, labels: ['south choice'] })
+  scope.value = 'north'
+  view.value = { text: '', labels: ['ready'], project: ['first'] }
+  await nextTick()
   expect(panel.dirty.value).toBe(false)
   expect(panel.draft.value).toEqual(view.value)
   expect(write).not.toHaveBeenCalled()

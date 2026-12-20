@@ -15,6 +15,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { boardWorkflow } from '../fixtures/board.ts'
 import { installBackend } from './backend.ts'
+import { hint, pass } from './hintFramesPage.ts'
 import { requestedShot } from './keptShots.ts'
 import {
   blockedWorkItem,
@@ -383,7 +384,9 @@ test('scrolling to external projects keeps neighbouring names readable', async (
   await last.hover()
   await expect(last).toBeInViewport({ ratio: 1 })
   await expect(last).toContainText('In MAIN · from SIDE')
-  await expect(last).not.toHaveAttribute('data-tooltip-kind', 'detail')
+  await expect(last).toHaveAttribute('data-tooltip', 'Linked 23')
+  await pass(page, 650)
+  await expect(hint(page)).toHaveCount(0)
   const near = page.getByRole('option', { name: /Linked 22/u })
   await expect(near).toBeInViewport({ ratio: 1 })
   await near.click({ trial: true })

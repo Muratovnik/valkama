@@ -200,7 +200,7 @@ const {
   cancel,
 } = useFilterDraft(
   () => filter.value,
-  () => JSON.stringify([props.viewPlace, props.filterProject]),
+  () => JSON.stringify(['planning', props.viewPlace, props.filterProject]),
   (next) => {
     filter.value = next
   },
