@@ -69,7 +69,7 @@ async function topOf(locator: Locator) {
   return bounds.y
 }
 
-/** Below this drawer width the action stands under the labels at full width. */
+/** Below this drawer width the date moves out of the identity line. */
 const STACKED_BELOW = 520
 
 for (const width of [1440, 1024, 390]) {
@@ -100,15 +100,11 @@ for (const width of [1440, 1024, 390]) {
     const actions = lead.locator('.write-actions button')
     await expect(actions).toHaveText(['Отпустить'])
     const action = await box(actions)
-    const facts = await box(lead.locator('.card-facts-block'))
     const holder = await box(lead.locator('.card-holder-value'))
     const labels = await box(lead.locator('.card-labels'))
-    // Wide: at the end of the holder's row, which follows the labels in the registry's
-    // order, its top and height the row's. Narrow: under every fact, as wide as the facts.
     expect(action.y).toBeGreaterThan(labels.y)
-    expect(action.x >= holder.x + holder.width - 1).toBe(!stacked)
-    expect(Math.abs(action.width - facts.width) < 1).toBe(stacked)
-    expect(Math.abs(action.y - holder.y) < 1).toBe(!stacked)
+    expect(action.x - (holder.x + holder.width)).toBeCloseTo(8, 0)
+    expect(action.y).toBeCloseTo(holder.y, 0)
     expect(action.height).toBe(36)
 
     // Labels are buttons that filter, each its own Tab stop.

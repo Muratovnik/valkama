@@ -186,6 +186,19 @@ const shown = (wrapper: Awaited<ReturnType<typeof copiedLinkWith>>) => ({
   words: wrapper.find('.identity-note-words').exists(),
 })
 
+describe('activity on the identity line', () => {
+  it('keeps the event readable when it also updated the item', async () => {
+    const wrapper = identity()
+    const last = workItemFixture('Identity', 12).updated_at
+    await wrapper.setProps({ timing: { last_activity_at: last, state_since: null } })
+    const time = wrapper.get('button time')
+    expect(time.attributes('datetime')).toBe(last)
+    expect(time.text()).toContain('Last activity')
+    expect(wrapper.findAll('time')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})
+
 describe('a note on the identity line', () => {
   it('shows nothing and keeps its status region empty but present before a press', () => {
     const wrapper = identity()

@@ -35,9 +35,10 @@ import { useDocumentLinks } from '@/entities/project-document/documentLinks.ts'
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import IdentityNote from '@/entities/work-item/components/IdentityNote.vue'
 import WorkItemCopyButtons from '@/entities/work-item/components/WorkItemCopyButtons.vue'
+import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCopy.ts'
 
-import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { WorkItem, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
 import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
@@ -50,6 +51,7 @@ const props = defineProps<{
   reference: string
   resourceRef: PlanningSpaceEntityRef
   target?: PlanningTarget
+  timing?: WorkItemBrief['timing']
 }>()
 
 const emit = defineEmits<{ 'extra-date': [text: string] }>()
@@ -120,7 +122,7 @@ const updated = computed(() => {
 
 // Anything that can arrive after the line was fitted: a note, the anchor once its path
 // is read, the date and the kind once the item is.
-watch([copyNote, () => Boolean(sourceLink.value), updated], fit, {
+watch([copyNote, () => Boolean(sourceLink.value), updated, () => props.timing], fit, {
   flush: 'post',
 })
 // The line's width is the drawer's and never its own content's, so what steps aside
@@ -151,7 +153,18 @@ useResizeObserver(line, () => void fit())
       />
     </span>
     <span
-      v-if="updated && dateShown"
+      v-if="timing && dateShown"
+      ref="dateLabel"
+      class="identity-fact identity-timing"
+    >
+      <WorkItemTiming
+        :timing="timing"
+        :updated-at="item?.updated_at"
+        standalone
+      />
+    </span>
+    <span
+      v-else-if="updated && dateShown"
       ref="dateLabel"
       class="identity-fact identity-updated trimmed-word"
       >{{ t('workItem.head.updated', { date: updated }) }}</span
@@ -199,8 +212,6 @@ useResizeObserver(line, () => void fit())
   align-items: center;
 }
 
-/* A bare date is a text box of its own, trimmed to the letters as the state's label is, so the
-   plan anchor's icon centres on the same middle as the reference beside it. */
 .identity-updated {
   display: block;
 }
@@ -235,7 +246,7 @@ useResizeObserver(line, () => void fit())
   }
 }
 
-/* The date moves below the title on a narrow drawer. */
+/* Only the static date steps aside before measuring. The activity button must stay reachable. */
 @container drawer (width < 520px) {
   .identity-updated {
     display: none;

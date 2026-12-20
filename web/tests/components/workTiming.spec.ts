@@ -47,7 +47,8 @@ describe('waiting in a state', () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('В состоянии')
     await line.setProps({ timing: derived.timing })
     expect(line.findAll('time')).toHaveLength(1)
-    expect(line.text()).toContain('Последнее событие')
+    expect(line.get('button').attributes('aria-label')).toContain('Последнее событие')
+    expect(line.text()).not.toContain('Последнее событие')
     line.unmount()
   })
 
@@ -138,7 +139,10 @@ describe('waiting in a state', () => {
     const last = oldest.timing.last_activity_at
     await line.setProps({ timing: { state_since: last, last_activity_at: last } })
     expect(line.findAll('time')).toHaveLength(1)
-    expect(line.get('time').text()).toContain('Last activity')
+    expect(line.get('button').attributes('aria-label')).toBe(
+      `Last activity ${line.get('time').text()}`,
+    )
+    expect(line.find('button svg').exists()).toBe(true)
     await line.setProps({ timing: oldest.timing, stateFirst: true })
     expect(line.findAll('time')).toHaveLength(1)
     expect(line.get('time').text()).toContain('In state for')
@@ -160,7 +164,8 @@ describe('waiting in a state', () => {
       await line.get('button').trigger('click')
       const reading = () =>
         document.querySelector('[role="dialog"]')?.textContent?.replaceAll(/\s+/gu, ' ')
-      expect(reading()).toContain('Last activity 4 d ago In state for 62 d')
+      expect(line.get('button').text().replaceAll(/\s+/gu, ' ')).toBe('4 d ago')
+      expect(reading()).toBe('Last activity 4 d ago In state for 62 d')
       const linked = '2027-01-14T10:00:00Z'
       await line.setProps({ timing: { state_since: entered, last_activity_at: linked } })
       expect(reading()).toContain('Last activity just now In state for 62 d')
