@@ -343,8 +343,16 @@ def question_stands(conn: sqlite3.Connection, row: sqlite3.Row) -> bool:
     Its deadline is read against `utc_now`, the clock of the lease it stops.
     """
 
-    at = request_model.stamp(utc_now())
-    return bool(questions.asked(conn, items=[str(row["work_item_id"])], at=at))
+    return bool(questions_standing(conn, [row]))
+
+
+def questions_standing(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> frozenset[str]:
+    """Items whose question stops the clock, at one instant for the whole pass."""
+
+    if not rows:
+        return frozenset()
+    items = (str(row["work_item_id"]) for row in rows)
+    return questions.asked(conn, items=items, at=request_model.stamp(utc_now()))
 
 
 def _aged(

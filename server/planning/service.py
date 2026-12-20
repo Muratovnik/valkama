@@ -4411,8 +4411,10 @@ def lapsed_holds(
         "SELECT i.* FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id", clauses
     )
     mine = calls.confirmed_session()
-    for row in conn.execute(query + " ORDER BY i.number", parameters).fetchall():
-        asked = leases.question_stands(conn, row)
+    rows = conn.execute(query + " ORDER BY i.number", parameters).fetchall()
+    standing = leases.questions_standing(conn, rows)
+    for row in rows:
+        asked = row["work_item_id"] in standing
         lease = leases.lease(conn, row, settings=settings, asked=asked)
         lapsed = lease is not None and leases.lapsed(lease) and not _calling(lease, mine)
         claim = lease if lapsed else None

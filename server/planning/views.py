@@ -140,8 +140,10 @@ def stale_claims(
     )
     query += " GROUP BY w.work_item_id ORDER BY quiet_days DESC, w.number"
     abandoned = []
-    for row in conn.execute(query, parameters).fetchall():
-        lease = leases.lease(conn, row, settings=settings)
+    rows = conn.execute(query, parameters).fetchall()
+    asked = leases.questions_standing(conn, rows)
+    for row in rows:
+        lease = leases.lease(conn, row, settings=settings, asked=row["work_item_id"] in asked)
         if lease is None or not leases.abandoned(lease):
             continue
         abandoned.append(

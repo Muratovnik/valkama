@@ -1186,6 +1186,20 @@ class SilenceTests(SweepTestCase):
         self.ask()
         self.silent(ONE, timedelta(days=4))
         # The pause is the item's: the same session loses the item nobody asked about.
+        with self.at_now():
+            settings = participation.load(self.conn)
+            statements: list[str] = []
+            self.conn.set_trace_callback(statements.append)
+            try:
+                stale = views.stale_claims(self.conn, settings=settings, space="LSE")
+                split = len(statements)
+                lapsed = list(service.lapsed_holds(self.conn, settings=settings))
+            finally:
+                self.conn.set_trace_callback(None)
+        self.assertEqual([elsewhere], [claim["reference"] for claim in stale])
+        self.assertEqual(["No question here"], [row["title"] for row, _, _ in lapsed])
+        for reads in (statements[:split], statements[split:]):
+            self.assertEqual(1, sum("FROM work_item_requests " in sql for sql in reads))
         self.assertEqual(1, self.sweep())
         self.assertEqual("", self.read(elsewhere)["claim_ref"])
         lease = self.read()["claim"]
@@ -1214,6 +1228,11 @@ class SilenceTests(SweepTestCase):
         )
         self.conn.commit()
         self.silent(ONE, timedelta(days=4))
+        with self.at_now():
+            stale = views.stale_claims(
+                self.conn, settings=participation.load(self.conn), space="LSE"
+            )
+        self.assertEqual([self.reference], [claim["reference"] for claim in stale])
         self.assertEqual(1, self.sweep())
         self.assertEqual(("", ["", "", ""], "ready"), self.holders())
         self.assertEqual(("released", f"lease-expired: {held(ONE)}"), self.by_valkama()[0])
