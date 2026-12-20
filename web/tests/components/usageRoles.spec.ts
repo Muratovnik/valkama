@@ -1,5 +1,5 @@
 /**
- * Who did an item's work, on its Agents tab: the session's own agent, each subagent by the class it
+ * Who did an item's work, on its Analytics tab: the session's own agent, each subagent by the class it
  * was launched with, an adviser as a row of its own with the class of the run it advised in, each
  * with its time, tokens and cost. The effort is the Analytics page's to break down, so rows that
  * differ only by it are one row here, their figures added up; a row of under a minute with no
@@ -189,9 +189,10 @@ describe('who did the work', () => {
     expect(wrapper.text()).not.toContain('launch class unknown')
   })
 
-  it('shows only the new count above the breakdown and puts the card’s totals inside', async () => {
+  it('opens the same calculation from the totals and the disclosure', async () => {
     const wrapper = mountSummary(whoUsage())
-    const toggle = wrapper.get('button[aria-expanded]')
+    const toggle = wrapper.get('button[aria-expanded][aria-controls]')
+    const totals = wrapper.get('.usage-line')
     expect(toggle.text()).toBe('Usage breakdown')
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(wrapper.get('.work-usage-figures').findAll('.work-usage-figure')).toHaveLength(1)
@@ -199,9 +200,11 @@ describe('who did the work', () => {
     expect(wrapper.get('.work-usage-totals').text()).toContain('Cost ≈\u{A0}$240.67')
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(totals.attributes('aria-expanded')).toBe('true')
     expect(rolesOf(wrapper)).toHaveLength(3)
-    await toggle.trigger('click')
+    await totals.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(totals.attributes('aria-expanded')).toBe('false')
   })
 
   it('adds up to the tab’s totals: the time of all agents, the cost and the tokens', () => {

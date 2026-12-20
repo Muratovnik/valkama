@@ -1,14 +1,63 @@
+import { h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
+import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorAgents.vue'
+import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
-import { sessionUsage } from '../fixtures/usage.ts'
+import { PARENT_SESSION, richUsage, sessionUsage } from '../fixtures/usage.ts'
+import { mountSummary } from './usageSummaryHost.ts'
+
+describe('the parent conversation on Agents', () => {
+  const [child, main] = richUsage().agents
+  const roster = (runs: (typeof child)[], locale: 'ru' | 'en' = 'en') =>
+    mountSummary(richUsage({ agents: runs }), {
+      locale,
+      part: () => h(InspectorAgents, { agents: [] }),
+    })
+
+  it.each([
+    ['ru', 'Основной агент'],
+    ['en', 'Main agent'],
+  ] as const)('shows a lone main agent with its own session actions in %s', (locale, title) => {
+    const view = roster([main], locale)
+    const parent = view.get('.agent-group-head')
+    expect(parent.text()).toContain(title)
+    expect(parent.get('.session-copy').attributes('aria-description')).toBe(PARENT_SESSION)
+    expect(view.text().split(title)).toHaveLength(2)
+    expect(view.find('ul').exists()).toBe(false)
+  })
+
+  it('keeps the parent above its children even when a child spent more', () => {
+    const view = roster([child, main])
+    expect(view.get('.agent-group-head').text()).toContain('Main agent')
+    const children = view.get('ul').findAll('li')
+    expect(children).toHaveLength(1)
+    expect(children[0].text()).toContain('Subagent')
+    expect(children[0].text()).toContain('agent000')
+    const onlyChild = roster([child])
+    expect(onlyChild.get('.agent-group-head').text()).toContain('Session')
+    expect(onlyChild.text()).not.toContain('Main agent')
+  })
+
+  it('uses the same parent link for a run recorded only under a subtask', () => {
+    const view = mountSummary(richUsage({ scope: 'tree', agents: [child, main] }), {
+      container: true,
+      part: () => h(InspectorTreeSessions, { ownKeys: new Set<string>() }),
+    })
+    const parent = view.get('li')
+    expect(parent.text()).toContain('Main agent')
+    expect(parent.get('.session-copy').attributes('aria-description')).toBe(PARENT_SESSION)
+    expect(parent.findAll('.tree-agent')).toHaveLength(1)
+    expect(parent.get('.tree-agent').text()).toContain('agent000')
+  })
+})
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages, pluralRules })
 

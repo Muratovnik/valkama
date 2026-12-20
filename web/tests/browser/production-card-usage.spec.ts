@@ -377,9 +377,16 @@ test('at 1440×900 the tab shows the figures and the way to Analytics without a 
   await expect(link).toBeVisible()
   expect(await figures.evaluate(standsInView), 'the figures stand in view').toBe(true)
   expect(await link.evaluate(standsInView), 'the link stands in view').toBe(true)
-  // The link stands straight under the figures, and nothing else stands between them.
-  const [over, under] = await Promise.all([figures.boundingBox(), link.boundingBox()])
-  expect((under?.y ?? 0) - ((over?.y ?? 0) + (over?.height ?? 0))).toBeLessThanOrEqual(16)
+  // The card's routes and the session count share a line at desktop width.
+  const actions = head.locator('[data-card-analytics]')
+  await expect(actions).toHaveCount(2)
+  const actionTops = await actions.evaluateAll((links) =>
+    links.map((x) => x.getBoundingClientRect().y),
+  )
+  const countTop = await figures.evaluate((x) => x.getBoundingClientRect().y)
+  expect(Math.max(...actionTops, countTop) - Math.min(...actionTops, countTop)).toBeLessThanOrEqual(
+    1,
+  )
   // The address carries the card's task and the days its work spans.
   const state = new URL((await link.getAttribute('href')) ?? '', 'http://localhost').searchParams
   const view = readAddress(
