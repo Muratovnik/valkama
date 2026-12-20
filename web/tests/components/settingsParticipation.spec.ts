@@ -132,6 +132,26 @@ describe('the Participation tab', () => {
     expect(checked(wrapper, 'set')).toEqual(['Manual work'])
   })
 
+  it('keeps a newer set while checking a lost answer', async () => {
+    const { wrapper, writes, double, held } = mountTab({}, null, { hold: true })
+    await flushPromises()
+    await radio(wrapper, 'set', 'Minimal').trigger('click')
+    await flushPromises()
+    double.write({ space: null, set: 'minimal' })
+    await radio(wrapper, 'set', 'Manual work').trigger('click')
+    held[0].release({ body: {}, status: 200 })
+    await flushPromises()
+    expect(checked(wrapper, 'set')).toEqual(['Manual work'])
+    held[1].release(REFUSED('Busy'))
+    await flushPromises()
+    expect(checked(wrapper, 'set')).toEqual(['Minimal'])
+    expect(row(wrapper, 'set').get('[role="alert"]').text()).toBe('Not saved: Busy')
+    expect(writes).toEqual([
+      { space: null, set: 'minimal' },
+      { space: null, set: 'manual' },
+    ])
+  })
+
   it('says a set no row group matches as a custom set, with no set chosen', async () => {
     const { wrapper } = mountTab({ own: { '': { finding: 'agent' } } }, null)
     await flushPromises()
@@ -184,6 +204,45 @@ describe('the Participation tab', () => {
       { space: SPACE, key: 'finding', value: null },
     ])
     expect(double.read('MAIN').values.find((value) => value.key === 'finding')?.own).toBe(false)
+  })
+
+  it('checks a lost answer without treating the same inherited value as an override', async () => {
+    const { wrapper, held, writes, double } = mountTab({}, SPACE, { hold: true })
+    await flushPromises()
+    await ownSwitch(wrapper, 'finding').trigger('click')
+    await flushPromises()
+    held[0].release({ body: {}, status: 200 })
+    await flushPromises()
+    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('false')
+    expect(row(wrapper, 'finding').get('[role="alert"]').text()).toContain('Not saved')
+    await ownSwitch(wrapper, 'finding').trigger('click')
+    await flushPromises()
+    double.write({ space: 'MAIN', key: 'finding', value: 'human' })
+    held[1].release({ body: {}, status: 200 })
+    await flushPromises()
+    expect(checked(wrapper, 'finding')).toEqual(['Person'])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(writes).toHaveLength(2)
+  })
+
+  it('resolves an uncertain change from the next row’s answer without replay', async () => {
+    const { wrapper, held, writes, double, fetchMock } = mountTab({}, null, { hold: true })
+    await flushPromises()
+    await radio(wrapper, 'decision', 'Agent').trigger('click')
+    await radio(wrapper, 'condition', 'Agent').trigger('click')
+    await flushPromises()
+    double.write({ space: null, key: 'decision', value: 'agent' })
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    held[0].release({ body: {}, status: 200 })
+    await flushPromises()
+    expect(row(wrapper, 'decision').get('[role="alert"]').text()).toContain('Could not verify')
+    expect(checked(wrapper, 'condition')).toEqual(['Agent'])
+    held[1].release()
+    await flushPromises()
+    expect(checked(wrapper, 'decision')).toEqual(['Agent'])
+    expect(checked(wrapper, 'condition')).toEqual(['Agent'])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(writes.map((write) => write.key)).toEqual(['decision', 'condition'])
   })
 
   it('takes a refused change back with the reason under its row, and keeps another row’s change', async () => {
@@ -273,6 +332,58 @@ describe('the Participation tab', () => {
 })
 
 describe('the launch place', () => {
+  it('reads back the launch place when the write answer was lost', async () => {
+    const { wrapper, launches, fetchMock } = mountTab({}, SPACE, {
+      launch: () => {
+        fetchMock.mockResolvedValueOnce(
+          Response.json({
+            ...readModel,
+            planning_space: { ...readModel.planning_space, launch_place: 'item_project' },
+          }),
+        )
+        return { status: 200, body: {} }
+      },
+    })
+    await flushPromises()
+    await radio(wrapper, 'launch', 'From the card’s project').trigger('click')
+    await flushPromises()
+    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(launches).toHaveLength(1)
+  })
+
+  it('returns focus to Retry after a second failed launch read', async () => {
+    const { wrapper, fetchMock } = mountTab({}, null)
+    await flushPromises()
+    const serve = fetchMock.getMockImplementation()
+    if (!serve) throw new Error('Missing test server')
+    fetchMock.mockImplementation((input, init) =>
+      String(input).startsWith('/api/planning?')
+        ? Promise.reject(new Error('offline'))
+        : serve(input, init),
+    )
+    await wrapper.setProps({ space: SPACE })
+    await flushPromises()
+    const retry = row(wrapper, 'launch').get('button')
+    const button = retry.element as HTMLElement
+    button.focus()
+    await retry.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(row(wrapper, 'launch').get('button').element)
+    await row(wrapper, 'launch').get('button').trigger('click')
+    const elsewhere = ownSwitch(wrapper, 'finding').element as HTMLElement
+    elsewhere.focus()
+    await flushPromises()
+    expect(document.activeElement).toBe(elsewhere)
+    fetchMock.mockImplementation(serve)
+    const last = row(wrapper, 'launch').get('button')
+    const lastButton = last.element as HTMLElement
+    lastButton.focus()
+    await last.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(radio(wrapper, 'launch', 'From the space').element)
+  })
+
   it('is the space’s own record: its change writes the space, and its refusal takes back only it', async () => {
     const refusing = { now: false }
     const record = { ...readModel.planning_space, workflow: readModel.workflow }
