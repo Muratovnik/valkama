@@ -174,6 +174,7 @@ const waiting = computed(() =>
     ? t('workItem.closeActions.cancelGoal.waiting', { count: dependentCount(list.value) })
     : '',
 )
+const descriptionId = computed(() => (waiting.value ? noteId : undefined))
 const count = computed(() => list.value?.cancels.length ?? 0)
 /** A stage's window says «stage» where a goal's says «goal». */
 const stage = computed(() => props.item.kind === 'stage')
@@ -342,7 +343,7 @@ function submit() {
       <VButton
         variant="danger"
         type="submit"
-        :aria-describedby="waiting ? noteId : undefined"
+        :aria-describedby="descriptionId"
         :disabled="busy || unconfirmed || !list"
         >{{ confirmLabel }}</VButton
       >

@@ -87,13 +87,13 @@ const props = withDefaults(
     answers?: readonly KindAnswer[]
     /** The answer whose step of asking stands, by its place among them. */
     asking?: number | null
-    listed?: CancelList | null
     /** The id of the reason a blocked answer names, wherever it stands. */
     blockedId?: string
     /** Somebody waits on the answer, so it can be refused. */
     declinable?: boolean
     /** Whether the choice of a day the answer that puts off opens is open, and its id. */
     later?: { controls: string; open: boolean } | null
+    listed?: CancelList | null
     /** What Send says, where it sends something other than an answer. */
     sendWord?: string
   }>(),
@@ -297,8 +297,8 @@ defineExpose({ focusWayOut })
       >
       <VButton
         v-if="loneStep"
-        :aria-describedby="impactDescription"
         variant="danger"
+        :aria-describedby="impactDescription"
         :aria-disabled="busyMark"
         :disabled="disabled"
         @click="emit('answer', asking ?? -1, true)"
