@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useVisiblePicks } from '@/widgets/work-item-views/composables/useTileSelection.ts'
+import { useVisibleCheckboxes } from '@/widgets/work-item-views/composables/useTileSelection.ts'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
@@ -126,7 +126,7 @@ const candidates = computed(() => {
   )
 })
 const available = computed(() => new Map(candidates.value.map((item) => [item.work_item_id, item])))
-const { visible, track } = useVisiblePicks()
+const { visible, track } = useVisibleCheckboxes()
 const onScreen = computed(() =>
   Array.from(visible).flatMap((node) => available.value.get(node.value) ?? []),
 )
