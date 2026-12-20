@@ -142,7 +142,6 @@ const rowClass = computed(() => ({
   'pinned': pinned.value,
   'nav-row-two': props.lines === 2,
   'nav-row-stacked': stacked.value,
-  'nav-row-session': session.value !== null,
   'nav-row-touch': touch.value,
   'nav-row-leadless': leadless.value,
 }))
@@ -320,10 +319,6 @@ function press(event: MouseEvent) {
     display: flex;
     grid-area: 1 / 3;
   }
-}
-
-.nav-row-session.nav-row-two {
-  --nav-row-line: var(--size-control-inline);
 }
 
 /* The sign stands in the lead's one cell, as tall as the first line. The lead paints over the
