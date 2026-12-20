@@ -2,7 +2,11 @@ import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
-import { applyParticipation, rowOf } from '@/pages/settings/utils/participationChanges.ts'
+import {
+  applyParticipation,
+  participationMatches,
+  rowOf,
+} from '@/pages/settings/utils/participationChanges.ts'
 import type { ParticipationRow } from '@/pages/settings/utils/participationChanges.ts'
 
 import {
@@ -32,7 +36,8 @@ type ScopeRecord = ReturnType<typeof useStoredRecord<Participation, Participatio
 /** Why a write did not hold: the server's words for a refusal, otherwise the product's. */
 export function useSettingFailureText() {
   const { t } = useI18n()
-  return (error: unknown): string => {
+  return (error: unknown, uncertain: boolean): string => {
+    if (uncertain) return t('settings.participation.unconfirmed')
     const reason = participationRefusal(error) ?? translated(error)
     return t('settings.participation.saveFailed', { reason })
   }
@@ -55,9 +60,16 @@ export function useParticipation(space: () => PlanningSpaceRef | null) {
   const records = new Map<string, ScopeRecord>()
 
   function scopeRecord(scope: PlanningSpaceRef | null): ScopeRecord {
+    function inScope(record: Participation) {
+      if (record.scope !== (scope?.space_key ?? null))
+        throw new Error('Unexpected participation scope')
+      return record
+    }
     return useStoredRecord<Participation, ParticipationRow, Submission>({
-      read: () => fetchParticipation(scope),
-      write: ({ change }) => writeParticipation(change),
+      read: () => fetchParticipation(scope).then(inScope),
+      write: ({ change }) => writeParticipation(change).then(inScope),
+      refused: (error) => participationRefusal(error) !== null,
+      isApplied: (record, { change }) => participationMatches(record, change),
       apply: (record, { change }) => applyParticipation(record, change),
       // A row's change takes its own place: a set, a value or a label is written alone.
       slotOf: (row) => row,
@@ -78,7 +90,8 @@ export function useParticipation(space: () => PlanningSpaceRef | null) {
   const stored = computed<ScopeRecord>(() => recordOf(space()))
   const participation = computed<Participation | null>(() => stored.value.record.value)
   const panelState = computed<PlatformUiState<true>>(() => {
-    if (stored.value.loadFailed.value) return uiError('settings.participation.loadFailed')
+    if (stored.value.loadFailed.value && !stored.value.unconfirmed.value)
+      return uiError('settings.participation.loadFailed')
     return participation.value === null ? uiLoading() : uiReady(PANEL_PAYLOAD)
   })
 

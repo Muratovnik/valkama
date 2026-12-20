@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useSettingFailureText } from '@/pages/settings/composables/useParticipation.ts'
 import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
 
-import { writeLaunchPlace } from '@/shared/api/participationApi.ts'
+import { participationRefusal, writeLaunchPlace } from '@/shared/api/participationApi.ts'
 import type { LaunchPlace } from '@/shared/api/participationApi.ts'
 import { fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -32,11 +32,13 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
       read: async () => {
         const request = ++latest
         const model = await fetchPlanning(ref)
-        if (model.planning_space === null) throw new Error('the space is not there')
+        if (model.planning_space?.key !== ref.space_key) throw new Error('the space is not there')
         if (request === latest) labels.value = model.work_items.flatMap((item) => item.labels)
         return model.planning_space.launch_place
       },
       write: (place) => writeLaunchPlace(ref, place),
+      refused: (error) => participationRefusal(error) !== null,
+      isApplied: (record, place) => record === place,
       failureText,
     })
     return { ...record, labels }

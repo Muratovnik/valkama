@@ -7,10 +7,11 @@ interface RecordStore<R, C, Row extends string> {
    * the whole record.
    */
   apply?: (record: R, change: C) => R
-  failureText: (error: unknown) => string
+  failureText: (error: unknown, uncertain: boolean) => string
   /** Opt into a read after a failed write to check whether the intended value landed. */
   isApplied?: (record: R, change: C) => boolean
   read: () => Promise<R>
+  refused?: (error: unknown) => boolean
   /**
    * Which place in the queue a row's change takes: a newer change replaces the waiting one
    * of the same place only. Without it every row shares one place, which is right for a
@@ -52,9 +53,12 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
   const saved = shallowRef<R | null>(null)
   const shown = shallowRef<R | null>(null)
   const loadFailed = ref(false)
-  const failures = shallowRef<ReadonlyMap<Row, { change: C; text: string }>>(new Map())
+  const failures = shallowRef<ReadonlyMap<Row, { change: C; error: unknown; uncertain: boolean }>>(
+    new Map(),
+  )
   // A successful write supersedes every in-flight read of the old record.
   let revision = 0
+  let confirmations = 0
   let waiting: Change<C, Row>[] = []
   let sending: Change<C, Row> | null = null
 
@@ -68,11 +72,22 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
     shown.value = record
   }
 
-  function tell(row: Row, failure: { change: C; text: string } | null) {
+  function tell(row: Row, failure: { change: C; error: unknown; uncertain: boolean } | null) {
     const next = new Map(failures.value)
     if (failure === null) next.delete(row)
     else next.set(row, failure)
     failures.value = next
+  }
+
+  function confirm(record: R) {
+    saved.value = record
+    confirmations++
+    loadFailed.value = false
+    // A reply to another row also confirms the entire record.
+    for (const [row, failure] of failures.value) {
+      if (store.isApplied?.(record, failure.change)) tell(row, null)
+      else if (failure.uncertain) tell(row, { ...failure, uncertain: false })
+    }
   }
 
   async function load() {
@@ -81,7 +96,7 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
     try {
       const result = await store.read()
       if (request !== revision) return
-      saved.value = result
+      confirm(result)
       reshow()
     } catch {
       if (request === revision) loadFailed.value = true
@@ -95,16 +110,21 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
       sending = first
       waiting = rest
       try {
-        saved.value = await store.write(first.change)
+        confirm(await store.write(first.change))
         revision++
-        loadFailed.value = false
       } catch (error) {
         // A lost answer may have followed a commit. Never replay a write to find out.
-        if (store.isApplied) await load()
+        const before = confirmations
+        const verify = store.isApplied !== undefined && !store.refused?.(error)
+        if (verify) await load()
+        const uncertain = verify && before === confirmations
         const applied =
-          !loadFailed.value && saved.value !== null && store.isApplied?.(saved.value, first.change)
+          verify &&
+          !uncertain &&
+          saved.value !== null &&
+          store.isApplied?.(saved.value, first.change)
         if (!applied && !waiting.some(({ slot }) => slot === first.slot))
-          tell(first.row, { change: first.change, text: store.failureText(error) })
+          tell(first.row, { change: first.change, error, uncertain })
       }
       sending = null
       reshow()
@@ -123,12 +143,14 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
 
   /** Why the last change of `row` did not hold, or nothing. */
   function failureOf(row: Row): string {
-    return failures.value.get(row)?.text ?? ''
+    const failure = failures.value.get(row)
+    return failure ? store.failureText(failure.error, failure.uncertain) : ''
   }
 
   return {
     /** The record as shown: null until it has been read. */
     record: computed(() => shown.value),
+    unconfirmed: computed(() => [...failures.value.values()].some((failure) => failure.uncertain)),
     loadFailed: computed(() => loadFailed.value),
     failedChanges: computed(() => [...failures.value.values()].map(({ change }) => change)),
     load,

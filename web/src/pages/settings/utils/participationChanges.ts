@@ -22,6 +22,27 @@ export function rowOf(change: ParticipationEdit): ParticipationRow {
   return 'set'
 }
 
+/** Compare the scope's own fields, since an inherited value can look identical. */
+export function participationMatches(record: Participation, change: ParticipationChange): boolean {
+  if (record.scope !== (change.space?.space_key ?? null)) return false
+  if ('label' in change) {
+    const rule = record.labels.find((row) => row.label === change.label)
+    return (
+      (rule?.own.ready ? rule.ready : null) === change.ready &&
+      (rule?.own.description ? rule.description : null) === change.description
+    )
+  }
+  function matches(key: string, value: string | number | null) {
+    const row = record.values.find((item) => item.key === key)
+    return row !== undefined && (row.own ? row.value : null) === value
+  }
+  if ('key' in change) return matches(change.key, change.value)
+  const { set } = change
+  return Object.entries(record.sets[set ?? 'default']).every(([key, value]) =>
+    matches(key, set === null ? null : value),
+  )
+}
+
 /** A value the scope sets itself (`value`), or with null the value it inherits. */
 function withValue(row: ParticipationValue, value: string | number | null): ParticipationValue {
   return value === null
