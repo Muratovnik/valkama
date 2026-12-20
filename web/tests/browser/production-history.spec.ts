@@ -26,12 +26,14 @@ async function openCard(page: Page) {
 const historyWords = {
   en: {
     tab: 'History',
+    reopened: 'Discussion reopened',
     author: 'Senior maintainer of the nightly export utility',
     search: 'Search',
     reply: 'Reply',
   },
   ru: {
     tab: 'История',
+    reopened: 'Обсуждение возобновлено',
     author: 'Старший разработчик ежедневной выгрузки отчётов',
     search: 'Поиск',
     reply: 'Ответить',
@@ -102,6 +104,7 @@ for (const [width, height, language, colorScheme, zoom] of [
     const records = drawer.locator('[data-kind="event"]').filter({ hasText: 'Export schedule' })
     await expect(records).toHaveCount(3)
     await expect(records.filter({ hasText: 'Friday' })).toContainText('Kim')
+    await expect(records.filter({ hasText: words.reopened })).toContainText('Lee')
     await expect(records.filter({ hasText: 'Monday' })).toContainText('Pat')
     await drawer.getByRole('textbox', { name: words.search, exact: true }).fill('Friday')
     await expect(records).toHaveCount(1)

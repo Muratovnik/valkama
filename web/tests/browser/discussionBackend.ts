@@ -45,7 +45,10 @@ export function writeComment(item: WorkItem, body: Record<string, unknown>) {
   item.comments.push(reply)
   // A person's reply answers what waited in its thread, as the server's read then says.
   for (const entry of item.comments)
-    if (entry.awaits_reply && entry.id < reply.id && inThread(entry, reply)) entry.answered = true
+    if (entry.awaits_reply && entry.id < reply.id && inThread(entry, reply)) {
+      entry.answered = true
+      delete entry.wait_ended
+    }
   return {
     work_item: item.reference,
     comment_count: item.comments.length,

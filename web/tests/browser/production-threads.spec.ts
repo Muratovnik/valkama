@@ -45,6 +45,7 @@ for (const width of [1280, 390]) {
     const field = thread.getByRole('textbox', { name: 'Your reply' })
     await expect(field).toBeFocused()
     await expect(field).toBeInViewport()
+    await expect(thread.locator('.reply-composer').getByRole('checkbox')).toHaveCount(0)
 
     // Empty: Escape closes it, leaves the card, and comes back to the way in.
     await page.keyboard.press('Escape')
@@ -253,6 +254,8 @@ test.describe('on a phone in Russian', () => {
     }
     await fits('the feed')
     await thread.getByRole('button', { name: 'Ответить', exact: true }).first().click()
+    await expect(thread.locator('.reply-composer')).toBeVisible()
+    await expect(thread.locator('.reply-composer').getByRole('checkbox')).toHaveCount(0)
     await fits('a reply being written')
   })
 })

@@ -336,11 +336,24 @@ for (const locale of ['ru', 'en'] as const)
   test(`${locale}: a past decision ends the old waits on both the comment and its reply`, async ({
     page,
   }) => {
-    const { drawer, thread } = await openAsked(page, locale, 1280, pastAsking())
+    const { backend, drawer, thread } = await openAsked(page, locale, 1280, pastAsking())
     const past = thread('Is the cache still needed')
     await expect(past.locator('.thread-meta')).toBeVisible()
     await expect(past.locator('.reply').filter({ hasText: 'nightly job' })).toBeVisible()
     await expect(past.locator('.meta-after')).toHaveCount(0)
     // The other questions still say they wait.
+    await expect(drawer.locator('.meta-after')).toHaveCount(3)
+
+    await past.getByRole('button', { name: WORDS[locale].reply, exact: true }).first().click()
+    await page.keyboard.insertText('The nightly job no longer runs.')
+    await past.getByRole('button', { name: WORDS[locale].send, exact: true }).click()
+    await expect(past.locator('.reply').filter({ hasText: 'no longer runs' })).toBeVisible()
+    const answered = backend.item.comments.filter(({ id }) => id === 43 || id === 44)
+    expect(answered).toHaveLength(2)
+    for (const comment of answered) {
+      expect(comment.answered).toBe(true)
+      expect(comment).not.toHaveProperty('wait_ended')
+    }
+    await expect(past.locator('.meta-after')).toHaveCount(0)
     await expect(drawer.locator('.meta-after')).toHaveCount(3)
   })

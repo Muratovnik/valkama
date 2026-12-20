@@ -130,12 +130,12 @@ for (const input of INPUTS) {
   })
 
   // Where typing goes, focus is seen after a press as after a key: the field's edge turns the
-  // focus colour. A click on Resolve left the field it opened focused under a grey edge.
+  // focus colour. The reply editor draws that edge around its editing surface.
   test(`a field the interface takes focus to shows its edge after ${input}`, async ({ page }) => {
     const { threadOf } = await openTalkedOn(page)
     const thread = threadOf('Should the second report')
-    await act(thread.getByRole('button', { name: 'Resolve', exact: true }), input)
-    const field = thread.getByRole('textbox', { name: 'Decision (optional)' })
+    await act(thread.getByRole('button', { name: WORDS.en.reply, exact: true }).first(), input)
+    const field = thread.getByRole('textbox', { name: WORDS.en.field })
     await expect(field).toBeFocused()
     await page.mouse.move(0, 0)
     const edge = async () => {
@@ -145,10 +145,12 @@ for (const input of INPUTS) {
         probe.style.color = 'var(--color-focus-ring)'
         const focusColour = getComputedStyle(probe).color
         probe.remove()
+        const surface = node.closest('.markdown-surface')
+        if (!surface) throw new Error('Missing reply editor surface')
         return {
           visible: node.matches(':focus-visible'),
           focusColour,
-          edge: getComputedStyle(node).borderTopColor,
+          edge: getComputedStyle(surface).borderTopColor,
         }
       })
     }
@@ -158,7 +160,7 @@ for (const input of INPUTS) {
       focusColour: shown.focusColour,
       edge: shown.focusColour,
     })
-    await page.keyboard.type('A decision')
+    await page.keyboard.type('A reply')
     expect(await edge()).toEqual(shown)
   })
 
