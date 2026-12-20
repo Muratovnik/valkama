@@ -308,22 +308,25 @@ describe('the work bar', () => {
   })
 
   it.each([
-    ['all', 'Labels: all of those picked'],
+    [undefined, 'Labels: all of those picked'],
     ['any', 'Labels: any of those picked'],
-  ] as const)('names the label rule once for a long %s selection', (labelsMatch, rule) => {
-    const labels = ['ui', 'api', 'board']
-    const wrapper = bar({
-      filtered: true,
-      filter: { text: '', labels, labelsMatch, not: { labels: ['old'] } },
-    })
-    expect(wrapper.get('.workspace-chips').text()).toContain(rule)
-    expect(wrapper.findAll('.filter-chip-join')).toHaveLength(0)
-    expect(wrapper.findAll('.filter-chip').map((chip) => chip.text())).toEqual([
-      ...labels,
-      'Label: not old',
-    ])
-    expect(wrapper.get('[aria-label="Remove from filter: Label: board"]').text()).toBe('board')
-  })
+  ] as const)(
+    'names the label rule once for a long selection (labelsMatch=%s)',
+    (labelsMatch, rule) => {
+      const labels = ['ui', 'api', 'board']
+      const wrapper = bar({
+        filtered: true,
+        filter: { text: '', labels, labelsMatch, not: { labels: ['old'] } },
+      })
+      expect(wrapper.get('.workspace-chips').text()).toContain(rule)
+      expect(wrapper.findAll('.filter-chip-join')).toHaveLength(0)
+      expect(wrapper.findAll('.filter-chip').map((chip) => chip.text())).toEqual([
+        ...labels,
+        'Label: not old',
+      ])
+      expect(wrapper.get('[aria-label="Remove from filter: Label: board"]').text()).toBe('board')
+    },
+  )
 
   it('marks a negated value in the menu as in the filter, and a press takes it out', async () => {
     const wrapper = bar({
