@@ -11,13 +11,14 @@ interface ConversationRow {
   toolName?: string
 }
 
-interface CallGroup {
-  calls: ConversationRow[]
+interface RowGroup {
   key: string
+  kind: 'calls' | 'links'
+  members: ConversationRow[]
   names: string
 }
 
-type Block = ConversationRow | CallGroup
+type Block = ConversationRow | RowGroup
 
 function uniquePairs(entries: readonly TranscriptEntry[]) {
   const calls = new Map<string, TranscriptEntry | null>()
@@ -97,38 +98,57 @@ function timed(row: ConversationRow, previous?: ConversationRow): ConversationRo
   }
 }
 
-// A received result is enough to finish the call, but never implies success.
-// Only the pairs established above can fold. A separated result, even a
-// matching one, must keep its place on the other side of the intervening row.
+function groupKind({ entry, result }: ConversationRow): RowGroup['kind'] | undefined {
+  if (
+    entry.kind === 'subagent' &&
+    entry.child?.agent_id &&
+    !entry.text?.trim() &&
+    !entry.status &&
+    !entry.detail_token &&
+    !entry.truncated &&
+    !entry.pair_id
+  )
+    return 'links'
+  // Only adjacent, paired calls can fold. A received result need not imply success.
+  if (result && result.status !== 'error' && !entry.child) return 'calls'
+}
+
+function groupNames(kind: RowGroup['kind'], members: ConversationRow[]) {
+  if (kind === 'links') {
+    const first = members[0].entry.name?.trim()
+    const last = members.at(-1)?.entry.name?.trim()
+    return first && last ? [textPreview(first, 28), textPreview(last, 28)].join(' … ') : ''
+  }
+  const names = new Set(
+    members.map((row) => row.entry.name?.trim()).filter((name): name is string => Boolean(name)),
+  )
+  return textPreview([...names].join(' · '), 60)
+}
+
 export function transcriptBlocks(
   rows: readonly ConversationRow[],
   inspected: ReadonlySet<string>,
   previous: readonly Block[] = [],
 ): Block[] {
-  const anchors = new Set(previous.flatMap((block) => ('calls' in block ? [block.key] : [])))
-  const canFold = (row: ConversationRow) =>
-    row.result && row.result.status !== 'error' && !row.entry.child && !inspected.has(row.key)
+  const anchors = new Set(previous.flatMap((block) => ('members' in block ? [block.key] : [])))
+  const fold = (row: ConversationRow) => (inspected.has(row.key) ? undefined : groupKind(row))
   const blocks: Block[] = []
   for (let first = 0; first < rows.length;) {
-    let end = first
-    while (end < rows.length && canFold(rows[end])) end++
-    if (end - first < 2) {
+    const kind = fold(rows[first])
+    let end = first + 1
+    while (kind && end < rows.length && fold(rows[end]) === kind) end++
+    if (!kind || end - first < 2) {
       const last = blocks.at(-1)
-      blocks.push(timed(rows[first], last && !('calls' in last) ? last : undefined))
+      blocks.push(timed(rows[first], last && !('members' in last) ? last : undefined))
       first++
       continue
     }
-    const calls = rows
+    const members = rows
       .slice(first, end)
       .map((row, i) => timed(row, i ? rows[first + i - 1] : undefined))
-    // Keep an expanded group mounted when history prepends calls to the run.
-    const anchor = calls.find((row) => anchors.has(row.key)) ?? calls[0]
-    const names = [
-      ...new Set(
-        calls.map((row) => row.entry.name?.trim()).filter((name): name is string => Boolean(name)),
-      ),
-    ]
-    blocks.push({ key: anchor.key, calls, names: textPreview(names.join(' · '), 60) })
+    // Keep an expanded group mounted when history prepends members to the run.
+    const anchor = members.find((row) => anchors.has(row.key)) ?? members[0]
+    blocks.push({ key: anchor.key, kind, members, names: groupNames(kind, members) })
     first = end
   }
   return blocks

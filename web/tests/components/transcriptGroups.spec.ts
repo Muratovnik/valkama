@@ -239,3 +239,91 @@ it('stops automatic paging when a folded run grows in place and keeps earlier ca
     wrapper.unmount()
   }
 })
+
+function link(id: string, agent = id) {
+  return { id, kind: 'subagent', name: agent, child: { ...target, agent_id: agent } }
+}
+
+it('counts repeated links in order, apart from calls, unique branches and substantive entries', async () => {
+  const { wrapper } = await open([
+    ...pair('a'),
+    ...pair('b'),
+    link('first', 'Review'),
+    link('again', 'Review'),
+    link('last', 'Verify'),
+    { ...link('text'), text: 'Keep this visible' },
+    { ...link('failed'), status: 'error' },
+    { ...link('ok'), status: 'ok' },
+    { ...link('more'), detail_token: 'more' },
+    { ...link('cut'), truncated: true },
+    link('single'),
+  ])
+  try {
+    expect(wrapper.get('.transcript-children button').text()).toContain('Subagents (8)')
+    const groups = wrapper.findAll('[data-transcript-group]')
+    expect(groups).toHaveLength(2)
+    expect(groups[0].get('button').text()).toContain('Calls (2)')
+    const summary = groups[1].get('button')
+    expect(summary.text()).toContain('Conversation links (3)')
+    expect(summary.text()).toContain('Review … Verify')
+    expect(wrapper.get('[data-transcript-entry="text"]').text()).toContain('Keep this visible')
+    await summary.trigger('click')
+    const rows = groups[1].findAll('[data-transcript-entry]')
+    expect(rows.map((row) => row.attributes('data-transcript-entry'))).toEqual([
+      'first',
+      'again',
+      'last',
+    ])
+    const trigger = rows[1].get('button')
+    await trigger.trigger('click')
+    expect(wrapper.emitted('child')?.[0]).toEqual([link('again', 'Review').child, trigger.element])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each(['focusin', 'click'])(
+  'keeps a single link after %s as the next link arrives',
+  async (event) => {
+    vi.useFakeTimers()
+    const { wrapper, request } = await open([link('first')], true)
+    try {
+      const trigger = wrapper.get('[data-transcript-entry="first"] button')
+      await trigger.trigger(event)
+      request.mockResolvedValueOnce(turn([link('next')]))
+      await vi.advanceTimersByTimeAsync(3100)
+      await flushPromises()
+      expect(wrapper.get('[data-transcript-entry="next"]').text()).toContain('next')
+      expect(wrapper.get('[data-transcript-entry="first"] button').element).toBe(trigger.element)
+      expect(wrapper.find('[data-transcript-group]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  },
+)
+
+it('preserves the open links and their anchor when prepending earlier mentions', async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(turn([link('second'), link('third')], false, 'older'))
+    .mockResolvedValueOnce(turn([link('first')]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(TranscriptConversation, {
+    props: { target, active: true },
+    global: { plugins: [i18n] },
+  })
+  try {
+    await flushPromises()
+    const group = wrapper.get('[data-transcript-group="second"] button')
+    await group.trigger('click')
+    const region = wrapper.get('[role="region"]')
+    Object.defineProperty(region.element, 'clientHeight', { value: 400 })
+    await region.trigger('scroll')
+    await flushPromises()
+    expect(wrapper.get('[data-transcript-group="second"] button').element).toBe(group.element)
+    expect(group.attributes('aria-expanded')).toBe('true')
+    expect(group.text()).toContain('first … third')
+  } finally {
+    wrapper.unmount()
+  }
+})

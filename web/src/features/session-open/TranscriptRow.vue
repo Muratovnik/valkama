@@ -93,8 +93,10 @@ const byline = computed(() => ({
 const longName = computed(() => toolMessage.value && speaker.value.length > 36)
 const inlineHeading = computed(() => hasDetails.value && !longName.value && !props.entry.child)
 function openChild(event: MouseEvent) {
-  if (props.entry.child && event.currentTarget instanceof HTMLElement)
+  if (props.entry.child && event.currentTarget instanceof HTMLElement) {
+    emit('inspect')
     emit('child', props.entry.child, event.currentTarget)
+  }
 }
 </script>
 <template>
