@@ -308,6 +308,10 @@ const levelStyle = computed(() => ({
 
 /* The «ⓘ» ends the heading's line, centred on it in the heading's own font (`LineEnd`, the
    level's rules below); its caveats stand one under the next, a block's lines apart. */
+.level-about {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
 .level-about-caveats {
   display: grid;
   gap: var(--space-2);

@@ -9,7 +9,7 @@
  * hovering. A figure cut short says itself whole over its own place (`clipped`), as every cut text does. Each tile's
  * figure names its measure (`data-measure`), and so tells the tiles apart from any other radio;
  * its change names which way it went (`data-direction`). The kinds included in the token
- * figure (`data-token-kind`) keep their full spoken description and a name on each icon.
+ * figure (`data-token-kind`) keep their spoken description and a visible label beside each icon.
  *
  * Beside each figure its measure stands step by step over the period the main chart draws — its
  * days, the hours of a single day, the minutes of the live hour — as a small trend
@@ -117,7 +117,7 @@ const tokenKinds = computed(() => {
   const parts = kinds.flatMap(({ kind, count, icon }) => {
     if (count === null) return []
     const figure = words.scale('tokens', count)
-    return [{ kind, icon, figure, label: t(`analytics.figures.kinds.${kind}`, { count: figure }) }]
+    return [{ kind, icon, label: t(`analytics.figures.kinds.${kind}`, { count: figure }) }]
   })
   const apart = split.cached_read
     ? [t('analytics.figures.cacheReads', { count: words.scale('tokens', split.cached_read) })]
@@ -239,7 +239,6 @@ const tileOf = (value: Measure) => byValue.value.get(value)
                   <span
                     v-for="part in tokenKinds.parts"
                     :key="part.kind"
-                    v-tooltip.name="part.label"
                     class="tile-token-kind"
                     :data-token-kind="part.kind"
                   >
@@ -247,7 +246,7 @@ const tileOf = (value: Measure) => byValue.value.get(value)
                       :name="part.icon"
                       :size="14"
                     />
-                    {{ part.figure }}
+                    {{ part.label }}
                   </span>
                 </span>
               </template>
@@ -359,12 +358,14 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
+  align-items: baseline;
 }
 
 .tile-token-kind {
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
+  white-space: nowrap;
 }
 
 /* The breakdown is part of the figure. Keep its smaller numbers as legible as the rate. */
