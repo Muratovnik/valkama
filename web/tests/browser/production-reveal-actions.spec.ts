@@ -80,7 +80,7 @@ async function openRail(page: Page, width: number, frame = busyFrame()) {
   await streams.live(frame)
   if (width > 760) return '.nav-work-list'
   await page.locator('.nav-work-rail').click()
-  await settled(page.getByRole('dialog', { name: /Work|Работа/u }))
+  await settled(page.getByRole('dialog', { name: /^(Live queue|Очередь)$/u }))
   return '.side-panel-body'
 }
 

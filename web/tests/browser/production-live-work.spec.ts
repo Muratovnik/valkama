@@ -241,12 +241,12 @@ test('pins from a row under the pointer, and the pinned row keeps its pin in sig
   await expect(pin).toHaveCSS('opacity', '0')
   await row.hover()
   await expect(pin).toHaveCSS('opacity', '1')
-  await expect(pin).toHaveAccessibleName('Pin to Work')
+  await expect(pin).toHaveAccessibleName('Pin to the live queue')
   await pin.click()
   await expect.poll(() => sent).toEqual([{ id: 'MAIN-12', pinned: true, turns: true }])
   await page.mouse.move(900, 600)
   await expect(pin).toHaveCSS('opacity', '1')
-  await expect(pin).toHaveAccessibleName('Pinned to Work: press to remove the pin')
+  await expect(pin).toHaveAccessibleName('Pinned to the live queue: press to remove the pin')
 })
 
 test('the disclosure keys: Tab reaches folds and links, Enter and Space fold, Escape folds back', async ({

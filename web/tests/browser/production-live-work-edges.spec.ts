@@ -48,7 +48,7 @@ async function open(page: Page, width: number, frame: LiveFrame = edgeFrame()) {
     return RAIL
   }
   await page.locator('.nav-work-rail').click()
-  await settled(page.getByRole('dialog', { name: 'Work' }))
+  await settled(page.getByRole('dialog', { name: 'Live queue' }))
   await openFolds(page, PANEL)
   return PANEL
 }
@@ -365,7 +365,7 @@ async function startOf(locator: Locator) {
   return box.x
 }
 
-test('the empty list starts its line where «Work» starts its label, and the panel under its heading', async ({
+test('the empty list aligns with the planning label on the rail and the heading in the panel', async ({
   page,
 }) => {
   await open(page, 1280, liveFrame([]))
@@ -376,9 +376,9 @@ test('the empty list starts its line where «Work» starts its label, and the pa
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.locator('.nav-work-rail').click()
-  const panel = page.getByRole('dialog', { name: 'Work' })
+  const panel = page.getByRole('dialog', { name: 'Live queue' })
   await settled(panel)
-  const heading = await startOf(panel.getByRole('heading', { name: 'Work' }))
+  const heading = await startOf(panel.getByRole('heading', { name: 'Live queue' }))
   const line = await startOf(panel.locator('.nav-tree-note-words'))
   expect(Math.abs(line - heading)).toBeLessThan(0.5)
 })
@@ -387,8 +387,8 @@ test('the panel’s heading starts where its spaces’ names do, and every fold 
   page,
 }) => {
   await open(page, 390)
-  const panel = page.getByRole('dialog', { name: 'Work' })
-  const heading = await startOf(panel.getByRole('heading', { name: 'Work' }))
+  const panel = page.getByRole('dialog', { name: 'Live queue' })
+  const heading = await startOf(panel.getByRole('heading', { name: 'Live queue' }))
   const names = await panel
     .locator('.nav-tree-space-name')
     .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left))

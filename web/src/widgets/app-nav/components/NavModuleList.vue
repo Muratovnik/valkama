@@ -254,9 +254,14 @@ function currentState(module: ModuleManifest) {
     }
   }
 
-  /* The icon and label keep their launch positions. Give the grip room at the end. */
+  /* The grip keeps its target when hidden so hover cannot move the destination. */
   @container nav (150px <= width < 260px) {
     padding-inline-end: var(--space-1);
+  }
+
+  @container nav (150px <= width < 248px) {
+    gap: var(--space-2);
+    padding-inline-start: var(--space-1);
   }
 
   .compact & {

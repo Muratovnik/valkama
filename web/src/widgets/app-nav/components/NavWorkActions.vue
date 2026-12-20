@@ -107,6 +107,11 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
 
   .work-actions-rail & {
     min-height: var(--size-control-height-compact);
+
+    @container nav (150px <= width < 248px) {
+      gap: var(--space-1);
+      padding-inline: var(--space-1);
+    }
   }
 
   &:hover {

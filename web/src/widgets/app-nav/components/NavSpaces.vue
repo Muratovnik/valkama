@@ -349,7 +349,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   --nav-row-height: var(--size-control-inline);
 
   display: flex;
-  flex: 1 1 42%;
+  flex: 1 1 calc(100% - var(--nav-activity-share));
   flex-direction: column;
   min-height: calc(3 * var(--size-control-height));
 }
@@ -370,6 +370,12 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
 
 .spaces-panel-touch {
   --nav-row-height: var(--size-control-target);
+}
+
+@container nav (150px <= width < 248px) {
+  .spaces-panel .spaces-overview {
+    padding-inline: 0;
+  }
 }
 
 .space-head,

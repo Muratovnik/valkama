@@ -83,12 +83,14 @@ it('offers a new pin while a formerly pinned item fades under the pointer', asyn
   const { store, wrapper } = rail(space([liveRow('MAIN-1', { pinned: true, is_terminal: true })]))
   const pin = vi.spyOn(store, 'pin').mockResolvedValue(undefined)
   const button = () => wrapper.get('.nav-row-pin')
-  expect(button().attributes('aria-label')).toBe('Pinned to Work: press to remove the pin')
+  expect(button().attributes('aria-label')).toBe(
+    'Pinned to the live queue: press to remove the pin',
+  )
   row(wrapper, 'MAIN-1').dispatchEvent(new Event('pointerenter'))
   store.accept(liveFrame([]))
   vi.advanceTimersByTime(FADING_MS)
   await flushPromises()
-  expect(button().attributes('aria-label')).toBe('Pin to Work')
+  expect(button().attributes('aria-label')).toBe('Pin to the live queue')
   await button().trigger('click')
   expect(pin).toHaveBeenCalledExactlyOnceWith('MAIN-1', true)
   row(wrapper, 'MAIN-1').dispatchEvent(new Event('pointerleave'))
@@ -364,7 +366,7 @@ describe('«Open session» on an item’s row', () => {
   })
 })
 
-/** The fold on «Work», the head of the list the panel's row stood in. */
+/** The fold on «Live queue», the head of the list the panel's row stood in. */
 const workFold = () => document.querySelector<HTMLElement>('.nav-entry-fold')
 
 describe('the panel a press on a session goes on in', () => {

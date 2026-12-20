@@ -172,6 +172,12 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   border-radius: var(--radius-control);
 }
 
+@container nav (150px <= width < 248px) {
+  .nav-list:not(.nav-list-touch) .nav-list-heading {
+    --size-control-inline: 24px;
+  }
+}
+
 .nav-list-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

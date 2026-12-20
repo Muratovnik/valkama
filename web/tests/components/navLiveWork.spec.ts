@@ -387,7 +387,7 @@ describe('the space folds', () => {
     const spaceFold = wrapper.get('.nav-tree-fold').element
     expect(spaceFold.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(spaceFold)
-    // And past the spaces it folds the list and goes to the fold on «Work».
+    // And past the spaces it folds the list and goes to the fold on «Live queue».
     spaceFold.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
     const workFold = wrapper.get('.nav-entry-fold').element

@@ -471,7 +471,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           <section
             v-if="liveTarget"
             class="nav-live-group"
-            :aria-label="t('liveWork.title')"
+            :aria-label="t('liveWork.queue')"
           >
             <template
               v-for="section in sections"
@@ -778,7 +778,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-2) var(--space-3);
   overflow-y: auto;
 
   & > * {
@@ -792,6 +792,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
 .nav-live-group {
   --nav-label-start: calc(2 * var(--space-3) + var(--nav-section-icon-width));
+  --nav-activity-share: 62%;
 
   display: flex;
   flex-direction: column;
@@ -800,7 +801,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 .nav-live {
-  flex: 1 1 58%;
+  flex: 1 1 var(--nav-activity-share);
   max-height: max-content;
 
   &.nav-live-folded {
@@ -873,6 +874,18 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     --size-resizer-grip-min-height: 100%;
 
     will-change: translate;
+  }
+}
+
+@container nav (150px <= width < 248px) {
+  .app-nav:not(.app-nav-compact),
+  .nav-utility {
+    padding-inline: var(--space-1);
+  }
+
+  .nav-live .nav-entry-fold {
+    gap: var(--space-1);
+    padding-inline-start: var(--space-1);
   }
 }
 

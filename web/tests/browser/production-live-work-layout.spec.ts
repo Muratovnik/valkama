@@ -219,7 +219,7 @@ test('a phone opens the list in a panel over the page, with a finger’s rows an
   await expect(button).toHaveAccessibleName('Live queue: 26')
 
   await button.click()
-  const panel = page.getByRole('dialog', { name: 'Work' })
+  const panel = page.getByRole('dialog', { name: 'Live queue' })
   await expect(panel).toBeVisible()
   // Measured where it comes to rest: it slides in from the rail's edge.
   await settled(panel)
@@ -364,7 +364,7 @@ for (const width of [320, 390]) {
   }) => {
     await open(page, { width, height: 844 })
     await page.locator('.nav-work-rail').click()
-    const panel = page.getByRole('dialog', { name: 'Work' })
+    const panel = page.getByRole('dialog', { name: 'Live queue' })
     await expect(panel).toBeVisible()
     await settled(panel)
     await page.mouse.move(0, 0)

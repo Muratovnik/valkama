@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * Live queue, under «Work» on the rail: the list on a rail with room for words,
- * and on a phone's rail a button that opens the same list in a panel over the page.
+ * The live queue appears directly on a wide rail. On a phone the queue button opens
+ * the same list in a panel over the page.
  *
- * The list (data-nav-activity) scrolls by itself, so the rail's head, its actions, «Work» and the foot stay
- * where they are however long it grows. Escape inside it folds it and gives focus back
- * to the fold on «Work», which the entry above draws (`NavModuleList`).
+ * The list (data-nav-activity) scrolls independently of its heading and the rest of the
+ * rail. Escape folds it and returns focus to the queue button in `AppNav`.
  *
  * The button counts the rows of work to follow now, items and sessions on no item, as the
  * list stands them in sight (`liveCount`). A press opens the panel; a
@@ -41,7 +40,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  /** The fold on «Work» that this list answers to. */
+  /** The queue button that expands this list. */
   foldId: string
   listId: string
   open: NavOpen
@@ -70,7 +69,7 @@ const sheetTree = useTemplateRef<{ $el: HTMLElement }>('sheet-tree')
  * overlay returns it only to a control still on the page, and a refresh that dropped the row,
  * faded it or moved it into a fold took that control away, so focus fell to the page's body,
  * out of the list and its keys. It comes to the list's head: in the phone's panel the panel's
- * first control, else the fold on «Work», or the rail's button where the rail has no room for
+ * first control, else the queue heading, or the rail's button where the rail has no room for
  * the list.
  */
 async function landFocus() {
@@ -119,7 +118,7 @@ function go(route: PlatformRoute) {
   emit('go', route)
 }
 
-/** Escape that no group inside took folds the list and gives focus to the fold on «Work». */
+/** Escape outside a group folds the list and returns focus to the queue heading. */
 function escape(event: KeyboardEvent) {
   if (!props.open.isOpen('work')) return
   event.preventDefault()
@@ -198,7 +197,7 @@ const countWords = computed(() =>
     </button>
     <SidePanel
       :open="panelOpen"
-      :title="t('liveWork.title')"
+      :title="t('liveWork.queue')"
       :close-label="t('liveWork.close')"
       :title-indent="NAME_INDENT_TOUCH"
       @close="panelOpen = false"

@@ -24,7 +24,7 @@ import {
 } from '../support/navRail.ts'
 
 const modulesBeforeQueue = (wrapper: ReturnType<typeof mountRail>) => {
-  const queue = wrapper.get('section[aria-label="Work"]').element
+  const queue = wrapper.get('section[aria-label="Live queue"]').element
   const modules = wrapper.findAll('nav button').filter((item) => item.text() === 'Analytics')
   expect(modules).toHaveLength(1)
   const [analytics] = modules
