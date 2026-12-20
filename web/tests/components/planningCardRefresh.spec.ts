@@ -7,7 +7,7 @@ import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import { fetchPlanning, fetchWorkItem, subscribePlanning } from '@/shared/api/planningApi.ts'
-import { validateReadModel } from '@/shared/api/planningModel.ts'
+import { validateReadModel, validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import type { PlanningReadModel, WorkItem, WorkItemRow } from '@/shared/api/planningModel.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
@@ -63,7 +63,21 @@ async function openCard(prepare?: (fixture: Fixture) => void) {
   board.links = []
   const [row, other] = board.work_items
   if (!row || !other) throw new Error('Expected both items')
-  const item: WorkItem = { ...workItem, links: [] }
+  const item = validateWorkItemRecord({
+    ...workItem,
+    links: [],
+    checklist: workItem.checklist.map((step) => ({
+      ...step,
+      executor: {
+        session: null,
+        agent: null,
+        opened_in: '',
+        opened_host: '',
+        family: '',
+        state: 'none',
+      },
+    })),
+  })
   prepare?.({ board, item, row, other })
   vi.mocked(fetchPlanning).mockResolvedValue(structuredClone(board))
   vi.mocked(fetchWorkItem).mockResolvedValue(item)
@@ -113,6 +127,28 @@ async function openCard(prepare?: (fixture: Fixture) => void) {
 
 describe('open card reads', () => {
   useInspectorHarness()
+  it('ignores executor details absent from the board but preserves step order and count', async () => {
+    const { wrapper, board, row, other, stream } = await openCard(({ row, item }) => {
+      const step = row.checklist[0]
+      if (!step) throw new Error('Expected a first step')
+      const second = { ...step, id: 'b71ef906-e9f2-4cfd-a37a-cd6bea622596', text: 'Second step' }
+      row.checklist.push(second)
+      item.checklist.push(second)
+    })
+    other.revision++
+    stream.snapshot(structuredClone(board))
+    await flushPromises()
+    expect(fetchWorkItem).toHaveBeenCalledOnce()
+    row.checklist.reverse()
+    stream.snapshot(structuredClone(board))
+    await flushPromises()
+    expect(fetchWorkItem).toHaveBeenCalledTimes(2)
+    row.checklist.pop()
+    stream.snapshot(structuredClone(board))
+    await flushPromises()
+    expect(fetchWorkItem).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
   it('keeps the manual refresh when an unrelated stream frame wins the space read', async () => {
     const { wrapper, board, other, stream } = await openCard()
     let finish!: (board: PlanningReadModel) => void
@@ -225,12 +261,12 @@ describe('open card reads', () => {
   it.each([false, true])(
     'reads the saved record once and ignores an unrelated change (stream first %s)',
     async (streamFirst) => {
-      const { wrapper, board, stream, row, other } = await openCard()
+      const { wrapper, board, stream, row, other, item } = await openCard()
       serveWrites({
         '/api/planning/work-item/update': () => {
           row.revision++
           row.labels = ['review']
-          const saved = { ...workItem, links: [], revision: row.revision, labels: row.labels }
+          const saved = { ...item, revision: row.revision, labels: row.labels }
           vi.mocked(fetchWorkItem).mockResolvedValue(saved)
           vi.mocked(fetchPlanning).mockResolvedValue(structuredClone(board))
           if (streamFirst) stream.snapshot(structuredClone(board))

@@ -56,11 +56,22 @@ function sourcesChanged(before: PlanningReadModel, after: PlanningReadModel, ite
   return current.length !== sources.size || JSON.stringify(read(before)) !== JSON.stringify(current)
 }
 
-function agrees(row: WorkItemRow, item: WorkItem) {
+function sameFields(row: Record<string, unknown>, item: Record<string, unknown>) {
   return Object.entries(row).every(
     ([key, value]) =>
-      !Object.hasOwn(item, key) ||
-      JSON.stringify(item[key as keyof WorkItem]) === JSON.stringify(value),
+      !Object.hasOwn(item, key) || JSON.stringify(item[key]) === JSON.stringify(value),
+  )
+}
+
+/** Only the full record names the executor of each step. Compare the fields both reads carry. */
+function agrees({ checklist, ...row }: WorkItemRow, item: WorkItem) {
+  return (
+    sameFields(row, item) &&
+    checklist.length === item.checklist.length &&
+    checklist.every((step, index) => {
+      const shown = item.checklist[index]
+      return shown !== undefined && sameFields(step, shown)
+    })
   )
 }
 
