@@ -37,11 +37,45 @@ class OwnerResultsTests(SessionsCase):
             ("task_label", [""]),
             ("task_kind", ["bug", "bug"]),
             ("task_label", ["x", "x"]),
+            ("before", ["1", "2"]),
+            ("before", ["-1"]),
+            ("before", ["9999999999999999"]),
+            ("before", ["999"]),
         ):
             with self.subTest(key=key, values=values):
                 with self.assertRaises(model.PlanningError):
                     self.results(**{key: values})
         self.assertEqual([], self.results(task_label=["a", "b"], task_kind=["bug", "task"]))
+
+    def test_page_boundary_survives_receipts_and_new_arrivals_in_the_same_scope(self) -> None:
+        ref = self.item()
+        scope = {
+            "space_key": [ref.split("-")[0]],
+            "data_scope_id": [read_store_metadata(self.conn)["data_scope_id"]],
+        }
+        same = ago(minutes=3)
+        sessions = [self.opened() for _ in range(27)]
+        for session in sessions:
+            self.conn.execute(
+                "UPDATE sessions SET work_item_id=? WHERE id=?", (self.identity(ref), session)
+            )
+            self.hook(session, "stop", same)
+        self.hook(self.opened(), "stop", ago(minutes=6))
+        page = self.results(**scope)
+        self.assertEqual(list(reversed(sessions[2:])), [row["session"] for row in page])
+        before = [str(page[-1]["event_id"])]
+        self.opened_result(page[-1])
+        self.hook(sessions[-1], "stop", ago(minutes=1))
+        older = self.results(**scope, before=before)
+        self.assertEqual([sessions[1], sessions[0]], [row["session"] for row in older])
+        self.assertEqual(older, self.results(**scope, before=before))
+
+    def test_a_named_session_with_no_card_keeps_its_label(self) -> None:
+        session = self.opened()
+        self.conn.execute("UPDATE sessions SET label='Deploy preview' WHERE id=?", (session,))
+        self.hook(session, "stop", ago(minutes=2))
+        (row,) = self.results()
+        self.assertEqual(("Deploy preview", None), (row["title"], row["reference"]))
 
     def test_only_the_opened_turn_clears_and_a_later_result_stays_unread(self) -> None:
         first, second = self.opened(), self.opened()

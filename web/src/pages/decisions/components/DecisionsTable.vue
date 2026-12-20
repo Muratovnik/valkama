@@ -35,6 +35,7 @@ import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { parseRichInline } from '@/shared/lib/richText.ts'
+import type { RichInline } from '@/shared/lib/richText.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
@@ -89,18 +90,34 @@ const sortWords = (column: string) => t('decisions.table.sortBy', { column })
 const emptyWords = computed(() => ({ empty: t('decisions.empty') }))
 const holds = computed(() => [props.items])
 
+function decisionText(nodes: RichInline[], overview?: string): RichInline[] {
+  if (!overview) return nodes
+  return nodes.map((node) => {
+    if ('children' in node) return { ...node, children: decisionText(node.children, overview) }
+    if (
+      node.kind === 'reference' &&
+      node.reference.kind === 'work-item' &&
+      !node.caption &&
+      resolve(node.reference)?.href === overview
+    )
+      return { kind: node.code ? 'code' : 'text', text: node.reference.value }
+    return node
+  })
+}
+
 /** Each row as it is drawn: the moment, the point, the card's link, the session. */
 const rows = computed(() =>
   lines.value.map((decision) => {
     const eventRoute = props.eventRoute?.(decision)
+    const link = resolve({ kind: 'work-item', value: decision.item.reference })
     return {
       decision,
       at: d(new Date(decision.at), 'moment'),
       point: pointWords(decision),
       session: holderName(decision.session),
       sessionId: decision.session_id ?? sessionStart(actorSession(decision.session)),
-      what: parseRichInline(composed.what(decision)),
-      link: resolve({ kind: 'work-item', value: decision.item.reference }),
+      what: decisionText(parseRichInline(composed.what(decision)), link?.href),
+      link,
       eventRoute,
       eventHref: eventRoute ? serializePlatformRoute(eventRoute) : null,
     }

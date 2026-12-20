@@ -161,10 +161,14 @@ closes as its duplicate with its own history intact
 
 ## Opening a turn result
 
-Open **Needs my answer** and select **Turn results**. Open a row's
-session to view the result. The browser and desktop share the receipt for that turn.
-Another session's result stays in place. A later turn from the same session appears
-again. Reading a result leaves the question waiting until someone answers it.
+Open **Needs my answer** and select **Turn results**. Select a result's
+name to read the conversation in Valkama when available. Use the separate
+client action to open it externally. Both leave the result unread.
+Select **Show older results** to continue through the list.
+
+Select **Mark as read** to remove that turn from the list in both the
+browser and desktop. A later turn from the same session appears again.
+Reading or marking a result leaves the question waiting until someone answers it.
 Only questions contribute to the navigation badge.
 
 ## Coordinating edits to a file

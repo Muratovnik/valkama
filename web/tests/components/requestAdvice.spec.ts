@@ -55,7 +55,8 @@ describe('the why of a recommended option', () => {
   })
 
   it('shows the why on keyboard focus and closes it when focus leaves', async () => {
-    const wrapper = row({ id: 'keep', label: 'Keep it', recommended: true, why: WHY })
+    const wrapper = row({ id: 'keep', label: 'Keep it (Recommended)', recommended: true, why: WHY })
+    expect(wrapper.text().match(/recommended/giu)).toEqual(['recommended'])
     const words = wrapper.get('.request-option-words button')
     expect(words.text()).toBe('recommended')
     expect(tooltip()).toBeNull()
