@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 
 import { fetchCommit } from '@/shared/api/api.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ hash: string; repository: string; base?: string }>()
@@ -20,7 +19,6 @@ type Version = { hash: string; label: string }
 const selected = ref<Version>()
 const result = ref('')
 const shortHash = (value: string) => value.slice(0, 12)
-const labelOf = (version: Version) => t('commits.show', { commit: version.hash })
 async function show(version: Version) {
   selected.value = { ...version }
   const current = selected.value
@@ -39,7 +37,6 @@ async function show(version: Version) {
     <VButton
       v-for="version in versions"
       :key="version.hash"
-      v-tooltip="labelOf(version)"
       size="inline"
       variant="text"
       @click="show(version)"

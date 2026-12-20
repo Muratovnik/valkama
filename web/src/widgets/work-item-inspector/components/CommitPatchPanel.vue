@@ -146,7 +146,7 @@ const visiblePatch = computed(() => {
       >
       <ToggleChip
         v-if="canMark"
-        v-tooltip="markLabel"
+        v-tooltip.name="markLabel"
         indicator="content"
         :aria-label="markLabel"
         :pressed="reviewed"
@@ -169,7 +169,7 @@ const visiblePatch = computed(() => {
       >
         <ScreenLink
           v-if="workingFile.href"
-          v-tooltip="workingFileLabel"
+          v-tooltip.name="workingFileLabel"
           :href="workingFile.href"
           :aria-label="workingFileLabel"
           :chevron="false"
@@ -183,7 +183,7 @@ const visiblePatch = computed(() => {
         </ScreenLink>
         <VButton
           v-else
-          v-tooltip="workingFileLabel"
+          v-tooltip.name="workingFileLabel"
           size="compact"
           variant="text"
           :aria-label="workingFileLabel"
