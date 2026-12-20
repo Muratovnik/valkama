@@ -19,7 +19,7 @@ import { boardId, boardItem, boardWorkflow } from '../fixtures/board.ts'
 import { board, live, space, tile } from '../support/workItemBoardHarness.ts'
 
 type StackEvents = { onEnd: (event: object) => void; onStart: (event: object) => void }
-type Ending = 'drop' | 'Escape' | 'pointercancel' | 'outside' | 'blur'
+type Ending = 'drop' | 'Escape' | 'pointercancel' | 'outside' | 'blur' | 'padding' | 'gap'
 
 /** Each stack's list and the options it gave the drop library, in mount order. */
 const sortables = vi.hoisted(
@@ -41,7 +41,9 @@ function drop(
 ) {
   const item = wrapper.get(`li[data-reference="${reference}"]`).element as HTMLElement
   const from = item.parentElement as HTMLElement
-  const to = wrapper.get(`.work-item-stack[data-state="${state}"]`).element as HTMLElement
+  const row = from.closest('[data-board-row]')
+  const to = row?.querySelector<HTMLElement>(`.work-item-stack[data-state="${state}"]`)
+  if (!to) throw new Error('Missing destination stack')
   const oldIndex = [...from.children].indexOf(item)
   const sortable = sortables.find((entry) => entry.list.value === from)
   if (!sortable) throw new Error('Missing source stack')
@@ -50,7 +52,12 @@ function drop(
   const original = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint')
   Object.defineProperty(document, 'elementsFromPoint', {
     configurable: true,
-    value: () => [ending === 'outside' ? document.body : to],
+    value: () => {
+      if (ending === 'outside') return [document.body]
+      if (ending === 'gap') return [row]
+      if (ending === 'padding') return [to.closest('.lane-cell, .work-item-column')]
+      return [to]
+    },
   })
   try {
     document.addEventListener('pointercancel', end, { once: true })
@@ -211,6 +218,18 @@ describe('a tile on the board is never placed by hand', () => {
       wrapper.unmount()
     }
   })
+
+  it.each(['none', 'goal'] as const)(
+    'takes the padding inside a cell but cancels in the gap between cells (%s)',
+    (grouping) => {
+      const wrapper = board({ grouping })
+      drop(wrapper, 'MAIN-11', 'todo', { ending: 'gap' })
+      expect(wrapper.emitted('place')).toBeUndefined()
+      drop(wrapper, 'MAIN-11', 'todo', { ending: 'padding' })
+      expect(wrapper.emitted('place')).toEqual([[{ reference: 'MAIN-11', state: 'todo' }]])
+      wrapper.unmount()
+    },
+  )
 
   it.each(['Escape', 'pointercancel', 'outside', 'blur'] as const)(
     'restores the original stack without a move on %s after visiting another column',
