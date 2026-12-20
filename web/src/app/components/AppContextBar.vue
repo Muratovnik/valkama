@@ -484,7 +484,6 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   display: grid;
   gap: var(--space-1);
   padding-block-start: var(--space-3);
-  border-block-start: 1px solid var(--color-rule);
 
   & .scope-action {
     justify-content: flex-start;
