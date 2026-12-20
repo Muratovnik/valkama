@@ -41,7 +41,7 @@ async function open(page: Page, width: number) {
   })
 }
 
-/** Every sign in a list's leads, at rest: its box and its middle from the lead's corner. */
+/** Keep each sign level with its item's number or the first line of its session title. */
 async function signBoxes(page: Page, within: string) {
   await openFolds(page, within)
   return page.locator(within).evaluate((root) =>
@@ -51,7 +51,13 @@ async function signBoxes(page: Page, within: string) {
         animation.currentTime = 0
       }
       const lead = sign.closest('.nav-row-lead')?.getBoundingClientRect()
+      const row = sign.closest('.nav-row')
+      const label = row?.querySelector('.nav-row-number, .nav-row-title')
+      if (!row || !label) throw new Error('A sign needs a label in its row')
+      const text = label.getBoundingClientRect()
+      const leading = Number.parseFloat(getComputedStyle(label).lineHeight)
       const box = sign.getBoundingClientRect()
+      const middle = box.top + box.height / 2
       return {
         sign: sign.classList.contains('session-sign-idle')
           ? 'session-sign-idle'
@@ -61,7 +67,9 @@ async function signBoxes(page: Page, within: string) {
         width: box.width,
         height: box.height,
         x: box.left + box.width / 2 - (lead?.left ?? Number.NaN),
-        y: box.top + box.height / 2 - (lead?.top ?? Number.NaN),
+        y: middle - (lead?.top ?? Number.NaN),
+        fromRow: middle - row.getBoundingClientRect().top,
+        fromText: middle - (text.top + Math.min(text.height, leading) / 2),
       }
     }),
   )
@@ -79,6 +87,8 @@ function expectOneBox(boxes: Awaited<ReturnType<typeof signBoxes>>) {
     expect(box.check, box.sign).toBe(box.sign === 'session-sign-waiting')
     expect(Math.abs(box.x - boxes[0].x), box.sign).toBeLessThanOrEqual(0.5)
     expect(Math.abs(box.y - boxes[0].y), box.sign).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(box.fromRow - boxes[0].fromRow), box.sign).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(box.fromText), box.sign).toBeLessThanOrEqual(0.5)
   }
 }
 

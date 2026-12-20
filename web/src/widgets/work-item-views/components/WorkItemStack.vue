@@ -120,7 +120,11 @@ function escape(event: KeyboardEvent) {
   cancelDrag()
 }
 
-function startDrag({ originalEvent }: TileDrag) {
+function startDrag({ from, originalEvent }: TileDrag) {
+  // Sortable moves the real tile between stacks. If this was the tallest
+  // stack, keep the lane from shrinking out from under the pointer.
+  if (from.classList.contains('lane-stack'))
+    from.style.minHeight = `${from.getBoundingClientRect().height}px`
   cancelType = originalEvent?.type.startsWith('pointer') ? 'pointercancel' : 'touchcancel'
   window.addEventListener('keydown', escape, true)
   window.addEventListener('blur', cancelDrag)
@@ -129,6 +133,7 @@ function startDrag({ originalEvent }: TileDrag) {
 }
 
 function endDrag() {
+  list.value?.style.removeProperty('min-height')
   cancelType = undefined
   window.removeEventListener('keydown', escape, true)
   window.removeEventListener('blur', cancelDrag)
@@ -152,8 +157,8 @@ function releasePoint(event?: Event) {
 
 /**
  * Sortable previews a stack every 50ms. Only an actual release in the
- * source row can commit a move. A column's head identifies its stack,
- * but the shared header above several lanes identifies none.
+ * source row can commit a move. The whole cell, including its padding,
+ * belongs to its stack. A column owns its header but lanes share theirs.
  */
 function landedIn({ item, originalEvent, from, to }: TileDrag): HTMLElement {
   const release = releasePoint(originalEvent)
@@ -163,10 +168,8 @@ function landedIn({ item, originalEvent, from, to }: TileDrag): HTMLElement {
   const pointed = document
     .elementsFromPoint(release.clientX, release.clientY)
     .find((element) => !item.contains(element))
-  const head = pointed?.closest('.column-head')
-  const under = head
-    ? head.parentElement?.querySelector<HTMLElement>('.work-item-stack')
-    : pointed?.closest<HTMLElement>('.work-item-stack')
+  const surface = pointed?.closest('.lane-cell, .work-item-column')
+  const under = surface?.querySelector<HTMLElement>('.work-item-stack')
   if (!under || under.dataset.group !== props.group || !sameRow(from, under)) return from
   if (under !== from && under !== to) under.append(item)
   return under
@@ -182,11 +185,11 @@ function release() {
 }
 
 function dropped(event: TileDrag) {
+  const to = landedIn(event)
   endDrag()
   emit('dragging', false)
   release()
   const { from, item } = event
-  const to = landedIn(event)
   const oldIndex = event.oldIndex ?? 0
   const reference = item.dataset.reference
   const state = to.dataset.state

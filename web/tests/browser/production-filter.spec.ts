@@ -294,9 +294,8 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
   page,
 }) => {
   await open(page, 390, 844)
-  // The whole hint was cut to half a word; the short one fits, and the
-  // field's name stays whole.
-  await expect(field(page)).toHaveAttribute('placeholder', 'Search')
+  // The field has its own row here. Its longer hint fits after the scope moved up.
+  await expect(field(page)).toHaveAttribute('placeholder', 'Search by reference or title')
   await expect(field(page)).toHaveAccessibleName('Filter work')
   const hint = await field(page).evaluate((input: HTMLInputElement) => {
     const style = getComputedStyle(input)

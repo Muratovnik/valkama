@@ -232,7 +232,7 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </script>
 
 <template>
-  <div class="view-controls">
+  <div class="view-controls reach-compact-row">
     <VMenu
       size="compact"
       align="start"
@@ -268,6 +268,7 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
     <VButton
       v-if="sort"
       v-tooltip.name="sortLabel"
+      class="view-sort-trigger"
       size="compact"
       variant="ghost"
       aria-haspopup="dialog"
@@ -330,8 +331,13 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 .view-controls {
   display: flex;
   flex: none;
-  gap: var(--space-2);
   align-items: center;
+}
+
+/* At exactly 44px between centres the next icon caught the last half-pixel of
+   a tap. Leave clearance on both sides of Sort, the middle of the three icons. */
+.view-sort-trigger {
+  margin-inline: var(--space-1);
 }
 
 /* Leave the full name and each icon's touch target beside the space picker. */
@@ -354,3 +360,5 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
   gap: var(--space-label-value);
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

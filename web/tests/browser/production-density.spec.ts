@@ -323,11 +323,13 @@ test('a press on a chip’s operator does not change its size, and is more than 
       return { around: box.width - range.getBoundingClientRect().width, height: box.height }
     })
   const resting = await room()
+  await expect(operator).toHaveText('=')
   expect(await pressMark(operator)).toBe('none')
   await operator.click()
   await expect(operator).toHaveAttribute('aria-pressed', 'true')
   expect(await room()).toEqual(resting)
-  expect(await pressMark(operator)).toBe('2px')
+  await expect(operator).toHaveText('≠')
+  expect(await pressMark(operator)).toBe('none')
 })
 
 test('a window of 1024px keeps the view menu’s word on the row, at the field’s height', async ({

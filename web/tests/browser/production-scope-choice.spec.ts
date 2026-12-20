@@ -201,6 +201,23 @@ for (const lang of ['en', 'ru']) {
   }
 }
 
+function expectScopeNearFilter(width: number, trigger: DOMRect, field: DOMRect) {
+  // A phone keeps the space beside the view and gives the filter the next row.
+  // In either layout the two controls stay within one compact gap.
+  const gap = 8
+  if (width === 390) {
+    expect(trigger.bottom).toBeLessThan(field.top)
+    expect(field.top - trigger.bottom).toBeLessThanOrEqual(gap)
+    expect(trigger.left - field.right).toBeLessThanOrEqual(gap)
+  } else {
+    expect(trigger.right).toBeLessThan(field.left)
+    expect(field.left - trigger.right).toBeLessThanOrEqual(gap)
+    expect(
+      Math.abs(trigger.y + trigger.height / 2 - field.y - field.height / 2),
+    ).toBeLessThanOrEqual(1)
+  }
+}
+
 for (const width of [1280, 760, 390]) {
   test.describe(`at ${width}px`, () => {
     test.beforeEach(async ({ page }) => {
@@ -258,7 +275,7 @@ for (const width of [1280, 760, 390]) {
       })
     }
 
-    test('the scope sits beside the filter and stacks both choices in one dialog', async ({
+    test('the scope stays next to the filter and stacks both choices in one dialog', async ({
       page,
     }) => {
       await serveScopes(page)
@@ -271,10 +288,7 @@ for (const width of [1280, 760, 390]) {
         locator.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect)
       const trigger = await box(scope)
       const field = await box(filter)
-      expect(trigger.right).toBeLessThan(field.left)
-      expect(
-        Math.abs(trigger.y + trigger.height / 2 - field.y - field.height / 2),
-      ).toBeLessThanOrEqual(1)
+      expectScopeNearFilter(width, trigger, field)
       await scope.press('Enter')
       await expect(spaceChoice(page)).toBeVisible()
       await expect(projectChoice(page)).toBeVisible()

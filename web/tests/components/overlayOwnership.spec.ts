@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
+import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 
 const mounted: ReturnType<typeof mount>[] = []
 let opener: HTMLButtonElement | null = null
@@ -15,12 +16,16 @@ function start() {
   opener = document.createElement('button')
   document.body.append(opener)
   opener.focus()
+  const hidden = ref(false)
   const drawer = ref(true)
   const command = ref(false)
   const wrapper = mount(
     defineComponent({
       components: { OverlayHost },
-      setup: () => ({ drawer, command }),
+      setup() {
+        provideOverlayScope(() => hidden.value)
+        return { drawer, command }
+      },
       template: `
       <OverlayHost :open="drawer" aria-label="Drawer" layer="drawer" variant="drawer" @close="drawer = false">
         <button class="drawer-first">First drawer action</button>
@@ -35,7 +40,7 @@ function start() {
     { attachTo: document.body },
   )
   mounted.push(wrapper)
-  return { wrapper, drawer, command }
+  return { wrapper, drawer, command, hidden }
 }
 
 function button(selector: string) {
@@ -73,6 +78,57 @@ afterEach(async () => {
 })
 
 describe('shared nested overlay ownership', () => {
+  it('returns through both openers after leaving and resuming a tab with a dialog', async () => {
+    const { hidden, command, drawer } = start()
+    await flushPromises()
+    const trigger = button('.command-trigger')
+    trigger.focus()
+    trigger.click()
+    await flushPromises()
+    button('.command-last').focus()
+    hidden.value = true
+    await flushPromises()
+    expect(document.body.style.overflow).toBe('auto')
+    const tab = document.createElement('button')
+    document.body.append(tab)
+    try {
+      tab.focus()
+      hidden.value = false
+      await flushPromises()
+      expect(document.activeElement).toBe(button('.command-last'))
+      command.value = false
+      await flushPromises()
+      expect(document.activeElement).toBe(trigger)
+      drawer.value = false
+      await flushPromises()
+      expect(document.activeElement).toBe(opener)
+    } finally {
+      tab.remove()
+    }
+  })
+
+  it('forgets a closed dialog’s opener even if it closed in a hidden tab', async () => {
+    const { hidden, drawer } = start()
+    await flushPromises()
+    hidden.value = true
+    await flushPromises()
+    drawer.value = false
+    await flushPromises()
+    const other = document.createElement('button')
+    document.body.append(other)
+    try {
+      other.focus()
+      hidden.value = false
+      drawer.value = true
+      await flushPromises()
+      drawer.value = false
+      await flushPromises()
+      expect(document.activeElement).toBe(other)
+    } finally {
+      other.remove()
+    }
+  })
+
   it('suspends the drawer, dismisses only the command, and restores drawer focus and trap before final close', async () => {
     const { drawer, command } = start()
     await flushPromises()

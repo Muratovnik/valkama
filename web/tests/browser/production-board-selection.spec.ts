@@ -18,14 +18,20 @@ async function preview(page: Page) {
   return dialog
 }
 
-// Keep the first checkbox wholly in the scrollport even when a heading takes its click.
-async function scrollMarks(marks: Locator, offset: number) {
-  await marks.first().evaluate((node, target) => {
+// Scroll to the column heading first so that the lane heading is pinned. Cross its lower
+// edge by just over a checkbox, without scrolling another task in at the foot of the board.
+async function scrollMarks(marks: Locator, position: 'column' | 'clear' | 'lane') {
+  await marks.first().evaluate((node, where) => {
     const port = node.closest('.work-item-lanes')
-    if (!port) throw new Error('No lane scroller')
+    const column = port?.querySelector('.lanes-head')?.getBoundingClientRect()
+    const lane = node.closest('[data-lane]')?.querySelector('.lane-head')?.getBoundingClientRect()
+    if (!port || !column || !lane) throw new Error('No grouped board headings')
     const box = node.getBoundingClientRect()
-    port.scrollTop += box.top + box.height / 2 - port.getBoundingClientRect().top - target
-  }, offset)
+    const gap = box.height / 2 + 2
+    const besideLane = where === 'clear' ? lane.bottom + gap : lane.bottom - gap
+    const target = where === 'column' ? column.top + column.height / 2 : besideLane
+    port.scrollTop += box.top + box.height / 2 - target
+  }, position)
   const positions = await marks.evaluateAll((nodes) => {
     const port = nodes[0].closest('.work-item-lanes')
     if (!port) throw new Error('No lane scroller')
@@ -64,16 +70,16 @@ for (const width of [390, 1280]) {
     const marks = page.getByRole('checkbox', { name: /^Select MAIN-/u })
     await expect(marks).toHaveCount(12)
     await page.evaluate(() => document.fonts.ready)
-    const clear = await scrollMarks(marks, 90)
-    expect(clear.reachable).toContain('MAIN-101')
-    const lane = await scrollMarks(marks, 55)
-    expect(lane.inside).toEqual(clear.inside)
-    expect(lane.reachable).not.toContain('MAIN-101')
-    const column = await scrollMarks(marks, 18)
+    const column = await scrollMarks(marks, 'column')
     expect(column.inside).toContain('MAIN-101')
     expect(column.reachable).not.toContain('MAIN-101')
-    expect(await scrollMarks(marks, 90)).toEqual(clear)
-    expect(await scrollMarks(marks, 55)).toEqual(lane)
+    const clear = await scrollMarks(marks, 'clear')
+    expect(clear.reachable).toContain('MAIN-101')
+    const lane = await scrollMarks(marks, 'lane')
+    expect(lane.inside).toEqual(clear.inside)
+    expect(lane.reachable).not.toContain('MAIN-101')
+    expect(await scrollMarks(marks, 'clear')).toEqual(clear)
+    expect(await scrollMarks(marks, 'lane')).toEqual(lane)
     await button(page, `On screen (${lane.reachable.length})`).click()
     const dialog = await preview(page)
     const rows = dialog.getByRole('listitem')

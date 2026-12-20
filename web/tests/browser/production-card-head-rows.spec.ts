@@ -318,8 +318,8 @@ test('with nobody on the item the row keeps its label, its word and its action',
   const actionBox = await box(action)
   const holderBox = await box(holder.value)
   expect(middle(actionBox)).toBeCloseTo(middle(holderBox), 0)
-  const blockBox = await box(drawer.locator('.card-facts-block'))
-  expect(actionBox.right).toBeCloseTo(blockBox.right, 0)
+  const words = await wordsOf(holder.value)
+  expect(actionBox.x - words.right).toBeCloseTo(ROW_GAP, 0)
 })
 
 for (const locale of ['ru', 'en'] as const) {

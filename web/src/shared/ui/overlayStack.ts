@@ -7,7 +7,8 @@ export interface OverlayOwnership {
   readonly allowPagePointer: boolean
   readonly id: number
   readonly layer: 'drawer' | 'command'
-  readonly previousFocus: HTMLElement | null
+  /** The page opener and the control inside a covered dialog can differ. */
+  readonly returnTo: { page: HTMLElement | null; parent: HTMLElement | null }
   /** Closes the host; called with the Escape that asked for it. */
   readonly dismiss: (event: KeyboardEvent) => void
   readonly surface: () => HTMLElement | null
@@ -45,7 +46,8 @@ function scheduleRestore() {
       document.body.style.overflow = finished.overflow
       document.removeEventListener('keydown', dismissTop)
     }
-    if (finished?.focus?.isConnected) placeFocus(finished.focus)
+    const opener = finished?.focus
+    if (opener?.isConnected && !opener.closest('[inert], [hidden], :disabled')) placeFocus(opener)
   })
 }
 
@@ -87,21 +89,27 @@ export function claimOverlayOwnership(
   surface: () => HTMLElement | null,
   layer: OverlayOwnership['layer'],
   dismiss: OverlayOwnership['dismiss'],
-  allowPagePointer = false,
+  options: { allowPagePointer?: boolean; resume?: OverlayOwnership['returnTo'] } = {},
 ): OverlayOwnership {
   if (!session) {
     session = {
-      focus: activeElement(),
+      focus: options.resume?.page ?? activeElement(),
       overflow: typeof document === 'undefined' ? '' : document.body.style.overflow,
     }
     if (typeof document !== 'undefined') document.addEventListener('keydown', dismissTop)
   }
+  // A tab can resume during the same tick in which the old tab released its
+  // last dialog. Keep the scroll lock but return to the resumed tab's opener.
+  if (!owners.value.length && options.resume) session.focus = options.resume.page
   const lease: OverlayOwnership = {
-    allowPagePointer,
+    allowPagePointer: options.allowPagePointer ?? false,
     dismiss,
     id: ++nextOverlayOwnershipId,
     layer,
-    previousFocus: owners.value.length ? activeElement() : session.focus,
+    returnTo: options.resume ?? {
+      page: session.focus,
+      parent: owners.value.length ? activeElement() : null,
+    },
     surface,
   }
   const next = [...owners.value]
@@ -182,7 +190,7 @@ export function releaseOverlayOwnership(lease: OverlayOwnership | null): void {
   const wasTop = index === owners.value.length - 1
   owners.value = owners.value.filter((owner) => owner.id !== lease.id)
   if (!wasTop) return
-  pendingFocus = lease.previousFocus
+  pendingFocus = lease.returnTo.parent
   // Keep the session through this microtask so same-tick replacements inherit it.
   scheduleRestore()
 }
