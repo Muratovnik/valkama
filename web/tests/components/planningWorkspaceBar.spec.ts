@@ -79,6 +79,19 @@ beforeEach(() => {
 })
 
 describe('the work bar', () => {
+  it('shows a pending form and ignores repeated clicks', async () => {
+    const wrapper = bar({ reading: true, creating: true })
+    const action = wrapper.get('.workspace-action')
+    expect(action.text()).toContain('Opening form')
+    expect(action.attributes('aria-busy')).toBe('true')
+    await action.trigger('click')
+    expect(wrapper.emitted('create')).toBeUndefined()
+    await wrapper.setProps({ creating: false })
+    await action.trigger('click')
+    expect(wrapper.emitted('create')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('holds one view menu, one filter field and the action in one row', () => {
     const wrapper = bar()
     const row = wrapper.get('.workspace-tools')

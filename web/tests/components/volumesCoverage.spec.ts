@@ -80,8 +80,13 @@ const notes = (page: Page, kind: string) => page.findAll(`[data-coverage-note="$
 
 describe('a scope with no work in the snapshot or closed in the period', () => {
   it('says there is no work when every measure is zero', async () => {
-    const page = mountPage(volumesDouble(() => volumesAnswer()))
+    const page = mountPage(
+      volumesDouble(() => volumesAnswer()),
+      undefined,
+      { state: { period: 'custom', from: '2000-01-01', to: '2000-01-02' } },
+    )
     await flushPromises()
+    expect(page.text()).toContain('Change the filters or date range.')
     expect(page.text()).toContain('No work matches these filters')
     expect(page.find('[data-number]').exists()).toBe(false)
   })

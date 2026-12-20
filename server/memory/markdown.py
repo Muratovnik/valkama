@@ -107,8 +107,9 @@ class MarkdownKnowledgeProvider:
             "results": results,
             "truncated": truncated,
             "health": "ready",
-            "reason": None,
-            "source_empty": walked == 0,
+            "reason": None
+            if walked
+            else {"code": "source_empty", "message": "no Markdown files to search"},
         }
 
     def read(self, external_id: str) -> dict:

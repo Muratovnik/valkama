@@ -110,6 +110,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'cancel-create': []
   'chain-closed': [closed: boolean]
   'create': []
   'exit-branch': []
@@ -148,16 +149,13 @@ async function closeBulk() {
 }
 
 function workspaceShortcut(event: KeyboardEvent) {
-  if (
-    event.key === 'Escape' &&
-    !event.defaultPrevented &&
-    !event.isComposing &&
-    bulkEdit.value?.selectingOnBoard &&
-    !bar.value?.panelOpen
-  ) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (event.key === 'Escape' && !bar.value?.panelOpen) {
+    if (!props.creating && !bulkEdit.value?.selectingOnBoard) return
     event.preventDefault()
     event.stopPropagation()
-    closeBulk()
+    if (props.creating) emit('cancel-create')
+    else closeBulk()
     return
   }
   const command = taskShortcut(event, props.writable)

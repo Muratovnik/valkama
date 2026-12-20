@@ -87,7 +87,7 @@ describe('InspectorMemory source identity', () => {
     vi.mocked(searchMemory).mockResolvedValueOnce({
       ...memorySearch,
       results: [],
-      source_empty: true,
+      reason: { code: 'source_empty', message: 'no Markdown files to search' },
     } as MemorySearch)
     await wrapper.get('input').setValue('release')
     await wrapper.get('form').trigger('submit')

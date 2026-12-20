@@ -67,6 +67,13 @@ useFocusThroughWait(
 )
 const failure = ref('')
 const answer = shallowRef<MemorySearch | null>(null)
+const sourceEmpty = computed(
+  () =>
+    answer.value?.health === 'ready' &&
+    answer.value.reason?.code === 'source_empty' &&
+    !answer.value.truncated &&
+    !answer.value.results.length,
+)
 const results = computed(() => answer.value?.results ?? [])
 const {
   failed: sourceFailed,
@@ -254,7 +261,7 @@ function when(value: string): string {
         inline
       />
       <DataEmptyState
-        v-if="answer?.source_empty"
+        v-if="sourceEmpty"
         :title="t('memory.sourceEmpty')"
         inline
       >
@@ -348,9 +355,7 @@ function when(value: string): string {
         </li>
       </ul>
       <DataEmptyState
-        v-else-if="
-          answer?.health === 'ready' && !unsupported && !answer.truncated && !answer.source_empty
-        "
+        v-else-if="answer?.health === 'ready' && !unsupported && !answer.truncated && !sourceEmpty"
         :title="t('memory.noResults')"
         inline
       />

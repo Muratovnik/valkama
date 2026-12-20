@@ -107,10 +107,12 @@ const { t } = useI18n()
 const creatingMark = computed(() => props.creating || undefined)
 const createSign = computed(() => (props.creating ? '…' : '+'))
 const createLabel = computed(() =>
-  t(props.creating ? 'platform.states.loading' : WORK_COMMANDS.create.label),
+  t(props.creating ? 'workCommands.openingForm' : WORK_COMMANDS.create.label),
 )
 const createHint = computed(() =>
-  t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
+  props.creating
+    ? createLabel.value
+    : t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
 const commandLabel = computed(() => t('workItem.bulk.open'))
 const picking = computed(() => (props.view === 'kanban' ? props.selecting : undefined))
@@ -256,10 +258,9 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         reach
         @click="!creating && emit('create')"
       >
-        <span aria-hidden="true">{{ createSign }}</span><span
-          class="workspace-action-text"
-          >{{ createLabel }}</span
-        >
+        <span aria-hidden="true">{{ createSign }}</span><span class="workspace-action-text">{{
+          createLabel
+        }}</span>
       </VButton>
     </div>
     <div class="workspace-status">
