@@ -122,7 +122,8 @@ const isWhole = ({ caption, code, reference }: ReferenceNode) =>
  * stands whole on its line.
  */
 const groundOf = (node: ReferenceNode, index: number) => {
-  if (node.code) return ['rich-code', tight(index, afterOf(node))]
+  if (node.code || (isPath(node) && !node.caption))
+    return ['rich-code', tight(index, afterOf(node))]
   return isWhole(node) ? 'rich-whole' : undefined
 }
 /** Absent rather than false: a control that is not waiting makes no claim about it. */

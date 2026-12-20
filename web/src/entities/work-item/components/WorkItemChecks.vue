@@ -4,6 +4,8 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { RichInline } from '@/shared/lib/richText.ts'
+import RichInlines from '@/shared/ui/RichInlines.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ item: WorkItem }>()
@@ -20,6 +22,13 @@ function date(value: string): string {
   const moment = new Date(value)
   return Number.isNaN(moment.valueOf()) ? value : d(moment, 'numericMoment')
 }
+const fileLink = (path: string): RichInline[] => [
+  {
+    kind: 'reference',
+    code: true,
+    reference: { kind: 'document', strength: 'strong', value: path },
+  },
+]
 const shortHead = (head: string) => head.slice(0, 12)
 </script>
 
@@ -82,7 +91,7 @@ const shortHead = (head: string) => head.slice(0, 12)
             v-for="path in checks.unmentioned_paths"
             :key="path"
           >
-            <code>{{ path }}</code>
+            <RichInlines :nodes="fileLink(path)" />
           </li>
         </ul>
       </div>

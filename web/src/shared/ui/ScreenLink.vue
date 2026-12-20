@@ -6,7 +6,7 @@
  */
 import VIcon from '@/shared/ui/VIcon.vue'
 
-defineProps<{ href: string }>()
+withDefaults(defineProps<{ href: string; chevron?: boolean }>(), { chevron: true })
 </script>
 
 <template>
@@ -14,6 +14,7 @@ defineProps<{ href: string }>()
     class="screen-link"
     :href="href"
     ><slot /><VIcon
+      v-if="chevron"
       name="chevron-right"
       :size="15"
   /></a>
