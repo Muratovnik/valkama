@@ -173,7 +173,9 @@ export async function drag(page: Page, { from, level, midway, refused, to, where
   if (!refused) await expect.poll(() => to.evaluate(heldAt, { home, reference })).toBe(true)
   if (midway) {
     // The copy under the pointer is a list item outside its list: no marker.
-    const copy = page.locator('body > .sortable-fallback')
+    const copy = page.locator('[data-drag-ghost]')
+    await expect(copy).toHaveAttribute('aria-hidden', 'true')
+    await expect(copy).toHaveCSS('pointer-events', 'none')
     await expect(copy).toHaveCSS('list-style-type', 'none')
     await expect(copy).toHaveCSS('opacity', '1')
     await page.screenshot(shot(midway, 'w-board-drag-1440.png'))

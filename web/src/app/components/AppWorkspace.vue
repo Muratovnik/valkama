@@ -297,7 +297,6 @@ const labels = computed(() => ({
   right: t('workspace.placeRight'),
   top: t('workspace.placeTop'),
   bottom: t('workspace.placeBottom'),
-  join: t('workspace.moveHere'),
 }))
 function arrangement(group: VisibleGroup): MenuEntry[] {
   const key = group.selected
@@ -622,11 +621,10 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           :style="placement(group.body)"
         >
           <WorkspaceDropTargets
-            v-if="dragging?.overPane && !compact"
+            v-if="dropTarget(group) && !compact"
             v-bind="destinations(group.id)"
             :active="dropTarget(group)"
             :landing="landing(group)"
-            :labels="labels"
           />
         </div>
       </template>
@@ -647,7 +645,13 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       v-if="preview?.kind === 'order'"
       data-workspace-drop="order"
       class="workspace-insertion"
-      :style="{ left: `${preview.line}px`, top: `${preview.top}px`, height: `${preview.height}px` }"
+      aria-hidden="true"
+      :style="{
+        left: `${preview.left}px`,
+        top: `${preview.top}px`,
+        width: `${preview.width}px`,
+        height: `${preview.height}px`,
+      }"
     />
     <WorkspaceTabLabel
       v-if="carried && dragging"
@@ -662,6 +666,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         height: `${dragging.height}px`,
         transform: `translate(${dragging.x}px, ${dragging.y}px)`,
       }"
+      data-drag-ghost
       inert
     />
   </div>
@@ -753,14 +758,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   font-size: var(--font-size-dense);
   background: var(--color-surface-active);
   border-radius: var(--radius-control);
-  box-shadow: var(--shadow-overlay);
   opacity: 0.97;
-  pointer-events: none;
-  user-select: none;
-
-  @media (forced-colors: active) {
-    outline: var(--size-focus-ring) solid Highlight;
-  }
 }
 
 .workspace-panes {
@@ -808,17 +806,8 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
 .workspace-insertion {
   position: fixed;
-  z-index: 91;
-  width: var(--space-1);
-  background: var(--color-accent);
+  z-index: 89;
   border-radius: var(--radius-control);
-  box-shadow: 0 0 0 1px var(--color-canvas);
-  transform: translateX(-50%);
-  pointer-events: none;
-
-  @media (forced-colors: active) {
-    outline: var(--size-focus-ring) solid Highlight;
-  }
 }
 </style>
 

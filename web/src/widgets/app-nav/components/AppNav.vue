@@ -19,7 +19,6 @@ import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
 import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
-import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
@@ -54,6 +53,7 @@ import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
@@ -475,9 +475,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
               <template v-if="section.key === 'work' && !across">
                 <div
                   v-show="!folded"
-                  class="nav-queue-heading"
-                  :data-nav-order="section.controls?.drag?.bucket"
-                  :data-nav-index="section.controls?.drag?.index"
+                  class="nav-queue-heading reveal-row"
+                  :data-order-scope="section.controls?.drag?.bucket"
+                  :data-order-index="section.controls?.drag?.index"
+                  data-order-row
                 >
                   <VButton
                     :id="liveFoldId"
@@ -504,8 +505,9 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                       :value="liveStore.count"
                     />
                   </VButton>
-                  <NavOrderMenu
+                  <OrderGrip
                     v-if="section.controls"
+                    class="reveal"
                     size="inline"
                     :drag="section.controls.drag"
                     :label="section.moveLabel"
@@ -514,8 +516,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 </div>
                 <NavWorkGroup
                   class="nav-live"
-                  :data-nav-order="section.controls?.drag?.bucket"
-                  :data-nav-index="section.controls?.drag?.index"
+                  :data-order-scope="section.controls?.drag?.bucket"
+                  :data-order-index="section.controls?.drag?.index"
                   :fold-id="liveFoldId"
                   :list-id="liveListId"
                   :open="navOpen"
@@ -528,8 +530,8 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 v-else-if="section.key === 'spaces'"
                 v-show="!folded"
                 ref="spaces"
-                :data-nav-order="section.controls?.drag?.bucket"
-                :data-nav-index="section.controls?.drag?.index"
+                :data-order-scope="section.controls?.drag?.bucket"
+                :data-order-index="section.controls?.drag?.index"
                 :overview="overview"
                 :section-order="section.controls"
                 :active-session="activeSession"
@@ -542,7 +544,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @go="go"
                 @open-session="openSession"
               >
-                <NavOrderMenu
+                <OrderGrip
                   v-if="section.controls"
                   size="inline"
                   :drag="section.controls.drag"
@@ -690,7 +692,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   </aside>
 </template>
 
-<style scoped src="./navDrop.css"></style>
+<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .app-nav-shell {
   /* The width the reader chose, which the element's own style writes over. */
@@ -793,7 +795,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-height: calc(7 * var(--size-control-height));
 }
 

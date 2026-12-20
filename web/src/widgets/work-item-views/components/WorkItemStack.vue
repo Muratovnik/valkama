@@ -28,6 +28,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { useSortable } from '@vueuse/integrations/useSortable'
+import Sortable from 'sortablejs'
 import type { SortableEvent } from 'sortablejs'
 
 import WorkItemTile from '@/widgets/work-item-views/components/WorkItemTile.vue'
@@ -42,6 +43,7 @@ import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { markDragGhost } from '@/shared/ui/dragGhost.ts'
 
 /** The drop's provisional place, so a lane can expand its destination cell. */
 export interface StackLanding {
@@ -171,7 +173,10 @@ const sortable = useSortable(list, [], {
   fallbackOnBody: true,
   // A hand shakes by a few pixels on a press (`strayPress`): that is a click, not a drag.
   fallbackTolerance: 4,
-  onStart: () => emit('dragging', true),
+  onStart() {
+    if (Sortable.ghost) markDragGhost(Sortable.ghost)
+    emit('dragging', true)
+  },
   onEnd: dropped,
   onUpdate() {
     // The integration's default reorders the array it was handed and the DOM

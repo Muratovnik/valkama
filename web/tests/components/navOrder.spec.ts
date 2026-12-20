@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
@@ -14,7 +14,35 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   unmountRails()
+})
+
+it('carries a copy of the row and commits only when released over a peer', async () => {
+  const wrapper = mountRail('live')
+  const handle = wrapper.get('[aria-label="Move Analytics"]')
+  const peer = wrapper.get('.module-volumes')
+  Object.assign(handle.element, { setPointerCapture: vi.fn() })
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(peer.element)
+  const send = (type: string, clientY: number) =>
+    handle.trigger(type, { pointerId: 7, isPrimary: true, button: 0, clientX: 120, clientY })
+  const copy = () => document.querySelector<HTMLElement>('[data-drag-ghost]')
+  await send('pointerdown', 60)
+  await send('pointermove', 62)
+  expect(copy()).toBeNull()
+  await send('pointermove', 102)
+  expect(copy()).not.toBeNull()
+  expect(copy()?.textContent).toContain('Analytics')
+  expect(copy()?.getAttribute('aria-hidden')).toBe('true')
+  const first = copy()?.style.transform
+  await send('pointermove', 115)
+  expect(copy()?.style.transform).not.toBe(first)
+  expect(wrapper.findAll('.app-nav .nav-item-label')[1].text()).toBe('Analytics')
+  await send('pointerup', 115)
+  await flushPromises()
+  expect(copy()).toBeNull()
+  expect(wrapper.findAll('.app-nav .nav-item-label')[3].text()).toBe('Analytics')
+  expect(wrapper.emitted('navigate')).toBeUndefined()
 })
 
 it('moves modules across headings and keeps the order on the folded rail', async () => {

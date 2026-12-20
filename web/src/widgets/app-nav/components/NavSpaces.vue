@@ -8,7 +8,6 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
@@ -28,6 +27,7 @@ import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -183,7 +183,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   >
     <div
       ref="heading"
-      class="spaces-heading"
+      class="spaces-heading reveal-row"
+      data-order-row
     >
       <VButton
         v-if="!touch"
@@ -248,7 +249,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
       </VButton>
       <div
         v-if="!touch"
-        class="space-order"
+        class="space-order reveal"
       >
         <slot />
       </div>
@@ -286,10 +287,13 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         v-for="group in visible"
         :key="group.id"
         :data-nav-space="group.key"
-        :data-nav-order="group.order?.drag?.bucket"
-        :data-nav-index="group.order?.drag?.index"
+        :data-order-scope="group.order?.drag?.bucket"
+        :data-order-index="group.order?.drag?.index"
       >
-        <header class="space-head">
+        <header
+          class="space-head reveal-row"
+          data-order-row
+        >
           <button
             v-if="group.rows.length"
             v-tooltip.name="t('liveWork.conversations', { name: group.label })"
@@ -323,8 +327,9 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
             class="space-name one-line"
             >{{ group.label }}</span
           >
-          <NavOrderMenu
+          <OrderGrip
             v-if="group.actions.length"
+            :class="{ reveal: group.order?.drag }"
             :drag="group.order?.drag"
             :label="group.menuLabel"
             :entries="group.actions"
@@ -340,9 +345,10 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
           <div
             v-for="row in group.rows"
             :key="row.target.session_id"
-            class="conversation-row"
-            :data-nav-order="row.order?.drag?.bucket"
-            :data-nav-index="row.order?.drag?.index"
+            class="conversation-row reveal-row"
+            :data-order-scope="row.order?.drag?.bucket"
+            :data-order-index="row.order?.drag?.index"
+            data-order-row
           >
             <button
               type="button"
@@ -370,8 +376,9 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
                 :size="14"
               />
             </button>
-            <NavOrderMenu
+            <OrderGrip
               v-if="row.order?.actions.length"
+              class="reveal"
               :drag="row.order.drag"
               :label="t('liveWork.move', { name: row.label })"
               :entries="row.order.actions"
@@ -399,7 +406,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 </template>
 
 <style scoped src="./navSearch.css"></style>
-<style scoped src="./navDrop.css"></style>
+<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .spaces-panel {
   display: flex;
@@ -424,8 +431,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 }
 
 @container nav (width < 248px) {
-  .space-order {
-    display: none;
+  .spaces-overview {
+    padding-inline: var(--space-1);
   }
 }
 

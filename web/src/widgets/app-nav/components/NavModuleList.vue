@@ -2,11 +2,11 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import NavOrderMenu from '@/widgets/app-nav/components/NavOrderMenu.vue'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
+import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -106,9 +106,10 @@ function currentState(module: ModuleManifest) {
         {{ groupHeading }}
       </h2>
       <div
-        class="nav-entry"
-        :data-nav-order="controls?.drag?.bucket"
-        :data-nav-index="controls?.drag?.index"
+        class="nav-entry reveal-row"
+        :data-order-scope="controls?.drag?.bucket"
+        :data-order-index="controls?.drag?.index"
+        data-order-row
       >
         <button
           v-tooltip.clipped="title"
@@ -135,8 +136,9 @@ function currentState(module: ModuleManifest) {
             :value="moduleBadge(module)"
           />
         </button>
-        <NavOrderMenu
+        <OrderGrip
           v-if="!folded && controls?.actions.length"
+          class="reveal"
           :drag="controls.drag"
           :size="actionSize"
           :label="moveLabel"
@@ -153,7 +155,7 @@ function currentState(module: ModuleManifest) {
   </section>
 </template>
 
-<style scoped src="./navDrop.css"></style>
+<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .nav-group {
   display: flex;
@@ -258,7 +260,7 @@ function currentState(module: ModuleManifest) {
   }
 
   .compact &:not(.module-planning) {
-    min-height: var(--size-control-inline);
+    min-height: var(--size-control-height-compact);
   }
 }
 
