@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url'
 
 import { test } from 'vitest'
 
-import { readTokens } from '../scripts/sync-tokens.mjs'
 import {
   NAV_DEFAULT_WIDTH,
   NAV_ICON_WIDTH,
@@ -15,6 +14,7 @@ import {
   NAV_WIDTH_STORAGE_KEY,
   NAV_WORKSPACE_ROOM,
 } from '../src/shared/lib/shellLayout'
+import { token as interfaceToken } from './paletteColors.ts'
 
 /**
  * One skeleton, two pages.
@@ -131,7 +131,6 @@ test('the window and the index page draw the skeleton with the same rules and co
 })
 
 test('rail sizes before the stylesheet arrives match the interface tokens', () => {
-  const tokens = readTokens() as Map<string, { value: string }>
   const sizes = [...styleOf(index).matchAll(/var\((--(?:space|size)-[\w-]+), ([^)]+)\)/g)]
   for (const control of ['--size-control-height', '--size-control-height-compact']) {
     assert.ok(
@@ -139,7 +138,7 @@ test('rail sizes before the stylesheet arrives match the interface tokens', () =
       control,
     )
   }
-  for (const [, name, fallback] of sizes) assert.equal(fallback, tokens.get(name)?.value, name)
+  for (const [, name, fallback] of sizes) assert.equal(fallback, interfaceToken(name), name)
 })
 
 test('both pages place the empty workspace directly after its tabs', () => {
