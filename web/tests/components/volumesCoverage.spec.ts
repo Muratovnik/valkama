@@ -101,6 +101,23 @@ describe('a scope with no work in the snapshot or closed in the period', () => {
     },
   )
 
+  it('keeps the forecast separate from recent counts', async () => {
+    const answer = volumesAnswer()
+    const { pace } = answer.volumes.flow
+    pace.open = 5
+    pace.recent = { days: 7, created: 3, closed: 2, trend: 'growing' }
+    const series = [{ day: '2020-03-01', created: 4, closed: 0, total: 4, closed_total: 0 }]
+    const flow = { ...answer.volumes.flow, pace: { ...pace, series } }
+    const page = mountPage(
+      volumesDouble(() => ({ ...answer, volumes: { ...answer.volumes, flow } })),
+    )
+    await flushPromises()
+    const lines = page.get('[data-region="pace"]').findAll('p')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]?.text()).toContain('−2 tasks closed')
+    expect(lines[1]?.text()).toContain('New work arrives faster')
+  })
+
   it('shows recent movement outside the selected period', async () => {
     const answer = volumesAnswer()
     answer.volumes.flow.pace.recent = { days: 7, created: 0, closed: 2, trend: 'converging' }

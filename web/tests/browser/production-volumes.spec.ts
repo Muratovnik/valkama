@@ -24,6 +24,7 @@ import { installBackend } from './backend.ts'
 import { focusedByKey, inSightClear } from './heldWrite.ts'
 import { spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { expectSeparateBars } from './volumesSpendPage.ts'
 
 const WORDS = {
   en: {
@@ -348,9 +349,14 @@ for (const size of SIZES) {
     })
 
     test('a chosen report starts in view and keeps the filters', async ({ page }) => {
-      await openPage(page, size, () => volumesAnswer({ ...READY, goals: goals() }), { kind: 'bug' })
+      const answer = volumesAnswer({ ...READY, goals: goals() })
+      const totals = { created: 5, closed: 5, decisions: 9, commits: 12 }
+      answer.volumes.flow.totals = totals
+      answer.volumes.flow.days[0] = { day: '2030-03-09', ...totals }
+      await openPage(page, size, () => answer, { kind: 'bug' })
       const controls = page.getByRole('radiogroup', { name: words.sections })
       await controls.getByRole('radio', { name: words.flow }).click()
+      await expectSeparateBars(page.locator('[data-day="2030-03-09"]'))
       await expect(page.getByRole('heading', { name: words.flow, exact: true })).toBeInViewport()
       expect(parsePlatformRoute(new URL(page.url())).state).toMatchObject({ kind: 'bug' })
     })

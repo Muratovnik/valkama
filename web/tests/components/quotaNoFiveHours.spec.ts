@@ -141,7 +141,7 @@ describe('the five hours of an account in use with no five-hour window', () => {
     // «Work» read its five hours an hour ago, inside its week; they reset ten minutes ago.
     const quota = quotaWith([fiveHours(HOUR, -10 * MINUTE), week(2 * MINUTE)])
     const page = await open(quota)
-    expect(says(page, 'quota_five_hour').lead).toBe('Reset since read')
+    expect(says(page, 'quota_five_hour').lead).toBe('Quota window ended at 14:20')
     page.unmount()
     const panel = await open(quota, 'quota_five_hour')
     expect(panel.findAll(NOTE)).toHaveLength(0)

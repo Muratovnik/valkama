@@ -110,6 +110,7 @@ for (const lang of ['en', 'ru'] as const)
       expect(Math.abs(box.width - before.width), 'the rail as wide as before').toBeLessThan(1)
       expect(Math.abs(box.height - before.height), 'the tile keeps its height').toBeLessThan(1)
       expect(spent.y, 'the share under the account').toBeGreaterThanOrEqual(name.y + name.height)
+      expect(spent.y - name.y - name.height, 'the share follows the name').toBeLessThanOrEqual(4)
       expect(name.x, 'the account starts inside the entry').toBeGreaterThanOrEqual(box.x)
       expect(spent.x + spent.width, 'the share ends inside the entry').toBeLessThanOrEqual(
         box.x + box.width,

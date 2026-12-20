@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import WindowDetail from '@/pages/analytics/components/WindowDetail.vue'
 
-import { serveUsage } from '../fixtures/analytics.ts'
+import { momentAt, serveUsage } from '../fixtures/analytics.ts'
 import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
 import { isSpendRead, NIGHT, SPENT_NOW as NOW, SPENT_WORLD, WORK } from '../fixtures/quotaSpent.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
@@ -76,7 +76,7 @@ describe('a quota breakdown left open', () => {
 
 it.each([
   [1, 'Only the quota poll reads this window, and the poll is off'],
-  [-1, 'Reset since read'],
+  [-1, 'Quota window ended at 14:29'],
 ] as const)('reports an imported model week with %i minute left', async (left, lead) => {
   const quota = quotaAt(NOW)
   const [work] = quota.accounts
@@ -87,7 +87,7 @@ it.each([
     ...model,
     latest: reading,
     readings: [reading],
-    resets_at: new Date(NOW.getTime() + left * 60_000).toISOString(),
+    resets_at: momentAt(NOW.getTime() + left * 60_000),
   }
   stubAnalyticsReads(usage, () =>
     quotaAnswer({

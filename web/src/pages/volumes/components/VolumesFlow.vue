@@ -6,7 +6,7 @@
  * has its own rolling window, which stays put when the selected dates change.
  *
  * The days' table scrolls in its own frame where a long period has more days than its room. Each
- * day's row carries `data-day`; each figure `data-measure`.
+ * day's row carries `data-day`; each figure `data-measure`, its scaled bar `data-flow-bar`.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -38,10 +38,7 @@ const forecast = useChainForecast(
   'volumes.flow.recentFacts',
 )
 
-/** What the last days did, and what closing the rest asks a day. */
-const paceLine = computed(() =>
-  [forecast.pace.value, forecast.verdict.value].filter(Boolean).join(' '),
-)
+const { pace, verdict } = forecast
 
 const MEASURES = ['created', 'closed', 'decisions', 'commits'] as const
 
@@ -96,12 +93,23 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
       </div>
     </dl>
     <div
-      v-if="paceLine"
+      v-if="pace || verdict"
       class="volumes-flow-recent"
       data-region="pace"
     >
       <h3 class="volumes-subheading">{{ t('volumes.flow.recentPace') }}</h3>
-      <p class="volumes-flow-pace">{{ paceLine }}</p>
+      <p
+        v-if="pace"
+        class="volumes-flow-pace"
+      >
+        {{ pace }}
+      </p>
+      <p
+        v-if="verdict"
+        class="volumes-flow-pace"
+      >
+        {{ verdict }}
+      </p>
     </div>
     <ChartTable
       class="volumes-flow-days"
@@ -148,12 +156,15 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
             :data-measure="measure"
           >
             <span
-              class="volumes-flow-level"
+              class="volumes-flow-track"
               aria-hidden="true"
-              :style="{
-                width: barWidth(day, measure),
-              }"
-            />
+            >
+              <span
+                class="volumes-flow-level"
+                :style="{ width: barWidth(day, measure) }"
+                data-flow-bar
+              />
+            </span>
             {{ n(day[measure]) }}
           </td>
         </tr>
@@ -212,11 +223,16 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
   position: relative;
 }
 
-.volumes-flow-level {
+.volumes-flow-track {
   position: absolute;
   inset-block-end: 0;
-  inset-inline-end: 0;
+  inset-inline: var(--space-2);
+  display: flex;
+  justify-content: flex-end;
   height: var(--space-1);
+}
+
+.volumes-flow-level {
   background: var(--color-accent);
   border-radius: var(--radius-control);
 }

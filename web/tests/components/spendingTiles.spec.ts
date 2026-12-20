@@ -204,12 +204,10 @@ describe('the tiles', () => {
     expect(tokens.text).toContain('Processed anew: input 600K, output 360K, cache writes 240K')
     expect(tokens.text).toContain('Cache reads: 12M')
     const parts = [...tokens.segment.querySelectorAll<HTMLElement>('[data-token-kind]')]
-    expect(
-      parts.map((part) => [part.dataset.tokenKind, part.textContent.trim(), part.dataset.tooltip]),
-    ).toEqual([
-      ['input', '600K', 'input 600K'],
-      ['output', '360K', 'output 360K'],
-      ['cacheWrites', '240K', 'cache writes 240K'],
+    expect(parts.map((part) => [part.dataset.tokenKind, part.textContent.trim()])).toEqual([
+      ['input', 'input 600K'],
+      ['output', 'output 360K'],
+      ['cacheWrites', 'cache writes 240K'],
     ])
     for (const part of parts) expect(part.querySelector('svg')).not.toBeNull()
     const ru = tile(mountTiles(NOW, NOW, 'time', 'ru'), 'tokens')

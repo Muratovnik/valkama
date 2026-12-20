@@ -68,7 +68,18 @@ export function useQuotaTiles(options: {
     const windows = quota.accounts.flatMap((account) => sectionWindows(account, section))
     if (windows.some((window) => stands(window, now)))
       return standing('empty', t('analytics.quota.uncollected.lead'))
-    if (windows.length) return standing('empty', t('analytics.quota.tile.reset'))
+    let last = ''
+    for (const { resets_at: at } of windows) {
+      if (at && (!last || Date.parse(at) > Date.parse(last))) last = at
+    }
+    if (last)
+      return {
+        ...standing(
+          'empty',
+          t('analytics.quota.tile.reset', { at: words.moment(last, answerMoment(quota)) }),
+        ),
+        count: t('analytics.quota.tile.noWindow'),
+      }
     if (quota.accounts.some((account) => account.no_source))
       return standing('empty', t('analytics.quota.tile.noSource'))
     return standing('empty', t('analytics.quota.tile.noWindow'))
