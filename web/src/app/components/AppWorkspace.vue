@@ -159,8 +159,8 @@ const groups = computed(() => {
       : { left: '0', top: '0', width: '100%' }
     const body = {
       ...at,
-      'height': paired.value ? 'var(--size-workspace-height)' : '100%',
-      '--size-workspace-height': `calc(${box.height}px - var(--workspace-bar))`,
+      height: paired.value ? 'var(--size-workspace-height)' : '100%',
+      groupHeight: `${box.height}px`,
     }
     const innerEnd = paired.value && box.x + box.width < Math.floor(width.value)
     return {
@@ -179,6 +179,15 @@ const groups = computed(() => {
   })
 })
 type VisibleGroup = (typeof groups.value)[number]
+function placement(box?: VisibleGroup['at'] & { groupHeight?: string; height?: string }) {
+  return {
+    'left': box?.left,
+    'top': box?.top,
+    'width': box?.width,
+    'height': box?.height,
+    '--workspace-group-height': box?.groupHeight,
+  }
+}
 const lastGroup = computed(() => groups.value.at(-1))
 const isCurrent = (group: VisibleGroup) => compact.value || group.id === props.activeGroup
 const currentTab = (group: VisibleGroup, position: number) =>
@@ -196,7 +205,7 @@ const interacting = ref(props.active)
 const ownsKeys = (key: string) => interacting.value === key
 const panelGroup = (key: string) => byTab.value.get(key)?.id
 const panelInnerEnd = (key: string) => byTab.value.get(key)?.innerEnd
-const panelStyle = (key: string) => byTab.value.get(key)?.body
+const panelStyle = (key: string) => placement(byTab.value.get(key)?.body)
 const otherSelections = computed<string[]>((previous) => {
   const keys = groups.value.flatMap(({ selected }) =>
     selected && selected !== props.active ? [selected] : [],
@@ -489,7 +498,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       :key="group.id"
       ref="headers"
       class="workspace-header reach-compact-row"
-      :style="group.at"
+      :style="placement(group.at)"
       :data-group="group.id"
       :data-current-group="isCurrent(group)"
       :data-address-group="hasAddress(group)"
@@ -626,7 +635,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         <div
           class="workspace-zone"
           :data-workspace-zone="group.id"
-          :style="group.body"
+          :style="placement(group.body)"
         >
           <WorkspaceDropTargets
             v-if="dropTarget(group) && !compact"
@@ -775,6 +784,14 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   background: var(--color-navigation);
   overflow: hidden;
   border-start-start-radius: var(--radius-shell);
+}
+
+/* A short pane scrolls as one, with a section rail no taller than that pane.
+   Its drop target uses the same bounds even after splitting the workspace. */
+.workspace-zone,
+.workspace-panel {
+  --workspace-group-height: 100dvh;
+  --size-workspace-height: calc(var(--workspace-group-height) - var(--workspace-bar));
 }
 
 .workspace-panel {
