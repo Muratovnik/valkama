@@ -130,3 +130,27 @@ test('card and analytics previews cover their headers and cancel without splitti
   await expect(page.locator('.context-bar:visible')).toBeVisible()
   await check(tabs.getByRole('tab', { name: /Analytics/u }))
 })
+
+test('the tab menu reveals on hover and keyboard focus and gives focus back on Escape', async ({
+  page,
+}) => {
+  await installBackend(page)
+  await page.goto(CARD)
+  await expect(visibleCard(page)).toBeVisible()
+  const tabs = page.locator('[data-workspace-tabs]')
+  const menu = tabs.getByRole('button', { name: 'Arrange the selected tab' })
+  const visible = () => menu.evaluate((node) => node.checkVisibility({ opacityProperty: true }))
+  await page.mouse.move(0, 600)
+  await expect.poll(visible).toBe(false)
+  await tabs.hover()
+  await expect.poll(visible).toBe(true)
+  await page.mouse.move(0, 600)
+  await expect.poll(visible).toBe(false)
+  await tabs.getByRole('tab', { selected: true }).press('Tab')
+  await expect(menu).toBeFocused()
+  await expect.poll(visible).toBe(true)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+})

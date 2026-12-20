@@ -528,7 +528,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       v-for="group in groups"
       :key="group.id"
       ref="headers"
-      class="workspace-header reach-compact-row"
+      class="workspace-header reach-compact-row reveal-row"
       :style="placement(group.at)"
       :data-group="group.id"
       :data-current-group="isCurrent(group)"
@@ -596,7 +596,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       </ChoiceStrip>
       <div
         v-if="group.selected && (group.tabs.length > 1 || paired)"
-        class="workspace-arrange"
+        class="reveal"
       >
         <VMenu
           size="compact"
@@ -721,13 +721,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .workspace-header:not(:hover, :focus-within)
-    .workspace-arrange:not(:has([aria-expanded='true'])) {
-    opacity: 0;
-  }
-}
-
 .workspace-current {
   font-weight: 700;
 
@@ -845,3 +838,5 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 </style>
 
 <style scoped src="@/shared/ui/reach.css"></style>
+
+<style scoped src="@/shared/ui/reveal.css"></style>
