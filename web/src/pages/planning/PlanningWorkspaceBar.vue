@@ -10,7 +10,7 @@
  * filter's menu. On the grouped board the line also says how many goals are drawn
  * as rows, the one thing its columns do not count.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
@@ -34,8 +34,10 @@ import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
+import FilterTrigger from '@/shared/ui/FilterTrigger.vue'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useFilterDraft } from '@/shared/ui/useFilterDraft.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -72,6 +74,7 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
+  filterProject?: string
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -172,17 +175,19 @@ async function pick(...args: Parameters<typeof work.pick>) {
   }
 }
 const scopeTarget = useTemplateRef<HTMLDivElement>('scopeTarget')
-const panelOpen = ref(false)
-const opener = useTemplateRef<HTMLDivElement>('opener')
-watch([() => props.viewPlace, filter], () => {
-  panelOpen.value = false
-})
-async function finish(next?: WorkFilter) {
-  panelOpen.value = false
-  if (next) filter.value = next
-  await nextTick()
-  placeFocus(opener.value?.querySelector('button'))
-}
+const {
+  open: panelOpen,
+  dirty,
+  draft,
+  apply,
+  cancel,
+} = useFilterDraft(
+  () => filter.value,
+  () => JSON.stringify([props.viewPlace, props.filterProject]),
+  (next) => {
+    filter.value = next
+  },
+)
 const commands = useTemplateRef<HTMLDivElement>('commands')
 function focusBulk() {
   if (commands.value) placeFocus(commands.value.querySelector('button'))
@@ -192,10 +197,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 </script>
 
 <template>
-  <header
-    class="workspace-head"
-    :inert="panelOpen"
-  >
+  <header class="workspace-head">
     <div class="workspace-tools">
       <PlanningViewMenu
         :grouping="grouping"
@@ -253,17 +255,6 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
       </VButton>
     </div>
     <div class="workspace-status">
-      <div
-        ref="opener"
-        class="workspace-opener"
-      >
-        <VButton
-          size="compact"
-          :aria-expanded="panelOpen"
-          @click="panelOpen = true"
-          >{{ t('workItem.filter.conditions') }}</VButton
-        >
-      </div>
       <VButton
         v-if="returnLabel"
         class="workspace-return"
@@ -356,6 +347,12 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
           ></template
         >
       </p>
+      <div class="workspace-opener">
+        <FilterTrigger
+          v-model:open="panelOpen"
+          :dirty="dirty"
+        />
+      </div>
       <div
         v-if="bulk"
         ref="commands"
@@ -399,12 +396,13 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
     </div>
   </header>
   <PlanningFilterPanel
-    v-if="panelOpen"
-    :filter="filter"
+    v-model:open="panelOpen"
+    v-model:filter="draft"
     :items="items"
     :categories="categories"
     :held="heldCount"
-    @close="finish"
+    @apply="apply"
+    @cancel="cancel"
   />
 </template>
 
@@ -435,6 +433,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 
 .workspace-opener {
   display: flex;
+  margin-inline-start: auto;
 }
 
 .workspace-scope {
@@ -473,7 +472,6 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
-  margin-inline-start: auto;
 }
 
 /* The picked facets, first on the line they explain, and the days of «Closed in a period» of the

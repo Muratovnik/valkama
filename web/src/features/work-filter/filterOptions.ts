@@ -262,8 +262,8 @@ export type WorkFilterRow = OptionRow & {
   mark?: FacetMark
 }
 
-export function filterIndicator(row: WorkFilterRow) {
-  return row.icon === 'close' ? 'minus' : 'check'
+export function filterIndicator(row: WorkFilterRow, selected: 'check' | 'bar' = 'check') {
+  return row.icon === 'close' ? 'minus' : selected
 }
 
 /**

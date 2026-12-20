@@ -228,6 +228,7 @@ const readFailed = computed(
 )
 
 /** The dimensions a person filters on: at a project's scope its project is already chosen. */
+const filterScope = computed(() => JSON.stringify([props.routeScope, props.space, props.projectId]))
 const filterDimensions = computed<UsageDimension[]>(() =>
   USAGE_DIMENSIONS.filter((dimension) => !(props.projectId && dimension === 'project')),
 )
@@ -528,6 +529,8 @@ defineExpose({ refresh })
       :id="barId"
       class="analytics-page-bar report-bar"
       :dimensions="filterDimensions"
+      :scope="filterScope"
+      :state-bytes="stateBytes"
       :filters-refused="filtersRefused"
       :last-event-at="read.lastEventAt.value"
       :live="live"

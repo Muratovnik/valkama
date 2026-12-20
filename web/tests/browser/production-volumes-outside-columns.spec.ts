@@ -137,6 +137,24 @@ for (const locale of ['en', 'ru'] as const)
     expect(steps).toEqual(new Set(['one', 'least', 'stack']))
   })
 
+test('the volumes drawer applies several kinds together on a narrow screen', async ({ page }) => {
+  await openPage(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const before = page.url()
+  const button = page.getByRole('button', { name: 'Filters', exact: true })
+  const panel = page.getByRole('dialog', { name: 'Filters' })
+  await button.click()
+  await panel.getByRole('button', { name: 'Kind', exact: true }).click()
+  await panel.getByRole('button', { name: 'Bug', exact: true }).click()
+  await panel.getByRole('button', { name: 'Task', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(button).toHaveAccessibleDescription('Unapplied filters')
+  expect(page.url()).toBe(before)
+  await button.click()
+  await panel.getByRole('button', { name: 'Apply', exact: true }).click()
+  await expect(page.locator('.volumes-chips [data-filter-chip]')).toHaveCount(2)
+})
+
 test('filters by several task kinds, preserves them on reload and returns focus after removal', async ({
   page,
 }) => {

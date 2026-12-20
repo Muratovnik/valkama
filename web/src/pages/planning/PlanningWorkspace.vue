@@ -550,6 +550,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       :route-state="savedState"
       :return-label="returnLabel"
       :view-place="viewPlace"
+      :filter-project="project"
       :view="view"
       :writable="writable"
       @return="returnToSource"

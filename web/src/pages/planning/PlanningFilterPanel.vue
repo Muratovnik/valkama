@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-
-import { useEventListener } from '@vueuse/core'
 
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
 import PlanningFilterGroup from '@/pages/planning/PlanningFilterGroup.vue'
@@ -16,37 +14,30 @@ import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
+import FilterDrawer from '@/shared/ui/FilterDrawer.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
-import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{
   categories: readonly NonNullable<WorkItemBrief['state']>['category'][]
-  filter: WorkFilter
   held: number | null
   items: readonly WorkItemBrief[]
 }>()
-const emit = defineEmits<{ close: [filter?: WorkFilter] }>()
+const emit = defineEmits<{ apply: []; cancel: [] }>()
+const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
-const draft = shallowRef(props.filter)
+const draft = defineModel<WorkFilter>('filter', { required: true })
 const work = useWorkFilter({
   filter: draft,
   items: () => props.items,
   categories: () => props.categories,
   held: () => props.held,
 })
-const panel = useTemplateRef('panel')
-function focusPanel() {
-  placeFocus(panel.value?.querySelector('button'))
+const period = useTemplateRef<HTMLElement>('period')
+function focusPeriod() {
+  placeFocus(period.value?.querySelector('button'))
 }
-onMounted(focusPanel)
-useEventListener(panel, 'keydown', (event) => {
-  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-  event.stopPropagation()
-  event.preventDefault()
-  emit('close')
-})
-// The period and simple switches already show their draft state. Value chips
-// also carry the include/exclude control, even when their group is collapsed.
+// Value chips keep the include/exclude control even when their group is collapsed.
 const valueChips = computed(() => work.chips.value.filter((chip) => chip.operator))
 const conditions = computed(() => work.source.conditions?.()?.rows)
 function pick(key: string, facet: string | null) {
@@ -85,19 +76,12 @@ const groups = computed(() =>
 )
 </script>
 <template>
-  <section
-    ref="panel"
-    class="filter-panel"
-    :aria-label="t('workItem.filter.conditions')"
+  <FilterDrawer
+    v-model:open="open"
+    :disabled="reversed"
+    @apply="emit('apply')"
+    @cancel="emit('cancel')"
   >
-    <div class="filter-head">
-      <h2 class="panel-title">{{ t('workItem.filter.conditions') }}</h2>
-      <VButton
-        variant="ghost"
-        @click="emit('close')"
-        >{{ t('workItem.filter.cancel') }}</VButton
-      >
-    </div>
     <span
       v-if="work.labelSummary.value"
       class="label-summary"
@@ -111,59 +95,43 @@ const groups = computed(() =>
       bounded
       @remove="work.remove"
       @negate="work.negate"
-      @leave="focusPanel"
+      @leave="focusPeriod"
     />
-    <div class="filter-body">
-      <div class="filter-line">
-        <PlanningPeriod v-model:filter="draft" />
-        <PlanningClosedDays v-model:filter="draft" />
-      </div>
-      <div class="filter-line">
-        <ToggleChip
-          v-for="row in conditions"
-          :key="row.key"
-          :indicator="filterIndicator(row)"
-          :aria-label="row.name ?? row.text"
-          :pressed="!!row.selected"
-          @toggle="pick(row.key, null)"
-          >{{ row.text }}</ToggleChip
-        >
-      </div>
-      <p class="filter-rules">{{ t('workItem.filter.rules') }}</p>
-      <PlanningFilterGroup
-        v-for="group in groups"
-        :key="group.name"
-        :name="group.name"
-        :searchable="group.searchable"
-        :values="group.values"
-        @pick="pick($event, group.id)"
-        @choose="work.choose"
-      />
-    </div>
-    <VButton
-      variant="primary"
-      :disabled="reversed"
-      @click="emit('close', draft)"
-      >{{ t('workItem.filter.apply') }}</VButton
+
+    <div
+      ref="period"
+      class="filter-line"
     >
-  </section>
+      <PlanningPeriod v-model:filter="draft" />
+      <PlanningClosedDays v-model:filter="draft" />
+    </div>
+    <div class="filter-line">
+      <ToggleChip
+        v-for="row in conditions"
+        :key="row.key"
+        :indicator="filterIndicator(row, 'bar')"
+        :aria-label="row.name ?? row.text"
+        :pressed="!!row.selected"
+        @toggle="pick(row.key, null)"
+        >{{ row.text }}</ToggleChip
+      >
+    </div>
+    <VDisclosure trailing
+      ><template #summary>{{ t('workItem.filter.help') }}</template>
+      <p class="filter-rules">{{ t('workItem.filter.rules') }}</p></VDisclosure
+    >
+    <PlanningFilterGroup
+      v-for="group in groups"
+      :key="group.name"
+      :name="group.name"
+      :searchable="group.searchable"
+      :values="group.values"
+      @pick="pick($event, group.id)"
+      @choose="work.choose"
+    />
+  </FilterDrawer>
 </template>
 <style scoped>
-.filter-panel {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  z-index: 121;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  width: min(100%, 26rem);
-  padding: var(--space-3);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-overlay);
-}
-
-.filter-head,
 .filter-line {
   display: flex;
   flex-wrap: wrap;
@@ -171,35 +139,13 @@ const groups = computed(() =>
   align-items: center;
 }
 
-.filter-head {
-  justify-content: space-between;
-
-  .panel-title {
-    margin: 0;
-    font: var(--font-control);
-  }
-}
-
 .label-summary {
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
 
-.filter-panel .draft-chips {
+.draft-chips {
   flex: none;
-}
-
-.filter-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-1);
-  overflow: auto;
-
-  & > * {
-    flex: none;
-  }
 }
 
 .filter-rules {
