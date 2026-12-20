@@ -6,6 +6,7 @@
  */
 import { useI18n } from 'vue-i18n'
 
+import { BRANCH_PREVIEW } from '@/widgets/work-item-inspector/utils/relationMap.ts'
 import type { RelationNode } from '@/widgets/work-item-inspector/utils/relationMap.ts'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -16,7 +17,6 @@ defineProps<{ current: string; node: RelationNode }>()
 const emit = defineEmits<{ open: [reference: string] }>()
 const opened = defineModel<Record<string, boolean>>('opened', { required: true })
 const { t } = useI18n()
-const LIMIT = 6
 type Branch = RelationNode['branches'][number]
 function label(branch: Branch) {
   return branch.relations
@@ -28,15 +28,10 @@ function label(branch: Branch) {
     .join(' · ')
 }
 function shown(branch: Branch) {
-  return opened.value[branch.key]
-    ? branch.children
-    : branch.children.filter((child, index) => !foldable(child, index))
-}
-function foldable(child: RelationNode, index: number) {
-  return index >= LIMIT && !child.branches.length
+  return opened.value[branch.key] ? branch.children : branch.children.slice(0, BRANCH_PREVIEW)
 }
 function canFold(branch: Branch) {
-  return branch.children.some((child, index) => foldable(child, index))
+  return branch.children.length > BRANCH_PREVIEW
 }
 function toggleName(branch: Branch) {
   return opened.value[branch.key]

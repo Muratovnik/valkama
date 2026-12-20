@@ -124,11 +124,14 @@ export function useTranscriptHistory(
     const rows = list.value?.children
     if (!rows) return null
     const top = box.getBoundingClientRect().top
-    let row = firstVisible(rows, top)
+    // scrollIntoView aligns the entry to the padded reading edge. The previous
+    // entry can still have a fraction of a pixel above that edge after rounding.
+    const edge = top + (Number.parseFloat(getComputedStyle(box).scrollPaddingTop) || 0)
+    let row = firstVisible(rows, edge)
     if (row?.dataset.transcriptGroup) {
       const calls = row.querySelector('ol')
-      if (calls && !calls.closest('[hidden]') && calls.getBoundingClientRect().top <= top)
-        row = firstVisible(calls.children, top) ?? row
+      if (calls && !calls.closest('[hidden]') && calls.getBoundingClientRect().top <= edge)
+        row = firstVisible(calls.children, edge) ?? row
     }
     return row
       ? {

@@ -22,6 +22,7 @@ import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 
 import { boardGoal, boardItem, boardState, boardWorkflow } from '../fixtures/board.ts'
 import { emptyChain } from '../fixtures/chain.ts'
+import { getButton } from '../fixtures/workItem.ts'
 import { present } from '../support/present.ts'
 import { goalRow, serveGoalVolumes, spentOf } from '../support/volumesDouble.ts'
 
@@ -215,8 +216,7 @@ describe('one population above the stage', () => {
       try {
         await flushPromises()
         const summary = 'Work from other spaces (1)'
-        const disclosure = wrapper.findAll('button').find((b) => b.text() === summary)
-        const trigger = present(disclosure, summary)
+        const trigger = getButton(wrapper, summary)
         expect(trigger.attributes('aria-expanded')).toBe('false')
         await trigger.trigger('click')
         await flushPromises()
@@ -265,10 +265,7 @@ describe('one population above the stage', () => {
   })
   it('offers creation in a genuinely empty writable space and only resets a filter hiding real items', async () => {
     const empty = workspace({ model: { ...model, work_items: [] } })
-    const create = empty
-      .findAll('button')
-      .find((button) => button.text() === messages.en.workItem.create)
-    await present(create, 'create button').trigger('click')
+    await getButton(empty, messages.en.workItem.create).trigger('click')
     expect(empty.emitted('create')).toHaveLength(1)
     empty.unmount()
     const hidden = workspace({ routeState: { query: 'nothing matches this title' } })
@@ -346,20 +343,22 @@ describe('one population above the stage', () => {
     const wrapper = workspace({ grouping: 'goal' })
     await wrapper.get('input[role="combobox"]').setValue('item 1')
     // MAIN-1 heads a lane; MAIN-10 to MAIN-13 are tiles; all five are open.
-    expect(figures(wrapper)).toEqual([
-      '5 of 5 open · Goals and stages outside columns: 1 (1 open) · First · Backlog · Reset',
+    const line = wrapper.get('.workspace-figures')
+    expect(line.get('.workspace-fact').text()).toBe('5 of 5 open')
+    expect(line.get('.workspace-rows').text()).toBe(
+      '· Goals and stages outside columns: 1 (1 open)',
+    )
+    expect(line.findAll('button').map((button) => button.text())).toEqual([
+      'First · Backlog',
+      'Reset',
     ])
+    expect(wrapper.find('.workspace-left-out').exists()).toBe(false)
   })
 
   it('keeps multiple outside matches together and the first tile reachable', async () => {
     const wrapper = workspace({ grouping: 'none' })
     await wrapper.get('input[role="combobox"]').setValue('item')
-    const more = present(
-      wrapper
-        .findAll('button')
-        .find((button) => button.text() === 'Other matches outside columns (2)'),
-      'outside matches',
-    )
+    const more = getButton(wrapper, 'Other matches outside columns (2)')
     expect(more.attributes('aria-expanded')).toBe('false')
     expect(wrapper.text()).toContain('First · Backlog')
     await more.trigger('click')

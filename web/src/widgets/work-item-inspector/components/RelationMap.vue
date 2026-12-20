@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RelationBranch from '@/widgets/work-item-inspector/components/RelationBranch.vue'
-import { relationMap } from '@/widgets/work-item-inspector/utils/relationMap.ts'
+import { BRANCH_PREVIEW, relationMap } from '@/widgets/work-item-inspector/utils/relationMap.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -17,7 +17,9 @@ const emit = defineEmits<{ open: [reference: string] }>()
 const opened = defineModel<Record<string, boolean>>('opened', { required: true })
 const { t } = useI18n()
 const diagram = computed(() => relationMap(props.item, props.chain))
-const visible = computed(() => opened.value.map ?? true)
+// Keep the chain and the direct links in reach when many branches have
+// neighbours of their own. An explicit choice survives a return to the card.
+const visible = computed(() => opened.value.map ?? diagram.value.count <= 2 * BRANCH_PREVIEW)
 </script>
 
 <template>

@@ -15,7 +15,8 @@ import { globalScope } from './planningFixtures.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
 /** Cut by the rail at its narrowest, and whole at its widest. */
-const LONG_TITLE = 'An item whose title runs past the rail at its narrowest'
+const LONG_TITLE =
+  'Inspect the exported task list and confirm the last column contains the reference'
 
 /** The rail at its narrowest, holding a row whose title it cuts, from the Settings page. */
 export async function openRail(page: Page, width: number) {
@@ -43,7 +44,12 @@ export async function openRail(page: Page, width: number) {
   await row.scrollIntoViewIfNeeded()
   await pass(page, 300)
   await expect(row).toBeVisible()
-  return { edge, row, title: row.locator('.nav-row-title') }
+  const title = row.locator('.nav-row-title')
+  await page.evaluate(() => document.fonts.ready)
+  await expect
+    .poll(() => title.evaluate((node) => node.scrollHeight > node.clientHeight + 1))
+    .toBe(true)
+  return { edge, row, title }
 }
 
 /** A quiet row keeps one line. The words of an active row wrap onto a second one. */

@@ -306,6 +306,13 @@ for (const size of SIZES) {
   for (const [rail, locale] of [
     ...rails.map((width) => [width, 'en'] as const),
     [200, 'ru'] as const,
+    ...(size.width === 1280
+      ? ([
+          [64, 'ru'],
+          [247, 'ru'],
+          [248, 'ru'],
+        ] as const)
+      : []),
   ]) {
     const name = `${size.width}×${size.height}, rail ${rail ?? 'never moved'}, ${locale}`
 
@@ -336,8 +343,9 @@ for (const size of SIZES) {
       expect(
         await mark.locator('use').evaluate((node) => node.getBoundingClientRect().width),
       ).toBeGreaterThan(0)
-      // The route release lets the requests proceed. The bundle stays held while the browser
-      // applies its stylesheets, including the box sizing the skeleton shares with the shell.
+      // The first frame has only inline styles. The bundle remains held while the
+      // application's stylesheet arrives so both loading frames can be compared.
+      const firstFrame = await measure(page, true)
       releaseStyles()
       await page.waitForFunction(() => {
         const links = document.querySelectorAll<HTMLLinkElement>(
@@ -363,6 +371,7 @@ for (const size of SIZES) {
 
       expect(frames.shifted, 'frames with a displaced workspace below the tabs').toBe(0)
       const shell = await measure(page, false)
+      expect(mismatches(firstFrame, shell, hiddenAt(size.width))).toEqual([])
       expect(mismatches(skeleton, shell, hiddenAt(size.width))).toEqual([])
       const answer = page.locator(commandArea).getByRole('button', {
         name: /^(?:Needs my answer|Ждут моего ответа)/u,

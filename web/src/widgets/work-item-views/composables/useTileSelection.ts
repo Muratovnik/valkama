@@ -14,7 +14,7 @@ export const tileSelectionKey: InjectionKey<ComputedRef<TileSelection | undefine
   Symbol('tile-selection')
 
 /** Columns render ahead of the scroll position. Only count checkboxes in view. */
-export function useVisiblePicks() {
+export function useVisibleCheckboxes() {
   const visible = shallowReactive(new Set<HTMLInputElement>())
   const inside = shallowReactive(new Set<HTMLInputElement>())
   // Sticky headings cover boxes without changing their intersection with the scrollport.

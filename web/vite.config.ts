@@ -12,6 +12,9 @@ export default defineConfig({
   // ran, and that suite's pages lost their modules mid-test. The cache is a checkout's own,
   // beside the other tools' caches.
   cacheDir: fileURLToPath(new URL('../.cache/vite', import.meta.url)),
+  // Both entry points share Sortable. Discovering it on the first board
+  // after loading another view invalidated the active page and its focus.
+  optimizeDeps: { include: ['sortablejs', '@vueuse/integrations/useSortable'] },
   plugins: [vue()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Vite 8 defaults `cssTarget` to `build.target`, which is chrome111, and

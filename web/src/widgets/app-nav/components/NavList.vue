@@ -170,6 +170,11 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   min-height: var(--size-control-height-compact);
   background: var(--color-navigation-raised);
   border-radius: var(--radius-control);
+
+  @media (forced-colors: active) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
 }
 
 @container nav (150px <= width < 248px) {

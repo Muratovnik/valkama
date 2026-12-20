@@ -104,6 +104,20 @@ describe('relation rows', () => {
 })
 
 describe('relationship map', () => {
+  it('starts a large tree folded and respects an explicit choice on return', async () => {
+    const links = Array.from({ length: 20 }, (_, i) => link(`MAIN-${30 + i}`, {}))
+    const wrapper = mountRelations(links)
+    const heading = wrapper.get('h3 button')
+    expect(heading.text()).toBe('Relationship map · 20')
+    expect(heading.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('.map-roots').exists()).toBe(false)
+    await heading.trigger('click')
+    const updates = wrapper.emitted<[Record<string, boolean>]>('update:opened') ?? []
+    expect(updates[0][0]).toMatchObject({ map: true })
+    const restored = mountRelations(links, updates[0][0])
+    expect(restored.get('.map-roots').findAll('[data-open-reference]')).toHaveLength(6)
+  })
+
   it('connects the goal, its branch and an external blocker without unrolling a cycle', async () => {
     const [stage, child, found] = largeGoalChain().members
     stage.parent_reference = 'QA-320'

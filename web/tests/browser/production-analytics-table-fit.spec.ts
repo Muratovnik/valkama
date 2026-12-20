@@ -360,9 +360,12 @@ for (const locale of ['ru', 'en'] as const)
     // own the remark still made the column 192 pixels wide.
     for (const [measure, addresses] of Object.entries({ time: PERIODS, cost: COST_PERIODS }))
       for (const [period, address] of Object.entries(addresses)) {
-        // Three rows and the total say the remark in the cost; under the cost, «Today»'s period
-        // before and change say it as well, while the week before holds no work.
-        const saying = measure === 'cost' && period === 'today' ? 12 : 4
+        // Each amount names its unpriced tokens. The change names the affected
+        // periods instead of adding those tokens together a second time.
+        const both = measure === 'cost' && period === 'today'
+        const saying = both ? 8 : 4
+        const message = locale === 'ru' ? 'Обе суммы неполные' : 'Both costs partial'
+        const partialChanges = both ? 4 : 0
 
         test(`under ${measure}, the task table of ${period} says the remark under its cost`, async ({
           page,
@@ -375,6 +378,8 @@ for (const locale of ['ru', 'en'] as const)
           const rows = new Set(stand.cells.map((cell) => cell.row))
           expect(rows.size, 'the rows that say the remark').toBe(4)
           expect(stand.cells, 'the cells that say the remark').toHaveLength(saying)
+          const changes = analytics.locator('.spending-table td[data-measure="change"]')
+          await expect(changes.filter({ hasText: message })).toHaveCount(partialChanges)
           // What a column's cells with the remark ask of it: their figures, with the cell's
           // padding; the remark asks nothing of its own.
           const longest = new Map<number, number>()

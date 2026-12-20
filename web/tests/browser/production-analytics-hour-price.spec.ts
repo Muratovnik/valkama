@@ -245,11 +245,7 @@ for (const lang of ['en', 'ru'] as const)
         })
   })
 
-/**
- * PRICED's Monday and a third task's million tokens that have no price, worked in no agent time:
- * under the cost the hint says «No price» of it in a note under the hour price, whose figure stays
- * $23.6 an hour.
- */
+/** A third task spent a million tokens with no known price. */
 const UNPRICED_TOO: TimedStretch[] = [
   ...PRICED,
   {
@@ -263,23 +259,50 @@ for (const lang of ['en', 'ru'] as const)
   test.describe(`a day's hour price between the rows and a note, ${lang}`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
 
+    test('a partial sum names the unpriced work without implying a full hourly rate', async ({
+      page,
+    }) => {
+      await mondayHint(page, 1280, 'cost', { answer: UNPRICED_TOO })
+      await expect(hourPriceLine(page)).toHaveCount(0)
+      const notes = page.locator('.tooltip-hint .tooltip-body-note')
+      await expect(notes).toHaveCount(2)
+      await expect(notes.first()).toContainText(
+        lang === 'ru' ? 'В оценку не входят' : 'Excluded from the estimate',
+      )
+      await expect(notes.first()).toContainText(
+        lang === 'ru' ? 'токенов без цены' : 'tokens without a price',
+      )
+      await expect(notes.last()).toContainText('MAIN-3 Three')
+    })
+
     test('the hour price stands as far from the note under it as from the rows over it, its figure with the words before it, at 1280px', async ({
       page,
     }, info) => {
-      await mondayHint(page, 1280, 'cost', { answer: UNPRICED_TOO })
+      // A third task reports a cost but no token count. The other two rows
+      // retain their token rate and the missing count has a note below it.
+      await mondayHint(page, 1280, 'tokens', {
+        answer: [
+          ...PRICED,
+          {
+            at: new Date(2026, 10, 9, 15),
+            group: { work_item: task(3, 'Three') },
+            spend: { seconds: 0, cost: 1, tokens: null },
+          },
+        ],
+      })
       const parts = await hourPriceParts(page)
-      const held = await heldWords(page, HELD[lang].cost)
+      const held = await heldWords(page, HELD[lang].tokens)
       await requestedShot(page, `hour-price-apart-${lang}`)
       await record(info, `hour-price-apart-${lang}`, { parts, held })
-      expect(parts.rows, 'a row for each priced task').toBe(2)
-      expect(parts.notes, 'the hour price and the note of the task with no price').toBe(2)
+      expect(parts.rows, 'one row per task with known tokens').toBe(2)
+      expect(parts.notes, 'the hourly rate and the missing count').toBe(2)
       expect(parts.before, 'the line under the rows').not.toBeNull()
       expect(parts.after, 'a note under the line').not.toBeNull()
       // Text to text; the layout places lines in sixty-fourths of a pixel.
       expect(parts.after ?? 0, 'as far from the note under it').toBeGreaterThanOrEqual(
         (parts.before ?? 0) - 0.05,
       )
-      expect(held.text, 'the figure and the two words before it').toBe(HELD[lang].cost)
+      expect(held.text, 'the figure and the two words before it').toBe(HELD[lang].tokens)
       expect(held.lines, 'the figure on one line with the two words before it').toBe(1)
     })
   })
