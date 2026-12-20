@@ -67,6 +67,41 @@ it.each([
   },
 )
 
+it('keeps refresh focusable, ignores repeated presses and respects focus moving away', async () => {
+  const later = deferred<Response>()
+  const reading = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(profileAnswer('sample')))
+    .mockReturnValue(later.promise)
+  vi.stubGlobal('fetch', reading)
+  const panel = mount(ContextSkillProfile, {
+    attachTo: document.body,
+    props: { project: 'sample', anew: false, read: { status: 'failed' } },
+    global: { plugins: [analyticsI18n()] },
+  })
+  try {
+    await panel.get('button[aria-expanded]').trigger('click')
+    await flushPromises()
+    const refresh = panel.get<HTMLButtonElement>('.profile-controls button')
+    expect(refresh.text()).toBe('Refresh settings')
+    refresh.element.focus()
+    await refresh.trigger('click')
+    expect(refresh.element.disabled).toBe(false)
+    expect(refresh.attributes('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(refresh.element)
+    await refresh.trigger('click')
+    expect(reading).toHaveBeenCalledTimes(2)
+    const search = panel.get<HTMLInputElement>('input[type="search"]')
+    search.element.focus()
+    later.resolve(Response.json(profileAnswer('sample')))
+    await flushPromises()
+    expect(document.activeElement).toBe(search.element)
+    expect(refresh.attributes('aria-disabled')).not.toBe('true')
+  } finally {
+    panel.unmount()
+  }
+})
+
 it('discards a late reply from the previous project even if the client ignores cancellation', async () => {
   const earlier = deferred<Response>()
   const latest = profileAnswer('next')
