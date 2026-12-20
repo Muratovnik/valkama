@@ -251,7 +251,8 @@ for (const { width, height } of [
         await expect(dialog.locator('[data-project]').first()).toBeVisible()
         await expect(dialog).toHaveCSS('transform', 'none')
         expect(await bodyOverflows(dialog)).toBe(true)
-        // The name, the key, the default, eleven removes, «Add project», «New project from folder…».
+        await dialog.getByRole('button', { name: words.add, exact: true }).click()
+        await expect(dialog.getByRole('button', { name: words.fromFolder })).toBeVisible()
         const up = await walkFocus(
           page,
           dialog,

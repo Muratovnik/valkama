@@ -228,7 +228,8 @@ for (const lang of ['en', 'ru'] as const)
         expect(await bodyOverflows(dialog)).toBe(true)
         const covered = (stops: Awaited<ReturnType<typeof walkFocus>>) =>
           stops.filter((stop) => stop.covered > 0)
-        // The name, the key, the default, eleven removes, «Add project», «New project from folder…».
+        await dialog.getByRole('button', { name: words.add, exact: true }).click()
+        await expect(dialog.getByRole('button', { name: words.fromFolder })).toBeVisible()
         const renamed = await walkFocus(page, dialog, name)
         expect(renamed.length, JSON.stringify(renamed)).toBeGreaterThanOrEqual(15)
         expect.soft(covered(renamed), 'renamed, Tab').toEqual([])

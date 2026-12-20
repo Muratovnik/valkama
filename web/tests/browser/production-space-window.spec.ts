@@ -67,8 +67,8 @@ for (const size of SIZES) {
   const tag = `${size.lang} ${size.width}`
   const defaultHint =
     size.lang === 'ru'
-      ? 'Проекты задач сохраняются. Для следующего запуска любой задачи режим «Из пространства» предлагает папку нового основного проекта. Режим «Из проекта карточки» предлагает папку единственного проекта задачи. Если проектов нет или их несколько, берётся папка пространства.'
-      : 'Existing tasks keep their projects. For the next launch, “From the space” suggests the new default project’s folder for every task. “From the card’s project” uses the folder of the task’s sole project. With no project or several, it uses the space’s folder.'
+      ? 'Новые задачи без фильтра получают основной проект. У существующих задач проекты сохраняются. Для следующего запуска любой задачи режим «Из пространства» предлагает папку нового основного проекта. Режим «Из проекта карточки» предлагает папку единственного проекта задачи. Если проектов нет или их несколько, берётся папка пространства.'
+      : 'New tasks use the default project unless filtered by project. Existing tasks keep their projects. For the next launch, “From the space” suggests the new default project’s folder for every task. “From the card’s project” uses the folder of the task’s sole project. With no project or several, it uses the space’s folder.'
 
   const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
   const keep = size.lang === 'ru' ? 'Оставить' : 'Keep'
@@ -149,6 +149,7 @@ for (const size of SIZES) {
       await expect(dialog.getByRole('button', { name: words.create })).toBeDisabled()
       await dialog.getByLabel(words.key, { exact: true }).fill('ats')
       await expect(dialog.getByLabel(words.key, { exact: true })).toHaveValue('ATS')
+      await dialog.getByRole('button', { name: words.add, exact: true }).click()
       await dialog.getByRole('combobox', { name: words.add }).click()
       await page.getByRole('option', { name: /lighthouse/u }).click()
       await expect(
@@ -231,11 +232,23 @@ for (const size of SIZES) {
       await search.fill('lighthouse')
       await page.getByRole('option', { name: /lighthouse/u }).click()
       await expect(adding.getByRole('button', { name: words.save })).toBeEnabled()
+      await adding.getByRole('button', { name: words.add, exact: true }).click()
       const fromFolder = adding.locator('[data-part="from-folder"]')
       await fromFolder.click()
       const folder = adding.locator('[data-part="folder"] input').first()
       await expect(folder).toBeFocused()
       await expect(adding.getByRole('button', { name: words.save })).toBeDisabled()
+      await folder.fill('/work/unused')
+      await adding
+        .getByRole('button', {
+          name: size.lang === 'ru' ? 'Отменить добавление' : 'Cancel addition',
+        })
+        .click()
+      await expect(fromFolder).toBeFocused()
+      await expect(adding.getByRole('button', { name: words.save })).toBeEnabled()
+      await expect(adding.locator('[data-project]')).toHaveCount(3)
+      await fromFolder.press('Enter')
+      await expect(folder).toHaveValue('')
       await folder.fill('/work/cobalt')
       await page.keyboard.press('Enter')
       await expect(adding.locator('[data-project="cobalt"]')).toHaveCount(1)
@@ -302,6 +315,7 @@ for (const size of SIZES) {
       expect(await describedText(name)).not.toContain(words.renamed)
       await name.fill('Atlas works')
       await expect(name).toHaveAccessibleDescription(new RegExp(words.renamed, 'u'))
+      await dialog.getByRole('button', { name: words.add, exact: true }).click()
       const search = dialog.getByRole('combobox', { name: words.add })
       await search.click()
       // Another space's default, which that space keeps others beside, is offered with its
@@ -405,6 +419,7 @@ for (const size of SIZES) {
       const dialog = page.getByRole('dialog', { name: words.newSpace })
       await dialog.getByLabel(words.name, { exact: true }).fill('Atlas')
       await expect(dialog.getByLabel(words.key, { exact: true })).toHaveValue('ATL')
+      await dialog.getByRole('button', { name: words.add, exact: true }).click()
       await dialog.getByRole('combobox', { name: words.add }).click()
       await page.getByRole('option', { name: /lighthouse/u }).click()
       await dialog.getByRole('button', { name: words.create }).click()
