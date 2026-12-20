@@ -14,6 +14,7 @@ import { openBoard, serve } from './boardPage.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { boardScope } from './workspacePage.ts'
 
 /** Half the target, less half a pixel so a probe lands inside a 44px box, not on its edge. */
 const REACH = 21.5
@@ -62,28 +63,37 @@ async function shortReaches(within: Locator) {
   )
 }
 
-for (const [mode, state] of [
-  ['grouped', { group: 'goal' }],
-  ['filtered', { labels: 'coordinator' }],
+for (const [mode, state, width, hasTouch] of [
+  ['grouped', { group: 'goal' }, 390, false],
+  ['filtered', { labels: 'coordinator' }, 390, false],
+  ['grouped', { group: 'goal' }, 320, true],
+  ['grouped', { group: 'goal' }, 1280, true],
 ] as const) {
-  test(`every icon in the ${mode} board’s toolbar answers across 44px at 390px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await installBackend(page)
-    await serve(page)
-    await openBoard(page, state)
-    const icons = await shortReaches(page.locator('.workspace-head'))
-    await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeVisible()
-    expect(icons.map(({ name }) => name)).toEqual(
-      expect.arrayContaining([
-        'Grouping',
-        'Sort: Queue order…',
-        'Saved views',
-        'Create a task · N while a task has focus',
-      ]),
-    )
-    expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])
+  const required = ['Grouping', 'Sort: Queue order…', 'Saved views']
+  if (width <= 390) required.push('Create a task · N while a task has focus')
+
+  test.describe(`${hasTouch ? 'touch' : 'mouse'} at ${width}px`, () => {
+    test.use({ hasTouch })
+
+    test(`every icon in the ${mode} board’s toolbar answers across 44px at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await installBackend(page)
+      await serve(page)
+      await openBoard(page, state)
+      await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeVisible()
+      await page.evaluate(async () => document.fonts.ready)
+      const scope = boardScope(page)
+      await expect(scope).toBeInViewport({ ratio: 1 })
+      const saved = page.getByRole('button', { name: 'Saved views', exact: true })
+      const end = await saved.evaluate((node) => node.getBoundingClientRect().right)
+      const start = await scope.evaluate((node) => node.getBoundingClientRect().left)
+      expect(start - end).toBeGreaterThanOrEqual(8)
+      const icons = await shortReaches(page.locator('.workspace-head'))
+      expect(icons.map(({ name }) => name)).toEqual(expect.arrayContaining(required))
+      expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])
+    })
   })
 }
 
