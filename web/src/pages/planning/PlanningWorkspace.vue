@@ -96,6 +96,7 @@ const props = defineProps<{
   chainPending?: boolean
   /** Board moves confirmed by the write and the following read. */
   confirmedBoardMoves?: readonly ConfirmedBoardMove[]
+  creating?: boolean
   /** Moves each time the card asks for the graph, which then takes focus. */
   graphFocus?: number
   /** How the address groups the views; a view that does not offer it draws none. */
@@ -535,6 +536,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       :bulk="bulkAvailable || boardPicking"
       :selecting="boardPicking"
       :reading="reading"
+      :creating="creating"
       :categories="categories"
       :chain="chipReference"
       :counts="barCounts"

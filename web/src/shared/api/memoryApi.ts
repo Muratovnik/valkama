@@ -33,6 +33,7 @@ export interface MemorySearch {
   /** The folder that answered. Two projects both searching `docs` is ordinary. */
   root: string
   truncated: boolean
+  source_empty?: boolean
 }
 
 /** One project's knowledge provider, and whether it can be asked at all. */
@@ -120,6 +121,7 @@ export const searchSchema = strictObject({
       { message: 'duplicate memory identity' },
     ),
   root: text(),
+  source_empty: z.boolean().optional(),
   truncated: z.boolean(),
 })
 const providerSchema = strictObject({

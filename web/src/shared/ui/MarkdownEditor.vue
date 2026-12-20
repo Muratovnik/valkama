@@ -36,7 +36,6 @@ import type { MarkdownTool, TextEdit } from '@/shared/lib/markdownEdits.ts'
 import { revealFrame } from '@/shared/lib/revealFrame.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
-import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { editorImagePositions } from '@/shared/ui/editorImagePositions.ts'
 import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
 import MarkdownFoot from '@/shared/ui/MarkdownFoot.vue'
@@ -410,11 +409,6 @@ defineExpose({
           <RichText
             v-if="hasText"
             :source="modelValue"
-          />
-          <DataEmptyState
-            v-else
-            :title="t('editor.empty')"
-            inline
           />
         </TabPanel>
       </div>

@@ -72,6 +72,7 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
+  creating?: boolean
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -103,6 +104,11 @@ const filter = defineModel<WorkFilter>('filter', { required: true })
 
 const { t } = useI18n()
 
+const creatingMark = computed(() => props.creating || undefined)
+const createSign = computed(() => (props.creating ? '…' : '+'))
+const createLabel = computed(() =>
+  t(props.creating ? 'platform.states.loading' : WORK_COMMANDS.create.label),
+)
 const createHint = computed(() =>
   t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
@@ -245,11 +251,15 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         v-tooltip.detail="createHint"
         class="workspace-action"
         variant="primary"
+        :aria-disabled="creatingMark"
+        :aria-busy="creatingMark"
         reach
-        @click="emit('create')"
+        @click="!creating && emit('create')"
       >
-        <span aria-hidden="true">+</span
-        ><span class="workspace-action-text">{{ t(WORK_COMMANDS.create.label) }}</span>
+        <span aria-hidden="true">{{ createSign }}</span><span
+          class="workspace-action-text"
+          >{{ createLabel }}</span
+        >
       </VButton>
     </div>
     <div class="workspace-status">

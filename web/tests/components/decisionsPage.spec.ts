@@ -207,6 +207,15 @@ describe('the Agent decisions page', () => {
     expect(events(page)).toEqual(['2', '1'])
   })
 
+  it('does not prescribe different filters for reversed dates', async () => {
+    const page = mountPage(decisionsDouble([]), undefined, {
+      state: { period: 'custom', from: '2030-03-03', to: '2030-03-02' },
+    })
+    await flushPromises()
+    expect(page.text()).toContain('Choose the first and the last day')
+    expect(page.text()).not.toContain('Change the date range or participation point.')
+  })
+
   it('reads a custom period’s days whole, from the first one’s midnight to the last one’s end', async () => {
     const double = decisionsDouble(decisionsBack(3, NEWEST))
     mountPage(double, undefined, {

@@ -103,7 +103,13 @@ class MarkdownKnowledgeProvider:
             if len(results) >= bounded:
                 truncated = True
                 break
-        return {"results": results, "truncated": truncated, "health": "ready", "reason": None}
+        return {
+            "results": results,
+            "truncated": truncated,
+            "health": "ready",
+            "reason": None,
+            "source_empty": walked == 0,
+        }
 
     def read(self, external_id: str) -> dict:
         """One file's bounded text, refusing anything outside the root."""

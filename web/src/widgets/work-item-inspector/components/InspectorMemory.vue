@@ -253,7 +253,22 @@ function when(value: string): string {
         :title="t('memory.unsupported')"
         inline
       />
+      <DataEmptyState
+        v-if="answer?.source_empty"
+        :title="t('memory.sourceEmpty')"
+        inline
+      >
+        <template #action>
+          <VButton
+            variant="ghost"
+            size="inline"
+            @click="search"
+            >{{ t('platform.actions.retry') }}</VButton
+          >
+        </template>
+      </DataEmptyState>
       <form
+        v-else
         ref="form"
         class="memory-form"
         :aria-busy="busyMark"
@@ -333,7 +348,9 @@ function when(value: string): string {
         </li>
       </ul>
       <DataEmptyState
-        v-else-if="answer?.health === 'ready' && !unsupported && !answer.truncated"
+        v-else-if="
+          answer?.health === 'ready' && !unsupported && !answer.truncated && !answer.source_empty
+        "
         :title="t('memory.noResults')"
         inline
       />

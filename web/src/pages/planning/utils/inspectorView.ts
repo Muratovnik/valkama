@@ -14,7 +14,7 @@ import { lazyView } from '@/shared/ui/lazyView.ts'
  */
 export const inspectorView = lazyView(
   () => import('@/widgets/work-item-inspector/components/WorkItemInspector.vue'),
-  { frame: InspectorWaitFrame },
+  { frame: InspectorWaitFrame, outline: 'card' },
 )
 
 /** What the surface draws in the card's place. */

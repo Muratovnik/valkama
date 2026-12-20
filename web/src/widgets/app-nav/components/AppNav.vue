@@ -140,7 +140,9 @@ const liveStore = useLiveWorkStore()
 const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
 const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.queue')))
 const liveName = computed(() =>
-  liveStore.stale ? liveLabel.value : t('liveWork.open', { count: liveStore.count }),
+  liveStore.stale || !liveStore.frame
+    ? liveLabel.value
+    : t('liveWork.open', { count: liveStore.count }),
 )
 /** A row of the list, or its space's name, is the page on show. */
 const liveWithin = computed(() => {

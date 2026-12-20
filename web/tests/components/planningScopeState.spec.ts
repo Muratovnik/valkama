@@ -96,7 +96,7 @@ function place(space: PlanningSpaceRef, open = false) {
 
 const workspace = {
   name: 'PlanningWorkspaceProbe',
-  props: ['model', 'reading', 'stale', 'writable'],
+  props: ['model', 'reading', 'creating', 'stale', 'writable'],
   // These cards open from the route, with no visit to a list row.
   methods: { neighbours: () => null },
   template:
@@ -138,6 +138,24 @@ beforeEach(() => {
 })
 
 describe('Planning exact resource lifecycle', () => {
+  it('acknowledges creation and opens a single form once the workspace answers', async () => {
+    const first = deferred<ReturnType<typeof model>>()
+    vi.mocked(fetchPlanning).mockReturnValueOnce(first.promise)
+    const wrapper = surface()
+    const workspace = wrapper.getComponent({ name: 'PlanningWorkspaceProbe' })
+    workspace.vm.$emit('create')
+    workspace.vm.$emit('create')
+    await flushPromises()
+    expect(workspace.props('creating')).toBe(true)
+    first.resolve(model('First item'))
+    await flushPromises()
+    expect(workspace.props('creating')).toBe(false)
+    const forms = wrapper.findAllComponents({ name: 'WorkItemComposer' })
+    expect(forms).toHaveLength(1)
+    expect(forms[0].props('open')).toBe(true)
+    wrapper.unmount()
+  })
+
   it.each([spaceRef, attachedSpaceRef])(
     'opens a foreign card in its own space within the same store $data_scope_id',
     async (source) => {

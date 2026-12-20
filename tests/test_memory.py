@@ -76,6 +76,13 @@ class MarkdownProviderTests(unittest.TestCase):
         with open(os.path.join(self.root, name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(body)
 
+    def test_no_markdown_files_is_distinct_from_a_query_without_matches(self) -> None:
+        self.assertFalse(self.provider.search("unmatched")["source_empty"])
+        empty = os.path.join(self.root, "empty")
+        os.mkdir(empty)
+        self.write("empty/notes.txt", "not searchable")
+        self.assertTrue(MarkdownKnowledgeProvider(empty).search("unmatched")["source_empty"])
+
     def test_it_declares_what_it_cannot_do(self) -> None:
         # A capability a provider does not declare is one the interface never
         # offers, which is how a read-only source stays visibly read-only.

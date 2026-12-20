@@ -535,6 +535,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       :model="shownModel ?? model ?? readingModel"
       :project="projectId"
       :reading="!model"
+      :creating="composerOpen && !model"
       :route-state="route.state"
       :state-bytes="stateBytes"
       :view-place="viewPlace"

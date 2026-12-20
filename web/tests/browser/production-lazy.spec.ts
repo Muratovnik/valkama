@@ -225,7 +225,9 @@ async function watchDrawerDots(page: Page) {
     const places: DotsPlace[] = []
     ;(window as unknown as { drawerDots?: DotsPlace[] }).drawerDots = places
     const sample = () => {
-      for (const dots of document.querySelectorAll('.drawer [aria-busy="true"] .work-dots')) {
+      for (const dots of document.querySelectorAll(
+        '.drawer [aria-busy="true"] [data-outline="card"]',
+      )) {
         if (!dots.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
         const box = dots.getBoundingClientRect()
         const drawer = dots.closest('.drawer')?.getBoundingClientRect()

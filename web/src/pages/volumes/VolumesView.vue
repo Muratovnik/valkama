@@ -197,6 +197,13 @@ function open(target: VolumesTarget) {
   }
 }
 
+const emptyDescription = computed(() => {
+  const state = read.state.value
+  return state.status === 'empty' && state.reason === 'volumes.empty'
+    ? t('volumes.emptyDescription')
+    : undefined
+})
+
 defineExpose({ refresh: read.refresh })
 </script>
 
@@ -281,7 +288,7 @@ defineExpose({ refresh: read.refresh })
         </p>
         <PlatformStatePanel
           :state="read.state.value"
-          :empty-description="t('volumes.emptyDescription')"
+          :empty-description="emptyDescription"
           @retry="read.refresh"
         >
           <template #default="{ payload }">

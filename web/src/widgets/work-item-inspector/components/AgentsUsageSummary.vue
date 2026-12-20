@@ -85,11 +85,11 @@ const sessionsHint = computed(() =>
   ),
 )
 const failed = computed(() => Boolean(read?.failed.value))
-/** A goal's rows read their own runs; when those fail, the rows say so and Retry reads both. */
+/** A goal's rows read their own runs; when those fail, the rows say so and Retry reads only the failed requests. */
 const runsFailed = computed(() => Boolean(runs?.failed.value))
 const retry = () => {
-  read?.read()
-  runs?.read()
+  if (failed.value) read?.read()
+  if (runsFailed.value) runs?.read()
 }
 
 /** The way to the same work on the Analytics page, and words that say how much of it opens. */
