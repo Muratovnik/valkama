@@ -45,7 +45,6 @@ export const shellScopeMessages = {
       closeProjects: 'Close project list',
       noProjects: 'No projects',
       numbers: 'Board filters',
-      waitingQuestions: 'Answer questions in {space} ({count})',
       numbersAbsent: {
         old_store: 'No data: an earlier build wrote this space’s store.',
         unreadable: 'The space could not be read.',
@@ -97,7 +96,6 @@ export const shellScopeMessages = {
       closeProjects: 'Закрыть список проектов',
       noProjects: 'Проектов нет',
       numbers: 'Фильтры доски',
-      waitingQuestions: 'Ответить на вопросы в {space} ({count})',
       numbersAbsent: {
         old_store: 'Нет данных: хранилище пространства записано прежней сборкой.',
         unreadable: 'Пространство не прочитано.',

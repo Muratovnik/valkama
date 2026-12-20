@@ -3,11 +3,11 @@
  * Every space this workstation has, at «All spaces», with its projects.
  *
  * The space's name leads each card and its key stands under it, as the space choice names
- * it. The work states open the board with that category selected. Pending questions
- * and the total include only the space's own cards. Board filters also cover shared projects.
+ * it. The work states open the board with that category selected. The total includes
+ * only the space’s own cards. Board filters also cover shared projects.
  *
  * Each state carries `data-number` (`triage`, `ready`, `active`), its name and figure `data-part`
- * `label` and `figure`. The question count uses `data-part="waiting"`, missing data `data-part="absent"`.
+ * `label` and `figure`. Missing data `data-part="absent"`.
  *
  * Above the cards «New space» opens the space window empty, and each card of the main store
  * has its sign «Configure space» beside its name, which opens the window on that space; a
@@ -15,7 +15,7 @@
  * projects in no space are named (`UnplacedProjects`). The ways in are `data-part`
  * `new-space`, `configure` and `open-space`.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
@@ -23,13 +23,10 @@ import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 
 import { filterRouteState } from '@/entities/work-item/utils/workFilter.ts'
 
-import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { focusOnNothing } from '@/shared/lib/focusRight.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -41,7 +38,6 @@ const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
   'open-space': [space: PlanningSpaceRef]
-  'requests': [scope: QuestionScope | null]
 }>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
 const { t, n } = useI18n()
@@ -59,42 +55,12 @@ const configureName = (space: PortfolioSpace) =>
 const keyOf = (space: PortfolioSpace) => spaceKeyLabel(spaceRefs.value, space.space_ref)
 const inProgress = (space: PortfolioSpace) => Boolean(space.numbers?.active)
 const openName = (space: PortfolioSpace) => t('workItemLink.openSpace', { space: keyOf(space) })
-const waitingLabel = (space: PortfolioSpace) =>
-  t('platform.planning.waitingQuestions', {
-    space: keyOf(space),
-    count: space.numbers && n(space.numbers.waiting_owner),
-  })
-
 // Keep the directory order within each group.
 function rank(space: PortfolioSpace) {
   if (space.numbers?.waiting_owner) return 0
   return inProgress(space) ? 1 : 2
 }
 const ordered = computed(() => [...props.spaces].sort((a, b) => rank(a) - rank(b)))
-function questions(space: PortfolioSpace) {
-  emit('requests', {
-    space: space.space_ref,
-    ownQuestionsOnly: true,
-    project: null,
-    labels: [],
-    kinds: [],
-  })
-}
-const grid = useTemplateRef<HTMLElement>('grid')
-// A completed answer removes its button. If the keyboard was still there,
-// continue on the same space rather than losing it to the page.
-watch(
-  () => props.spaces,
-  async () => {
-    const active = document.activeElement
-    if (!active || !grid.value?.contains(active) || !active.matches('[data-part="waiting"]')) return
-    const next = active.closest('article')?.querySelector<HTMLElement>('[data-part="open-space"]')
-    await nextTick()
-    if (!focusOnNothing() || !next?.isConnected) return
-    placeFocus(active instanceof HTMLElement && active.isConnected ? active : next)
-  },
-)
-
 type PortfolioSpace = PlatformPlanningReady['spaces'][number]
 
 const NUMBERS = ['triage', 'ready', 'active'] as const
@@ -155,10 +121,7 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
       />{{ t('spaceWindow.create') }}</VButton
     >
   </div>
-  <section
-    ref="grid"
-    class="portfolio-grid"
-  >
+  <section class="portfolio-grid">
     <article
       v-for="space in ordered"
       :key="`${space.space_ref.data_scope_id}:${space.space_ref.space_key}`"
@@ -183,14 +146,6 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
           />
         </VButton>
       </header>
-      <VButton
-        v-if="space.numbers?.waiting_owner"
-        class="space-waiting"
-        data-part="waiting"
-        variant="primary"
-        @click="questions(space)"
-        >{{ waitingLabel(space) }}</VButton
-      >
       <p
         v-if="space.numbers_absent"
         class="numbers-absent"
@@ -200,13 +155,16 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
       </p>
       <VDisclosure
         v-if="space.work_item_count !== null"
+        class="space-composition"
         trailing
       >
         <template #summary>{{ t('platform.planning.composition') }}</template>
-        <strong class="space-count">{{
-          t('platform.planning.workItemCount', { count: n(space.work_item_count) })
-        }}</strong>
-        <p class="count-note">{{ t('platform.planning.countScope') }}</p>
+        <div class="composition-body">
+          <strong class="space-count">{{
+            t('platform.planning.workItemCount', { count: n(space.work_item_count) })
+          }}</strong>
+          <p class="count-note">{{ t('platform.planning.countScope') }}</p>
+        </div>
       </VDisclosure>
       <VButton
         v-if="space.projects.length > 4"
@@ -381,6 +339,14 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
   margin-block-start: auto;
 }
 
+.space-composition {
+  margin-inline: calc(-1 * var(--space-fill-inset));
+}
+
+.composition-body {
+  padding-inline: var(--space-fill-inset);
+}
+
 .count-note {
   margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
@@ -416,7 +382,6 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
   font-size: var(--font-size-dense);
 }
 
-.space-waiting,
 .open-space {
   text-wrap: balance;
   white-space: normal;

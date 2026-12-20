@@ -19,7 +19,6 @@ import PlanningPortfolio from '@/pages/planning/PlanningPortfolio.vue'
 import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 
-import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -36,7 +35,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
   'open-space': [space: PlanningSpaceRef]
-  'requests': [scope: QuestionScope | null]
   'retry': []
 }>()
 const { t } = useI18n()
@@ -92,7 +90,6 @@ const missingState = computed(() =>
         <template #default="{ payload }">
           <PlanningPortfolio
             :spaces="payload.spaces"
-            @requests="emit('requests', $event)"
             @go="emit('go', $event)"
             @open-space="(space) => emit('open-space', space)"
           />

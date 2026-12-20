@@ -17,8 +17,9 @@ worked is in [Kanban planning](planning.md).
 ## Choosing what to do next
 
 Select **Spaces** or the Valkama logo to open the overview. Spaces with questions come first.
-Choose **Answer questions** on a space to see questions on its own cards.
-Spaces with work in progress come next.
+Spaces with work in progress come next. Open **Needs my answer** and
+select a space to see questions on its own cards. Choose the board option
+to include questions from shared projects.
 
 Choose **Open space** to resume an open board with its filter or open that
 space's board. Select a project to see its tasks. For longer lists, open

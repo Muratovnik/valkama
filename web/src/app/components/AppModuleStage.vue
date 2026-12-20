@@ -212,7 +212,6 @@ defineExpose({
     :question-asked="questionAsked"
     :requests-open="requestsOpen"
     :state-bytes="stateBytes"
-    @requests="emit('requests', $event)"
     @question-taken="emit('question-taken')"
     @connection="(state) => emit('connection', state)"
     @entity="(entity) => emit('entity', entity)"

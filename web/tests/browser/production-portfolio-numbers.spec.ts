@@ -1,9 +1,9 @@
 /**
- * The four numbers of each space's card at «All spaces» in the real app, from 320 to
+ * The board counts of each space's card at «All spaces» in the real app, from 320 to
  * 1920px, in English and in Russian. The oracle is the
  * portfolio's contract in DESIGN.md («Work», the context bar's «All spaces») and the
  * directory's in the connection contract («A space's card in the portfolio»): each card shows
- * the cards in triage, the tasks ready and in progress and the questions waiting for the owner;
+ * the cards in triage, the tasks ready and in progress;
  * a space without numbers marks missing states «—» and says why; no word of a number is cut and nothing
  * runs past the page's width. The rows the cards stand in at 1440 and 1024px are the ones they
  * stood in before the cards were held to a phone's frame. Each run prints what it measured and
@@ -42,7 +42,6 @@ const WORDS = {
     board: 'Board filters',
     guide: 'Space contents',
     detail: 'Triage includes tasks, goals and stages. Ready and In progress count tasks only.',
-    waiting: 'Answer questions in MAIN (12)',
     oldStore: 'No data: an earlier build wrote this space’s store.',
     unreadable: 'The space could not be read.',
   },
@@ -53,7 +52,6 @@ const WORDS = {
     guide: 'Состав пространства',
     detail:
       'в «Не разобрано» входят задачи, цели и этапы, в «Готово к работе» и «В работе» — только задачи.',
-    waiting: 'Ответить на вопросы в MAIN (12)',
     oldStore: 'Нет данных: хранилище пространства записано прежней сборкой.',
     unreadable: 'Пространство не прочитано.',
   },
@@ -94,7 +92,7 @@ for (const size of SIZES) {
   test.describe(`«All spaces», ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('each space separates pending questions from its state counts', async ({ page }, info) => {
+    test('each space separates its own total from board state counts', async ({ page }, info) => {
       await installBackend(page)
       // Routed after the backend's own, so this answers the directory.
       await page.route('**/api/platform/planning?*', (route) => {
@@ -187,8 +185,6 @@ for (const size of SIZES) {
       expect(geometry[0]?.offsets).toHaveLength(3)
       expect(geometry[1]).toEqual(geometry[0])
       expect(geometry[2]).toEqual(geometry[0])
-      await expect(cards.nth(0).locator('[data-part="waiting"]')).toHaveText(words.waiting)
-      await expect(cards.nth(1).locator('[data-part="waiting"]')).toHaveCount(0)
       await expect(cards.nth(0).locator('[data-part="absent"]')).toHaveCount(0)
       await expect(cards.nth(1).locator('[data-part="absent"]')).toHaveText(words.oldStore)
       await expect(cards.nth(2).locator('[data-part="absent"]')).toHaveText(words.unreadable)

@@ -878,9 +878,8 @@ keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
-within each group. The question count opens only questions on that space's own
-items. Sharing a project never puts a question on two space cards. After the last answer, move focus from the removed
-question button to the way into that space.
+within each group. The question inbox filters by space. Its own-card filter
+shows a question only in the space that owns the card.
 Show triage, ready and in progress as separate rows, counted as on the space's Volumes
 page. Keep zero counts visible. Each row opens the space's board filtered by that category.
 A space without these figures shows «—» and explains why. An
