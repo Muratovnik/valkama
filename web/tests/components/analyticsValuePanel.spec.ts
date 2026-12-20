@@ -84,6 +84,34 @@ async function caveatsOf(host: VueWrapper, name: string) {
 }
 
 describe('what a value’s panel shows', () => {
+  it('distinguishes the model read from a closed report when usage arrives late', async () => {
+    const record = {
+      at: MONDAY,
+      group: { model: value('missing') },
+      spend: { seconds: 50, unpriced: 1_250_000, tokens: 1_250_000 },
+    }
+    stubAnalyticsReads((query) => {
+      const detail = query.get('group_by') === 'model,seat'
+      if (detail) vi.setSystemTime(new Date(Date.now() + 2000))
+      return serveUsage(
+        detail
+          ? [record, { ...record, spend: { ...record.spend, unpriced: 100_000, tokens: 100_000 } }]
+          : [record],
+        query,
+      )
+    })
+    const host = await mountPage({
+      by: 'model',
+      period: 'custom',
+      from: '2026-11-09',
+      to: '2026-11-10',
+      detail: detailOf('model', 'missing'),
+    })
+    const figures = panelOf(host).get('[data-part="figures"]').text()
+    expect(figures).toContain('Page 14:30:00.000 · Details 14:30:02.000')
+    expect(figures).toContain('1.4M')
+  })
+
   it('withdraws actions when the newly selected report and its value cannot be read', async () => {
     let refused = false
     stubAnalyticsReads((query) => (refused ? { status: 500 } : serveUsage(WORLD, query)))

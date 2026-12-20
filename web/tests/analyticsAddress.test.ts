@@ -283,6 +283,23 @@ describe('today by the hour', () => {
     })
   })
 
+  it('keeps the tapped day fixed when today rolls over on Monday', () => {
+    vi.stubEnv('TZ', 'Asia/Kathmandu')
+    const fixed = readAddress({ period: 'custom', from: '2026-11-15', to: '2026-11-15' })
+    const morning = new Date(2026, 10, 15, 8)
+    const monday = new Date(2026, 10, 16, 8)
+    expect(comparedPeriod(fixed, morning)).toEqual({
+      from: '2026-11-13T18:15:00.000Z',
+      to: '2026-11-14T02:15:00.000Z',
+      utcOffset: 345,
+    })
+    expect(comparedPeriod(today, morning)).toEqual(comparedPeriod(fixed, morning))
+    expect(comparedPeriod(fixed, monday)).toBeNull()
+    expect(periodBounds(fixed, monday)).toMatchObject({ from: '2026-11-15', to: '2026-11-16' })
+    expect(periodBounds(today, monday)?.from).toBe('2026-11-16')
+    expect(periodBounds(DEFAULT_VIEW, monday)?.from).toBe('2026-11-16')
+  })
+
   it('compares the day after the autumn change with yesterday at its own offset', () => {
     // Berlin leaves +02:00 for +01:00 on 25 October 2026: the 26th is the first whole day after.
     vi.stubEnv('TZ', 'Europe/Berlin')

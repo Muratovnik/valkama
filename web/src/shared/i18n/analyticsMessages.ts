@@ -91,6 +91,10 @@ export const analyticsMessages = {
       },
       days: {
         title: '{measure} {per}, {by}',
+        common: 'Only matching hours · {from}–{to}',
+        incomparable: 'No comparison · Current {current} · Previous {previous}',
+        windows: 'Current {current} · Previous {previous}',
+        current: 'Current {current}',
         soFar: 'running',
         hatch: 'in progress',
         note: 'Note',
@@ -264,6 +268,10 @@ export const analyticsMessages = {
       },
       days: {
         title: '{measure} {per}, {by}',
+        common: 'Только общие часы · {from}–{to}',
+        incomparable: 'Без сравнения · Сейчас {current} · Ранее {previous}',
+        windows: 'Сейчас {current} · Ранее {previous}',
+        current: 'Сейчас {current}',
         soFar: 'идёт',
         hatch: 'идёт',
         note: 'Примечание',
