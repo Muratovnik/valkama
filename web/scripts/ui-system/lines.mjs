@@ -121,6 +121,8 @@ export const LINE_BUDGET = new Map([
   ['widgets/work-item-inspector/components/InspectorCommentThread.vue', 1], // A comment's frozen step quote.
   ['widgets/work-item-inspector/components/InspectorMentionLine.vue', 1], // The quote of another item's words.
   ['widgets/work-item-inspector/components/InspectorThreadReplies.vue', 1], // What ties replies to their root.
+  // Graph strokes connecting a branch to its items, the vertical spine and the horizontal joins.
+  ['widgets/work-item-inspector/components/RelationBranch.vue', 2],
   ['widgets/work-item-inspector/components/InspectorSummary.vue', 1],
   ['widgets/work-item-inspector/components/InspectorExecution.vue', 1],
   // The block a link in a document landed on, marked by the selected tone and this edge.
