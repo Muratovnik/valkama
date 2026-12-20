@@ -49,7 +49,9 @@ describe('a question has a thread too', () => {
     expect(tail.text()).toContain('Which docs?')
     expect(wrapper.find('.thread-entry').exists()).toBe(false)
     await getButton(wrapper, 'Reply').trigger('click')
-    expect(wrapper.find('.reply-mark').exists()).toBe(false)
+    expect(
+      tail.get('.reply-composer').find('input[type="checkbox"], [role="checkbox"]').exists(),
+    ).toBe(false)
     await replyField(wrapper).setValue('All of them')
     vi.mocked(replyInThread).mockResolvedValueOnce({
       ...written(3, 0),
@@ -107,7 +109,12 @@ describe('discussion entries', () => {
     const entry = requestEntry()
     const wrapper = open(card([root(1), root(2)]), { questions: [entry] })
     expect(wrapper.findAll('.thread-entry')).toHaveLength(2)
-    expect(wrapper.find('.thread-mark').exists()).toBe(false)
-    expect(wrapper.find('.thread-filter').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Threads to show"]').exists()).toBe(false)
+    const actions = wrapper
+      .findAll('.thread-entry button')
+      .map((button) => button.attributes('aria-label') ?? button.text())
+    expect(actions).toContain('Reply')
+    expect(actions).not.toContain('Resolve')
+    expect(actions).not.toContain('Reopen')
   })
 })

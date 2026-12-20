@@ -40,11 +40,12 @@ for (const width of [1280, 390]) {
     await page.keyboard.press('Tab')
     await expect(focused(page)).toHaveAccessibleName('Reply')
     await expect(drawer.getByRole('button', { name: /^(Resolve|Reopen)$/u })).toHaveCount(0)
-    await expect(drawer.locator('.thread-filter, .thread-mark')).toHaveCount(0)
+    await expect(drawer.getByLabel('Threads to show', { exact: true })).toHaveCount(0)
     await page.keyboard.press('Enter')
     const field = thread.getByRole('textbox', { name: 'Your reply' })
     await expect(field).toBeFocused()
     await expect(field).toBeInViewport()
+    await expect(thread.locator('.reply-composer').getByRole('checkbox')).toHaveCount(0)
 
     // Empty: Escape closes it, leaves the card, and comes back to the way in.
     await page.keyboard.press('Escape')
@@ -244,8 +245,12 @@ test.describe('on a phone in Russian', () => {
       reply(31, 30, 'ответ-без-пробелов'.repeat(12)),
     )
     await page.reload()
-    await expect(drawer.locator('.thread-filter, .thread-mark')).toHaveCount(0)
     const thread = threadOf(drawer, 'Должно-раздвинуть'.toLowerCase()).first()
+    await expect(thread).toBeVisible()
+    await expect(drawer.getByLabel('Какие ветки показывать', { exact: true })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /^(Разобрано|Снять отметку)$/u })).toHaveCount(
+      0,
+    )
     const fits = async (where: string) => {
       await expectNoSilentClipping(page, where)
       const overflow = await drawer.evaluate((node) => node.scrollWidth - node.clientWidth)
@@ -253,6 +258,8 @@ test.describe('on a phone in Russian', () => {
     }
     await fits('the feed')
     await thread.getByRole('button', { name: 'Ответить', exact: true }).first().click()
+    await expect(thread.locator('.reply-composer')).toBeVisible()
+    await expect(thread.locator('.reply-composer').getByRole('checkbox')).toHaveCount(0)
     await fits('a reply being written')
   })
 })

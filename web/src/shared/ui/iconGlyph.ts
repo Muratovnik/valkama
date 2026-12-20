@@ -286,11 +286,11 @@ const ICONS: Record<string, Component> = {
   'format-link': Link,
   'format-list': List,
   'mention': AtSign,
-  // What a person does to an entry of a discussion. The mark's own glyph says the talk
-  // stopped and how to start it again, and has no colour of success.
+  // Actions on discussion entries.
   'reply': Reply,
-  'reopen': RotateCcw,
   'outcome': Flag,
+  // Reset the selection on the analytics rail.
+  'reopen': RotateCcw,
   // The side panel's list of work going on now: its button on a phone's rail, the agents a
   // row counts, and the pin that keeps an item there.
   'live-work': List,

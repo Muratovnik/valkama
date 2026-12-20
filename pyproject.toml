@@ -463,7 +463,6 @@ module = [
   "tests.test_planning_queue",
   "tests.test_planning_recommendation_why",
   "tests.test_planning_requests",
-  "tests.test_planning_resolve",
   "tests.test_planning_retired_words",
   "tests.test_planning_schema_limits",
   "tests.test_planning_scope_http",
