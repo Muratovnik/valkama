@@ -524,6 +524,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
   <main
     ref="workspace"
     class="workspace"
+    :class="{ picking: boardPicking }"
     :aria-label="t('modules.planning')"
     @focusin="rememberFocus"
   >
@@ -770,6 +771,17 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
   }
 }
 
+/* In a short pane a wrapped filter and the actions can leave only the column
+   heading. Reserve a tile and let the pane reach the remaining controls. */
+.workspace.picking {
+  overflow-y: auto;
+
+  .workspace-stage {
+    min-block-size: min(60dvh, 8.5rem);
+    contain: size;
+  }
+}
+
 .outside-only {
   margin: 0;
   color: var(--color-text-muted);
@@ -801,6 +813,11 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
 @container workspace (width <= 624px) {
   .workspace {
     padding-inline: var(--space-3);
+
+    &.picking {
+      gap: var(--space-2);
+      padding-block: var(--space-2);
+    }
   }
 }
 

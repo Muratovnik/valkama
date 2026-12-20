@@ -19,7 +19,9 @@ import { useMoreRows } from '@/shared/lib/useMoreRows.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
@@ -357,48 +359,57 @@ defineExpose({ tileSelection, selectingOnBoard })
     :aria-label="t('workItem.bulk.title')"
     :inert="panelOpen"
   >
-    <p
-      class="board-count"
-      role="status"
-    >
-      <strong>{{ t('workItem.bulk.selected', { count: selected.length }) }}</strong>
-      · {{ t('workItem.bulk.offscreen', { count: hidden }) }}
-      <template v-if="matches !== candidates.length">
-        · {{ t('workItem.bulk.editable', { count: candidates.length, total: matches }) }}
-      </template>
-      <template v-if="resetByFilter"> · {{ t('workItem.bulk.reset') }}</template>
-    </p>
-    <div class="bulk-tools">
+    <div class="board-summary">
+      <p
+        class="board-count"
+        role="status"
+      >
+        <strong>{{ t('workItem.bulk.selected', { count: selected.length }) }}</strong>
+        · {{ t('workItem.bulk.offscreen', { count: hidden }) }}
+        <template v-if="matches !== candidates.length">
+          · {{ t('workItem.bulk.editable', { count: candidates.length, total: matches }) }}
+        </template>
+        <template v-if="resetByFilter"> · {{ t('workItem.bulk.reset') }}</template>
+      </p>
       <VButton
+        v-tooltip.name="t('workItem.bulk.exit')"
+        size="compact"
+        variant="ghost"
+        :aria-label="t('workItem.bulk.exit')"
+        icon
+        @click="emit('close')"
+        ><VIcon name="close"
+      /></VButton>
+    </div>
+    <div class="board-tools">
+      <VButton
+        class="board-tool"
         size="compact"
         :disabled="!onScreen.length"
         @click="replaceSelection(onScreen)"
         >{{ t('workItem.bulk.screen', { count: onScreen.length }) }}</VButton
       >
       <VButton
+        class="board-tool"
         size="compact"
         :disabled="!candidates.length"
         @click="replaceSelection(candidates)"
         >{{ t('workItem.bulk.all', { count: candidates.length }) }}</VButton
       >
       <VButton
+        class="board-tool"
         size="compact"
         variant="text"
         :disabled="!selected.length"
         @click="clearPicked"
         >{{ t('workItem.bulk.clear') }}</VButton
       >
-      <VButton
-        size="compact"
-        variant="text"
-        @click="emit('close')"
-        >{{ t('workItem.bulk.exit') }}</VButton
-      >
     </div>
-    <div class="bulk-tools">
+    <div class="board-tools">
       <VButton
         v-for="action in fields"
         :key="action.value"
+        class="board-tool"
         size="compact"
         :disabled="!selected.length"
         @click="chooseField(action.value)"
@@ -625,6 +636,39 @@ defineExpose({ tileSelection, selectingOnBoard })
 .board-count {
   margin: 0;
   font: var(--font-detail);
+}
+
+.board-summary,
+.board-tools {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Keep the board usable when the scope, filter and counts above it also wrap. */
+@container workspace (width <= 624px) {
+  .board-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .board-tools {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+    align-items: stretch;
+
+    .board-tool {
+      --space-compact-button-inset: var(--space-1);
+      --size-button-target: var(--size-control-target);
+
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
 }
 
 .bulk-fields,
