@@ -204,17 +204,29 @@ it('rejects a foreign event and keeps the previous cursor for a valid retry', as
   const transport = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(page('OTHER-3'))
+    .mockResolvedValueOnce(page('OTHER-4'))
     .mockResolvedValueOnce(page('DEMO-3'))
-  const view = mount(SpaceChanges, { props: { scope }, global: { plugins: [i18n] } })
+  const view = mount(SpaceChanges, {
+    attachTo: document.body,
+    props: { scope },
+    global: { plugins: [i18n] },
+  })
   try {
     await view.get('button').trigger('click')
     await flushPromises()
     expect(localStorage.getItem(key)).toBe(saved)
-    await view.get('[role="status"] button').trigger('click')
-    await flushPromises()
+    const toggle = view.get('[aria-expanded]').element
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const retry = view.get<HTMLButtonElement>('[role="status"] button')
+      retry.element.focus()
+      await retry.trigger('click')
+      expect(document.activeElement).toBe(toggle)
+      await flushPromises()
+      expect(document.activeElement).toBe(toggle)
+    }
     expect(view.get('li a').text()).toContain('DEMO-3')
     expect(localStorage.getItem(key)).toBe(saved)
-    expect(transport).toHaveBeenCalledTimes(2)
+    expect(transport).toHaveBeenCalledTimes(3)
     for (const [url] of transport.mock.calls) {
       const query = new URL(requestUrl(url), 'https://test.example').searchParams
       expect(Object.fromEntries(query)).toEqual({
