@@ -85,9 +85,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const range = document.createRange()
       range.selectNodeContents(node)
       const word = range.getBoundingClientRect()
-      const { bottom, height } = getComputedStyle(node, '::after')
       return {
-        barRow: Math.round(box.height - Number.parseFloat(bottom) - Number.parseFloat(height) / 2),
+        decoration: getComputedStyle(node, '::after').content,
         middle: Math.round(box.width / 2),
         word: {
           bottom: Math.round(word.bottom - box.top),
@@ -99,10 +98,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
     const column = parts.middle + AROUND
     const rows = await paintedRows(page, chip)
-    const at = (row: number): Rgb => rows[row + AROUND]?.[column] ?? [0, 0, 0]
-
-    // The bar stands off what it lies on.
-    expect(contrast(at(parts.barRow), at(1))).toBeGreaterThanOrEqual(3)
+    // The sign carries the state without a second mark below it.
+    await expect(chip).toHaveText('≠')
+    expect(parts.decoration).toBe('none')
 
     // The word can be read against whatever the palette has put behind it.
     const word = rows

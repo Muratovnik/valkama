@@ -2,7 +2,7 @@
 /**
  * The bar above the work: one row of controls, one line of state.
  *
- * Text, quick conditions and the panel share one filter. Only the panel
+ * Text, applied conditions and the panel share one filter. Only the panel
  * has a draft, so a sequence of picks writes the address once, on Apply.
  *
  * The line under it answers the filter: how much of the open work it lets
@@ -18,7 +18,6 @@ import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChain
 import { useWorkBarLine } from '@/pages/planning/composables/useWorkBarLine.ts'
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
 import PlanningFilterPanel from '@/pages/planning/PlanningFilterPanel.vue'
-import PlanningPeriod from '@/pages/planning/PlanningPeriod.vue'
 import PlanningViewMenu from '@/pages/planning/PlanningViewMenu.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
 
@@ -28,7 +27,7 @@ import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
-import { EMPTY_WORK_FILTER, toggleToken } from '@/entities/work-item/utils/workFilter.ts'
+import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -36,7 +35,6 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
-import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -170,7 +168,7 @@ async function pick(...args: Parameters<typeof work.pick>) {
 }
 const scopeTarget = useTemplateRef<HTMLDivElement>('scopeTarget')
 const panelOpen = ref(false)
-const quick = useTemplateRef('quick')
+const opener = useTemplateRef<HTMLDivElement>('opener')
 watch([() => props.viewPlace, filter], () => {
   panelOpen.value = false
 })
@@ -178,7 +176,7 @@ async function finish(next?: WorkFilter) {
   panelOpen.value = false
   if (next) filter.value = next
   await nextTick()
-  placeFocus(quick.value?.querySelector('button'))
+  placeFocus(opener.value?.querySelector('button'))
 }
 defineExpose({ focusField, scopeTarget, panelOpen })
 </script>
@@ -246,27 +244,14 @@ defineExpose({ focusField, scopeTarget, panelOpen })
     </div>
     <div class="workspace-status">
       <div
-        ref="quick"
-        class="workspace-quick"
+        ref="opener"
+        class="workspace-opener"
       >
         <VButton
           size="compact"
           :aria-expanded="panelOpen"
           @click="panelOpen = true"
           >{{ t('workItem.filter.conditions') }}</VButton
-        >
-        <PlanningPeriod v-model:filter="filter" />
-        <ToggleChip
-          v-tooltip.name="{ text: t('workItem.facet.asked'), clipped: true }"
-          :aria-label="t('workItem.facet.asked')"
-          :pressed="!!filter.asked"
-          reach
-          @toggle="filter = toggleToken(filter, { facet: 'asked' })"
-          ><VIcon
-            class="answer-icon"
-            name="reply"
-            :size="16"
-          /><span class="answer-text">{{ t('workItem.facet.asked') }}</span></ToggleChip
         >
       </div>
       <VButton
@@ -417,12 +402,8 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   }
 }
 
-.workspace-quick {
+.workspace-opener {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-  min-width: 0;
 }
 
 .workspace-scope {
@@ -569,8 +550,7 @@ defineExpose({ focusField, scopeTarget, panelOpen })
     }
   }
 
-  .workspace-quick {
-    flex: 1 1 var(--workspace-quick-basis, 100%);
+  .workspace-opener {
     order: 2;
   }
 
@@ -618,10 +598,6 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   }
 }
 
-.answer-icon {
-  display: none;
-}
-
 /* Keep the reference legible when the clear button joins it. The controls keep
    their full hit areas. Only the space inside the two selectors and the field changes. */
 @container workspace (width <= 420px) {
@@ -634,20 +610,13 @@ defineExpose({ focusField, scopeTarget, panelOpen })
     --space-text-input-inline: var(--space-2);
   }
 
-  .answer-icon {
-    display: block;
-  }
-
-  .answer-text {
-    display: none;
-  }
-
   .workspace-figures {
     --space-fill-inset: var(--space-1);
 
     min-block-size: var(--size-control-target);
   }
 
+  .workspace-opener,
   .workspace-command {
     --size-button-target: var(--size-control-target);
   }
@@ -666,7 +635,7 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   }
 }
 
-/* The full bulk command would put a second line under the quick filters and first match. */
+/* The full bulk command would put a second line under the filters and first match. */
 @container workspace (width <= 1080px) {
   .workspace-command-label {
     position: absolute;

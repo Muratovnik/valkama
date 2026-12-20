@@ -16,8 +16,9 @@ export const workFilterMessages = {
   en: {
     filter: {
       label: 'Filter work',
-      placeholder: 'Filter: reference, title…',
+      placeholder: 'Search by reference or title',
       // Where the field is too narrow for the whole hint, a phone's bar.
+      placeholderSearch: 'Search',
       placeholderShort: 'Filter',
       clearText: 'Clear the text',
       menuLabel: 'Facets to filter by',
@@ -113,7 +114,8 @@ export const workFilterMessages = {
   ru: {
     filter: {
       label: 'Фильтр работы',
-      placeholder: 'Фильтр: номер, название…',
+      placeholder: 'Поиск по номеру или названию',
+      placeholderSearch: 'Поиск',
       placeholderShort: 'Фильтр',
       clearText: 'Очистить текст',
       menuLabel: 'Признаки для фильтра',

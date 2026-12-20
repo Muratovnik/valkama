@@ -76,7 +76,7 @@ export function useWorkFilter(input: {
     label: t('workItem.filter.label'),
     menuLabel: t('workItem.filter.menuLabel'),
     placeholder: t('workItem.filter.placeholder'),
-    shortPlaceholder: t('workItem.filter.placeholderShort'),
+    shortPlaceholder: t('workItem.filter.placeholderSearch'),
     words: {
       facets: t('workItem.filter.facets'),
       back: (facet: string) => t('workItem.filter.back', { facet }),

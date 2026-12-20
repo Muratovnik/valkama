@@ -200,7 +200,7 @@ test('work the view hides is still counted, and is offered once the view can dra
 
 test('a filter that finds nothing in a goal draws no «no tasks» for it', async ({ page }) => {
   await openField(page)
-  const field = page.getByPlaceholder('Фильтр: номер, название…')
+  const field = page.getByPlaceholder('Поиск по номеру или названию')
   await field.fill(LIVE_REFERENCE)
   await field.press('Escape')
   await expect(field).toHaveValue(LIVE_REFERENCE)
@@ -386,7 +386,7 @@ test('a folded goal counts what it will reveal and keeps the whole goal progress
   await expect(frame.locator('button.graph-frame-open')).toHaveAccessibleName(
     /· 66 открытых внутри$/u,
   )
-  const search = page.getByPlaceholder('Фильтр: номер, название…')
+  const search = page.getByPlaceholder('Поиск по номеру или названию')
   // Every reference contains a hyphen, including the goal and its closed tasks.
   await expect(frame.locator('.graph-frame-matches')).toHaveCount(0)
   await search.fill('-')
