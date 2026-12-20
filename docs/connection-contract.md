@@ -3043,10 +3043,12 @@ tasks, without the work of its goals and stages, and carries no count at accepta
 
 The directory of spaces, `GET /api/platform/planning` at global scope, which «All
 spaces» reads with `directory_only=true`, lists each space with `numbers`: the four
-numbers of its card. They are counted as the Volumes read counts the space, with no
-filter, so a card's numbers are those of the space's Volumes page and open its board on
-the same work. Unlike that read, the directory counts a space of an attached store too:
-the four numbers take nothing from usage.
+numbers of its card. The three category counts open the corresponding board filters.
+Like the unfiltered Volumes read, they include cards from other spaces that name a
+project bound to this space. The categories cover only part of the board, so their
+sum can be above or below `work_item_count`. The question count opens only questions
+on the space's own cards. The directory also counts spaces in attached stores because
+none of the four numbers needs usage data.
 
 ```json
 {"space_ref": {"data_scope_id": "6f1c2a8e-0000-4000-8000-000000000001", "space_key": "MAIN"},
@@ -3058,10 +3060,10 @@ the four numbers take nothing from usage.
 
 | Field | What it holds |
 | --- | --- |
-| `work_item_count` | the space's own items, in every state; `null` when its store could not be read |
+| `work_item_count` | all of the space's own tasks, goals and stages, including closed cards. The value is `null` when its store could not be read |
 | `numbers.triage` | every card of the space's scope in triage: its tasks, goals and stages |
 | `numbers.ready`, `numbers.active` | the scope's tasks in `ready` and in `active` |
-| `numbers.waiting_owner` | the questions to the owner still open on the scope's items, the `count` of `counts.waiting_owner` |
+| `numbers.waiting_owner` | open questions for the owner on the space's own cards, as in the questions read for the space without `other_spaces=true` |
 | `numbers_absent` | why `numbers` is `null`, or `null` when they are given |
 
 | `numbers_absent` | When |
