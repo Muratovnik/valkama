@@ -137,6 +137,11 @@ function show(target: TranscriptTarget, event: MouseEvent) {
   white-space: normal;
 }
 
+/* The scroller clips an outer ring on both sides and below the last agent on return. */
+.child-list .child-row:focus-visible {
+  outline-offset: calc(-1 * var(--size-focus-ring));
+}
+
 .child-description {
   display: flex;
   flex: 1;
