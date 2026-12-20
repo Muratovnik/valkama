@@ -9,28 +9,14 @@ import { i18n } from '@/shared/i18n/index.ts'
 import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 
+import { identity, message, mountConversation, page } from '../support/transcriptConversation.ts'
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 const reviewAgent = () => 'Review agent'
 const openLabel = () => 'Open session'
-const identity = { client: 'claude', session_id: 'fiction-session', agent_id: 'fiction-review' }
-const mountConversation = () =>
-  mount(TranscriptConversation, {
-    props: { target: identity, active: true },
-    global: { plugins: [i18n] },
-  })
-const page = (entries: object[], before: string | null, after: string, live = true) => ({
-  state: 'ready',
-  skipped: 0,
-  entries,
-  before,
-  after,
-  live,
-})
-const message = (id: string) => ({ id, kind: 'assistant', text: id })
-
 it.each([true, false])('returns to the end before a new entry, live=%s', async (live) => {
   const load = vi.fn(async () => Response.json(page([message('recent')], null, 'head', live)))
   vi.stubGlobal('fetch', load)

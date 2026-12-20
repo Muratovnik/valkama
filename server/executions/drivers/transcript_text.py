@@ -12,6 +12,7 @@ from ... import utc
 from .contract import MAX_SESSION_ID_CHARS
 
 TEXT_LIMIT = 120 * 1024
+MESSAGE_LIMIT = 256 * 1024
 _TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 _NAME = re.compile(r"[\w.:-]{1,128}", re.ASCII)
 _INLINE_MEDIA = re.compile(r"data:[^,\s]{0,150};base64,[A-Za-z0-9+/=_-]*", re.I)
@@ -70,7 +71,7 @@ def block(
         item["call_id"] = call_id
     # Bound combined text, including separators, before joining or redacting it.
     kept: list[str] = []
-    remaining = TEXT_LIMIT
+    remaining = MESSAGE_LIMIT if kind in {"user", "assistant"} else TEXT_LIMIT
     for part in parts:
         if not part:
             continue
