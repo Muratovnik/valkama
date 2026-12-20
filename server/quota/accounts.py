@@ -53,6 +53,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 
 from .. import utc
 from . import forecast, samples
@@ -118,10 +119,12 @@ def unknown_key(organization: str) -> str:
     return f"{organization}/"
 
 
+@lru_cache(maxsize=1024)
 def _week_of(seat: str) -> dt.datetime:
     return dt.datetime.strptime(seat, "week:%Y-%m-%dT%H:%MZ").replace(tzinfo=dt.UTC)
 
 
+@lru_cache(maxsize=1024)
 def weekly_reset(seat: str) -> str:
     """The time of week a seat's week resets: `week:2030-03-08T09:00Z` is `5T09:00Z`, the
     ISO weekday and the time in UTC."""
@@ -225,6 +228,7 @@ class Resolver:
     sample of these seats."""
 
     def __init__(self, conn: sqlite3.Connection, seats: Iterable[str]) -> None:
+        self._accounts: dict[tuple[str | None, str | None, str | None], Account | None] = {}
         with contextlib.closing(conn.cursor()) as cursor:
             cursor.row_factory = None
             self._load(cursor, seats)
@@ -297,6 +301,14 @@ class Resolver:
         """The account of one sample: its seat, the organization it was read for (`None`
         where that is not known), and its own UUID. `None` where no account can be named."""
 
+        key = seat, organization, account_uuid
+        if key not in self._accounts:
+            self._accounts[key] = self._resolve(*key)
+        return self._accounts[key]
+
+    def _resolve(
+        self, seat: str | None, organization: str | None, account_uuid: str | None
+    ) -> Account | None:
         slot = None if seat is None else weekly_reset(seat)
         if account_uuid is not None and organization is not None:
             return Account(organization, account_uuid, slot)
