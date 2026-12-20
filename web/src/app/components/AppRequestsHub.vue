@@ -27,9 +27,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   all: []
-  narrow: [scope: QuestionScope]
   close: []
   count: [value: PendingCount | null]
+  narrow: [scope: QuestionScope]
   open: [route: PlatformRoute]
   select: [target: PlanningTarget]
 }>()

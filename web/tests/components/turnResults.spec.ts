@@ -218,42 +218,49 @@ it('never offers a failed receipt for a different session after a restore reused
   }
 })
 
-it('retries the same scoped continuation without marking or repeating the first 25 turns', async () => {
-  const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
-    '@/shared/api/turnResultApi.ts',
-  )
-  vi.mocked(fetchTurnResults).mockImplementation(actual.fetchTurnResults)
-  const items = Array.from({ length: 25 }, (_, i) => row(100 - i, `thread-${i}`))
-  const transport = vi
-    .spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(Response.json({ items: [], has_more: false }))
-    .mockResolvedValueOnce(Response.json({ items, has_more: true }))
-    .mockResolvedValueOnce(Response.json({}, { status: 400 }))
-    .mockResolvedValueOnce(
-      Response.json({ items: [{ ...first, title: 'Deploy preview' }], has_more: false }),
+it.each(['refused', 'repeated'])(
+  'retries a %s continuation without marking or repeating the first 25 turns',
+  async (failure) => {
+    const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
+      '@/shared/api/turnResultApi.ts',
     )
-  const wrapper = view()
-  try {
-    await wrapper.setProps({
-      scope: { kinds: ['bug'], labels: ['ui'], project: null, space: null },
-    })
-    await flushPromises()
-    expect(wrapper.findAll('li')).toHaveLength(25)
-    await wrapper.get('section > button').trigger('click')
-    await flushPromises()
-    expect(wrapper.findAll('li')).toHaveLength(25)
-    await wrapper.get('[role="status"] button').trigger('click')
-    await flushPromises()
-    const url = '/api/planning/turn-results?task_kind=bug&task_label=ui&before=76'
-    expect(transport.mock.calls.slice(-2).map(([path]) => path)).toEqual([url, url])
-    expect(wrapper.findAll('li')).toHaveLength(26)
-    expect(wrapper.get('li:last-child').text()).toContain('Deploy preview')
-    expect(recordOpenedResult).not.toHaveBeenCalled()
-  } finally {
-    wrapper.unmount()
-    transport.mockRestore()
-  }
-})
+    vi.mocked(fetchTurnResults).mockImplementation(actual.fetchTurnResults)
+    const items = Array.from({ length: 25 }, (_, i) => row(100 - i, `thread-${i}`))
+    const transport = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ items: [], has_more: false }))
+      .mockResolvedValueOnce(Response.json({ items, has_more: true }))
+      .mockResolvedValueOnce(
+        failure === 'refused'
+          ? Response.json({}, { status: 400 })
+          : Response.json({ items, has_more: true }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ items: [{ ...first, title: 'Deploy preview' }], has_more: false }),
+      )
+    const wrapper = view()
+    try {
+      await wrapper.setProps({
+        scope: { kinds: ['bug'], labels: ['ui'], project: null, space: null },
+      })
+      await flushPromises()
+      expect(wrapper.findAll('li')).toHaveLength(25)
+      await wrapper.get('section > button').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('li')).toHaveLength(25)
+      await wrapper.get('[role="status"] button').trigger('click')
+      await flushPromises()
+      const url = '/api/planning/turn-results?task_kind=bug&task_label=ui&before=76'
+      expect(transport.mock.calls.slice(-2).map(([path]) => path)).toEqual([url, url])
+      expect(wrapper.findAll('li')).toHaveLength(26)
+      expect(wrapper.get('li:last-child').text()).toContain('Deploy preview')
+      expect(recordOpenedResult).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+      transport.mockRestore()
+    }
+  },
+)
 
 it('coalesces focus, visibility and timer reads, then recovers from a transient failure', async () => {
   vi.useFakeTimers()

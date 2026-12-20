@@ -20,6 +20,7 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
+import type { ChoiceOption } from '@/shared/ui/choiceControls'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import { requestEntry, requestList } from '../support/inputRequests.ts'
@@ -127,9 +128,12 @@ describe('the questions window narrowed to a space', () => {
     await flushPromises()
     async function choose(label: string) {
       const chooser = wrapper.getComponent(ChoiceSelect)
-      expect(chooser.props('label')).toBe('Questions in all spaces')
+      expect(chooser.get('[role="combobox"]').attributes('aria-label')).toBe(
+        'Questions in all spaces',
+      )
+      const { options } = chooser.props() as { options: readonly ChoiceOption[] }
       const option = present(
-        chooser.props('options').find((item) => item.label === label),
+        options.find((item) => item.label === label),
         label,
       )
       chooser.vm.$emit('update:modelValue', option.value)

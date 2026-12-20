@@ -58,6 +58,8 @@ const rows = computed(() =>
       [row.reference, row.title].filter(Boolean).join(' ') || sessionName(row.client, row.session),
     date: d(new Date(row.at), 'activity'),
     key: turnKey(row),
+    source: row.title || row.reference ? row.client : t('requests.hub.sessionOnly'),
+    pending: saving.value.has(turnKey(row)),
     retry: unsaved.value.has(turnKey(row)),
   })),
 )
@@ -79,6 +81,30 @@ function interacting() {
   )
 }
 
+async function readPages(scope: QuestionScope | null, signal: AbortSignal, append: boolean) {
+  const next = append ? [...items.value] : []
+  const seen = new Set(next.map((row) => row.event_id))
+  const limit = append ? 1 : pages
+  let hasMore: boolean
+  let read = 0
+  do {
+    const last = next.at(-1)
+    const answer = last
+      ? await fetchTurnResults(scope, signal, last.event_id)
+      : await fetchTurnResults(scope, signal)
+    signal.throwIfAborted()
+    if (answer.has_more && !answer.items.length) throw new Error('Empty continuation')
+    for (const item of answer.items) {
+      if (seen.has(item.event_id)) throw new Error('Repeated turn result')
+      seen.add(item.event_id)
+      next.push(item)
+    }
+    hasMore = answer.has_more
+    read += 1
+  } while (hasMore && read < limit)
+  return { next, hasMore, read }
+}
+
 async function refresh(force = false, append = false) {
   // Focus and visibility often fire together. Keep the pending read for this
   // scope, and only supersede it on scope change, receipt or explicit retry.
@@ -89,26 +115,7 @@ async function refresh(force = false, append = false) {
   current = request
   paging.value = append
   try {
-    const scope = props.scope
-    const next = append ? [...items.value] : []
-    const seen = new Set(next.map((row) => row.event_id))
-    let hasMore = false
-    let read = 0
-    do {
-      const last = next.at(-1)
-      const answer = last
-        ? await fetchTurnResults(scope, request.signal, last.event_id)
-        : await fetchTurnResults(scope, request.signal)
-      if (request.signal.aborted) return
-      if (answer.has_more && !answer.items.length) throw new Error('Empty continuation')
-      for (const item of answer.items) {
-        if (seen.has(item.event_id)) throw new Error('Repeated turn result')
-        seen.add(item.event_id)
-        next.push(item)
-      }
-      hasMore = answer.has_more
-      read += 1
-    } while (!append && hasMore && read < pages)
+    const { next, hasMore, read } = await readPages(props.scope, request.signal, append)
     // A background read may finish after someone moved to an action.
     if (request.signal.aborted || (!force && interacting())) return
     items.value = next
@@ -202,7 +209,7 @@ defineExpose({ refresh: () => void refresh(true) })
       class="turn-list"
     >
       <li
-        v-for="{ row, name, date, retry, key } in rows"
+        v-for="{ row, name, date, retry, key, source, pending } in rows"
         :key="key"
         class="turn-row"
       >
@@ -215,24 +222,23 @@ defineExpose({ refresh: () => void refresh(true) })
           />
           <SessionCopy :session="row.session" />
           <OpenAction
-            destination
             :transcript="false"
             :family="sessionFamilyOf(row.client)"
             :session="row.session"
+            destination
           />
         </div>
         <div class="turn-details">
           <time
             class="turn-time"
             :datetime="row.at"
-            >{{ row.title || row.reference ? row.client : t('requests.hub.sessionOnly') }} ·
-            {{ date }}</time
+            >{{ source }} · {{ date }}</time
           >
           <VButton
             v-if="!retry"
             variant="text"
             size="compact"
-            :aria-busy="saving.has(key)"
+            :aria-busy="pending"
             @click="markRead(row)"
             >{{ t('requests.hub.markRead') }}</VButton
           >
@@ -281,17 +287,17 @@ defineExpose({ refresh: () => void refresh(true) })
 }
 
 .turn-row {
-  padding-block: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-surface-muted);
 }
-.turn-row + .turn-row {
-  border-block-start: 1px solid var(--color-rule);
-}
+
 .turn-details {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
 }
+
 .turn-action {
   display: flex;
   flex-wrap: wrap;

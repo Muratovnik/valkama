@@ -55,9 +55,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'all': []
-  'narrow': [scope: QuestionScope]
   'close': []
   'count': [value: PendingCount | null]
+  'narrow': [scope: QuestionScope]
   'open': [route: PlatformRoute]
   'pane-close': []
   'pane-fit': [fit: PaneFit | null]
@@ -264,10 +264,10 @@ watch(
         <ChoiceSelect
           v-if="!scope && choices.length"
           size="compact"
+          model-value=""
           :options="choices"
           :label="words.subtitle"
           :placeholder="words.subtitle"
-          model-value=""
           @update:model-value="narrow"
         />
         <span v-else>{{ words.subtitle }}</span>
