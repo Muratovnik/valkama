@@ -500,6 +500,10 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
    reader's own after them; gone with the last one. */
 .workspace-chips {
   display: flex;
+
+  /* A longer operator changes the words after it. Let the chips use the free space
+     so the first toggle stays under the pointer while the counts stay at the end. */
+  flex-grow: 1;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   align-items: center;
