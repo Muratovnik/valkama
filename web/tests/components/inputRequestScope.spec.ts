@@ -13,6 +13,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
@@ -73,6 +74,7 @@ const SPACES = [
     other_space_projects: [{ project_id: 'beta', display_name: 'Beta lib', space_key: 'AWAY' }],
   },
   { data_scope_id: STORE, space_key: 'AWAY', name: 'Far space' },
+  { data_scope_id: STORE, space_key: 'EMPTY', name: 'Quiet space' },
 ]
 
 const wrappers: ReturnType<typeof mount>[] = []
@@ -124,6 +126,21 @@ afterEach(() => {
 
 describe('the questions window narrowed to a space', () => {
   it('switches between only this space, all spaces and its board with shared projects', async () => {
+    const shared = elsewhere()
+    const unrelated = elsewhere()
+    unrelated.request.request_id = '99999999-9999-4999-8999-999999999999'
+    const all = [HERE, shared, unrelated]
+    vi.mocked(fetchInputRequests).mockImplementation(async ({ scope } = {}) => {
+      if (!scope?.space) return requestList(all)
+      if (scope.space.space_key === 'EMPTY') return requestList([])
+      if (scope.space.space_key === 'AWAY') return requestList([shared, unrelated])
+      return requestList(scope.ownQuestionsOnly ? [HERE] : [HERE, shared])
+    })
+    function expectEntries(entries: InputRequestEntry[]) {
+      const rows = document.querySelectorAll<HTMLElement>('[data-request-waiting]')
+      const shown = [...rows].map((row) => row.dataset.requestWaiting)
+      expect(shown.toSorted()).toEqual(entries.map((entry) => requestIdentity(entry)).toSorted())
+    }
     const { wrapper } = hub('en', null)
     await flushPromises()
     async function choose(label: string) {
@@ -139,19 +156,30 @@ describe('the questions window narrowed to a space', () => {
       chooser.vm.$emit('update:modelValue', option.value)
       await flushPromises()
     }
+    async function reset() {
+      await present(
+        wrapper.findAll('button').find((item) => item.text() === 'All spaces'),
+        'reset',
+      ).trigger('click')
+      await flushPromises()
+      expectEntries(all)
+    }
+    expectEntries(all)
     await choose('Questions in Requests space')
     expect(vi.mocked(fetchInputRequests).mock.calls.at(-1)?.[0]?.scope).toEqual({
       ...TASK,
       ownQuestionsOnly: true,
     })
-    expect(shown()).toEqual(['Confirm deployment'])
-    await present(
-      wrapper.findAll('button').find((item) => item.text() === 'All spaces'),
-      'reset',
-    ).trigger('click')
-    await flushPromises()
-    expect(shown()).toHaveLength(2)
+    expectEntries([HERE])
+    await reset()
+    await choose('Questions in Far space')
+    expectEntries([shared, unrelated])
+    await reset()
+    await choose('Questions in Quiet space')
+    expectEntries([])
+    await reset()
     await choose('On the board of Requests space')
+    expectEntries([HERE, shared])
     expect(vi.mocked(fetchInputRequests).mock.calls.at(-1)?.[0]?.scope).toEqual(TASK)
     expect(chip()?.textContent.trim()).toBe('Requests space')
   })
