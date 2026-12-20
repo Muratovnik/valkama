@@ -1708,11 +1708,14 @@ class PlanningScopeHttpTests(unittest.TestCase):
             changed.commit()
 
     def test_a_stream_given_the_reads_revision_does_not_send_that_model_again(self) -> None:
-        status, read = self.request(self.model_path("primary"))
-        self.assertEqual(200, status, read)
-        revision = read["revision"]
-        response = self.open_stream(f"{self.stream_path('primary')}&since={revision}")
-        self.assertEqual([("current", revision, revision)], self.opening(response))
+        views = http_surface.planning_views
+        with mock.patch.object(views, "planning_payload", wraps=views.planning_payload) as build:
+            status, read = self.request(self.model_path("primary"))
+            self.assertEqual(200, status, read)
+            revision = read["revision"]
+            response = self.open_stream(f"{self.stream_path('primary')}&since={revision}")
+            self.assertEqual([("current", revision, revision)], self.opening(response))
+            self.assertEqual(1, build.call_count)
         # The model it did not send is still the one it compares with, and news still comes.
         self.rename_primary_item("Renamed after the stream opened")
         name, event_id, data = self.read_event(response)
