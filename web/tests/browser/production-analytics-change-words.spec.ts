@@ -101,8 +101,10 @@ for (const locale of ['ru', 'en'] as const)
           page,
         }, info) => {
           const words = changeWords(locale, measure)
-          // The arrows, the same, nothing before, not known before; and three of an absent figure.
-          expect(words, 'the words of a change cell').toHaveLength(measure === 'time' ? 5 : 8)
+          // Five common states. Tokens and costs can be missing on either side or
+          // both, and costs can also be partial in each of those three cases.
+          const variants = { time: 5, tokens: 8, cost: 11 }
+          expect(words, 'the words of a change cell').toHaveLength(variants[measure])
           await openReport(page, width, pageAt({ by: 'work_item', period: 'today', measure }))
           await page.evaluate(() => document.fonts.ready)
           const seen: Record<string, unknown> = {}

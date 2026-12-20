@@ -52,7 +52,8 @@
  * the agent time it holds as a day is, and the step still running by the time it has worked so
  * far. A step that worked no time, or has no figure in the measure, has no line, nor has any step
  * under the time; it has no «was», since the step compared with is said beside the sum. The chart
- * draws no axis for it, and its table no column.
+ * draws no axis for it, and its table no column. A partial cost has no hourly rate. The
+ * hint, spoken description and table all say what the sum leaves out.
  *
  * A chart that fills (`fill`) takes the rest of the column its host lays it in, its plot growing
  * over its own height (`ChartSection`, `PeriodColumns`); as its table it stands at the table's.
@@ -72,7 +73,7 @@ import type { OwnPeriod } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import { accountChanges, dayColumns, stackLines } from '@/pages/analytics/utils/dayFigures.ts'
 import type { StackLine } from '@/pages/analytics/utils/dayFigures.ts'
 import { perHour } from '@/pages/analytics/utils/panelAnswer.ts'
-import { figureOf, spentOf } from '@/pages/analytics/utils/usageFigures.ts'
+import { figureOf, partialCost, spentOf } from '@/pages/analytics/utils/usageFigures.ts'
 
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
@@ -146,20 +147,27 @@ const unread = computed(() => {
   return held
 })
 
-/** What the step compared with the column at `index` holds; nothing when none is compared. */
-function beforeOf(index: number) {
-  const step = beforeSteps.value?.[index]
-  return step ? { before: figureOf(props.measure, spentOf(step)) } : {}
+/** Give the chart, its spoken description and its table the same basis for each sum. */
+function stepFigures(index: number) {
+  const prior = beforeSteps.value?.[index]
+  const before = prior ? spentOf(prior) : null
+  const point = props.usage.series[index]
+  const now = point ? spentOf(point) : null
+  const notes: string[] = []
+  if (now && partialCost(props.measure, now))
+    notes.push(t('analytics.figures.costExcluded', { tokens: words.unpriced(now) }))
+  if (before && partialCost(props.measure, before))
+    notes.push(t('analytics.table.moved.absent.cost.partialBefore'))
+  return {
+    ...(before ? { before: figureOf(props.measure, before) } : {}),
+    ...(notes.length ? { notes } : {}),
+    ...(now ? hourPriceOf(now) : {}),
+  }
 }
 
-/**
- * What an hour of agent time took in the step at `index`, as its hint says it under its rows;
- * nothing under the time, or for a step with no agent time or no figure in the measure.
- */
-function hourPriceOf(index: number) {
-  const point = props.usage.series[index]
-  if (!point || props.measure === 'time') return {}
-  const rate = perHour(props.measure, spentOf(point), null)
+function hourPriceOf(spent: ReturnType<typeof spentOf>) {
+  if (props.measure === 'time') return {}
+  const rate = perHour(props.measure, spent, null)
   if (!rate) return {}
   const said = words.perHour(props.measure, rate)
   return { aside: { key: 'per-hour', name: said.detail, figure: said.line } }
@@ -230,8 +238,7 @@ const chart = computed<PeriodChartProps>(() => ({
   columns: dayColumns(props, series.value, props.readAt).map((column, index) => ({
     ...column,
     ...words.stepName(column.key, step.value),
-    ...beforeOf(index),
-    ...hourPriceOf(index),
+    ...stepFigures(index),
     ...actionOf(index),
   })),
   formatShare: words.markShare,

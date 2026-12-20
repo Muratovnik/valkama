@@ -293,7 +293,7 @@ const STATES: {
     name: 'failed',
     answer: 'failed',
     busy: null,
-    title: 'Could not load this view',
+    title: 'The usage of agent work could not be loaded.',
     actions: ['Retry'],
   },
   {

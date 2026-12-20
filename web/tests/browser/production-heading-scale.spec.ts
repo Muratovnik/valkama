@@ -113,14 +113,24 @@ test('the board names its columns at the label step', async ({ page }) => {
   ])
 })
 
-test('the module name keeps its step where the context bar stacks its controls', async ({
+test('the compact portfolio names itself in the tab and retains a semantic heading', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
   await expect(page.locator('.portfolio-space').first()).toBeVisible()
-  await expectScale(page, 'the portfolio at 390px', [moduleName])
+  const heading = page.getByRole('heading', { level: 1 })
+  const tab = page.getByRole('tab', { selected: true })
+  await expect(tab).toBeInViewport()
+  await expect(heading).toHaveText('Пространства')
+  await expect(tab).toContainText('Пространства')
+  await expect(heading).toHaveClass(/visually-hidden/u)
+  await expect(page.locator('.context-bar .module-title')).toHaveCount(0)
+  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
+  await expect(page.locator('.context-title.visually-hidden')).toHaveCount(1)
+  await page.setViewportSize({ width: 1280, height: 844 })
+  await expectScale(page, 'settings after widening', [moduleName])
 })
 
 test("a card's sections, their groups and its Memory tab stand under the card's name", async ({

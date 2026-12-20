@@ -249,6 +249,8 @@ export interface PeriodColumn {
   fullLabel?: string
   /** A period still running, whose amount is what it holds so far. */
   incomplete?: boolean
+  /** Qualifications that apply to the sum even when every series has a figure. */
+  notes?: readonly string[]
   /**
    * A period whose figures are not in yet, such as one after the newest record read: no data,
    * which is not zero. It is drawn as a hatched ground with no sum, and says so in words.
@@ -637,7 +639,7 @@ export function columnNotes(
   // A period with no data yet holds nothing «so far»: it says only that it has none.
   const said = withSum && saysSum(stacked)
   const running = stacked.column.incomplete && !pending.length && !said ? [words.incomplete] : []
-  return [...running, ...pending, ...absent, ...stacked.marks]
+  return [...running, ...pending, ...(stacked.column.notes ?? []), ...absent, ...stacked.marks]
 }
 
 /** A place the keyboard can stand on: a period, or one of its segments that acts. */

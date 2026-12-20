@@ -205,7 +205,7 @@ describe('the chain section of a card', () => {
     // The line under the map is what the key does not say.
     for (const word of legend) expect(line).not.toContain(word)
     // Narrowing the list to a lane in one backlog state keeps the chain's word.
-    await getButton(wrapper, 'MAIN-779').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-779').trigger('click')
     expect(group(wrapper, 'Triage')?.get('.chain-group-title').text()).toBe('Triage · 74')
     expect(new Set(details(wrapper, 'Triage'))).toEqual(new Set(['Triage']))
   })
@@ -371,7 +371,7 @@ describe('the chain section of a card', () => {
     const reference = row.get('.chain-row-reference').text()
     await row.trigger('click')
     await flushPromises()
-    await getButton(wrapper, 'MAIN-779').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-779').trigger('click')
     await getButton(wrapper, 'Open MAIN-779').trigger('click')
     await flushPromises()
     expect(wrapper.emitted('open')).toEqual([
@@ -390,7 +390,7 @@ describe('the chain section of a card', () => {
     const chip = () => section(wrapper).find('.chain-lane-chip')
     expect(chip().exists()).toBe(false)
 
-    await getButton(wrapper, 'MAIN-779').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-779').trigger('click')
     expect(chip().text()).toBe('Lane MAIN-779')
     expect(chip().attributes('aria-label')).toBe('Lane MAIN-779: show every lane')
     expect(headings()).toEqual(['Development · 11', 'Code review · 1', QUEUED, 'Triage · 74'])
@@ -423,8 +423,8 @@ describe('the chain section of a card', () => {
     await chip().trigger('click')
     expect(chip().exists()).toBe(false)
     expect(headings()).toEqual(['Development · 11', 'Code review · 1', QUEUED, 'Triage · 107'])
-    await getButton(wrapper, 'MAIN-900').trigger('click')
-    await getButton(wrapper, 'MAIN-900').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
     expect(chip().exists()).toBe(false)
   })
 
@@ -433,7 +433,7 @@ describe('the chain section of a card', () => {
     const contents = json(chainResponse(largeGoalContents()))
     serveChain(contents, json(chainResponse(largeGoalChain())), contents)
     const wrapper = await openChain()
-    await getButton(wrapper, 'MAIN-900').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
     expect(section(wrapper).find('.chain-lane-chip').exists()).toBe(true)
     await chooseScope(wrapper, 'Contents')
     expect(section(wrapper).find('.branch-map').exists()).toBe(false)
@@ -458,9 +458,9 @@ describe('the chain section of a card', () => {
   it('hands the graph the branch chosen on the map', async () => {
     serveChain(json(chainResponse(largeGoalChain())))
     const wrapper = await openChain()
-    await getButton(wrapper, 'MAIN-900').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
     await getButton(wrapper, 'On graph').trigger('click')
-    await getButton(wrapper, 'MAIN-900').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
     await getButton(wrapper, 'On graph').trigger('click')
     expect((wrapper.emitted('chain') ?? []).map(([, branch]) => branch)).toEqual(['MAIN-900', null])
   })

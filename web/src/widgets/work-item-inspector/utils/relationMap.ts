@@ -7,6 +7,7 @@ type Link = WorkItem['links'][number]
 type Relation = 'contains' | 'partOf' | `${Link['kind']}.${Link['direction']}`
 type Branch = { children: RelationNode[]; key: string; relations: Relation[] }
 const MAX_DEPTH = 4
+export const BRANCH_PREVIEW = 6
 export interface RelationNode {
   branches: Branch[]
   reference: string

@@ -60,7 +60,7 @@ describe('the chain section of a card, with nothing to choose between', () => {
     const only = { ...largeGoalContents(), scope: 'chain' as const }
     const whole = json(chainResponse(largeGoalChain()))
     const wrapper = await openChainWith(whole, whole, json(chainResponse(only)))
-    await getButton(wrapper, 'MAIN-384').trigger('click')
+    await getButton(wrapper, 'Show only lane MAIN-384').trigger('click')
     expect(section(wrapper).find('.chain-lane-chip').exists()).toBe(true)
     await wrapper.setProps({ refreshToken: 1 })
     await flushPromises()

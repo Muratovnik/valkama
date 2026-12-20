@@ -167,7 +167,11 @@ test.describe('the page at its address', () => {
     await expect(page.locator('.app-shell')).toBeVisible()
     await expect(page.locator('.skip-link')).toBeAttached()
     await expect(page.locator('.document-page')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /home|work/iu }).first()).toBeVisible()
+    await page
+      .locator('#main-content')
+      .getByRole('button', { name: 'Go to Spaces', exact: true })
+      .click()
+    await expect(page.locator('.portfolio-space').first()).toBeVisible()
   })
 
   test('it is no place for the app to hand a card to, and no place to come back to', async ({

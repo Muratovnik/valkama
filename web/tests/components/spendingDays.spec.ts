@@ -173,10 +173,13 @@ describe('the days', () => {
     expect(legend).toContain('Unknown')
   })
 
-  it('show a day whose work has no price as absent, never as a zero', async () => {
-    // Monday is priced, Tuesday spent with no price, Wednesday spent nothing.
+  it('distinguish a partial cost, a day with no price and a day with no work', async () => {
     const usage = week([
-      { day: 0, group: { work_item: task(1, 'One') }, spend: { seconds: 3600, cost: 2 } },
+      {
+        day: 0,
+        group: { work_item: task(1, 'One') },
+        spend: { seconds: 3600, cost: 2, unpriced: 25 },
+      },
       {
         day: 1,
         group: { work_item: task(2, 'Two') },
@@ -188,13 +191,14 @@ describe('the days', () => {
     expect(
       chart.findAll('.period-slot').map((slot) => slot.findAll('.period-segment').length),
     ).toEqual([1, 0, 0])
+    const excluded = 'Excluded from the estimate: 25 tokens without a price'
+    expect(spokenDays(chart)[0]?.holds).toContain(excluded)
     expect(spokenDays(chart)[1]?.holds).toContain('No price: MAIN-2 Two')
     const priced = await daysTable(mountDays(usage, options))
     const rows = priced
       .findAll('tbody tr')
       .map((row) => row.findAll('td').map((cell) => cell.text()))
-    // The columns: MAIN-1, MAIN-2, the total and the note.
-    expect(rows[0]?.slice(0, 3)).toEqual(['$2.00', '0', '$2.00'])
+    expect(rows[0]).toEqual(['$2.00', '0', '$2.00', excluded])
     expect(rows[1]).toEqual(['0', '—No price', '—No price', 'No price: MAIN-2 Two'])
     expect(rows[2]?.slice(0, 3)).toEqual(['0', '0', '0'])
   })
