@@ -4,12 +4,13 @@ import { useI18n } from 'vue-i18n'
 
 import VButton from '@/shared/ui/VButton.vue'
 
-const props = defineProps<{ stale: boolean }>()
+const props = defineProps<{ stale: boolean; session?: boolean }>()
 const emit = defineEmits<{ retry: [] }>()
 const { t } = useI18n()
-const message = computed(() =>
-  t(props.stale ? 'workItem.usage.staleSession' : 'workItem.usage.failed'),
-)
+const message = computed(() => {
+  if (props.stale) return t('workItem.usage.staleSession')
+  return t(props.session ? 'workItem.usage.failedSession' : 'workItem.usage.failed')
+})
 </script>
 
 <template>

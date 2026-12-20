@@ -75,6 +75,7 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
+  creating?: boolean
   filterProject?: string
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
@@ -107,8 +108,15 @@ const filter = defineModel<WorkFilter>('filter', { required: true })
 
 const { t } = useI18n()
 
+const creatingMark = computed(() => props.creating || undefined)
+const createSign = computed(() => (props.creating ? '…' : '+'))
+const createLabel = computed(() =>
+  t(props.creating ? 'workCommands.openingForm' : WORK_COMMANDS.create.label),
+)
 const createHint = computed(() =>
-  t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
+  props.creating
+    ? createLabel.value
+    : t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
 const commandLabel = computed(() => t('workItem.bulk.open'))
 const picking = computed(() => (props.view === 'kanban' ? props.selecting : undefined))
@@ -256,11 +264,14 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         v-tooltip.detail="createHint"
         class="workspace-action"
         variant="primary"
+        :aria-disabled="creatingMark"
+        :aria-busy="creatingMark"
         reach
-        @click="emit('create')"
+        @click="!creating && emit('create')"
       >
-        <span aria-hidden="true">+</span
-        ><span class="workspace-action-text">{{ t(WORK_COMMANDS.create.label) }}</span>
+        <span aria-hidden="true">{{ createSign }}</span><span class="workspace-action-text">{{
+          createLabel
+        }}</span>
       </VButton>
     </div>
     <div class="workspace-status">

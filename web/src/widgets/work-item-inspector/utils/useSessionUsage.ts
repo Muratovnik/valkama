@@ -16,8 +16,10 @@ export function useSessionUsage(sessions: () => readonly string[], version: () =
   const waiting = shallowRef<ReadonlySet<string>>(new Set())
   const failed = shallowRef<ReadonlySet<string>>(new Set())
   let controller: AbortController | undefined
+  let queue: string[] = []
+  let active = 0
 
-  async function readEach(queue: string[], signal: AbortSignal) {
+  async function readEach(signal: AbortSignal) {
     for (let session = queue.shift(); session !== undefined; session = queue.shift()) {
       try {
         const answer = await fetchSessionUsage(session, signal)
@@ -32,20 +34,38 @@ export function useSessionUsage(sessions: () => readonly string[], version: () =
       left.delete(session)
       waiting.value = left
     }
+    active--
+  }
+
+  function pump() {
+    while (controller && queue.length && active < AT_ONCE) {
+      active++
+      void readEach(controller.signal)
+    }
+  }
+
+  function retry(session: string) {
+    if (!failed.value.has(session)) return
+    const remaining = new Set(failed.value)
+    remaining.delete(session)
+    failed.value = remaining
+    waiting.value = new Set(waiting.value).add(session)
+    queue.unshift(session)
+    pump()
   }
 
   function readAll() {
     controller?.abort()
-    const reading = new AbortController()
-    controller = reading
-    const queue = [...sessions()]
+    controller = new AbortController()
+    active = 0
+    queue = [...new Set(sessions())]
     failed.value = new Set()
     waiting.value = new Set(queue.filter((session) => !answers.value.has(session)))
-    for (let worker = 0; worker < AT_ONCE; worker += 1) void readEach(queue, reading.signal)
+    pump()
   }
 
   watch(() => `${sessions().join(',')}|${version()}`, readAll, { immediate: true })
   onBeforeUnmount(() => controller?.abort())
 
-  return { answers, waiting, failed }
+  return { answers, waiting, failed, retry }
 }

@@ -421,8 +421,10 @@ async function loadPlanning() {
     const message = failureMessage(typedFailure(error))
     const reason = t(message.key, message.params ?? {})
     resource.value = rejectResource(resource.value, generation, key, reason)
-    if (model.value === null) planning.value = uiError(reason)
-    else emit('notice', reason)
+    if (model.value === null) {
+      composerOpen.value = false
+      planning.value = uiError(reason)
+    } else emit('notice', reason)
   }
 }
 
@@ -532,6 +534,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       :model="shownModel ?? model ?? readingModel"
       :project="projectId"
       :reading="!model"
+      :creating="composerOpen && !model"
       :route-state="route.state"
       :state-bytes="stateBytes"
       :view-place="viewPlace"
@@ -552,6 +555,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       @chain-closed="setChainClosed"
       @retry-chain="retryChain"
       @create="openComposer"
+      @cancel-create="composerOpen = false"
       @fields-changed="loadPlanning"
       @exit-chain="narrow(null)"
       @exit-branch="exitBranch"

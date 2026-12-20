@@ -96,6 +96,7 @@ const props = defineProps<{
   chainPending?: boolean
   /** Board moves confirmed by the write and the following read. */
   confirmedBoardMoves?: readonly ConfirmedBoardMove[]
+  creating?: boolean
   /** Moves each time the card asks for the graph, which then takes focus. */
   graphFocus?: number
   /** How the address groups the views; a view that does not offer it draws none. */
@@ -109,6 +110,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'cancel-create': []
   'chain-closed': [closed: boolean]
   'create': []
   'exit-branch': []
@@ -147,16 +149,13 @@ async function closeBulk() {
 }
 
 function workspaceShortcut(event: KeyboardEvent) {
-  if (
-    event.key === 'Escape' &&
-    !event.defaultPrevented &&
-    !event.isComposing &&
-    bulkEdit.value?.selectingOnBoard &&
-    !bar.value?.panelOpen
-  ) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (event.key === 'Escape' && !bar.value?.panelOpen) {
+    if (!props.creating && !bulkEdit.value?.selectingOnBoard) return
     event.preventDefault()
     event.stopPropagation()
-    closeBulk()
+    if (props.creating) emit('cancel-create')
+    else closeBulk()
     return
   }
   const command = taskShortcut(event, props.writable)
@@ -536,6 +535,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       :bulk="bulkAvailable || boardPicking"
       :selecting="boardPicking"
       :reading="reading"
+      :creating="creating"
       :categories="categories"
       :chain="chipChain"
       :counts="barCounts"

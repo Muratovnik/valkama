@@ -144,6 +144,7 @@ type Group = (typeof groups.value)[number]
 /** What the group's session took as a whole, once its read has answered. */
 const sessionOf = (group: Group) => sessions.answers.value.get(group.usageSession) ?? null
 const sessionWaits = (group: Group) => sessions.waiting.value.has(group.usageSession)
+const retrySession = (group: Group) => sessions.retry(group.usageSession)
 const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSession)
 </script>
 
@@ -199,6 +200,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         :session="sessionOf(group)"
         :waiting="sessionWaits(group)"
         :failed="sessionFailed(group)"
+        @retry="retrySession(group)"
       >
         <div
           v-if="hasRows || group.shareLabel"

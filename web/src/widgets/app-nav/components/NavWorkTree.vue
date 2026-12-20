@@ -137,11 +137,13 @@ function foldsOf(list: LiveList, key: string, at: string): Fold[] {
     const id = `${props.prefix}-${kind}-${at}`
     const count = list[kind].length
     const open = isOpen(node)
-    const hint =
-      kind === 'long'
-        ? longFoldLabel(t, list.long, store.frame?.turns)
-        : description && t(description)
-    const showBreakdown = kind === 'long' && props.size === 'touch'
+    let hint = description && t(description)
+    if (kind === 'long') {
+      hint = store.stale
+        ? t('liveWork.longMore', { groups: t('liveWork.stale') })
+        : longFoldLabel(t, list.long, store.frame?.turns)
+    }
+    const showBreakdown = kind === 'long' && (props.size === 'touch' || store.stale)
     return {
       entries: list[kind],
       fold: `${id}-fold`,
@@ -214,8 +216,8 @@ const trees = computed<SpaceTree[]>(() =>
 const touch = computed(() => props.size === 'touch')
 const empty = computed(() => trees.value.length === 0)
 const emptyLabel = computed(() => {
-  if (query.value) return t('liveWork.noMatches')
-  return t(store.stale ? 'liveWork.stale' : 'liveWork.empty')
+  if (store.stale) return t('liveWork.stale')
+  return t(query.value ? 'liveWork.noMatches' : 'liveWork.empty')
 })
 /** A sizing sample as long as the widest number in the tree, including folded items. */
 const numberColumn = computed(() => {

@@ -82,6 +82,28 @@ describe('InspectorMemory source identity', () => {
     )
   })
 
+  it('replaces search only for an empty source and retries the same query', async () => {
+    const wrapper = mountMemory()
+    vi.mocked(searchMemory).mockResolvedValueOnce({
+      ...memorySearch,
+      results: [],
+      reason: { code: 'source_empty', message: 'no Markdown files to search' },
+    } as MemorySearch)
+    await wrapper.get('input').setValue('release')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('No Markdown files')
+    expect(wrapper.text()).not.toContain('Nothing matched.')
+    expect(wrapper.find('form').exists()).toBe(false)
+    const retry = wrapper.findAll('button').find((button) => button.text() === 'Retry')
+    if (!retry) throw new Error('Missing retry')
+    await retry.trigger('click')
+    await flushPromises()
+    expect(searchMemory).toHaveBeenLastCalledWith(projectId, 'release')
+    expect(wrapper.get('input').element.value).toBe('release')
+    expect(wrapper.get('.memory-result').text()).toBeTruthy()
+  })
+
   it('withdraws old matches on edit and during another search, then names the empty scope', async () => {
     const wrapper = mountMemory()
     const field = wrapper.get('input')

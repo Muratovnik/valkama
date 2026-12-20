@@ -1,18 +1,24 @@
 import { h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
 import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorAgents.vue'
 import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
 
+import { fetchSessionUsage } from '@/shared/api/planningUsageApi.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { PARENT_SESSION, richUsage, sessionUsage } from '../fixtures/usage.ts'
 import { mountSummary } from './usageSummaryHost.ts'
+
+vi.mock('@/shared/api/planningUsageApi.ts', async (load) => ({
+  ...(await load<typeof import('@/shared/api/planningUsageApi.ts')>()),
+  fetchSessionUsage: vi.fn(),
+}))
 
 describe('the parent conversation on Agents', () => {
   const [child, main] = richUsage().agents
@@ -21,6 +27,25 @@ describe('the parent conversation on Agents', () => {
       locale,
       part: () => h(InspectorAgents, { agents: [] }),
     })
+
+  it('retries only the failed session from its own alert', async () => {
+    const fetch = vi
+      .mocked(fetchSessionUsage)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(sessionUsage())
+    const view = mountSummary(richUsage({ agents: [main] }), {
+      part: () => h(InspectorAgents, { agents: [], analytics: true }),
+    })
+    await flushPromises()
+    const retry = view.get('[role="alert"] button')
+    expect(retry.text()).toBe('Retry')
+    await retry.trigger('click')
+    await flushPromises()
+    expect(fetch.mock.calls.map(([id]) => id)).toEqual([PARENT_SESSION, PARENT_SESSION])
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.get('.session-usage-row').text()).toBeTruthy()
+    view.unmount()
+  })
 
   it.each([
     ['ru', 'Основной агент'],
@@ -110,7 +135,7 @@ describe('the first read of a session and its replacements', () => {
     expect(row.get('.session-usage-row').text()).toBe(totals)
     await row.setProps({ waiting: false, failed: true })
     expect(row.get('.session-usage-row').text()).toBe(totals)
-    expect(row.find('.session-problem').exists()).toBe(true)
+    expect(row.find('[role="alert"]').exists()).toBe(true)
     row.unmount()
   })
 
@@ -118,11 +143,11 @@ describe('the first read of a session and its replacements', () => {
     const row = reading()
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
     await row.setProps({ waiting: false, failed: true })
-    expect(row.find('.session-problem').exists()).toBe(false)
+    expect(row.find('[role="alert"]').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS)
     expect(row.find('.session-progress').exists()).toBe(false)
     expect(row.find('.session-usage-row').exists()).toBe(false)
-    expect(row.find('.session-problem').exists()).toBe(true)
+    expect(row.find('[role="alert"]').exists()).toBe(true)
     row.unmount()
   })
 })

@@ -163,7 +163,6 @@ onMounted(async () => {
   placeFocus(field ?? root.value?.querySelector<HTMLButtonElement>('.health-head button'))
 })
 const busyMark = computed(() => loading.value || undefined)
-const checkingLabel = computed(() => (cold.shown.value ? t('doctorView.checking') : ''))
 const healthLabel = computed(() => {
   if (loading.value) return t('doctorView.refreshing')
   return report.value ? t(`health.overall.${report.value.status}`) : ''
@@ -183,23 +182,7 @@ const optionalNames = computed(() =>
     :aria-busy="busyMark"
   >
     <header
-      v-if="cold.held.value"
-      class="health-head"
-    >
-      <SectionHeading as="h2"
-        ><span role="status">{{ checkingLabel }}</span></SectionHeading
-      >
-      <VButton
-        v-if="cold.shown.value"
-        variant="ghost"
-        :aria-label="recheckLabel"
-        disabled
-        icon
-        ><VIcon name="refresh"
-      /></VButton>
-    </header>
-    <header
-      v-else-if="report"
+      v-if="!cold.held.value && report"
       class="health-head health-summary"
     >
       <div class="health-head-copy">
@@ -250,7 +233,7 @@ const optionalNames = computed(() =>
       </div>
     </header>
     <PlatformStatePanel
-      v-if="!cold.held.value && (report || failed)"
+      outline="diagnostics"
       :state="resourceState"
       @retry="load"
     >

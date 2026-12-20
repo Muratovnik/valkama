@@ -95,6 +95,7 @@ export const en = {
     failed: 'Could not mark this item as reviewed.',
   },
   workCommands: {
+    openingForm: 'Opening form · Esc to cancel',
     createHint: 'Create a task · {key} while a task has focus',
     help: 'Keyboard shortcuts',
     panes: 'Move between visible tab groups',

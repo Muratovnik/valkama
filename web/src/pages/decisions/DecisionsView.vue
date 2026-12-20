@@ -91,6 +91,13 @@ const read = useDecisionsRead({
   },
 })
 
+const emptyDescription = computed(() => {
+  const state = read.state.value
+  return state.status === 'empty' && state.reason === 'decisions.empty'
+    ? t('decisions.emptyDescription')
+    : undefined
+})
+
 defineExpose({ refresh: read.refresh })
 </script>
 
@@ -140,7 +147,7 @@ defineExpose({ refresh: read.refresh })
       >
         <PlatformStatePanel
           :state="read.state.value"
-          :empty-description="t('decisions.emptyDescription')"
+          :empty-description="emptyDescription"
           @retry="read.refresh"
         >
           <template #default="{ payload }">

@@ -632,6 +632,7 @@ defineExpose({ close, openFrom, dirty })
       />
       <PlatformStatePanel
         v-else
+        outline="card"
         :state="state"
         :retryable="readRetryable"
         @retry="retryRead"

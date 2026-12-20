@@ -45,6 +45,14 @@ function workspace(
   })
 }
 
+it('cancels the queued form with Escape while the workspace is still loading', async () => {
+  const wrapper = workspace({ view: 'kanban', reading: true, writable: true })
+  await wrapper.setProps({ creating: true })
+  await wrapper.get('.workspace-action').trigger('keydown', { key: 'Escape' })
+  expect(wrapper.emitted('cancel-create')).toHaveLength(1)
+  wrapper.unmount()
+})
+
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.useFakeTimers()

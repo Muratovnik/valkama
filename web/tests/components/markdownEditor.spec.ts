@@ -255,10 +255,10 @@ describe('MarkdownEditor', () => {
     expect(chose).toHaveBeenCalledExactlyOnceWith(file)
   })
 
-  it('previews the text as the card draws it, over the field, and says when there is nothing', async () => {
+  it('previews the text as the card draws it, over the field, and leaves a blank preview empty', async () => {
     const empty = mountEditor({ preview: true })
     expect(empty.wrapper.get('textarea').element.closest('[inert]')).not.toBeNull()
-    expect(empty.wrapper.text()).toContain('Nothing to preview yet.')
+    expect(empty.wrapper.get('.markdown-preview').text()).toBe('')
     const { wrapper } = mountEditor({ preview: true })
     await wrapper.setProps({ modelValue: '**bold** <b>raw</b>' })
     expect(wrapper.get('strong').text()).toBe('bold')

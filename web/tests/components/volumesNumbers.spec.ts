@@ -25,6 +25,17 @@ import {
   went,
 } from './volumesPageHost.ts'
 
+it('does not prescribe different filters for reversed dates', async () => {
+  const page = mountPage(
+    volumesDouble(() => volumesAnswer({})),
+    undefined,
+    { state: { period: 'custom', from: '2030-03-03', to: '2030-03-02' } },
+  )
+  await flushPromises()
+  expect(page.text()).toContain('Choose the first and the last day')
+  expect(page.text()).not.toContain('Change the filters or date range.')
+})
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()

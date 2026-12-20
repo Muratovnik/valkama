@@ -129,15 +129,16 @@ function escape(event: KeyboardEvent) {
   placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(props.foldId)}`))
 }
 
-const pending = computed(() => store.frame === null)
+const pending = computed(() => store.frame === null && !store.stale)
 const empty = computed(
   () =>
     !store.elsewhere.length &&
     !store.spaces.some((space) => space.rows.length || space.sessions.length),
 )
-const countWords = computed(() =>
-  store.stale ? t('liveWork.stale') : t('liveWork.open', { count: store.count }),
-)
+const countWords = computed(() => {
+  if (store.stale) return t('liveWork.stale')
+  return pending.value ? t('liveWork.queue') : t('liveWork.open', { count: store.count })
+})
 </script>
 
 <template>
@@ -211,6 +212,7 @@ const countWords = computed(() =>
         :list-id="`${prefix}-sheet`"
         :open="open"
         :empty="empty"
+        :pending="pending"
         touch
       >
         <NavWorkTree
