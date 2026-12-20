@@ -1002,7 +1002,8 @@ The desktop rail shows current activity across spaces and the conversation list
 together. Each section folds independently. Start with current work above
 spaces and let the reader swap the two sections on this device. The Spaces
 heading opens the overview. Its arrow folds the list. A space without conversations occupies
-one line. The arrow beside a populated space folds its conversations. The name
+one line. The information button beside Spaces explains that each session appears
+once, including sessions folded away in the queue. The arrow beside a populated space folds its conversations. The name
 opens its board, and a
 conversation opens its transcript. A session attached to several tasks has one row.
 The search finds it by any of those task names or references. Each group shows the
@@ -1152,16 +1153,17 @@ work said nothing of what each row was doing.
 
 In the queue, group the state, task number and actions above a task title.
 Put the client icon beside a session title. Let short titles use one line
-and long ones wrap to two. Give the status the full row width. Break session
+and long ones wrap to two. Align the status with the start of its title. Break session
 titles after slashes. Distinguish
 sessions with matching title prefixes by their short identifiers in both lists.
 Keep the duration and its unit together and the agent count beside the state.
 The smaller status line starts under the title and says the state in a word, «работает», «спрашивает» or
 «ждёт», then how long in the largest whole unit («N мин», «N ч», «N дн.») or nothing under a minute,
 then after « · » the goal's title for an item or the folder for a session that has a title
-of its own. How long counts from the session's `since` and moves on once a minute, from one
-clock for the whole list. Time passing never changes the order. For pinned
-items and those inside a fold, put the title on its own line on desktop
+of its own. Omit a folder repeating a single-project space's name. How long counts from
+the session's `since` and moves on once a minute, from one clock for the whole list.
+Time passing never changes the order. Long waits keep the same title and status layout.
+For pinned items and those inside other folds, put the title on its own line on desktop
 and give the state in the hint. On a phone keep those rows compact with
 the state at the end. The row's accessible name says the whole row in a sentence: what it
 is, its goal or folder and the state. An explicit request can name an answer,

@@ -27,6 +27,8 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import InfoTip from '@/shared/ui/InfoTip.vue'
+import LineEnd from '@/shared/ui/LineEnd.vue'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -198,6 +200,26 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
         >
       </template>
       <template #actions>
+        <InfoTip :label="t('liveWork.chatScope')">
+          <template #trigger="{ toggle: toggleTip, popup }">
+            <VButton
+              v-tooltip.name="t('liveWork.chatScope')"
+              variant="ghost"
+              :size="actionSize"
+              :aria-label="t('liveWork.chatScope')"
+              :aria-expanded="popup.expanded"
+              :aria-controls="popup.controls"
+              icon
+              @click="toggleTip"
+            >
+              <VIcon
+                name="info"
+                :size="16"
+              />
+            </VButton>
+          </template>
+          {{ t('liveWork.chatRule', { count: PREVIEW }) }}
+        </InfoTip>
         <VButton
           v-if="createSpace && !overview"
           v-tooltip.name="t('spaceWindow.create')"
@@ -298,21 +320,22 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
               @keydown="shortcut($event, row.order)"
               @click="emit('open-session', row.target, row.label, group.key)"
             >
-              <SessionSign
-                v-if="row.sign && !store.stale"
-                :sign="row.sign"
-                :turn-complete="row.complete"
-              />
+              <LineEnd v-if="row.sign && !store.stale">
+                <SessionSign
+                  :sign="row.sign"
+                  :turn-complete="row.complete"
+                />
+              </LineEnd>
               <span
                 v-tooltip.clipped="row.label"
                 class="conversation-label two-lines"
                 >{{ row.label }}</span
               >
-              <VIcon
-                v-if="row.pinned"
-                name="pin"
-                :size="14"
-              />
+              <LineEnd v-if="row.pinned"
+                ><VIcon
+                  name="pin"
+                  :size="14"
+              /></LineEnd>
             </button>
             <OrderGrip
               v-if="row.order?.actions.length"
@@ -454,7 +477,8 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
 
 .conversation {
   flex: 1;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  align-items: first baseline;
   min-width: 0;
   padding: var(--space-1);
   color: var(--color-text-on-dark);

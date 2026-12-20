@@ -36,6 +36,9 @@ export const liveWorkMessages = {
       spaces: 'Spaces',
       moveSpaces: 'Move spaces and conversations',
       hideChats: 'Hide spaces and conversations',
+      chatScope: 'Which conversations appear here?',
+      chatRule:
+        'Each session in the current data has one conversation, even with several tasks. This includes sessions in folded groups. The queue count covers current work and waits under four hours. The first {count} conversations, pinned conversations and the open conversation stay visible.',
       hideQueue: 'Hide current work across spaces',
       showQueue: 'Show current work across spaces',
       orderKeys: 'Move with Alt+Shift+↑ or ↓',
@@ -161,6 +164,9 @@ export const liveWorkMessages = {
       spaces: 'Пространства',
       moveSpaces: 'Переместить пространства и беседы',
       hideChats: 'Скрыть пространства и беседы',
+      chatScope: 'Какие беседы здесь видны?',
+      chatRule:
+        'На каждую сессию из текущей сводки приходится одна беседа, даже если задач несколько. Сюда входят и сессии из свёрнутых групп. Счётчик очереди учитывает текущую работу и ожидание меньше четырёх часов. Сразу видны первые {count} бесед, закреплённые и открытая.',
       hideQueue: 'Скрыть текущую работу во всех пространствах',
       showQueue: 'Показать текущую работу во всех пространствах',
       orderKeys: 'Перемещение по Alt+Shift+↑ или ↓',

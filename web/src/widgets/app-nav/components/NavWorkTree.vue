@@ -201,7 +201,7 @@ function elsewhereTree(): SpaceTree {
 const ordered = computed(() =>
   props.spaces.map((space) => ({
     space,
-    list: liveList(space.rows, space.sessions),
+    list: liveList(space.rows, space.sessions, space),
   })),
 )
 const elsewhere = computed(() => liveList([], props.elsewhere))

@@ -72,7 +72,7 @@ function doing(t: Words['t'], live: Live, sign: RowStatus | null): string {
 /** Where a row belongs, as its second line ends: an item's goal, a titled session's folder. */
 function context(entry: LiveEntry): string {
   if (entry.kind === 'item') return entry.goal ?? ''
-  return entry.session.title === null ? '' : entry.session.folder
+  return entry.session.title === null || entry.folderInHeading ? '' : entry.session.folder
 }
 
 /**

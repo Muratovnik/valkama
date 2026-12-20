@@ -6,7 +6,7 @@
  * The row is a disclosure (WAI-ARIA APG): it starts folded, says whether its rows are
  * shown, and Enter and Space open or fold them. They open in place, under the row, so
  * nothing above it moves; the numbers' column was sized with them already (`NavWorkTree`).
- * Its rows keep to one line. Its node and its fold stand on its root, which is how Escape
+ * Long waits show their status and duration beside the task context. The node and its fold stand on the root, which is how Escape
  * finds it around focus, and the device keeps whether it is open, each fold on its own.
  *
  * It stands on the grid of the rows it folds: its arrow in their lead's column and its
@@ -41,6 +41,7 @@ const props = defineProps<{
 const emit = defineEmits<{ go: [route: PlatformRoute]; toggle: [] }>()
 
 const touch = computed(() => props.size === 'touch')
+const lines = computed(() => (props.node.startsWith('long:') ? 2 : 1))
 </script>
 
 <template>
@@ -73,7 +74,7 @@ const touch = computed(() => props.size === 'touch')
       :id="listId"
       :entries="entries"
       :current="current"
-      :lines="1"
+      :lines="lines"
       :route="route"
       :size="size"
       @go="(next) => emit('go', next)"
