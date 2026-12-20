@@ -8,6 +8,10 @@ import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { DIALOG_WIDTH, documentFitsBeside, documentPaneRoom } from '@/shared/lib/shellLayout.ts'
 
+/** A dialog alignment or the available rectangle of a drawer in a workspace pane. */
+export type OverlayPlacement =
+  'center' | 'start' | 'top' | Pick<DOMRectReadOnly, 'height' | 'right' | 'top' | 'width'>
+
 /** The panes of a surface, each named for a screen reader, and the edge between them. */
 export interface OverlayPaneNames {
   /** What the pane's edge says of it while it is folded away. */

@@ -81,7 +81,7 @@ test.describe('a narrow touch panel', () => {
     await openSpace(page, { width: 320, height: 568, state: { labels: '%any,ui,board' } })
     const opener = page.getByRole('button', { name: 'Фильтры', exact: true })
     await opener.tap()
-    const panel = page.getByRole('region', { name: 'Фильтры' })
+    const panel = page.getByRole('dialog', { name: 'Фильтры' })
     const list = panel.getByRole('list', { name: 'Выбранные признаки' })
     const labels = list.getByRole('button', { name: /Убрать из фильтра: Метка:/u })
     await expect(labels).toHaveCount(2)

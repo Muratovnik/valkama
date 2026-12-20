@@ -113,8 +113,11 @@ for (const { source, disclosure, branch, count } of [
     await page.setViewportSize({ width: 320, height: 540 })
     await panel.getByRole('button', { name: setup.parent }).press('Enter')
     await expect(entry).toBeFocused()
-    await page.screenshot(shot(info, `returned-${source}.png`))
-    await expect.poll(() => inSightClear(entry)).toBe(true)
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 540 })
+      await expect.poll(() => inSightClear(entry, 'ring')).toBe(true)
+      await page.screenshot(shot(info, `returned-${source}-${width}.png`))
+    }
     await expect(
       panel.getByRole('button', { name: `Agents (${count})`, exact: true }),
     ).toBeInViewport({ ratio: 1 })

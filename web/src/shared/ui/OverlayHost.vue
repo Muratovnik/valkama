@@ -11,7 +11,7 @@ import {
 import { useHeldTop } from '@/shared/ui/dialogHeldTop.ts'
 import OverlayPane from '@/shared/ui/OverlayPane.vue'
 import { usePaneFit, usePaneWalk, useSurfaceGlide } from '@/shared/ui/overlayPanes.ts'
-import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
+import type { OverlayPaneNames, OverlayPlacement, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { useOverlaySuspension } from '@/shared/ui/overlayScope.ts'
 import {
@@ -62,7 +62,7 @@ const props = withDefaults(
      * the top it stood at then (`useHeldTop`), so what appears in it after, a line under
      * a field or a refusal, moves only what stands under it.
      */
-    placement?: 'center' | 'start' | 'top'
+    placement?: OverlayPlacement
     reader?: boolean
     resizable?: boolean
     resizeLabel?: string
@@ -105,6 +105,7 @@ const active = computed(() => shown.value && props.interactive && ownsOverlay(ow
 const pageClip = computed(() => (active.value && props.allowPagePointer ? scrimClip() : undefined))
 const isResizableDrawer = computed(() => props.resizable && props.variant === 'drawer')
 const surfaceState = computed(() => ({
+  'is-contained': typeof props.placement === 'object',
   'is-reader': props.reader && props.variant === 'dialog',
   'is-resizing': resizing.value || paneResizing.value,
   'has-pane': Boolean(props.pane),
@@ -159,6 +160,17 @@ const heldTop = useHeldTop(
   () => props.variant === 'dialog' && (props.placement ?? 'center') === 'center' && !props.pane,
 )
 const surfaceStyle = computed(() => {
+  // The scrim and focus guard still cover the window. Only the drawer belongs to its pane.
+  if (typeof props.placement === 'object') {
+    const { height, right, top, width } = props.placement
+    return {
+      top: `${top}px`,
+      right: `calc(100% - ${right}px)`,
+      maxWidth: `${width}px`,
+      height: `${height}px`,
+      bottom: 'auto',
+    }
+  }
   if (props.placement === 'top') return TOP_PLACEMENT
   if (props.placement === 'start') return { alignSelf: 'start' }
   // Two panes are as wide as they are together; the first holds this surface's own width.

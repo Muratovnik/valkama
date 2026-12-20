@@ -25,7 +25,7 @@ import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DialogWriteNotice from '@/shared/ui/DialogWriteNotice.vue'
 import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
-import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
+import type { OverlayPaneNames, OverlayPlacement, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 
 const props = withDefaults(
@@ -48,7 +48,7 @@ const props = withDefaults(
     noteId?: string
     pane?: OverlayPaneNames | null
     paneRoom?: number
-    placement?: 'center' | 'start' | 'top'
+    placement?: OverlayPlacement
     /** The conversation or patch owns its scroller inside the taller dialog. */
     reader?: boolean
     /** A long subject stays on one line, with its full text in the header's hint. */
@@ -57,8 +57,8 @@ const props = withDefaults(
     steadyScroll?: boolean
     subtitle?: string
     surfaceClass?: string
-    writeAction?: string
     variant?: 'drawer' | 'dialog'
+    writeAction?: string
     /** No confirmation came back. A retry requires the user to check the outcome. */
     writeUnconfirmed?: boolean
     writeWarning?: string

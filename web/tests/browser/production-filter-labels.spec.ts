@@ -233,7 +233,7 @@ for (const [width, height] of [
     await openSpace(page, { width, height, state: { query: 'MAIN', labels: 'ui' } })
     const open = page.getByRole('button', { name: 'Filters', exact: true })
     await open.click()
-    const dialog = page.getByRole('region', { name: 'Filters' })
+    const dialog = page.getByRole('dialog', { name: 'Filters' })
     await expect(dialog.getByRole('button', { name: 'Apply' })).toBeInViewport({ ratio: 1 })
     await dialog.getByRole('button', { name: 'Label', exact: true }).click()
     const search = dialog.getByRole('searchbox', { name: 'Search · Label' })
@@ -363,7 +363,7 @@ test('the period and pending answer survive clearing text and changing width', a
   await expect(pending).toHaveAttribute('aria-pressed', 'true')
   await expect(pending).toHaveText('Waiting for my answer')
   await expect(
-    page.getByRole('region', { name: 'Filters' }).getByText(/Waiting for my answer/u),
+    page.getByRole('dialog', { name: 'Filters' }).getByText(/Waiting for my answer/u),
   ).toHaveCount(1)
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(filters).toBeFocused()
@@ -389,7 +389,8 @@ test('complete filter lists keep each label inside its own button', async ({ pag
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await openSpace(page, { items: longFilterSpace(), width: 1024, height: 768 })
   await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
-  const region = page.getByRole('region', { name: 'Фильтры' })
+  const region = page.getByRole('dialog', { name: 'Фильтры' })
+  await expect(region).toBeInViewport({ ratio: 1 })
   const rows = region.getByRole('button', { name: /^MAIN-\d+ ·/u })
   await checkFilterLists(region, rows)
   await region.getByRole('button', { name: 'Этап', exact: true }).click()
@@ -413,7 +414,7 @@ test.describe('a narrow touch panel', () => {
     })
     const open = page.getByRole('button', { name: 'Фильтры', exact: true })
     await open.tap()
-    const region = page.getByRole('region', { name: 'Фильтры' })
+    const region = page.getByRole('dialog', { name: 'Фильтры' })
     for (const [name, number] of [
       ['Цель', 728],
       ['Этап', 729],

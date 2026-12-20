@@ -256,6 +256,12 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
       </VButton>
     </div>
     <div class="workspace-status">
+      <div class="workspace-opener">
+        <FilterTrigger
+          v-model:open="panelOpen"
+          :dirty="dirty"
+        />
+      </div>
       <VButton
         v-if="returnLabel"
         class="workspace-return"
@@ -349,12 +355,6 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
           ></template
         >
       </p>
-      <div class="workspace-opener">
-        <FilterTrigger
-          v-model:open="panelOpen"
-          :dirty="dirty"
-        />
-      </div>
       <div
         v-if="bulk"
         ref="commands"
