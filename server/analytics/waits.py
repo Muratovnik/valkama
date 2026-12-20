@@ -5,7 +5,6 @@ from __future__ import annotations
 import heapq
 import math
 import sqlite3
-import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -75,7 +74,7 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
     if request.clients:
         selected = [run for run in selected if run["client"] in request.clients]
     current = [run for run in selected if run["reading"] >= READING]
-    histories = timeline.item_histories(conn, current, track, scope)
+    histories = timeline.item_histories(conn, current, track, scope, holders_only=True)
     holds = timeline.track_holds(conn, histories, track.window)
     windows = (
         usage.track_windows(conn, request.period, [run["id"] for run in current], track.window)
@@ -91,8 +90,7 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
         scope,
         cardless,
         holds,
-        include_call_holds=request.by not in {"state", "hook"},
-        keep_hook_calls=request.by == "hook",
+        detail="hooks" if request.by in {"state", "hook"} else "calls",
     ):
         spans = _cut_spans(saved.spans, saved.run, track.window, windows)
         timeline.add_totals(state_seconds, timeline.state_totals(spans))
@@ -118,7 +116,7 @@ class Example:
     session_id: str
     agent_id: str | None
     work_item_id: str | None
-    at: str
+    at: int
     call_id: str | None = None
 
     def as_dict(self) -> dict:
@@ -126,7 +124,7 @@ class Example:
             "session_id": self.session_id,
             "agent_id": self.agent_id,
             "work_item_id": self.work_item_id,
-            "at": self.at,
+            "at": timeline.stamp(self.at),
             "call_id": self.call_id,
         }
 
@@ -146,7 +144,7 @@ def state_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterable[Samp
             run["session_id"],
             run["agent_id"] or None,
             span.item,
-            timeline.stamp(span.interval.start),
+            span.interval.start,
         )
         yield Sample(
             span.state,
@@ -258,7 +256,7 @@ def hook_samples(
                 run["session_id"],
                 run["agent_id"] or None,
                 first.item if first else item,
-                timeline.stamp(first.interval.start if first else parts[0].start),
+                first.interval.start if first else parts[0].start,
                 timeline.call_key(row),
             ),
             held=math.fsum(span.seconds for span in holding),
@@ -290,7 +288,7 @@ def call_samples(
             run["session_id"],
             run["agent_id"] or None,
             first.item if first else item,
-            timeline.stamp(at),
+            at,
             timeline.call_key(row),
         )
         whole = end is not None and parts == [interval]
@@ -312,7 +310,7 @@ def _sum(measures: Iterable[float | None]) -> float | None:
     return _rounded(math.fsum(known)) if known else None
 
 
-def _known_order(sample: Sample) -> tuple[float, str, str, str, str]:
+def _known_order(sample: Sample) -> tuple[float, int, str, str, str]:
     held = sample.held if sample.held is not None else -1.0
     return (
         -held,
@@ -335,7 +333,13 @@ def summarize(samples: Iterable[Sample], *, limit: int = DEFAULT_LIMIT) -> list[
 
 def _group(name: str, rows: Sequence[Sample], limit: int) -> dict:
     known = sorted(row.held for row in rows if row.held is not None)
-    longest = sorted((row for row in rows if row.held is not None), key=_known_order)
+    longest = heapq.nsmallest(
+        limit, (row for row in rows if row.held is not None), key=_known_order
+    )
+    middle = len(known) // 2
+    median = None
+    if known:
+        median = known[middle] if len(known) % 2 else (known[middle - 1] + known[middle]) / 2
     return {
         "group": name,
         "count": len(rows),
@@ -343,10 +347,10 @@ def _group(name: str, rows: Sequence[Sample], limit: int) -> dict:
         "held": _sum(known),
         "ran": _sum(row.ran for row in rows),
         "held_background": _sum(row.held_background for row in rows),
-        "median": _rounded(statistics.median(known)) if known else None,
+        "median": _rounded(median),
         "p90": _rounded(known[math.ceil(0.9 * len(known)) - 1]) if known else None,
         "longest": [
             {**row.example.as_dict(), "held": _rounded(row.held), "ran": _rounded(row.ran)}
-            for row in longest[:limit]
+            for row in longest
         ],
     }

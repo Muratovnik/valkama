@@ -361,6 +361,7 @@ def read_item_strips(
     start_at: str,
     end_at: str,
     activity: Iterable[Mapping[str, object]] = (),
+    holders_only: bool = False,
 ) -> list[dict]:
     """The strips of an already checked selection, in board order."""
 
@@ -376,7 +377,7 @@ def read_item_strips(
     for row in conn.execute(_EVENTS, (encoded,)):
         events[row["work_item_id"]].append(row)
     owner_questions: dict[str, list[dict]] = defaultdict(list)
-    for row in questions.owner_history(conn, sorted(selected)):
+    for row in () if holders_only else questions.owner_history(conn, sorted(selected)):
         if question := _question(row, window):
             owner_questions[row["work_item_id"]].append(question)
     observed = _activity_rows(activity, selected)
@@ -385,11 +386,16 @@ def read_item_strips(
     for item in items:
         identity = item["work_item_id"]
         states, holders = _item_history(item, _event_times(events[identity]), window)
-        found.append(
+        strip = {
+            "work_item_id": identity,
+            "holders": [span.record(**fields) for span, fields in holders],
+        }
+        found.append(strip)
+        if holders_only:
+            continue
+        strip.update(
             {
-                "work_item_id": identity,
                 "parent_id": item["parent_id"] if item["parent_id"] in selected else None,
-                "holders": [span.record(**fields) for span, fields in holders],
                 "states": states,
                 "questions": _ordered(owner_questions[identity]),
                 "held_idle": _ordered(

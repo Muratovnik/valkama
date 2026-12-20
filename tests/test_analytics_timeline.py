@@ -154,7 +154,7 @@ class ScopeReadsTests(UsageStore):
         scope = timeline.resolve(self.conn, request)
 
         self.assertEqual(
-            timeline.states(self.conn, run, request.window, scope.visible),
+            timeline.states(self.conn, request.window, {run: scope.visible})[run],
             [
                 StateSpan(
                     Interval(timeline.millis(stamp(5)), timeline.millis(stamp(10))), MODEL, 5, item

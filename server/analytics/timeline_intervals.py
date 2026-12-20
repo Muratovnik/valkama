@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from ..intervals import joined as union
@@ -41,7 +41,11 @@ class StateSpan:
     def part(self, interval: Interval, *, state: str | None = None) -> StateSpan:
         duration = self.interval.end - self.interval.start
         seconds = self.seconds * (interval.end - interval.start) / duration
-        return replace(self, interval=interval, seconds=seconds, state=state or self.state)
+        if interval == self.interval and seconds == self.seconds and state is None:
+            return self
+        return StateSpan(
+            interval, state or self.state, seconds, self.item, self.provisional, self.outside_claim
+        )
 
 
 def joined(intervals: Iterable[Interval]) -> Iterator[Interval]:
