@@ -34,7 +34,7 @@ export const analyticsValueMessages = {
     unknownEnvironment: 'Unknown environment',
     seat: {
       unplaced: '{organization} · account not known',
-      weekly: '{organization} · resets {reset}',
+      weekly: '{organization} · weekly reset {reset}',
       shared: 'may be two accounts',
     },
     deleted: 'Deleted task',
@@ -68,7 +68,7 @@ export const analyticsValueMessages = {
     unknownEnvironment: 'Среда неизвестна',
     seat: {
       unplaced: '{organization} · аккаунт не определён',
-      weekly: '{organization} · сброс {reset}',
+      weekly: '{organization} · сброс недели {reset}',
       shared: 'возможно, два аккаунта',
     },
     deleted: 'Удалённая задача',

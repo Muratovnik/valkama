@@ -32,6 +32,7 @@ import type {
   QuotaShareWindow,
   QuotaWindow,
 } from '@/shared/api/analyticsApi.ts'
+import { weekEnd } from '@/shared/lib/accountLabel.ts'
 import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 import { sentences } from '@/shared/lib/sentences.ts'
 import { agoWords, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
@@ -59,11 +60,16 @@ export function useQuotaWords() {
    * the names are read.
    */
   const accountName = (account: QuotaAccount) =>
-    words.seatLabel(account.account, account.weekly_reset, {
-      name: account.name,
-      email: account.email ?? null,
-      organization: account.organization_name,
-    })
+    words.seatLabel(
+      account.account,
+      account.weekly_reset,
+      {
+        name: account.name,
+        email: account.email ?? null,
+        organization: account.organization_name,
+      },
+      weekEnd(account),
+    )
 
   const windowName = (window: QuotaWindow) =>
     window.kind === 'week_model'
