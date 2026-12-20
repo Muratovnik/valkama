@@ -212,7 +212,7 @@ function facetValues(
   }
 }
 
-/** A goal's or a stage's path of references, «MAIN-1 › MAIN-4», where it stands under one. */
+/** The ancestors of a stage, from its goal down to its direct parent. */
 function goalPath(items: readonly WorkItemBrief[]) {
   const byId = new Map(items.map((item) => [item.work_item_id, item]))
   const byReference = new Map(items.map((item) => [item.reference, item]))
@@ -220,7 +220,9 @@ function goalPath(items: readonly WorkItemBrief[]) {
     const item = byReference.get(reference)
     if (!item) return undefined
     const path = ancestorsOf(item, byId).reverse()
-    return path.length ? [...path, item].map((each) => each.reference).join(' › ') : undefined
+    return path.length
+      ? path.map((each) => `${each.reference} · ${each.title}`).join(' › ')
+      : undefined
   }
 }
 
@@ -262,8 +264,8 @@ export type WorkFilterRow = OptionRow & {
   mark?: FacetMark
 }
 
-export function filterIndicator(row: WorkFilterRow) {
-  return row.icon === 'close' ? 'minus' : 'check'
+export function filterIndicator(row: WorkFilterRow, selected: 'check' | 'bar' = 'check') {
+  return row.icon === 'close' ? 'minus' : selected
 }
 
 /**
@@ -315,7 +317,7 @@ function valueRow(
  * What the Work filter is over (`FacetSource`): the conditions first, with «Closed in a period»
  * among them stepping into its periods, then the facets that have a value to offer, each read
  * only when the menu shows it. A project is offered by its name and a goal or a stage by its
- * reference and title, with its path of references where it stands under another. A value
+ * reference and title, with its ancestors where it stands under another. A value
  * already in the filter stays offered, so picking it again is how it comes out, and so does one
  * the work no longer carries. A space's labels made the menu a list of some two thousand nodes
  * that the board built, out of sight, before its first tile could show; the field builds it when

@@ -122,7 +122,7 @@ const groups = computed(() =>
         <ToggleChip
           v-for="row in conditions"
           :key="row.key"
-          :indicator="filterIndicator(row)"
+          :indicator="filterIndicator(row, 'bar')"
           :aria-label="row.name ?? row.text"
           :pressed="!!row.selected"
           @toggle="pick(row.key, null)"

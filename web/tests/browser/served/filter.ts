@@ -2,6 +2,8 @@
  * The spaces the filter's specs read: the board's work with labels on it, and the
  * workflows of many states a long menu has to fit.
  */
+import assert from 'node:assert/strict'
+
 import { boardSpace } from '../boardFixtures.ts'
 import type { Brief } from '../boardFixtures.ts'
 import { identity } from '../planningFixtures.ts'
@@ -18,6 +20,28 @@ const LABELS: Record<string, string[]> = {
 /** Both labels on 402, one each on 403 and 404, another label on 405. */
 export const labelledSpace = (): Brief[] =>
   boardSpace().map((item) => ({ ...item, labels: LABELS[item.reference] ?? [] }))
+
+export function longFilterSpace() {
+  const items = labelledSpace()
+  const root = items.find((item) => item.number === 401)
+  assert.ok(root, 'Missing fixture goal')
+  for (let n = 0; n < 130; n++) {
+    const number = 600 + n
+    const stage = n % 2 === 1
+    const name = stage ? 'Подготовка' : `Проект ${number}`
+    const prefix = n >= 128 ? 'Совпадение' : name
+    items.push({
+      ...root,
+      reference: `MAIN-${number}`,
+      number,
+      work_item_id: identity(number),
+      title: `${prefix} ${'Подробное название '.repeat(5)}работы`,
+      kind: stage ? 'stage' : 'goal',
+      parent_id: stage ? identity(number - 1) : null,
+    })
+  }
+  return items
+}
 
 /** What the space's read lays over the model: these items, in this workflow when one is given. */
 export const filterSpace = (items: Brief[] = labelledSpace(), workflow?: unknown) => ({
