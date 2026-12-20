@@ -3,7 +3,7 @@
  * out by hand row by row: every value either period holds, none folded; this period's time,
  * tokens and estimated cost; the chosen measure before; its change by the tiles' rule — a figure
  * the read does not hold is said absent and gives no change, a period before that spent nothing
- * gives no percentage; a cost that leaves tokens out, and its change, say so in the bars' words;
+ * gives no percentage; a partial cost names the excluded tokens and gives no percentage;
  * largest first in the chosen measure, a tie by name; and a period before that was not read said
  * once, with this period alone. With the measure «tokens» each value's tokens by kind follow, as
  * the read reports them. A heading sorts by its column, the total of every column stands under
@@ -245,7 +245,7 @@ describe('the breakdown beside the period before', () => {
     ])
   })
 
-  it('says a cost that leaves tokens out, and its change, in the words the bars use', () => {
+  it('shows the same partial cost as the bars and withholds its change', () => {
     // Delta: a dollar of priced work and 500 tokens with no price now, half a dollar before.
     const DELTA = task(4, 'Delta')
     const usage = usageAnswer({
@@ -287,15 +287,14 @@ describe('the breakdown beside the period before', () => {
         '1.5K',
         '≈ $1.00, 500 tokens without a price',
         '≈ $0.50',
-        '↑ 100%, 500 tokens without a price',
+        'Partial cost now',
       ],
     ])
     const barFigure = barWords.slice(0, barWords.lastIndexOf(' · '))
     expect(rows(shown)[0]?.[3]).toBe(barFigure)
-    expect(rows(shown)[0]?.[5]?.endsWith(barFigure.slice(barFigure.indexOf(', ')))).toBe(true)
   })
 
-  it('says beside a change of cost the tokens both periods leave out', () => {
+  it('names the tokens each period leaves out and withholds the percentage', () => {
     const DELTA = task(4, 'Delta')
     const usage = usageAnswer({
       first: new Date(2026, 10, 9),
@@ -315,7 +314,7 @@ describe('the breakdown beside the period before', () => {
     expect(rows(shown)[0]?.slice(3)).toEqual([
       '≈ $1.00, 500 tokens without a price',
       '≈ $2.00, 200 tokens without a price',
-      '↓ 50%, 700 tokens without a price',
+      'Both costs partial',
     ])
     // Time and tokens are whole whatever a price leaves out: their change says nothing of it.
     const byTime = mount(SpendingTable, {

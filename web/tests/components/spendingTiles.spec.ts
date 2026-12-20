@@ -83,7 +83,32 @@ describe('the tiles', () => {
     expect(tile(notRead, 'time').text).not.toContain('Nothing spent')
   })
 
-  // Absent is not zero: work with no price, or no token counted, has no figure to compare.
+  it('compares only complete prices and gives an hourly rate only for a complete period', () => {
+    const current = { ...NOW, cost: 150 }
+    const earlier = { ...NOW, cost: 100 }
+    const full = tile(mountTiles(current, earlier), 'cost')
+    expect(full.text).toContain('50%')
+    expect(full.text).toContain('$100/h, was 66.7')
+    const zero = tile(mountTiles(current, { ...earlier, cost: 0 }), 'cost')
+    expect(zero.text).toContain('Nothing spent in Nov 2 – 8 to compare with')
+    expect(zero.text).not.toContain('%')
+    const partial = tile(mountTiles(current, { ...earlier, unpriced: 1 }), 'cost')
+    expect(partial.text).toContain('Partial cost for Nov 2 – 8')
+    expect(partial.text).toContain('$100/h')
+    expect(partial.text).not.toMatch(/%|was /u)
+    const ru = tile(mountTiles(current, { ...earlier, unpriced: 1 }, 'cost', 'ru'), 'cost')
+    expect(ru.text).toContain('Неполная стоимость за период 2–8 нояб.')
+    expect(ru.text).not.toMatch(/%|было/u)
+    for (const cost of [150, 0]) {
+      const tiles = mountTiles({ ...current, cost, unpriced: 1 }, earlier)
+      const now = tile(tiles, 'cost')
+      expect(now.figure).toBe(cost ? '≈\u{A0}$150.00' : '≈\u{A0}$0.00')
+      expect(now.text).toContain('Partial cost')
+      expect(now.text).not.toMatch(/%|\/h/u)
+      expect(tile(tiles, 'tokens').text).toContain('The same as Nov 2 – 8')
+    }
+  })
+
   it('give no change where a figure is absent, and say which period has none', () => {
     const SPENT = { seconds: 3600, tokens: 1000, cost: 10, unpriced: 0 }
     const UNPRICED = { seconds: 3600, tokens: null, cost: null, unpriced: 500 }

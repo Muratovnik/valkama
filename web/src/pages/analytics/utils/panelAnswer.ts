@@ -3,7 +3,12 @@
  * tiles state, an hour of agent time's among them, and the part of the panel a press to narrow the view came from, where a refusal of
  * that press is said.
  */
-import { figureOf, spentOf, unplacedBefore } from '@/pages/analytics/utils/usageFigures.ts'
+import {
+  figureOf,
+  partialCost,
+  spentOf,
+  unplacedBefore,
+} from '@/pages/analytics/utils/usageFigures.ts'
 import type { Spent } from '@/pages/analytics/utils/usageFigures.ts'
 
 import type { Usage } from '@/shared/api/analyticsApi.ts'
@@ -60,6 +65,7 @@ export function perHour(
   before: Spent | null,
 ): PerHour | null {
   const rate = (spent: Spent) => {
+    if (partialCost(measure, spent)) return null
     const figure = figureOf(measure, spent)
     return spent.seconds > 0 && figure !== null ? figure / (spent.seconds / HOUR) : null
   }

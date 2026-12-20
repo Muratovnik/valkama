@@ -67,8 +67,6 @@ const rows = computed(() =>
         line.count === null || before === null
           ? { direction: 'absent', missing }
           : lineChangeOf('tokens', now, previous, unplaced),
-        now,
-        previous,
       ),
     }
   }),

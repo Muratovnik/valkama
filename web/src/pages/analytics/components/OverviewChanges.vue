@@ -78,11 +78,7 @@ const lines = computed(() =>
   }),
 )
 function cannotCompare(line: ComparedLine) {
-  return (
-    line.change?.direction === 'absent' ||
-    line.change?.direction === 'unplaced' ||
-    (props.measure === 'cost' && line.now.unpriced + (line.before?.unpriced ?? 0) > 0)
-  )
+  return line.change?.direction === 'absent' || line.change?.direction === 'unplaced'
 }
 const incomplete = computed(() => lines.value.some((line) => cannotCompare(line)))
 const noMovements = computed(() =>

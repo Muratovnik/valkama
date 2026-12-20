@@ -41,7 +41,7 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 import { risenFromLittle } from '@/pages/analytics/utils/overviewFigures.ts'
 import { perHour, tileFigures } from '@/pages/analytics/utils/panelAnswer.ts'
 import { overviewFigures } from '@/pages/analytics/utils/railFigures.ts'
-import { lineChangeOf } from '@/pages/analytics/utils/usageFigures.ts'
+import { lineChangeOf, partialCost } from '@/pages/analytics/utils/usageFigures.ts'
 
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
@@ -166,9 +166,7 @@ const tiles = computed(() =>
 function tileLabel(value: Measure) {
   if (value === 'tokens') return t('analytics.figures.newTokens')
   const { total } = figures.value
-  return value === 'cost' && total.cost !== null && total.unpriced > 0
-    ? t('analytics.figures.partialCost')
-    : words.measure(value)
+  return partialCost(value, total) ? t('analytics.figures.partialCost') : words.measure(value)
 }
 
 const byValue = computed(() => new Map(tiles.value.map((tile) => [tile.value, tile])))
