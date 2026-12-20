@@ -24,6 +24,7 @@ for (const size of SIZES) {
       const key = dialog.getByLabel(words.key, { exact: true })
       const create = dialog.getByRole('button', { name: words.create })
       await name.fill('Northwind two')
+      await dialog.getByRole('button', { name: words.add, exact: true }).click()
       await dialog.getByRole('combobox', { name: words.add }).click()
       await page.getByRole('option', { name: /lighthouse/u }).click()
       const chosen = dialog.locator('[data-project="lighthouse"] [data-part="default"]')
