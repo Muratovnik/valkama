@@ -117,6 +117,42 @@ function preview(pinia = createPinia()) {
   })
 }
 
+it('distinguishes an unknown journal from a failed read in both places on refresh', async () => {
+  vi.useFakeTimers()
+  let state = 'unrecognized'
+  vi.stubGlobal('fetch', async () => Response.json({ state, tools: [] }))
+  const card = preview()
+  const list = mount(TranscriptChildren, {
+    props: {
+      active: true,
+      branches: transcriptBranches(
+        [
+          {
+            label: 'Review',
+            last_activity_at: null,
+            ended_at: null,
+            target: { client: 'claude', session_id: 'parent', agent_id: 'one' },
+          },
+        ],
+        [],
+      ),
+    },
+    global: { plugins: [createPinia(), i18n] },
+  })
+  try {
+    await list.get('button[aria-expanded]').trigger('click')
+    await flushPromises()
+    for (const view of [card, list])
+      expect(view.text()).toContain('The transcript format may be unsupported.')
+    state = 'unavailable'
+    await vi.advanceTimersByTimeAsync(10_000)
+    for (const view of [card, list]) expect(view.text()).toContain('Tool activity unavailable.')
+  } finally {
+    card.unmount()
+    list.unmount()
+  }
+})
+
 it('waits for visibility and keeps the first wait readable through a failure and retry', async () => {
   vi.useFakeTimers()
   visible.value = false

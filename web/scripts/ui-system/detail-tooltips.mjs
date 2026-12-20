@@ -250,14 +250,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'widgets/work-item-views/components/ColumnActivity.vue <span> v-tooltip.detail="hint"',
     'the difference between cards with recent work, cards at a stage and sessions that hold several cards',
   ],
-  [
-    'widgets/work-item-inspector/components/InspectorAgents.vue <RichText> v-tooltip.detail="hint"',
-    'the exact count of an ambiguous row, which the group’s line does not repeat',
-  ],
   // Both rows of an agent with no label, named by its type or by the start of its id.
   [
     'widgets/work-item-inspector/components/InspectorAgents.vue <span> v-tooltip.detail="hint"',
-    'the exact count of an ambiguous row, which the group’s line does not repeat',
+    'the full id behind an abbreviated agent name',
   ],
   [
     'widgets/work-item-inspector/components/InspectorAgents.vue <time> v-tooltip.detail="facts.started.full"',

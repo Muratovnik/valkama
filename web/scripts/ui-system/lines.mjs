@@ -90,6 +90,7 @@ export const LINE_BUDGET = new Map([
   // GraphView keeps the pan viewport frame, the floating flow controls and a
   // legend glyph whose border is the drawing itself.
   ['features/input-requests/components/RequestFold.vue', 1], // A reply's rule, as a quote's.
+  ['features/session-open/TranscriptChildren.vue', 1], // Agent navigation below the conversation.
   // The row dividers of what a close lists: the work a goal's cancel closes, and what closed
   // under a goal without being done, rows of a reference and its words that air alone ran together.
   ['features/work-item-closing/CancelGoalDialog.vue', 1],
@@ -124,6 +125,7 @@ export const LINE_BUDGET = new Map([
   ['widgets/work-item-inspector/components/RelationBranch.vue', 2],
   ['widgets/work-item-inspector/components/InspectorSummary.vue', 1],
   ['widgets/work-item-inspector/components/InspectorExecution.vue', 1],
+  ['widgets/work-item-inspector/components/InspectorAgents.vue', 1], // Separate agents in one session.
   // The block a link in a document landed on, marked by the selected tone and this edge.
   ['widgets/document-viewer/components/DocumentText.vue', 1],
   // The branch map's task readout floats over the lanes beside it (overlay).
