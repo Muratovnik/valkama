@@ -99,7 +99,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 }
 
 .children-expanded {
-  background: var(--color-surface-recess);
+  background: var(--color-surface-muted);
 }
 
 .child-list {
