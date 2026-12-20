@@ -193,7 +193,6 @@ defineExpose({
 
   &.expanded {
     padding-block-end: var(--space-3);
-    border-block-end: 1px solid var(--color-rule);
   }
 }
 </style>
