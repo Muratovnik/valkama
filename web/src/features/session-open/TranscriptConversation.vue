@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * One page of the transcript. Each data-transcript-entry identifies a row in this page only.
- * A data-transcript-group marks a foldable run. Its calls remain searchable when folded.
+ * A data-transcript-group marks a foldable run. Its entries remain searchable when folded.
  * The header lets the reader move to a loaded message or failed tool and back to the row
  * at the reading edge, without expanding details, changing the order or losing a parent page.
  */
@@ -157,28 +157,29 @@ defineExpose({ jumps, labelFor })
           :key="block.key"
         >
           <li
-            v-if="'calls' in block"
+            v-if="'members' in block"
             tabindex="-1"
             :data-transcript-group="block.key"
           >
             <VDisclosure class="transcript-group">
               <template #summary>
-                <span>{{ t('transcript.calls', { count: block.calls.length }) }}</span>
+                <span>{{ t(`transcript.${block.kind}`, { count: block.members.length }) }}</span>
                 <span
                   v-if="block.names"
                   class="transcript-names"
                   >{{ block.names }}</span
                 >
               </template>
-              <ol class="transcript-calls">
+              <ol class="transcript-members">
                 <TranscriptRow
-                  v-for="call in block.calls"
-                  :key="call.key"
-                  :entry="call.entry"
-                  :result="call.result"
-                  :repeat-time="call.repeatTime"
-                  :same-day="call.sameDay"
+                  v-for="member in block.members"
+                  :key="member.key"
+                  :entry="member.entry"
+                  :result="member.result"
+                  :repeat-time="member.repeatTime"
+                  :same-day="member.sameDay"
                   :target="target"
+                  @child="(target, trigger) => emit('child', target, trigger)"
                 />
               </ol>
             </VDisclosure>
@@ -314,7 +315,7 @@ defineExpose({ jumps, labelFor })
 }
 
 .transcript-list,
-.transcript-calls {
+.transcript-members {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
@@ -334,7 +335,7 @@ defineExpose({ jumps, labelFor })
   font: var(--font-note);
 }
 
-.transcript-calls {
+.transcript-members {
   gap: var(--space-1);
   padding-inline-start: var(--space-6);
 }
