@@ -27,7 +27,7 @@ test('creating in the background leaves the portfolio and its focus alone at 390
   await page.getByRole('button', { name: 'New task', exact: true }).first().click()
   const dialog = page.getByRole('dialog', { name: 'New task', exact: true })
   await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill(workItem.title)
-  await dialog.getByRole('button', { name: 'Create work item', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   try {
     await expect.poll(() => write.sent.length).toBe(1)
     await page.goBack()

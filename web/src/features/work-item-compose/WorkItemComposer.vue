@@ -2,13 +2,10 @@
 /**
  * Raising one work item by hand.
  *
- * The state is not asked for. A workflow declares its own initial state, and the
- * server puts a new item there; offering every state here would let the interface
- * disagree with the workflow. One switch is offered: «Into “Not sorted”» leaves the
- * new card in the workflow's one triage state, for work raised before it is sorted,
- * where the owner's own write would otherwise land it ready. A workflow without that
- * one state draws no switch. Everything else a new item needs is either typed or
- * defaulted by the model.
+ * The owner's write goes to the first ready state or, where there is none, the
+ * workflow's initial state. Offer the one triage state only if it changes where
+ * the item lands. Derive both choices from the destination space's workflow so
+ * changing projects or choosing a parent cannot submit a hidden override.
  *
  * The description is written the way the card writes it: in the markdown
  * editor, with a preview of what the card will show, `#` linking a task of the
@@ -46,7 +43,7 @@ import { PRIORITY_CHOICES } from '@/entities/work-item/utils/facetChoices.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { createWorkItem, planningRefusal } from '@/shared/api/planningApi.ts'
-import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
@@ -76,8 +73,6 @@ const props = withDefaults(
     /** The space's projects, its default marked; none, or null when unread, draws no field. */
     projects?: readonly { default: boolean; display_name: string; project_id: string }[] | null
     suspended?: boolean
-    /** The workflow's one triage state, or null where it has none to offer. */
-    triage?: WorkflowState | null
   }>(),
   {
     items: () => [],
@@ -85,7 +80,6 @@ const props = withDefaults(
     externalProject: null,
     externalWorkflow: null,
     project: '',
-    triage: null,
   },
 )
 
@@ -219,11 +213,7 @@ const stateName = useStateName()
 const destinationWorkflow = computed(() =>
   externalHome.value ? props.externalWorkflow : props.workflow,
 )
-const destinationTriage = computed(() =>
-  externalHome.value ? triageState(props.externalWorkflow?.states ?? []) : props.triage,
-)
-const destinationState = computed(() => {
-  if (triaged.value && destinationTriage.value) return destinationTriage.value
+const defaultState = computed(() => {
   const workflow = destinationWorkflow.value
   const ordered = [...(workflow?.states ?? [])].sort((a, b) => a.position - b.position)
   return (
@@ -232,8 +222,13 @@ const destinationState = computed(() => {
     null
   )
 })
+const destinationTriage = computed(() => {
+  const triage = triageState(destinationWorkflow.value?.states ?? [])
+  return triage?.state_id === defaultState.value?.state_id ? null : triage
+})
+const triageOverride = computed(() => (triaged.value ? destinationTriage.value : null))
 const destinationName = computed(() => {
-  const state = destinationState.value
+  const state = triageOverride.value ?? defaultState.value
   if (!destinationWorkflow.value) return ''
   if (container.value && (!state || state.category === 'ready'))
     return t('workItem.containerState.not_started')
@@ -289,7 +284,7 @@ async function submit() {
         labels: labels.value,
         ...(parent.value ? { parent: parent.value } : {}),
         ...(projectSent.value ? { projects: [projectSent.value] } : {}),
-        ...(destinationTriage.value && triaged.value ? { state: destinationTriage.value.key } : {}),
+        ...(triageOverride.value ? { state: triageOverride.value.key } : {}),
       }),
     (created) => emit('created', created.reference),
     (failure) => {
