@@ -98,10 +98,17 @@ const groups = computed(() =>
         >{{ t('workItem.filter.cancel') }}</VButton
       >
     </div>
+    <span
+      v-if="work.labelSummary.value"
+      class="label-summary"
+      >{{ work.labelSummary.value }}</span
+    >
     <FacetFilterChips
       class="draft-chips"
+      :aria-description="work.labelSummary.value"
       :chips="valueChips"
       :label="t('workItem.filter.tokens')"
+      bounded
       @remove="work.remove"
       @negate="work.negate"
       @leave="focusPanel"
@@ -173,14 +180,13 @@ const groups = computed(() =>
   }
 }
 
-.filter-panel .draft-chips {
-  --size-filter-chip-max-width: min(45vw, 16rem);
+.label-summary {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
 
+.filter-panel .draft-chips {
   flex: none;
-  flex-wrap: nowrap;
-  min-width: 0;
-  max-width: 100%;
-  overflow: auto;
 }
 
 .filter-body {

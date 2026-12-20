@@ -273,11 +273,17 @@ defineExpose({ focusField, scopeTarget, panelOpen })
         ref="conditions"
         class="workspace-chips"
       >
+        <span
+          v-if="work.labelSummary.value"
+          class="label-summary"
+          >{{ work.labelSummary.value }}</span
+        >
         <FacetFilterChips
           ref="chips"
-          class="workspace-facets"
+          :aria-description="work.labelSummary.value"
           :chips="work.chips.value"
           :label="t('workItem.filter.tokens')"
+          bounded
           @leave="focusField"
           @negate="work.negate"
           @remove="work.remove"
@@ -459,17 +465,10 @@ defineExpose({ focusField, scopeTarget, panelOpen })
   }
 }
 
-/* The scrollport must include the outward focus ring even at the ends. Borrow
-   that room from the gaps so a single row keeps its height and alignment. */
-.workspace-chips .workspace-facets {
-  --space-facet-ring-room: calc(var(--size-focus-ring) + var(--space-half));
-
-  max-block-size: min(20vh, 12rem);
-  padding: var(--space-facet-ring-room);
-  margin: calc(-1 * var(--space-facet-ring-room));
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding: var(--space-facet-ring-room);
+.label-summary {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 /* The facts and the way out of the filter, as one line of words. A line tall while the
@@ -614,6 +613,10 @@ defineExpose({ focusField, scopeTarget, panelOpen })
     --space-fill-inset: var(--space-1);
 
     min-block-size: var(--size-control-target);
+  }
+
+  .workspace-opener {
+    margin-inline-end: var(--space-1);
   }
 
   .workspace-opener,
