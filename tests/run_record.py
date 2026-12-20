@@ -1,7 +1,7 @@
 """The record a run of checks leaves, and the check of one against a tree.
 
     python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty] -- COMMAND ...
-    python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--specs-out FILE]
+    python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--handoff BASE] [--specs-out FILE]
 
 A report that says which checks passed is a claim; a record is what the runner
 wrote while it ran them. Each `gates` run writes `record.json` into its result
@@ -533,7 +533,7 @@ CHECK_CODES = f"""exit codes:
       or with no step of a name --require gives, or of a worktree that breaks a rule
       of parallel work, each defect named; of a chain, also a record at a commit
       HEAD does not descend from, or a step a change since its record touched that no
-      record has untouched"""
+      record has untouched, or incomplete evidence for --handoff BASE"""
 #: The first line of a `--specs-out` file that asks for no spec, and the one that asks for the
 #: whole suite; any other file names specs. The browser runner skips a line starting with `#`.
 SPECS_NONE = "# none"
@@ -590,6 +590,7 @@ def check_records(
     tree: Path,
     required: Collection[str] = (),
     specs_out: Path | None = None,
+    handoff: str | None = None,
 ) -> tuple[int, str]:
     """`check` of one record, or of a chain of several, which `tests/record_chain.py` judges.
 
@@ -606,13 +607,14 @@ def check_records(
         specs_out.unlink(missing_ok=True)
     if found := worktree.defects(tree):
         return REFUSED, "refused: " + "; ".join(found)
-    if len(paths) == 1 and specs_out is None:
+    single = len(paths) == 1 and handoff is None
+    if single and specs_out is None:
         return check(paths[0], tree, required)
     # Imported here: the chain reads the import graph, which a single record never needs.
     from tests import record_chain
 
-    code, said, rerun = record_chain.check(paths, tree, list(required))
-    if len(paths) == 1:
+    code, said, rerun = record_chain.check(paths, tree, list(required), handoff)
+    if single:
         code, said = check(paths[0], tree, required)
     if specs_out is not None and rerun is not None:
         write_specs(specs_out, whole=rerun.whole, specs=rerun.specs)
@@ -1121,6 +1123,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="refuse a record with no step of this name; repeat it for each step required",
     )
     checking.add_argument(
+        "--handoff",
+        metavar="BASE",
+        help="also verify the worker checks for BASE..HEAD in this clean checkout",
+    )
+    checking.add_argument(
         "--specs-out",
         type=Path,
         metavar="FILE",
@@ -1159,7 +1166,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         from tests import run_record_wait
 
         return run_record_wait.wait(options.out.resolve(), options.key, options.waited, _say)
-    code, said = check_records(options.record, options.tree, options.require, options.specs_out)
+    code, said = check_records(
+        options.record, options.tree, options.require, options.specs_out, options.handoff
+    )
     _say(said)
     return code
 

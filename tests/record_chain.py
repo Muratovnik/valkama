@@ -645,14 +645,14 @@ class Reach:
     and every one for a path any of them may read by its path (`EVERY_TEST`)."""
 
     def __init__(self, select: Callable[[list[str]], Mapping[str, str]], modules: set[str]):
-        self._select = select
+        self.select = select
         self.modules = modules
 
     def reached(self, paths: Iterable[str]) -> dict[str, str]:
         """Each test module the paths reach, with what reaches it."""
 
         chosen = sorted(set(paths))
-        found = dict(self._select(chosen)) if chosen else {}
+        found = dict(self.select(chosen)) if chosen else {}
         every = next((path for path in chosen if reaches_every_test(path)), None)
         if every is not None:
             for module in sorted(self.modules):
@@ -899,7 +899,9 @@ class _Ran:
         )
 
 
-def _links(paths: Sequence[Path], tree: Path) -> tuple[list[Link], list[str], dict]:
+def _links(
+    paths: Sequence[Path], tree: Path, *, handoff: bool = False
+) -> tuple[list[Link], list[str], dict]:
     current = run_record.tree_state(tree)
     links, refusals = [], []
     for given in paths:
@@ -908,6 +910,22 @@ def _links(paths: Sequence[Path], tree: Path) -> tuple[list[Link], list[str], di
         if record is None:
             refusals.append(why)
             continue
+        if handoff:
+            steps = record["steps"]
+            if (
+                not isinstance(record["tree"], dict)
+                or not isinstance(steps, list)
+                or any(
+                    not isinstance(entry, dict)
+                    or not isinstance(entry.get("name"), str)
+                    or "exit" not in entry
+                    for entry in steps
+                )
+                or (record["result"] == 0) != all(entry["exit"] == 0 for entry in steps)
+                or record.get("changed_by_run")
+            ):
+                refusals.append(f"{path}: invalid handoff evidence or tree changed during run")
+                continue
         found = run_record.differences(record["tree"], current)
         links.append(Link(path, record, newest=not found))
     return links, refusals, current
@@ -1059,13 +1077,13 @@ class BrowserRerun:
 
 
 def check(
-    paths: Sequence[Path], tree: Path, required: Sequence[str] = ()
+    paths: Sequence[Path], tree: Path, required: Sequence[str] = (), handoff: str | None = None
 ) -> tuple[int, str, BrowserRerun | None]:
     """Whether a chain of records accepts `tree` as it is now, what to say, and what of the
     browser suite it needs run again; None for that when the chain was refused before it was
     judged step by step."""
 
-    links, refusals, current = _links(paths, tree)
+    links, refusals, current = _links(paths, tree, handoff=handoff is not None)
     if refusals:
         return run_record.REFUSED, "refused: " + "; ".join(refusals), None
     if not current["head"]:
@@ -1088,7 +1106,7 @@ def check(
         if not link.newest and (unplaced := _place_earlier(link, current)) is not None:
             return run_record.REFUSED, f"refused: {unplaced}", None
     try:
-        return _judge(_order(links), current, required)
+        return _judge(_order(links), current, required, handoff)
     except ReachRefusedError as error:
         return run_record.REFUSED, f"refused: {error}", None
     except affected.DeclarationError as error:
@@ -1099,13 +1117,120 @@ def check(
         )
 
 
+def _handoff_paths(top: str, base: str, current: Mapping[str, object]) -> list[str]:
+    head = str(current["head"])
+    if current["dirty"]:
+        raise ReachRefusedError("handoff requires a clean checkout")
+    try:
+        resolved = _git(top, "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
+        commit = resolved[0].strip()
+        if commit == head or not _ancestor(top, commit, head):
+            raise ReachRefusedError(f"handoff base {base} must precede HEAD")
+        return _git(top, "diff", "--name-only", "--no-renames", "-z", commit, head, "--")
+    except OSError as error:
+        raise ReachRefusedError(f"cannot read handoff range: {error}") from error
+
+
+class _Handoff:
+    """Worker obligations from the cumulative diff. Credit only steps the chain counts."""
+
+    def __init__(self, top: str, paths: list[str], reach: Reach | None):
+        self.commands = {"typos", "python tests/commit_subjects.py"}
+        self.modules: set[str] = set()
+        self.scripts: set[str] = set()
+        self.related: set[str] = set()
+        self.web_test = False
+        if reach is not None:
+            self.commands.add("mypy")
+            self.modules.update(reach.select(paths))
+            self.modules.difference_update(affected.left_to_integration(self.modules, paths))
+            if not self.modules:
+                self.commands.add("python tests/affected.py (empty selection)")
+        if any(path.startswith(affected.WEB) for path in paths):
+            self.scripts.update(("lint", "typecheck", "check:ui-system", "lint:dead"))
+            self.related.update(affected.web_files(paths, Path(top)))
+
+    def credit(self, link: Link, entry: Mapping[str, object], ran: _Ran | None) -> None:
+        argv = _argv(entry)
+        if not argv or not entry.get("cwd"):
+            return
+        root = str(link.tree["worktree"])
+        where = _directory(entry)
+        program = _word(argv[0]).lower().removesuffix(".exe").removesuffix(".cmd")
+        args = argv[1:]
+        if where == _package(root, "web"):
+            if program == "npm":
+                if args in (["test"], ["run", "test"]):
+                    self.web_test = True
+                elif args == ["run", "test:unit"]:
+                    self.related.clear()
+                elif args == ["run", "typecheck", "--", "--force"]:
+                    self.scripts.discard("typecheck")
+                elif len(args) == 2 and args[0] == "run":
+                    self.scripts.discard(args[1])
+            elif program == "npx" and args[:2] == ["vitest", "related"]:
+                files = [arg for arg in args[2:] if not arg.startswith("--maxWorkers=")]
+                if "--run" in files and not any(
+                    arg.startswith("-") and arg != "--run" for arg in files
+                ):
+                    self.related.difference_update(files)
+            return
+        if where != git_worktrees.canonical(root):
+            return
+        if program == "typos" and not args and entry["name"] == "typos":
+            self.commands.discard("typos")
+        if program == "mypy" and not args:
+            self.commands.discard("mypy")
+        if not re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", program):
+            return
+        args = _after_interpreter_options(args)
+        if args == ["-m", "mypy"]:
+            self.commands.discard("mypy")
+        elif (
+            len(args) == 1
+            and args[0].replace("\\", "/").removeprefix("./") == "tests/commit_subjects.py"
+        ):
+            self.commands.discard("python tests/commit_subjects.py")
+        elif (
+            ran is not None
+            and ran.program is not None
+            and (
+                args[:2] == ["-m", "unittest"]
+                or args[0].replace("\\", "/").removeprefix("./")
+                in {"tests/affected.py", "tests/parallel.py"}
+            )
+        ):
+            if args[0].endswith("affected.py") and link.newest:
+                self.commands.discard("python tests/affected.py (empty selection)")
+            self.modules = {name for name in self.modules if not ran.covers(name)}
+
+    def missing(self, top: str) -> list[str]:
+        if self.web_test:
+            scripts = _test_expansion(top)
+            self.scripts.difference_update(scripts)
+            if "test:unit" in scripts:
+                self.related.clear()
+        return [
+            *sorted(self.commands),
+            *(f"npm run {name}" for name in sorted(self.scripts)),
+            *(f"vitest related {name}" for name in sorted(self.related)),
+            *sorted(self.modules),
+        ]
+
+
 def _judge(
-    links: list[Link], current: Mapping[str, object], required: Sequence[str]
+    links: list[Link], current: Mapping[str, object], required: Sequence[str], handoff: str | None
 ) -> tuple[int, str, BrowserRerun]:
     top = str(current["worktree"])
     web_names = Names(top)
     spec_reach = SpecReach(top)
     reach: Reach | None = None
+    expected = None
+    if handoff is not None:
+        paths = _handoff_paths(top, handoff, current)
+        if any(path != "CLAUDE.md" and not path.startswith(".agents/rules/") for path in paths):
+            reach = reach_for(top)
+        expected = _Handoff(top, paths, reach)
 
     def reached(link: Link) -> dict[str, str]:
         nonlocal reach
@@ -1219,7 +1344,8 @@ def _judge(
         for entry, ran in mine:
             same = [other for other in covered if ran.same_program(other)]
             if entry["exit"] == 0:
-                if _superseded(ran, same):
+                empty_selection = expected is not None and link.newest and ran.units == frozenset()
+                if not empty_selection and _superseded(ran, same):
                     continue
             elif ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), same):
                 # A failure needs a newer pass even for modules the changes touched.
@@ -1237,7 +1363,18 @@ def _judge(
 
     if problems:
         return run_record.REFUSED, "refused: " + "; ".join(problems), rerun
-    return (*_verdict(links, counting, required, excused, repaired, repeats), rerun)
+    code, said = _verdict(links, counting, required, excused, repaired, repeats)
+    if expected is not None and code == run_record.PASSED:
+        by_entry = {id(entry): ran for _, entry, ran, _ in runs}
+        for owner, entry in counting:
+            if entry["exit"] == 0 or id(entry) in repaired:
+                expected.credit(owner, entry, by_entry.get(id(entry)))
+        missing = expected.missing(top)
+        if missing:
+            why = f"refused: incomplete handoff {handoff}..HEAD, missing " + ", ".join(missing)
+            return run_record.REFUSED, said + "\n" + why, rerun
+        said += f"\nhandoff {handoff}..HEAD passed"
+    return code, said, rerun
 
 
 def _touched(
