@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 import { shot } from './boardPage.ts'
 import { conversations, openFirstConversation } from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
+import { inSightClear } from './heldWrite.ts'
 import { openCard } from './openSessionPage.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
@@ -79,4 +80,31 @@ for (const setup of conversations) {
       await expect(mentions).toHaveCount(0)
     })
   }
+}
+
+for (const { source, disclosure, branch } of [
+  { source: 'list', disclosure: /Subagents \(87\)/u, branch: /Review 87.*sample-child-87/u },
+  {
+    source: 'history',
+    disclosure: /Conversation links \(87\)/u,
+    branch: /Review 42.*sample-child-42/u,
+  },
+]) {
+  test(`return after resize shows the selected branch in the ${source}`, async ({ page }, info) => {
+    const setup = conversations[0]
+    await openCard(page, { ...setup, width: 1280 })
+    await page.setViewportSize({ width: 1280, height: 911 })
+    await transcriptFixture(page, false, 87)
+    const panel = await openFirstConversation(page, setup)
+    const toggle = panel.getByRole('button', { name: disclosure })
+    await toggle.press('Enter')
+    const entry = panel.getByRole('button', { name: branch })
+    await entry.click()
+    await expect(panel.getByText('Fictional child response')).toBeVisible()
+    await page.setViewportSize({ width: 320, height: 540 })
+    await panel.getByRole('button', { name: setup.parent }).press('Enter')
+    await expect(entry).toBeFocused()
+    await page.screenshot(shot(info, `returned-${source}.png`))
+    await expect.poll(() => inSightClear(entry)).toBe(true)
+  })
 }

@@ -91,7 +91,8 @@ async function back(index: number) {
   trail.value = trail.value.slice(0, index + 1)
   triggers.splice(index)
   await nextTick()
-  if (props.active && trigger?.isConnected) moveFocus(trigger, { preventScroll: true })
+  // A hidden page can reflow. Let focus reveal an offscreen trigger without moving a visible one.
+  if (props.active && trigger?.isConnected) moveFocus(trigger)
 }
 </script>
 <template>

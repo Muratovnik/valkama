@@ -11,9 +11,11 @@ import { workspaceConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
+import { inSightClear } from './heldWrite.ts'
 import { installInputRequestBackend } from './inputRequestBackend.ts'
 import { heldCard, IN_VSCODE, openPlanFor, threeAgents } from './openSessionFixtures.ts'
 import { now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
 const hash = `f123a456${'a'.repeat(32)}`
@@ -273,3 +275,23 @@ for (const width of [390, 720]) {
     await expect(page).toHaveURL(address)
   })
 }
+
+test('return from a branch distinguishes questions from the parent on a phone', async ({
+  page,
+}, info) => {
+  const preview = await openReader(page, 320)
+  await transcriptFixture(page)
+  await preview.getByRole('button', { name: 'Open conversation in a tab' }).click()
+  const panel = workspaceConversation(page, 'Session transcript')
+  await panel.getByRole('button', { name: /Read subagent transcript/u }).click()
+  await expect(panel.getByText('Fictional child response')).toBeVisible()
+  const parent = panel.getByRole('button', { name: 'Back to parent conversation' })
+  const questions = panel.getByRole('button', { name: 'Back to questions' })
+  await page.setViewportSize({ width: 320, height: 540 })
+  await page.screenshot(shot(info, 'return-options.png'))
+  expect(await inSightClear(parent)).toBe(true)
+  expect(await inSightClear(questions)).toBe(true)
+  await expect(questions).toHaveText('Questions')
+  await questions.press('Enter')
+  await expect(questionsPanel(page).getByRole('radio', { name: 'No', exact: true })).toBeChecked()
+})
