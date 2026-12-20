@@ -262,6 +262,10 @@ export type WorkFilterRow = OptionRow & {
   mark?: FacetMark
 }
 
+export function filterIndicator(row: WorkFilterRow) {
+  return row.icon === 'close' ? 'minus' : 'check'
+}
+
 /**
  * The token a row stands for, by the key `tokenKey` gave it; undefined for a key of no token. A
  * period's token keeps the days the filter holds for it (`closedToken`).

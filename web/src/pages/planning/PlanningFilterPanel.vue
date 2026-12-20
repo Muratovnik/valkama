@@ -8,6 +8,7 @@ import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
 import PlanningFilterGroup from '@/pages/planning/PlanningFilterGroup.vue'
 import PlanningPeriod from '@/pages/planning/PlanningPeriod.vue'
 
+import { filterIndicator } from '@/features/work-filter/filterOptions.ts'
 import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
@@ -44,6 +45,9 @@ useEventListener(panel, 'keydown', (event) => {
   event.preventDefault()
   emit('close')
 })
+// The period and simple switches already show their draft state. Value chips
+// also carry the include/exclude control, even when their group is collapsed.
+const valueChips = computed(() => work.chips.value.filter((chip) => chip.operator))
 const conditions = computed(() => work.source.conditions?.()?.rows)
 function pick(key: string, facet: string | null) {
   work.pick(key, facet, draft.value.text)
@@ -96,7 +100,7 @@ const groups = computed(() =>
     </div>
     <FacetFilterChips
       class="draft-chips"
-      :chips="work.chips.value"
+      :chips="valueChips"
       :label="t('workItem.filter.tokens')"
       @remove="work.remove"
       @negate="work.negate"
@@ -111,6 +115,8 @@ const groups = computed(() =>
         <ToggleChip
           v-for="row in conditions"
           :key="row.key"
+          :indicator="filterIndicator(row)"
+          :aria-label="row.name ?? row.text"
           :pressed="!!row.selected"
           @toggle="pick(row.key, null)"
           >{{ row.text }}</ToggleChip

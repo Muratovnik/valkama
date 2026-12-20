@@ -37,7 +37,7 @@ test('Filters has a panel; only an explicit key opens the shortcuts, a facet its
   await board(page)
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible()
   await field(page).click()
-  await expect(field(page)).toHaveAttribute('placeholder', 'Filter: reference, title…')
+  await expect(field(page)).toHaveAttribute('placeholder', 'Search by reference or title')
   await expanded(page, 'false')
   await expect(menu(page)).toBeHidden()
 

@@ -5,15 +5,19 @@
  * Not a segment. A segmented control is one choice among exclusive options;
  * these are independent switches a reader presses in any combination, such as
  * the Work filter's presets. Pressed is the chosen segment's ground, the full
- * ink and a bar under what it says, so it reads as on without a colour that
+ * ink and a non-colour cue, so it reads as on without a colour that
  * means something else and with more than a change of tone.
  *
  * A press changes no box. A check set beside the words made the chip 18px wider,
  * and everything along the row moved to make that room, and back.
  */
-withDefaults(
+import { computed } from 'vue'
+
+const props = withDefaults(
   defineProps<{
     pressed: boolean
+    /** Filter choices reserve a mark, unless the content itself changes (e.g. = and ≠). */
+    indicator?: 'check' | 'minus' | 'content' | 'bar'
     /**
      * The target an icon button has, for a toggle a narrow host shows as its sign alone:
      * under a finger or on a phone-wide screen it answers a press across
@@ -21,25 +25,41 @@ withDefaults(
      */
     reach?: boolean
   }>(),
-  { reach: false },
+  { reach: false, indicator: 'bar' },
 )
 
 const emit = defineEmits<{ toggle: [] }>()
+const bar = computed(() => props.indicator === 'bar')
+const mark = computed(() => {
+  if (props.indicator === 'content' || bar.value) return null
+  if (!props.pressed) return ''
+  return props.indicator === 'minus' ? '−' : '✓'
+})
 </script>
 
 <template>
   <button
     class="toggle-chip"
     type="button"
-    :class="{ reach }"
+    :class="{ reach, bar }"
     :aria-pressed="pressed"
     @click="emit('toggle')"
   >
+    <span
+      v-if="mark !== null"
+      class="toggle-mark"
+      aria-hidden="true"
+      >{{ mark }}</span
+    >
     <slot />
   </button>
 </template>
 
 <style scoped>
+.toggle-mark {
+  width: 1em;
+}
+
 /* A compact control, the height of the segmented control beside it. */
 .toggle-chip {
   position: relative;
@@ -89,7 +109,7 @@ const emit = defineEmits<{ toggle: [] }>()
       }
     }
 
-    &::after {
+    &.bar::after {
       content: '';
       position: absolute;
       inset-block-end: var(--space-1);

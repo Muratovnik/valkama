@@ -98,6 +98,30 @@ describe('the work bar', () => {
     expect(wrapper.find('[aria-label="Work queue"]').exists()).toBe(false)
   })
 
+  it('shows each applied condition once and keeps its controls in the panel', () => {
+    const wrapper = bar({
+      filtered: true,
+      filter: { text: '', asked: true, closed: { period: 'today', from: '', to: '' } },
+    })
+    expect(wrapper.get('input[role="combobox"]').attributes('placeholder')).toBe(
+      'Search by reference or title',
+    )
+    const buttons = wrapper
+      .get('header')
+      .findAll('button')
+      .map((button) => button.text())
+    expect(buttons.filter((word) => word === 'Filters')).toHaveLength(1)
+    expect(buttons.filter((word) => word === 'Waiting for my answer')).toHaveLength(1)
+    expect(wrapper.get('[aria-label="Remove from filter: Waiting for my answer"]').text()).toBe(
+      'Waiting for my answer',
+    )
+    expect(wrapper.get('[aria-label="Remove from filter: Closed today"]').text()).toBe(
+      'Closed today',
+    )
+    expect(wrapper.find('[aria-label="Period"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Date event"]').exists()).toBe(false)
+  })
+
   it('offers the groupings of the current view and omits arrangement on the graph', async () => {
     const wrapper = bar({ grouping: 'goal' })
     const { grouping } = viewMenu(wrapper)

@@ -417,6 +417,17 @@ const returnLabel = computed(() => {
   })
 })
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
+// The unfiltered disclosure counts only other spaces. Keep the total in the
+// bar when some of those cards have local columns or a filter mixes in goals.
+const barCounts = computed(() => {
+  const total = counts.value
+  return stageReady.value &&
+    !filtered.value &&
+    total.elsewhere &&
+    total.elsewhere === boardMatches.value.length
+    ? { ...total, elsewhere: 0 }
+    : total
+})
 const boardMatchesTitle = computed(() =>
   t(filtered.value ? 'workItem.outsideMatches' : 'workItem.countsExclude.otherSpaces', {
     count: boardMatches.value.length,
@@ -488,7 +499,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       :reading="reading"
       :categories="categories"
       :chain="chipReference"
-      :counts="counts"
+      :counts="barCounts"
       :exclusion="barExclusion"
       :filter="filter"
       :filtered="filtered"

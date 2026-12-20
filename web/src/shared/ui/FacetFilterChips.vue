@@ -190,6 +190,7 @@ defineExpose({ focusLast })
           v-if="chip.operator"
           v-tooltip.name="chip.operator.name"
           class="filter-chip-operator"
+          indicator="content"
           :pressed="chip.operator.pressed"
           :aria-label="chip.operator.name"
           @toggle="emit('negate', chip.key)"

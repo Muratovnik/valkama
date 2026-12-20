@@ -61,7 +61,7 @@ for (const width of [1440, 1024]) {
     expect(geometry.oneLine, 'one row of controls').toBe(true)
     expect(geometry.height).toBeLessThanOrEqual(84)
     // The field has room for its whole hint here.
-    await expect(field(page)).toHaveAttribute('placeholder', 'Filter: reference, title…')
+    await expect(field(page)).toHaveAttribute('placeholder', 'Search by reference or title')
     // The one primary action ends the row.
     const primary = await page.getByRole('button', { name: 'New task', exact: true }).boundingBox()
     expect(Math.abs((primary?.x ?? 0) + (primary?.width ?? 0) - geometry.end)).toBeLessThanOrEqual(
@@ -301,7 +301,7 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
   await open(page, 390, 844)
   // The whole hint was cut to half a word; the short one fits, and the
   // field's name stays whole.
-  await expect(field(page)).toHaveAttribute('placeholder', 'Filter')
+  await expect(field(page)).toHaveAttribute('placeholder', 'Search')
   await expect(field(page)).toHaveAccessibleName('Filter work')
   const hint = await field(page).evaluate((input: HTMLInputElement) => {
     const style = getComputedStyle(input)
@@ -317,7 +317,7 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
     }
   })
   expect(hint.text, JSON.stringify(hint)).toBeLessThanOrEqual(hint.room)
-  // The quick controls have a line between search and counts.
+  // The panel button and the count share a line below search.
   const line = async () =>
     page.locator('.workspace-head').evaluate((head) => {
       const box = (selector: string) =>
@@ -325,16 +325,16 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
       return {
         height: head.getBoundingClientRect().height,
         rowBottom: box('.workspace-filter').bottom,
-        quickTop: box('.workspace-quick').top,
-        quickBottom: box('.workspace-quick').bottom,
+        openerTop: box('.workspace-opener').top,
+        openerBottom: box('.workspace-opener').bottom,
         figuresTop: box('.workspace-figures').top,
       }
     })
   const resting = await line()
-  expect(resting.quickTop).toBeGreaterThanOrEqual(resting.rowBottom)
-  expect(resting.quickBottom - resting.quickTop).toBeLessThanOrEqual(44)
-  expect(resting.height - (resting.quickBottom - resting.rowBottom)).toBeLessThanOrEqual(100)
-  expect(resting.figuresTop).toBeGreaterThanOrEqual(resting.quickBottom)
+  expect(resting.openerTop).toBeGreaterThanOrEqual(resting.rowBottom)
+  expect(resting.openerBottom - resting.openerTop).toBeLessThanOrEqual(44)
+  expect(resting.height - (resting.openerBottom - resting.rowBottom)).toBeLessThanOrEqual(100)
+  expect(resting.figuresTop).toBe(resting.openerTop)
   // A filter's reset rides the counts' line without another line, so the work
   // does not move as a filter turns on.
   await field(page).fill('MAIN')

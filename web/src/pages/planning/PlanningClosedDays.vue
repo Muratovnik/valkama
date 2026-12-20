@@ -14,7 +14,6 @@ import PeriodOwnDays from '@/widgets/period-bar/components/PeriodOwnDays.vue'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import { dayOf, localDay } from '@/shared/lib/periodDays.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 const filter = defineModel<WorkFilter>('filter', { required: true })
 const { t } = useI18n()
@@ -22,18 +21,7 @@ const { t } = useI18n()
 const own = computed(() => (filter.value.closed?.period === 'custom' ? filter.value.closed : null))
 /** The last day a field can name: the day the board was opened on. */
 const today = localDay(new Date())
-const event = computed({
-  get: () => filter.value.closed?.event ?? 'closed',
-  set: (value: string) => {
-    if (!filter.value.closed) return
-    const { period, from, to } = filter.value.closed
-    filter.value = {
-      ...filter.value,
-      closed: { period, from, to, ...(value === 'created' ? { event: 'created' as const } : {}) },
-    }
-  },
-})
-const range = computed(() => (event.value === 'created' ? 'createdIn' : 'closedIn'))
+const range = computed(() => (own.value?.event === 'created' ? 'createdIn' : 'closedIn'))
 const words = computed(() => ({
   from: t(`workItem.filter.${range.value}.from`),
   reversed: t('workItem.filter.closedIn.reversed'),
@@ -44,19 +32,9 @@ function setDay(next: { from: string } | { to: string }) {
   const day = dayOf('from' in next ? next.from : next.to)
   if (own.value && day) filter.value = { ...filter.value, closed: { ...own.value, ...next } }
 }
-const events = computed(() =>
-  ['closed', 'created'].map((value) => ({ value, label: t(`workItem.filter.${value}`) })),
-)
 </script>
 
 <template>
-  <ChoiceSelect
-    v-if="filter.closed"
-    v-model="event"
-    size="compact"
-    :label="t('workItem.filter.event')"
-    :options="events"
-  />
   <PeriodOwnDays
     v-if="own"
     :cut="false"
