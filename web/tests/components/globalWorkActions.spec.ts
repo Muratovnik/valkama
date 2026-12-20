@@ -65,6 +65,33 @@ describe('the finder shortcut', () => {
   })
 })
 
+describe('opening questions while reading a conversation', () => {
+  const portfolio = {
+    space: spaceRef,
+    project: null,
+    kinds: [],
+    labels: [],
+    ownQuestionsOnly: true,
+  }
+  it.each([
+    ['the global inbox', null],
+    ['another space', { ...portfolio, space: { ...spaceRef, space_key: 'BETA' } }],
+    ['a filtered board', { ...portfolio, ownQuestionsOnly: false, labels: ['review'] }],
+  ] as const)('opens %s instead of resuming the previous queue', (_, requested) => {
+    const { actions, wrapper } = shell()
+    try {
+      actions.openRequests(portfolio)
+      actions.requestsReader.value = 'conversation'
+      expect(actions.requestsVisible.value).toBe(false)
+      actions.openRequests(requested)
+      expect(actions.requestsVisible.value).toBe(true)
+      expect(actions.requestsScope.value).toEqual(requested)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
+
 describe('a place asked for over the module', () => {
   it('is written, and the questions and the finder close for it', () => {
     const { actions, writeRoute, wrapper } = shell()
