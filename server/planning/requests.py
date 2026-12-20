@@ -506,7 +506,9 @@ def list_page(
     if within is not None:
         clauses.extend(within[0])
         parameters.extend(within[1])
-    if term:
+    if status == "pending":
+        clauses.append("r.status='pending'")
+    elif term:
         clauses.append("r.status='answered'")
     after = request_model.timestamp(answered_after, "answered_after")
     if after is not None:
