@@ -72,7 +72,7 @@ you have room again.
 
 If **Back** hides a board or card while you are filling in a form, choose
 its tab to resume. Its close button also brings the form back so you can
-finish or cancel it. If you already chose **Create work item** and the
+finish or cancel it. If you already chose **Create** and the
 server confirms it while you are elsewhere, the notification shows the new
 reference. Your current tab stays open.
 

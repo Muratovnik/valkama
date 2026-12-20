@@ -512,7 +512,7 @@ const filteredTitle = computed(() =>
   countedItems.value.length ? t('workItem.filter.empty') : emptyTitle.value,
 )
 const hiddenDescription = computed(() =>
-  countedItems.value.length
+  countedItems.value.length && !filter.value.closed
     ? t('workBrief.hidden', { count: countedItems.value.length })
     : undefined,
 )

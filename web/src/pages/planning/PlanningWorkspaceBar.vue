@@ -125,7 +125,10 @@ const {
   counts: countsText,
   elsewhere: elsewhereText,
   rows: rowsText,
-} = useWorkBarLine(() => props)
+} = useWorkBarLine(
+  () => props,
+  () => filter.value.closed,
+)
 const closedFirst = computed(() => closedText.value && !props.counts.matchedOpen)
 /** The space the line breaks at between two facts with no separator; markup drops a bare one. */
 const BETWEEN = ' '
@@ -321,19 +324,30 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         >
           · {{ rowsText }}</span
         ><template v-if="filtered && !reading && revealTarget">
-          ·
           <VButton
-            size="inline"
+            v-tooltip.name="{
+              text: t('workItem.revealCard', { state: revealTarget }),
+              clipped: true,
+            }"
+            size="compact"
             variant="ghost"
             class="workspace-reveal"
             :aria-description="t('workItem.revealFirst')"
             @click="emit('reveal')"
-            >{{ t('workItem.revealCard', { state: revealTarget }) }}</VButton
-          ></template
+          >
+            <VIcon
+              class="workspace-locate"
+              name="locate"
+              :size="16"
+            />
+            <span class="workspace-location">{{
+              t('workItem.revealCard', { state: revealTarget })
+            }}</span>
+          </VButton></template
         ><template v-if="filtered || restored">
-          ·
+          <template v-if="reading || !revealTarget"> · </template>
           <VButton
-            size="inline"
+            size="compact"
             variant="ghost"
             :aria-description="resetDescription"
             @click="reset"
@@ -500,10 +514,13 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 
 .workspace-reveal {
   max-width: 100%;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  margin-inline: var(--space-1);
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.workspace-locate {
+  display: none;
 }
 
 .workspace-left-out {
@@ -619,9 +636,36 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   }
 
   .workspace-figures {
-    --space-fill-inset: var(--space-1);
+    --space-compact-button-inset: var(--space-1);
+    --size-button-target: var(--size-control-target);
 
+    flex-basis: 0;
     min-block-size: var(--size-control-target);
+  }
+
+  .workspace-fact {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .workspace-locate {
+    display: block;
+  }
+
+  .workspace-head:has(.workspace-reveal) {
+    .workspace-opener,
+    .workspace-commands {
+      align-self: flex-end;
+    }
+  }
+
+  .workspace-location {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .workspace-opener {

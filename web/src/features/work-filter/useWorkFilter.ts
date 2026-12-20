@@ -122,7 +122,9 @@ export function useWorkFilter(input: {
   const labelRule = computed(() => filter.value.labelsMatch ?? 'all')
   const labelSummary = computed(() => {
     const included = filter.value.labels?.length ?? 0
-    return included >= 3 ? t(`workItem.filter.labelsMatch.${labelRule.value}.name`) : undefined
+    if (included < 3) return undefined
+    const rule = t(`workItem.filter.labelsMatch.${labelRule.value}.name`)
+    return `${rule} (${included})`
   })
 
   const chips = computed<FacetChip[]>(() => {

@@ -2514,6 +2514,8 @@ address a negated value rides its facet's own key behind `%-`, which no older li
 is on, so the work does not move as a filter turns on. Identify the population behind
 each count. Distinguish matches from displayed rows and from work available to take.
 If closed matches are hidden, account for them even when open items also match.
+A date filter counts matches for its chosen event, including zero. Creation
+includes tasks that have since closed. Keep matches from other spaces separate.
 Offer an action beside the filtered counts to bring the first card
 in an expanded lane into view and focus it. Keep empty lanes within reach
 and respect a manual scroll.

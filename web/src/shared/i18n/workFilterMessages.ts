@@ -56,6 +56,8 @@ export const workFilterMessages = {
         'Match all fields. Within each field, match any value except excluded ones. For labels, choose all or any.',
       event: 'Date event',
       created: 'Created',
+      createdCount: 'Created {count}',
+      closedCount: 'Closed {count}',
       closed: 'Closed',
       createdIn: {
         chip: {
@@ -76,8 +78,8 @@ export const workFilterMessages = {
         chip: {
           today: 'Closed today',
           week: 'Closed this week',
-          weeks4: 'Closed in 4 weeks',
-          custom: 'Closed on my days',
+          weeks4: 'Closed in the past 4 weeks',
+          custom: 'Closed in range',
         },
         from: 'Closed from',
         to: 'Closed to',
@@ -151,6 +153,8 @@ export const workFilterMessages = {
         'Между полями действует «И», внутри поля — «ИЛИ». Исключённые значения не проходят. Для меток можно выбрать все или любую.',
       event: 'Событие',
       created: 'Созданы',
+      createdCount: 'Создано {count}',
+      closedCount: 'Закрыто {count}',
       closed: 'Закрыты',
       createdIn: {
         chip: {
@@ -172,7 +176,7 @@ export const workFilterMessages = {
           today: 'Закрыто сегодня',
           week: 'Закрыто на этой неделе',
           weeks4: 'Закрыто за 4 недели',
-          custom: 'Закрыто за свои дни',
+          custom: 'Закрыто за период',
         },
         from: 'Закрыто с',
         to: 'Закрыто по',

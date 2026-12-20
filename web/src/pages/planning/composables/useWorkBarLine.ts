@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 
+import type { ClosedPeriod } from '@/entities/work-item/utils/closedPeriod.ts'
+
 /** What the Work bar's line counts, read fresh on every change. */
 type LineInput = () => {
   /** The space's own work; `elsewhere`, the cards of other spaces that name its project. */
@@ -27,15 +29,23 @@ type LineInput = () => {
  * the filter lets through, the other spaces' cards, closed matches and the containers
  * outside a board's columns.
  */
-export function useWorkBarLine(input: LineInput) {
+export function useWorkBarLine(input: LineInput, range: () => ClosedPeriod | undefined) {
   const { t } = useI18n()
 
   /** «319 открытых из 1267», or what the filter let through of the open work. */
   const counts = computed(() => {
     const {
-      counts: { matchedOpen, open, total },
+      counts: { matchedOpen, matchedClosed, open, total },
       filtered,
     } = input()
+    const period = range()
+    if (period) {
+      // Creation includes items that have since been closed.
+      const count = matchedOpen + matchedClosed
+      return period.event === 'created'
+        ? t('workItem.filter.createdCount', { count })
+        : t('workItem.filter.closedCount', { count })
+    }
     return filtered
       ? t('workItem.filter.matched', { matched: matchedOpen, open }, open)
       : t('workItem.filter.open', { open, total }, open)
@@ -55,7 +65,7 @@ export function useWorkBarLine(input: LineInput) {
       counts: { matchedClosed },
       filtered,
     } = input()
-    return filtered && matchedClosed
+    return filtered && !range() && matchedClosed
       ? t('workItem.filter.closedToo', { closed: matchedClosed }, matchedClosed)
       : ''
   })

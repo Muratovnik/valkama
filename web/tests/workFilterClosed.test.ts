@@ -221,7 +221,7 @@ describe('its words and its menu', () => {
     const { global } = i18n()
     const chip = (closed: ClosedPeriod) => tokenName({ facet: 'closed', closed }, global.t)
     expect(chip(preset('week'))).toBe('Closed this week')
-    expect(chip(custom('2026-11-12', '2026-11-18'))).toBe('Closed on my days')
+    expect(chip(custom('2026-11-12', '2026-11-18'))).toBe('Closed in range')
     global.locale.value = 'ru'
     expect(chip(preset('week'))).toBe('Закрыто на этой неделе')
     expect(chip(preset('weeks4'))).toBe('Закрыто за 4 недели')

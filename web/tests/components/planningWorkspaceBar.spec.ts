@@ -257,6 +257,26 @@ describe('the work bar', () => {
     },
   )
 
+  it.each([
+    ['en', { period: 'today' }, [0, 0], 'Closed 0 · Reset'],
+    ['ru', { period: 'week' }, [0, 3], 'Закрыто 3 · Сбросить'],
+    ['ru', { period: 'today', event: 'created' }, [0, 0], 'Создано 0 · Сбросить'],
+    ['en', { period: 'week', event: 'created' }, [2, 1], 'Created 3 · Reset'],
+  ] as const)(
+    'counts the selected date event in %s even with no matches (%j)',
+    (locale, closed, [matchedOpen, matchedClosed], expected) => {
+      const wrapper = bar(
+        {
+          counts: { ...COUNTS, matchedOpen, matchedClosed },
+          filter: { text: '', closed },
+          filtered: true,
+        },
+        locale,
+      )
+      expect(wrapper.get('.workspace-figures').text()).toBe(expected)
+    },
+  )
+
   it('takes the filter back to nothing from the line of state', async () => {
     const wrapper = bar({ filter: { text: 'x', labels: ['ui'] }, filtered: true })
     await wrapper.get('.workspace-figures button').trigger('click')
@@ -330,7 +350,7 @@ describe('the work bar', () => {
         filtered: true,
         filter: { text: '', labels, labelsMatch, not: { labels: ['old'] } },
       })
-      expect(wrapper.get('.workspace-chips').text()).toContain(rule)
+      expect(wrapper.get('.workspace-chips').text()).toContain(`${rule} (3)`)
       expect(wrapper.findAll('.filter-chip-join')).toHaveLength(0)
       expect(wrapper.findAll('.filter-chip').map((chip) => chip.text())).toEqual([
         ...labels,
