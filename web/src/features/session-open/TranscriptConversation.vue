@@ -5,7 +5,7 @@
  * The header lets the reader move to a loaded message or failed tool and back to the row
  * at the reading edge, without expanding details, changing the order or losing a parent page.
  */
-import { computed, nextTick, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
@@ -96,10 +96,8 @@ const inspected = new Set<string>()
 const blocks = computed<ReturnType<typeof transcriptBlocks>>((previous) =>
   transcriptBlocks(rows.value, inspected, previous),
 )
-function inspect(key?: string) {
-  if (key) inspected.add(key)
-  // Opening a disclosure is a request to read here, even at the live edge.
-  void nextTick(scrolled)
+function inspect(key: string) {
+  inspected.add(key)
 }
 function forget(key: string) {
   inspected.delete(key)
@@ -163,10 +161,7 @@ defineExpose({ jumps, labelFor })
             tabindex="-1"
             :data-transcript-group="block.key"
           >
-            <VDisclosure
-              class="transcript-group"
-              @update:open="inspect()"
-            >
+            <VDisclosure class="transcript-group">
               <template #summary>
                 <span>{{ t('transcript.calls', { count: block.calls.length }) }}</span>
                 <span
@@ -184,7 +179,6 @@ defineExpose({ jumps, labelFor })
                   :repeat-time="call.repeatTime"
                   :same-day="call.sameDay"
                   :target="target"
-                  @inspect="inspect()"
                 />
               </ol>
             </VDisclosure>

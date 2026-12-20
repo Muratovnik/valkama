@@ -27,8 +27,79 @@ async function open(entries: object[], live = false) {
   return { wrapper, request }
 }
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('holds the chosen disclosure through later layout passes and resumes following on demand', async () => {
+  const observers = new Map<Element, ResizeObserverCallback>()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      private readonly callback: ResizeObserverCallback
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback
+      }
+      observe(element: Element) {
+        observers.set(element, this.callback)
+      }
+      unobserve(element: Element) {
+        observers.delete(element)
+      }
+      disconnect() {}
+    },
+  )
+  const { wrapper, request } = await open([...pair('a'), ...pair('b'), ...pair('c')])
+  try {
+    const region = wrapper.get('[role="region"]')
+    const box = region.element as HTMLElement
+    let height = 400
+    Object.defineProperties(box, {
+      clientHeight: { value: 200 },
+      scrollHeight: { get: () => height },
+    })
+    box.scrollTop = 200
+    const resize = () => observers.get(box)?.([], {} as ResizeObserver)
+    const group = wrapper.get('[data-transcript-group] button')
+    await group.trigger('click')
+    await flushPromises()
+    // The disclosure grows only after the tick that changed its open state.
+    height += 120
+    resize()
+    expect(box.scrollTop).toBe(200)
+    const selected = wrapper.get('[data-transcript-entry="b"] button')
+    let start = 270
+    vi.spyOn(selected.element, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, start - box.scrollTop, 100, 30),
+    )
+    request
+      .mockResolvedValueOnce(Response.json({ text: 'input', truncated: false }))
+      .mockResolvedValueOnce(Response.json({ text: 'output', truncated: false }))
+    await selected.trigger('click')
+    await flushPromises()
+    height += 100
+    resize()
+    expect(box.scrollTop).toBe(200)
+    // Another response increases the space above this call.
+    start += 48
+    height += 48
+    resize()
+    expect(selected.element.getBoundingClientRect().top).toBe(70)
+    box.scrollTop = 170
+    await region.trigger('scroll')
+    height += 40
+    resize()
+    expect(box.scrollTop).toBe(170)
+    const jump = wrapper.findAll('button').find((button) => button.text() === 'Go to latest')
+    expect(jump).toBeDefined()
+    await jump?.trigger('click')
+    height += 60
+    resize()
+    expect(box.scrollTop).toBe(height)
+  } finally {
+    wrapper.unmount()
+  }
 })
 
 it('folds runs with results, preserving errors, messages, child links and pending calls', async () => {
