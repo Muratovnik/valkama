@@ -425,10 +425,10 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 /* Separate sessions without interrupting the rows of agents within one session. */
 .agent-group + .agent-group {
   margin-block-start: var(--space-3);
-}
 
-.agent-group + .agent-group:has(.session-summary) {
-  margin-block-start: var(--space-8);
+  &:has(.session-summary) {
+    margin-block-start: var(--space-8);
+  }
 }
 
 /* Use one set of column widths through the session, run and totals rows. */
