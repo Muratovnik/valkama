@@ -107,11 +107,6 @@ defineExpose({ jumps, labelFor })
 </script>
 <template>
   <div class="transcript-conversation">
-    <TranscriptChildren
-      :active="activeSession"
-      :branches="branches"
-      @child="(target, trigger) => emit('child', target, trigger)"
-    />
     <div
       ref="feed"
       class="transcript-feed"
@@ -200,6 +195,11 @@ defineExpose({ jumps, labelFor })
         </template>
       </ol>
     </div>
+    <TranscriptChildren
+      :active="activeSession"
+      :branches="branches"
+      @child="(target, trigger) => emit('child', target, trigger)"
+    />
     <small
       v-if="prepending"
       class="transcript-progress"
@@ -292,7 +292,7 @@ defineExpose({ jumps, labelFor })
 .transcript-conversation {
   position: relative;
   display: grid;
-  grid-template-rows: fit-content(32%) minmax(0, max-content) auto;
+  grid-template-rows: minmax(0, 1fr) fit-content(32%) auto;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
@@ -300,10 +300,9 @@ defineExpose({ jumps, labelFor })
 }
 
 .transcript-feed {
-  /* Keep the offscreen labels of tool rows inside this scroller. Otherwise
-     focusing a row can scroll the entire dialog, including the list above. */
+  /* Keep the offscreen labels of tool rows inside this scroller. */
   position: relative;
-  grid-row: 2;
+  grid-row: 1;
   min-width: 0;
   min-height: 0;
   padding: var(--space-3) var(--space-transcript-inset);

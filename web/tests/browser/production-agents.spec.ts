@@ -67,17 +67,15 @@ for (const width of [1440, 390]) {
       if (!name) return false
       const title = name.getBoundingClientRect()
       const action = button.getBoundingClientRect()
-      return (
-        action.top < title.top + Number.parseFloat(getComputedStyle(name).lineHeight) &&
-        action.left >= title.right
-      )
+      const style = getComputedStyle(name)
+      const firstLine =
+        title.top + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.lineHeight) / 2
+      return Math.abs(action.top + action.height / 2 - firstLine) <= 1 && action.left >= title.right
     })
     expect(staysWithName, 'the transcript opens beside the first line of the name').toBe(true)
-    // Said once for the group, not in each of its 94 rows.
-    await expect(section.locator('.agent-group-link')).toHaveText([
-      'ambiguous: the coordinator held 19 items',
-    ])
-    await expect(section.locator('.agent').first()).not.toContainText('ambiguous')
+    await expect(
+      section.getByRole('listitem').filter({ hasText: 'ambiguous: the coordinator held 19 items' }),
+    ).toHaveCount(94)
     await expect(section.getByRole('button', { name: /^Show /u })).toHaveCount(0)
     // The tab names it and counts it; nothing under the tab says it again.
     await expect(section.getByRole('heading')).toHaveCount(0)
@@ -167,35 +165,23 @@ test('rows with no session to open have no head and no button, and their facts s
   const section = await openAgents(page)
   await expect(section.locator('.agent')).toHaveCount(1)
   await expect(section.locator('button.open-action')).toHaveCount(0)
-  await expect(section.locator('.agent-group-link')).toHaveText([
+  await expect(section.getByRole('listitem')).toContainText(
     'ambiguous: the coordinator held 19 items',
-  ])
-  await expect(section.locator('.agent').first()).not.toContainText('ambiguous')
+  )
 })
 
-test('a group says its ambiguity once as a range of its rows, and a row keeps its count in its tooltip', async ({
-  page,
-}) => {
+test('only uncertain participants show their individual coordinator counts', async ({ page }) => {
   const agents = underOneParent()
   await installBackend(page, { agents: () => agents, openPlan: openPlanFor })
   await page.goto(CARD)
   const section = await openAgents(page)
   await expect(section.locator('.agent-group')).toHaveCount(1)
-  await expect(section.locator('.agent-group-link')).toHaveText([
-    'ambiguous: the coordinator held 13–19 items',
-  ])
-  await expect(section.locator('.agent').nth(0)).not.toContainText('ambiguous')
-  await expect(section.locator('.agent').nth(1)).not.toContainText('ambiguous')
-  await expect(section.locator('.agent').nth(2)).toContainText('wrote to this item')
-  const agentName = section.locator('.agent').first().getByText(LONG_LABEL, { exact: true })
-  await expect(agentName).toHaveAttribute(
-    'data-tooltip',
-    'ambiguous: the coordinator held 13 items',
-  )
-  await expect(section.locator('.agent').nth(1)).toHaveAttribute(
-    'aria-description',
-    'ambiguous: the coordinator held 19 items',
-  )
+  const rows = section.getByRole('listitem')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText('ambiguous: the coordinator held 13 items')
+  await expect(rows.nth(1)).toContainText('ambiguous: the coordinator held 19 items')
+  await expect(rows.nth(2)).toContainText('wrote to this item')
+  await expect(rows.nth(2)).not.toContainText('ambiguous')
 })
 
 test('with no agents the card offers no tab', async ({ page }) => {

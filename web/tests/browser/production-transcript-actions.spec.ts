@@ -249,8 +249,8 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
   const panel = await openFirstConversation(page)
   await expect(panel.locator('[data-transcript-entry="one"]')).toContainText('Review labels')
   await expect(panel.locator('[data-transcript-entry="two"]')).toContainText('Review colours')
-  await panel.getByRole('button', { name: 'Subagents (2)' }).click()
-  const siblings = panel.getByRole('navigation', { name: 'Subagents (2)', exact: true })
+  await panel.getByRole('button', { name: 'Agents (2)' }).click()
+  const siblings = panel.getByRole('navigation', { name: 'Agents (2)', exact: true })
   const first = siblings.getByRole('button', { name: /Review labels/u })
   await expect(first).toContainText('Check labels')
   await expect(siblings.getByRole('button', { name: /Review colours/u })).toContainText(
@@ -258,9 +258,9 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
   )
   const root = reads.find((query) => !query.has('progress'))?.get('session_id')
   await first.press('Enter')
-  await panel.getByRole('button', { name: 'Subagents (1)' }).click()
+  await panel.getByRole('button', { name: 'Agents (1)' }).click()
   const nested = panel
-    .getByRole('navigation', { name: 'Subagents (1)', exact: true })
+    .getByRole('navigation', { name: 'Agents (1)', exact: true })
     .getByRole('button', { name: /nested/u })
   await expect(nested).toContainText('No activity recorded')
   await nested.press('Enter')

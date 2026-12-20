@@ -19,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
 const { t, d } = useI18n()
 const expanded = ref(false)
+const chevron = computed(() => (expanded.value ? 'chevron-down' : 'chevron-right'))
 
 const rows = computed(() => {
   const all = [...props.branches]
@@ -51,15 +52,32 @@ function show(target: TranscriptTarget, event: MouseEvent) {
     class="transcript-children"
     :class="{ 'children-expanded': expanded }"
   >
-    <template #summary>
-      <span>{{ t('transcript.children', { count: rows.length }) }}</span>
-      <span v-if="ended">{{ t('transcript.finishedCount', { count: ended }) }}</span>
+    <template #trigger="{ bodyId }">
+      <VButton
+        size="compact"
+        :aria-controls="bodyId"
+      >
+        <VIcon
+          name="agent"
+          :size="16"
+        />
+        {{ t('transcript.children', { count: rows.length }) }}
+        <VIcon
+          :name="chevron"
+          :size="16"
+        />
+      </VButton>
     </template>
     <nav
       v-if="expanded"
       class="child-list"
       :aria-label="t('transcript.children', { count: rows.length })"
     >
+      <span
+        v-if="ended"
+        class="child-time"
+        >{{ t('transcript.finishedCount', { count: ended }) }}</span
+      >
       <VButton
         v-for="row in rows"
         :key="row.key"
@@ -91,11 +109,12 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 
 <style scoped>
 .transcript-children {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   padding: var(--space-2) var(--space-transcript-inset);
-  overflow: auto;
-  overscroll-behavior: contain;
+  border-block-start: 1px solid var(--color-rule);
 }
 
 .children-expanded {
@@ -105,7 +124,10 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 .child-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  margin-inline-start: var(--space-2);
+  max-block-size: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-1);
 }
 
 .child-row {

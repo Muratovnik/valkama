@@ -259,7 +259,7 @@ it('counts repeated links in order, apart from calls, unique branches and substa
     link('single'),
   ])
   try {
-    expect(wrapper.get('.transcript-children button').text()).toContain('Subagents (8)')
+    expect(wrapper.get('.transcript-children button').text()).toContain('Agents (8)')
     const groups = wrapper.findAll('[data-transcript-group]')
     expect(groups).toHaveLength(2)
     expect(groups[0].get('button').text()).toContain('Calls (2)')

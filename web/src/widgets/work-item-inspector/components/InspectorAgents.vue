@@ -8,10 +8,8 @@
  * does not prove a process is alive, and an agent cut off by a restart leaves no
  * end. It gives the last sign of activity, and «ended» only with a recorded end.
  *
- * The link is read out to the reader rather than resolved for them: a coordinator
- * holding several items puts its agent on every one of them, and the group says so once,
- * under its head, as one count or the range of its rows' counts. The row keeps its own exact
- * count in its tooltip and its accessible description.
+ * A coordinator holding several items puts its agent on every one of them.
+ * Each row gives its own count because the same session can also have exact links.
  *
  * The same grouping keeps names and transcript links stable across Agents and Analytics.
  * Only Analytics reads whole sessions. Direct shares and tree shares are separate scopes.
@@ -84,33 +82,12 @@ const words = computed<TimeWords>(() => ({
   year: (date) => d(date, 'activity'),
 }))
 
-/** Whether the coordinator behind this agent's link holds more items than this one. */
-function isAmbiguous(agent: WorkItemAgent): boolean {
-  return agent.link !== 'exact' && (agent.coordinator_items ?? 1) > 1
-}
-
 function linkWords(agent: WorkItemAgent): string {
   if (agent.link === 'exact') return t('workItem.agents.linkExact')
   const held = agent.coordinator_items ?? 1
-  return isAmbiguous(agent)
+  return held > 1
     ? t('workItem.agents.linkAmbiguous', { count: held }, held)
     : t('workItem.agents.linkClaim')
-}
-
-/**
- * The one line a group says about its ambiguous links: its count when they agree, else the
- * range of them, declined by the upper bound. Empty when no row of the group is ambiguous.
- */
-function groupAmbiguity(agents: readonly WorkItemAgent[]): string {
-  const counts = agents
-    .filter((agent) => isAmbiguous(agent))
-    .map((agent) => agent.coordinator_items ?? 1)
-  if (counts.length === 0) return ''
-  const from = Math.min(...counts)
-  const to = Math.max(...counts)
-  return from === to
-    ? t('workItem.agents.linkAmbiguous', { count: to }, to)
-    : t('workItem.agents.linkAmbiguousRange', { from, to }, to)
 }
 
 /** The runs the rows name: a goal's own, which the whole read of a goal would widen. */
@@ -131,12 +108,10 @@ const groups = computed(() =>
     return {
       ...group,
       heading: t(roster.heading),
-      ambiguity: groupAmbiguity(group.agents),
       shareLabel: props.analytics && spends ? t('workItem.usage.directScope') : undefined,
       rows: roster.rows.map(({ agent, key, spent: run, childId, shortId }) => {
         const name = agent?.label === agent?.agent_type ? '' : agent?.label
         const type = agent?.agent_type ? t('workItem.agents.type', { type: agent.agent_type }) : ''
-        const ambiguous = Boolean(agent && isAmbiguous(agent))
         const link = agent ? linkWords(agent) : ''
         const hiddenId = name || type || shortId === childId ? '' : childId
         return {
@@ -145,11 +120,10 @@ const groups = computed(() =>
           shortId,
           name,
           type,
-          ambiguous,
           link,
           readLabel: [name || type, shortId, group.shortSession].filter(Boolean).join(', '),
           childId,
-          hint: [hiddenId, ambiguous ? link : ''].filter(Boolean).join('\n') || undefined,
+          hint: hiddenId || undefined,
           figures: run ? figures({ ...run }, estimated.value) : [],
           facts: agent ? agentFacts(agent, now.value, words.value) : null,
         }
@@ -241,12 +215,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
       >
         {{ group.shareLabel }}
       </p>
-      <p
-        v-if="group.ambiguity"
-        class="agent-group-link"
-      >
-        {{ group.ambiguity }}
-      </p>
       <ul
         v-if="group.rows.length"
         class="agent-list"
@@ -256,7 +224,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
           v-for="{
             agent,
             childId,
-            ambiguous,
             facts,
             figures: spentFigures,
             hint,
@@ -280,19 +247,21 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
             >
             <RichText
               v-if="name"
-              v-tooltip.detail="hint"
+              class="agent-title"
               :source="name"
               inline
             />
             <span
               v-else-if="agent"
               v-tooltip.detail="hint"
+              class="agent-title"
               :class="{ 'agent-id': !type }"
               >{{ type || shortId }}</span
             >
             <span
               v-else
               v-tooltip.detail="hint"
+              class="agent-title"
               :class="{ 'agent-id': shortId }"
               >{{ shortId || t('workItem.usage.ownRun') }}</span
             >
@@ -393,11 +362,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
                   >{{ shortId }}</span
                 ></span
               >
-              <span
-                v-if="!ambiguous"
-                class="agent-fact"
-                >{{ link }}</span
-              >
+              <span class="agent-fact">{{ link }}</span>
             </p>
           </template>
         </li>
@@ -456,9 +421,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-}
-
-.session-summary {
   padding: var(--space-1) var(--space-2);
   margin-inline-start: calc(-1 * var(--space-2));
   background: var(--color-surface-muted);
@@ -486,14 +448,12 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 .agent-list {
   display: grid;
   grid-template-columns: subgrid;
-  row-gap: var(--space-5);
+  row-gap: var(--space-3);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
-/* Air between rows and none inside: a row reads as one record, and a line between
-   them would be one more divider on a card that holds few. */
 .agent {
   display: grid;
   grid-template-columns: subgrid;
@@ -501,6 +461,11 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   row-gap: var(--space-2);
   align-items: baseline;
   min-width: 0;
+
+  & + .agent {
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--color-rule);
+  }
 
   > * {
     grid-column: 1 / -1;
@@ -516,8 +481,10 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   font: var(--font-field-label);
   overflow-wrap: anywhere;
 
-  > :first-child {
+  .agent-title,
+  .agent-role {
     min-width: 0;
+    padding-block: calc(var(--size-control-inline) / 2 - 0.5lh);
   }
 }
 
