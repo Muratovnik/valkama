@@ -341,7 +341,12 @@ function launcherDetail(result, launcherCandidate) {
   return `${result.detail}\n\nManaged launcher:\n${attempted}`
 }
 
-async function loadValkama() {
+function cancelledStartupPage(error) {
+  if (error?.url) return error.errno === -3 && error.url.startsWith('data:')
+  return error?.message?.includes("(-3) loading 'data:")
+}
+
+async function loadValkama({ retryStartupAbort = true } = {}) {
   offeredActions = []
   const attempt = { route: requestedPath, blocked: false }
   activeLoad = attempt
@@ -353,7 +358,14 @@ async function loadValkama() {
     if (activeLoad !== attempt) return
     activeLoad = null
     const detail = navigationDetail(error)
-    log('ui-load-failed', { ms: Date.now() - loadStarted, error: detail })
+    const elapsed = Date.now() - loadStarted
+    // stop() can report the starting page's cancellation after the next
+    // loadURL begins. Only that page's abort permits one automatic retry.
+    if (retryStartupAbort && !showingValkama && !attempt.blocked && cancelledStartupPage(error)) {
+      log('startup-page-aborted', { ms: elapsed })
+      return loadValkama({ retryStartupAbort: false })
+    }
+    log('ui-load-failed', { ms: elapsed, error: detail })
     // An older page can veto the navigation to protect a draft. Neither
     // a retry page nor an automatic second load may overrule that choice.
     if (attempt.blocked || (showingValkama && error?.code === 'ERR_ABORTED')) return

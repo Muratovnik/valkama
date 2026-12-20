@@ -268,6 +268,26 @@ test('a stalled starting page is stopped before navigating to the workspace', as
   await turn()
   assert.equal(visitsAtStop, 0)
   assert.equal(run.visits[0].url, 'http://127.0.0.1:9102' + FIRST)
+  const cancelled = new Error(" (-3) loading 'data:text/html,%3Ctitle%3E'")
+  run.visits[0].failed(cancelled)
+  await turn()
+  assert.equal(run.visits[1]?.url, run.visits[0].url)
+  assert.equal(run.startupPages.length, 1)
+  run.visits[1].failed(cancelled)
+  await turn()
+  assert.equal(run.visits.length, 2)
+  assert.match(run.startupPages.at(-1), /Try again/)
+  assert.ok(!run.startupPages.at(-1).includes('%3Ctitle'))
+})
+
+test('a cancellation of the workspace itself offers Retry without reloading', async () => {
+  const run = await desktop({ address: B })
+  const error = new Error("ERR_ABORTED (-3) loading '" + run.visits[0].url + "'")
+  run.visits[0].failed(Object.assign(error, { errno: -3, url: run.visits[0].url }))
+  await turn()
+  assert.equal(run.visits.length, 1)
+  assert.match(run.startupPages.at(-1), /ERR_ABORTED/)
+  assert.match(run.startupPages.at(-1), /Try again/)
 })
 
 test('a broken starting page cannot block launch or leak its markup into errors', async () => {
