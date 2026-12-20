@@ -79,7 +79,7 @@ const label = computed(() => {
       <template v-if="chosenMark"
         ><VIcon
           v-if="!quietMark"
-          name="resolve"
+          name="check"
           :size="16"
         /><span class="visually-hidden">{{ t('requests.chosen') }}</span></template
       >

@@ -98,7 +98,10 @@ for (const [width, height, language, colorScheme, zoom] of [
     }, zoom)
     const discussion = drawer.locator('.thread-entry').filter({ hasText: 'Export schedule' })
     await expect(discussion.getByRole('button', { name: words.reply, exact: true })).toBeVisible()
-    await expect(discussion.locator('.meta-after, .thread-mark')).toHaveCount(0)
+    await expect(discussion.locator('.meta-after')).toHaveCount(0)
+    await expect(
+      discussion.getByRole('button', { name: /^(Resolve|Reopen|Разобрано|Снять отметку)$/u }),
+    ).toHaveCount(0)
     await expect(discussion).not.toContainText('Monday')
     await drawer.getByRole('tab', { name: words.tab, exact: true }).click()
     const records = drawer.locator('[data-kind="event"]').filter({ hasText: 'Export schedule' })
