@@ -276,7 +276,7 @@ test('Show on graph draws the open part of the chain, its root marked, and the r
   await section.getByRole('button', { name: 'Show on graph' }).click()
   const chip = page.locator('.graph-chip')
   // The chip counts the whole chain; the field draws the root and the 9 open members.
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await expect(page.locator('.flow-node-card')).toHaveCount(10)
   await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
   const closed = page.getByRole('switch', { name: 'Draw the closed members of the chain' })
@@ -299,7 +299,7 @@ test('Show on graph draws the open part of the chain, its root marked, and the r
   await expect(page.locator('.flow-node-card')).toHaveCount(17)
   await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
   await expect(page.locator('.flow-node-card.recessed')).toHaveCount(7)
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await page.locator('.graph').screenshot(shot(info, 'chain-graph-closed.png'))
 
   await chip.click()
@@ -323,7 +323,7 @@ test('the chain is held in the address: a reload keeps it, and leaving removes i
   const section = await openChainCard(page)
   await section.getByRole('button', { name: 'Show on graph' }).click()
   const chip = page.locator('.graph-chip')
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await expect
     .poll(() => routeState(page))
     .toEqual({
@@ -334,7 +334,7 @@ test('the chain is held in the address: a reload keeps it, and leaving removes i
   await expectGraphTab(page)
 
   await page.reload()
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await expect(page.locator('.flow-node-card')).toHaveCount(10)
   await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
   // A reload frames the root again, as entering from the card did.
@@ -369,7 +369,7 @@ test('the chain is held in the address: a reload keeps it, and leaving removes i
   await selectView(page, 'Kanban')
   const kept = { view: 'kanban', chain: 'MAIN-264', chain_scope: 'chain' }
   await expect.poll(() => routeState(page)).toEqual(kept)
-  await expect(page.locator('.workspace-chip')).toHaveText('Chain MAIN-264 · 17')
+  await expect(page.locator('.workspace-chip')).toHaveText('With discoveries · MAIN-264 · 17')
   await expect(page.locator('.work-item-board [data-reference]')).toHaveCount(17)
   await page.locator('.workspace-chip').click()
   await expect.poll(() => routeState(page)).toEqual({ view: 'kanban' })
@@ -379,7 +379,7 @@ test('the chain is held in the address: a reload keeps it, and leaving removes i
 
   // Back in the chain from a link, the chip is the other way out.
   await page.goto(graphRoute({ chain: 'MAIN-264', chain_scope: 'chain' }))
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await chip.click()
   await expect(chip).toHaveCount(0)
   await expect.poll(() => routeState(page)).toEqual({ view: 'graph' })
@@ -394,7 +394,7 @@ test('Back and Forward land on the field the address names', async ({ page }) =>
   const cardAddress = page.url()
   await section.getByRole('button', { name: 'Show on graph' }).click()
   const chip = page.locator('.graph-chip')
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await expectGraphTab(page)
   const graphAddress = page.url()
 
@@ -402,11 +402,11 @@ test('Back and Forward land on the field the address names', async ({ page }) =>
   await expect(page).toHaveURL(cardAddress)
   await expect(section).toBeVisible()
   await expect(chip).toBeHidden()
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await page.goForward()
   await expect(page).toHaveURL(graphAddress)
   await expectGraphTab(page)
-  await expect(chip).toHaveText('Chain MAIN-264 · 17')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
 
   // Leaving by the chip replaces the place rather than adding one, as a view
   // switch does, so Back is the card that was open before it.
@@ -430,7 +430,7 @@ test('a long chain opened from a link draws its open part, and all of it on requ
   const started = Date.now()
   await page.goto(graphRoute({ chain: 'MAIN-264', chain_scope: 'chain' }))
   const chip = page.locator('.graph-chip')
-  await expect(chip).toHaveText('Chain MAIN-264 · 610')
+  await expect(chip).toHaveText('With discoveries · MAIN-264 · 610')
   // The root, the 120 open members, the closed goal three of them are under and
   // the goal that closed with all of its work.
   await expect(page.locator('.flow-node-card')).toHaveCount(123)

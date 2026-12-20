@@ -7,8 +7,8 @@ import InspectorMovedConditions from '@/widgets/work-item-inspector/components/I
 import InspectorParentDialog from '@/widgets/work-item-inspector/components/InspectorParentDialog.vue'
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
 import RelationMap from '@/widgets/work-item-inspector/components/RelationMap.vue'
+import RelationTarget from '@/widgets/work-item-inspector/components/RelationTarget.vue'
 
-import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 
 import { linkWorkItems, planningRefusal } from '@/shared/api/planningApi.ts'
@@ -51,12 +51,6 @@ function linkState(link: Link): string {
   return stateName({ name: link.state_name ?? '', category: link.state_category ?? undefined })
 }
 
-const direct = ref<HTMLElement | null>(null)
-function jumpToLinks() {
-  direct.value?.focus({ preventScroll: true })
-  direct.value?.scrollIntoView({ block: 'start' })
-}
-
 const moving = ref(false)
 const pickerOpen = ref(false)
 // Keep the submission with this card, but never leave its dialog or search open over another tab.
@@ -87,13 +81,25 @@ useFocusThroughWait(
   () => busy.value,
 )
 const error = ref('')
+const waiting = computed(() => new Set(props.item.open ? props.item.waits_for : []))
+function status(link: Link) {
+  const state = linkState(link)
+  return link.kind === 'blocks' &&
+    link.direction === 'incoming' &&
+    waiting.value.has(link.reference)
+    ? t('workItem.chain.blockingNow', { state })
+    : state
+}
 const groups = computed(() =>
   LINK_KINDS.flatMap((kind) => {
     const directions = isSymmetricLink(kind)
       ? [{ key: kind, label: t(`workItem.relation.${kind}.outgoing`), match: () => true }]
       : (['outgoing', 'incoming'] as const).map((direction) => ({
           key: `${kind}-${direction}`,
-          label: t(`workItem.relation.${kind}.${direction}`),
+          label:
+            kind === 'blocks'
+              ? t(`workItem.chain.dependency.${direction}`)
+              : t(`workItem.relation.${kind}.${direction}`),
           match: (link: Link) => link.direction === direction,
         }))
     return directions
@@ -172,21 +178,8 @@ async function remove(link: Link) {
       :chain="chain"
       @open="emit('open', $event)"
     />
-    <VButton
-      v-if="chain?.total"
-      size="inline"
-      variant="ghost"
-      class="jump-links"
-      @click="jumpToLinks"
-    >
-      {{ t('workItem.chain.linksAndEvidence') }}
-    </VButton>
     <slot />
-    <section
-      ref="direct"
-      tabindex="-1"
-      class="relation-section"
-    >
+    <section class="relation-section">
       <SectionHeader
         :title="t('workItem.links')"
         :count="linkCount || ''"
@@ -262,17 +255,12 @@ async function remove(link: Link) {
               :key="`${link.direction}-${link.work_item_id}`"
               class="link-row"
             >
-              <button
-                class="link-open"
-                type="button"
-                :data-open-reference="link.reference"
-                @click="emit('open', link.reference)"
+              <RelationTarget
+                :reference="link.reference"
+                :title="link.title"
+                in-list
+                @open="emit('open', $event)"
               >
-                <span class="link-reference">{{ link.reference }}</span>
-                <span
-                  v-work-item-title="link.title"
-                  class="link-title"
-                />
                 <!-- The other end's state, when the server could say it: a finished blocker reads as finished. -->
                 <SemanticState
                   v-if="link.state_category && link.state_name"
@@ -280,9 +268,9 @@ async function remove(link: Link) {
                   variant="inline"
                   dimension="work-item-state"
                   :state="link.state_category"
-                  :label="linkState(link)"
+                  :label="status(link)"
                 />
-              </button>
+              </RelationTarget>
               <VButton
                 v-if="writable"
                 v-tooltip.name="t('workItem.unlink')"
@@ -290,7 +278,9 @@ async function remove(link: Link) {
                 variant="ghost"
                 size="inline"
                 :disabled="busy"
-                :aria-label="t('workItem.related.remove', { reference: link.reference })"
+                :aria-label="
+                  t('workItem.related.remove', { reference: link.reference, relation: group.label })
+                "
                 icon
                 @click="remove(link)"
               >
@@ -337,10 +327,6 @@ async function remove(link: Link) {
 .relations {
   display: grid;
   gap: var(--space-section);
-}
-
-.jump-links {
-  justify-self: start;
 }
 
 .relation-section {
@@ -403,44 +389,12 @@ async function remove(link: Link) {
   align-items: start;
 }
 
-.link-open {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: 1 / 4;
-  row-gap: var(--space-half);
-  align-items: baseline;
-  min-width: 0;
-  padding: var(--space-1) 0;
-  border: 0;
-  color: inherit;
-  text-align: start;
-  background: none;
-  cursor: pointer;
-}
-
-.link-reference {
-  color: var(--color-text-muted);
-  font: var(--font-line);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.link-title {
-  color: var(--color-text);
-  font: var(--font-note);
-  overflow-wrap: anywhere;
-
-  .link-open:is(:hover, :focus-visible) & {
-    text-decoration: underline;
-  }
-}
-
 /* The other end's state stands in one place on every row, whatever the title's length: in
    its own column on the title's first line, every dot on one edge. It followed the title in
    a row that wrapped, so it ended a short title's line and stood under a long one, and down
    a list it jumped between the two. A name longer than the column's room ends in an ellipsis
    and says itself whole in a hint, so one renamed state does not take every title's room. */
-.link-open .link-state {
+.link-state {
   justify-self: start;
   max-inline-size: 18ch;
 }
@@ -448,11 +402,7 @@ async function remove(link: Link) {
 /* A phone's list has no room for that column beside a title: it left titles 128px of 341.
    There the state stands under every title, at its edge. */
 @container link-groups (width < 480px) {
-  .link-title {
-    grid-column: 2 / 4;
-  }
-
-  .link-open .link-state {
+  .link-state {
     grid-row: 2;
     grid-column: 2 / 4;
     max-inline-size: 100%;

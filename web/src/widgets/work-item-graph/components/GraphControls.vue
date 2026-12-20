@@ -41,7 +41,7 @@ const atMin = computed(() => viewport.value.zoom <= minZoom.value)
 const descriptionId = useId()
 const fitDescription = computed(() => {
   if (partial) return t('graph.zoomFloor')
-  return overview ? t('graph.zoomOverview') : ''
+  return overview && !atMax.value ? t('graph.zoomOverview') : ''
 })
 const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : undefined))
 /** Where the framing control takes the camera: the whole drawing, or its beginning at the floor. */
@@ -58,8 +58,8 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
       >
         <ControlButton
           class="control-button"
-          :disabled="atMax"
-          @click="zoomIn()"
+          :aria-disabled="atMax"
+          @click="!atMax && zoomIn()"
         >
           <span
             class="control-glyph"
@@ -70,8 +70,8 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
         </ControlButton>
         <ControlButton
           class="control-button"
-          :disabled="atMin"
-          @click="zoomOut()"
+          :aria-disabled="atMin"
+          @click="!atMin && zoomOut()"
         >
           <span
             class="control-glyph"
@@ -163,7 +163,7 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
   /* One step above the sheet the buttons rest on: `--color-surface-muted` is the
      sheet's own tone, so a hover written with it drew nothing — and the keyboard's
      focus, which had its ring taken away for that fill, drew nothing either. */
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     color: var(--color-text);
     background: var(--color-surface-hover);
   }
@@ -174,7 +174,7 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
     outline-offset: -2px;
   }
 
-  &:disabled {
+  &[aria-disabled='true'] {
     opacity: 0.35;
     cursor: default;
   }

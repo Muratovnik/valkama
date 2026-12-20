@@ -4,10 +4,11 @@
  * from the card comes back to the node.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { graphRoute, longChainHere, serve } from './chainFixtures.ts'
+import { openBroadField, zoomNow, zoomOutButton } from './graphFieldCamera.ts'
 import { test } from './test.ts'
 
 /** The focused card's reference, and whether all of it is drawn inside the flow. */
@@ -89,4 +90,32 @@ test('the field is one Tab stop and the arrows walk it with the camera', async (
   await page.keyboard.press('Escape')
   await expect(page.locator('.drawer')).toHaveCount(0)
   await expect.poll(() => focusedCard(page)).toEqual({ reference: walked?.reference, drawn: true })
+})
+
+async function reachLimit(page: Page, button: Locator) {
+  await expect(button).toBeEnabled()
+  await button.focus()
+  for (let step = 0; step < 40 && (await button.isEnabled()); step += 1)
+    await page.keyboard.press('Enter')
+  await expect(button).toBeDisabled()
+  await expect(button).toBeFocused()
+  const limit = await zoomNow(page)
+  await page.keyboard.press('Enter')
+  expect(await zoomNow(page)).toBe(limit)
+  await expect(button).toBeFocused()
+}
+
+test('zoom limits keep keyboard focus and the overview stops offering zoom at maximum', async ({
+  page,
+}) => {
+  await openBroadField(page, 1280)
+  const hint = page.getByText(
+    'Fitting the whole graph shrinks card text. Zoom in to read titles.',
+    { exact: true },
+  )
+  await expect(hint).toBeVisible()
+  await reachLimit(page, page.getByRole('button', { name: 'Zoom in', exact: true }))
+  await expect(hint).toBeHidden()
+  await reachLimit(page, zoomOutButton(page))
+  await expect(hint).toBeVisible()
 })

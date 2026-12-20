@@ -32,12 +32,12 @@ import { root } from './threadFixtures.ts'
 
 const WORDS = {
   en: {
-    unlink: `Remove link to ${blockedWorkItem.reference}`,
+    unlink: `Remove link to ${blockedWorkItem.reference} · Depends on`,
     relations: 'Relations',
     makeOutcome: 'Make task outcome',
   },
   ru: {
-    unlink: `Удалить связь с ${blockedWorkItem.reference}`,
+    unlink: `Удалить связь с ${blockedWorkItem.reference} · Зависит от`,
     relations: 'Связи',
     makeOutcome: 'Сделать итогом задачи',
   },

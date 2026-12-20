@@ -51,7 +51,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   attach: [value: { label: string; value: string }]
-  relations: []
 }>()
 
 const { t, d } = useI18n()
@@ -124,14 +123,6 @@ const attachedIds = computed(() => new Set(attached.value.map((entry) => entry.v
 const alreadyAttached = (entry: MemoryResult) => attachedIds.value.has(entry.external_id)
 const attachLabel = (entry: MemoryResult) =>
   t(alreadyAttached(entry) ? 'memory.attached' : 'memory.attach')
-const hasRelations = computed(() =>
-  Boolean(
-    props.item.source ||
-    props.item.links.length ||
-    props.item.commits?.length ||
-    props.item.refs.length,
-  ),
-)
 const searchable = computed(
   () => Boolean(props.projectId && query.value.trim()) && !unsupported.value,
 )
@@ -202,19 +193,7 @@ function when(value: string): string {
       v-else
       :title="t('memory.none')"
       inline
-    >
-      <template
-        v-if="hasRelations"
-        #action
-      >
-        <VButton
-          size="inline"
-          variant="text"
-          @click="emit('relations')"
-          >{{ t('memory.viewRelations') }}</VButton
-        >
-      </template>
-    </DataEmptyState>
+    />
 
     <DataEmptyState
       v-if="writable && !projectId"

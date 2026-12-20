@@ -130,9 +130,9 @@ describe('the chain section of a card', () => {
     ]
     expect(documentOrder(chain.element, order)).toEqual(order)
     expect(chain.text().indexOf(chain.get('.chain-actions').text())).toBe(0)
-    expect(chain.get('.chain-actions').text()).toBe('ContentsWith discoveriesOn graph')
+    expect(chain.get('.chain-actions').text()).toBe('ContentsWith discoveriesShow on graph')
     expect(chain.find('h3, .section-header').exists()).toBe(false)
-    expect(getButton(wrapper, 'On graph').attributes('aria-label')).toBe('Show on graph')
+    expect(getButton(wrapper, 'Show on graph').isVisible()).toBe(true)
     // The map's key says what stands where, in the board's own state names —
     // never lowercased keys — each with its figure.
     expect(
@@ -444,7 +444,7 @@ describe('the chain section of a card', () => {
   it('hands the chain it shows to the graph', async () => {
     serveChain(json(chainResponse(largeGoalChain())))
     const wrapper = await openChain()
-    await getButton(wrapper, 'On graph').trigger('click')
+    await getButton(wrapper, 'Show on graph').trigger('click')
     const [[shown, branch]] = wrapper.emitted('chain') as [
       { root: { reference: string }; total: number },
       string | null,
@@ -459,9 +459,9 @@ describe('the chain section of a card', () => {
     serveChain(json(chainResponse(largeGoalChain())))
     const wrapper = await openChain()
     await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
-    await getButton(wrapper, 'On graph').trigger('click')
+    await getButton(wrapper, 'Show on graph').trigger('click')
     await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
-    await getButton(wrapper, 'On graph').trigger('click')
+    await getButton(wrapper, 'Show on graph').trigger('click')
     expect((wrapper.emitted('chain') ?? []).map(([, branch]) => branch)).toEqual(['MAIN-900', null])
   })
 

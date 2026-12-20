@@ -229,11 +229,7 @@ for (const locale of ['en', 'ru'] as const) {
     const head = await sweep(page, drawer)
     await chain.evaluate((node) => node.scrollIntoView({ block: 'start' }))
     const inChain = await sweep(page, drawer)
-    await drawer
-      .getByRole('button', {
-        name: /^(Related work and evidence|Связанные работы и свидетельства)$/u,
-      })
-      .click()
+    await drawer.locator('.relations .link-row').first().scrollIntoViewIfNeeded()
     await expect(drawer.locator('.relations .link-row').first()).toBeInViewport()
     const inRelations = await sweep(page, drawer)
     expect(head.pointed + inRelations.pointed).toBeGreaterThan(2)

@@ -706,7 +706,6 @@ defineExpose({ close, openFrom, dirty })
                 :writable="writable"
                 :saving="busy"
                 @attach="attachMemory"
-                @relations="section = 'relations'"
               />
               <InspectorRelations
                 v-else-if="section === 'relations'"

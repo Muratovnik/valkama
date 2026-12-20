@@ -25,16 +25,17 @@ import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 
+import ChainScopeChip from '@/entities/work-item/components/ChainScopeChip.vue'
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
 import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
+import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
-import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -45,7 +46,7 @@ const props = defineProps<{
   /** The states the workflow has, by category, for the filter menu. */
   categories: readonly NonNullable<WorkItemBrief['state']>['category'][]
   /** The chain the board or the list is narrowed to; the graph names its own. */
-  chain: string | null
+  chain: { reference: string; scope: ChainScope } | null
   /** The space's own work; `elsewhere`, the cards of other spaces that name its project. */
   counts: {
     elsewhere: number
@@ -272,11 +273,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         @click="emit('return')"
         >{{ returnLabel }}</VButton
       >
-      <ScopeChip
+      <ChainScopeChip
         v-if="chain"
         class="workspace-chip"
-        :label="t('graph.chainChip', { reference: chain, count: counts.total })"
-        :exit-label="t('graph.chainExit', { reference: chain })"
+        :chain="chain"
+        :count="counts.total"
         @exit="emit('exit-chain')"
       />
       <div

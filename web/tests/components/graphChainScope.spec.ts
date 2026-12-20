@@ -107,7 +107,12 @@ describe('the whole-space graph and the items no link touches', () => {
   })
 
   it('names no live line for work the chain leaves off the field', async () => {
-    const chain = { members: [id(2), id(3), id(4)], reference: 'MAIN-1', total: 3 }
+    const chain = {
+      members: [id(2), id(3), id(4)],
+      reference: 'MAIN-1',
+      scope: 'chain' as const,
+      total: 3,
+    }
     const moving = (work: number) =>
       openGraph({
         scopeKind: 'chain',
@@ -144,7 +149,7 @@ describe('a chain grown from a task, drawn flat', () => {
     expect(toggle.attributes('aria-checked')).toBe('false')
     expect(graph.find('.graph-filter').exists()).toBe(false)
     // The chip still counts the whole chain.
-    expect(graph.get('.graph-chip').text()).toBe('Chain MAIN-1 · 3')
+    expect(graph.get('.graph-chip').text()).toBe('With discoveries · MAIN-1 · 3')
 
     await toggle.trigger('click')
     expect(await drawn(graph)).toEqual(['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-4'])
@@ -310,7 +315,7 @@ describe('the graph scoped to one chain', () => {
     const graph = openGraph({ scopeKind: 'chain', scopeRootId: id(1), chain, edges: chainEdges })
     await drawn(graph)
     const chip = graph.get('.graph-chip')
-    expect(chip.text()).toBe('Chain MAIN-1 · 3')
+    expect(chip.text()).toBe('With discoveries · MAIN-1 · 3')
     expect(chip.attributes('aria-label')).toBe('Leave chain MAIN-1 and show the whole space')
     await chip.trigger('click')
     expect(graph.emitted('exit-chain')).toHaveLength(1)
