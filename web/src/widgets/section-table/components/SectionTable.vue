@@ -214,7 +214,7 @@ defineExpose({ reveal })
             <button
               v-tooltip.clipped="column.text"
               type="button"
-              class="table-sort"
+              class="table-sort reach-grow"
               :aria-description="sortWords(column.text)"
               @click="emit('sort', column.key)"
             >
@@ -412,6 +412,10 @@ defineExpose({ reveal })
   font: var(--font-detail);
 }
 
+.section-table[data-fit='stack'] .table-sort {
+  min-block-size: var(--size-control-inline);
+}
+
 .section-table[data-fit='stack'] .table-head {
   display: flex;
   flex-wrap: wrap;
@@ -441,3 +445,4 @@ defineExpose({ reveal })
   background: none;
 }
 </style>
+<style scoped src="@/shared/ui/reach.css"></style>

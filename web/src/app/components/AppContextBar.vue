@@ -54,6 +54,8 @@ const props = defineProps<{
   /** The report reads only the main store while the picker also offers attached spaces. */
   primaryOnly?: boolean
   suspended?: boolean
+  /** A compact workspace already names this pane on its selected tab. */
+  titleInTab?: boolean
 }>()
 
 const emit = defineEmits<{ scope: [value: OperatingScope] }>()
@@ -395,7 +397,10 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
     class="context-bar"
     :class="$attrs.class"
   >
-    <div class="context-title">
+    <div
+      class="context-title"
+      :class="{ 'visually-hidden': titleInTab }"
+    >
       <h1
         class="module-title"
         :aria-hidden="titleHidden"
@@ -488,6 +493,14 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
 
   & :deep(.choice-select) {
     width: 100%;
+  }
+}
+
+.context-bar:has(> .visually-hidden) {
+  grid-template-columns: minmax(0, 1fr);
+
+  &:not(:has(.context-controls)) {
+    padding: 0;
   }
 }
 

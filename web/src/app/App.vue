@@ -632,6 +632,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 :title="moduleName(tab.manifest, isBoard(tab.route))"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
+                :title-in-tab="compact"
                 :suspended="!visible || !workspaceReady"
                 :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
