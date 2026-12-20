@@ -401,7 +401,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   <header
     v-else
     class="context-bar"
-    :class="$attrs.class"
+    :class="[$attrs.class, { 'context-reserved': hideScopes && !inlineTarget }]"
   >
     <div
       class="context-title"
@@ -510,9 +510,14 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
 .context-bar:has(> .visually-hidden) {
   grid-template-columns: minmax(0, 1fr);
 
-  &:not(:has(.context-controls)) {
+  &:not(:has(.context-controls), .context-reserved) {
     padding: 0;
   }
+}
+
+.context-reserved::after {
+  content: '';
+  min-block-size: var(--size-control-height);
 }
 
 .context-title {

@@ -103,6 +103,7 @@ defineExpose({ refresh: read.refresh })
       class="decisions-bar report-bar"
       :from="view.from"
       :line-room="0"
+      :holds="[view.point]"
       :order="order"
       :period="view.period"
       :periods="periods"
@@ -184,6 +185,13 @@ defineExpose({ refresh: read.refresh })
 .decisions-point {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+@container (width > 30rem) {
+  .decisions-actions {
+    flex: none;
+    min-inline-size: max-content;
+  }
 }
 
 @container (width <= 30rem) {
