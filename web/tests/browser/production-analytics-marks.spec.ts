@@ -126,13 +126,19 @@ async function shownAndGone(page: Page) {
   return { says, now, gone: await standing(page) }
 }
 
-/** The panel's scroll, and how far its first ranked row stands below what the panel shows. */
+/** In a short window the workspace pane scrolls the controls and the report together. */
 const reach = (page: Page) =>
-  page.locator('.analytics-panel').evaluate((panel) => {
-    const row = panel.querySelector('.spending-bars .ranked-line')?.getBoundingClientRect()
+  page.locator('[data-workspace-panel]:has(.analytics-panel)').evaluate((panel) => {
+    const row = panel.querySelector('.spending-bars .ranked-line')
+    if (!row) throw new Error('Missing ranked row')
+    const box = row.getBoundingClientRect()
+    const foot = panel.getBoundingClientRect().bottom
+    const pointer = { x: box.x + box.width / 2, y: foot - 40 }
     return {
       scrolled: panel.scrollTop,
-      below: (row?.bottom ?? 0) - panel.getBoundingClientRect().bottom,
+      below: box.bottom - foot,
+      pointer,
+      distance: Math.round(box.y + box.height / 2 - pointer.y),
     }
   })
 
@@ -178,16 +184,12 @@ test('a ranked row a wheel brings under a resting pointer says itself, and nothi
   expect(start.below, 'the row stands below what the panel shows').toBeGreaterThan(0)
 
   // The pointer rests near the panel's foot, over no mark, where the rows will pass.
-  const at = await page.locator('.analytics-panel').evaluate((panel) => {
-    const row = panel.querySelector('.spending-bars .ranked-line')?.getBoundingClientRect()
-    const foot = panel.getBoundingClientRect().bottom
-    return { x: (row?.x ?? 0) + (row?.width ?? 0) / 2, y: foot - 40 }
-  })
+  const at = start.pointer
   await page.mouse.move(at.x, at.y)
   const hint = page.getByRole('tooltip')
   await expect(hint).toBeHidden()
   // The wheel moves the panel under the pointer, which itself never moves.
-  for (let step = 0; step < 4; step++) await page.mouse.wheel(0, 60)
+  for (let step = 0; step < 4; step++) await page.mouse.wheel(0, start.distance / 4)
   const under = () =>
     page.evaluate(
       ({ x, y }) => document.elementFromPoint(x, y)?.closest('.ranked-line')?.textContent ?? null,

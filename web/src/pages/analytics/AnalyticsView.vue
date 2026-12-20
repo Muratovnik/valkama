@@ -103,7 +103,7 @@ import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
-import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { moveFocus, showFocusedRow } from '@/shared/lib/moveFocus.ts'
 import { localDay } from '@/shared/lib/periodDays.ts'
 import { scrollable, scrollBox } from '@/shared/lib/scrollBox.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
@@ -290,14 +290,14 @@ function showResizedRow(row: HTMLElement) {
     const head = Number.parseFloat(scrollPaddingTop) || 0
     const foot = Number.parseFloat(scrollPaddingBottom) || 0
     const tableBox = frame.getBoundingClientRect()
-    const rowBox = row.getBoundingClientRect()
+    const rowBox = (row.closest('tbody tr') ?? row).getBoundingClientRect()
     if (
       rowBox.top >= Math.max(report.top, tableBox.top + head) &&
       rowBox.bottom <= Math.min(report.bottom, tableBox.bottom - foot)
     )
       return
 
-    row.scrollIntoView({ block: 'center', inline: 'nearest' })
+    showFocusedRow(row, 'center')
   })
 }
 const sectionOpen = computed(() => view.value.open || retainedForResize.value)
@@ -409,7 +409,8 @@ const { openFromCard } = useSectionFocus({
   retainedForResize: () => retainedForResize.value,
   narrow: () => narrowScreen.value,
   open: () => view.value.open,
-  overview: () => overview.value,
+  // A retained overview has headings already, but they cannot take focus yet.
+  overview: () => overview.value && !retained.value,
   panel: panelBox,
 })
 

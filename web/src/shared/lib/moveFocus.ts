@@ -1,5 +1,5 @@
 import { pressedLast, takesTyping } from '@/shared/lib/pressFocus.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { placeFocus, showAcross } from '@/shared/lib/scriptedFocus.ts'
 
 /**
  * Takes focus somewhere in answer to what the reader did, ringed as their hand asks.
@@ -33,5 +33,14 @@ export function moveFocus(
 export function walkFocus(target: HTMLElement | SVGElement | null | undefined) {
   if (!target) return
   moveFocus(target, { preventScroll: true })
-  target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  showFocusedRow(target)
+}
+
+/** A link can fit above a sticky total while part of its row is still underneath. */
+export function showFocusedRow(target: Element, block: ScrollLogicalPosition = 'nearest') {
+  const row = target.closest('tbody tr')
+  const box = row ?? target
+  box.scrollIntoView?.({ block, inline: 'nearest' })
+  // Wide tables can have the focused control several columns from the visible edge.
+  if (row) showAcross(target)
 }

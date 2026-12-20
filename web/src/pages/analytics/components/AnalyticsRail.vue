@@ -135,7 +135,7 @@ const entries = computed(() =>
     const section = sectionById.value.get(value)
     if (!section) return []
     const tile = props.tiles[section.value]
-    const forecast = isQuotaSection(section.value)
+    const accountLine = isQuotaSection(section.value) || value === 'seat'
     return {
       ...section,
       tile,
@@ -143,10 +143,8 @@ const entries = computed(() =>
       tileId: tile ? `${ids}-${section.value}-tile` : undefined,
       chart: chartOf(section.value),
       showCount: value !== OVERVIEW && value !== PAUSES_SECTION,
-      accountLine: forecast || value === 'seat',
-      wrapLead:
-        value === 'work_item' ||
-        (!props.list && (forecast || value === 'seat' || value === 'executor')),
+      accountLine,
+      wrapLead: accountLine || value === 'work_item' || (!props.list && value === 'executor'),
     }
   }),
 )

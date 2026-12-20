@@ -103,7 +103,20 @@ export function usePaneWalk(surface: () => HTMLElement | null, selector = '[data
   function notePaneFocus({ target }: FocusEvent) {
     if (!(target instanceof HTMLElement)) return
     const pane = target.closest(selector)
-    if (pane) lastFocus.set(pane, { target, width: pane.clientWidth, height: pane.clientHeight })
+    if (!pane) return
+    const saved = { target, width: pane.clientWidth, height: pane.clientHeight }
+    lastFocus.set(pane, saved)
+    // Only a resize while away calls for scrolling the control into view on return.
+    // While reading, the user may have scrolled past a link after resizing the pane.
+    target.addEventListener(
+      'blur',
+      () => {
+        if (!pane.clientWidth || !pane.clientHeight) return
+        saved.width = pane.clientWidth
+        saved.height = pane.clientHeight
+      },
+      { once: true },
+    )
   }
 
   /** F6 and a return through the tab strip restore the same place. */

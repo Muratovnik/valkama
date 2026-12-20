@@ -13,7 +13,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { pageAt, record, serve } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
-import { openOverview, WORLD } from './overviewPage.ts'
+import { backToOverview, openOverview, WORLD } from './overviewPage.ts'
 import { MODELS } from './served/analyticsOverview.ts'
 import { LONG_TITLE, NOTHING_ON_A_SIDE } from './served/overviewPage.ts'
 import { test } from './test.ts'
@@ -365,10 +365,10 @@ for (const key of ['click', 'Enter'] as const)
     const heading = panel.locator('[data-card="model"]').getByRole('button', { name: 'Models' })
     await OPEN_BY[key](heading)
     await expect.poll(() => path(page)).toBe(pageAt({ by: 'model' }))
-    await expect(panel.locator('.dimension-panel')).toBeVisible()
+    await expect(panel.locator('.dimension-panel:not([inert])')).toBeVisible()
     const opened = await focused(page)
-    await page.goBack()
-    await expect(panel.locator('[data-card="model"]')).toBeVisible()
+    await backToOverview(page, panel, key === 'Enter')
+    await expect(heading).toBeFocused()
     const back = await focused(page)
     await record(info, `card-focus ${key}`, { opened, back })
     // The section's panel, named as the rail names the section, ringed only after a key.

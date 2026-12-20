@@ -45,7 +45,14 @@ export function useVisibleHead(
   }
 
   useResizeObserver(
-    () => [head.value, head.value?.closest('table'), frame.value, panel.value],
+    // Keep the observed elements stable when a different ancestor takes over scrolling.
+    // Observing panel.value here reconnects this observer during its own callback.
+    () => [
+      head.value,
+      head.value?.closest('table'),
+      frame.value,
+      frame.value?.closest('[data-report-room]'),
+    ],
     () => {
       // A pane can switch its scroll owner without remounting this table.
       // An unbounded frame only scrolls sideways. The heading travels with the rows.
