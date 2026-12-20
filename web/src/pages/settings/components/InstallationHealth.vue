@@ -112,11 +112,22 @@ function levelLabel(level: DoctorLevel): string {
 }
 
 function finding(check: DoctorCheck | DoctorFact, part: 'title' | 'detail' | 'fix'): string {
-  if (check.presentation.code === 'planning-write-identity' && part === 'detail') {
-    const { writes, days } = check.presentation.parameters
+  const { code, parameters } = check.presentation
+  if (code === 'planning-write-identity' && part === 'detail') {
+    const { writes, days } = parameters
     if (Array.isArray(writes) && writes.length === 0) return t('doctorView.noWrites', { days })
   }
-  const key = `health.finding.${check.presentation.code}.${part}`
+  if (code === 'transcript-archive-attention' && part === 'fix') {
+    // The server groups three independent conditions under one warning.
+    return ['lost', 'orphans', 'pending']
+      .filter((name) => {
+        const count = parameters[name]
+        return typeof count === 'number' && count > 0
+      })
+      .map((name) => t(`health.finding.${code}.advice.${name}`))
+      .join(' ')
+  }
+  const key = `health.finding.${code}.${part}`
   if (te(key)) return t(key, findingParameters(check, { d, locale: locale.value, t, te }))
   if (part === 'fix' && (!('fix' in check) || !check.fix)) return ''
   return t(`health.findingFallback.${part}`)
