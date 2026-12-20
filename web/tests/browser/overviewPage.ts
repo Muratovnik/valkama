@@ -4,9 +4,10 @@
  * of the overview to land. Every id, name and number is made up.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { pageAt } from './analyticsPage.ts'
+import { holdBack } from './heldWrite.ts'
 export { WORLD } from './served/overviewPage.ts'
 /** Opens the page at an address and waits until the overview's reads have all landed. */
 export async function openOverview(page: Page, width: number, height: number, address = pageAt()) {
@@ -19,4 +20,27 @@ export async function openOverview(page: Page, width: number, height: number, ad
     await expect(card.locator('.ranked-row').first()).toBeVisible()
   await expect(panel.locator('.period-before').first()).toBeAttached()
   return panel
+}
+
+/** A change of period replaces the current entry and evicts the overview from the cache. */
+export async function backToOverview(page: Page, panel: Locator, changePeriod: boolean) {
+  if (!changePeriod) {
+    await page.goBack()
+    return
+  }
+  await page.getByRole('radio', { name: 'Today', exact: true }).click()
+  await expect(panel.locator('.dimension-panel:not([inert])')).toBeVisible()
+  await panel.focus()
+  const { held, release } = holdBack()
+  await page.route('**/api/analytics/usage?*', async (route) => {
+    await held
+    await route.fallback()
+  })
+  try {
+    await page.goBack()
+    await expect(panel.locator('.overview-panel[inert]')).toBeVisible()
+    await expect(panel).toBeFocused()
+  } finally {
+    release()
+  }
 }

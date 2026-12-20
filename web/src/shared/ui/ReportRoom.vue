@@ -3,6 +3,8 @@ import { ref } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
 
+import { showFocusedRow } from '@/shared/lib/moveFocus.ts'
+
 const room = ref<HTMLElement | null>(null)
 
 /** A focused row can switch between two scroll containers without a focus event. */
@@ -10,8 +12,7 @@ useResizeObserver(room, () => {
   const target = document.activeElement
   if (!(target instanceof HTMLElement) || !room.value?.contains(target)) return
   requestAnimationFrame(() => {
-    if (target === document.activeElement && room.value?.contains(target))
-      target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (target === document.activeElement && room.value?.contains(target)) showFocusedRow(target)
   })
 })
 </script>
@@ -20,6 +21,7 @@ useResizeObserver(room, () => {
   <div
     ref="room"
     class="report-room"
+    data-report-room
   >
     <slot />
   </div>

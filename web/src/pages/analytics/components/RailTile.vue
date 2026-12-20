@@ -6,9 +6,8 @@
  * (`MiniShareBar`) or that one window's measured use (`WindowBar`).
  *
  * The account and both quota windows show an account name (data-rail-account="true")
- * with its reset time. Their share stands beside the bar. Beside the report, account names
- * and leading task and executor names can use two lines without widening the rail.
- * The full-width list uses one line.
+ * with its reset time. Their share stands beside the bar. Account and task names have
+ * two lines even when the list fills a narrow screen. Executor names have two beside the report.
  * Every state reserves the same name and chart space, even before there are words or a chart, so a tile
  * never moves its neighbours when its figures arrive, change or say they could not be read.
  * Words that name no real value, and the words of a state, are in the quiet ink. While a new view
@@ -35,7 +34,7 @@ const props = defineProps<{
   /** The chart the tile draws, which sets the height kept for it in every state. */
   chart: 'shares' | 'trend' | 'window'
   tile: RailTileModel
-  /** Reserve two lines for a long task or a narrow leading name beside the report. */
+  /** Reserve two lines for an account, task or narrow leading name. */
   wrapLead: boolean
 }>()
 

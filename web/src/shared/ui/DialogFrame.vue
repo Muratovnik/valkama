@@ -414,5 +414,10 @@ function keepClear() {
   align-items: center;
   padding: var(--space-4) var(--space-dialog-inset);
   border-top: 1px solid var(--color-rule);
+
+  /* Keep a whole field and its ring above the warning when the actions wrap. */
+  @media (height <= 480px) {
+    padding-block: var(--space-3);
+  }
 }
 </style>

@@ -276,10 +276,13 @@ test('focus a key brings shows a hint at once, and focus a press brings shows no
   })
   await page.mouse.move(at.x, at.y)
   await page.mouse.down()
-  await page.mouse.up()
   await expect(column).toBeFocused()
   await pastTheDelay(page)
   await expect(hint(page)).toHaveCount(0)
+  // Release above the day without selecting a horizontal range or opening its hours.
+  await page.mouse.move(at.x, 0)
+  await page.mouse.up()
+  await expect(column).toBeFocused()
 
   // A key moves focus on to the next day, which shows its hint at once.
   await page.keyboard.press('ArrowRight')

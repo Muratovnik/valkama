@@ -65,7 +65,7 @@ async function resizeDuringRead(page: Page, from: number, to: number, key: boole
   await expect(drawer).toBeVisible({ visible: from === 1500 })
   await page.setViewportSize({ width: to, height: 900 })
   await expect(grip).toBeVisible({ visible: to === 1500 })
-  await expect(drawer).toBeVisible()
+  await expect(drawer).toBeVisible({ visible: to === 1500 })
   return { drawer, letGo, link, viewer }
 }
 
@@ -157,14 +157,18 @@ for (const locale of ['en-US', 'ru-RU'])
             page,
           }) => {
             const { drawer, letGo, link, viewer } = await resizeDuringRead(page, 1500, to, key)
-            // Narrowing hides the secondary tab. A delayed response must
-            // not move focus into the hidden document or out of the card.
+            // The focused document stays open on resize. Switch to the card before the
+            // read finishes, so the late answer must leave the reader there.
+            const plan = page.getByRole('tab', { name: /docs\/plan\.md/u })
+            await expect(plan).toHaveAttribute('aria-selected', 'true')
+            await expect(viewer).toBeVisible()
+            await page.getByRole('tab', { name: /MAIN-264/u }).click()
+            await expect(drawer).toBeVisible()
             await expect(viewer).toBeHidden()
             await link.focus()
             letGo()
             await expect(viewer.locator('.document-block.is-target')).toBeAttached()
             await expect(link).toBeFocused()
-            const plan = page.getByRole('tab', { name: /docs\/plan\.md/u })
             await plan.click()
             await expect(viewer).toBeVisible()
             await page.keyboard.press('Escape')
