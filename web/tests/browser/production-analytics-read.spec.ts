@@ -285,6 +285,48 @@ test('a new period read for 3 s dims the panel and the tiles until its answer, m
   await record(info, 'read-pending', { refreshing, pending, answered: answered.figures })
 })
 
+test('the previous section cannot split the next report while its answer is pending', async ({
+  page,
+}) => {
+  const answer = await serveSwitched(page, WORLD)
+  const analytics = await openReport(page, 1440)
+  const split = analytics.locator('.dimension-split .choice-trigger')
+  const model = page.getByRole('option', { name: 'Model', exact: true })
+  const address = () => page.url().slice(new URL(page.url()).origin.length)
+  const byModel = pageAt({ by: 'model' })
+  const refresh = answer.hold()
+  await analytics.locator('.analytics-refresh').click()
+  await split.click()
+  await expect(model).toBeVisible()
+  await page.keyboard.press('Escape')
+  refresh()
+  await expect(analytics.locator('.analytics-rail [aria-busy="true"]')).toHaveCount(0)
+
+  const release = answer.hold()
+  try {
+    await analytics.locator('.analytics-rail-entry[data-section="model"]').click()
+    await expect.poll(address).toBe(byModel)
+    await expect(analytics.locator('.dimension-panel')).toHaveClass(/read-pending/u)
+    const box = await split.boundingBox()
+    expect(box).not.toBeNull()
+    await page.mouse.click((box?.x ?? 0) + 10, (box?.y ?? 0) + 10)
+    await expect(model).toBeHidden()
+    await split.focus()
+    await expect(split).not.toBeFocused()
+    expect(address()).toBe(byModel)
+  } finally {
+    release()
+  }
+  await expect(analytics.locator('.dimension-panel')).not.toHaveClass(/read-pending/u)
+  await split.press('Enter')
+  const effort = page.getByRole('option', { name: 'Effort', exact: true })
+  await expect(effort).toBeVisible()
+  await expect(model).toBeHidden()
+  expect(address()).toBe(byModel)
+  await effort.press('Enter')
+  await expect.poll(address).toBe(pageAt({ by: 'model', across: 'effort' }))
+})
+
 /** Where the quota panel's heading, its accounts and its windows stand, and what each window says. */
 const quotaShown = (page: Page) =>
   page.evaluate(() => {

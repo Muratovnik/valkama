@@ -200,6 +200,7 @@ describe('a new view', () => {
     const alert = page.get('[role="alert"]')
     expect(alert.get('h2').text()).toBe('The usage of agent work could not be loaded.')
     expect(alert.get('button').text()).toBe('Retry')
+    expect(alert.get('button').element.closest('[inert]')).toBeNull()
     control.failing = false
     await alert.get('button').trigger('click')
     await flushPromises()
@@ -214,6 +215,7 @@ describe('a new view', () => {
     const reads = stubAnalyticsReads((query) => (holding ? 'hold' : serveUsage(WORLD, query)))
     const page = await mountAnalytics()
     const dimmed = () => page.get('.overview-panel').classes('read-pending')
+    const held = () => page.get('.overview-panel').element.hasAttribute('inert')
     const wait = async (ms: number) => {
       vi.advanceTimersByTime(ms)
       await flushPromises()
@@ -229,6 +231,7 @@ describe('a new view', () => {
     await refresh(page)
     await wait(1000)
     expect(dimmed()).toBe(false)
+    expect(held()).toBe(false)
     await releaseAll()
 
     // A new period: the last answer stays, dimmed once the wait is long enough to be seen, and
@@ -237,11 +240,13 @@ describe('a new view', () => {
     await flushPromises()
     expect(time(page)).toBe('3 h')
     expect(dimmed()).toBe(false)
+    expect(held()).toBe(true)
     await wait(LOADING_DELAY_MS)
     expect(dimmed()).toBe(true)
     expect(time(page)).toBe('3 h')
     holding = false
     await releaseAll()
+    expect(held()).toBe(false)
     await wait(400)
     expect(time(page)).toBe('6 h')
     expect(dimmed()).toBe(false)

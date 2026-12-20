@@ -286,6 +286,25 @@ describe('the split of a section', () => {
     expect(text(page, '.spending-bars .ranked-label')).not.toContain('model-a · Main agent')
   })
 
+  it('cannot write the previous split into the address of a section being read', async () => {
+    let holding = false
+    const reads = stubAnalyticsReads((query) => (holding ? 'hold' : serveUsage(WORLD, query)))
+    const page = await mountAnalytics({ routeState: { by: 'work_item' } })
+    const split = () => page.get('.dimension-section .level-head').getComponent(ChoiceSelect)
+    const previous = split()
+    expect(previous.props('options')).toContainEqual({ value: 'model', label: 'Model' })
+    holding = true
+    await page.setProps({ routeState: { by: 'model' } })
+    await flushPromises()
+    previous.vm.$emit('update:modelValue', 'model')
+    expect(page.emitted('state') ?? []).toEqual([])
+    holding = false
+    for (const held of reads.held.splice(0)) held.release(serveUsage(WORLD, held.query))
+    await flushPromises()
+    split().vm.$emit('update:modelValue', 'role')
+    expect(page.emitted('state')).toEqual([[{ by: 'model', across: 'role' }, 'push']])
+  })
+
   it('is chosen in the section’s heading, written into the address as a step, and taken out with none', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics({ routeState: { by: 'model' } })
