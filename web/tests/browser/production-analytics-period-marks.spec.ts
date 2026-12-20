@@ -21,7 +21,7 @@ import type { Page } from '@playwright/test'
 
 import { noTask, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
-import { openReport, pageAt, record, serve } from './analyticsPage.ts'
+import { LEGEND_SERIES, openReport, pageAt, record, serve } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { frames } from './frames.ts'
 import { test } from './test.ts'
@@ -71,6 +71,81 @@ const WORLD: TimedStretch[] = [
 ]
 
 const WIDTHS = [1440, 1024, 390]
+
+const combined = (day: number): TimedStretch => ({
+  at: new Date(2026, 10, day, 10),
+  group: {
+    project: {
+      id: null,
+      unknown: false,
+      combinations: [
+        [
+          { id: 'plans', name: null },
+          { id: 'orchard', name: null },
+        ],
+      ],
+    },
+  },
+  spend: { seconds: 2 * HOUR },
+})
+
+for (const media of [
+  { colorScheme: 'dark', forcedColors: 'none' },
+  { colorScheme: 'light', forcedColors: 'none' },
+  { colorScheme: 'light', forcedColors: 'active' },
+] as const)
+  test(`project groups stay distinct in the stack, legend and hint in ${media.colorScheme}, forced ${media.forcedColors}`, async ({
+    page,
+  }, info) => {
+    await page.emulateMedia(media)
+    await serve(page, [
+      ...WORLD,
+      combined(10),
+      combined(11),
+      { at: new Date(2026, 10, 11, 11), group: {}, spend: { seconds: HOUR } },
+    ])
+    const days = await openDays(page, 1440)
+    const entries = days.locator(LEGEND_SERIES)
+    await expect(entries).toHaveCount(4)
+    const segments = (key: string) => days.locator(`[data-hint-mark] [data-series="${key}"]`)
+    const several = segments('several')
+    await expect(several).toHaveCount(2)
+    await expect(several.first()).toHaveCSS('mask-image', 'none')
+    await expect(several.last()).toHaveCSS('mask-image', /repeating-linear-gradient/u)
+    await several.last().hover()
+    for (const [key, name, count, gaps] of [
+      ['none', 'No project', 2, 0],
+      ['several', 'Several projects', 2, 1],
+      ['unknown', 'Unknown', 1, 2],
+    ] as const) {
+      const entry = entries.filter({ hasText: name })
+      await expect(entry).toHaveAttribute('data-series', key)
+      const row = page.locator(`[data-row="${key}"]`)
+      await expect(row).toContainText(name)
+      const parts = segments(key)
+      await expect(parts).toHaveCount(count)
+      for (const mark of [
+        entry.locator('[data-slot]'),
+        row.locator('[data-slot]'),
+        ...(await parts.all()),
+      ]) {
+        const cuts = await mark.evaluate((element) => {
+          const ink = getComputedStyle(element).backgroundColor
+          const shape = getComputedStyle(element, '::after')
+          return [shape.borderInlineStartWidth, shape.borderInlineEndWidth].filter(
+            (width) =>
+              Number.parseFloat(width) > 0 &&
+              shape.borderInlineStartColor !== ink &&
+              Number.parseFloat(shape.height) > 0,
+          ).length
+        })
+        expect(cuts, name).toBe(gaps)
+      }
+    }
+    await page.screenshot(
+      shot(info, `project-groups-${media.colorScheme}-${media.forcedColors}.png`),
+    )
+  })
 
 /**
  * Each tick of the period before as drawn: its box, its period's, its column's, its ink and its

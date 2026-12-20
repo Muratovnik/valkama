@@ -7,7 +7,7 @@
  * number it is and the text it reads as, and every word as a prop.
  */
 import { collatorOf } from '@/shared/lib/collator.ts'
-import type { SeriesSlot, SeriesTone } from '@/shared/lib/seriesColors.ts'
+import type { SeriesSlot, SeriesSwatch, SeriesTone } from '@/shared/lib/seriesColors.ts'
 import { LABEL_ROOM, placeLabels } from '@/shared/ui/axisLabels.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 
@@ -192,7 +192,7 @@ export function rankRows(
 }
 
 /** A series of a chart of periods; pressing its segment or its legend entry does `MarkAction`. */
-export interface PeriodSeries extends MarkAction {
+export interface PeriodSeries extends MarkAction, SeriesSwatch {
   key: string
   label: string
   slot: SeriesSlot

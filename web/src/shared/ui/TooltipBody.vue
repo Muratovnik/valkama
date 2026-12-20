@@ -80,6 +80,7 @@ const notes = computed(() =>
         v-if="series"
         class="tooltip-body-swatch series-fill"
         :data-slot="body.head.slot"
+        :data-gaps="body.head.gaps"
       />
       <span
         v-if="body.head.runs"
@@ -120,6 +121,7 @@ const notes = computed(() =>
         v-if="row.slot !== undefined"
         class="tooltip-body-swatch series-fill"
         :data-slot="row.slot"
+        :data-gaps="row.gaps"
       />
       <span
         v-if="row.runs"

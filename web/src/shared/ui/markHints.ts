@@ -24,7 +24,7 @@
  * series and its swatch.
  * The hint's text stays what assistive technology reads and the page marks.
  */
-import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
+import type { SeriesSlot, SeriesSwatch } from '@/shared/lib/seriesColors.ts'
 import type { PeriodChartProps, StackedColumn } from '@/shared/ui/chartGeometry.ts'
 import {
   columnHead,
@@ -58,15 +58,14 @@ const notesOf = (...parts: readonly (string | null | undefined)[]) =>
  * A series as its hint names it: its name and its hue, where it draws one. A name its mark draws in
  * runs (`labelRuns`), a task's title with code in it, is drawn in them in the hint too.
  */
-interface Named {
+interface Named extends SeriesSwatch {
   label: string
   labelRuns?: readonly TextRun[]
-  slot?: SeriesSlot
 }
 
 /** The grid of a mark of one series: its swatch and name with a figure, and what is said under. */
 const seriesBody = (
-  { label, labelRuns, slot }: Named,
+  { label, labelRuns, slot, gaps }: Named,
   figure: string | undefined,
   notes: readonly string[],
 ): TooltipBody => ({
@@ -75,6 +74,7 @@ const seriesBody = (
     ...runsOf(labelRuns),
     ...(figure ? { figure } : {}),
     ...(slot === undefined ? {} : { slot }),
+    ...(gaps ? { gaps } : {}),
   },
   rows: [],
   notes,
@@ -125,6 +125,7 @@ function periodBody(
     rows: largest.map((segment) => ({
       key: segment.series.key,
       slot: segment.series.slot,
+      gaps: segment.series.gaps,
       name: segment.series.label,
       ...runsOf(segment.series.labelRuns),
       figure: format(segment.value),

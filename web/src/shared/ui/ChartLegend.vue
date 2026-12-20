@@ -201,6 +201,7 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
           aria-hidden="true"
           :data-height="one.height"
           :data-slot="one.slot"
+          :data-gaps="one.gaps"
           :data-tone="one.tone"
         />
         <span

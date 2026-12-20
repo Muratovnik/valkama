@@ -82,11 +82,23 @@ describe('the overview’s chart', () => {
       expect(words(page.get('.analytics-panel').text())).not.toContain(byTask)
     })
 
-  it('names even an unknown project when it is the only series in the overview', async () => {
-    const unknown = [{ at: new Date(2026, 10, 9, 10), group: {}, spend: { seconds: 3600 } }]
-    stubAnalyticsReads((query) => serveUsage(unknown, query))
-    expect(chartOf(await mountAnalytics({})).legend).toEqual(['Unknown'])
-  })
+  const noProject = { id: null, unknown: false }
+  const combinations = [
+    [
+      { id: 'alpha', name: null },
+      { id: 'beta', name: null },
+    ],
+  ]
+  for (const [name, project] of [
+    ['No project', noProject],
+    ['Several projects', { ...noProject, combinations }],
+    ['Unknown', { id: null, unknown: true }],
+  ] as const)
+    it(`names «${name}» once when it is the only series in the overview`, async () => {
+      const work = [{ at: new Date(2026, 10, 9, 10), group: { project }, spend: { seconds: 3600 } }]
+      stubAnalyticsReads((query) => serveUsage(work, query))
+      expect(chartOf(await mountAnalytics({})).legend).toEqual([name])
+    })
 
   it('draws the one project of a project’s scope as plain columns that no legend names', async () => {
     const page = await mountAnalytics({ projectId: 'alpha' })

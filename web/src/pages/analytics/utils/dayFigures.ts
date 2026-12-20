@@ -9,7 +9,7 @@ import {
   unnamedEntries,
 } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
-import { valueKey, valueKind } from '@/pages/analytics/utils/usageValues.ts'
+import { isSeveral, valueKey, valueKind } from '@/pages/analytics/utils/usageValues.ts'
 import type { ValueKind } from '@/pages/analytics/utils/usageValues.ts'
 
 /**
@@ -70,7 +70,7 @@ export interface StackLine extends PeriodSeries {
  * The page's one colour key of a dimension: its categories ranked by the measure over the rows
  * (`spendingLines`), the first `STACKED` of them each a hue by rank, never a hue past them. Work
  * with no value there and unknown work are one neutral (`apart`) and the folded rest (`other`)
- * another, a step lighter: two greys and no hue, so the two largest parts of a day can be told
+ * another, a step darker: two greys and no hue, so the two largest parts of a day can be told
  * apart without the hint. The rail's tile, the section's bars, small charts and day chart and the
  * overview's chart all read this one key, so a value has one colour on the page; another measure
  * ranks again and may repaint. The rows are the period's without the page's filters
@@ -106,9 +106,9 @@ const NOT_CATEGORIES = ['none', 'unknown'] as const satisfies readonly ValueKind
  * The values a stack names, bottom first, which is also the legend's order: the answer's largest
  * categories in the measure that hold a hue of the page's key (`rankedSlots`), up to `STACKED`,
  * each in that hue, then work with no value there and unknown work, each its own series in the
- * darker neutral and never folded; only values with anything to draw, and none whose figure says
+ * lighter neutral and never folded; only values with anything to draw, and none whose figure says
  * nothing of how much (`drawnLines`). The rest of the answer is
- * one «other» series in the lighter neutral, on top: under a filter a value the key gives no hue
+ * one «other» series in the darker neutral, on top: under a filter a value the key gives no hue
  * is folded there rather than named in a grey beside it. Split by `across`, the values are the
  * pairs.
  */
@@ -132,11 +132,20 @@ export function stackLines(source: StackSource) {
     key: line.key,
     label: '',
     slot: slots.get(line.key) ?? (line.kind === 'category' ? 'other' : 'apart'),
+    gaps: neutralGaps(line),
     line,
   }))
   if (lines.length > named.length)
     series.push({ key: 'other', label: '', slot: 'other', line: null })
   return series
+}
+
+/** No assignment is solid. Several projects share one divided mark, unknown work has two gaps. */
+function neutralGaps(line: SpendingLine) {
+  if (line.kind === 'unknown') return 2
+  if ((line.value && isSeveral(line.value)) || (line.second && isSeveral(line.second.value)))
+    return 1
+  return undefined
 }
 
 /**

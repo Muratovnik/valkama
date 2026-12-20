@@ -447,6 +447,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
                       'series-pointed': segmentPointed(segment),
                     }"
                     :data-slot="segment.series.slot"
+                    :data-gaps="segment.series.gaps"
                     :data-series="segment.series.key"
                     :data-tooltip-row="segment.series.key"
                     :style="segmentPlace(one, at)"
