@@ -8,7 +8,7 @@
  * owner types in Settings → General → Accounts, kept in Valkama, which this follows from the field
  * through the server to the page; and the names a device kept before, by organization, move there
  * once, never over a name Valkama has, and leave the device. An account with no name of its own
- * whose weekly reset is known is told apart by it, «a1a1a1a1 · resets Thu 12:00», in the filter's
+ * whose weekly reset is known is told apart by it, «a1a1a1a1 · weekly reset Thu 12:00», in the filter's
  * choices and the accounts' section, on one line at 1440 and 1024 pixels; an account named keeps
  * its name alone.
  */
@@ -296,7 +296,7 @@ for (const width of [1440, 1024])
     await page.setViewportSize({ width, height: 900 })
     await page.goto(pageAt())
     const analytics = page.locator('.analytics-page')
-    const reset = withReset('a1a1a1a1', [4, 9, 0], 'en')
+    const reset = withReset('a1a1a1a1', '2026-11-12T09:00Z', 'en')
     // The rail's tile leads with it too; at 1024 the page opens on the rail alone.
     await expect(lead(analytics, 'seat')).toHaveText(reset)
 

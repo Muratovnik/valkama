@@ -119,10 +119,11 @@ export function useSpendingWords() {
     id: string,
     weeklyReset: string | null = null,
     answered: AnsweredNames | null = null,
+    weekEndsAt?: string | null,
   ) =>
     accountLabel(
       { names: names.value, profiles: labels.value },
-      { id, weeklyReset },
+      { id, weeklyReset, weekEndsAt },
       {
         locale: i18n.locale.value,
         unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),

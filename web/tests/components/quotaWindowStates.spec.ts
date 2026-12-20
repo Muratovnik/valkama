@@ -222,6 +222,30 @@ describe('a window nothing reads now', () => {
     windows: [],
   }
 
+  it('uses the dated week for its matching rounded slot, independently of the five-hour reset', () => {
+    vi.stubEnv('TZ', 'Europe/London')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-05T00:00Z') })
+    try {
+      const account = {
+        ...ACCOUNT,
+        name: null,
+        weekly_reset: '3T23:00Z',
+        windows: [
+          { ...window('five_hour', { used: 20, left: HOUR }), resets_at: '2026-01-07T23:00Z' },
+          { ...window('week', { used: 40, left: HOUR }), resets_at: '2026-07-01T22:58Z' },
+        ],
+      }
+      const words = wordsIn('en')
+      expect(words.accountName(account)).toBe('acc-a · weekly reset Thu 00:00')
+      expect(words.accountName({ ...account, weekly_reset: '3T23:10Z' })).toBe(
+        'acc-a · weekly reset Wed 23:10',
+      )
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
+  })
+
   const card = (poll: Quota['poll'], shown: 'chart' | 'table' = 'chart') =>
     mount(QuotaWindow, {
       props: {

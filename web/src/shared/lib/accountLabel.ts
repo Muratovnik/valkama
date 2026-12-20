@@ -5,11 +5,12 @@
  * exact profile name, then its organization's name or the start of the organization's id, with what tells the account apart:
  * the start of its UUID, when its week resets in the reader's own time, or that the account is not
  * known. An account with no name of its own is told apart by when its week resets wherever that is
- * known, after the start of its UUID too, «1a2b3c4d · resets Thu 12:00»: eight hex digits alone
+ * known, after the start of its UUID too, «1a2b3c4d · weekly reset Thu 12:00»: eight hex digits alone
  * name no account a person recognizes. Work of no organization is no account, and an id that is no
  * account's is said by its start.
  */
 import { readAccountId, weeklyId } from '@/shared/api/accountIds.ts'
+import type { QuotaAccount } from '@/shared/api/analyticsApi.ts'
 import { aliasOf } from '@/shared/lib/accountAliases.ts'
 import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 
@@ -26,8 +27,8 @@ export interface AccountWords {
   /** An organization's work no reading places on an account: «Lab · account not known». */
   unplaced: (organization: string) => string
   /**
-   * An account by what names it and when its week resets: «Lab · resets Thu 12:00» for one known
-   * by its weekly reset alone, «1a2b3c4d · resets Thu 12:00» after the start of its UUID.
+   * An account by what names it and when its week resets: «Lab · weekly reset Thu 12:00» for one known
+   * by its weekly reset alone, «1a2b3c4d · weekly reset Thu 12:00» after the start of its UUID.
    */
   weekly: (organization: string, reset: string) => string
 }
@@ -40,19 +41,35 @@ export interface AnsweredNames {
   email?: string | null
 }
 
-/**
- * The local weekday and time a weekly reset falls on, `5T09:00Z` as «Fri 12:00» at +03:00.
- * Its own formatter rather than a named format: a plain function, given the locale by Analytics
- * and Settings, with no vue-i18n composer to reach `d()` through.
+export function weekEnd(account: QuotaAccount) {
+  return account.windows.find((window) => window.kind === 'week')?.resets_at ?? null
+}
+
+/** First occurrence of the UTC slot at or after the given instant. */
+function nextSlot(slot: string, from: number) {
+  const date = new Date(from)
+  const days = (Number(slot[0]) - date.getUTCDay() + 7) % 7
+  date.setUTCDate(date.getUTCDate() + days)
+  date.setUTCHours(Number(slot.slice(2, 4)), Number(slot.slice(5, 7)), 0, 0)
+  if (date.getTime() < from) date.setUTCDate(date.getUTCDate() + 7)
+  return date
+}
+
+/** Use the week’s actual date for local daylight saving rules if its reset belongs to this
+ * slot (seat_for_week rounds to ten minutes). Otherwise only the UTC schedule is known.
  */
-export function resetWords(weeklyReset: string, locale: string) {
-  const [day, hours, minutes] = [
-    weeklyReset.slice(0, 1),
-    weeklyReset.slice(2, 4),
-    weeklyReset.slice(5, 7),
-  ]
-  // 1 January 2024 was a Monday, so its week holds every ISO weekday in order.
-  const moment = new Date(Date.UTC(2024, 0, Number(day), Number(hours), Number(minutes)))
+function localSlot(slot: string, end?: string | null) {
+  if (end) {
+    const at = Date.parse(end)
+    const tolerance = 5 * 60_000
+    const candidate = nextSlot(slot, at - tolerance)
+    if (candidate.getTime() <= at + tolerance) return candidate
+  }
+  return nextSlot(slot, Date.now())
+}
+
+export function resetWords(weeklyReset: string, locale: string, end?: string | null) {
+  const moment = localSlot(weeklyReset, end)
   return new Intl.DateTimeFormat(locale, {
     weekday: 'short',
     hour: '2-digit',
@@ -103,7 +120,11 @@ export function profileLabels(profiles: AccountAliases, aliases: AccountAliases)
 /** An account by its id and the time of week its week resets, as the rule above says it. */
 export function accountLabel(
   { names, profiles }: { names: AccountAliases; profiles: AccountAliases },
-  { id, weeklyReset }: { id: string; weeklyReset: string | null },
+  {
+    id,
+    weeklyReset,
+    weekEndsAt,
+  }: { id: string; weeklyReset: string | null; weekEndsAt?: string | null },
   words: AccountWords,
   answered: AnsweredNames | null = null,
 ) {
@@ -123,7 +144,7 @@ export function accountLabel(
     null
   if (own) return own
   if (read.kind === 'weekly')
-    return words.weekly(organization, resetWords(read.weeklyReset, words.locale))
+    return words.weekly(organization, resetWords(read.weeklyReset, words.locale, weekEndsAt))
   const uuid = named ? `${named} · ${idStart(read.uuid)}` : idStart(read.uuid)
-  return weeklyReset ? words.weekly(uuid, resetWords(weeklyReset, words.locale)) : uuid
+  return weeklyReset ? words.weekly(uuid, resetWords(weeklyReset, words.locale, weekEndsAt)) : uuid
 }

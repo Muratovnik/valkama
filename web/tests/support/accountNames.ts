@@ -6,17 +6,6 @@
  */
 import { vi } from 'vitest'
 
-/** When a week resets on the ISO weekday `isoDay` at `hours` UTC, in the reader's own time. */
-export function resetAt(isoDay: number, hours: number) {
-  // 1 January 2024 was a Monday, so 1–7 January are the ISO weekdays in order.
-  const reset = new Date(Date.UTC(2024, 0, isoDay, hours))
-  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][reset.getDay()]
-  const time = [reset.getHours(), reset.getMinutes()]
-    .map((part) => String(part).padStart(2, '0'))
-    .join(':')
-  return `${day} ${time}`
-}
-
 const PATH = '/api/quota/account-names'
 
 interface Refusal {

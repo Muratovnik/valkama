@@ -8,7 +8,12 @@ export const doctorArchiveMessages = {
     'transcript-archive-attention': {
       title: 'Transcript archive — Check copies',
       detail: 'Waiting — {pending}. Files without a record — {orphans}. Missing files — {lost}.',
-      fix: 'Leave the server running to retry pending copies. Keep files without a record until you have checked your backups. They may be the only copies left after a restore.',
+      advice: {
+        lost: 'Valkama cannot recover missing files. Check the original session logs or a separate backup of the archive.',
+        orphans:
+          'Keep files without a record until you check your backups. They may be the only copies left.',
+        pending: 'Leave the server running so it can retry pending copies.',
+      },
     },
     'transcript-archive-unreadable': {
       title: 'Transcript archive — Unavailable',
@@ -61,7 +66,12 @@ export const doctorArchiveMessages = {
       title: 'Архив транскриптов — Проверьте копии',
       detail:
         'Ждут копирования — {pending}. Файлов без записи — {orphans}. Не найдено на диске — {lost}.',
-      fix: 'Оставьте сервер запущенным, чтобы он повторил копирование. Сохраните файлы без записи до сверки с резервной копией. После восстановления базы они могут оказаться единственными экземплярами.',
+      advice: {
+        lost: 'Valkama не может восстановить пропавшие файлы. Проверьте исходные журналы сессий или отдельную резервную копию архива.',
+        orphans:
+          'Сохраните файлы без записи до сверки с резервными копиями. Это могут быть единственные экземпляры.',
+        pending: 'Оставьте сервер запущенным, чтобы он повторил копирование файлов из очереди.',
+      },
     },
     'transcript-archive-unreadable': {
       title: 'Архив транскриптов — Недоступен',

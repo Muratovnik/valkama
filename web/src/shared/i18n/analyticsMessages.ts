@@ -257,7 +257,7 @@ export const analyticsMessages = {
         launch_class: 'по способам запуска',
         model: 'по моделям',
         effort: 'по усилию',
-        environment: 'по средам',
+        environment: 'по средам запуска',
       },
       bars: {
         empty: 'Нет данных для разбивки: за этот период ничего не потрачено.',

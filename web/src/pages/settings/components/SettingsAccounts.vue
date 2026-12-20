@@ -94,7 +94,7 @@ function wordsOf(row: AccountRow) {
     label:
       row.uuid ??
       t('settings.accountAliases.weekly', {
-        reset: resetWords(row.weeklyReset ?? '', locale.value),
+        reset: resetWords(row.weeklyReset ?? '', locale.value, row.weekEndsAt),
       }),
     isId: row.uuid !== null,
     underOrganization: true,
