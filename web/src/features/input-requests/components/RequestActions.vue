@@ -65,6 +65,8 @@ import { useI18n } from 'vue-i18n'
 import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
+import { dependentCount } from '@/entities/work-item/utils/cancelImpact.ts'
+
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -144,13 +146,12 @@ const blockedHere = computed(() => Boolean(blockedWhy.value) && !props.later?.op
 /** The box an answer's step asks in: the next one, or the one before where it is the last. */
 const confirmAt = (index: number) => (index + 1 < props.answers.length ? index + 1 : index - 1)
 const impactId = useId()
-/** One outside card can wait on several of the cards this answer would cancel. */
 const impact = computed(() => {
   const { asking, listed } = props
   if (!listed || asking === null || !props.answers[asking]?.cancels) return ''
   return t('requests.kinds.impact', {
     count: listed.cancels.length,
-    waiting: new Set(listed.dependents.map((row) => row.reference)).size,
+    waiting: dependentCount(listed),
   })
 })
 const impactDescription = computed(() => (impact.value && !props.sending ? impactId : undefined))

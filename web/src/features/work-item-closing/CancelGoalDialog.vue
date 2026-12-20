@@ -17,12 +17,13 @@
  * The write carries its closing summary. The reason is its why and the why of every card
  * it closes.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { cancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { dependentCount } from '@/entities/work-item/utils/cancelImpact.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
@@ -167,6 +168,12 @@ const waits = (row: CancelList['dependents'][number]) =>
       : 'workItem.closeActions.cancelGoal.waitsOn',
     { reference: row.waits_on },
   )
+const noteId = useId()
+const waiting = computed(() =>
+  list.value
+    ? t('workItem.closeActions.cancelGoal.waiting', { count: dependentCount(list.value) })
+    : '',
+)
 const count = computed(() => list.value?.cancels.length ?? 0)
 /** A stage's window says «stage» where a goal's says «goal». */
 const stage = computed(() => props.item.kind === 'stage')
@@ -216,6 +223,8 @@ function submit() {
     :writing="submitting"
     :write-unconfirmed="unconfirmed"
     :error="error"
+    :note="waiting"
+    :note-id="noteId"
     steady-scroll
     @acknowledge-write="acknowledge"
     @close="dismiss"
@@ -301,7 +310,7 @@ function submit() {
         <ul class="cancel-rows">
           <li
             v-for="row in list.dependents"
-            :key="`${row.reference}:${row.waits_on}`"
+            :key="`${row.reference}:${row.waits_on}:${row.how}`"
             class="cancel-row"
             :data-reference="row.reference"
           >
@@ -333,6 +342,7 @@ function submit() {
       <VButton
         variant="danger"
         type="submit"
+        :aria-describedby="waiting ? noteId : undefined"
         :disabled="busy || unconfirmed || !list"
         >{{ confirmLabel }}</VButton
       >
