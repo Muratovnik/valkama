@@ -111,6 +111,29 @@ describe('SettingsAlerts settings', () => {
     },
   )
 
+  it('compares saved event choices after reopening with notifications disabled', async () => {
+    serve()
+    const wrapper = await mountAlerts()
+    const notes = (page: typeof wrapper) =>
+      page.findAll('.settings-alerts-note').map((note) => note.text())
+    expect(notes(wrapper)).toEqual(['', 'Default: On', '', 'Default: On'])
+    await wrapper.findAll('input[type="checkbox"]')[1].setValue(true)
+    await wrapper.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    wrapper.unmount()
+    const reopened = await mountAlerts()
+    expect(reopened.get('.settings-row-default').text()).toBe('Default: On')
+    expect(notes(reopened)).toEqual([
+      'Saved: On',
+      'Saved: On',
+      'Saved: Off',
+      'Saved: Off · Default: On',
+    ])
+    await reopened.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    expect(notes(reopened)).toEqual(['', '', '', 'Default: On'])
+  })
+
   it('clears every box with the master switch and brings the choices back', async () => {
     const { writes } = serve()
     const wrapper = await mountAlerts()

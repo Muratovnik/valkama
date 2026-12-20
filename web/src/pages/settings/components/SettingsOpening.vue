@@ -17,6 +17,7 @@ import type { Editor, OpenPlace, OpenPlaces } from '@/shared/api/openPlanModel.t
 import type { AlwaysChoice, SessionFamily } from '@/shared/lib/settings.ts'
 import {
   alwaysChoicesFor,
+  DEFAULT_SETTINGS,
   MAX_CUSTOM_COMMAND_LENGTH,
   placesFor,
   SESSION_FAMILIES,
@@ -82,6 +83,11 @@ function alwaysOptions(family: SessionFamily): ChoiceOption[] {
 
 const editorOptions = computed<ChoiceOption[]>(() =>
   offered(EDITORS, settings.value.editor).map((place) => placeOption(place)),
+)
+const editorDefault = computed(() =>
+  settings.value.editor === DEFAULT_SETTINGS.editor
+    ? undefined
+    : placeOption(DEFAULT_SETTINGS.editor).label,
 )
 
 /** What a chosen place that is not installed comes to. */
@@ -231,6 +237,7 @@ function selectEditor(value: string) {
     <SettingsRow
       :label="t('open.settings.editor')"
       :hint="t('open.settings.editorHint')"
+      :default-value="editorDefault"
     >
       <SelectionControl
         class="settings-opening-control"

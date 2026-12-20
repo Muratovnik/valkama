@@ -283,7 +283,7 @@ $results = foreach ($index in 1..{len(answers)}) {{
                     self.assertIn("Restart it now?", result["message"])
                     self.assertEqual(77, result["owner"]["pid"])
                 if reply.get("kind") == "foreign":
-                    self.assertEqual(foreign, result["message"])
+                    self.assertIn("Valkama left it untouched", result["message"])
                 if reply.get("kind") == "unverified":
                     self.assertIn("access denied", result["message"])
         for call in answer["calls"]:
@@ -365,9 +365,36 @@ $result = Invoke-RestartWork $approved
                 answer = self.restart(reply, owner=MANAGED_OWNER)
                 self.assertEqual("failed", answer["outcome"], answer)
                 self.assertIn("Could not restart the Valkama server.", answer["message"])
+                self.assertNotIn("Restart it now?", answer["message"])
                 self.assertIn(phrase, answer["message"])
                 self.assertEqual([], answer["started"])
                 self.assertEqual(1, len(answer["calls"]), "a failed restart is not repeated")
+
+    def test_declining_restart_ends_the_question_and_a_failed_restart_only_explains(self) -> None:
+        stale = ensure_answer("stale", owner=MANAGED_OWNER, reasons=["front-end"], detail="x")
+        result = run_tray_functions(
+            scripted_launcher(stale, stale)
+            + r"""
+[cultureinfo]::CurrentUICulture = 'ru-RU'
+function Confirm-Restart($message) { $script:Log.Add($message); return $false }
+function Show-TrayProblem($message) { $script:Started.Add($message) }
+function Start-TrayWork($Name) { $script:Started.Add($Name) }
+$script:Busy = $true
+Complete-Open (Open-Valkama) ([Diagnostics.Stopwatch]::StartNew())
+$declined = @{ actions = @($Started); question = $Log[-1]; busy = $script:Busy }
+Complete-Restart (Invoke-RestartWork) $null
+@{ declined = $declined; problems = @($Started) } | ConvertTo-Json -Depth 4 -Compress
+""",
+            app_path=self.missing_app,
+            launcher_directory=self.no_launcher,
+        )
+        self.assertIn("Перезапустить сейчас?", result["declined"]["question"])
+        self.assertFalse(result["declined"]["busy"])
+        self.assertEqual([], result["declined"]["actions"])
+        self.assertEqual(1, len(result["problems"]))
+        self.assertIn("Перезапуск сервера Valkama завершился ошибкой.", result["problems"][0])
+        self.assertIn("обновлён интерфейс", result["problems"][0])
+        self.assertNotIn("?", result["problems"][0])
 
     def test_the_owner_in_the_confirmation_is_passed_to_the_restart_worker(self) -> None:
         result = run_tray_functions(
@@ -597,12 +624,15 @@ $result = Open-Valkama
         answer = run_tray_functions(
             """
 function Open-App { New-TrayResult 'opened' 'opened the app' 'start-app=1ms' }
+function Show-TrayNotice($message) { $script:Started.Add($message) }
 Invoke-Open
 Invoke-Open
 $script:Busy = $true
 $script:LastClickAt = [DateTime]::MinValue
+[cultureinfo]::CurrentUICulture = 'ru-RU'
 Invoke-Open
-[pscustomobject]@{ log = @($script:Log); busy = $script:Busy } | ConvertTo-Json -Compress
+Invoke-MenuRestart
+[pscustomobject]@{ log = @($script:Log); notices = @($Started); busy = $script:Busy } | ConvertTo-Json -Compress
 """,
             app_path=str(self.app),
             launcher_directory=self.no_launcher,
@@ -612,7 +642,12 @@ Invoke-Open
         self.assertRegex(log[1], r"^opened after \d+ ms: opened the app \(start-app=1ms\)$")
         self.assertRegex(log[2], r"^click ignored: \d+ ms after the last one$")
         self.assertEqual("click ignored: an open is in flight", log[3])
-        self.assertEqual(4, len(log))
+        self.assertEqual("restart ignored: an open is in flight", log[4])
+        self.assertEqual(5, len(log))
+        self.assertEqual(3, len(answer["notices"]))
+        self.assertIn("Wait a moment", answer["notices"][0])
+        self.assertIn("предыдущую команду", answer["notices"][1])
+        self.assertEqual(answer["notices"][1], answer["notices"][2])
 
     def test_menu_and_restart_follow_the_desktop_language_between_clicks(self) -> None:
         answer = run_tray_functions(
@@ -639,7 +674,15 @@ try {{
     [IO.File]::WriteAllText($file, '{{"locale":"ru","navWidth":240}}')
     $ru = Read-Menu
     $menu.Items[1].PerformClick()
+    Update-TrayMenu $menu
+    $duringWork = @($menu.Items.Enabled)
+    $labels = @($menu.Items.Text)
     $menu.Items[1].PerformClick()
+    $script:Busy = $false
+    $script:LastClickAt = [DateTime]::UtcNow
+    Update-TrayMenu $menu
+    $quiet = @($menu.Items.Enabled)
+    $script:LastClickAt = [DateTime]::MinValue
     [cultureinfo]::CurrentUICulture = 'ru-RU'
     [IO.File]::WriteAllText($file, '{{"locale":"en"}}')
     $en = Read-Menu
@@ -648,7 +691,8 @@ try {{
         [IO.File]::WriteAllText($file, $bad)
         (Read-Menu).labels[0]
     }}
-    @{{ missing = $missing; ru = $ru; en = $en; fallback = $fallback; work = @($script:Started) }} |
+    @{{ missing = $missing; ru = $ru; en = $en; fallback = $fallback; work = @($script:Started)
+        busy = $duringWork; labels = $labels; quiet = $quiet; ready = @($menu.Items.Enabled) }} |
         ConvertTo-Json -Depth 4 -Compress
 }} finally {{ $menu.Dispose() }}
 """,
@@ -656,6 +700,11 @@ try {{
             launcher_directory=self.no_launcher,
         )
         self.assertEqual(["Invoke-RestartWork"], answer["work"])
+        self.assertEqual([False, False, True], answer["busy"])
+        self.assertIn("занято", answer["labels"][0])
+        self.assertIn("занято", answer["labels"][1])
+        self.assertEqual([False, True, True], answer["quiet"])
+        self.assertEqual([True, True, True], answer["ready"])
         self.assertEqual(answer["en"], answer["missing"])
         self.assertEqual(
             ["Open Valkama", "Restart the server", "Hide this icon"], answer["en"]["labels"]
