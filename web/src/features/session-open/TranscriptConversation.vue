@@ -1,17 +1,18 @@
 <script setup lang="ts">
 /**
  * One page of the transcript. Each data-transcript-entry identifies a row in this page only.
+ * A data-transcript-group marks a foldable run. Its calls remain searchable when folded.
  * The header lets the reader move to a loaded message or failed tool and back to the row
  * at the reading edge, without expanding details, changing the order or losing a parent page.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
 import { branchKey, transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
 import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
 import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
-import { transcriptRows } from '@/features/session-open/transcriptRows.ts'
+import { transcriptBlocks, transcriptRows } from '@/features/session-open/transcriptRows.ts'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
@@ -19,6 +20,7 @@ import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTran
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
@@ -34,6 +36,7 @@ const {
   state,
   verifiedOnly,
   prepending,
+  manualHistory,
   away,
   unread,
   skipped,
@@ -42,6 +45,7 @@ const {
   failed,
   read,
   jump,
+  rememberReading,
   scrolled,
 } = useTranscriptHistory(props.target, () => props.active, feed, list)
 
@@ -68,7 +72,7 @@ function showLatest() {
 }
 
 // Each mounted page keeps its own reading position while a child conversation is on top.
-const jumps = useTranscriptJumps(feed, entries, t)
+const jumps = useTranscriptJumps(feed, entries, t, rememberReading)
 
 const branches = computed(() => transcriptBranches(children.value, entries.value))
 function labelFor(child: TranscriptTarget) {
@@ -86,18 +90,20 @@ const rows = computed<ReturnType<typeof transcriptRows>>((previous) =>
   ),
 )
 
-function toolMinute(entry?: TranscriptEntry) {
-  if (entry?.kind !== 'tool' && entry?.kind !== 'result') return null
-  const timestamp = Date.parse(entry.at ?? '')
-  return Number.isFinite(timestamp) ? Math.floor(timestamp / 60_000) : null
-}
-
-const repeatedTimes = computed(() =>
-  rows.value.map((row, index, list) => {
-    const minute = toolMinute(row.entry)
-    return minute !== null && minute === toolMinute(list[index - 1]?.entry)
-  }),
+// Group only when the journal changes. A row the reader is inspecting
+// must not move inside a disclosure as its result arrives.
+const inspected = new Set<string>()
+const blocks = computed<ReturnType<typeof transcriptBlocks>>((previous) =>
+  transcriptBlocks(rows.value, inspected, previous),
 )
+function inspect(key?: string) {
+  if (key) inspected.add(key)
+  // Opening a disclosure is a request to read here, even at the live edge.
+  void nextTick(scrolled)
+}
+function forget(key: string) {
+  inspected.delete(key)
+}
 
 defineExpose({ jumps, labelFor })
 </script>
@@ -135,26 +141,68 @@ defineExpose({ jumps, labelFor })
       >
         {{ t('transcript.empty') }}
       </p>
+      <VButton
+        v-if="manualHistory && !failed"
+        size="inline"
+        variant="text"
+        :disabled="busy"
+        @click="read('earlier')"
+        >{{ t('transcript.loadEarlier') }}</VButton
+      >
       <ol
         v-if="entries.length"
         ref="list"
         class="transcript-list"
       >
-        <TranscriptRow
-          v-for="(row, index) in rows"
-          :key="row.key"
-          tabindex="-1"
-          :data-transcript-entry="row.entry.id"
-          :data-transcript-result="row.result?.id"
-          :entry="row.entry"
-          :result="row.result"
-          :tool-name="row.toolName"
-          :outcome="row.outcome"
-          :sequence="row.sequence"
-          :repeat-time="repeatedTimes[index]"
-          :target="target"
-          @child="(target, trigger) => emit('child', target, trigger)"
-        />
+        <template
+          v-for="block in blocks"
+          :key="block.key"
+        >
+          <li
+            v-if="'calls' in block"
+            tabindex="-1"
+            :data-transcript-group="block.key"
+          >
+            <VDisclosure
+              class="transcript-group"
+              @update:open="inspect()"
+            >
+              <template #summary>
+                <span>{{ t('transcript.calls', { count: block.calls.length }) }}</span>
+                <span
+                  v-if="block.names"
+                  class="transcript-names"
+                  >{{ block.names }}</span
+                >
+              </template>
+              <ol class="transcript-calls">
+                <TranscriptRow
+                  v-for="call in block.calls"
+                  :key="call.key"
+                  :entry="call.entry"
+                  :result="call.result"
+                  :repeat-time="call.repeatTime"
+                  :same-day="call.sameDay"
+                  :target="target"
+                  @inspect="inspect()"
+                />
+              </ol>
+            </VDisclosure>
+          </li>
+          <TranscriptRow
+            v-else
+            :entry="block.entry"
+            :result="block.result"
+            :tool-name="block.toolName"
+            :outcome="block.outcome"
+            :repeat-time="block.repeatTime"
+            :same-day="block.sameDay"
+            :target="target"
+            @inspect="inspect(block.key)"
+            @vue:unmounted="forget(block.key)"
+            @child="(target, trigger) => emit('child', target, trigger)"
+          />
+        </template>
       </ol>
     </div>
     <small
@@ -263,7 +311,7 @@ defineExpose({ jumps, labelFor })
   grid-row: 2;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--space-dialog-inset);
+  padding: var(--space-3) var(--space-transcript-inset);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -271,13 +319,30 @@ defineExpose({ jumps, labelFor })
   overflow-anchor: none;
 }
 
-.transcript-list {
+.transcript-list,
+.transcript-calls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: 0;
   margin: 0;
   list-style: none;
+}
+
+.transcript-group {
+  --font-disclosure: var(--font-control);
+
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.transcript-names {
+  color: var(--color-text-muted);
+  font: var(--font-note);
+}
+
+.transcript-calls {
+  gap: var(--space-1);
+  padding-inline-start: var(--space-6);
 }
 
 .transcript-progress {
@@ -320,7 +385,7 @@ defineExpose({ jumps, labelFor })
   grid-row: 3;
   gap: var(--space-2);
   align-items: center;
-  padding: 0 var(--space-dialog-inset) var(--space-3);
+  padding: 0 var(--space-transcript-inset) var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-note);
 }

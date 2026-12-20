@@ -226,11 +226,14 @@ async function back(index: number) {
 }
 
 .transcript-pages {
+  --space-transcript-inset: max(var(--space-3), 50cqi - 26rem);
+
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  container-type: inline-size;
 }
 
 .transcript-page {
@@ -242,7 +245,7 @@ async function back(index: number) {
   gap: var(--space-1);
   align-items: center;
   min-width: 0;
-  padding-inline: var(--space-dialog-inset);
+  padding-inline: var(--space-transcript-inset);
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow: auto;

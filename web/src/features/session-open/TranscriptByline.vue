@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
@@ -6,7 +7,7 @@ import LineEnd from '@/shared/ui/LineEnd.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
-defineProps<{
+const props = defineProps<{
   speaker: string
   timestamp: string
   at?: string
@@ -21,6 +22,10 @@ const messages = {
   received: 'transcript.returned',
   unknown: 'transcript.noResult',
 } as const
+const variant = computed(() => (props.result === 'error' ? 'inline' : 'dot'))
+const hint = computed(() =>
+  props.result && props.result !== 'error' ? t(messages[props.result]) : '',
+)
 </script>
 
 <template>
@@ -31,12 +36,12 @@ const messages = {
     <span class="transcript-title">
       <LineEnd
         v-if="result"
-        v-tooltip.name="t(messages[result])"
+        v-tooltip.name="hint"
         class="transcript-result"
       >
         <SemanticState
           dimension="transcript-result"
-          variant="dot"
+          :variant="variant"
           :state="result"
           :label="t(messages[result])"
         />
@@ -91,10 +96,6 @@ const messages = {
     & .transcript-title {
       flex: 1 1 24ch;
     }
-  }
-
-  & .transcript-time {
-    margin-inline-start: auto;
   }
 
   & .transcript-speaker {

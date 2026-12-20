@@ -19,10 +19,10 @@ const props = defineProps<{
   outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
-  sequence?: { count: number; position: number }
+  sameDay?: boolean
   toolName?: string
 }>()
-const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
+const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement]; inspect: [] }>()
 const { t, d } = useI18n()
 const opened = ref(false)
 const userMessage = computed(() => props.entry.kind === 'user')
@@ -59,6 +59,7 @@ function reveal(token: string) {
   visibleTokens.value.push(token)
 }
 watch(opened, (show) => {
+  if (show) emit('inspect')
   visibleTokens.value = show ? parts.value.map((part) => part.token) : []
 })
 const detailLabel = computed(() =>
@@ -68,13 +69,13 @@ const pair = computed(() => props.entry.pair_id)
 const timedCall = computed(
   () => props.entry.kind === 'tool' && props.entry.name === 'exec' && !props.entry.text?.trim(),
 )
-const timestamp = computed(() => {
+function formatTime(short: boolean) {
   const value = new Date(props.entry.at ?? '')
   if (Number.isNaN(value.valueOf())) return ''
-  return timedCall.value
-    ? d(value, { key: props.repeatTime ? 'clock' : 'activity', second: '2-digit' })
-    : d(value, 'activity')
-})
+  const key = short ? 'clock' : 'activity'
+  return timedCall.value ? d(value, { key, second: '2-digit' }) : d(value, key)
+}
+const timestamp = computed(() => formatTime(false))
 const hasDetails = computed(
   () => detailLabel.value || (toolMessage.value && (pair.value || timestamp.value)),
 )
@@ -82,15 +83,11 @@ const fallback = computed<'unknown' | 'received' | undefined>(() => {
   if (props.entry.kind === 'result' || props.result) return 'received'
   return props.entry.kind === 'tool' ? 'unknown' : undefined
 })
-const description = computed(() => {
-  if (props.sequence) return t('transcript.noDescription', props.sequence)
-  return props.entry.kind === 'tool' ? props.entry.text : undefined
-})
 const byline = computed(() => ({
   speaker: speaker.value,
   at: props.entry.at,
-  timestamp: props.repeatTime && !timedCall.value ? '' : timestamp.value,
-  description: description.value,
+  timestamp: props.repeatTime && !timedCall.value ? '' : formatTime(Boolean(props.sameDay)),
+  description: props.entry.kind === 'tool' ? props.entry.text?.trim() : undefined,
   result: props.entry.status ?? props.result?.status ?? props.outcome ?? fallback.value,
 }))
 const longName = computed(() => toolMessage.value && speaker.value.length > 36)
@@ -102,11 +99,15 @@ function openChild(event: MouseEvent) {
 </script>
 <template>
   <li
+    tabindex="-1"
     class="transcript-row"
+    :data-transcript-entry="entry.id"
+    :data-transcript-result="result?.id"
     :class="{
       'user-message': userMessage,
       'tool-message': toolMessage,
     }"
+    @focusin="emit('inspect')"
   >
     <TranscriptByline
       v-if="!inlineHeading"
@@ -222,6 +223,8 @@ function openChild(event: MouseEvent) {
   overflow-wrap: anywhere;
 
   &.user-message {
+    justify-self: end;
+    max-width: min(100%, 74ch);
     padding: var(--space-3);
     background: var(--color-surface-sheet);
     border-radius: var(--radius-card);
@@ -229,9 +232,7 @@ function openChild(event: MouseEvent) {
 
   &.tool-message {
     gap: var(--space-1);
-    padding: var(--space-1) var(--space-3);
-    background: var(--color-surface-sheet);
-    border-radius: var(--radius-control);
+    padding-block: 0;
 
     /* A head outside the disclosure starts where its toggle's words start. */
     & .transcript-head {
@@ -241,7 +242,7 @@ function openChild(event: MouseEvent) {
 }
 
 .transcript-text {
-  line-height: var(--line-height-normal);
+  line-height: var(--line-height-reading);
 }
 
 .transcript-disclosure {
