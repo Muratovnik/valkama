@@ -217,9 +217,7 @@ test('from the questions waiting for an answer: beside the dialog, and nothing i
   await expect(hub).toHaveCount(0)
 })
 
-test('narrowing keeps the card selected and retains both draft and reading place', async ({
-  page,
-}) => {
+test('narrowing keeps the focused document, the draft and the reading place', async ({ page }) => {
   const { drawer, comment } = await openBesideCard(page)
   await comment.fill('Half a thought')
   await linkIn(drawer, LINK).click()
@@ -238,6 +236,11 @@ test('narrowing keeps the card selected and retains both draft and reading place
 
   await page.setViewportSize({ width: 731, height: 900 })
   await expect(edge).toHaveCount(0)
+  await expect(plan).toHaveAttribute('aria-selected', 'true')
+  await expect(card).toHaveAttribute('aria-selected', 'false')
+  await expect(drawer).toBeHidden()
+  await samePlace(body, before)
+  await card.click()
   await expect(card).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-workspace-link]')).toBeAttached()
   await expect(pane).toBeHidden()

@@ -85,7 +85,9 @@ test('root keyboard finder opens the exact attached result with partial coverage
   await expect(search).toBeFocused()
   await search.fill('MAIN-264')
   await expect(dialog.getByRole('option')).toContainText('Read only')
-  await expect(dialog.getByRole('status')).toContainText('Could not be read: Main')
+  await expect(dialog.getByRole('status').getByRole('listitem')).toHaveText(
+    `Could not be read: MAIN · …${spaceRef.data_scope_id.slice(-6)} · Main`,
+  )
   await expect(dialog.getByRole('button', { name: 'Show more matches' })).toBeVisible()
   await expectNoSilentClipping(page, 'Finder at 390px')
   await page.screenshot({ path: testInfo.outputPath('finder-narrow.png') })
