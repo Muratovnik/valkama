@@ -131,6 +131,10 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
   color: var(--color-navigation-text-muted);
   font: var(--font-detail);
   white-space: nowrap;
+
+  @container nav (width < 224px) {
+    display: none;
+  }
 }
 
 .work-actions-top .work-action {
