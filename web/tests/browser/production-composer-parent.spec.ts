@@ -41,7 +41,7 @@ const PATH = 'MAIN-1001 › MAIN-1002 › MAIN-1003 › MAIN-1004'
 const WORDS = {
   'ru-RU': {
     open: 'Новая задача',
-    create: 'Создать работу',
+    create: 'Создать',
     dialog: 'Новая задача',
     newGoal: 'Новая цель',
     newStage: 'Новый этап',
@@ -61,7 +61,7 @@ const WORDS = {
   },
   'en-US': {
     open: 'New task',
-    create: 'Create work item',
+    create: 'Create',
     dialog: 'New task',
     newGoal: 'New goal',
     newStage: 'New stage',

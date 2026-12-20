@@ -60,7 +60,7 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 const WORDS = {
   'ru-RU': {
     open: 'Новая задача',
-    create: 'Создать работу',
+    create: 'Создать',
     check: 'Я проверил, разрешить повтор',
     dialog: 'Новая задача',
     title: 'Название',
@@ -70,7 +70,7 @@ const WORDS = {
   },
   'en-US': {
     open: 'New task',
-    create: 'Create work item',
+    create: 'Create',
     check: 'I checked, allow retry',
     dialog: 'New task',
     title: 'Title',

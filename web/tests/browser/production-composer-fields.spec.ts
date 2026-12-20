@@ -11,8 +11,9 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { boardState } from '../fixtures/board.ts'
 import { installBackend } from './backend.ts'
-import { identity, spaceScope, workItem } from './planningFixtures.ts'
+import { identity, planningReadModel, spaceScope, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
@@ -27,7 +28,7 @@ async function measured(box: Locator) {
 }
 
 /** The space as the board reads it, with a goal and a label more. */
-async function openComposer(page: Page, width: number, height = 900) {
+async function openComposer(page: Page, width: number, height = 900, withReady = false) {
   await page.setViewportSize({ width, height })
   await installBackend(page, {
     space: (model) => {
@@ -43,7 +44,13 @@ async function openComposer(page: Page, width: number, height = 900) {
         claim_state: null,
         labels: ['backend'],
       }
-      return { ...model, work_items: [...items, goal] }
+      const workflow = planningReadModel.workflow
+      const ready = { ...boardState('todo'), state_id: identity(903), position: 3 }
+      return {
+        ...model,
+        workflow: withReady ? { ...workflow, states: [...workflow.states, ready] } : workflow,
+        work_items: [...items, goal],
+      }
     },
   })
   const sent: Record<string, unknown>[] = []
@@ -62,6 +69,8 @@ test('an item is created with a goal found by search, a label the space has and 
   page,
 }) => {
   const { dialog, sent } = await openComposer(page, 1280)
+  await expect(dialog.getByText('Will be created in MAIN, in “Backlog”.')).toBeVisible()
+  await expect(dialog.getByRole('switch')).toHaveCount(0)
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Ship the parser')
 
   const goal = dialog.getByRole('combobox', { name: 'Parent', exact: true })
@@ -100,8 +109,9 @@ test('an item is created with a goal found by search, a label the space has and 
   await expect(offered).toHaveCount(0)
   await expect(dialog).toBeVisible()
 
-  await dialog.getByRole('button', { name: 'Create work item', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).not.toHaveProperty('state')
   expect(sent[0]).toMatchObject({
     title: 'Ship the parser',
     labels: ['platform', labelAtLimit],
@@ -116,11 +126,11 @@ for (const { width, height } of [
   test(`required title and destination stay clear at ${String(width)} × ${String(height)}`, async ({
     page,
   }) => {
-    const { dialog, sent } = await openComposer(page, width, height)
+    const { dialog, sent } = await openComposer(page, width, height, true)
     const title = dialog.getByRole('textbox', { name: 'Title' })
-    const create = dialog.getByRole('button', { name: 'Create work item' })
+    const create = dialog.getByRole('button', { name: 'Create', exact: true })
     const destination = dialog.getByRole('switch', { name: 'Into “Backlog”' })
-    const instruction = 'Enter a title to create the work item.'
+    const instruction = 'Enter a title.'
     await expect(title).toBeFocused()
     await expect(title).toHaveAccessibleDescription(instruction)
     await expect(create).toHaveAccessibleDescription(instruction)
