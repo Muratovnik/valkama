@@ -71,7 +71,7 @@
 import { shallowReactive } from 'vue'
 import type { Directive, DirectiveBinding } from 'vue'
 
-import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
+import type { SeriesSwatch } from '@/shared/lib/seriesColors.ts'
 import { hintAnchorGone, hintAnchorResized } from '@/shared/ui/hintManager.ts'
 import type { HintAlign, HintSide } from '@/shared/ui/hintPlacement.ts'
 import type { Point } from '@/shared/ui/hintWay.ts'
@@ -99,11 +99,9 @@ interface TooltipLine {
 }
 
 /** A main row of a structured hint: one series, its hue before its name. */
-export interface TooltipRow extends TooltipLine {
+export interface TooltipRow extends TooltipLine, SeriesSwatch {
   /** What the part of the area that stands for this row names as `data-tooltip-row`. */
   key?: string
-  /** The hue of its series, as `seriesSlots()` gave it, drawn as the legend's swatch is. */
-  slot?: SeriesSlot
 }
 
 /**
@@ -122,7 +120,7 @@ export const noteText = (note: TooltipNote) =>
  * head that is one series has its hue (`slot`), drawn before its name as a row's is.
  */
 export interface TooltipBody {
-  head: Omit<TooltipLine, 'share'> & { slot?: SeriesSlot }
+  head: Omit<TooltipLine, 'share'> & SeriesSwatch
   rows: readonly TooltipRow[]
   notes?: readonly TooltipNote[]
   quiet?: readonly Omit<TooltipLine, 'share'>[]

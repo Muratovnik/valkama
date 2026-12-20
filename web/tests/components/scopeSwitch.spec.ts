@@ -14,6 +14,7 @@ import { router } from '@/app/router.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { resolvePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { registerLeaveCheck } from '@/shared/lib/leaveGuard.ts'
 
 import { attachedSpaceRef, spaceScope, workItemRef } from '../browser/planningFixtures.ts'
 
@@ -138,6 +139,35 @@ describe('a change of scope', () => {
     await flushPromises()
     expect(fromSettings.address()).toEqual({ module_id: 'planning', scope: other })
     fromSettings.stop()
+  })
+})
+
+describe('fitting the focused pane', () => {
+  const board: PlatformRoute = { module_id: 'planning', scope: spaceScope }
+  const neighbor: PlatformRoute = { module_id: 'planning', scope: other }
+
+  it.each([true, false])('respects the active draft guard (%s)', async (accept) => {
+    const { address, navigation, stop } = await standingOn(board)
+    const release = registerLeaveCheck(() => Promise.resolve(accept))
+    try {
+      await navigation.alignWorkspace(() => neighbor)
+      expect(address()).toEqual(accept ? neighbor : board)
+      expect(navigation.route.value).toEqual(accept ? neighbor : board)
+    } finally {
+      release()
+      stop()
+    }
+  })
+
+  it('keeps an explicit move that reaches the router while the window folds', async () => {
+    const { address, navigation, stop } = await standingOn(board)
+    const moving = navigation.alignWorkspace(() => neighbor)
+    const settings = { module_id: 'settings', scope: { kind: 'global' } } as const
+    navigation.writeRoute(settings)
+    await moving
+    await flushPromises()
+    expect(address()).toEqual(settings)
+    stop()
   })
 })
 

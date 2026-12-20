@@ -19,6 +19,7 @@ import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 
 import { useExecutionWords } from '@/pages/analytics/composables/useExecutionWords.ts'
+import type { ExecutionRows } from '@/pages/analytics/composables/useExecutionWords.ts'
 import type { PerHour } from '@/pages/analytics/utils/panelAnswer.ts'
 import type { OverviewFigures } from '@/pages/analytics/utils/railFigures.ts'
 import { dayOf, named, withinToday } from '@/pages/analytics/utils/readMoments.ts'
@@ -101,11 +102,11 @@ export interface FigureWords {
 /** A figure and its remark as one: «≈ 1 109,00 $, 40 тыс. токенов без цены». */
 const besides = ({ text, remark }: FigureWords) => [text, remark].filter(Boolean).join(REMARK_JOINT)
 
-export function useSpendingWords() {
+export function useSpendingWords(rows?: ExecutionRows) {
   const i18n = useI18n()
   const { t } = i18n
   const usage = useUsageWords()
-  const { executionName, valueDetail } = useExecutionWords()
+  const { executionName, valueDetail } = useExecutionWords(rows)
   const { names, labels, known } = storeToRefs(useAccountNamesStore())
 
   /** The owner's name for an account or an organization, by its id, or null where it has none. */
@@ -119,10 +120,11 @@ export function useSpendingWords() {
     id: string,
     weeklyReset: string | null = null,
     answered: AnsweredNames | null = null,
+    weekEndsAt?: string | null,
   ) =>
     accountLabel(
       { names: names.value, profiles: labels.value },
-      { id, weeklyReset },
+      { id, weeklyReset, weekEndsAt },
       {
         locale: i18n.locale.value,
         unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),

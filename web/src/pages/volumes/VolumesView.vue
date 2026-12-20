@@ -60,6 +60,7 @@ import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import ReportRoom from '@/shared/ui/ReportRoom.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -129,6 +130,12 @@ const shown = computed<Volumes | null>(() => {
   return state.status === 'ready' || state.status === 'degraded' ? state.payload : null
 })
 
+const previous = computed(() => read.state.value.status === 'degraded')
+const snapshotTime = computed(() => {
+  const state = read.state.value
+  return state.status === 'degraded' ? new Date(state.observed_at) : now.value
+})
+
 /** Start with the goals when present. In a space with none, the work outside goals
  * remains visible alongside the explanation. A reader's choice wins across filters. */
 const section = computed(() => pickedSection.value ?? (shown.value?.goals.length ? 'goals' : 'all'))
@@ -195,11 +202,11 @@ defineExpose({ refresh: read.refresh })
 
 <template>
   <section
-    class="volumes-page"
+    class="volumes-page report-page"
     :aria-label="t('volumes.title')"
   >
     <PeriodBar
-      class="volumes-bar"
+      class="volumes-bar report-bar"
       :from="view.from"
       :line-room="40"
       :under="filtered"
@@ -258,76 +265,79 @@ defineExpose({ refresh: read.refresh })
         />
       </template>
     </PeriodBar>
-    <div
-      class="volumes-panel"
-      :inert="read.pending.value"
-      :aria-busy="read.reading.value"
-      :class="{ 'volumes-pending': read.pending.value }"
-    >
-      <p
-        v-if="!commitsOpen && attachNotice"
-        class="volumes-attach-result"
-        role="status"
+    <ReportRoom>
+      <div
+        class="volumes-panel report-body report-sheet"
+        :inert="read.pending.value"
+        :aria-busy="read.reading.value"
+        :class="{ 'volumes-pending': read.pending.value }"
       >
-        {{ attachNotice }}
-      </p>
-      <PlatformStatePanel
-        :state="read.state.value"
-        :empty-description="t('volumes.emptyDescription')"
-        @retry="read.refresh"
-      >
-        <template #default="{ payload }">
-          <div class="volumes-shown">
-            <VolumesCoverage :coverage="payload.coverage" />
-            <VolumesNumbers
-              :commits-open="commitsOpen"
-              :commits-unread="commitsUnread"
-              :counts="payload.counts"
-              :now="now"
-              :period="payload.period"
-              :scope="scope"
-              :view="view"
-              @open="open"
-            />
-          </div>
-          <div
-            ref="report"
-            class="volumes-shown"
-          >
-            <SegmentedControl
-              class="volumes-sections"
-              :label="t('volumes.sections.label')"
-              :model-value="section"
-              :options="sectionOptions"
-              wrap
-              @update:model-value="chooseSection"
-            />
-            <VolumesOwnStore v-if="payload.attached_work" />
-            <VolumesGoals
-              v-show="showsSection('goals')"
-              :goals="payload.goals"
-              :measured-from="payload.measured_from"
-              :space="space?.space_key ?? ''"
-            />
-            <VolumesOutside
-              v-show="showsSection('outside')"
-              :outside="payload.outside"
-              :selected-labels="payload.filter?.labels ?? []"
-            />
-            <VolumesFlow
-              v-show="showsSection('flow')"
-              :flow="payload.flow"
-              :now="now"
-              :period="payload.period"
-            />
-            <VolumesEstimates
-              v-show="showsSection('estimates')"
-              :estimates="payload.estimates"
-            />
-          </div>
-        </template>
-      </PlatformStatePanel>
-    </div>
+        <p
+          v-if="!commitsOpen && attachNotice"
+          class="volumes-attach-result"
+          role="status"
+        >
+          {{ attachNotice }}
+        </p>
+        <PlatformStatePanel
+          :state="read.state.value"
+          :empty-description="t('volumes.emptyDescription')"
+          @retry="read.refresh"
+        >
+          <template #default="{ payload }">
+            <div class="volumes-shown">
+              <VolumesCoverage :coverage="payload.coverage" />
+              <VolumesNumbers
+                :commits-open="commitsOpen"
+                :commits-unread="commitsUnread"
+                :counts="payload.counts"
+                :previous="previous"
+                :now="snapshotTime"
+                :period="payload.period"
+                :scope="scope"
+                :view="view"
+                @open="open"
+              />
+            </div>
+            <div
+              ref="report"
+              class="volumes-shown"
+            >
+              <SegmentedControl
+                class="volumes-sections"
+                :label="t('volumes.sections.label')"
+                :model-value="section"
+                :options="sectionOptions"
+                wrap
+                @update:model-value="chooseSection"
+              />
+              <VolumesOwnStore v-if="payload.attached_work" />
+              <VolumesGoals
+                v-show="showsSection('goals')"
+                :goals="payload.goals"
+                :measured-from="payload.measured_from"
+                :space="space?.space_key ?? ''"
+              />
+              <VolumesOutside
+                v-show="showsSection('outside')"
+                :outside="payload.outside"
+                :selected-labels="payload.filter?.labels ?? []"
+              />
+              <VolumesFlow
+                v-show="showsSection('flow')"
+                :flow="payload.flow"
+                :now="snapshotTime"
+                :period="payload.period"
+              />
+              <VolumesEstimates
+                v-show="showsSection('estimates')"
+                :estimates="payload.estimates"
+              />
+            </div>
+          </template>
+        </PlatformStatePanel>
+      </div>
+    </ReportRoom>
     <DialogFrame
       placement="start"
       :as-form="false"
@@ -346,39 +356,12 @@ defineExpose({ refresh: read.refresh })
 </template>
 
 <style scoped>
-/* The bar over the panel, the whole of the module's frame: the frame does not scroll, the panel
-   does, and it is a container of its own height, which the goals' table frame is held to. */
 .volumes-page {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  height: 100%;
-  min-height: 0;
-  color: var(--color-text);
   container: volumes-page / inline-size;
 }
 
-.volumes-bar {
-  padding: var(--space-4) var(--size-page-gutter) var(--space-4) var(--space-5);
-}
-
 .volumes-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding: var(--space-3) var(--size-page-gutter) var(--space-6) var(--space-5);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   container: volumes-panel / size;
-}
-
-@container main (width <= 586px) {
-  .volumes-bar,
-  .volumes-panel {
-    padding-inline-start: var(--space-3);
-  }
 }
 
 /* The sections one under another, a section's room between them. */
@@ -443,3 +426,5 @@ defineExpose({ refresh: read.refresh })
   }
 }
 </style>
+
+<style scoped src="@/shared/ui/reportPage.css"></style>

@@ -12,6 +12,7 @@ import { computed, onMounted, ref } from 'vue'
 import { readAccountId } from '@/shared/api/accountIds.ts'
 import { fetchQuota, fetchUsage } from '@/shared/api/analyticsApi.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { weekEnd } from '@/shared/lib/accountLabel.ts'
 import { localDay, shiftDays } from '@/shared/lib/periodDays.ts'
 
 type AccountSource = 'usage' | 'quota'
@@ -34,6 +35,7 @@ export interface SeenAccount {
   shared: boolean
   /** The time of week its week resets, `4T09:00Z`, where a reading of it says. */
   weeklyReset: string | null
+  weekEndsAt?: string | null
 }
 
 export interface SeenOrganization {
@@ -93,6 +95,7 @@ export function useSeenAccounts(now: () => Date = () => new Date()) {
       const listed = organization.accounts.find((one) => one.id === account.id)
       if (listed) {
         listed.weeklyReset ??= account.weeklyReset
+        listed.weekEndsAt ??= account.weekEndsAt
         listed.shared ||= account.shared
       } else organization.accounts.push(account)
     }
@@ -113,6 +116,7 @@ export function useSeenAccounts(now: () => Date = () => new Date()) {
       place({
         id: account.account,
         weeklyReset: account.weekly_reset,
+        weekEndsAt: weekEnd(account),
         shared: account.shared,
         share: null,
       })

@@ -25,6 +25,12 @@ export const SERIES_SLOT_COUNT = 6
  */
 export type SeriesSlot = 1 | 2 | 3 | 4 | 5 | 6 | 'apart' | 'other'
 
+/** Vertical gaps distinguish series sharing one neutral without using the unfinished hatch. */
+export interface SeriesSwatch {
+  gaps?: 1 | 2
+  slot?: SeriesSlot
+}
+
 /**
  * A tone of a slot's hue, where a mark is a state rather than a series (`seriesFill.css`): `soft`
  * a quarter toward the ground, `quiet` past half of the way, `bare` the ground with the hue as its

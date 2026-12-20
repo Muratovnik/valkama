@@ -4,7 +4,7 @@
  *
  * The space's name leads each card and its key stands under it, as the space choice names
  * it. The work states open the board with that category selected. Pending questions
- * stand apart because they can overlap those states and open the questions window.
+ * and the total include only the space's own cards. Board filters also cover shared projects.
  *
  * Each state carries `data-number` (`triage`, `ready`, `active`), its name and figure `data-part`
  * `label` and `figure`. The question count uses `data-part="waiting"`, missing data `data-part="absent"`.
@@ -34,6 +34,7 @@ import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
@@ -43,7 +44,7 @@ const emit = defineEmits<{
   'requests': [scope: QuestionScope | null]
 }>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
-const { t } = useI18n()
+const { t, n } = useI18n()
 const spaceWindow = useSpaceWindow()
 /** Whether a space can be created here, which only the main store's writer can. */
 const creatable = computed(() => spaceWindow?.creatable() ?? false)
@@ -61,7 +62,7 @@ const openName = (space: PortfolioSpace) => t('workItemLink.openSpace', { space:
 const waitingLabel = (space: PortfolioSpace) =>
   t('platform.planning.waitingQuestions', {
     space: keyOf(space),
-    count: space.numbers?.waiting_owner,
+    count: space.numbers && n(space.numbers.waiting_owner),
   })
 
 // Keep the directory order within each group.
@@ -112,7 +113,7 @@ function numbersOf(space: PortfolioSpace) {
   const title = keyOf(space)
   return NUMBERS.map((key) => {
     const label = t(`workItem.category.${key}`)
-    const figure = space.numbers === null ? ABSENT : String(space.numbers[key])
+    const figure = space.numbers === null ? ABSENT : n(space.numbers[key])
     const name = space.numbers
       ? t('platform.planning.openStatus', { space: title, label, count: figure })
       : undefined
@@ -126,7 +127,7 @@ const expanded = computed(() => {
   return current && props.spaces.find(({ space_ref }) => sameSpace(space_ref, current))
 })
 const projectsTitle = (space: PortfolioSpace) =>
-  t('platform.planning.allProjects', { space: keyOf(space), count: space.projects.length })
+  t('platform.planning.allProjects', { space: keyOf(space), count: n(space.projects.length) })
 
 function projectsLine(space: PortfolioSpace): string {
   return space.projects.map((project) => project.display_name).join(' · ')
@@ -134,11 +135,16 @@ function projectsLine(space: PortfolioSpace): string {
 </script>
 
 <template>
-  <div
-    v-if="creatable"
-    class="portfolio-head"
-  >
+  <div class="portfolio-head">
+    <div class="portfolio-scope">
+      {{ t('platform.planning.boardScope') }}
+      <VDisclosure>
+        <template #summary>{{ t('platform.planning.countGuide') }}</template>
+        {{ t('platform.planning.countScope') }}
+      </VDisclosure>
+    </div>
     <VButton
+      v-if="creatable"
       data-part="new-space"
       @click="newSpace"
       ><VIcon
@@ -194,7 +200,7 @@ function projectsLine(space: PortfolioSpace): string {
       <span
         v-if="space.work_item_count !== null"
         class="space-count"
-        >{{ t('platform.planning.workItemCount', { count: space.work_item_count }) }}</span
+        >{{ t('platform.planning.workItemCount', { count: n(space.work_item_count) }) }}</span
       >
       <VButton
         v-if="space.projects.length"
@@ -207,7 +213,7 @@ function projectsLine(space: PortfolioSpace): string {
         @click="projectSpace = space.space_ref"
       >
         <span class="projects-label"
-          >{{ t('platform.planning.projects') }} ({{ space.projects.length }})
+          >{{ t('platform.planning.projects') }} ({{ n(space.projects.length) }})
           <VIcon
             name="chevron-down"
             :size="15"
@@ -228,6 +234,7 @@ function projectsLine(space: PortfolioSpace): string {
         role="group"
         :aria-label="t('platform.planning.numbers')"
       >
+        <strong class="board-label">{{ t('platform.planning.numbers') }}</strong>
         <VButton
           v-for="number in numbersOf(space)"
           :key="number.key"
@@ -333,6 +340,11 @@ function projectsLine(space: PortfolioSpace): string {
   margin-block-start: auto;
 }
 
+.board-label {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
 .space-status {
   justify-content: flex-start;
   text-align: start;
@@ -400,6 +412,13 @@ function projectsLine(space: PortfolioSpace): string {
   flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: flex-end;
-  align-items: center;
+  align-items: flex-start;
+}
+
+.portfolio-scope {
+  flex: 1 1 60ch;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-dense);
 }
 </style>

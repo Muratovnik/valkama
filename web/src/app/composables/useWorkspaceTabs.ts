@@ -13,9 +13,9 @@ import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import { sameScope, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
+import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
 type Card = {
   readonly dirty: boolean
@@ -29,6 +29,7 @@ type Card = {
  * stay in memory. Stable keys keep editors and scroll owners mounted across groups.
  */
 export function useWorkspaceTabs({
+  spaces,
   route,
   manifest,
   moduleHoldsDialog,
@@ -42,6 +43,7 @@ export function useWorkspaceTabs({
   route: Ref<PlatformRoute>
   moduleHoldsDialog?: (key: string) => boolean
   onLocalSelection?: () => void
+  spaces?: () => readonly SpaceName[]
   translate: (manifest: ModuleManifest, board?: boolean) => string
   write: (route: PlatformRoute, mode?: 'push' | 'replace', onRefused?: () => void) => void
 }) {
@@ -51,6 +53,12 @@ export function useWorkspaceTabs({
   const { active, activeGroup, compact, containing, groups, layout, visibleKeys } = workspace
   const find = (key: string) => entries.value.find((row) => row.key === key)
   const current = computed(() => find(active.value))
+  const addressedItem = computed(() => {
+    const { entity, module_id, scope } = route.value
+    const space = module_id === 'planning' && scope.kind === 'space' ? scope.space_ref : undefined
+    const result = resolvePlanningRouteSelection(entity, space)
+    return result.status === 'ready' ? (result.work_item_ref ?? null) : null
+  })
   const activeSession = computed(() =>
     current.value?.kind === 'conversation' ? current.value.target.session_id : null,
   )
@@ -64,7 +72,7 @@ export function useWorkspaceTabs({
   let serial = 0
 
   const tabs = computed(() =>
-    workspaceTabs(entries.value, translate, (key) => cards.get(key)?.dirty ?? false),
+    workspaceTabs(entries.value, translate, (key) => cards.get(key)?.dirty ?? false, spaces?.()),
   )
 
   function append(content: Content, address = route.value, after?: string) {
@@ -178,13 +186,7 @@ export function useWorkspaceTabs({
     ([next, usable]) => {
       const owner = manifest.value
       if (!usable || !owner) return
-      const result = resolvePlanningRouteSelection(
-        next.entity,
-        next.module_id === 'planning' && next.scope.kind === 'space'
-          ? next.scope.space_ref
-          : undefined,
-      )
-      const item = result.status === 'ready' ? result.work_item_ref : null
+      const item = addressedItem.value
       const intent = takeOpening(next)
       // An item address can be the first navigation. Its board supplies live
       // data and queue actions even before the operator brings it to the front.
@@ -214,6 +216,21 @@ export function useWorkspaceTabs({
     show(key)
   }
 
+  function needsAddress(row: Entry) {
+    return row.kind !== 'conversation' && row.kind !== 'link' && row.route !== route.value
+  }
+
+  // Folding a split is not another opening of the reader. A routed pane
+  // becomes active only once its address is accepted, as with a tab press.
+  function keepFocusedTab(key: string | undefined) {
+    const row = key ? find(key) : undefined
+    if (!row || active.value === row.key || containing(row.key)?.selected !== row.key)
+      return undefined
+    if (needsAddress(row)) return row.route
+    workspace.show(row.key)
+    return undefined
+  }
+
   function select(key: string) {
     const row = find(key)
     if (!row) return
@@ -222,9 +239,8 @@ export function useWorkspaceTabs({
       return
     }
     opening = undefined
-    if (row.kind === 'conversation' || row.kind === 'link' || row.route === route.value)
-      selectLocal(key)
-    else write(row.route)
+    if (needsAddress(row)) write(row.route)
+    else selectLocal(key)
   }
 
   function groupAction(action: GroupAction) {
@@ -239,11 +255,7 @@ export function useWorkspaceTabs({
       workspace.move(action)
       return
     }
-    if (
-      row.key !== active.value &&
-      (row.kind === 'module' || row.kind === 'card') &&
-      row.route !== route.value
-    ) {
+    if (row.key !== active.value && needsAddress(row)) {
       navigate({ address: row.route, move: action })
       return
     }
@@ -251,20 +263,25 @@ export function useWorkspaceTabs({
     select(row.key)
   }
 
-  function openTranscript(target: TranscriptSelection, source?: string) {
+  function openTranscript({ sessionTitle, ...target }: TranscriptSelection, source?: string) {
     const origin = source ? find(source) : undefined
     const scope = origin?.route.scope
-    const label = target.sessionLabel ?? sessionStart(target.session_id)
-    const title = [target.client, label, target.agent_id].filter(Boolean).join(' · ')
     openConversation(
       target,
-      title,
+      sessionTitle,
       scope?.kind === 'space' ? scope.space_ref.space_key : '',
       origin?.kind === 'card' ? origin.key : undefined,
     )
   }
 
-  function openConversation(target: TranscriptTarget, title: string, space = '', source?: string) {
+  function openConversation(
+    target: TranscriptSelection,
+    title?: string,
+    space = '',
+    source?: string,
+  ) {
+    const label = target.sessionLabel ?? sessionStart(target.session_id)
+    const fallback = [target.client, label, target.agent_id].filter(Boolean).join(' · ')
     const row =
       entries.value.find(
         (entry) =>
@@ -273,10 +290,16 @@ export function useWorkspaceTabs({
           entry.target.agent_id === target.agent_id &&
           entry.target.via === target.via &&
           (!entry.target.client || !target.client || entry.target.client === target.client),
-      ) ?? append({ kind: 'conversation', target, title, space, openings: 0 }, route.value, source)
+      ) ??
+      append(
+        { kind: 'conversation', target, title: title ?? fallback, space, openings: 0 },
+        route.value,
+        source,
+      )
+    // An ID-only link must not erase the name or space supplied by the live directory.
     if (row.kind === 'conversation' && !source) {
-      row.title = title
-      row.space = space
+      if (title) row.title = title
+      if (space) row.space = space
     }
     if (source) {
       opening = undefined
@@ -336,8 +359,7 @@ export function useWorkspaceTabs({
 
   function returnTo(next: Entry) {
     show(next.key)
-    if ((next.kind === 'module' || next.kind === 'card') && next.route !== route.value)
-      write(next.route)
+    if (needsAddress(next)) write(next.route)
     else onLocalSelection?.()
   }
 
@@ -388,9 +410,11 @@ export function useWorkspaceTabs({
   return {
     active,
     activeGroup,
+    addressedItem,
     layout,
     visibleKeys,
     groupAction,
+    keepFocusedTab,
     activeSession,
     selectedSpace,
     card,

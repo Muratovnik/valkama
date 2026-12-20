@@ -115,6 +115,9 @@ async function type(wrapper: ReturnType<typeof mountEditor>['wrapper'], value: s
 const tool = (wrapper: ReturnType<typeof mountEditor>['wrapper'], name: string) =>
   wrapper.get(`button[aria-label="${name}"]`)
 
+const formatting = (editor: ReturnType<typeof mountEditor>['wrapper']) =>
+  editor.findAll('[role="group"] button:not([role="tab"])')
+
 describe('MarkdownEditor', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -290,6 +293,9 @@ describe('MarkdownEditor', () => {
     expect(wrapper.emitted('update:preview')).toEqual([[true]])
     expect(wrapper.find('.markdown-preview').exists()).toBe(true)
     expect(switcher.get('[aria-selected="true"]').text()).toBe('Preview')
+    await switcher.get('[role="tab"][aria-selected="false"]').trigger('click')
+    expect(wrapper.emitted('update:preview')).toEqual([[true], [false]])
+    expect(wrapper.find('.markdown-input').exists()).toBe(true)
   })
 
   it('has no foot without a host’s action or a refusal', () => {
@@ -341,12 +347,10 @@ describe('MarkdownEditor', () => {
 
   it('draws real, named, titled buttons that cannot submit a form, in either language', () => {
     const names = (locale: 'en' | 'ru') =>
-      mountEditor({ locale })
-        .wrapper.findAll('[role="group"] button[data-tooltip]')
-        .map((button) => {
-          expect(button.attributes('type')).toBe('button')
-          return [button.attributes('aria-label'), hintOf(button)]
-        })
+      formatting(mountEditor({ locale }).wrapper).map((button) => {
+        expect(button.attributes('type')).toBe('button')
+        return [button.attributes('aria-label'), hintOf(button)]
+      })
     expect(names('en')).toEqual([
       ['Mention a task or a file', 'Mention a task or a file'],
       ['Bold', 'Bold (Ctrl+B)'],
@@ -373,11 +377,8 @@ describe('MarkdownEditor', () => {
 
   it('turns the buttons off in preview and while the text is being sent', async () => {
     const { wrapper } = mountEditor()
-    // Each state reads every button the toolbar draws, so a toolbar dropped in preview fails.
-    const off = () =>
-      wrapper
-        .findAll('[role="group"] button[data-tooltip]')
-        .map((button) => button.attributes('disabled') !== undefined)
+    // Preview disables formatting but leaves the view tabs available to return to writing.
+    const off = () => formatting(wrapper).map((button) => button.element.hasAttribute('disabled'))
     const drawn = off().length
     expect(drawn).toBeGreaterThan(0)
     expect(off()).toEqual(Array.from({ length: drawn }, () => false))

@@ -45,6 +45,9 @@ const { t } = useI18n()
 const frame = ref<HTMLElement | null>(null)
 const strip = ref<HTMLElement | null>(null)
 const overflowing = ref(false)
+const wholeTabs = reactive({ first: 0, last: Infinity })
+const whole = (index: number) =>
+  wholeTabs.first >= 0 && index >= wholeTabs.first && index <= wholeTabs.last
 
 /** A zoomed page scrolls by fractions and never quite reaches its end: a pixel is no cut. */
 const SLACK = 1
@@ -77,6 +80,16 @@ function measure() {
     last.right - row.left + node.scrollLeft - outer.getBoundingClientRect().width > SLACK
   more.before = first !== undefined && row.left - first.left > SLACK
   more.after = last !== undefined && last.right - row.right > SLACK
+  if (props.tabsOnly) {
+    // At a cut edge the tab can still be selected, but a close action must not
+    // survive on its own after the name has scrolled out.
+    wholeTabs.first = more.before
+      ? choices.findIndex((tab) => tab.getBoundingClientRect().left >= row.left - SLACK)
+      : 0
+    wholeTabs.last = more.after
+      ? choices.findIndex((tab) => tab.getBoundingClientRect().right > row.right + SLACK) - 1
+      : Infinity
+  }
 }
 
 function scrollChoices(direction: -1 | 1) {
@@ -105,14 +118,21 @@ function reveal(target: Element | null | undefined) {
   const node = strip.value
   if (!node || !(target instanceof HTMLElement)) return
   measure()
-  const fade = Number.parseFloat(getComputedStyle(node).getPropertyValue('--size-strip-fade'))
   const row = node.getBoundingClientRect()
-  const words = props.tabsOnly ? target.getBoundingClientRect() : wordsOf(target)
+  const choices = choicesIn(node)
+  const box = target.getBoundingClientRect()
+  const words = props.tabsOnly ? box : wordsOf(target)
+  // Fitting the full tab takes precedence over leaving room for both fades.
+  // Otherwise a resize can push its close button out of the opposite edge.
+  const sides = target === choices[0] || target === choices.at(-1) ? 1 : 2
+  const room = Math.max(0, row.width - box.width) / sides
+  const fade = Math.min(
+    Number.parseFloat(getComputedStyle(node).getPropertyValue('--size-strip-fade')),
+    room,
+  )
   const start = row.left + (more.before ? fade : 0)
   const end = row.right - (more.after ? fade : 0)
   if (words.left >= start - SLACK && words.right <= end + SLACK) return
-  const choices = choicesIn(node)
-  const box = target.getBoundingClientRect()
   if (words.left < start) {
     node.scrollLeft = target === choices[0] ? 0 : node.scrollLeft + box.left - row.left - fade
   } else {
@@ -187,7 +207,7 @@ function focused(event: FocusEvent) {
       @focusin="focused"
       @scroll="measure"
     >
-      <slot />
+      <slot :whole="whole" />
     </div>
     <template
       v-for="end in ends"

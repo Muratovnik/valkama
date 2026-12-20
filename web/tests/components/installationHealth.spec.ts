@@ -36,9 +36,8 @@ describe('InstallationHealth resource state', () => {
     await flushPromises()
 
     expect(wrapper.find('.health-summary').exists()).toBe(true)
-    expect(wrapper.get('.platform-state-banner').text()).toContain(
-      'The new check failed. The previous report remains below.',
-    )
+    expect(wrapper.get('.platform-state-banner').text()).toContain('Showing previously loaded data')
+    expect(wrapper.get('.platform-state-banner').text()).toContain('The new check failed.')
     expect(wrapper.text()).not.toContain('private transport failure')
   })
 

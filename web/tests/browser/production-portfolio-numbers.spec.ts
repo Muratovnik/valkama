@@ -1,6 +1,6 @@
 /**
- * The four numbers of each space's card at «All spaces» in the real app, at 1440, 1280 and
- * 1024px and at a phone's 390 and 320px, in English and in Russian. The oracle is the
+ * The four numbers of each space's card at «All spaces» in the real app, from 320 to
+ * 1920px, in English and in Russian. The oracle is the
  * portfolio's contract in DESIGN.md («Work», the context bar's «All spaces») and the
  * directory's in the connection contract («A space's card in the portfolio»): each card shows
  * the cards in triage, the tasks ready and in progress and the questions waiting for the owner;
@@ -19,12 +19,16 @@ import { dataScopeId, globalScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const SIZES = [
+  { lang: 'en', width: 1920, height: 1080, rows: 1 },
+  { lang: 'en', width: 768, height: 1024, rows: 3 },
   { lang: 'en', width: 1440, height: 900, rows: 1 },
   { lang: 'en', width: 1280, height: 800, rows: 1 },
   { lang: 'en', width: 1024, height: 768, rows: 2 },
   { lang: 'en', width: 390, height: 844, rows: 3 },
   { lang: 'en', width: 320, height: 640, rows: 3 },
   { lang: 'ru', width: 1440, height: 900, rows: 1 },
+  { lang: 'ru', width: 1920, height: 1080, rows: 1 },
+  { lang: 'ru', width: 768, height: 1024, rows: 3 },
   { lang: 'ru', width: 1280, height: 800, rows: 1 },
   { lang: 'ru', width: 1024, height: 768, rows: 2 },
   { lang: 'ru', width: 390, height: 844, rows: 3 },
@@ -34,12 +38,23 @@ const SIZES = [
 const WORDS = {
   en: {
     labels: ['Triage', 'Ready', 'In progress'],
+    own: 'Own cards: 412',
+    board: 'Board filters',
+    shared: 'cards from other spaces on shared projects',
+    guide: 'What counts here?',
+    detail: 'Triage includes tasks, goals and stages. Ready and In progress count tasks only.',
     waiting: 'Answer questions in MAIN (12)',
     oldStore: 'No data: an earlier build wrote this space’s store.',
     unreadable: 'The space could not be read.',
   },
   ru: {
     labels: ['Не разобрано', 'Готово к работе', 'В работе'],
+    own: 'Своих карточек: 412',
+    board: 'Фильтры доски',
+    shared: 'карточки других пространств по общим проектам',
+    guide: 'Что входит в подсчёт?',
+    detail:
+      'в «Не разобрано» входят задачи, цели и этапы, в «Готово к работе» и «В работе» — только задачи.',
     waiting: 'Ответить на вопросы в MAIN (12)',
     oldStore: 'Нет данных: хранилище пространства записано прежней сборкой.',
     unreadable: 'Пространство не прочитано.',
@@ -103,6 +118,17 @@ for (const size of SIZES) {
       await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
       const cards = page.locator('[data-scroll-owner="planning-portfolio"]').getByRole('article')
       await expect(cards).toHaveCount(3)
+      const first = cards.first()
+      await expect(first.getByText(words.own, { exact: true })).toBeVisible()
+      const filters = first.getByRole('group', { name: words.board })
+      await expect(filters.getByText(words.board, { exact: true })).toBeVisible()
+      await expect(page.getByText(words.shared)).toBeVisible()
+      const guide = page.getByRole('button', { name: words.guide })
+      await guide.press('Enter')
+      await expect(page.getByText(words.detail)).toBeVisible()
+      await guide.press('Space')
+      await expect(page.getByText(words.detail)).toBeHidden()
+      await expect(guide).toBeFocused()
 
       await page.evaluate(() => document.fonts.ready)
       for (const { title } of SPACES.slice(0, 2)) {

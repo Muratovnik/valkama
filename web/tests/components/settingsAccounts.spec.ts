@@ -13,7 +13,8 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { serveUsage } from '../fixtures/analytics.ts'
-import { resetAt, stubAccountNames } from '../support/accountNames.ts'
+import { resetAt } from '../fixtures/quota.ts'
+import { stubAccountNames } from '../support/accountNames.ts'
 import { stubAnalyticsReads } from '../support/analyticsReads.ts'
 import {
   A,
@@ -41,10 +42,10 @@ import {
 } from './settingsAccountsHost.ts'
 
 /** When the side's account's week resets, Thursday 09:00 UTC: «Thu 12:00» at +03:00. */
-const SIDE_RESET = resetAt(4, 9)
+const SIDE_RESET = resetAt('2026-11-19T09:00Z')
 /** When A's week resets, Monday 09:00 UTC, and B's, as the quota reads it, Tuesday 15:00 UTC. */
-const A_RESET = resetAt(1, 9)
-const B_RESET = resetAt(2, 15)
+const A_RESET = resetAt('2026-11-16T09:00Z')
+const B_RESET = resetAt('2026-11-17T15:00Z')
 
 describe('the accounts in Settings', () => {
   let reads: ReturnType<typeof stubAnalyticsReads>
@@ -98,7 +99,7 @@ describe('the accounts in Settings', () => {
       [C.slice(MAIN.length + 1), 'No work in the past year'],
       [SIDE, '5% of agent time'],
       [
-        `Resets ${SIDE_RESET}`,
+        `Weekly reset ${SIDE_RESET}`,
         '5% of agent time in the past year · May be two accounts under one weekly reset',
       ],
     ]
@@ -107,10 +108,10 @@ describe('the accounts in Settings', () => {
     // Unnamed, a field says what Analytics shows for it instead.
     expect(placeholder(organizationField(wrapper, MAIN))).toBe('No name: Analytics shows f0f0f0f0')
     expect(placeholder(accountField(wrapper, A))).toBe(
-      `No name: Analytics shows a1a1a1a1 · resets ${A_RESET}`,
+      `No name: Analytics shows a1a1a1a1 · weekly reset ${A_RESET}`,
     )
     expect(placeholder(accountField(wrapper, WEEKLY))).toBe(
-      `No name: Analytics shows 9c0de5b1 · resets ${SIDE_RESET}`,
+      `No name: Analytics shows 9c0de5b1 · weekly reset ${SIDE_RESET}`,
     )
     expect(clearOf(wrapper, A).attributes('disabled')).toBeDefined()
     expect(statusOf(wrapper).exists()).toBe(false)
@@ -155,7 +156,7 @@ describe('the accounts in Settings', () => {
     // A takes the name its weekly reset was given; B its organization's and the start of its UUID.
     expect(accountField(wrapper, A).attributes('placeholder')).toBe('No name: Analytics shows Desk')
     expect(accountField(wrapper, B).attributes('placeholder')).toBe(
-      `No name: Analytics shows Main · b2b2b2b2 · resets ${B_RESET}`,
+      `No name: Analytics shows Main · b2b2b2b2 · weekly reset ${B_RESET}`,
     )
     // The weekly reset's name has its row under the organization, which the year did not see.
     expect(valueOf(accountField(wrapper, DESK))).toBe('Desk')
@@ -209,7 +210,9 @@ describe('the accounts in Settings', () => {
     expect(names.writes).toEqual([{ names: { [A]: 'Main account' }, replace: true }])
     expect(names.stored).toEqual({ [A]: 'Main account' })
     expect(valueOf(accountField(wrapper, A))).toBe('Main account')
-    expect(statusOf(wrapper).text()).toBe(`Saved the name of account a1a1a1a1 · resets ${A_RESET}.`)
+    expect(statusOf(wrapper).text()).toBe(
+      `Saved the name of account a1a1a1a1 · weekly reset ${A_RESET}.`,
+    )
     expect(clearOf(wrapper, A).attributes('disabled')).toBeUndefined()
     // Left again unchanged, nothing more is written.
     await input.trigger('focusout')
@@ -280,7 +283,7 @@ describe('the accounts in Settings', () => {
     await input.trigger('focusout')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      `Could not save the name of account 9c0de5b1 · resets ${SIDE_RESET}: the name is too long`,
+      `Could not save the name of account 9c0de5b1 · weekly reset ${SIDE_RESET}: the name is too long`,
     )
     expect(valueOf(accountField(wrapper, WEEKLY))).toBe('Desk')
     expect(names.stored).toEqual({})
@@ -288,7 +291,7 @@ describe('the accounts in Settings', () => {
     await flushPromises()
     expect(names.stored).toEqual({ [WEEKLY]: 'Desk' })
     expect(statusOf(wrapper).text()).toBe(
-      `Saved the name of account 9c0de5b1 · resets ${SIDE_RESET}.`,
+      `Saved the name of account 9c0de5b1 · weekly reset ${SIDE_RESET}.`,
     )
   })
 
@@ -342,7 +345,7 @@ describe('the accounts in Settings', () => {
     expect(valueOf(accountField(wrapper, A))).toBe('')
     expect(document.activeElement).toBe(accountField(wrapper, A).element)
     expect(statusOf(wrapper).text()).toBe(
-      `Cleared the name of account a1a1a1a1 · resets ${A_RESET}.`,
+      `Cleared the name of account a1a1a1a1 · weekly reset ${A_RESET}.`,
     )
     expect(clearOf(wrapper, A).attributes('disabled')).toBeDefined()
   })

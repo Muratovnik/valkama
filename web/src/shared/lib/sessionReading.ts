@@ -6,7 +6,11 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
 
 /** Only the reader needs the card's disambiguation. Requests still use the full target. */
-export type TranscriptSelection = TranscriptTarget & { sessionLabel?: string }
+/** Display hints from the opener. Neither changes which conversation is read. */
+export type TranscriptSelection = TranscriptTarget & {
+  sessionLabel?: string
+  sessionTitle?: string
+}
 type SessionLabel = (session: string) => string
 const LABEL: InjectionKey<SessionLabel> = Symbol('session-label')
 export const useSessionLabel = () => inject(LABEL, null)
@@ -53,7 +57,7 @@ export function useTranscriptOpening() {
   const source = inject(SOURCE, undefined)
   const local = inject(LOCAL, () => true)
   const label = useSessionLabel()
-  function open(next: TranscriptTarget) {
+  function open(next: TranscriptSelection) {
     const sessionLabel = label?.(next.session_id)
     reader?.open(
       sessionLabel && sessionLabel !== sessionStart(next.session_id)

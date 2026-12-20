@@ -492,6 +492,7 @@ export function useUsageRead(options: {
 
   return {
     accounts,
+    anew,
     askedAt,
     bounds,
     comparedWith,

@@ -7,10 +7,14 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, cell, drag, shot } from './boardPage.ts'
+import { conversations, openFirstConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
+import { box } from './editorPage.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
+import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, identity, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
 import { visibleCard } from './workspacePage.ts'
@@ -56,6 +60,29 @@ async function start(page: Page, previous = 0) {
   return page.locator(`[data-nav-session="${session}"]`)
 }
 
+test('a session keeps its distinguishing digits and its close button as the strip narrows', async ({
+  page,
+}) => {
+  const setup = conversations[0]
+  await openCard(page, { ...setup, width: 390 })
+  await transcriptFixture(page)
+  await openFirstConversation(page, setup)
+  const tabs = page.locator('[data-workspace-tabs]')
+  const reader = strip(page).getByRole('tab', { name: /6f1c2a8e…0001/u })
+  const close = tabs.getByRole('button', { name: /6f1c2a8e…0001/u })
+  const ending = reader.getByText('…0001', { exact: true })
+  for (const width of [390, 320, 360, 340]) {
+    await page.setViewportSize({ width, height: 810 })
+    await expect(reader).toBeInViewport({ ratio: 0.99 })
+    await expect(close).toBeInViewport({ ratio: 0.99 })
+    await expect
+      .poll(() => ending.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1)
+  }
+  await close.click()
+  await expect(reader).toHaveCount(0)
+})
+
 test('spaces, conversation and a filtered board share one resizable workspace', async ({
   page,
 }, info) => {
@@ -71,10 +98,16 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await expect(board).toHaveAttribute('aria-selected', 'true')
   await fold.click()
   await filter(page).fill(workItemRef.reference)
-  await conversation.click()
+  const live = page
+    .locator('.nav-row')
+    .filter({ hasText: title })
+    .getByRole('button', { name: /Read transcript/u })
+  await live.click()
   await expect(chat).toBeVisible()
   await expect(reader).toHaveAttribute('aria-selected', 'true')
   await conversation.click()
+  await live.click()
+  await expect(reader).toHaveAttribute('aria-selected', 'true')
   await expect(strip(page).getByRole('tab')).toHaveCount(2)
   await board.click()
   await expect(filter(page)).toHaveValue(workItemRef.reference)
@@ -127,7 +160,17 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await expect(reader).toBeInViewport({ ratio: 0.99 })
   await expect(page.getByRole('button', { name: `Close ${title}` })).toBeInViewport({ ratio: 0.99 })
   await page.screenshot(shot(info, 'phone-conversation.png'))
-  await board.click()
+  const cut = await box(board)
+  const row = await box(page.locator('[data-workspace-tabs] [data-choice-strip]'))
+  expect(cut.x).toBeLessThan(row.x)
+  expect(cut.x + cut.width).toBeGreaterThan(row.x + 12)
+  const closeBoard = page.getByRole('button', { name: 'Close Work MAIN', exact: true })
+  await expect(closeBoard).toBeHidden()
+  // Hit the remnant where the close button used to outlive the label.
+  await page.mouse.click(row.x + 12, cut.y + cut.height / 2)
+  await expect(board).toHaveAttribute('aria-selected', 'true')
+  await expect(closeBoard).toBeInViewport({ ratio: 0.99 })
+  await expect(reader).toBeVisible()
   await expect(scope).toBeInViewport()
   await expect(selectors).toBeHidden()
   await scope.click()

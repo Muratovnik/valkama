@@ -30,6 +30,9 @@ const WORDS = {
     noGoals: 'There are no goals in this scope',
     empty: 'No work matches these filters',
     refreshing: 'Refreshing…',
+    previous: 'Previous snapshot',
+    current: 'Current snapshot',
+    retained: 'Showing previously loaded data',
     refreshFailed: 'Could not refresh.',
     closed: '3 of 6',
     left: '≈\u{A0}5\u{A0}h · 40K',
@@ -46,6 +49,9 @@ const WORDS = {
     noGoals: 'В этом охвате нет целей',
     empty: 'По этим условиям задач нет',
     refreshing: 'Обновление…',
+    previous: 'Предыдущий срез',
+    current: 'Срез на сейчас',
+    retained: 'Показаны ранее полученные данные',
     refreshFailed: 'Не удалось обновить.',
     closed: '3 из 6',
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',
@@ -370,6 +376,10 @@ for (const size of SIZES) {
       let requests = 0
       await page.route('**/api/planning/volumes?*', async (route) => {
         requests += 1
+        if (requests > 1) {
+          await route.fallback()
+          return
+        }
         await held.promise
         await route.fulfill({
           status: 503,
@@ -380,6 +390,7 @@ for (const size of SIZES) {
       await refresh.click()
       try {
         await expect(refresh).toBeDisabled()
+        await expect(page.getByText(words.retained)).toHaveCount(0)
         await expect(refresh).toHaveAccessibleName(words.refreshing)
         await expect(refresh).toBeInViewport()
         await expect(page.locator('[data-number]')).toHaveCount(10)
@@ -389,10 +400,19 @@ for (const size of SIZES) {
         held.resolve()
       }
       await expect(page.getByText(words.refreshFailed)).toBeVisible()
+      await expect(page.getByText(words.retained)).toBeVisible()
+      await expect(page.getByRole('heading', { name: words.previous })).toBeVisible()
+      await expect(page.getByText(words.current)).toHaveCount(0)
       await expect(refresh).toBeEnabled()
       expect(requests).toBe(1)
       await expect(page.locator('[data-number]')).toHaveCount(10)
       await shoot(page, info, `refresh-failed-${tag}`)
+      await page.setViewportSize({ width: 320, height: 480 })
+      await expect(page.getByText(words.retained)).toBeInViewport()
+      expect(await overflow(page)).toBeLessThanOrEqual(0)
+      await refresh.click()
+      await expect(page.getByRole('heading', { name: words.current })).toBeVisible()
+      await expect(page.getByText(words.retained)).toHaveCount(0)
     })
 
     test('a scope with no work says so in the page’s words', async ({ page }, info) => {

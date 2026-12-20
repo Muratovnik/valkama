@@ -35,6 +35,7 @@ import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import ReportRoom from '@/shared/ui/ReportRoom.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -95,11 +96,11 @@ defineExpose({ refresh: read.refresh })
 
 <template>
   <section
-    class="decisions-page"
+    class="decisions-page report-page"
     :aria-label="t('decisions.title')"
   >
     <PeriodBar
-      class="decisions-bar"
+      class="decisions-bar report-bar"
       :from="view.from"
       :line-room="0"
       :order="order"
@@ -129,67 +130,36 @@ defineExpose({ refresh: read.refresh })
         </div>
       </template>
     </PeriodBar>
-    <div
-      class="decisions-panel"
-      :inert="read.pending.value"
-      :aria-busy="read.reading.value"
-      :class="{ 'decisions-pending': read.pending.value }"
-    >
-      <PlatformStatePanel
-        :state="read.state.value"
-        :empty-description="t('decisions.emptyDescription')"
-        @retry="read.refresh"
+    <ReportRoom>
+      <div
+        class="decisions-panel report-body report-sheet"
+        :inert="read.pending.value"
+        :aria-busy="read.reading.value"
+        :class="{ 'decisions-pending': read.pending.value }"
       >
-        <template #default="{ payload }">
-          <DecisionsTable
-            class="decisions-shown"
-            :event-route="eventRoute"
-            :items="payload.items"
-            :reading="payload.reading"
-            :received="payload.received"
-            :total="payload.total"
-            @go="(route) => emit('go', route)"
-          />
-        </template>
-      </PlatformStatePanel>
-    </div>
+        <PlatformStatePanel
+          :state="read.state.value"
+          :empty-description="t('decisions.emptyDescription')"
+          @retry="read.refresh"
+        >
+          <template #default="{ payload }">
+            <DecisionsTable
+              class="decisions-shown"
+              :event-route="eventRoute"
+              :items="payload.items"
+              :reading="payload.reading"
+              :received="payload.received"
+              :total="payload.total"
+              @go="(route) => emit('go', route)"
+            />
+          </template>
+        </PlatformStatePanel>
+      </div>
+    </ReportRoom>
   </section>
 </template>
 
 <style scoped>
-/* The bar over the panel, the whole of the module's frame: the frame does not scroll, the table's
-   own frame does, and the panel only when the window is too short for the table's least. */
-.decisions-page {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  height: 100%;
-  min-height: 0;
-  color: var(--color-text);
-}
-
-.decisions-bar {
-  padding: var(--space-4) var(--size-page-gutter) var(--space-4) var(--space-5);
-}
-
-.decisions-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding: var(--space-3) var(--size-page-gutter) var(--space-6) var(--space-5);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-@container main (width <= 586px) {
-  .decisions-bar,
-  .decisions-panel {
-    padding-inline-start: var(--space-3);
-  }
-}
-
 /* The table takes the panel's height and no more, its frame scrolling inside it; it stands at its
    own height when shorter, and never below its least, under which the panel scrolls instead. */
 .decisions-shown {
@@ -222,3 +192,5 @@ defineExpose({ refresh: read.refresh })
   }
 }
 </style>
+
+<style scoped src="@/shared/ui/reportPage.css"></style>

@@ -7,6 +7,21 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { board, item, placeRight, workspace } from '../support/workspaceTabs.ts'
 
 describe('workspace groups', () => {
+  it('keeps focus only in an already visible tab and does not reopen a private reader', () => {
+    const state = workspace()
+    const source = state.active.value
+    state.openConversation({ session_id: 'sample' }, 'Review')
+    const reader = state.active.value
+    expect(state.keepFocusedTab(source)).toBeUndefined()
+    expect(state.active.value).toBe(reader)
+    state.groupAction({ kind: 'beside', key: source })
+    state.select(source)
+    expect(state.keepFocusedTab(reader)).toBeUndefined()
+    expect(state.active.value).toBe(reader)
+    expect(state.current.value).toMatchObject({ kind: 'conversation', openings: 1 })
+    expect(state.write).not.toHaveBeenCalled()
+  })
+
   it('reveals a neighbor without replacing the active tab on a narrow screen', () => {
     const state = workspace()
     const source = state.active.value

@@ -125,7 +125,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const words = useSpendingWords()
+const words = useSpendingWords(() => props.page?.rows ?? [])
 const actions = useLineActions()
 const places = useColourPlaces()
 const caveats = useSectionCaveats()

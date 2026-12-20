@@ -42,17 +42,12 @@ useTranscriptLinks(
     <template #reader-actions>
       <VButton
         v-if="returnToQuestions"
-        v-tooltip.name="t('transcript.backToQuestions')"
         variant="ghost"
         size="compact"
         :aria-label="t('transcript.backToQuestions')"
-        icon
         @click="emit('questions')"
       >
-        <VIcon
-          name="arrow-left"
-          :size="16"
-        />
+        {{ t('transcript.toQuestions') }}
       </VButton>
     </template>
     <template #actions>

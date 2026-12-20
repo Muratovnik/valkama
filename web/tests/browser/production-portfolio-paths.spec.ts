@@ -220,7 +220,7 @@ for (const size of [
     await expect(main.locator('.space-key')).toHaveText('MAIN')
     const answer = main.getByRole('button', { name: 'Answer questions in MAIN (1)' })
     await expect(answer).toBeInViewport({ ratio: 1 })
-    await expect(main.locator('.space-count')).toHaveText('2 work items')
+    await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
     await expect(page.locator('[data-part="new-space"]')).toBeVisible()
     await page.screenshot(shot(info, `waiting-${width}.png`))
     await answer.press('Enter')

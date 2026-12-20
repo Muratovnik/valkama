@@ -33,7 +33,7 @@ import ChartTable from '@/shared/ui/ChartTable.vue'
 
 const props = defineProps<{ outside: Volumes['outside']; selectedLabels: readonly string[] }>()
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 const words = useVolumesWords()
 
 type Categories = Volumes['outside']['by_label'][number]['categories']
@@ -120,7 +120,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
     <h2 class="volumes-heading">
       {{ t('volumes.outside.label') }}
       <span class="volumes-heading-count">{{
-        t('volumes.outside.count', { count: outside.tasks }, outside.tasks)
+        t('volumes.outside.count', { count: n(outside.tasks) }, outside.tasks)
       }}</span>
     </h2>
     <p class="volumes-outside-zero-key">{{ t('volumes.outside.zeroKey') }}</p>
@@ -129,13 +129,13 @@ const fit = useTableFit(root, [() => tables.value], () => ({
       class="volumes-outside-summary"
     >
       <span
-        >{{ t('volumes.outside.open', { count: summary.open })
+        >{{ t('volumes.outside.open', { count: n(summary.open) })
         }}<template v-if="summary.blocked">{{
-          t('volumes.outside.blocked', { count: summary.blocked })
+          t('volumes.outside.blocked', { count: n(summary.blocked) })
         }}</template></span
       >
       <span>{{
-        t('volumes.outside.period', { done: summary.completed, cancelled: summary.cancelled })
+        t('volumes.outside.period', { done: n(summary.completed), cancelled: n(summary.cancelled) })
       }}</span>
     </div>
     <div
@@ -192,7 +192,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
               :data-label="t(`workItem.category.${category}`)"
               :data-zero="zero(row, category)"
             >
-              <span class="volumes-outside-count">{{ row.categories[category] ?? 0 }}</span>
+              <span class="volumes-outside-count">{{ n(row.categories[category] ?? 0) }}</span>
               <span
                 v-if="row.categories[category]"
                 class="volumes-meter"

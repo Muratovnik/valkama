@@ -25,7 +25,7 @@ import { skippedSourceReason } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
-import { distinguishedSpaceName, spaceName } from '@/shared/lib/spaceNames.ts'
+import { distinguishedSpaceName } from '@/shared/lib/spaceNames.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
@@ -68,8 +68,10 @@ const queryTooLong = computed(() => !actions.value && queryLength.value > 200)
 const lastSearch = ref('')
 const lastAction = ref('>')
 const aimedKey = ref('')
-const picked = ref<PlanningTarget | null>(null)
-const target = computed(() => (lastSearch.value.trim() ? picked.value : props.current))
+const picked = ref<{ space: string; target: PlanningTarget } | null>(null)
+const target = computed(() =>
+  lastSearch.value.trim() ? (picked.value?.target ?? null) : props.current,
+)
 const { copyLink, note } = useWorkItemCopy(
   () => target.value?.reference ?? '',
   () => target.value,
@@ -103,6 +105,17 @@ type FinderResults = Pick<
   'query' | 'items' | 'coverage' | 'has_more' | 'next_cursor'
 >
 const result = ref<FinderResults | null>(null)
+
+// Attached stores can be searchable without appearing in the local directory.
+const searchSpaces = computed(() => {
+  const spaces = new Map<string, SpaceName>()
+  const add = (space: Pick<SpaceName, 'space_key' | 'data_scope_id'>) =>
+    spaces.set(`${space.data_scope_id}:${space.space_key}`, { name: space.space_key, ...space })
+  for (const entry of result.value?.coverage ?? []) add(entry.space_ref)
+  for (const entry of result.value?.items ?? []) add(entry.target.space_ref)
+  for (const space of props.spaces) add(space)
+  return [...spaces.values()]
+})
 /**
  * The glyph before a result's reference, in a slot of its own so references align. The
  * one reading order puts the kind before the reference and the priority after it, so the
@@ -129,7 +142,7 @@ const skipped = computed(() => {
     if (entry.status !== 'unavailable') continue
     const reason = skippedSourceReason(entry.reason)
     const sources = groups.get(reason) ?? []
-    sources.push(spaceName(props.spaces, entry.space_ref))
+    sources.push(distinguishedSpaceName(searchSpaces.value, entry.space_ref))
     groups.set(reason, sources)
   }
   return [...groups].map(([reason, sources]) => ({
@@ -276,10 +289,11 @@ function subjectOf({ item }: Found): FacetSubject | null {
 const foundRows = computed(() =>
   (waitHeld.value ? [] : (result.value?.items ?? [])).map((entry) => {
     const subject = subjectOf(entry)
-    const space = distinguishedSpaceName(props.spaces, entry.target.space_ref)
+    const space = distinguishedSpaceName(searchSpaces.value, entry.target.space_ref)
     const readonly = entry.target.writable ? [] : [t('finder.readonly')]
     return {
       key: foundKey(entry),
+      space,
       target: entry.target,
       title: entry.item.title,
       runs: titleRuns(entry.item.title),
@@ -309,7 +323,8 @@ function updateQuery(value: string, intent: 'typing' | 'tasks' | 'actions' = 'ty
     const explicit = foundRows.value.find((row) => row.key === aimedKey.value)
     const wanted = query.value.trim().toUpperCase()
     const exact = foundRows.value.filter((row) => row.reference === wanted)
-    picked.value = (explicit || (exact.length === 1 ? exact[0] : undefined))?.target ?? null
+    const row = explicit ?? (exact.length === 1 ? exact[0] : undefined)
+    picked.value = row ? { space: row.space, target: row.target } : null
   }
   aimedKey.value = ''
   literalSearch.value = literal
@@ -333,7 +348,10 @@ type Action = {
 const commands = computed(() => {
   const card = target.value
   const destination = card
-    ? [card.reference, distinguishedSpaceName(props.spaces, card.space_ref)].join(' · ')
+    ? [
+        card.reference,
+        picked.value?.space ?? distinguishedSpaceName(props.spaces, card.space_ref),
+      ].join(' · ')
     : t('finder.needTask')
   const rows: Action[] = [
     {

@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import type { Ref } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
@@ -17,14 +17,15 @@ export function useVisibleHead(
   const frame = computed(
     () => head.value?.closest<HTMLElement>('[data-region="table-frame"]') ?? null,
   )
-  const panel = computed(() => scrollBox(frame.value))
+  const panel = shallowRef<HTMLElement | null>(null)
+  let flowing = false
 
   function place() {
     const row = head.value
     const box = frame.value
     const table = row?.closest('table')
     if (!row || !box || !table) return
-    const height = row.getBoundingClientRect().height
+    const height = flowing ? 0 : row.getBoundingClientRect().height
     let inset = 0
     const outer = panel.value
     if (outer && !stacked()) {
@@ -45,7 +46,14 @@ export function useVisibleHead(
 
   useResizeObserver(
     () => [head.value, head.value?.closest('table'), frame.value, panel.value],
-    place,
+    () => {
+      // A pane can switch its scroll owner without remounting this table.
+      // An unbounded frame only scrolls sideways. The heading travels with the rows.
+      const box = frame.value
+      flowing = box !== null && getComputedStyle(box).maxBlockSize === 'none'
+      panel.value = flowing ? null : scrollBox(box)
+      place()
+    },
   )
   useEventListener(panel, 'scroll', place)
 }

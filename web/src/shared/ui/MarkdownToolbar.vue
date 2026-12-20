@@ -75,30 +75,28 @@ const viewOptions = computed(() => [
 </script>
 
 <template>
-  <div class="markdown-toolbar">
-    <div
-      class="markdown-tools reach-grow"
-      role="group"
-      :aria-label="t('editor.tools')"
+  <div
+    class="markdown-toolbar reach-grow"
+    role="group"
+    :aria-label="t('editor.tools')"
+  >
+    <VButton
+      v-for="tool in tools"
+      :key="tool.key"
+      v-tooltip.name="toolTitle(tool)"
+      variant="ghost"
+      size="inline"
+      :disabled="toolsOff"
+      :aria-label="tool.name"
+      icon
+      @mousedown.prevent
+      @click="tool.press"
     >
-      <VButton
-        v-for="tool in tools"
-        :key="tool.key"
-        v-tooltip.name="toolTitle(tool)"
-        variant="ghost"
-        size="inline"
-        :disabled="toolsOff"
-        :aria-label="tool.name"
-        icon
-        @mousedown.prevent
-        @click="tool.press"
-      >
-        <VIcon
-          :name="tool.icon"
-          :size="16"
-        />
-      </VButton>
-    </div>
+      <VIcon
+        :name="tool.icon"
+        :size="16"
+      />
+    </VButton>
     <SegmentedControl
       v-model="view"
       class="markdown-view"
@@ -116,7 +114,9 @@ const viewOptions = computed(() => [
 .markdown-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-half) var(--space-2);
+
+  /* Share the wrap: the switch fits beside the last tool even when all six don't fit. */
+  gap: var(--space-half);
   align-items: center;
   padding: var(--space-1);
 }
@@ -125,14 +125,6 @@ const viewOptions = computed(() => [
    second line it stood at the start, under the bold and italic it has nothing to do with. */
 .markdown-view {
   margin-inline-start: auto;
-}
-
-/* Where a finger presses an icon is a 44px target, drawn bare, as an entry's actions are
-   (`reach-grow`); two pixels apart they have no room to reach into. */
-.markdown-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-half);
 }
 </style>
 

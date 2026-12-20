@@ -49,6 +49,7 @@ import { useEventListener } from '@vueuse/core'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { horizontalStep, NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
 
 /** The list's rows by place, drawn or not. */
 interface ListRows {
@@ -154,8 +155,11 @@ export function useListKeys(
 
   function screen(): number {
     const element = root.value
-    const head = element?.querySelector('thead')?.offsetHeight ?? 0
-    return Math.max(0, (element?.clientHeight ?? 0) - head)
+    const head = element?.querySelector('thead')
+    const rows = Math.max(0, (element?.clientHeight ?? 0) - (head?.offsetHeight ?? 0))
+    // A table that flows with its pane can be many screens tall.
+    const viewport = scrollBox(element, true)
+    return viewport ? Math.min(rows, viewport.clientHeight) : rows
   }
 
   /** Where a key moves focus from a place; null where it has nowhere to go. */

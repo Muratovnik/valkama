@@ -86,7 +86,7 @@ export function useWorkspaceFocus({
   compact,
   focusSelected,
 }: Input) {
-  const { lastFocus, notePaneFocus, walkPanes } = usePaneWalk(
+  const { restorePaneFocus, notePaneFocus, walkPanes } = usePaneWalk(
     () => workspace.value,
     '[data-workspace-panel]',
   )
@@ -129,14 +129,7 @@ export function useWorkspaceFocus({
   }
   function restore(panel: Element, from: Start, pointer: boolean, closed: boolean) {
     if (from.inStrip && !closed && !pointer) return false
-    const remembered = lastFocus.get(panel)
-    if (
-      (from.origin || pointer || focusOnNothing()) &&
-      remembered &&
-      remembered !== panel &&
-      panel.contains(remembered)
-    )
-      placeFocus(remembered, { preventScroll: true })
+    if (from.origin || pointer || focusOnNothing()) restorePaneFocus(panel)
     // A card handles its opening focus, including a lazy inspector replacing
     // its loading frame. Give it time to do so.
     return !closed && Boolean(panel.querySelector('[data-workspace-card]'))

@@ -180,7 +180,12 @@ function press(event: MouseEvent) {
     if (event.type !== 'click') return
     const { executor, session: id } = session.value
     if (readableSession.value && reader.open) {
-      reader.open({ session_id: id, ...(executor.family ? { client: executor.family } : {}) })
+      const sessionTitle = session.value.title || session.value.folder
+      reader.open({
+        session_id: id,
+        ...(executor.family ? { client: executor.family } : {}),
+        ...(sessionTitle ? { sessionTitle } : {}),
+      })
       return
     }
     opener.press({

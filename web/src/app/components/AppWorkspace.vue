@@ -33,6 +33,7 @@ import WorkspaceDropTargets from '@/app/components/WorkspaceDropTargets.vue'
 import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
+import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
 import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
 import { withoutGroup, workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction, WorkspaceLayout } from '@/app/composables/workspaceGroups.ts'
@@ -52,6 +53,7 @@ const props = defineProps<{
   activeGroup: string
   layout: WorkspaceLayout
   tabs: readonly T[]
+  prepareCompact: (focused: () => string | undefined) => Promise<void>
 }>()
 const emit = defineEmits<{
   close: [key: string]
@@ -79,27 +81,11 @@ const panels = computed<readonly T[]>((mounted = []) => {
   return [...props.tabs].sort((a, b) => rank(a) - rank(b))
 })
 
-// Shrink a shared beginning first. Keep the distinguishing word in view even
-// when the rest of the name is longer than the entire strip.
-function splitLabel(label: string) {
-  let shared = 0
-  for (const other of props.tabs) {
-    if (other.label === label) continue
-    let at = 0
-    while (at < label.length && label[at] === other.label[at]) at++
-    shared = Math.max(shared, at)
-  }
-  if (shared < 8 || shared === label.length) return [label]
-  const space = label.lastIndexOf(' ', shared - 1)
-  const cut = space > shared - 8 ? space + 1 : shared - 1
-  return [label.slice(0, cut), label.slice(cut)]
-}
-
 const options = computed(() =>
   props.tabs.map((tab) => ({
     ...tab,
     value: tab.key,
-    parts: splitLabel(tab.label),
+    parts: workspaceLabelParts(tab.label, props.tabs),
     name: [tab.typeName, tab.label].filter(Boolean).join(' '),
   })),
 )
@@ -114,14 +100,35 @@ const ratios = reactive(new Map<string, number>())
 const minimum = computed(() => minimumSize(props.layout))
 // One narrow strip can visit every tab. Keep the actual groups and divider
 // positions, so widening restores the same layout.
-const compact = computed(
+const needsCompact = computed(
   () =>
     windowWidth.value < Math.max(WORKSPACE_PAIR_WIDTH, minimum.value.width) ||
     (minimum.value.height > minimumSize({ kind: 'group', id: '' }).height &&
       height.value > 0 &&
       height.value < minimum.value.height),
 )
-watch(compact, (value) => emit('compact', value), { immediate: true })
+const compact = ref(false)
+watch(
+  needsCompact,
+  async (single, _, onCleanup) => {
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    // Keep both panes mounted and interactive until the focused pane has its address.
+    // The last group clicked can be stale by the time focus moves to the rail or a menu.
+    const panel = document.activeElement?.closest<HTMLElement>('[data-workspace-panel]')
+    const key = panel?.dataset.key
+    if (single && panel && key && key !== props.active && workspace.value?.contains(panel))
+      await props.prepareCompact(() =>
+        current && panel.contains(document.activeElement) ? key : undefined,
+      )
+    if (!current) return
+    compact.value = single
+    emit('compact', single)
+  },
+  { immediate: true },
+)
 const displayed = computed<WorkspaceLayout>(() =>
   compact.value && props.layout.kind === 'split'
     ? { kind: 'group', id: 'all', keys: props.tabs.map((tab) => tab.key), selected: props.active }
@@ -150,9 +157,11 @@ const groups = computed(() => {
     const at = paired.value
       ? { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px` }
       : { left: '0', top: '0', width: '100%' }
-    const body = paired.value
-      ? { ...at, height: `calc(${box.height}px - var(--workspace-bar))` }
-      : { ...at, height: '100%' }
+    const body = {
+      ...at,
+      height: paired.value ? 'var(--size-workspace-height)' : '100%',
+      groupHeight: `${box.height}px`,
+    }
     const innerEnd = paired.value && box.x + box.width < Math.floor(width.value)
     return {
       id: group.id,
@@ -170,8 +179,14 @@ const groups = computed(() => {
   })
 })
 type VisibleGroup = (typeof groups.value)[number]
-function placement(box?: VisibleGroup['at'] & { height?: string }) {
-  return { left: box?.left, top: box?.top, width: box?.width, height: box?.height }
+function placement(box?: VisibleGroup['at'] & { groupHeight?: string; height?: string }) {
+  return {
+    'left': box?.left,
+    'top': box?.top,
+    'width': box?.width,
+    'height': box?.height,
+    '--workspace-group-height': box?.groupHeight,
+  }
 }
 const lastGroup = computed(() => groups.value.at(-1))
 const isCurrent = (group: VisibleGroup) => compact.value || group.id === props.activeGroup
@@ -492,6 +507,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     >
       <ChoiceStrip
         v-if="group.tabs.length"
+        v-slot="{ whole }"
         class="workspace-tabs"
         :chosen="group.index"
         tabs-only
@@ -526,6 +542,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           <template v-if="closable">
             <VButton
               v-for="(tab, position) in group.tabs"
+              v-show="whole(position)"
               :key="tab.key"
               v-tooltip.name="t('workspace.close', { label: tab.name })"
               class="workspace-close reach-grow"
@@ -767,6 +784,14 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   background: var(--color-navigation);
   overflow: hidden;
   border-start-start-radius: var(--radius-shell);
+}
+
+/* A short pane scrolls as one, with a section rail no taller than that pane.
+   Its drop target uses the same bounds even after splitting the workspace. */
+.workspace-zone,
+.workspace-panel {
+  --workspace-group-height: 100dvh;
+  --size-workspace-height: calc(var(--workspace-group-height) - var(--workspace-bar));
 }
 
 .workspace-panel {

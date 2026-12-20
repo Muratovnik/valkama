@@ -112,6 +112,8 @@ export const questionKindMessages = {
       untilEither:
         'Choose a day, a number of new comments, or a card whose closing brings it back.',
       listed: 'This answer also cancels open work the question did not ask about:',
+      noneListed: 'No other open work will be cancelled.',
+      impact: 'Also cancels: {count} · Dependents: {waiting}',
       dependents: 'Waiting on it',
       waitsOn: 'waits on {reference}',
       fields: {
@@ -234,6 +236,8 @@ export const questionKindMessages = {
       untilEither:
         'Выберите день, число новых комментариев или карточку, до закрытия которой отложить.',
       listed: 'Этот ответ отменит и открытую работу, о которой вопрос не спрашивал:',
+      noneListed: 'Другую открытую работу этот ответ не отменит.',
+      impact: 'Ещё к отмене: {count} · Зависят: {waiting}',
       dependents: 'Её ждут',
       waitsOn: 'ждёт {reference}',
       fields: {

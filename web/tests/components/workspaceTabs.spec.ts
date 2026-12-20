@@ -2,6 +2,8 @@ import { nextTick } from 'vue'
 
 import { describe, expect, it, vi } from 'vitest'
 
+import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
+
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -152,6 +154,16 @@ describe('workspace destinations', () => {
     expect(state.selectedSpace.value).toEqual(space_ref)
   })
 
+  it.each([
+    ['Review project · Launch', 'Review project · Archive', 'Launch'],
+    ['12457244 · Review project notes', '12457245 · Review project plans', 'notes'],
+    ['Plan for a release today', 'Plan for a release soon', 'today'],
+    ['TEAM · …123456', 'TEAM · …123457', '…123456'],
+  ])('keeps the distinguishing words of %s alongside its beginning', (label, other, end) => {
+    const parts = workspaceLabelParts(label, [{ label }, { label: other }])
+    expect(parts).toEqual([label.slice(0, -end.length), end])
+  })
+
   it('updates the same conversation and distinguishes equal titles from separate spaces', () => {
     const state = workspace()
     const first = { session_id: 'one' }
@@ -162,7 +174,9 @@ describe('workspace destinations', () => {
     expect(state.active.value).toBe(key)
     const labels = () => state.tabs.value.slice(1).map((tab) => tab.label)
     expect(labels()).toEqual(['TEAM · Release', 'SIDE · Release'])
-    state.openConversation(first, 'Triage', 'TEAM')
+    state.openTranscript(first)
+    expect(labels()).toEqual(['TEAM · Release', 'SIDE · Release'])
+    state.openTranscript({ ...first, sessionTitle: 'Triage' })
     expect(labels()).toEqual(['Triage', 'Release'])
   })
 
@@ -171,9 +185,20 @@ describe('workspace destinations', () => {
     state.openConversation({ session_id: 'history-00112233' }, 'Review', 'TEAM')
     state.openConversation({ session_id: 'recent-00112233' }, 'Review', 'TEAM')
     expect(state.tabs.value.slice(1).map((tab) => tab.label)).toEqual([
-      '#2 · Review',
-      '#3 · Review',
+      'histor…2233 · Review',
+      'recent…2233 · Review',
     ])
+  })
+
+  it('keeps repeated board keys tied to their stores after moving a tab', async () => {
+    const state = workspace()
+    const second = { ...space_ref, data_scope_id: `${space_ref.data_scope_id.slice(0, -1)}8` }
+    state.route.value = { ...board, scope: { kind: 'space', space_ref: second } }
+    await nextTick()
+    const labels = () => state.tabs.value.map((tab) => tab.label)
+    expect(labels()).toEqual(['TEAM · …7a36e9', 'TEAM · …7a36e8'])
+    state.reorder(state.active.value, 0)
+    expect(labels()).toEqual(['TEAM · …7a36e8', 'TEAM · …7a36e9'])
   })
 
   it('names boards by space and project and leaves the module name to assistive technology', async () => {

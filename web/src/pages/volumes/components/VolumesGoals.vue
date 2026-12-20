@@ -34,6 +34,7 @@ import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.
 
 import type { Volumes, VolumesGoal } from '@/shared/api/volumesReadApi.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { treeRowAttrs } from '@/shared/lib/treeRows.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
@@ -184,10 +185,10 @@ const rowAt = (index: number) =>
 /** Centring a tall stage hides its reference behind the sticky sort controls. */
 function reveal(index: number) {
   const row = rowAt(index)
-  const frame = row?.closest<HTMLElement>('[data-region="table-frame"]')
-  if (!row || !frame) return false
-  const head = frame.querySelector('thead')?.offsetHeight ?? 0
-  if (row.offsetHeight <= frame.clientHeight - head) return false
+  const viewport = scrollBox(row ?? null, true)
+  if (!row || !viewport) return false
+  const head = Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0
+  if (row.offsetHeight <= viewport.clientHeight - head) return false
   row.scrollIntoView({ block: 'start', inline: 'nearest' })
   return true
 }
@@ -453,7 +454,7 @@ const { tabStop, toggle } = keys
 /* The title, status and labelled measures stay together once the columns cannot fit.
    The same row still owns focus, expansion and the route to the goal. */
 .volumes-goals-table[data-fit='stack'] {
-  --space-tree-step: var(--space-3);
+  --space-tree-step: calc(var(--space-2) + var(--space-half));
 
   & .volumes-goal-row {
     gap: var(--space-2) var(--space-4);

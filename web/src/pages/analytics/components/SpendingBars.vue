@@ -84,7 +84,7 @@ const LISTED = 12
 const LISTED_TEXT = 10
 
 const { t } = useI18n()
-const words = useSpendingWords()
+const words = useSpendingWords(() => props.rows)
 
 const title = computed(() => words.chartTitle(props.measure, props.by, props.across))
 /** The title under every measure, whose room its heading row keeps. */
@@ -143,6 +143,7 @@ const allWords = computed(() =>
  */
 const drawn = computed(() => drawnLines(props.measure, all.value))
 const ranked = useRankedLines({
+  words,
   by: () => props.by,
   lines: () => drawn.value,
   measure: () => props.measure,

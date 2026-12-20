@@ -41,6 +41,7 @@ import {
   overview,
   prefetchModule,
   primaryReport,
+  reportModule,
 } from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
@@ -58,7 +59,7 @@ import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
-import { inPrimaryStore, resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
+import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
@@ -82,6 +83,7 @@ function localizedFailure(failure: TypedFailure): string {
 
 const {
   activeModule,
+  alignWorkspace,
   cardQuestionAsked,
   cardQuestionTaken,
   documentPage,
@@ -218,12 +220,14 @@ const {
   active,
   activeGroup,
   activeSession,
+  addressedItem,
   selectedSpace,
   card,
   close,
   compact,
   current,
   groupAction,
+  keepFocusedTab,
   layout,
   followReader,
   navigateLink,
@@ -241,6 +245,7 @@ const {
   visibleKeys,
   updateState,
 } = useWorkspaceTabs({
+  spaces: () => contextReady.value?.spaces ?? [],
   route,
   manifest: activeManifest,
   ready: workspaceReady,
@@ -336,15 +341,7 @@ const contextTitle = computed(() => {
   return routeLost.value ? t('platform.route.lostTitle') : moduleTitle.value
 })
 // A late card close can overlap a new route. Only use an item in the new route's space.
-const selectedItem = computed(() => {
-  if (!openCardId.value) return null
-  const { entity, scope } = route.value
-  const selection = resolvePlanningRouteSelection(
-    entity,
-    scope.kind === 'space' ? scope.space_ref : undefined,
-  )
-  return selection.status === 'ready' ? selection.work_item_ref : null
-})
+const selectedItem = computed(() => (openCardId.value ? addressedItem.value : null))
 useWindowTitle(() => {
   if (documentPage.value !== null) return null
   const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
@@ -490,6 +487,9 @@ const transcriptKey = computed(() => JSON.stringify(transcript.value))
 useAppReferenceLinks({
   source: () => [
     route.value,
+    // Local tabs keep the address, and focus can cross a split without changing tabs.
+    active.value,
+    activeGroup.value,
     sessionContext.value,
     transcript.value,
     requestsVisible.value,
@@ -613,6 +613,7 @@ const { resumeScope } = usePlatformEntryRestore({
           :active="active"
           :layout="layout"
           :active-group="activeGroup"
+          :prepare-compact="(focused) => alignWorkspace(() => keepFocusedTab(focused()))"
           @select="select"
           @close="close"
           @group="groupAction"
@@ -642,7 +643,10 @@ const { resumeScope } = usePlatformEntryRestore({
                   (scope) => resume(inScope(tab.route.module_id, scope, tab.route), resumeScope)
                 "
               />
-              <div class="module-stage">
+              <div
+                class="module-stage"
+                :class="{ 'report-stage': reportModule(tab.route.module_id) }"
+              >
                 <AppModuleStage
                   :ref="(view) => registerModule(tab.key, view as ModuleView | null)"
                   :active-module="tab.route.module_id"
@@ -833,6 +837,11 @@ const { resumeScope } = usePlatformEntryRestore({
   @media (forced-colors: active) {
     border: 1px solid currentcolor;
   }
+}
+
+/* Short reports flow past their filters into their own workspace panel. */
+.report-stage {
+  overflow: visible;
 }
 
 /* Focus lands here when a press named no control to go back to. A ring around the whole

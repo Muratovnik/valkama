@@ -20,6 +20,7 @@ export type AccountRow =
       /** Its UUID, or null for an account known by its weekly reset alone. */
       uuid: string | null
       weeklyReset: string | null
+      weekEndsAt?: string | null
     }
 
 export function seenAccountRows(

@@ -63,8 +63,11 @@ export function useAnalyticsFilter(input: {
   values: () => Partial<Record<UsageDimension, FilterValues>>
 }) {
   const { t } = useI18n()
-  const words = useSpendingWords()
-  const { options } = useFilterOptions()
+  const words = useSpendingWords(() => {
+    const read = input.values().executor
+    return Array.isArray(read) ? read : []
+  })
+  const { options } = useFilterOptions(words)
 
   /** What the menu's text holds: a search of the menu alone, which filters nothing. */
   const text = ref('')

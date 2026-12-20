@@ -138,6 +138,9 @@ describe('the panel of a dimension', () => {
   })
 })
 
+const splitChoice = (page: VueWrapper) =>
+  page.get('.dimension-section .level-head').getComponent({ name: 'ChoiceSelect' })
+
 describe('the split of a section', () => {
   it('is read with the first over the page’s period and filters, and the period before', async () => {
     const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
@@ -286,11 +289,29 @@ describe('the split of a section', () => {
     expect(text(page, '.spending-bars .ranked-label')).not.toContain('model-a · Main agent')
   })
 
+  it('cannot write the previous split into the address of a section being read', async () => {
+    let holding = false
+    const reads = stubAnalyticsReads((query) => (holding ? 'hold' : serveUsage(WORLD, query)))
+    const page = await mountAnalytics({ routeState: { by: 'work_item' } })
+    const previous = splitChoice(page)
+    expect(previous.props('options')).toContainEqual({ value: 'model', label: 'Model' })
+    holding = true
+    await page.setProps({ routeState: { by: 'model' } })
+    await flushPromises()
+    previous.vm.$emit('update:modelValue', 'model')
+    expect(page.emitted('state') ?? []).toEqual([])
+    holding = false
+    for (const held of reads.held.splice(0)) held.release(serveUsage(WORLD, held.query))
+    await flushPromises()
+    splitChoice(page).vm.$emit('update:modelValue', 'role')
+    expect(page.emitted('state')).toEqual([[{ by: 'model', across: 'role' }, 'push']])
+  })
+
   it('is chosen in the section’s heading, written into the address as a step, and taken out with none', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics({ routeState: { by: 'model' } })
     expect(page.find('.spending-table').findComponent(ChoiceSelect).exists()).toBe(false)
-    const choice = page.get('.dimension-section .level-head').getComponent({ name: 'ChoiceSelect' })
+    const choice = splitChoice(page)
     const labels = (choice.props('options') as { label: string }[]).map((option) => option.label)
     // «None», then every dimension of the page but the section's own.
     expect(labels[0]).toBe('None')

@@ -216,6 +216,24 @@ describe('a group of findings', () => {
     expect(boxes(wrapper).map((box) => box.element.disabled)).toEqual([true, true])
   })
 
+  it('leaves the impact behind on Escape, and sends another answer without the token', async () => {
+    const entry = group()
+    vi.mocked(answerInputRequest)
+      .mockRejectedValueOnce(new InputRequestError('cancel_list', 409, { cancelList: REFUSED }))
+      .mockResolvedValueOnce(answered(entry, { answer: 'do' }))
+    const wrapper = list(entry)
+    await press(wrapper, 'Don’t do')
+    await press(wrapper, 'Don’t do')
+    expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 1 · Dependents: 0')
+    await wrapper.get('[data-cancel-list] [role="alert"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('.request-asked').exists()).toBe(false)
+    await press(wrapper, 'Do')
+    expect(sent()).toEqual([
+      { answer: 'drop', items: ['main-28', 'main-29'] },
+      { answer: 'do', items: ['main-28', 'main-29'] },
+    ])
+  })
+
   it('confirms by the refusal’s token the open work a drop would cancel, never the question’s', async () => {
     const entry = group()
     expect(entry.request.action?.cancel_list?.list_token).toBe(ASKED_TOKEN)
@@ -234,7 +252,7 @@ describe('a group of findings', () => {
       'MAIN-31 Accepted work under the goal · codex · 71aa0000',
     )
     expect(document.activeElement).toBe(listed.get('[role="alert"]').element)
-    expect(wrapper.text()).toContain('«Don’t do» — are you sure?')
+    expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 1 · Dependents: 0')
 
     await press(wrapper, 'Don’t do')
     expect(sent()).toEqual([

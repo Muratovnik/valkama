@@ -197,6 +197,7 @@ defineExpose({
       ref="actions"
       :answers="answers"
       :asking="asking"
+      :listed="listed"
       :blocked-id="blockedId"
       :busy="busy"
       :changing="changing"

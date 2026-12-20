@@ -18,13 +18,13 @@ import ChartTable from '@/shared/ui/ChartTable.vue'
 
 const props = defineProps<{ estimates: Volumes['estimates'] }>()
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 const words = useVolumesWords()
 
 const basis = computed(() => {
   const { basis: count, min_basis: least } = props.estimates
-  const line = t('volumes.estimates.basis', { count }, count)
-  return count < least ? `${line} ${t('volumes.estimates.few', { least }, least)}` : line
+  const line = t('volumes.estimates.basis', { count: n(count) }, count)
+  return count < least ? `${line} ${t('volumes.estimates.few', { least: n(least) }, least)}` : line
 })
 
 const rows = computed(() =>
@@ -41,7 +41,7 @@ const rows = computed(() =>
       subgroupName: row.label
         ? t('volumes.estimates.subgroupOf', { group, label: row.label })
         : undefined,
-      tasks: row.tasks,
+      tasks: n(row.tasks),
       time: words.span(row.agent_seconds.median),
       tokens: words.compact(row.tokens_anew.median),
     }

@@ -1,6 +1,6 @@
 import { h, nextTick, ref } from 'vue'
 
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
@@ -39,7 +39,7 @@ function workspace() {
   width.value = 1012
   return mount(AppWorkspace, {
     attachTo: document.body,
-    props: { tabs, active: 'note', layout: together(), activeGroup: 'a' },
+    props: { tabs, active: 'note', layout: together(), activeGroup: 'a', prepareCompact: vi.fn() },
     slots: {
       default: ({ tab, visible }: { tab: { key: string }; visible: boolean }) =>
         h('input', { 'aria-label': tab.key, 'disabled': !visible }),
@@ -172,12 +172,21 @@ it('preserves both drafts and the adjusted split across swaps, folding and reope
   expect(grip.attributes('aria-valuenow')).toBe('376')
   await view.get('[aria-label="Swap panes"]').trigger('click')
   expect(view.emitted('group')).toContainEqual([{ kind: 'swap', group: 'b' }])
-  await view.setProps({ active: 'board', layout: pair('board', 'note') })
+  let prepared: string | undefined
+  await view.setProps({
+    active: 'board',
+    layout: pair('board', 'note'),
+    prepareCompact: (focused) => {
+      prepared = focused()
+      return Promise.resolve()
+    },
+  })
   expect(grip.attributes('aria-controls')).toBe(view.get('[data-key="board"]').attributes('id'))
   note.element.focus()
   width.value = 540
-  await nextTick()
-  await nextTick()
+  await flushPromises()
+  // The host can decline the address change. Leave the keyboard on a visible tab in that case.
+  expect(prepared).toBe('note')
   expect(document.activeElement).toBe(view.get('[role="tab"][aria-selected="true"]').element)
   expect(view.find('[role="separator"]').exists()).toBe(false)
   expect(note.element.disabled).toBe(true)

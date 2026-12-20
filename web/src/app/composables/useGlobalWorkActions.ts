@@ -15,7 +15,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
  *
  * The questions window opens on every space's questions, or on those of what a space's board
  * holds, and of its project, when a place narrowed to that scope opens it (`openRequests`); the
- * narrowing lasts until the window closes.
+ * narrowing lasts until the window closes or another place opens it.
  *
  * `inPlace` is where the module on show opens a task's card itself, over its page, or null where
  * it does not; a task opened from the finder, the questions or a reference in any text goes
@@ -50,12 +50,9 @@ export function useGlobalWorkActions(
     requestsOpen.value = false
   }
 
-  /** The questions window, narrowed to a scope when a place in that scope opens it. */
+  /** Only returning from the conversation resumes the queue without choosing a new scope. */
   function openRequests(scope: QuestionScope | null = null) {
-    if (requestsReader.value) {
-      requestsReader.value = ''
-      return
-    }
+    requestsReader.value = ''
     requestsScope.value = scope
     requestsOpen.value = true
   }

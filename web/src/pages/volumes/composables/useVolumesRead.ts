@@ -47,7 +47,7 @@ export function useVolumesRead(options: {
   const state = shallowRef<PlatformUiState<Volumes>>(uiLoading())
   /** The last view is drawn, dimmed, while another view's answer is on its way. */
   const pending = ref(false)
-  let shownKey: string | null = null
+  let shown: { key: string; observedAt: string } | null = null
 
   const drawn = () => {
     const now = state.value
@@ -58,27 +58,28 @@ export function useVolumesRead(options: {
     const wanted = options.query()
     if (wanted === null) {
       pending.value = false
-      shownKey = null
+      shown = null
       state.value = uiEmpty('volumes.incomplete')
       return null
     }
     const key = JSON.stringify(options.view())
-    pending.value = drawn() !== null && key !== shownKey
+    pending.value = drawn() !== null && key !== shown?.key
     if (drawn() === null) state.value = uiLoading()
     try {
       const volumes = await readVolumes(wanted, signal)
       if (signal.aborted) return null
       pending.value = false
-      shownKey = key
+      shown = { key, observedAt: new Date().toISOString() }
       state.value = holdsWork(volumes) ? uiReady(volumes) : uiEmpty('volumes.empty')
       return true
     } catch {
       if (signal.aborted) return null
       pending.value = false
-      const kept = key === shownKey ? drawn() : null
-      state.value = kept
-        ? uiDegraded(kept, new Date().toISOString(), 'volumes.refreshFailed')
-        : uiError('volumes.failed')
+      const kept = drawn()
+      state.value =
+        kept && shown?.key === key
+          ? uiDegraded(kept, shown.observedAt, 'volumes.refreshFailed')
+          : uiError('volumes.failed')
       return false
     }
   }

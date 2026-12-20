@@ -43,6 +43,26 @@ function mountSection(by: UsageDimension, across: UsageDimension | null, locale:
 }
 
 describe('the form of a breakdown', () => {
+  it('distinguishes unnamed sessions sharing a client and start even on the second axis', async () => {
+    const section = mountSection('model', 'executor', 'en')
+    const rows = section.props('rows').map((row, index) => ({
+      ...row,
+      group: {
+        model: value('model'),
+        executor: { ...value(`aaaaaaaa-0000-4000-8000-00000000000${index}`), family: 'claude' },
+      },
+    }))
+    await section.setProps({ rows })
+    const labels = () =>
+      section
+        .findAll('.ranked-label')
+        .map((label) => label.text())
+        .sort()
+    expect(labels()).toEqual(['model · claude · 00000000', 'model · claude · 00000001'])
+    await section.setProps({ rows: rows.slice(0, 1) })
+    expect(labels()).toEqual(['model · claude · aaaaaaaa'])
+  })
+
   it.each([
     { by: 'work_item', across: null },
     { by: 'executor', across: null },

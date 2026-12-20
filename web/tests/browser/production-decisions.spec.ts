@@ -67,7 +67,7 @@ const SIZES = [
 ] as const
 
 /** The widths the shell takes a form at, where the table must stand in its frame. */
-const FIT_SIZES = [1280, 1024, 760, 620, 390].flatMap((width) =>
+const FIT_SIZES = [1280, 1024, 760, 620, 390, 320].flatMap((width) =>
   (['en', 'ru'] as const).map((lang) => ({ lang, width, height: width < 600 ? 844 : 800 })),
 )
 
@@ -354,7 +354,12 @@ for (const size of FIT_SIZES) {
     test('every part of a decision stands in the frame, stacked where its columns do not fit', async ({
       page,
     }, info) => {
-      await openPage(page, size, withSought())
+      // A single unbroken executor name must not push the sort headings off screen.
+      const session = 'integration'.repeat(8)
+      const records = withSought().map((row, i) =>
+        size.width < 620 && i === 4 ? { ...row, session } : row,
+      )
+      await openPage(page, size, records)
       const rows = page.locator('.decisions-table tbody tr[data-event]')
       await expect(rows).toHaveCount(30)
       await page.evaluate(() => document.fonts.ready)
@@ -434,6 +439,10 @@ for (const size of FIT_SIZES) {
       expect(await marker()).not.toBe('none')
       await page.locator('.decisions-table thead th').nth(1).getByRole('button').click()
       expect(await marker()).toBe('none')
+      const last = frame.locator('thead th').last()
+      await last.getByRole('button').click()
+      await expect(last).toHaveAttribute('aria-sort', 'ascending')
+      expect(await frame.evaluate((el) => el.scrollLeft)).toBe(0)
     })
 
     if (size.width === 620) {

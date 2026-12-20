@@ -49,6 +49,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
     v-if="rows.length"
     v-model:open="expanded"
     class="transcript-children"
+    :class="{ 'children-expanded': expanded }"
   >
     <template #summary>
       <span>{{ t('transcript.children', { count: rows.length }) }}</span>
@@ -95,6 +96,10 @@ function show(target: TranscriptTarget, event: MouseEvent) {
   padding: var(--space-2) var(--space-transcript-inset);
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+.children-expanded {
+  background: var(--color-surface-muted);
 }
 
 .child-list {

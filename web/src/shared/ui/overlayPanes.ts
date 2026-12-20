@@ -4,6 +4,8 @@ import type { Ref, WatchSource } from 'vue'
 
 import { usePreferredReducedMotion } from '@vueuse/core'
 
+import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { DIALOG_WIDTH, documentFitsBeside, documentPaneRoom } from '@/shared/lib/shellLayout.ts'
 
 /** The panes of a surface, each named for a screen reader, and the edge between them. */
@@ -89,19 +91,30 @@ const reachable = (element: HTMLElement | undefined | null): element is HTMLElem
 
 /**
  * F6 and Shift+F6 cycle through the visible panes, to where focus last was in it, else to its title,
- * or to what it is read with where it has no title that takes focus. Where it was may have
- * been scrolled away since, and the reader's place outranks it, so this does not scroll.
+ * or to the reader itself. Keep the reader's scroll position in an unchanged pane.
+ * After a resize the same control can belong to a different scroll container.
  * With one pane there is nowhere to go, and the key is the browser's.
  */
 export function usePaneWalk(surface: () => HTMLElement | null, selector = '[data-overlay-pane]') {
-  const lastFocus = new WeakMap<Element, HTMLElement>()
+  const lastFocus = new WeakMap<Element, { height: number; target: HTMLElement; width: number }>()
 
   const panes = () => [...(surface()?.querySelectorAll<HTMLElement>(selector) ?? [])]
 
   function notePaneFocus({ target }: FocusEvent) {
     if (!(target instanceof HTMLElement)) return
     const pane = target.closest(selector)
-    if (pane) lastFocus.set(pane, target)
+    if (pane) lastFocus.set(pane, { target, width: pane.clientWidth, height: pane.clientHeight })
+  }
+
+  /** F6 and a return through the tab strip restore the same place. */
+  function restorePaneFocus(pane: Element) {
+    const saved = lastFocus.get(pane)
+    if (!saved || saved.target === pane || !pane.contains(saved.target) || !reachable(saved.target))
+      return false
+    const resized = saved.width !== pane.clientWidth || saved.height !== pane.clientHeight
+    if (resized) walkFocus(saved.target)
+    else placeFocus(saved.target, { preventScroll: true })
+    return document.activeElement === saved.target
   }
 
   function walkPanes(event: KeyboardEvent) {
@@ -113,14 +126,13 @@ export function usePaneWalk(surface: () => HTMLElement | null, selector = '[data
     const next = all[(index + 1) % all.length]
     if (!next) return
     event.preventDefault()
-    const remembered = lastFocus.get(next)
-    const landing = reachable(remembered)
-      ? remembered
-      : (next.querySelector<HTMLElement>('[data-pane-title]') ??
-        next.querySelector<HTMLElement>('[data-overlay-scroller]') ??
-        next)
-    landing.focus({ preventScroll: true })
+    if (restorePaneFocus(next)) return
+    const landing =
+      next.querySelector<HTMLElement>('[data-pane-title]') ??
+      next.querySelector<HTMLElement>('[data-overlay-scroller]') ??
+      next
+    placeFocus(landing, { preventScroll: true })
   }
 
-  return { lastFocus, notePaneFocus, walkPanes }
+  return { restorePaneFocus, notePaneFocus, walkPanes }
 }
