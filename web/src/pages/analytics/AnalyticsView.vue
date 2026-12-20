@@ -633,6 +633,7 @@ defineExpose({ refresh })
         <PlatformStatePanel
           v-else
           :state="read.state.value"
+          reason-as-title
           :empty-description="emptyDescription"
           @retry="read.retry"
         >
