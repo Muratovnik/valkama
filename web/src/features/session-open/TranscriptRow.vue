@@ -272,8 +272,7 @@ function openChild(event: MouseEvent) {
 
 .transcript-call-meta,
 .transcript-part {
-  padding-inline-start: var(--space-2);
-  border-inline-start: 1px solid var(--color-rule-strong);
+  padding-inline-start: var(--space-4);
 }
 
 .transcript-source {
@@ -297,6 +296,7 @@ function openChild(event: MouseEvent) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
+  padding-block-end: var(--space-3);
   font: var(--font-note);
 }
 </style>

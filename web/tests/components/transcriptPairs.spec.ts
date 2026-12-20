@@ -9,7 +9,7 @@ it.each(['Bash', 'search_work_items_'.repeat(4)])(
   'distinguishes interleaved calls to %s',
   async (name) => {
     const first = 'a'.repeat(24)
-    const second = `${'a'.repeat(23)  }b`
+    const second = `${'a'.repeat(23)}b`
     const entries = [
       { id: 'a', kind: 'tool', name, pair_id: first, detail_token: 'a' },
       { id: 'b', kind: 'tool', name, pair_id: second, detail_token: 'b' },
