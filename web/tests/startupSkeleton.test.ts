@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import { test } from 'vitest'
 
+import { readTokens } from '../scripts/sync-tokens.mjs'
 import {
   NAV_DEFAULT_WIDTH,
   NAV_ICON_WIDTH,
@@ -22,8 +23,8 @@ import {
  * found (`desktop/startup_page.js`), and `index.html` draws it again until the
  * application mounts over it. The two follow each other on screen, so a rule that
  * differs between them is a jump the reader sees, and both stand where the shell will,
- * so the rail obeys the shell's own width rule. The data URL resolves no custom
- * property: its colours are the literals `scripts/sync-tokens.mjs` writes, and the
+ * so the rail obeys the shell's own width rule. The data URL has no external
+ * stylesheet. Its colours are the literals `scripts/sync-tokens.mjs` writes, and the
  * index page's tokens are compared through the same map.
  */
 const read = (relative: string) =>
@@ -127,6 +128,18 @@ test('the window and the index page draw the skeleton with the same rules and co
   )
   assert.ok(Object.keys(desktop).length > 10, 'the startup page no longer draws a skeleton')
   assert.deepEqual(browser, desktop)
+})
+
+test('rail sizes before the stylesheet arrives match the interface tokens', () => {
+  const tokens = readTokens() as Map<string, { value: string }>
+  const sizes = [...styleOf(index).matchAll(/var\((--(?:space|size)-[\w-]+), ([^)]+)\)/g)]
+  for (const control of ['--size-control-height', '--size-control-height-compact']) {
+    assert.ok(
+      sizes.some(([, name]) => name === control),
+      control,
+    )
+  }
+  for (const [, name, fallback] of sizes) assert.equal(fallback, tokens.get(name)?.value, name)
 })
 
 test('both pages place the empty workspace directly after its tabs', () => {
