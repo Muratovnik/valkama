@@ -25,6 +25,7 @@ const turn = () => new Promise((resolve) => setImmediate(resolve))
  */
 async function desktop({
   address, port = '9102', installed = true, failure, stale, wrongPort, garbled, free,
+  firstPage,
   otherOwner = 'managed', browserFailure, beforeReady, owner = 'managed', answerPort = 9102,
 } = {}) {
   const app = new EventEmitter()
@@ -148,6 +149,7 @@ async function desktop({
       if (url.startsWith('data:')) {
         page = url
         startupPages.push(decodeURIComponent(url))
+        if (startupPages.length === 1 && firstPage) return firstPage
         return Promise.resolve()
       }
       const { promise, resolve, reject } = Promise.withResolvers()
@@ -157,7 +159,7 @@ async function desktop({
           page = url
           resolve()
         },
-        failed() { reject(new Error('navigation failed')) },
+        failed(error = new Error('navigation failed')) { reject(error) },
       })
       return promise
     }
@@ -245,6 +247,41 @@ async function desktop({
     },
   }
 }
+
+test('a ready server waits for the starting page and opens the latest card', async () => {
+  const first = Promise.withResolvers()
+  const run = await desktop({ address: A, firstPage: first.promise })
+  assert.equal(run.ensures().length, 1)
+  run.second(B)
+  assert.equal(run.visits.length, 0)
+  first.resolve()
+  await turn()
+  assert.deepEqual(run.visits.map(({ url }) => url), ['http://127.0.0.1:9102' + SECOND])
+})
+
+test('a stalled starting page is stopped before navigating to the workspace', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const run = await desktop({ address: A, firstPage: new Promise(() => {}) })
+  let visitsAtStop
+  run.contents.stop = () => { visitsAtStop = run.visits.length }
+  t.mock.timers.tick(15000)
+  await turn()
+  assert.equal(visitsAtStop, 0)
+  assert.equal(run.visits[0].url, 'http://127.0.0.1:9102' + FIRST)
+})
+
+test('a broken starting page cannot block launch or leak its markup into errors', async () => {
+  const first = Promise.withResolvers()
+  const run = await desktop({ firstPage: first.promise })
+  first.reject(new Error(" (-3) loading 'data:text/html,%3Ctitle%3E'"))
+  await turn()
+  run.visits[0].failed(new Error("ERR_FAILED (-2) loading 'data:text/html,%3Ctitle%3E'"))
+  await turn()
+  assert.match(run.startupPages.at(-1), /ERR_FAILED/)
+  assert.match(run.startupPages.at(-1), /Try again/)
+  assert.doesNotMatch(JSON.stringify(run.log), /%3Ctitle/)
+  assert.ok(!run.startupPages.at(-1).includes('%3Ctitle'))
+})
 
 test('Retry reads a launcher installed since the first attempt, preserving the launch address', async () => {
   const run = await desktop({ installed: false, address: A })

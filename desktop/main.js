@@ -289,8 +289,13 @@ async function showContextMenu(webContents, params) {
   Menu.buildFromTemplate(template).popup({ window })
 }
 
-function showStartupPage(state) {
+function navigationDetail(error) {
+  return error?.message?.split(" loading 'data:", 1)[0].trim()
+}
+
+async function showStartupPage(state) {
   if (!mainWindow) return
+  const window = mainWindow
   activeLoad = null
   showingValkama = false
   pageListens = false
@@ -303,10 +308,29 @@ function showStartupPage(state) {
     navWidth: readPreferences(preferencesFile()).navWidth,
     port: PORT,
   })
-  void mainWindow.loadURL(pageUrl).then(
-    () => log('startup-page-shown', { phase: state.phase, ms: Date.now() - shown }),
-    () => {}, // replaced before it finished loading: nothing was shown
-  )
+  let timer
+  try {
+    const loading = window.loadURL(pageUrl).then(() => true)
+    let loaded
+    if (state.phase === 'starting' || state.phase === 'restarting') {
+      const deadline = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), 15000)
+        timer.unref()
+      })
+      loaded = await Promise.race([loading, deadline])
+    } else {
+      loaded = await loading
+    }
+    if (window !== mainWindow) return
+    if (!loaded) window.webContents.stop()
+    log(loaded ? 'startup-page-shown' : 'startup-page-timeout', {
+      phase: state.phase, ms: Date.now() - shown,
+    })
+  } catch (error) {
+    log('startup-page-failed', { phase: state.phase, error: navigationDetail(error) })
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function launcherDetail(result, launcherCandidate) {
@@ -328,14 +352,15 @@ async function loadValkama() {
   } catch (error) {
     if (activeLoad !== attempt) return
     activeLoad = null
-    log('ui-load-failed', { ms: Date.now() - loadStarted, error: error?.message })
+    const detail = navigationDetail(error)
+    log('ui-load-failed', { ms: Date.now() - loadStarted, error: detail })
     // An older page can veto the navigation to protect a draft. Neither
     // a retry page nor an automatic second load may overrule that choice.
     if (attempt.blocked || (showingValkama && error?.code === 'ERR_ABORTED')) return
     if (requestedPath !== attempt.route) {
       void loadValkama()
     } else {
-      showStartupPage({ phase: 'failed', kind: 'navigation', detail: error?.message })
+      void showStartupPage({ phase: 'failed', kind: 'navigation', detail })
     }
     return
   }
@@ -370,20 +395,25 @@ function openRequestedPath() {
 /** Find or start the server, then show Valkama or say why it cannot be shown. */
 function startValkama({ allowRestart = false, expectedOwner = null } = {}) {
   if (starting) return starting
+  const page = showStartupPage({ phase: allowRestart ? 'restarting' : 'starting' })
   starting = (async () => {
-    showStartupPage({ phase: allowRestart ? 'restarting' : 'starting' })
     const deps = startupDeps(readLauncherBootstrap())
     if (!deps.launcher) log('launcher-missing', { detail: deps.bootstrapDetail })
     const begun = Date.now()
+    // Electron applies a main-frame failure to every pending loadURL in the
+    // window. Check the server in parallel, but let the starting page finish
+    // before replacing it with either the workspace or a remedy.
     const result = await establishServer(deps, { allowRestart, expectedOwner })
+    const elapsed = Date.now() - begun
+    await page
     if (!mainWindow) return
     if (!result.ok) {
-      log('failure-shown', { phase: result.phase, kind: result.kind, ms: Date.now() - begun })
+      log('failure-shown', { phase: result.phase, kind: result.kind, ms: elapsed })
       log('failure-detail', { detail: result.detail })
-      showStartupPage({ ...result, detail: launcherDetail(result, deps.launcher) })
+      void showStartupPage({ ...result, detail: launcherDetail(result, deps.launcher) })
       return
     }
-    log('server-ready', { mode: result.mode, pid: result.pid, ms: Date.now() - begun })
+    log('server-ready', { mode: result.mode, pid: result.pid, ms: elapsed })
     void loadValkama()
     if (result.mode === 'started') {
       // The child was trusted because it is ours; the ownership proof is
@@ -399,9 +429,10 @@ function startValkama({ allowRestart = false, expectedOwner = null } = {}) {
         .catch((error) => log('ownership-unverified', { detail: error.message }))
     }
   })()
-    .catch((error) => {
+    .catch(async (error) => {
       log('failure-detail', { detail: error.message })
-      showStartupPage({ phase: 'failed', kind: 'startup', detail: error.message })
+      await page
+      void showStartupPage({ phase: 'failed', kind: 'startup', detail: error.message })
     })
     .finally(() => {
       starting = null
