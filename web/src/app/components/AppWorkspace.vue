@@ -33,6 +33,7 @@ import WorkspaceDropTargets from '@/app/components/WorkspaceDropTargets.vue'
 import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
+import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
 import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
 import { withoutGroup, workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction, WorkspaceLayout } from '@/app/composables/workspaceGroups.ts'
@@ -80,30 +81,11 @@ const panels = computed<readonly T[]>((mounted = []) => {
   return [...props.tabs].sort((a, b) => rank(a) - rank(b))
 })
 
-// Shrink a shared beginning first. Keep the distinguishing word in view even
-// when the rest of the name is longer than the entire strip.
-function splitLabel(label: string) {
-  // A session opened on its own still needs the same identifying end as in the list.
-  const tail = label.search(/…[\da-f]{4,}(?: · |$)/iu)
-  if (tail > 0) return [label.slice(0, tail), label.slice(tail)]
-  let shared = 0
-  for (const other of props.tabs) {
-    if (other.label === label) continue
-    let at = 0
-    while (at < label.length && label[at] === other.label[at]) at++
-    shared = Math.max(shared, at)
-  }
-  if (shared < 8 || shared === label.length) return [label]
-  const space = label.lastIndexOf(' ', shared - 1)
-  const cut = space > shared - 8 ? space + 1 : shared - 1
-  return [label.slice(0, cut), label.slice(cut)]
-}
-
 const options = computed(() =>
   props.tabs.map((tab) => ({
     ...tab,
     value: tab.key,
-    parts: splitLabel(tab.label),
+    parts: workspaceLabelParts(tab.label, props.tabs),
     name: [tab.typeName, tab.label].filter(Boolean).join(' '),
   })),
 )
@@ -175,9 +157,11 @@ const groups = computed(() => {
     const at = paired.value
       ? { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px` }
       : { left: '0', top: '0', width: '100%' }
-    const body = paired.value
-      ? { ...at, height: `calc(${box.height}px - var(--workspace-bar))` }
-      : { ...at, height: '100%' }
+    const body = {
+      ...at,
+      'height': paired.value ? 'var(--size-workspace-height)' : '100%',
+      '--size-workspace-height': `calc(${box.height}px - var(--workspace-bar))`,
+    }
     const innerEnd = paired.value && box.x + box.width < Math.floor(width.value)
     return {
       id: group.id,
@@ -195,9 +179,6 @@ const groups = computed(() => {
   })
 })
 type VisibleGroup = (typeof groups.value)[number]
-function placement(box?: VisibleGroup['at'] & { height?: string }) {
-  return { left: box?.left, top: box?.top, width: box?.width, height: box?.height }
-}
 const lastGroup = computed(() => groups.value.at(-1))
 const isCurrent = (group: VisibleGroup) => compact.value || group.id === props.activeGroup
 const currentTab = (group: VisibleGroup, position: number) =>
@@ -215,7 +196,7 @@ const interacting = ref(props.active)
 const ownsKeys = (key: string) => interacting.value === key
 const panelGroup = (key: string) => byTab.value.get(key)?.id
 const panelInnerEnd = (key: string) => byTab.value.get(key)?.innerEnd
-const panelStyle = (key: string) => placement(byTab.value.get(key)?.body)
+const panelStyle = (key: string) => byTab.value.get(key)?.body
 const otherSelections = computed<string[]>((previous) => {
   const keys = groups.value.flatMap(({ selected }) =>
     selected && selected !== props.active ? [selected] : [],
@@ -508,7 +489,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       :key="group.id"
       ref="headers"
       class="workspace-header reach-compact-row"
-      :style="placement(group.at)"
+      :style="group.at"
       :data-group="group.id"
       :data-current-group="isCurrent(group)"
       :data-address-group="hasAddress(group)"
@@ -645,7 +626,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         <div
           class="workspace-zone"
           :data-workspace-zone="group.id"
-          :style="placement(group.body)"
+          :style="group.body"
         >
           <WorkspaceDropTargets
             v-if="dropTarget(group) && !compact"

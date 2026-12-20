@@ -10,7 +10,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { goalRow, volumesAnswer } from '../support/volumesDouble.ts'
-import { serve, TASK_REPORT } from './analyticsPage.ts'
+import { pageAt, serve, TASK_REPORT } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { inSightClear } from './heldWrite.ts'
@@ -100,7 +100,33 @@ test('sort headings follow the panel after opening the tree in a short pane', as
   await aligned()
 })
 
-test('a report in the lower pane scrolls without disturbing work above it', async ({ page }) => {
+test('picking a section in a short pane shows both the choice and the new figures', async ({
+  page,
+}) => {
+  await serve(page)
+  await page.setViewportSize({ width: 1440, height: 390 })
+  await page.goto(pageAt({}))
+  const rail = page.locator('.analytics-rail')
+  const panel = page.locator('.analytics-panel')
+  const figures = panel.locator('.spending-tiles')
+  const heading = panel.getByRole('heading').first()
+  for (const section of ['environment', 'role']) {
+    const choice = rail.locator(`[data-section="${section}"]`)
+    await choice.click()
+    await expect(choice).toHaveAttribute('aria-current', 'page')
+    await expect.poll(() => inSightClear(choice)).toBe(true)
+    await expect.poll(() => inSightClear(heading)).toBe(true)
+    await expect(figures).toBeInViewport()
+    await panel
+      .locator('.spending-days')
+      .first()
+      .evaluate((el) => el.scrollIntoView({ block: 'end' }))
+    await expect(heading).not.toBeInViewport()
+    await expect.poll(() => inSightClear(choice)).toBe(true)
+  }
+})
+
+async function lowerReport(page: Page) {
   await serveGoals(page)
   await page.setViewportSize({ width: 1440, height: 768 })
   await page.goto(boardRoute())
@@ -115,6 +141,14 @@ test('a report in the lower pane scrolls without disturbing work above it', asyn
   await expect(divider).toBeVisible()
   await divider.press('End')
   await expect(filter).toBeVisible()
+  const frame = page.locator('.volumes-goals .section-table-frame')
+  const excess = () => frame.evaluate((box) => box.scrollHeight - box.clientHeight)
+  await expect.poll(excess).toBe(0)
+  return { filter, rows, excess }
+}
+
+test('a report in the lower pane scrolls without disturbing work above it', async ({ page }) => {
+  const { filter, rows } = await lowerReport(page)
   const position = await filter.boundingBox()
   await rows.first().focus()
   await page.keyboard.press('End')
@@ -130,6 +164,57 @@ test('a report in the lower pane scrolls without disturbing work above it', asyn
   expect(await filter.boundingBox()).toEqual(position)
   await expect(filter).toHaveValue(workItem.reference)
 })
+
+const visits = [
+  {
+    via: 'F6',
+    leave: async (page: Page) => {
+      await page.keyboard.press('F6')
+      await expect(
+        page.locator('[data-workspace-panel]:focus-within .work-item-board'),
+      ).toBeVisible()
+    },
+    back: (page: Page) => page.keyboard.press('Shift+F6'),
+  },
+  {
+    via: 'tabs',
+    leave: async (page: Page) => {
+      await page.locator('.nav-item.module-decisions').click()
+      await expect(page.locator('.decisions-page')).toBeVisible()
+    },
+    back: (page: Page) =>
+      page
+        .locator('[data-workspace-tabs]')
+        .getByRole('tab', { name: /Volumes/u })
+        .click(),
+  },
+]
+
+for (const { via, leave, back } of visits) {
+  test(`return through ${via} after changing the height keeps the target on screen`, async ({
+    page,
+  }) => {
+    const { rows, filter, excess } = await lowerReport(page)
+    await rows.first().focus()
+    await page.keyboard.press('End')
+    const last = rows.last()
+    const reference = last.locator('[data-part="reference"]')
+    await expect(last).toBeFocused()
+    await expect.poll(() => inSightClear(reference)).toBe(true)
+    for (const [height, scrolls] of [
+      [1800, true],
+      [768, false],
+    ] as const) {
+      await leave(page)
+      await page.setViewportSize({ width: 1440, height })
+      await expect.poll(async () => (await excess()) > 0).toBe(scrolls)
+      await back(page)
+      await expect(last).toBeFocused()
+      await expect.poll(() => inSightClear(reference)).toBe(true)
+      await expect(filter).toHaveValue(workItem.reference)
+    }
+  })
+}
 
 test('a short panel exposes both ends of a sortable report', async ({ page }) => {
   const decisions = decisionsDouble(decisionsBack(40, new Date(Date.now() - 60_000)))

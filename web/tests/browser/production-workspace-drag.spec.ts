@@ -4,6 +4,7 @@ import type { Locator } from '@playwright/test'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, shot } from './boardPage.ts'
+import { box as bounds } from './editorPage.ts'
 import { frames } from './frames.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { identity, spaceRef, workItem } from './planningFixtures.ts'
@@ -11,13 +12,7 @@ import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
 import { visibleCard } from './workspacePage.ts'
-import { openBeside, placeCardRight } from './workspacePlacement.ts'
-
-async function bounds(locator: Locator) {
-  const box = await locator.boundingBox()
-  if (!box) throw new Error('Expected the control on screen')
-  return box
-}
+import { expectTabStart, openBeside, placeCardRight } from './workspacePlacement.ts'
 
 async function startDrag(tab: Locator, x: number, y: number, kind: string) {
   const page = tab.page()
@@ -83,7 +78,9 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
   for (const copy of [tab, ghost]) {
     const parts = copy.locator('.workspace-label .one-line')
     await expect(parts).toHaveCount(2)
+    await expectTabStart(parts.first(), identity(105).slice(-8))
     await expect(parts.last()).toContainText('messages')
+    await expectTabStart(parts.last(), 'mess')
     // Both sides need room for a few letters plus the ellipsis.
     const widths = await parts.evaluateAll((elements) =>
       elements.map((node) => node.clientWidth / Number.parseFloat(getComputedStyle(node).fontSize)),

@@ -12,8 +12,9 @@
  * its kind the period overlaps. The pauses read the period in the page's scope, none of its filters, and only while their section is
  * on show (`PausesPanel`). The context composition reads the period by source with the page's
  * filters whatever is on show, since its tile says its first class (`useContextRead`), and its
- * panel draws that read (`ContextPanel`). The rail and the panel scroll on their own, so the bar and the rail stay in sight while the panel is
- * read. Where the page leaves the panel beside the rail too narrow for its charts (`usePanelRoom`)
+ * panel draws that read (`ContextPanel`). The rail and the panel scroll on their own. When
+ * there is too little height for the bar and results the pane scrolls with the report.
+ * Where the page leaves the panel beside the rail too narrow for its charts (`usePanelRoom`)
  * the rail is the screen, a list, and a section chosen there takes its place as a new place in the
  * history, so Back returns to the list. Beside the rail a section chosen on it or from a card of
  * the overview is a new place too, so Back returns to the section it was chosen in, and so is a
@@ -104,6 +105,7 @@ import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { localDay } from '@/shared/lib/periodDays.ts'
+import { scrollable, scrollBox } from '@/shared/lib/scrollBox.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
@@ -387,7 +389,14 @@ watch(
   ],
   () => {
     // Let the return to an overview card restore its focus after the new report starts.
-    if (panelBox.value) panelBox.value.scrollTop = 0
+    const panel = panelBox.value
+    if (!panel) return
+    panel.scrollTop = 0
+    // In a short space it is the pane that scrolled past the previous heading.
+    if (scrollable(panel, 'overflowY')) return
+    const pane = scrollBox(panel)
+    if (pane && panel.getBoundingClientRect().top < pane.getBoundingClientRect().top)
+      panel.scrollIntoView({ block: 'start', inline: 'nearest' })
   },
   { flush: 'pre' },
 )
@@ -537,6 +546,7 @@ defineExpose({ refresh })
           v-show="showsRail"
           ref="rail"
           class="analytics-page-rail report-rail"
+          :class="{ 'report-beside': !narrowScreen }"
           :label="t('analytics.frame.sections')"
           :list="narrowScreen"
           :project-scoped="Boolean(projectId)"

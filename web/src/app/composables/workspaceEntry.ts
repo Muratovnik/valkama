@@ -77,6 +77,40 @@ function workspaceLabel(
     .join(' · ')
 }
 
+// Keep the full label for reading, then decide which part can shrink. A directory can
+// put different session keys before two otherwise similar titles.
+function titleOf(label: string) {
+  const offset = label.indexOf(' · ')
+  return offset < 0 ? label : label.slice(offset + 3)
+}
+
+function commonStart(label: string, other: string) {
+  let at = 0
+  while (at < label.length && label[at] === other[at]) at++
+  return at >= 8 && at < label.length ? at : 0
+}
+
+export function workspaceLabelParts(label: string, tabs: readonly { label: string }[]) {
+  // A session opened on its own still needs the same identifying end as in the list.
+  const tail = label.search(/…[\da-f]{4,}(?: · |$)/iu)
+  if (tail > 0) return [label.slice(0, tail), label.slice(tail)]
+  const title = titleOf(label)
+  let shared = 0
+  for (const other of tabs) {
+    if (other.label === label) continue
+    const words = commonStart(title, titleOf(other.label))
+    shared = Math.max(
+      shared,
+      commonStart(label, other.label),
+      words ? label.length - title.length + words : 0,
+    )
+  }
+  if (!shared) return [label]
+  const space = label.lastIndexOf(' ', shared - 1)
+  const cut = space > shared - 8 ? space + 1 : shared - 1
+  return [label.slice(0, cut), label.slice(cut)]
+}
+
 function workspaceIcon(row: Entry) {
   if (row.kind === 'module') return row.manifest.icon_key
   if (row.kind === 'conversation') return 'message-square'

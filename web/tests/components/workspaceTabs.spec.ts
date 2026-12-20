@@ -2,6 +2,8 @@ import { nextTick } from 'vue'
 
 import { describe, expect, it, vi } from 'vitest'
 
+import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
+
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -150,6 +152,16 @@ describe('workspace destinations', () => {
     state.select(first)
     expect(state.activeSession.value).toBeNull()
     expect(state.selectedSpace.value).toEqual(space_ref)
+  })
+
+  it.each([
+    ['Review project · Launch', 'Review project · Archive', 'Launch'],
+    ['12457244 · Review project notes', '12457245 · Review project plans', 'notes'],
+    ['Plan for a release today', 'Plan for a release soon', 'today'],
+    ['TEAM · …123456', 'TEAM · …123457', '…123456'],
+  ])('keeps the distinguishing words of %s alongside its beginning', (label, other, end) => {
+    const parts = workspaceLabelParts(label, [{ label }, { label: other }])
+    expect(parts).toEqual([label.slice(0, -end.length), end])
   })
 
   it('updates the same conversation and distinguishes equal titles from separate spaces', () => {

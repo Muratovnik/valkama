@@ -1,10 +1,28 @@
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { workItem } from './planningFixtures.ts'
 import { visibleCard } from './workspacePage.ts'
+
+/** Include the space taken by the ellipsis when the rest is clipped. */
+export async function expectTabStart(part: Locator, start: string) {
+  await expect(part).toContainText(start)
+  const fits = await part.evaluate((element, text) => {
+    const node = element.firstChild
+    if (!node?.textContent?.startsWith(text)) return false
+    const prefix = document.createRange()
+    prefix.setStart(node, 0)
+    prefix.setEnd(node, text.length)
+    const ellipsis =
+      element.scrollWidth > element.clientWidth
+        ? Number.parseFloat(getComputedStyle(element).fontSize)
+        : 0
+    return prefix.getBoundingClientRect().width + ellipsis <= element.clientWidth + 1
+  }, start)
+  expect(fits).toBe(true)
+}
 
 export async function placeCardRight(page: Page) {
   await expect(page.locator('[data-workspace-card]:visible')).toBeVisible()

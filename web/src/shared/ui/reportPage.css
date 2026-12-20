@@ -57,4 +57,13 @@
     overflow: visible;
     container-type: inline-size;
   }
+
+  /* A long list of sections beside a short result must never push the
+     selected section and the start of its results out of sight of each other. */
+  .report-rail.report-beside {
+    position: sticky;
+    inset-block-start: 0;
+    max-block-size: var(--size-workspace-height, 100cqb);
+    overflow-y: auto;
+  }
 }
