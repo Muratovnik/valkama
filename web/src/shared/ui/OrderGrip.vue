@@ -78,6 +78,15 @@ function autoScroll(box: HTMLElement, event: PointerEvent) {
 function carry(row: HTMLElement, box: DOMRect) {
   const copy = document.createElement('div')
   copy.dataset.orderGhost = ''
+  // The list can set local sizes, including the space label and fold height.
+  // Keep the list's overrides when the copy leaves it to float above the page.
+  const list = getComputedStyle(row.parentElement ?? row)
+  const body = getComputedStyle(document.body)
+  for (const name of Array.from(list)) {
+    if (!name.startsWith('--')) continue
+    const value = list.getPropertyValue(name)
+    if (value !== body.getPropertyValue(name)) copy.style.setProperty(name, value)
+  }
   copy.style.width = `${box.width}px`
   copy.style.height = `${box.height}px`
   copy.append(row.cloneNode(true))

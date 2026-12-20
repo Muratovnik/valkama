@@ -66,7 +66,7 @@ async function pickUp(page: Page, what: Locator) {
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 8, y + 8, { steps: 4 })
-  await expect(page.locator('body > .sortable-fallback')).toBeAttached()
+  await expect(page.locator('body > .sortable-fallback[data-drag-ghost]')).toBeAttached()
 }
 
 /** The tiles a reading moved glide to their places; a hand aims at where they end up. */
@@ -284,7 +284,15 @@ test('a Done tile carried away and back asks for nothing and keeps its place', a
   expect(await tiles(cell(where, 'done'))).toEqual(done)
 })
 
-test('a tile let go over another lane stays with what the board read of its own', async ({
+async function expectCancelled(page: Page, where: Locator, writes: readonly unknown[]) {
+  await expect(page.locator('.work-item-board')).not.toHaveClass(/dragging/u)
+  await expect(page.locator('[data-drag-ghost]')).toHaveCount(0)
+  await expect(cell(where, 'backlog').locator('li[data-reference="MAIN-402"]')).toBeAttached()
+  await expect(placementNotice(page)).toBeEmpty()
+  expect(writes).toHaveLength(0)
+}
+
+test('a tile let go over another lane cancels even after passing a valid destination', async ({
   page,
 }) => {
   const { writes } = await board(page)
@@ -301,9 +309,9 @@ test('a tile let go over another lane stays with what the board read of its own'
 
   await pickUp(page, tile('MAIN-402'))
   await pass(page, cell(goal, 'dev'))
+  await expect(cell(goal, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
   await letGo(page, loose, 'upper')
-  await expect.poll(() => writes.length).toBe(1)
-  expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-402', state: 'dev' }))
+  await expectCancelled(page, goal, writes)
 })
 
 const columnHead = (where: Locator, state: string) =>
@@ -386,31 +394,32 @@ test.describe('let go over a column’s head', () => {
 
     await pickUp(page, goal.locator('li[data-reference="MAIN-402"]'))
     await pass(page, cell(goal, 'dev'))
+    await expect(cell(goal, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
     await letGo(page, page.locator('.lanes-state').last(), 'upper')
-    await expect.poll(() => writes.length).toBe(1)
-    expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-402', state: 'dev' }))
+    await expectCancelled(page, goal, writes)
   })
 })
 
-test('a tile let go where no stack lies stays with what the board read', async ({ page }) => {
+test('a release outside the board cancels the last preview', async ({ page }) => {
   const { writes } = await board(page, {})
   const where = page.locator('.work-item-board')
   const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
 
   await pickUp(page, tile('MAIN-402'))
   await pass(page, cell(where, 'dev'))
-  await letGo(page, page.locator('.app-main > :first-child'), 'upper')
-  await expect.poll(() => writes.length).toBe(1)
-  expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-402', state: 'dev' }))
+  await expect(cell(where, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
+  await letGo(page, page.locator('[data-workspace-tabs]'), 'upper')
+  await expectCancelled(page, where, writes)
 })
 
-test('a press the browser takes back says nothing about where the pointer is', async ({ page }) => {
+test('a press the browser takes back cancels the last preview', async ({ page }) => {
   const { writes } = await board(page, {})
   const where = page.locator('.work-item-board')
   const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
 
   await pickUp(page, tile('MAIN-402'))
   await pass(page, cell(where, 'dev'))
+  await expect(cell(where, 'dev').locator('li[data-reference="MAIN-402"]')).toBeAttached()
   const over = await point(cell(where, 'done'), 'upper')
   await page.mouse.move(over.x, over.y)
   // What a touch screen does when it takes the gesture for a scroll.
@@ -420,6 +429,5 @@ test('a press the browser takes back says nothing about where the pointer is', a
     over,
   )
   await page.mouse.up()
-  await expect.poll(() => writes.length).toBe(1)
-  expect(writes[0].body).toEqual(expect.objectContaining({ id: 'MAIN-402', state: 'dev' }))
+  await expectCancelled(page, where, writes)
 })
