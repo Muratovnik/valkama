@@ -285,7 +285,7 @@ describe('task description and discussion', () => {
       wrapper
         .findAll('.thread-entry button')
         .map((button) => button.attributes('aria-label') ?? button.text()),
-    ).toEqual(['Reply', 'Resolve'])
+    ).toEqual(['Reply'])
     const outcome = mount(InspectorSummary, {
       props: {
         item: { ...item, summary_comment_id: 11, summary: { done: '<img src=x>', next: 'Review' } },

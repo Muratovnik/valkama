@@ -151,9 +151,18 @@ for (const locale of ['en', 'ru'] as const) {
         width,
       )
       await page.mouse.move(0, 0)
-      await expectActions(ownActions(comment), 'a comment', [words.reply])
-      await expectActions(ownActions(comment.locator('.reply')), 'a reply')
-      await expectActions(ownActions(report), 'a report', [words.reply])
+      // The root names Reply in text. A nested reply has the same accessible name on its icon.
+      for (const [entry, label] of [
+        [comment, 'a comment'],
+        [report, 'a report'],
+      ] as const) {
+        const head = entry.locator(':scope > .entry-head')
+        await expect(named(head, words.reply)).toHaveCount(1)
+        await expectActions(ownActions(head), label, [words.reply])
+      }
+      const nested = comment.locator('.reply')
+      await expect(named(nested, words.reply)).toHaveCount(1)
+      await expectActions(ownActions(nested), 'a reply')
       await expectActions(ownActions(answeredQuestion), 'an answered question')
       await expect(named(waiting, words.reply)).toBeVisible()
       await expectActions(named(waiting, words.reply), 'a waiting question')
