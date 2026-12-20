@@ -659,15 +659,15 @@ defineExpose({ tileSelection, selectingOnBoard })
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-1);
     align-items: stretch;
-  }
 
-  .board-tools .board-tool {
-    --space-compact-button-inset: var(--space-1);
-    --size-button-target: var(--size-control-target);
+    .board-tool {
+      --space-compact-button-inset: var(--space-1);
+      --size-button-target: var(--size-control-target);
 
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-    white-space: normal;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
   }
 }
 
