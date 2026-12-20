@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useEventListener, useMutationObserver, useResizeObserver } from '@vueuse/core'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
 import type {
@@ -361,6 +361,19 @@ export function useTranscriptHistory(
       anchor.row.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offset
     anchor.scroll = box.scrollTop
   }
+  // An earlier call can replace its loading text with a full output between
+  // frames. Restore the selected button before the next frame, without waiting
+  // for a resize (the list can even stay the same height).
+  useMutationObserver(
+    list,
+    () => {
+      if (!disclosure || !active() || document.hidden) return
+      const box = feed.value
+      const held = heldDisclosure()
+      if (held && box?.clientHeight) restore(box, held)
+    },
+    { childList: true, subtree: true },
+  )
   // A new toolbar, branch summary or status can shrink the feed while the
   // reader is following the tail. A layout change is not a request to pause.
   function layoutChanged() {

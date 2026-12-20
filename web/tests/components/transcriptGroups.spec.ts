@@ -68,6 +68,17 @@ it('holds the chosen disclosure through later layout passes and resumes followin
     height += 120
     resize()
     expect(box.scrollTop).toBe(200)
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve
+    })
+    request
+      .mockResolvedValueOnce(Response.json({ text: 'first input', truncated: false }))
+      .mockReturnValueOnce(pending)
+    const previous = wrapper.get('[data-transcript-entry="a"]')
+    await previous.get('button').trigger('click')
+    await flushPromises()
+    expect(previous.get('pre').text()).toBe('first input')
     const selected = wrapper.get('[data-transcript-entry="b"] button')
     let start = 270
     vi.spyOn(selected.element, 'getBoundingClientRect').mockImplementation(
@@ -81,9 +92,13 @@ it('holds the chosen disclosure through later layout passes and resumes followin
     height += 100
     resize()
     expect(box.scrollTop).toBe(200)
-    // Another response increases the space above this call.
+    // The previous call's output grows above the selection before the next resize callback.
     start += 48
     height += 48
+    finish(Response.json({ text: 'first output', truncated: false }))
+    await flushPromises()
+    expect(previous.text()).toContain('first output')
+    expect(selected.element.getBoundingClientRect().top).toBe(70)
     resize()
     expect(selected.element.getBoundingClientRect().top).toBe(70)
     box.scrollTop = 170
