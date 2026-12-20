@@ -28,6 +28,7 @@ const props = defineProps<{
   entries: readonly LiveEntry[]
   /** The id of the row that folds them, and of the list it shows. */
   foldId: string
+  hint: string
   listId: string
   node: NavNode
   open: boolean
@@ -51,7 +52,7 @@ const touch = computed(() => props.size === 'touch')
   >
     <button
       :id="foldId"
-      v-tooltip.clipped="words"
+      v-tooltip.detail="hint"
       class="nav-fold-toggle"
       type="button"
       :aria-expanded="open"
@@ -65,7 +66,7 @@ const touch = computed(() => props.size === 'touch')
           :size="14"
         />
       </span>
-      <span class="nav-fold-words one-line">{{ words }}</span>
+      <span class="nav-fold-words">{{ words }}</span>
     </button>
     <NavWorkRows
       v-show="open"
@@ -124,6 +125,12 @@ const touch = computed(() => props.size === 'touch')
   justify-content: center;
   align-items: center;
   padding-inline-end: calc(var(--nav-tree-arrow-end, 0px));
+}
+
+.nav-fold-words {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .nav-fold-chevron {

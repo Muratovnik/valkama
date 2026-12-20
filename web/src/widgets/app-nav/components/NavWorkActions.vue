@@ -12,13 +12,14 @@ const props = defineProps<{ pendingCount: PendingCount | null; layout?: 'rail' |
 const emit = defineEmits<{ find: []; requests: [] }>()
 const { t } = useI18n()
 const onTop = computed(() => props.layout === 'top')
+const onRail = computed(() => props.layout === 'rail')
 const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.value }))
 </script>
 
 <template>
   <div
     class="work-actions"
-    :class="{ 'work-actions-top': onTop }"
+    :class="{ 'work-actions-top': onTop, 'work-actions-rail': onRail }"
   >
     <button
       v-if="!onTop"
@@ -103,6 +104,15 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
   background: transparent;
   border-radius: var(--radius-control);
   cursor: pointer;
+
+  .work-actions-rail & {
+    min-height: var(--size-control-height-compact);
+
+    @container nav (150px <= width < 248px) {
+      gap: var(--space-1);
+      padding-inline: var(--space-1);
+    }
+  }
 
   &:hover {
     color: var(--color-text-on-dark);

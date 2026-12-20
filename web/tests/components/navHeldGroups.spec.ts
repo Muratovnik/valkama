@@ -24,7 +24,7 @@ import {
 } from '../support/navRail.ts'
 
 const modulesBeforeQueue = (wrapper: ReturnType<typeof mountRail>) => {
-  const queue = wrapper.get('section[aria-label="Work"]').element
+  const queue = wrapper.get('section[aria-label="Live queue"]').element
   const modules = wrapper.findAll('nav button').filter((item) => item.text() === 'Analytics')
   expect(modules).toHaveLength(1)
   const [analytics] = modules
@@ -69,6 +69,7 @@ describe('spaces and conversations', () => {
     await other.trigger('click')
     expect(drawn(wrapper, '[data-nav-node="related:MAIN"]')).toEqual(['MAIN-1'])
     await other.trigger('click')
+    await wrapper.get('button[aria-label="Filter the live queue"]').trigger('click')
     await wrapper.get('.nav-work-list input[type="search"]').setValue('MAIN-1')
     expect(drawn(wrapper)).toEqual(['MAIN-1'])
     expect(other.attributes('aria-expanded')).toBe('true')

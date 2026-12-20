@@ -151,8 +151,11 @@ test('the rail’s list stands on one grid at 1280', async ({ page }) => {
   // A press with the pointer rings nothing either.
   await page.locator('.nav-tree-fold').first().click()
   expect(await nothingRinged(page, '.nav-work-list')).toEqual([])
-  await page.keyboard.press('Shift+Tab')
+  await page.getByRole('button', { name: 'Filter the live queue' }).click()
   const search = page.getByRole('searchbox', { name: 'Filter the live queue' })
+  await page.keyboard.press('Tab')
+  await expect(page.locator('.nav-tree-fold').first()).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
   await expect(search).toBeFocused()
   const field = await search.getAttribute('class')
   await expect.poll(() => nothingRinged(page, '.nav-work-list')).toEqual([field])
@@ -216,7 +219,7 @@ test('a phone opens the list in a panel over the page, with a finger’s rows an
   await expect(button).toHaveAccessibleName('Live queue: 26')
 
   await button.click()
-  const panel = page.getByRole('dialog', { name: 'Work' })
+  const panel = page.getByRole('dialog', { name: 'Live queue' })
   await expect(panel).toBeVisible()
   // Measured where it comes to rest: it slides in from the rail's edge.
   await settled(panel)
@@ -361,7 +364,7 @@ for (const width of [320, 390]) {
   }) => {
     await open(page, { width, height: 844 })
     await page.locator('.nav-work-rail').click()
-    const panel = page.getByRole('dialog', { name: 'Work' })
+    const panel = page.getByRole('dialog', { name: 'Live queue' })
     await expect(panel).toBeVisible()
     await settled(panel)
     await page.mouse.move(0, 0)

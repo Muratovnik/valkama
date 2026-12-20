@@ -113,6 +113,11 @@ const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities'
 const destinations = computed(() =>
   GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
 )
+const spacesIcon = computed(
+  () =>
+    destinations.value.find((module) => module.module_id === 'planning')?.icon_key ??
+    'layout-dashboard',
+)
 
 const systemModules = computed(() =>
   props.modules.filter((module) => module.navigation_group === 'system'),
@@ -466,20 +471,26 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           <section
             v-if="liveTarget"
             class="nav-live-group"
-            :aria-label="t('liveWork.title')"
+            :aria-label="t('liveWork.queue')"
           >
             <template
               v-for="section in sections"
               :key="section.key"
             >
-              <template v-if="section.key === 'work' && !across">
-                <div
-                  v-show="!folded"
-                  class="nav-queue-heading reveal-row"
-                  :data-order-scope="section.controls?.drag?.bucket"
-                  :data-order-index="section.controls?.drag?.index"
-                  data-order-row
-                >
+              <NavWorkGroup
+                v-if="section.key === 'work' && !across"
+                class="nav-live"
+                :class="{ 'nav-live-folded': !liveExpanded }"
+                :data-order-scope="section.controls?.drag?.bucket"
+                :data-order-index="section.controls?.drag?.index"
+                :fold-id="liveFoldId"
+                :list-id="liveListId"
+                :open="navOpen"
+                :shown="liveShown"
+                :target="liveTarget"
+                @go="go"
+              >
+                <template #heading>
                   <VButton
                     :id="liveFoldId"
                     v-tooltip.clipped="liveLabel"
@@ -505,27 +516,17 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                       :value="liveStore.count"
                     />
                   </VButton>
+                </template>
+                <template #order>
                   <OrderGrip
                     v-if="section.controls"
-                    class="reveal"
                     size="inline"
                     :drag="section.controls.drag"
                     :label="section.moveLabel"
                     :entries="section.controls.actions"
                   />
-                </div>
-                <NavWorkGroup
-                  class="nav-live"
-                  :data-order-scope="section.controls?.drag?.bucket"
-                  :data-order-index="section.controls?.drag?.index"
-                  :fold-id="liveFoldId"
-                  :list-id="liveListId"
-                  :open="navOpen"
-                  :shown="liveShown"
-                  :target="liveTarget"
-                  @go="go"
-                />
-              </template>
+                </template>
+              </NavWorkGroup>
               <NavSpaces
                 v-else-if="section.key === 'spaces'"
                 v-show="!folded"
@@ -582,7 +583,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                     icon
                   >
                     <VIcon
-                      name="layers"
+                      :name="spacesIcon"
                       :size="20"
                     />
                   </VButton>
@@ -599,7 +600,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @click="showSpaces"
               >
                 <VIcon
-                  name="layers"
+                  :name="spacesIcon"
                   :size="20"
                 />
               </VButton>
@@ -692,7 +693,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   </aside>
 </template>
 
-<style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .app-nav-shell {
   /* The width the reader chose, which the element's own style writes over. */
@@ -778,7 +778,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-2) var(--space-3);
   overflow-y: auto;
 
   & > * {
@@ -792,38 +792,29 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
 .nav-live-group {
   --nav-label-start: calc(2 * var(--space-3) + var(--nav-section-icon-width));
+  --nav-activity-share: 62%;
 
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-height: calc(7 * var(--size-control-height));
 }
 
-.nav-queue-heading {
-  display: flex;
-  flex: none;
-  align-items: center;
-}
-
-.nav-entry-fold {
-  flex: 1;
-  justify-content: flex-start;
-  min-inline-size: 0;
-  font-weight: 600;
-}
-
-@container nav (width < 248px) {
-  .nav-queue-heading .nav-entry-fold {
-    padding-inline: var(--space-1);
-  }
-}
-
 .nav-live {
-  flex: 1 1 58%;
+  flex: 1 1 var(--nav-activity-share);
   max-height: max-content;
 
-  .nav-queue-heading:has([aria-expanded='false'].nav-entry-fold) + & {
+  &.nav-live-folded {
     flex: none;
+  }
+
+  & .nav-entry-fold {
+    flex: 1;
+    gap: var(--space-2);
+    justify-content: flex-start;
+    min-inline-size: 0;
+    padding-inline: var(--space-2);
+    font-weight: 600;
   }
 }
 
@@ -883,6 +874,18 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     --size-resizer-grip-min-height: 100%;
 
     will-change: translate;
+  }
+}
+
+@container nav (150px <= width < 248px) {
+  .app-nav:not(.app-nav-compact),
+  .nav-utility {
+    padding-inline: var(--space-1);
+  }
+
+  .nav-live .nav-entry-fold {
+    gap: var(--space-1);
+    padding-inline-start: var(--space-1);
   }
 }
 
