@@ -286,6 +286,7 @@ describe("a goal's cancel", () => {
     expect(vi.mocked(cancelWorkItem).mock.calls[0][0]).toEqual({
       id: 'QA-1',
       state: 'dropped',
+      expectedRevision: 1,
       cancels: 't1',
       reason: 'The plan changed',
       summary: {
@@ -338,6 +339,10 @@ describe("confirming a goal's close", () => {
     })
     const wrapper = mountOf(ConfirmCloseDialog, { item, state: 'done' })
     expect(wrapper.get('[data-part="conditions"]').text()).toContain('Condition 2')
+    expect(wrapper.get(`[data-step="${step(3, true).id}"]`).text()).toContain(
+      'You will confirm it again.',
+    )
+    expect(wrapper.text()).toContain('Confirmed by the owner: all work under it is closed.')
     expect(wrapper.findAll('.confirm-closed-row').map((li) => li.text())).toEqual([
       'QA-5Cancelled · Reason: Not needed',
       'QA-6Moved out',
@@ -372,6 +377,7 @@ describe("confirming a goal's close", () => {
     })
     const wrapper = mountOf(ConfirmCloseDialog, { item, state: 'done' })
     expect(wrapper.find('[data-part="conditions"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('The current outcome stays unchanged.')
     expect(wrapper.get('[data-part="description"]').text()).toContain('Every channel delivers.')
     expect(wrapper.text()).toContain('No conditions: it is checked against its description')
     await press(wrapper)
