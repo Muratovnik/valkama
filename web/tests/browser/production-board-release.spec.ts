@@ -240,6 +240,28 @@ for (const shape of [
   })
 }
 
+test('a lane keeps its floor until the release below a shorter stack', async ({ page }) => {
+  const { writes } = await board(page)
+  const goal = lane(page, LONG_GOAL)
+  const destination = cell(goal, 'dev')
+  const held = goal.locator('li[data-reference="MAIN-403"]')
+  await pickUp(page, held)
+  const floor = () => destination.evaluate((stack) => stack.getBoundingClientRect().bottom)
+  const y = (await floor()) - 6
+  const { x } = await point(destination, 'lower')
+  await page.mouse.move(x, y)
+  await read(page)
+  await settled(page)
+  // The longest stack has lost a tile. The same point still belongs to this lane.
+  await expect(destination.locator('li[data-reference="MAIN-403"]')).toBeAttached()
+  expect(await floor()).toBeGreaterThan(y)
+  await page.mouse.up()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes[0].body).toMatchObject({ id: 'MAIN-403', state: 'dev' })
+  await expect.poll(() => tiles(destination)).toEqual(['MAIN-405', 'MAIN-403'])
+  await expect.poll(floor).toBeLessThan(y)
+})
+
 test('a tile let go over its own glide lands in the stack beneath it', async ({ page }) => {
   const { writes } = await board(page)
   const goal = lane(page, LONG_GOAL)
