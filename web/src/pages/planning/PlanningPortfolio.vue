@@ -44,7 +44,7 @@ const emit = defineEmits<{
   'requests': [scope: QuestionScope | null]
 }>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
-const { t } = useI18n()
+const { t, n } = useI18n()
 const spaceWindow = useSpaceWindow()
 /** Whether a space can be created here, which only the main store's writer can. */
 const creatable = computed(() => spaceWindow?.creatable() ?? false)
@@ -62,7 +62,7 @@ const openName = (space: PortfolioSpace) => t('workItemLink.openSpace', { space:
 const waitingLabel = (space: PortfolioSpace) =>
   t('platform.planning.waitingQuestions', {
     space: keyOf(space),
-    count: space.numbers?.waiting_owner,
+    count: space.numbers && n(space.numbers.waiting_owner),
   })
 
 // Keep the directory order within each group.
@@ -113,7 +113,7 @@ function numbersOf(space: PortfolioSpace) {
   const title = keyOf(space)
   return NUMBERS.map((key) => {
     const label = t(`workItem.category.${key}`)
-    const figure = space.numbers === null ? ABSENT : String(space.numbers[key])
+    const figure = space.numbers === null ? ABSENT : n(space.numbers[key])
     const name = space.numbers
       ? t('platform.planning.openStatus', { space: title, label, count: figure })
       : undefined
@@ -127,7 +127,7 @@ const expanded = computed(() => {
   return current && props.spaces.find(({ space_ref }) => sameSpace(space_ref, current))
 })
 const projectsTitle = (space: PortfolioSpace) =>
-  t('platform.planning.allProjects', { space: keyOf(space), count: space.projects.length })
+  t('platform.planning.allProjects', { space: keyOf(space), count: n(space.projects.length) })
 
 function projectsLine(space: PortfolioSpace): string {
   return space.projects.map((project) => project.display_name).join(' · ')
@@ -200,7 +200,7 @@ function projectsLine(space: PortfolioSpace): string {
       <span
         v-if="space.work_item_count !== null"
         class="space-count"
-        >{{ t('platform.planning.workItemCount', { count: space.work_item_count }) }}</span
+        >{{ t('platform.planning.workItemCount', { count: n(space.work_item_count) }) }}</span
       >
       <VButton
         v-if="space.projects.length"
@@ -213,7 +213,7 @@ function projectsLine(space: PortfolioSpace): string {
         @click="projectSpace = space.space_ref"
       >
         <span class="projects-label"
-          >{{ t('platform.planning.projects') }} ({{ space.projects.length }})
+          >{{ t('platform.planning.projects') }} ({{ n(space.projects.length) }})
           <VIcon
             name="chevron-down"
             :size="15"

@@ -77,6 +77,26 @@ const route = (space_key: string, cat: string) => [
 ]
 
 describe('«All spaces»', () => {
+  it.each([
+    ['en', '12,345', '23,456'],
+    ['ru', '12\u{A0}345', '23\u{A0}456'],
+  ] as const)('groups large card and board counts in %s without rounding', (locale, own, ready) => {
+    const [main] = spaces
+    if (!main) throw new Error('expected a space')
+    const view = portfolio(locale, [
+      {
+        ...main,
+        work_item_count: 12_345,
+        numbers: { triage: 0, ready: 23_456, active: 0, waiting_owner: 12_345 },
+      },
+    ])
+    expect(view.get('.space-count').text()).toContain(own)
+    expect(view.get('[data-part="waiting"]').text()).toContain(own)
+    const filter = view.get('[data-number="ready"]')
+    expect(filter.get('[data-part="figure"]').text()).toBe(ready)
+    expect(filter.attributes('aria-label')).toContain(ready)
+  })
+
   it('distinguishes an empty space from a board with a shared project task', async () => {
     const shared = {
       ...absent('LINK', 'old_store'),
