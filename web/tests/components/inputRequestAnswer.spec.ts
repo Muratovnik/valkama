@@ -211,6 +211,27 @@ describe('the comment of a field', () => {
     )
   })
 
+  it.each([route, areas, go])('clears $type without losing the words beside it', async (field) => {
+    const entry = asked([field])
+    const own = { [field.id]: 'Another way' }
+    vi.mocked(answerInputRequest).mockResolvedValue(given([field], { own }))
+    const wrapper = card(entry)
+    const name = `Comment: ${field.label}`
+    await press(wrapper, 'Write my own answer')
+    const text = textareaNamed(wrapper, name)
+    await text.setValue('Another way')
+    await wrapper.get('input').setValue(true)
+    expect(wrapper.text()).toContain('This text will accompany your selection.')
+    await press(wrapper, 'Clear selection and write my own answer')
+    expect(document.activeElement).toBe(text.element)
+    expect(wrapper.text()).toContain('This text will be your answer.')
+    await send(wrapper)
+    expect(answerInputRequest).toHaveBeenCalledExactlyOnceWith(entry, {}, '', {
+      own,
+      field_notes: {},
+    })
+  })
+
   it('puts a refusal right as a choice does', async () => {
     const wrapper = card(asked([route]))
     await send(wrapper)

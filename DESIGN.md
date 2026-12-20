@@ -3826,14 +3826,16 @@ is no scroll to take that back. The arrows bring the chosen row into view by no 
 it takes, not to the middle of the view as a browser's own do. The radio is named by its
 label alone and described only by a line, or a screen reader would read paragraphs on every
 arrow press; a description standing under the options is named as its details and read by
-going on to it. The chevron is a tab stop only on the row the keyboard stands on, so that
-Tab reaches Send. A review's point is the one exception: closed, it names the way chosen under it
+going on to it. Tab reaches each chevron independently of the radio group, including before
+a verdict enables the choices. Arrows on a radio still choose. A review's point is the one exception: closed, it names the way chosen under it
 by its label in its quiet line, and the way's description shows when the point is opened, where
 the rule above holds again, so that a review of a dozen accepted points reads as a list of
 decisions rather than a dozen forms.
 No row offers an option of the person's own: a field's comment stands for it. With nothing
 chosen, its words are sent as the person's own option; with something chosen, as a note on what
-was chosen. A row «Your own option» that opened a field, and a comment beside it, were two places
+was chosen. The editor shows which role the words have. A button under the choices clears
+the selection and focuses the same editor with all its words intact.
+A row «Your own option» that opened a field, and a comment beside it, were two places
 to write one thing, and the person had to decide which their words belonged in while what was
 chosen decided it anyway. A change of answer opens the comment on whichever of the two the answer
 in force holds; an older answer holding both opens it on the own option, then the note after a
