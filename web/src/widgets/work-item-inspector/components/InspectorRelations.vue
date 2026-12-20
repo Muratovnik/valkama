@@ -167,10 +167,9 @@ async function remove(link: Link) {
     data-focus-return-section
   >
     <RelationMap
+      v-model:opened="opened"
       :item="item"
       :chain="chain"
-      :expanded="opened.map"
-      @expand="(map) => (opened = { ...opened, map })"
       @open="emit('open', $event)"
     />
     <VButton
