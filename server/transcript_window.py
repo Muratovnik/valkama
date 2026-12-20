@@ -71,7 +71,8 @@ def _short(text: str, limit: int) -> tuple[str, bool]:
 class Window:
     """Pinned to one already-open file and its length at the start of this GET."""
 
-    def __init__(self, source: Source, handle: BinaryIO):
+    def __init__(self, source: Source, handle: BinaryIO, *, continuation: bool = False):
+        self.continuation = continuation
         self.source = source
         self.handle = handle
         info = os.fstat(handle.fileno())
@@ -178,7 +179,7 @@ class Window:
     def detail(self, token: str) -> dict:
         cursor, separator, signed = token.partition(":")
         if separator:
-            if not re.fullmatch(r"[1-9][0-9]{0,5}", cursor):
+            if not self.continuation or not re.fullmatch(r"[1-9][0-9]{0,5}", cursor):
                 raise StaleError
             token = signed
         kind = f"message:{cursor}:" if separator else "detail"
@@ -239,7 +240,7 @@ class Window:
                 ]
             if text:
                 item["detail_token"] = self._token("detail", pos, part, raw)
-        elif text and kind in {"user", "assistant"}:
+        elif text and self.continuation and kind in {"user", "assistant"}:
             item.update(self._message(block, pos, part, raw))
         elif text:
             item["text"], item["truncated"] = _short(text, 3072)

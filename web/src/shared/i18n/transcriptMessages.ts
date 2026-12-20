@@ -75,7 +75,7 @@ export const transcriptMessages = {
     hideMessage: 'Collapse message',
     messageUnavailable:
       'The rest of this message is unavailable. The transcript may have changed or access may be restricted.',
-    messageLimit: 'Only part of this message is available in the transcript.',
+    messageLimit: 'The server returned only a preview of this message.',
     skipped: 'Skipped records: {count}',
     user: 'User',
     assistant: 'Assistant',
@@ -162,7 +162,7 @@ export const transcriptMessages = {
     hideMessage: 'Свернуть сообщение',
     messageUnavailable:
       'Не удалось прочитать продолжение сообщения. Журнал мог измениться или доступ к нему ограничен.',
-    messageLimit: 'В журнале доступна только часть сообщения.',
+    messageLimit: 'Сервер передал только начало этого сообщения.',
     skipped: 'Пропущено записей: {count}',
     user: 'Пользователь',
     assistant: 'Ассистент',

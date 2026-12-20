@@ -7,6 +7,26 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('keeps a legacy preview readable without offering a missing continuation', async () => {
+  const entry = { ...message('legacy'), truncated: true }
+  const load = vi.fn(async (_url: string, _init?: RequestInit) =>
+    Response.json(page([entry], null, 'head', false)),
+  )
+  vi.stubGlobal('fetch', load)
+  const wrapper = mountConversation()
+  try {
+    await flushPromises()
+    const headers = new Headers(load.mock.calls[0]?.[1]?.headers)
+    expect(headers.get('X-Valkama-Transcript-Continuation')).toBe('1')
+    const row = wrapper.get('li')
+    expect(row.text()).toContain('legacy')
+    expect(row.text()).toContain('only a preview')
+    expect(row.find('button').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it.each([200, 403, 404])(
   'reads a previous message in place with detail status %i',
   async (status) => {

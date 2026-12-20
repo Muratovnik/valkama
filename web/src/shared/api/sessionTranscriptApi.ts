@@ -70,6 +70,7 @@ async function read(
   if (cursor) for (const [name, value] of Object.entries(cursor)) params.set(name, value)
   const { payload, response } = await readJsonResponse(`/api/session-transcript?${params}`, {
     cache: 'no-store',
+    headers: { 'X-Valkama-Transcript-Continuation': '1' },
     signal,
   })
   if (!response.ok) throw new Error('Transcript unavailable')
