@@ -329,9 +329,10 @@ async function submit() {
 <style scoped>
 .confirm-tick {
   display: block;
-  font: var(--font-detail);
   color: var(--color-text-muted);
+  font: var(--font-detail);
 }
+
 .confirm-part {
   display: grid;
   gap: var(--space-2);

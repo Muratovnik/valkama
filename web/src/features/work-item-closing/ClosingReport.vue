@@ -41,8 +41,8 @@ const doneLabel = computed(() =>
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+  font: var(--font-detail);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  font: var(--font-detail);
 }
 </style>

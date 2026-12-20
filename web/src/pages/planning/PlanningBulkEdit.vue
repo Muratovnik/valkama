@@ -773,6 +773,7 @@ defineExpose({ tileSelection, selectingOnBoard })
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
+
 .bulk-values {
   white-space: pre-wrap;
 }
