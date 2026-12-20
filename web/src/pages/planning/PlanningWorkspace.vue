@@ -470,7 +470,7 @@ const hiddenDescription = computed(() =>
     : undefined,
 )
 const scopeTarget = computed(() => bar.value?.scopeTarget ?? null)
-defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList })
+defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList, stageView })
 </script>
 
 <template>
@@ -761,8 +761,6 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList 
    when even the compact tools have to wrap. */
 @media (height <= 560px) {
   .workspace:has(> .workspace-stage[data-view='kanban']) {
-    --workspace-quick-basis: auto;
-
     gap: var(--space-2);
     min-height: auto;
     padding-block: var(--space-2);

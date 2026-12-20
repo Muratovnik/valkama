@@ -133,7 +133,7 @@ const queueAction = computed(() =>
 const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
 const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
-const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.list')))
+const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.queue')))
 const liveName = computed(() =>
   liveStore.stale ? liveLabel.value : t('liveWork.open', { count: liveStore.count }),
 )
@@ -220,7 +220,7 @@ const sections = computed(() => {
   const order = arrange('sections', DEFAULT_SECTIONS, (key) => key)
   const expanded = !folded.value && !across.value
   return (expanded ? order.rows : DEFAULT_SECTIONS).map((key, index) => {
-    const label = t(key === 'work' ? 'liveWork.list' : 'liveWork.spaces')
+    const label = t(key === 'work' ? 'liveWork.queue' : 'liveWork.spaces')
     const controls = expanded ? order.controls(index, label) : undefined
     return {
       key,

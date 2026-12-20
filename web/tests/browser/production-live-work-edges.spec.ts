@@ -234,7 +234,7 @@ function overTheRing(page: Page) {
 
 /** Tab through the rail's list and read, on every row the keyboard reaches, what covers its ring. */
 async function ringsAlongTheList(page: Page) {
-  await page.getByRole('button', { name: 'Move Work going on now', exact: true }).focus()
+  await page.getByRole('button', { name: 'Move Live queue', exact: true }).focus()
   const seen: string[] = []
   const covered: Record<string, string[]> = {}
   for (let press = 0; press < 60; press += 1) {

@@ -33,7 +33,6 @@ import { useColumnFolds } from '@/widgets/work-item-views/composables/useColumnF
 import { clearOfHeading } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import {
   byState,
-  COLUMN_FLOOR,
   FOLDED_COLUMN,
   standsAsTile,
   terminalLast,
@@ -207,26 +206,22 @@ async function revealFirst() {
   const tile = root.value?.querySelector(`[data-board-tile="${CSS.escape(match.reference)}"]`)
   if (!tile) return
   placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
-  showAcross(tile)
+  const track = flatRoot.value && columnTrack(match.state.state_id)
+  showAcross(track ?? tile)
   if (match.lane) clearOfHeading(tile)
 }
 const { columnWidth, measured } = useColumnFit(flatRoot, flatRoot, () => columns.value.length)
 
-// When only one column fits the first may look like an empty board. Reveal work
-// on the first measured layout only. Later resizes, filters and live reads must
-// leave a swipe back to an empty drop target alone.
+// Even a desktop can open on several empty states with all work off screen.
+// Reveal the nearest populated column once, without reclaiming a user's
+// position on later resizes, filters or live reads.
 let openedSpace: string | undefined
 watch(
   [flatRoot, () => props.spaceId, measured],
-  ([board, space, { available, gap, width }]) => {
+  ([board, space, { width }]) => {
     if (!board || width === null || openedSpace === space) return
     openedSpace = space
-    if (
-      available >= 2 * COLUMN_FLOOR + gap ||
-      board.scrollLeft ||
-      board.contains(document.activeElement)
-    )
-      return
+    if (board.scrollLeft || board.contains(document.activeElement)) return
 
     const first = firstColumn.value
     if (!first || first === columns.value[0]) return

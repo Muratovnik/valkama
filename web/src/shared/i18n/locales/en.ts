@@ -97,6 +97,7 @@ export const en = {
   workCommands: {
     createHint: 'Create a task · {key} while a task has focus',
     help: 'Keyboard shortcuts',
+    panes: 'Move between visible tab groups',
     open: 'Open the focused task',
     copyLink: 'Copy task link',
     previous: 'Focus previous item',
@@ -166,7 +167,7 @@ export const en = {
     title: 'Valkama',
   },
   modules: {
-    label: 'Product areas',
+    label: 'Sections',
     compactLabel: 'Sections',
     planning: 'Work',
     sessions: 'Sessions',

@@ -62,9 +62,9 @@ test('moves the queue below spaces, restores it after reload and moves it back w
 }) => {
   const { streams, frame } = await open(page, { width: 1280, height: 800 })
   const edge = page.getByRole('separator', { name: 'Navigation width' })
-  const queue = page.getByRole('button', { name: 'Work going on now: 7', exact: true })
+  const queue = page.getByRole('button', { name: 'Live queue: 7', exact: true })
   const spaces = page.getByRole('button', { name: 'Hide spaces and conversations', exact: true })
-  const move = page.getByRole('button', { name: 'Move Work going on now', exact: true })
+  const move = page.getByRole('button', { name: 'Move Live queue', exact: true })
   const above = async (first: Locator, second: Locator) => {
     await expect(first).toBeVisible()
     await expect(second).toBeVisible()
@@ -164,7 +164,7 @@ for (const width of [1280, 1920]) {
     await expect(edge).toHaveAttribute('aria-valuenow', '64')
     await expect(expand).toHaveAttribute('aria-expanded', 'false')
     await expect(nav.getByRole('button', { name: 'Settings' })).toBeVisible()
-    const live = nav.getByRole('button', { name: /Work going on now.*7/u })
+    const live = nav.getByRole('button', { name: /Live queue.*7/u })
     await live.click()
     await expect(page.getByRole('dialog')).toContainText(LONG_NAME)
     await page.keyboard.press('Escape')
@@ -208,9 +208,9 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   const main = await boxOf(page.locator('.app-main'))
   expect(main.x).toBe(0)
   expect(main.right - main.x).toBe(390)
-  const menu = page.getByRole('button', { name: 'Product areas' })
+  const menu = page.getByRole('button', { name: 'Sections' })
   await menu.click()
-  const destinations = page.getByRole('dialog', { name: 'Product areas' })
+  const destinations = page.getByRole('dialog', { name: 'Sections' })
   await expect(destinations.getByRole('button', { name: 'Analytics', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(destinations).toHaveCount(0)
@@ -218,8 +218,8 @@ test('the phone gives the workspace its full width and opens labelled destinatio
 })
 
 for (const [locale, resize, work, stale] of [
-  ['en-US', 'Navigation width', 'Work going on now', 'Activity unavailable'],
-  ['ru-RU', 'Ширина навигации', 'Работа сейчас', 'Нет свежих данных'],
+  ['en-US', 'Navigation width', 'Live queue', 'Activity unavailable'],
+  ['ru-RU', 'Ширина навигации', 'Очередь', 'Нет свежих данных'],
 ] as const) {
   test.describe(`compact navigation in ${locale}`, () => {
     test.use({ locale })

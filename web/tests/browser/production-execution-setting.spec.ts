@@ -130,7 +130,7 @@ test('the setting turns the tab on without a reload, and it stays on after one',
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
 
   await page
-    .getByRole('navigation', { name: 'Product areas' })
+    .getByRole('navigation', { name: 'Sections' })
     .getByRole('button', { name: 'Spaces', exact: true })
     .and(page.locator('.module-planning'))
     .click()

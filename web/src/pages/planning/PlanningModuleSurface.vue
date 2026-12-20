@@ -512,7 +512,8 @@ async function refresh() {
 }
 
 const scopeTarget = computed(() => workspace.value?.scopeTarget ?? null)
-defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable })
+const keyView = computed(() => workspace.value?.stageView)
+defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable, keyView })
 </script>
 
 <template>

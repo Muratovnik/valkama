@@ -64,7 +64,7 @@ describe('spaces and conversations', () => {
       ]),
     )
     expect(drawn(wrapper).slice(0, 2)).toEqual(['MAIN-2', 'MAIN-3'])
-    expect(wrapper.get('.nav-entry-fold').attributes('aria-label')).toBe('Work going on now: 2')
+    expect(wrapper.get('.nav-entry-fold').attributes('aria-label')).toBe('Live queue: 2')
     const other = wrapper.get('[data-nav-node="related:MAIN"] button[aria-expanded]')
     await other.trigger('click')
     expect(drawn(wrapper, '[data-nav-node="related:MAIN"]')).toEqual(['MAIN-1'])
@@ -331,7 +331,7 @@ describe('spaces and conversations', () => {
     window.dispatchEvent(new Event('resize'))
     await flushPromises()
     expect(menuEntries()).toHaveLength(0)
-    const destinations = wrapper.get('button[aria-label="Product areas"]')
+    const destinations = wrapper.get('button[aria-label="Sections"]')
     expect(document.activeElement).toBe(destinations.element)
   })
 
@@ -415,7 +415,7 @@ describe('destinations and the separate live queue', () => {
     vi.stubGlobal('innerWidth', 390)
     const wrapper = mountRail('connecting')
     expect(wrapper.get('[data-navigation]').attributes('data-navigation')).toBe('top')
-    const menu = wrapper.get('button[aria-label="Product areas"]')
+    const menu = wrapper.get('button[aria-label="Sections"]')
     expect(menu.text()).toBe('Sections')
     await menu.trigger('click')
     await flushPromises()

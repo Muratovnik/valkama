@@ -1,12 +1,14 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+
 import { installBackend } from './backend.ts'
 import { openBoard, openList } from './boardPage.ts'
 import { contrastOf, painted } from './kindColorsPage.ts'
 import { brief, identity, serveSpace, stateOf } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { workItem } from './planningFixtures.ts'
+import { globalScope, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const CASES = [
@@ -19,7 +21,7 @@ const CASES = [
     view: 'View: Kanban · Sort',
     apply: 'Apply (51)',
     bulk: 'Bulk edit tasks…',
-    sections: 'Product areas',
+    sections: 'Sections',
     dialog: 'Bulk edit tasks',
     find: 'Find in the list',
     guide: 'Keyboard shortcuts',
@@ -95,6 +97,22 @@ const deferred = {
 } as const
 
 for (const words of CASES) {
+  test(`shortcut help follows the active settings tab in ${words.locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: words.width, height: 720 })
+    await page.addInitScript(
+      (locale) => localStorage.setItem('valkama-locale', locale),
+      words.locale,
+    )
+    await installBackend(page)
+    await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
+    await expect(page.locator('.settings-general')).toBeVisible()
+    const launcher = await helpButton(page, words)
+    await launcher.click()
+    const help = page.getByRole('dialog', { name: words.guide, exact: true })
+    await expect(help.locator('dd')).toHaveText(['Ctrl+K / ⌘K'])
+    await expect(help.getByRole('textbox')).toHaveCount(0)
+  })
+
   test(`an empty board opens shortcut help directly at ${words.width}px in ${words.locale}`, async ({
     page,
   }) => {

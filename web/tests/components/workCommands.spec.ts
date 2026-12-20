@@ -44,6 +44,25 @@ describe('task commands', () => {
     expect(press(document.createElement('textarea'), 'т', 'KeyN')).toBeNull()
   })
 
+  it('only advertises commands available away from a board', async () => {
+    const guide = mount(PlanningKeyHelp, {
+      props: { open: true, writable: true },
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'ru', messages })],
+        stubs: { teleport: true },
+      },
+    })
+    const shown = () => guide.findAll('dd').map((key) => key.text())
+    expect(shown()).toEqual(['Ctrl+K / ⌘K'])
+    expect(guide.text()).not.toContain('плитка')
+    await guide.setProps({ paired: true })
+    expect(shown()).toEqual(['Ctrl+K / ⌘K', 'F6 / Shift+F6'])
+    await guide.setProps({ paired: false, view: 'kanban' })
+    expect(shown()).toContain('?')
+    expect(guide.text()).toContain('плитка')
+    guide.unmount()
+  })
+
   it('lists only active commands on the view and finds them by the menu language', async () => {
     const guide = mount(PlanningKeyHelp, {
       props: { open: true, writable: false, view: 'list' },

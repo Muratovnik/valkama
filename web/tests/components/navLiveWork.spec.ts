@@ -424,7 +424,7 @@ describe('the count on a phone’s rail', () => {
     const count = () => wrapper.get('.nav-entry-fold').attributes('aria-label')
     // On view: the goal at work, MAIN-12, MAIN-31 and NEXT-5, the session in MAIN and the one
     // outside any space. The held MAIN-13, the quiet rows and the pinned ones are not counted.
-    expect(count()).toBe('Work going on now: 6')
+    expect(count()).toBe('Live queue: 6')
     const dropped = busyFrame()
     dropped.spaces[0].rows = dropped.spaces[0].rows.filter((each) => each.reference !== 'MAIN-12')
     dropped.elsewhere[0] = { ...dropped.elsewhere[0], long: true }
@@ -432,7 +432,7 @@ describe('the count on a phone’s rail', () => {
     await flushPromises()
     // A row that left still fades in the list, but nobody is on it now; a long wait folds.
     expect(drawn(wrapper)).toContain('MAIN-12')
-    expect(count()).toBe('Work going on now: 4')
+    expect(count()).toBe('Live queue: 4')
   })
 })
 

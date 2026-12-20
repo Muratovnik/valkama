@@ -25,7 +25,13 @@ export function useGlobalWorkActions(
   writeRoute: (route: PlatformRoute) => void,
   questionsAsked: Readonly<Ref<number>>,
   cardQuestionAsked: Readonly<Ref<boolean | string>>,
-  inPlace: (target: PlanningTarget) => PlatformRoute | null,
+  {
+    inPlace,
+    canFind,
+  }: {
+    canFind: () => boolean
+    inPlace: (target: PlanningTarget) => PlatformRoute | null
+  },
 ) {
   const finderOpen = ref(false)
   /** What the finder opens searching for; blank opens it on the search it last held. */
@@ -99,6 +105,9 @@ export function useGlobalWorkActions(
 
   function findShortcut(event: KeyboardEvent) {
     if (
+      !canFind() ||
+      event.defaultPrevented ||
+      event.isComposing ||
       !(event.ctrlKey || event.metaKey) ||
       event.altKey ||
       event.shiftKey ||

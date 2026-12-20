@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Work going on now, under «Work» on the rail: the list on a rail with room for words,
+ * Live queue, under «Work» on the rail: the list on a rail with room for words,
  * and on a phone's rail a button that opens the same list in a panel over the page.
  *
  * The list (data-nav-activity) scrolls by itself, so the rail's head, its actions, «Work» and the foot stay

@@ -213,7 +213,7 @@ test('a phone opens the list in a panel over the page, with a finger’s rows an
   // first space, one item in the second and the session under no space; and the twenty of the
   // third space. The held, quiet and pinned rows are not counted.
   await expect(button).toContainText('26')
-  await expect(button).toHaveAccessibleName('Work going on now: 26')
+  await expect(button).toHaveAccessibleName('Live queue: 26')
 
   await button.click()
   const panel = page.getByRole('dialog', { name: 'Work' })

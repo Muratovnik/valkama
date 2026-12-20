@@ -79,7 +79,7 @@ test('drag crosses destinations, Escape cancels and a finger can reorder in the 
   await reset(page, source)
   await expect.poll(below).toBe(false)
   await page.setViewportSize({ width: 390, height: 844 })
-  await button(page, 'Product areas').click()
+  await button(page, 'Sections').click()
   await expect(target).toBeInViewport()
   await source.click({ trial: true })
   const session = await page.context().newCDPSession(page)
@@ -104,7 +104,7 @@ test('sections, spaces and recent conversations each keep and reset their own or
 }) => {
   const publish = await open(page)
   await page.setViewportSize({ width: 1458, height: 1000 })
-  const queue = button(page, 'Move Work going on now')
+  const queue = button(page, 'Move Live queue')
   const spaces = button(page, 'Move spaces and conversations')
   const space = button(page, 'Space actions · MAIN')
   const chat = button(page, 'Move First')

@@ -92,11 +92,11 @@ test('joining and splitting again gives the rail back the space the pair release
   await expect(edge(page)).toHaveAttribute('aria-valuenow', '260')
   const draft = await pair(page)
   await both(page, 'top')
-  const destinations = page.getByRole('button', { name: 'Product areas' })
+  const destinations = page.getByRole('button', { name: 'Sections' })
   await destinations.press('Enter')
   await expect(
     page
-      .getByRole('dialog', { name: 'Product areas' })
+      .getByRole('dialog', { name: 'Sections' })
       .getByRole('button', { name: 'Analytics', exact: true }),
   ).toBeVisible()
   await page.keyboard.press('Escape')
@@ -126,7 +126,7 @@ test('the chosen rail width and its icon strip have independent thresholds and s
   await size.press('Enter')
   await viewport(page, 795)
   await both(page, 'top')
-  const destinations = page.getByRole('button', { name: 'Product areas' })
+  const destinations = page.getByRole('button', { name: 'Sections' })
   await expect(destinations).toBeFocused()
   await viewport(page, 796)
   await both(page, 'side')
@@ -206,7 +206,7 @@ test('a folded rail beside a pair opens its spaces in a menu beside it and moves
   await viewport(page, 780)
   await both(page, 'top')
   await expect(menu).toBeHidden()
-  await expect(page.getByRole('button', { name: 'Product areas' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Sections' })).toBeFocused()
   await viewport(page, 900)
   await both(page, 'side')
   expect(await kept()).toEqual(stored)
