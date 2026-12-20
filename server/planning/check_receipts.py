@@ -44,14 +44,15 @@ MAX_FILES = 128
 MAX_BYTES = 8 * 1024 * 1024
 
 
-def git(root: str, *args: str) -> bytes:
+def git(root: str, *args: str, data: bytes | None = None) -> bytes:
     """Read Git without refreshing the index or consulting external diff drivers."""
     # Receipts inspect raw bytes without ambient Git overrides. Commits and hooks
     # must keep the caller's Git environment, including its selected index.
     return subprocess.run(
         ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C", root, *args],
         env=read_environment(),
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL if data is None else None,
+        input=data,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         check=True,
@@ -148,6 +149,60 @@ def binding(conn: sqlite3.Connection, item: str, step: dict, evidence: object) -
             if row and json.loads(row[0]).get(step["id"]) == step["text"]:
                 return {"receipt": receipt, "condition": step["text"]}
     raise model.PlanningError("evidence needs this item's receipt ID or a reason to skip")
+
+
+_DIFF = ("diff-tree", "-m", "--root", "-r", "--name-only", "--no-renames", "-z")
+
+
+def _batch_paths(root: str, commits: set[str]) -> dict[str, list[bytes]]:
+    # --stdin silently skips missing objects. --always names even empty
+    # commits, and a leading NUL separates headers from arbitrary paths.
+    data = "".join(key + "\n" for key in sorted(commits)).encode("ascii")
+    raw = git(root, *_DIFF, "--stdin", "--always", "--format=%x00%H", "--", data=data)
+    names: dict[str, list[bytes]] = {}
+    if not raw:
+        return names
+    if not raw.startswith(b"\0") or not raw.endswith(b"\0"):
+        raise ValueError("unframed diff-tree output")
+    for block in raw[1:-1].split(b"\0\0"):
+        header, _, files = block.partition(b"\0")
+        key = header.decode("ascii")
+        if key not in commits:
+            raise ValueError("unexpected diff-tree header")
+        # -m can repeat the header for each parent. The limit covers
+        # the entire commit, including repeated paths.
+        entries = names.setdefault(key, [])
+        if files:
+            entries.extend(files.removeprefix(b"\n").split(b"\0"))
+    return names
+
+
+def _commit_paths(root: str, commits: list[str], deadline: float) -> tuple[set[str], bool]:
+    paths: set[str] = set()
+    incomplete = False
+    full = {key.lower() for key in commits if len(key) in (40, 64)}
+    try:
+        batch = _batch_paths(root, full) if len(full) > 1 else None
+    except OSError, ValueError, subprocess.SubprocessError:
+        # Recover readable neighbours of a broken object within the same budget.
+        batch = None
+    for commit in commits:
+        try:
+            if batch is not None and commit.lower() in full:
+                incomplete |= commit.lower() not in batch
+                files_seen = batch.get(commit.lower(), [])
+            elif time.monotonic() < deadline:
+                raw = git(root, *_DIFF, "--no-commit-id", commit, "--")
+                files_seen = raw.removesuffix(b"\0").split(b"\0") if raw else []
+            else:
+                incomplete = True
+                continue
+            decoded = [name.decode("utf-8") for name in files_seen]
+            paths.update(decoded[:MAX_FILES])
+            incomplete |= len(decoded) > MAX_FILES
+        except OSError, ValueError, subprocess.SubprocessError:
+            incomplete = True
+    return paths, incomplete
 
 
 def review(conn: sqlite3.Connection, row: sqlite3.Row, steps: list[dict]) -> dict | None:
@@ -247,33 +302,19 @@ def review(conn: sqlite3.Connection, row: sqlite3.Row, steps: list[dict]) -> dic
         conditions[step["id"]] = result
     if attached:
         incomplete |= len(attached) > 16
+        by_root: dict[str, list[str]] = {}
         for project, commit in attached[:16]:
-            if (
-                project not in roots
-                or time.monotonic() >= deadline
-                or not re.fullmatch(r"[a-fA-F0-9]{7,64}", commit)
-            ):
+            if project not in roots or not re.fullmatch(r"[a-fA-F0-9]{7,64}", commit):
                 incomplete = True
                 continue
-            try:
-                raw = git(
-                    roots[project],
-                    "diff-tree",
-                    "-m",
-                    "--root",
-                    "-r",
-                    "--no-commit-id",
-                    "--name-only",
-                    "--no-renames",
-                    "-z",
-                    commit,
-                    "--",
-                )
-                names = raw.decode("utf-8").removesuffix("\0").split("\0") if raw else []
-                paths.update(names[:MAX_FILES])
-                incomplete |= len(names) > MAX_FILES
-            except OSError, ValueError, subprocess.SubprocessError:
+            by_root.setdefault(roots[project], []).append(commit)
+        for root, commits in by_root.items():
+            if time.monotonic() >= deadline:
                 incomplete = True
+                break
+            changed, partial = _commit_paths(root, commits, deadline)
+            paths.update(changed)
+            incomplete |= partial
     summary = model.summary(row["summary"], required=False) or {}
     text = summary.get("done", "")
     return {

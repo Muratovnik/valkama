@@ -16,6 +16,7 @@ stands in never reaches a reader.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import json
 import re
 import sqlite3
@@ -952,7 +953,8 @@ def present(
         )
         return record
     record["claim"] = lease.as_dict() if lease is not None else None
-    _put_verification(conn, row, record)
+    if not _INTERMEDIATE.get():
+        _put_verification(conn, row, record)
     record["description"] = row["description"]
     record["summary"] = model.summary(row["summary"], required=False)
     record["summary_comment_id"] = row["summary_comment_id"]
@@ -1353,6 +1355,16 @@ def card(
         standing=("confirmation",) if awaiting else (),
     )
     return shown
+
+
+_INTERMEDIATE = contextvars.ContextVar("planning_intermediate", default=False)
+
+
+@contextlib.contextmanager
+def intermediate_results() -> Iterator[None]:
+    """Skip display-only checks on discarded step results. Transition guards run separately."""
+    with _INTERMEDIATE.set(True):
+        yield
 
 
 def _put_verification(conn: sqlite3.Connection, row: sqlite3.Row, target: dict) -> None:
