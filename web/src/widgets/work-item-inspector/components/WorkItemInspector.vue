@@ -69,6 +69,7 @@ import { useInspectorWrites } from '@/widgets/work-item-inspector/utils/useInspe
 import { useQuestionReveal } from '@/widgets/work-item-inspector/utils/useQuestionReveal.ts'
 import { useTakeoverQuestion } from '@/widgets/work-item-inspector/utils/useTakeoverQuestion.ts'
 import { useWorkItemChain } from '@/widgets/work-item-inspector/utils/useWorkItemChain.ts'
+import { watchInspectorRefresh } from '@/widgets/work-item-inspector/utils/watchInspectorRefresh.ts'
 
 import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 import { provideMissingPlaces } from '@/features/session-open/missingPlaces.ts'
@@ -83,7 +84,11 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type {
+  PlanningReadModel,
+  PlanningWorkflow,
+  WorkItemBrief,
+} from '@/shared/api/planningModel.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
 import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { useShownCardTitle } from '@/shared/lib/shownCardTitle.ts'
@@ -111,7 +116,9 @@ const props = defineProps<{
   writable: boolean
   /** Moves when an agent changed; only the record is read again, not the chain. */
   agentsToken?: number
+  board?: PlanningReadModel | null
   embedded?: boolean
+  forcedRead?: number
   /** The item's kind as the host's model has it, so its usage can be read with its record. */
   historyEvent?: number
   kind?: string
@@ -324,17 +331,11 @@ const { running, openLaunch, submitLaunch, submitStop } = useInspectorExecution(
   reference: () => props.reference,
 })
 
-// A string key, because a getter that returns a fresh array compares two new
-// references every time and fires on any dependency touch rather than a change.
-watch(
-  [
-    () =>
-      `${props.projectId}:${props.resourceRef.resource_id}:${props.reference}:${props.refreshToken}`,
-    () => props.writable,
-  ],
-  () => void load(),
-  { immediate: true },
-)
+watchInspectorRefresh(props, busy, {
+  ready: () => (state.value.status === 'ready' ? item.value : null),
+  load,
+  refreshQuestions: () => void overview.value?.readQuestions(),
+})
 
 /** The item and its chain have both answered, so the body is as tall as it will be. */
 const settled = () => item.value !== null && chain.answered.value

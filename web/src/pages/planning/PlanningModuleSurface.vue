@@ -184,6 +184,7 @@ const version = ref(0)
  * read answers nothing the card has not just read itself, and the card is not asked twice.
  */
 const cardVersion = ref(0)
+const forcedRead = ref(0)
 /** The space answered again; the card hears it only when it is news to what was drawn. */
 function spaceAnswered(drawn: boolean) {
   version.value += 1
@@ -312,6 +313,8 @@ function forCard(reference: string) {
     move: panel.value?.pendingMove,
     inputs: {
       refreshToken: cardVersion.value,
+      board: model.value,
+      forcedRead: forcedRead.value,
       spaceReading: reading.value,
       agentsToken: agentsVersion.value,
       neighbours: workspace.value?.neighbours(reference),
@@ -374,6 +377,7 @@ const { connection: liveConnection, reconnect } = usePlanningSubscription(
     // card twice. Back from a dropped connection it is news whatever it says: what the
     // space does not carry, a question or a history, may have moved while the page was away.
     if (!returning && holdsResource(resource.value, key, next)) return
+    if (returning) forcedRead.value++
     const drawn = returning || model.value !== null
     resource.value = beginResource(resource.value, key)
     resource.value = resolveResource(resource.value, resource.value.generation, key, next)
@@ -390,7 +394,7 @@ watch(
   { immediate: true },
 )
 
-async function loadPlanning() {
+async function loadPlanning(forceCard = false) {
   // Until the spaces are read the page stays as it starts, loading: see `streamTarget`.
   if (props.context === null) return
   const target = streamTarget.value
@@ -406,6 +410,7 @@ async function loadPlanning() {
   try {
     const next = await fetchPlanning(target)
     if (generation !== resource.value.generation) return
+    if (forceCard) forcedRead.value++
     spaceAnswered(model.value !== null)
     if (next.planning_space === null) {
       resource.value = { ...cancelResource(resource.value), data: null }
@@ -504,7 +509,7 @@ async function refresh() {
       throw new Error('Planning directory refresh failed')
     return
   }
-  await loadPlanning()
+  await loadPlanning(true)
   if (resource.value.status !== 'ready' || resource.value.data === null || resource.value.error)
     throw new Error('Planning refresh failed')
   reconnect()

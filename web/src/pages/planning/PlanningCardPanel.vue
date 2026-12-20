@@ -26,6 +26,8 @@ import { WorkItemInspector } from '@/pages/planning/utils/inspectorView.ts'
 
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 
+import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+
 type InspectorProps = InstanceType<typeof WorkItemInspector>['$props']
 /** The card's own props and handlers that its host decides; the trail gives it the rest. */
 export type PlanningCardProps = Pick<
@@ -52,6 +54,8 @@ export type PlanningCardProps = Pick<
   | 'workflow'
   | 'writable'
 > & {
+  board?: PlanningReadModel | null
+  forcedRead?: number
   /** The card's `question-taken`, by a name a host's object can write without quotes. */
   onQuestionTaken?: InspectorProps['onQuestion-taken']
   onTriageNext?: InspectorProps['onTriage-next']
@@ -150,6 +154,8 @@ defineExpose({ close, openFrom, dirty, requestMove, pendingMove })
       :can-go-back="canGoBack"
       :return-to="returnTo"
       :refresh-token="card.refreshToken"
+      :board="card.board"
+      :forced-read="card.forcedRead"
       :agents-token="card.agentsToken"
       :workflow="card.workflow"
       :space-reading="card.spaceReading"
