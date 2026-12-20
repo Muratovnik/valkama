@@ -16,7 +16,7 @@ import { visibleCard } from './workspacePage.ts'
 const work = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
 const label = 'review-890'
 const title = 'Вернуться к выпуску · MAIN-264'
-const dialogForTask = (page: Page) => page.getByRole('dialog', { name: 'New work', exact: true })
+const dialogForTask = (page: Page) => page.getByRole('dialog', { name: 'New task', exact: true })
 const taskName = (page: Page) =>
   dialogForTask(page).getByRole('textbox', { name: 'Title', exact: true })
 

@@ -53,7 +53,7 @@ async function openComposer(page: Page, width: number, height = 900) {
   })
   await page.goto(BOARD)
   await page.getByRole('button', { name: 'New task' }).click()
-  const dialog = page.getByRole('dialog', { name: 'New work' })
+  const dialog = page.getByRole('dialog', { name: 'New task' })
   await expect(dialog).toHaveCSS('transform', 'none')
   return { dialog, sent }
 }
@@ -205,7 +205,7 @@ test('a pointer opens the goal list over an empty search, the chosen goal standi
   await expect(goal).toHaveValue('rew')
   await expect(list.getByRole('option')).toHaveText([`MAIN-12 · ${GOAL_TITLE}In progress`])
   // Left without a choice, the field says what is still chosen.
-  await dialog.getByRole('heading', { name: 'New work' }).click()
+  await dialog.getByRole('heading', { name: 'New task' }).click()
   await expect(list).toHaveCount(0)
   await expect(goal).toHaveValue('No goal')
   await expect(goal).not.toHaveAttribute('placeholder')

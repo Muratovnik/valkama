@@ -62,31 +62,30 @@ async function shortReaches(within: Locator) {
   )
 }
 
-test('every icon in the board’s toolbar answers across 44px at 390px', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await installBackend(page)
-  await serve(page)
-  await openBoard(page)
-  const icons = await shortReaches(page.locator('.workspace-head'))
-  await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeVisible()
-  expect(icons.map(({ name }) => name)).toContain('Create a task · N while a task has focus')
-  expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])
-})
-
-test('with a filter on, every icon of the phone’s bar and its chips answers across 44px', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await installBackend(page)
-  await serve(page)
-  // The grouping toggle gave its word up to the filter's reset here and drew 40×36; the
-  // grouping is a choice of the view's menu now, whose button keeps its word.
-  await openBoard(page, { labels: 'coordinator' })
-  const icons = await shortReaches(page.locator('.workspace-head'))
-  await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeVisible()
-  expect(icons.map(({ name }) => name)).toContain('Create a task · N while a task has focus')
-  expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])
-})
+for (const [mode, state] of [
+  ['grouped', { group: 'goal' }],
+  ['filtered', { labels: 'coordinator' }],
+] as const) {
+  test(`every icon in the ${mode} board’s toolbar answers across 44px at 390px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await installBackend(page)
+    await serve(page)
+    await openBoard(page, state)
+    const icons = await shortReaches(page.locator('.workspace-head'))
+    await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeVisible()
+    expect(icons.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        'Grouping',
+        'Sort: Queue order…',
+        'Saved views',
+        'Create a task · N while a task has focus',
+      ]),
+    )
+    expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])
+  })
+}
 
 test('every icon in the graph’s bar answers across 44px at 390px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

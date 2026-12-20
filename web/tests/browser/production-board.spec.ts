@@ -10,7 +10,7 @@
  * own output folder.
  */
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { DEV, LONG_GOAL } from './boardFixtures.ts'
@@ -31,7 +31,7 @@ import { overlaps } from './laneHeadGeometry.ts'
 import { readHeading } from './laneHeadRows.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
-import { selectView } from './workspacePage.ts'
+import { chooseGrouping, selectView } from './workspacePage.ts'
 
 for (const [width, oneRow, activityPosition] of [
   [1440, true, 'beside'],
@@ -131,13 +131,6 @@ for (const [width, oneRow, activityPosition] of [
     expect(hoverFill, `lane action fills under the pointer at ${width}px`).not.toBe(restFill)
     await page.screenshot(shot(info, `w-board-lanes-${width}.png`))
   })
-}
-
-/** The board's grouping, chosen in the view menu. */
-async function chooseGrouping(page: Page, choice: 'By goal' | 'No grouping') {
-  await page.getByRole('button', { name: 'View: Kanban · Sort', exact: true }).click()
-  await page.getByRole('menuitemradio', { name: choice }).click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
 test('a lane stays folded or unfolded the way it was left, across a reload', async ({ page }) => {

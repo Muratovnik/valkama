@@ -882,7 +882,6 @@ export const en = {
     labels: 'Labels',
     parent: 'Parent',
     create: 'New task',
-    newTitle: 'New work',
     cancel: 'Cancel',
     checklist: 'Conditions',
     reviewOpen: 'Incomplete',

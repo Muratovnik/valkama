@@ -542,7 +542,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   }
 }
 
-/* Keep the same view menu, scope, field and action on the first line.
+/* Keep the view controls, scope, field and action together while they fit.
    Wrap the counts and selected filters together on the next. */
 @container workspace (width <= 624px) {
   .workspace-head {
@@ -632,7 +632,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 }
 
 /* Below one reference's worth of room keep the reading and tab order in two rows. */
-@container workspace (width < 380px) {
+@container workspace (width < 520px) {
   .workspace-tools {
     display: grid;
     flex-basis: 100%;

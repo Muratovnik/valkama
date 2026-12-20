@@ -64,10 +64,12 @@ function bar(
   return wrapper
 }
 
-/** The view's menu entries, and the grouping choice among them if there is one. */
 function viewMenu(wrapper: ReturnType<typeof bar>) {
-  const entries = wrapper.getComponent(MenuStub).props('entries') as MenuEntry[]
-  const grouping = entries.find((entry) => entry.key === 'grouping')
+  const menus = wrapper.findAllComponents(MenuStub)
+  const entries = menus.find((menu) => menu.props('label') === 'View')?.props('entries') ?? []
+  const grouping = menus
+    .flatMap((menu) => menu.props('entries'))
+    .find((entry) => entry.key === 'grouping')
   return { entries, grouping: grouping?.kind === 'choice' ? grouping : undefined }
 }
 
@@ -80,14 +82,14 @@ describe('the work bar', () => {
   it('holds one view menu, one filter field and the action in one row', () => {
     const wrapper = bar()
     const row = wrapper.get('.workspace-tools')
-    expect(row.findAll('.menu-stub')).toHaveLength(1)
+    expect(row.findAll('.menu-stub')).toHaveLength(3)
     expect(row.find('[role="radiogroup"]').exists()).toBe(false)
     expect(row.get('button[aria-label="View: Kanban"]').text()).toBe('Kanban')
     expect(row.get('input[role="combobox"]').attributes('aria-label')).toBe('Filter work')
     const menu = row.get('.menu-stub[aria-label="View"]').element
     const field = row.get('input[role="combobox"]').element
     expect(menu.compareDocumentPosition(field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    // No preset and no grouping stands in the row as a button of its own.
+    // Presets and individual grouping values stay out of the row.
     const buttons = row.findAll('button').map((button) => button.text())
     for (const word of ['Workable', 'Has an assignee', 'Has a holder', 'Assigned', 'By goal'])
       expect(buttons).not.toContain(word)
@@ -123,7 +125,8 @@ describe('the work bar', () => {
   })
 
   it('offers the groupings of the current view and omits arrangement on the graph', async () => {
-    const wrapper = bar({ grouping: 'goal' })
+    const wrapper = bar({ grouping: 'goal', sort: { key: 'queue', descending: false } })
+    expect(wrapper.find('button[aria-label="Sort: Queue order…"]').exists()).toBe(true)
     const { grouping } = viewMenu(wrapper)
     expect(grouping).toMatchObject({ label: 'Grouping', value: 'goal' })
     expect(grouping?.options.map((option) => option.label)).toEqual(['No grouping', 'By goal'])
@@ -139,16 +142,25 @@ describe('the work bar', () => {
       'By goal',
       'By project',
     ])
-    await wrapper.setProps({ view: 'graph', grouping: null, groupings: [] })
+    await wrapper.setProps({ view: 'graph', grouping: null, groupings: [], sort: null })
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
-    expect(graph.entries.map((entry) => entry.key)).toEqual(['mode', 'save'])
+    expect(graph.entries.map((entry) => entry.key)).toEqual(['mode'])
+    expect(wrapper.find('button[aria-label^="Sort:"]').exists()).toBe(false)
+    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
+      'View',
+      'Saved views',
+    ])
     expect(wrapper.get('[data-workspace-view]').text()).toBe('Graph')
   })
 
-  it('switches modes in the same menu as grouping and keeps task actions separate', async () => {
+  it('switches modes independently from grouping, saved views and task actions', async () => {
     const wrapper = bar({ bulk: true })
-    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual(['View'])
+    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
+      'View',
+      'Grouping',
+      'Saved views',
+    ])
     await wrapper.get('button[aria-label="Bulk edit tasks…"]').trigger('click')
     expect(wrapper.emitted('bulk')).toEqual([[]])
     const { entries } = viewMenu(wrapper)

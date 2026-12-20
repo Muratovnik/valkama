@@ -3,7 +3,7 @@
  * foot whatever moves them, and its focus ring stands whole at the body's own edges (DESIGN.md,
  * «Dialogs and drawers»; WCAG 2.4.11). The words come and grow under a focus that does not move:
  * a refusal arrives while the reader has already gone back into the form, and the window gets
- * shorter under them. Only a focus arriving was answered before: in «New work» 480px tall, a
+ * shorter under them. Only a focus arriving was answered before: in «New task» 480px tall, a
  * Shift+Tab from the foot while the create waited put the focus on the description's tab, and
  * the refusal then stood over all 24px of it, with no ring in sight until the next key.
  *
@@ -23,7 +23,7 @@
  * creates, is not scrolled for it: taken for a control in it, it went 43px toward its end on the
  * refusal and 60px more as the window got shorter.
  *
- * Read in «New work» 480px tall at a desktop's, a narrow window's and two phones' widths, and in
+ * Read in «New task» 480px tall at a desktop's, a narrow window's and two phones' widths, and in
  * the window of a space with eleven projects at every width its layout changes at, in both
  * languages. Served `served/graphSpaceFrames.ts`, `served/dividing.ts` and
  * `spaceWindowBackend.ts`'s double.
@@ -56,13 +56,13 @@ import { test } from './test.ts'
 
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
-/** What «New work» is called and says, in each language. */
+/** What «New task» is called and says, in each language. */
 const WORDS = {
   'ru-RU': {
     open: 'Новая задача',
     create: 'Создать работу',
     check: 'Я проверил, разрешить повтор',
-    dialog: 'Новая работа',
+    dialog: 'Новая задача',
     title: 'Название',
     description: 'Описание',
     noAnswer:
@@ -72,7 +72,7 @@ const WORDS = {
     open: 'New task',
     create: 'Create work item',
     check: 'I checked, allow retry',
-    dialog: 'New work',
+    dialog: 'New task',
     title: 'Title',
     description: 'Description',
     noAnswer:
@@ -81,7 +81,7 @@ const WORDS = {
 } as const
 type Locale = keyof typeof WORDS
 
-/** A window shorter than «New work»'s form, so the words over its foot stand over some of it. */
+/** A window shorter than «New task»'s form, so the words over its foot stand over some of it. */
 const SHORT = 480
 /** How much shorter the window then gets under a focus that stays. */
 const SHORTER = 400
@@ -97,7 +97,7 @@ async function keep(info: TestInfo, name: string, measured: unknown) {
 }
 
 /**
- * «New work» on the board, `width` wide and {@link SHORT} tall, its title typed; a create is
+ * «New task» on the board, `width` wide and {@link SHORT} tall, its title typed; a create is
  * answered «not reached» once `release` is called, and not before.
  */
 async function openComposer(page: Page, width: number, locale: Locale) {
@@ -172,7 +172,7 @@ async function checkRetry(dialog: Locator, create: Locator, locale: Locale) {
 
 for (const width of [1280, 620, 390, 320] as const)
   for (const locale of ['ru-RU', 'en-US'] as const)
-    test.describe(`«New work» ${String(width)}×${String(SHORT)} in ${locale}`, () => {
+    test.describe(`«New task» ${String(width)}×${String(SHORT)} in ${locale}`, () => {
       test.use({ locale })
 
       test('a refusal that comes after the focus, and a shorter window, leave it clear', async ({
@@ -303,7 +303,7 @@ const fieldToTop = (dialog: Locator) =>
 
 for (const width of [1280, 1024, 720] as const)
   for (const locale of ['ru-RU', 'en-US'] as const)
-    test.describe(`a long description in «New work» ${String(width)}×${String(SHORT)} in ${locale}`, () => {
+    test.describe(`a long description in «New task» ${String(width)}×${String(SHORT)} in ${locale}`, () => {
       test.use({ locale })
 
       test('the caret’s first line stays in sight as a refusal comes and the window gets shorter', async ({

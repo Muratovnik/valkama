@@ -183,7 +183,7 @@ test('the description and the new task’s dialog ask for their own height, and 
   await expect(drawer).toHaveCount(0)
 
   await page.getByRole('button', { name: 'New task', exact: true }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'New work' })
+  const dialog = page.getByRole('dialog', { name: 'New task' })
   const field = dialog.getByRole('textbox', { name: 'Description', exact: true })
   expect(await linesTall(field)).toBe(4)
   // Nothing heads it in a dialog, so it keeps its label, and a press on it finds the field.

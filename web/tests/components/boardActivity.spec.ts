@@ -47,9 +47,12 @@ it('counts active cards across lanes even when another session holds just one st
   await wrapper.setProps({
     live: { [boardId(12)]: { state: 'quiet', quiet_since: '2026-10-10T12:00:00Z' } },
   })
-  expect(wrapper.get('.column-working').text()).toBe('Activity unknown')
-  expect(wrapper.text()).toContain('A card may still have an assignee.')
+  expect(wrapper.find('.column-working').exists()).toBe(false)
+  expect(wrapper.get('.work-item-lanes').classes()).not.toContain('with-activity')
   await wrapper.setProps({ live: {} })
+  expect(wrapper.find('.column-working').exists()).toBe(false)
+  await wrapper.setProps({ live: undefined })
   expect(wrapper.get('.column-working').text()).toBe('Activity unknown')
+  expect(wrapper.get('.work-item-lanes').classes()).toContain('with-activity')
   wrapper.unmount()
 })

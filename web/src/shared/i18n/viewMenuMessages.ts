@@ -1,6 +1,5 @@
 /**
- * The current view names the menu for switching, grouping, sorting and saving views.
- * The short name fits beside the scope, filter and primary action on a phone.
+ * The view switch and the commands beside it in the Work header.
  */
 export const viewMenuMessages = {
   en: {
@@ -52,9 +51,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'View',
-      sortable: 'View: {view} · Sort',
       current: 'View: {view}',
-      hint: 'Switch or configure the view',
+      hint: 'Switch view',
       grouping: 'Grouping',
       groupNone: 'No grouping',
       groupGoal: 'By goal',
@@ -163,9 +161,8 @@ export const viewMenuMessages = {
     },
     viewMenu: {
       label: 'Вид',
-      sortable: 'Вид: {view} · Сортировка',
       current: 'Вид: {view}',
-      hint: 'Сменить или настроить вид',
+      hint: 'Сменить вид',
       grouping: 'Группировка',
       groupNone: 'Без группировки',
       groupGoal: 'По цели',

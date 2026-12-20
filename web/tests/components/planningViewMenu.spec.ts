@@ -67,9 +67,15 @@ function menu(locale = 'en') {
   })
 }
 
-/** The entries of the menu the row shows now. */
-const entriesOf = (wrapper: ReturnType<typeof menu>) =>
-  wrapper.getComponent(MenuStub).props('entries') as MenuEntry[]
+function savedMenu(wrapper: ReturnType<typeof menu>) {
+  const saved = wrapper
+    .findAllComponents(MenuStub)
+    .find((component) => component.props('entries').some((entry) => entry.key === 'save'))
+  if (!saved) throw new Error('Missing saved views menu')
+  return saved
+}
+
+const entriesOf = (wrapper: ReturnType<typeof menu>) => savedMenu(wrapper).props('entries')
 
 const noteOf = (wrapper: ReturnType<typeof menu>) =>
   entriesOf(wrapper).find((entry) => entry.kind === 'note')?.label
@@ -124,7 +130,7 @@ describe('the view menu and a saved view this build does not read', () => {
     // Once the menu that said so has closed, it says it no more, nor after a reload. A menu
     // closes a moment after the space opened, never in the tick of the write that opening made.
     await wrapper.vm.$nextTick()
-    wrapper.getComponent(MenuStub).vm.$emit('close')
+    savedMenu(wrapper).vm.$emit('close')
     await wrapper.vm.$nextTick()
     expect(noteOf(wrapper)).toBeUndefined()
     wrapper.unmount()
@@ -168,7 +174,7 @@ describe('the view menu and a saved view this build does not read', () => {
     )
 
     // Said once, whichever menu said it: the next one, and the next page, say nothing.
-    wrapper.getComponent(MenuStub).vm.$emit('close')
+    savedMenu(wrapper).vm.$emit('close')
     await wrapper.vm.$nextTick()
     expect(noteOf(wrapper)).toBeUndefined()
     wrapper.unmount()
@@ -226,7 +232,10 @@ function ordered(sort: { descending: boolean; key: 'created' | 'queue' | 'title'
   })
 }
 const choice = (wrapper: ReturnType<typeof ordered>, key: string) => {
-  const found = entriesOf(wrapper).find((entry) => entry.key === key)
+  const found = wrapper
+    .findAllComponents(MenuStub)
+    .flatMap((menu) => menu.props('entries'))
+    .find((entry) => entry.key === key)
   if (found?.kind !== 'choice') throw new Error(`no choice ${key}`)
   return found
 }
@@ -234,10 +243,7 @@ const labels = (wrapper: ReturnType<typeof ordered>, key: string) =>
   choice(wrapper, key).options.map((option) => option.label)
 
 async function openOrdering(wrapper: ReturnType<typeof ordered>) {
-  const action = entriesOf(wrapper).find((entry) => entry.key === 'sort')
-  if (action?.kind !== 'action') throw new Error('No sorting command')
-  action.select()
-  await wrapper.vm.$nextTick()
+  await wrapper.get('button[aria-label^="Sort:"]').trigger('click')
   const [sort, direction] = wrapper.findAllComponents(SelectStub)
   if (!sort || !direction) throw new Error('Opening sorting must expose both fields')
   return { sort, direction }
@@ -281,12 +287,18 @@ describe('the view menu’s grouping and order', () => {
 
   it('shows one sorting action, with the five orders and direction behind it', async () => {
     const wrapper = ordered({ key: 'created', descending: true })
-    expect(entriesOf(wrapper).map(({ key, kind, label }) => ({ key, kind, label }))).toEqual([
-      { key: 'mode', kind: 'choice', label: 'View' },
-      { key: 'sort', kind: 'action', label: 'Sort: Created…' },
-      { key: 'grouping', kind: 'choice', label: 'Grouping' },
-      { key: 'save', kind: 'action', label: 'Save view…' },
+    expect(
+      wrapper
+        .findAllComponents(MenuStub)
+        .map((menu) => menu.props('entries').map(({ key, kind, label }) => ({ key, kind, label }))),
+    ).toEqual([
+      [{ key: 'mode', kind: 'choice', label: 'View' }],
+      [{ key: 'grouping', kind: 'choice', label: 'Grouping' }],
+      [{ key: 'save', kind: 'action', label: 'Save view…' }],
     ])
+    expect(wrapper.get('button[aria-haspopup="dialog"]').attributes('aria-label')).toBe(
+      'Sort: Created…',
+    )
     expect(wrapper.findComponent(SelectStub).exists()).toBe(false)
     const { sort, direction } = await openOrdering(wrapper)
     expect((sort.props('options') as ChoiceOption[]).map((option) => option.value)).toEqual([

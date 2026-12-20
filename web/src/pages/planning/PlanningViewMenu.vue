@@ -1,19 +1,11 @@
 <script setup lang="ts">
 /**
- * The active view names one menu for switching, arranging and saving views.
- * data-workspace-view identifies its trigger even in a narrow pane.
+ * data-workspace-view identifies the switch between board, list and graph. The
+ * grouping, sort and saved views have their own controls so changing the layout
+ * cannot be mistaken for filtering the work.
  *
- * The grouping is a choice here and no button of its own in the bar: «By goal»
- * stood among the filter's presets and read as a filter, when it narrows nothing.
- * The menu offers only what applies to the view on the stage (`VIEW_GROUPINGS`): the
- * board by goal, by stage or by project, the list by goal, as a tree, or by project,
- * and the graph has no grouping in it.
- *
- * The board and list can sort by queue position, time in state, last change,
- * filing time or priority. The direction says what comes first. A column of the
- * list sorted from its header is offered too, while it is the order, so the menu
- * shows the order in force. One command opens both ordering controls, with
- * the current order named in the menu. The graph has no ordering command.
+ * The graph has no grouping or sort. A list column chosen from its header stays
+ * available in the sort dialog for as long as it defines the order.
  *
  * A saved view keeps the address options and the full filter under a name. Choosing one
  * restores that state. Among equal views the one most recently chosen or saved is checked. Saving
@@ -77,12 +69,6 @@ const { t } = useI18n()
 const MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
 const modeLabel = (view: PlanningViewMode) => t(`workItem.view.${view}`)
 const current = computed(() => modeLabel(props.view))
-
-const triggerLabel = computed(() =>
-  t(props.sort ? 'workItem.viewMenu.sortable' : 'workItem.viewMenu.current', {
-    view: current.value,
-  }),
-)
 
 function chooseView(value: string) {
   const view = MODES.find((mode) => mode === value)
@@ -156,8 +142,37 @@ function save(name: string) {
   naming.value = false
 }
 
-const entries = computed<MenuEntry[]>(() => {
-  const grouping = props.grouping
+const modes = computed<MenuEntry[]>(() => [
+  {
+    kind: 'choice',
+    key: 'mode',
+    label: t('workItem.viewLabel'),
+    value: props.view,
+    options: MODES.map((value) => ({ value, label: modeLabel(value) })),
+    select: chooseView,
+  },
+])
+const groups = computed<MenuEntry[]>(() => {
+  if (props.grouping === null) return []
+  return [
+    {
+      kind: 'choice',
+      key: 'grouping',
+      label: t('workItem.viewMenu.grouping'),
+      value: props.grouping,
+      options: props.groupings.map((value) => ({ value, label: t(GROUPING_WORDS[value]) })),
+      select: (value) => {
+        const grouping = props.groupings.find((option) => option === value)
+        if (grouping) emit('group', grouping)
+      },
+    },
+  ]
+})
+const sortLabel = computed(() =>
+  props.sort ? t('workItem.viewMenu.changeOrder', { order: sortWord(props.sort.key) }) : '',
+)
+
+const savedEntries = computed<MenuEntry[]>(() => {
   const names: string[] = []
   const unavailable: string[] = []
   for (const view of saved.views.value) {
@@ -177,41 +192,6 @@ const entries = computed<MenuEntry[]>(() => {
     ...(messages.length
       ? [{ kind: 'note' as const, key: 'dropped', label: messages.join(' ') }]
       : []),
-    {
-      kind: 'choice',
-      key: 'mode',
-      label: t('workItem.viewLabel'),
-      value: props.view,
-      options: MODES.map((value) => ({ value, label: modeLabel(value) })),
-      select: chooseView,
-    },
-    ...(props.sort
-      ? [
-          {
-            kind: 'action' as const,
-            key: 'sort',
-            icon: 'sort',
-            label: t('workItem.viewMenu.changeOrder', { order: sortWord(props.sort.key) }),
-            opens: true,
-            select: () => {
-              sorting.value = true
-            },
-          },
-        ]
-      : []),
-    ...(grouping === null
-      ? []
-      : [
-          {
-            kind: 'choice' as const,
-            key: 'grouping',
-            label: t('workItem.viewMenu.grouping'),
-            value: grouping,
-            options: props.groupings.map((value) => ({ value, label: t(GROUPING_WORDS[value]) })),
-            select: (value: string) =>
-              emit('group', props.groupings.find((option) => option === value) ?? 'none'),
-          },
-        ]),
     ...(names.length
       ? [
           {
@@ -252,42 +232,63 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </script>
 
 <template>
-  <VMenu
-    size="compact"
-    align="start"
-    :label="t('workItem.viewMenu.label')"
-    :entries="entries"
-    @close="saved.acknowledge"
-  >
-    <template #trigger>
-      <VButton
-        v-tooltip.detail="t('workItem.viewMenu.hint')"
-        size="compact"
-        :aria-label="triggerLabel"
-        :data-workspace-view="view"
-        @focusin="graphView.prefetch"
-        @pointerenter="graphView.prefetch"
-      >
-        {{ current }}
-        <span
-          v-if="sort"
-          class="view-sort-word"
-          >· {{ t('workItem.viewMenu.sorting') }}</span
+  <div class="view-controls">
+    <VMenu
+      size="compact"
+      align="start"
+      :label="t('workItem.viewMenu.label')"
+      :entries="modes"
+    >
+      <template #trigger>
+        <VButton
+          v-tooltip.detail="t('workItem.viewMenu.hint')"
+          size="compact"
+          :aria-label="t('workItem.viewMenu.current', { view: current })"
+          :data-workspace-view="view"
+          @focusin="graphView.prefetch"
+          @pointerenter="graphView.prefetch"
         >
-        <VIcon
-          v-if="sort"
-          name="sort"
-          class="view-sort-icon"
-          :size="16"
-        />
-        <VIcon
-          class="view-chevron"
-          name="chevron-down"
-          :size="16"
-        />
-      </VButton>
-    </template>
-  </VMenu>
+          {{ current }}
+          <VIcon
+            class="view-chevron"
+            name="chevron-down"
+            :size="16"
+          />
+        </VButton>
+      </template>
+    </VMenu>
+    <VMenu
+      v-if="groups.length"
+      size="compact"
+      align="start"
+      icon="layers"
+      :label="t('workItem.viewMenu.grouping')"
+      :entries="groups"
+    />
+    <VButton
+      v-if="sort"
+      v-tooltip.name="sortLabel"
+      size="compact"
+      variant="ghost"
+      aria-haspopup="dialog"
+      :aria-label="sortLabel"
+      icon
+      @click="sorting = true"
+    >
+      <VIcon
+        name="sort"
+        :size="16"
+      />
+    </VButton>
+    <VMenu
+      size="compact"
+      align="start"
+      icon="bookmark"
+      :label="t('workItem.viewMenu.saved')"
+      :entries="savedEntries"
+      @close="saved.acknowledge"
+    />
+  </div>
   <DialogFrame
     v-if="sort"
     :open="sorting"
@@ -326,18 +327,17 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </template>
 
 <style scoped>
-.view-sort-icon {
-  display: none;
+.view-controls {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
 }
 
-@container workspace (width <= 624px) {
-  .view-sort-word,
-  .view-sort-icon + .view-chevron {
+/* Leave the full name and each icon's touch target beside the space picker. */
+@container workspace (width < 380px) {
+  .view-chevron {
     display: none;
-  }
-
-  .view-sort-icon {
-    display: block;
   }
 }
 

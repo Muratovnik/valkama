@@ -120,11 +120,11 @@ async function barAt(page: Page) {
   })
 }
 
-// The field never holds less than a phone gives it, which is what its short hint
-// is sized for, and the view's menu keeps its whole word on the row beside it: the
-// grouping it holds once rode the counts' line where the row had no room for it.
+// The view keeps its name when the field moves to the next line on a phone.
 for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 690, 680, 390]) {
-  test(`the Russian view menu keeps its word on the row beside a field that works at ${width}px`, async ({
+  const rowOffset = width === 390 ? 44 : 0
+
+  test(`the Russian view menu keeps its word and the filter has room at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 })
@@ -132,12 +132,12 @@ for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 6
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
     await expect(page.locator('.work-item-tile').first()).toBeVisible()
     const bar = await barAt(page)
-    expect(bar.name, 'the menu is named').toBe('Вид: Канбан · Сортировка')
-    expect(bar.word, 'the current view stays visible').toMatch(/^Канбан(?:\s*· Сортировка)?$/u)
+    expect(bar.name, 'the menu is named').toBe('Вид: Канбан')
+    expect(bar.word, 'the current view stays visible').toBe('Канбан')
     expect(bar.cut, 'the word is whole').toBeLessThanOrEqual(0)
     expect(bar.field, 'the field is usable').toBeGreaterThanOrEqual(100)
     expect(bar.overflow, 'the page does not scroll sideways').toBe(0)
-    expect(bar.menuTop, 'the menu stands on the row').toBe(bar.fieldTop)
+    expect(bar.fieldTop - bar.menuTop, 'the filter wraps on the phone').toBe(rowOffset)
   })
 }
 
@@ -192,9 +192,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     [1024, 768],
   ]) {
     await page.setViewportSize({ width, height })
-    await expect(
-      page.getByRole('button', { name: 'Вид: Канбан · Сортировка', exact: true }),
-    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Вид: Канбан', exact: true })).toBeVisible()
     for (const gone of [
       'Можно брать',
       'Назначено',

@@ -16,8 +16,7 @@ export const boardMessages = {
     revealFirst: 'Go to the first card on the board',
     columnWorking: 'Agents working on: {count}',
     columnNoSignal: 'Activity unknown',
-    columnSignalHint:
-      'No session reports working on these cards right now. A card may still have an assignee.',
+    columnSignalHint: 'Activity data for this column is unavailable.',
     columnActivity:
       'Work detected on {working} of {total} cards in this stage. One session can hold several cards.',
     columnEmpty: 'Nothing here',
@@ -79,8 +78,7 @@ export const boardMessages = {
     revealFirst: 'Перейти к первой карточке на доске',
     columnWorking: 'Агенты выполняют: {count}',
     columnNoSignal: 'Активность неизвестна',
-    columnSignalHint:
-      'Сейчас нет сигнала о работе сессий над этими карточками. У задачи по-прежнему может быть исполнитель.',
+    columnSignalHint: 'Данные об активности в этой колонке недоступны.',
     columnActivity:
       'Признаки работы есть у {working} из {total} карточек на этом этапе. Одна сессия может держать несколько карточек.',
     columnEmpty: 'Пусто',

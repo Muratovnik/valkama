@@ -4,7 +4,7 @@
  * at a laptop's too.
  *
  * The board groups by goal, by stage or by project, and a tile under a stage names it on
- * its second line; the list groups by project as rows that fold; the view menu orders the
+ * its second line; the list groups by project as rows that fold; the sort dialog orders the
  * work, and a reload keeps the order; the filter keeps work waiting for my answer, work of
  * another space or none of it, a project's work and a goal's subtree. Each is read from the
  * screen, and the screen is held to its edge.
@@ -21,7 +21,7 @@ import { dataScopeId, planningSpace, projectId } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { openSpace, seed, WORDS } from './savedViewsPage.ts'
 import { test } from './test.ts'
-import { viewButton } from './workspacePage.ts'
+import { chooseGrouping } from './workspacePage.ts'
 
 const BETA = 'beta-project'
 const named = (id: string, name: string) => ({
@@ -120,26 +120,8 @@ const drawn = (page: Page) =>
 const laneNames = (page: Page) =>
   page.locator('.board-lane').evaluateAll((nodes) => nodes.map((node) => node.ariaLabel ?? ''))
 
-async function openViewMenu(page: Page) {
-  const trigger = viewButton(page)
-  await expect(trigger).toHaveCount(1)
-  await trigger.click()
-}
-
-/** A choice of the view menu, opened and taken. */
-async function inMenu(page: Page, choice: string, option: string) {
-  await openViewMenu(page)
-  await page
-    .getByRole('menu')
-    .locator(`[data-choice="${choice}"]`)
-    .getByRole('menuitemradio', { name: option, exact: true })
-    .click()
-  await expect(page.getByRole('menu')).toHaveCount(0)
-}
-
 async function openSorting(page: Page) {
-  await openViewMenu(page)
-  await page.getByRole('menuitem', { name: /^Sort:/u }).press('Enter')
+  await page.getByRole('button', { name: /^Sort:/u }).press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Sort', exact: true })
   await expect(dialog).toBeVisible()
   await expect(page.getByRole('menu')).toHaveCount(0)
@@ -164,13 +146,13 @@ for (const width of [1280, 390]) {
     expect(await laneNames(page)).toContain('Space ALPHA · Alpha space')
     await page.screenshot(shot(info, `board-goal-${width}.png`))
 
-    await inMenu(page, 'grouping', 'By stage')
+    await chooseGrouping(page, 'By stage')
     expect(routeState(page).group).toBe('stage')
     expect(await laneNames(page)).toContain(`${LONG_GOAL} › A stage of the goal`)
     await expect(page.locator('.tile-stage')).toHaveCount(0)
     await page.screenshot(shot(info, `board-stage-${width}.png`))
 
-    await inMenu(page, 'grouping', 'By project')
+    await chooseGrouping(page, 'By project')
     expect(await laneNames(page)).toEqual([
       'Example Project',
       'Beta Project',
@@ -232,7 +214,7 @@ for (const width of [1280, 1024, 390]) {
   }, info) => {
     await serveGrouped(page, width)
     await openSpace(page, undefined, { view: 'list' })
-    await inMenu(page, 'grouping', 'By project')
+    await chooseGrouping(page, 'By project')
     const groups = page.locator('tbody tr[data-id^="group:"] .list-group-name')
     await expect(groups).toHaveText([
       'Example Project',
@@ -251,7 +233,7 @@ for (const width of [1280, 1024, 390]) {
     await page.keyboard.press('Enter')
     await expect(several).toHaveAttribute('aria-expanded', 'true')
 
-    await inMenu(page, 'grouping', 'No grouping')
+    await chooseGrouping(page, 'No grouping')
     const sorting = await openSorting(page)
     await sorting.getByRole('combobox', { name: 'Sort by' }).click()
     await page.getByRole('option', { name: 'Created', exact: true }).click()
@@ -259,15 +241,13 @@ for (const width of [1280, 1024, 390]) {
     await page.getByRole('option', { name: 'Newest first', exact: true }).click()
     await page.keyboard.press('Escape')
     await expect(sorting).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'View: List · Sort', exact: true })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Sort: Created…', exact: true })).toBeFocused()
     expect(routeState(page)).toMatchObject({ view: 'list', sort: 'created', desc: true })
     const first = page.locator('tbody .list-open').first()
     await expect(first).toHaveText('MAIN-442')
     await page.reload()
     await expect(first).toHaveText('MAIN-442')
-    await openViewMenu(page)
-    await expect(page.getByRole('menuitem', { name: 'Sort: Created…', exact: true })).toBeVisible()
-    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Sort: Created…', exact: true })).toBeVisible()
     await expectNoSilentClipping(page, 'the Work header', '.workspace-head')
   })
 }
@@ -293,7 +273,7 @@ test('sorting changes order within a group and filtering changes its members', a
   await openBoard(page, { group: 'none', sort: 'created' })
   const board = page.locator('.work-item-board')
   await expect(board.locator('li[data-reference]')).toHaveCount(3)
-  await inMenu(page, 'grouping', 'By project')
+  await chooseGrouping(page, 'By project')
   const project = page.locator('[data-lane][aria-label="Example Project"]')
   await expect.poll(() => tiles(project)).toEqual(['MAIN-110', 'MAIN-111'])
   const sorting = await openSorting(page)
@@ -307,7 +287,7 @@ test('sorting changes order within a group and filtering changes its members', a
   await direction.click()
   await page.getByRole('option', { name: 'Lowest first' }).click()
   await page.keyboard.press('Escape')
-  await expect(viewButton(page)).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Sort: Priority…', exact: true })).toBeFocused()
   await expect.poll(() => tiles(project)).toEqual(['MAIN-110', 'MAIN-111'])
   await expect(board.locator('li[data-reference]')).toHaveCount(3)
   await page.getByRole('combobox', { name: WORDS.en.filter }).fill('Release')

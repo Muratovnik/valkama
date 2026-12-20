@@ -208,11 +208,13 @@ const externalHome = computed(() =>
     ? props.externalProject.space_key
     : null,
 )
-const dialogTitle = computed(() =>
-  externalHome.value
-    ? t('compose.newInSpace', { key: externalHome.value })
-    : t('workItem.newTitle'),
-)
+const dialogTitle = computed(() => {
+  const type = container.value && parent.value ? 'stage' : kind.value
+  const heading = type === 'task' ? t('workItem.create') : t(`compose.newTitle.${type}`)
+  return externalHome.value
+    ? t('compose.newInSpace', { heading, key: externalHome.value })
+    : heading
+})
 const stateName = useStateName()
 const destinationWorkflow = computed(() =>
   externalHome.value ? props.externalWorkflow : props.workflow,
