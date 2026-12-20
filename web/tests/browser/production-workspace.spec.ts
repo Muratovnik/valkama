@@ -17,7 +17,7 @@ import { planningReadFor } from './planningReadFixture.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
-import { visibleCard } from './workspacePage.ts'
+import { paneCommand, visibleCard } from './workspacePage.ts'
 
 const title = 'Check the import plan'
 const session = 'ac848f44-7286-429c-8dca-3a93aa4b34eb'
@@ -147,7 +147,7 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await expect(settings).toBeHidden()
   await expect(scope).toBeFocused()
   await expect(filter(page)).toHaveValue(workItemRef.reference)
-  await page.getByRole('button', { name: 'Swap panes' }).click()
+  await paneCommand(page, 'Swap panes')
   await expect(board).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-workspace-side="left"]')).toContainText(
     'Which fields should we import?',
@@ -180,7 +180,7 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   await expect(filter(page)).toHaveValue(workItemRef.reference)
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(edge).toBeVisible()
-  await page.getByRole('button', { name: 'Show one pane' }).click()
+  await paneCommand(page, 'Show one pane')
   await expect(chat).toBeHidden()
   await reader.click()
   await page.getByRole('button', { name: `Close ${title}` }).click()

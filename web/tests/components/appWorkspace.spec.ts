@@ -35,6 +35,12 @@ const pair = (first = 'note', second = 'board', keys = [first]): WorkspaceLayout
   second: leaf('b', second),
 })
 
+const single = (active: string) => ({
+  active,
+  tabs: tabs.filter((tab) => tab.key === active),
+  layout: leaf('a', active),
+})
+
 function workspace() {
   width.value = 1012
   return mount(AppWorkspace, {
@@ -48,30 +54,29 @@ function workspace() {
   })
 }
 
+async function arrange(view: ReturnType<typeof workspace>, name: string) {
+  await view.findAll('[aria-label="Arrange the selected tab"]').at(-1)?.trigger('click')
+  const items = document.querySelectorAll<HTMLElement>('[role="menuitem"]')
+  Array.from(items)
+    .find((item) => item.textContent?.trim() === name)
+    ?.click()
+  await flushPromises()
+}
+
 it('opens a neighbor without replacing the active tab and returns keyboard focus after closing', async () => {
   const view = workspace()
   const selected = '[role="tab"][aria-selected="true"]'
   const note = view.get(selected)
   expect(note.text()).toContain('Unsaved changes')
   expect(view.get('[role="tabpanel"]').attributes('id')).toBe(note.attributes('aria-controls'))
-  await view.get('[aria-label="Arrange the selected tab"]').trigger('click')
-  const show = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-    (entry) => entry.textContent?.includes('Show Board on the right'),
-  )
-  if (!show) throw new Error('Missing neighbor action')
-  show.click()
-  await nextTick()
+  await arrange(view, 'Show Board on the right')
   expect(view.emitted('group')).toContainEqual([{ kind: 'beside', key: 'board' }])
   await note.trigger('keydown', { key: 'ArrowRight' })
   expect(view.emitted('select')).toEqual([['board']])
   await view.setProps({ active: 'board', layout: together('board') })
   await view.get(selected).trigger('keydown', { key: 'Delete' })
   expect(view.emitted('close')).toEqual([['board']])
-  await view.setProps({
-    active: 'note',
-    tabs: tabs.slice(0, 1),
-    layout: together('note', ['note']),
-  })
+  await view.setProps(single('note'))
   await nextTick()
   expect(document.activeElement).toBe(view.get(selected).element)
 })
@@ -90,11 +95,7 @@ it.each(['close button', 'active tab'])(
     trigger.element.focus()
     if (from === 'close button') await trigger.trigger('click')
     // Escape on the tab is handled by the shell. Both paths remove the same entry.
-    await view.setProps({
-      active: 'note',
-      tabs: tabs.slice(0, 1),
-      layout: together('note', ['note']),
-    })
+    await view.setProps(single('note'))
     await nextTick()
     expect(document.activeElement).toBe(source.element)
   },
@@ -109,11 +110,7 @@ it('uses a pane as an F6 landing only while split and never as a return target',
   expect(document.activeElement).toBe(pane.element)
   const input = view.get<HTMLInputElement>('[aria-label="note"]')
   input.element.focus()
-  await view.setProps({
-    active: 'board',
-    tabs: tabs.slice(1),
-    layout: together('board', ['board']),
-  })
+  await view.setProps(single('board'))
   await nextTick()
   expect(pane.attributes('tabindex')).toBeUndefined()
   expect(document.activeElement).toBe(view.get('[role="tab"][aria-selected="true"]').element)
@@ -157,9 +154,11 @@ it('preserves both drafts and the adjusted split across swaps, folding and reope
   await board.setValue('another edit')
   const grip = view.get('[role="separator"]')
   expect(grip.attributes('aria-valuenow')).toBe('500')
-  const handle = grip.element
   const capture = vi.fn()
-  Object.assign(handle, { setPointerCapture: capture, hasPointerCapture: (id: number) => id === 4 })
+  Object.assign(grip.element, {
+    setPointerCapture: capture,
+    hasPointerCapture: (id: number) => id === 4,
+  })
   const pointer = { pointerId: 4, isPrimary: true, button: 0 }
   await grip.trigger('pointerdown', { ...pointer, clientX: 720 })
   expect(capture).toHaveBeenCalledWith(4)
@@ -170,7 +169,7 @@ it('preserves both drafts and the adjusted split across swaps, folding and reope
   expect(grip.attributes('aria-valuenow')).toBe('360')
   await grip.trigger('keydown', { key: 'ArrowRight' })
   expect(grip.attributes('aria-valuenow')).toBe('376')
-  await view.get('[aria-label="Swap panes"]').trigger('click')
+  await arrange(view, 'Swap panes')
   expect(view.emitted('group')).toContainEqual([{ kind: 'swap', group: 'b' }])
   let prepared: string | undefined
   await view.setProps({
@@ -198,7 +197,7 @@ it('preserves both drafts and the adjusted split across swaps, folding and reope
   expect(view.get('input[aria-label="note"]').element).toBe(note.element)
   expect(note.element.value).toBe('keep this edit')
   expect(view.get<HTMLInputElement>('input[aria-label="board"]').element.value).toBe('another edit')
-  await view.get('[aria-label="Show one pane"]').trigger('click')
+  await arrange(view, 'Show one pane')
   expect(view.emitted('group')).toContainEqual([{ kind: 'join' }])
   await view.setProps({ layout: together('board') })
   await view.setProps({ layout: { ...pair(), id: 'new-root' } })
@@ -244,11 +243,7 @@ it('closes a background tab directly and lets the last editor close', async () =
   await view.get('[aria-label="Close Notes"]').trigger('click')
   expect(view.emitted('close')).toEqual([['board'], ['note']])
   await view.setProps({ tabs: [], active: '' })
-  await view.setProps({
-    tabs: tabs.slice(1),
-    active: 'board',
-    layout: together('board', ['board']),
-  })
+  await view.setProps(single('board'))
   await nextTick()
   expect(document.activeElement).toBe(view.get('[role="tab"]').element)
 })
@@ -257,11 +252,7 @@ it('leaves the final module open even on Delete', async () => {
   const view = workspace()
   const close = '[aria-label="Close Board"]'
   expect(view.find(close).exists()).toBe(true)
-  await view.setProps({
-    active: 'board',
-    tabs: tabs.slice(1),
-    layout: together('board', ['board']),
-  })
+  await view.setProps(single('board'))
   expect(view.find(close).exists()).toBe(false)
   await view.get('[role="tab"]').trigger('keydown', { key: 'Delete' })
   expect(view.emitted('close')).toBeUndefined()
@@ -394,7 +385,7 @@ it.each([
 
 it('keeps the final workspace and hides actions without a destination', async () => {
   const view = workspace()
-  await view.setProps({ tabs: tabs.slice(1), active: 'board', layout: leaf('a', 'board') })
+  await view.setProps(single('board'))
   expect(view.findAll('[data-workspace-tabs]')).toHaveLength(1)
   await view.get('[role="tab"]').trigger('keydown', { key: 'Delete' })
   expect(view.emitted('close')).toBeUndefined()

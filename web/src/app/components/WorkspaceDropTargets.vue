@@ -12,7 +12,7 @@ const props = defineProps<{
   horizontal: boolean
   join: boolean
   vertical: boolean
-  landing?: { height?: string; inset?: string; width?: string }
+  landing?: { borderRadius?: string; height?: string; inset?: string; width?: string }
 }>()
 const targets = computed(() => workspaceTargets(props.horizontal, props.vertical, props.join))
 const selected = computed(() => targets.value.find(({ kind }) => kind === props.active))
@@ -27,7 +27,11 @@ const selected = computed(() => targets.value.find(({ kind }) => kind === props.
   >
     <div
       class="landing"
-      :style="{ width: landing?.width, height: landing?.height }"
+      :style="{
+        width: landing?.width,
+        borderRadius: landing?.borderRadius,
+        height: landing?.height,
+      }"
       :data-workspace-drop="selected.kind"
     />
   </div>

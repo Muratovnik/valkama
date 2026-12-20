@@ -1,0 +1,156 @@
+import { expect } from '@playwright/test'
+import type { Locator } from '@playwright/test'
+
+import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { CARD } from './agentsUsagePage.ts'
+import { installBackend } from './backend.ts'
+import { box } from './editorPage.ts'
+import { installLiveStreams } from './liveWorkPage.ts'
+import { identity, spaceRef, workItem } from './planningFixtures.ts'
+import { transcriptFixture } from './sessionTranscriptFixture.ts'
+import { test } from './test.ts'
+import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
+import { visibleCard } from './workspacePage.ts'
+
+function ground(region: Locator) {
+  return region.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    return document
+      .elementsFromPoint(rect.left + 3, rect.top + rect.height / 2)
+      .map((item) => getComputedStyle(item).backgroundColor)
+      .find((color) => color !== 'rgba(0, 0, 0, 0)')
+  })
+}
+
+test('the board, conversation and card share the workspace ground', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serveTwoSpaces(page)
+  const streams = await installLiveStreams(page, { sendOnOpen: true })
+  await transcriptFixture(page, true)
+  await page.goto(firstSpace())
+  const tile = page.locator(`[data-board-tile="${workItem.reference}"]`)
+  await expect(tile).toBeVisible()
+  const pane = page.locator('[data-workspace-panel]:visible')
+  const board = await ground(pane)
+  expect(board).toBeTruthy()
+  await tile.click()
+  await expect(visibleCard(page)).toBeVisible()
+  const card = await ground(pane)
+  const id = identity(101)
+  await streams.live(
+    liveFrame([
+      liveSpace(spaceRef.space_key, [], { sessions: [liveSession(id, { title: 'Check import' })] }),
+    ]),
+  )
+  await page.locator(`[data-nav-session="${id}"]`).press('Enter')
+  await expect(page.locator('[data-transcript-active="true"]')).toBeVisible()
+  expect({ card, conversation: await ground(pane) }).toEqual({ card: board, conversation: board })
+})
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`returning from history leaves a readable title with ${reducedMotion}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.emulateMedia({ reducedMotion })
+    await installBackend(page, { longRead: true })
+    await page.goto(CARD)
+    const card = visibleCard(page)
+    const body = card.locator('[data-overlay-scroller]')
+    const title = card.locator('.drawer-frame-name')
+    const visibleTitle = async () => {
+      const [frame, name] = await Promise.all([box(body), box(title)])
+      return name.y >= frame.y - 1 || (await card.locator('.drawer-frame-pinned-title').isVisible())
+    }
+    await expect(title).toBeVisible()
+    expect(await visibleTitle()).toBe(true)
+    await body.evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
+    await expect(card.locator('.drawer-frame-pinned-title')).toBeVisible()
+    await card.getByRole('tab', { name: /History/u }).click()
+    await page.clock.install()
+    await card.getByRole('tab', { name: 'Overview' }).click()
+    await page.clock.runFor(400)
+    expect.soft(await visibleTitle()).toBe(true)
+    await body.evaluate(async (node) =>
+      Promise.all(
+        node
+          .getAnimations({ subtree: true })
+          .filter((a) => a instanceof CSSTransition)
+          .map((a) => a.finished),
+      ),
+    )
+    expect(await visibleTitle()).toBe(true)
+  })
+}
+
+test('card and analytics previews cover their headers and cancel without splitting', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await installBackend(page)
+  await page.goto(CARD)
+  await expect(visibleCard(page)).toBeVisible()
+  const tabs = page.locator('[data-workspace-tabs]')
+  const zone = page.locator('[data-workspace-zone]')
+  const preview = page.locator('[data-workspace-drop]')
+  const check = async (tab: Locator) => {
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    const area = await box(zone)
+    const source = await box(tab)
+    await page.mouse.move(source.x + source.width / 3, source.y + source.height / 2)
+    await page.mouse.down()
+    for (const [edge, x, y] of [
+      ['top', 0.5, 0.12],
+      ['left', 0.1, 0.5],
+    ] as const) {
+      await page.mouse.move(area.x + area.width * x, area.y + area.height * y, { steps: 8 })
+      await expect(preview).toHaveAttribute('data-workspace-drop', edge)
+      const above = await preview.evaluate((node) => {
+        if (!(node instanceof HTMLElement)) return false
+        const rect = node.getBoundingClientRect()
+        node.style.pointerEvents = 'auto'
+        const hit = document.elementFromPoint(rect.x + 36, rect.y + 18)
+        node.style.removeProperty('pointer-events')
+        return hit === node
+      })
+      expect(above).toBe(true)
+      await expect(preview).toHaveCSS(
+        'border-top-left-radius',
+        await page
+          .locator('[data-workspace-panes]')
+          .evaluate((node) => getComputedStyle(node).borderTopLeftRadius),
+      )
+    }
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect(preview).toHaveCount(0)
+    await expect(tabs).toHaveCount(1)
+    await expect(tab).toBeFocused()
+  }
+  await check(tabs.getByRole('tab', { name: /MAIN-264/u }))
+  await page.locator('.nav-item.module-analytics').click()
+  await expect(page.locator('.context-bar:visible')).toBeVisible()
+  await check(tabs.getByRole('tab', { name: /Analytics/u }))
+})
+
+test('the tab menu reveals on hover and keyboard focus and gives focus back on Escape', async ({
+  page,
+}) => {
+  await installBackend(page)
+  await page.goto(CARD)
+  await expect(visibleCard(page)).toBeVisible()
+  const tabs = page.locator('[data-workspace-tabs]')
+  const menu = tabs.getByRole('button', { name: 'Arrange the selected tab' })
+  const visible = () => menu.evaluate((node) => node.checkVisibility({ opacityProperty: true }))
+  await page.mouse.move(0, 600)
+  await expect.poll(visible).toBe(false)
+  await tabs.hover()
+  await expect.poll(visible).toBe(true)
+  await page.mouse.move(0, 600)
+  await expect.poll(visible).toBe(false)
+  await tabs.getByRole('tab', { selected: true }).press('Tab')
+  await expect(menu).toBeFocused()
+  await expect.poll(visible).toBe(true)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+})

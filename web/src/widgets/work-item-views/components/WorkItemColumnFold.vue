@@ -85,7 +85,7 @@ const countId = `${useId()}-count`
   scroll-snap-align: start;
 
   &:hover {
-    background: var(--color-surface-hover);
+    color: var(--color-text);
   }
 
   &:focus-visible {

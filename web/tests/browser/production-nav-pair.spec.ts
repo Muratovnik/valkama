@@ -8,7 +8,7 @@ import { boardRoute } from './boardPage.ts'
 import { boxOf } from './filterPage.ts'
 import { emptySpaceRef, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { paneCommand, visibleCard } from './workspacePage.ts'
 import { placeCardRight } from './workspacePlacement.ts'
 
 const viewport = (page: Page, width: number) => page.setViewportSize({ width, height: 895 })
@@ -101,7 +101,7 @@ test('joining and splitting again gives the rail back the space the pair release
   ).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(destinations).toBeFocused()
-  await page.getByRole('button', { name: 'Show one pane' }).press('Enter')
+  await paneCommand(page, 'Show one pane', (item) => item.press('Enter'))
   await expect(edge(page)).toHaveAttribute('aria-valuenow', '260')
   await expect(beside(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Arrange the selected tab' }).press('Enter')

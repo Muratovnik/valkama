@@ -15,7 +15,7 @@ import {
 } from './documentBeside.ts'
 import { blockedWorkItem, spaceRef } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { paneCommand, visibleCard } from './workspacePage.ts'
 
 /**
  * The edges of a document beside a card or the questions: its divider, its frames, the
@@ -36,12 +36,11 @@ for (const [input, activate] of [
     await edge.press('ArrowRight')
     await expect(edge).toHaveAttribute('aria-valuenow', '630')
     const top = await body.evaluate((node) => node.scrollTop)
-    const join = page.getByRole('button', { name: 'Show one pane' })
     const split = page.getByRole('button', { name: 'Arrange the selected tab', exact: true })
     const plan = page.getByRole('menuitem', { name: 'Show docs/plan.md on the right' })
     const tabs = readingTabs(page)
 
-    await activate(join)
+    await paneCommand(page, 'Show one pane', activate)
     await expect(pane).toBeHidden()
     await expect(page.locator('[data-workspace-link]')).toBeAttached()
     await expect(edge).toHaveCount(0)

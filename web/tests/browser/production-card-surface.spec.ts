@@ -9,7 +9,7 @@ import { largeChainHere, serve, showChain } from './chainFixtures.ts'
 import { clickDrawerScrim, framesOfLeaving, openDetail, scrim, xOf } from './drawerScrim.ts'
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { visibleCard } from './workspacePage.ts'
+import { paneCommand, visibleCard } from './workspacePage.ts'
 import { pairOnWideScreen } from './workspacePlacement.ts'
 
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
@@ -263,7 +263,7 @@ test('a double click on the scrim over a bar leaves its details closed', async (
 
 test('a card routed to again after closing stands on one surface', async ({ page }) => {
   const { drawer, opener } = await openFromBoard(page, 1440)
-  await page.getByRole('button', { name: 'Show one pane' }).click()
+  await paneCommand(page, 'Show one pane')
   await expect(opener).toBeHidden()
   const openX = await xOf(drawer)
   await closeTab(page).click()
