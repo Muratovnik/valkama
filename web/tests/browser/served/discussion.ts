@@ -1,7 +1,7 @@
 /**
  * The discussion double, asked as a card's discussion asks it: the card, a remark, a report
  * made current, the summary chosen, the description and the steps changed, the item closed,
- * a reply and a thread settled.
+ * a reply.
  */
 import { installDiscussionBackend } from '../discussionBackend.ts'
 import { workItem, workItemRef } from '../planningFixtures.ts'
@@ -28,7 +28,6 @@ export const routes: DrivenRoutes[] = [
       write('checklist', { items: ['A step', 'Another step'] }),
       write('transition', { to: 'done' }),
       write('comment', { body: 'A reply', reply_to: remark }),
-      write('comment/resolve', { comment_id: remark, resolution: 'Settled' }),
       cardRead(workItemRef.reference),
     ],
   },

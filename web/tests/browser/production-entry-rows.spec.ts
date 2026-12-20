@@ -83,9 +83,7 @@ test('ru: the steps form wraps its buttons to its end, at 390', async ({ page })
   expect(Math.abs(right - end)).toBeLessThanOrEqual(1)
 })
 
-test('ru: a time inside the line of a closed question and of a mark stays whole, at 390', async ({
-  page,
-}) => {
+test('ru: a time inside the line of a closed question stays whole, at 390', async ({ page }) => {
   await inRussian(page, 390)
   const opened = await openQuestion(page, [
     asked({
@@ -95,51 +93,7 @@ test('ru: a time inside the line of a closed question and of a mark stays whole,
       resolved_at: '2026-10-24T12:00:00Z',
     }),
   ])
-  opened.backend.item.comments.push(
-    root(1, 'A thread that was settled.', {
-      resolution: {
-        at: '2026-10-24T12:30:00Z',
-        by: 'reviewer-agent',
-        by_person: false,
-        text: 'Keep one run.',
-      },
-    }),
-  )
-  await page.reload()
   const closed = opened.card.locator('.request-closed')
   await expect(closed).toContainText('worker-agent')
   expect(await timeLines(closed)).toBe(1)
-  const mark = opened.drawer.locator('.thread-entry').filter({ hasText: 'Keep one run.' })
-  await expect(mark).toBeVisible()
-  expect(await timeLines(mark.locator('.thread-mark'))).toBe(1)
 })
-
-/** Where a control stands across the window. */
-const edge = (target: Locator) =>
-  target.evaluate((node) => {
-    const box = node.getBoundingClientRect()
-    return { left: box.left, right: box.right, top: box.top }
-  })
-
-for (const width of [1280, 390]) {
-  test(`ru: the mark form has Cancel and then its primary at its end, as every form does, at ${width}`, async ({
-    page,
-  }) => {
-    await inRussian(page, width)
-    const opened = await openCard(page)
-    opened.backend.item.comments.push(root(1, 'A thread to settle.'))
-    await page.reload()
-    const entry = opened.drawer.locator('.thread-entry').filter({ hasText: 'A thread to settle.' })
-    await entry.getByRole('button', { name: 'Разобрано', exact: true }).click()
-    const form = entry.locator('.resolve-form')
-    const cancel = form.getByRole('button', { name: 'Отмена', exact: true })
-    const mark = form.getByRole('button', { name: 'Отметить разобранным', exact: true })
-    await expect(mark).toBeVisible()
-    const [first, last] = [await edge(cancel), await edge(mark)]
-    const end = await form.evaluate((node) => node.getBoundingClientRect().right)
-    // One row, Cancel before the primary, and the primary at the form's end.
-    expect(Math.abs(first.top - last.top)).toBeLessThanOrEqual(1)
-    expect(first.right).toBeLessThan(last.left)
-    expect(Math.abs(last.right - end)).toBeLessThanOrEqual(1)
-  })
-}

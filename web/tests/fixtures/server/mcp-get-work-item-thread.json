@@ -14,7 +14,6 @@
       "reply_to": null,
       "reply_to_request": null,
       "by_person": false,
-      "resolution": null,
       "mentions": [],
       "awaits_reply": true,
       "answered": true
@@ -31,7 +30,6 @@
       "reply_to": 1,
       "reply_to_request": null,
       "by_person": true,
-      "resolution": null,
       "mentions": [
         "MAIN-2"
       ]
@@ -48,12 +46,10 @@
       "reply_to": 1,
       "reply_to_request": null,
       "by_person": false,
-      "resolution": null,
       "mentions": []
     }
   ],
   "comments_total": 7,
   "threads_total": 3,
-  "unresolved_total": 2,
   "truncated": false
 }

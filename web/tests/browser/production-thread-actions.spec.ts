@@ -1,6 +1,6 @@
 /**
  * Discussion actions in the built app at both widths and in both languages. Comments name
- * Resolve in visible text. The actions keep their reach and lead to the same forms.
+ * Reply in visible text. The actions keep their reach and lead to the same forms.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -19,24 +19,16 @@ const WORDS = {
   en: {
     cancel: 'Cancel',
     change: 'Change answer',
-    expand: 'Expand',
     field: 'Your reply',
     outcome: 'Make task outcome',
-    reopen: 'Reopen',
     reply: 'Reply',
-    resolve: 'Resolve',
-    resolved: 'Resolved ·',
   },
   ru: {
     cancel: 'Отмена',
     change: 'Изменить ответ',
-    expand: 'Развернуть',
     field: 'Ваш ответ',
     outcome: 'Сделать итогом задачи',
-    reopen: 'Снять отметку',
     reply: 'Ответить',
-    resolve: 'Разобрано',
-    resolved: 'Разобрано ·',
   },
 } as const
 type Locale = keyof typeof WORDS
@@ -83,7 +75,6 @@ async function openDiscussion(
     words: WORDS[locale],
     threadOf,
     comment: threadOf('Should the second report'),
-    resolvedThread: threadOf('The export leaves out'),
     report: threadOf('Shipped the export.'),
     waiting: drawer.locator('.thread-question').first(),
     answeredQuestion,
@@ -154,13 +145,15 @@ for (const locale of ['en', 'ru'] as const) {
     test(`${locale} at ${width}: comments show action names with their glyphs`, async ({
       page,
     }) => {
-      const { answeredQuestion, comment, drawer, report, resolvedThread, waiting, words } =
-        await openDiscussion(page, locale, width)
+      const { answeredQuestion, comment, drawer, report, waiting, words } = await openDiscussion(
+        page,
+        locale,
+        width,
+      )
       await page.mouse.move(0, 0)
-      await expectActions(ownActions(comment), 'a comment', [words.resolve])
+      await expectActions(ownActions(comment), 'a comment', [words.reply])
       await expectActions(ownActions(comment.locator('.reply')), 'a reply')
-      await expectActions(ownActions(report), 'a report', [words.resolve])
-      await expectActions(ownActions(resolvedThread), 'a folded thread')
+      await expectActions(ownActions(report), 'a report', [words.reply])
       await expectActions(ownActions(answeredQuestion), 'an answered question')
       await expect(named(waiting, words.reply)).toBeVisible()
       await expectActions(named(waiting, words.reply), 'a waiting question')
@@ -184,7 +177,7 @@ for (const locale of ['en', 'ru'] as const) {
       )
       await expectActionPlacement(
         long.locator('.thread-meta'),
-        named(long, words.resolve),
+        named(long, words.reply).first(),
         'a long name',
       )
       await expectActionPlacement(
@@ -203,32 +196,6 @@ for (const locale of ['en', 'ru'] as const) {
       const overflow = await drawer.evaluate((node) => node.scrollWidth - node.clientWidth)
       expect(overflow).toBeLessThanOrEqual(0)
       await expectNoSilentClipping(page, 'the feed')
-    })
-
-    test(`${locale} at ${width}: Resolve and Reopen act once and return to the same thread`, async ({
-      page,
-    }) => {
-      const { backend, comment, words } = await openDiscussion(page, locale, width)
-      await named(comment, words.resolve).click()
-      await expect(comment.locator('.resolve-form input')).toBeFocused()
-      await page.keyboard.press('Enter')
-      await expect(comment).toHaveClass(/is-folded/u)
-      await expect(comment.locator('.thread-mark')).toContainText(words.resolved)
-      expect(backend.writes.at(-1)).toMatchObject({ comment_id: 3, resolution: '' })
-
-      await expectActions(ownActions(comment), 'a folded thread')
-      // The fold's icon rises to where the mark's stood, and a press with no move between is
-      // stopped there as stray; a person going for it moves.
-      await page.mouse.move(0, 0)
-      await named(comment, words.expand).click()
-      const off = named(comment, words.reopen)
-      await expect(off).toBeVisible()
-      await expectActions(off, 'the way out of the mark', [words.reopen])
-      await expect(comment.locator('.thread-mark')).toContainText(words.resolved)
-      await off.click()
-      await expect(named(comment, words.resolve)).toBeFocused()
-      await expect(comment.locator('.thread-mark')).toHaveCount(0)
-      expect(backend.writes.at(-1)).toMatchObject({ comment_id: 3, reopen: true })
     })
   }
 }
@@ -257,15 +224,12 @@ test.describe('a coarse pointer on a wide screen', () => {
 })
 
 test('Reply is one press on every kind of entry, and leads to the one form', async ({ page }) => {
-  const { answeredQuestion, comment, drawer, report, resolvedThread, waiting, words } =
-    await openDiscussion(page)
+  const { answeredQuestion, comment, drawer, report, waiting, words } = await openDiscussion(page)
   await expect(drawer.getByRole('button', { name: /in thread/u })).toHaveCount(0)
-  await named(resolvedThread, 'Expand').click()
   const places: [string, Locator, Locator][] = [
     ['a comment', comment, named(comment, words.reply).first()],
     ['a reply', comment, named(comment.locator('.reply'), words.reply)],
     ['a report', report, named(report, words.reply)],
-    ['a resolved comment', resolvedThread, named(resolvedThread, words.reply).first()],
     ['a waiting question', waiting, named(waiting, words.reply)],
     ['an answered question', answeredQuestion, named(answeredQuestion, words.reply)],
   ]
@@ -284,17 +248,6 @@ test('Reply is one press on every kind of entry, and leads to the one form', asy
     await expect(field, where).toBeHidden()
     await expect(press, where).toBeFocused()
   }
-})
-
-test('a head with nothing to press gives its words the whole line', async ({ page }) => {
-  const { resolvedThread, words } = await openDiscussion(page)
-  await named(resolvedThread, words.expand).click()
-  const edge = await named(resolvedThread, words.reopen).boundingBox()
-  await named(resolvedThread, words.reply).first().click()
-  // A form left open holds the fold, so the way to fold it stands aside.
-  await expect(named(resolvedThread, 'Collapse')).toHaveCount(0)
-  const line = await resolvedThread.locator('.thread-mark').boundingBox()
-  expect((line?.x ?? 0) + (line?.width ?? 0)).toBeCloseTo((edge?.x ?? 0) + (edge?.width ?? 0), 0)
 })
 
 test('a press elsewhere in a thread with the form open goes back to the form and its words', async ({
@@ -372,11 +325,8 @@ test('a report is made the outcome from its icon', async ({ page }) => {
   expect(backend.writes.at(-1)).toMatchObject({ comment_id: 10 })
 })
 
-test('one meaning draws one glyph, wherever it stands, and each meaning its own', async ({
-  page,
-}) => {
-  const { comment, report, resolvedThread, waiting, words } = await openDiscussion(page)
-  await named(resolvedThread, 'Expand').click()
+test('every Reply button uses the same glyph', async ({ page }) => {
+  const { comment, report, waiting, words } = await openDiscussion(page)
   const replying = await glyph(named(comment, words.reply).first())
   for (const press of [
     named(comment.locator('.reply'), words.reply),
@@ -384,14 +334,11 @@ test('one meaning draws one glyph, wherever it stands, and each meaning its own'
     named(waiting, words.reply),
   ])
     expect(await glyph(press)).toBe(replying)
-  const resolving = await glyph(named(comment, words.resolve))
-  const reopening = await glyph(named(resolvedThread, words.reopen))
-  expect(new Set([replying, resolving, reopening]).size).toBe(3)
 })
 
 test('an icon rests muted and brightens under the pointer and under the keys', async ({ page }) => {
   const { comment, words } = await openDiscussion(page)
-  const press = named(comment, words.resolve)
+  const press = named(comment, words.reply).first()
   const ink = () => press.evaluate((node) => getComputedStyle(node).color)
   const ground = () => press.evaluate((node) => getComputedStyle(node).backgroundColor)
   await page.mouse.move(0, 0)
@@ -404,7 +351,8 @@ test('an icon rests muted and brightens under the pointer and under the keys', a
   await expect.poll(ink).not.toBe(rest)
   await page.mouse.move(0, 0)
   await expect.poll(ink).toBe(rest)
-  await named(comment, words.reply).first().focus()
+  await press.focus()
+  await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Tab')
   await expect(press).toBeFocused()
   await expect.poll(ink).not.toBe(rest)
@@ -416,7 +364,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme, forcedColors: 'active' })
     const { comment, words } = await openDiscussion(page)
-    const press = named(comment, words.resolve)
+    const press = named(comment, words.reply).first()
     const look = () =>
       press.evaluate((node) => {
         const button = getComputedStyle(node)
@@ -431,7 +379,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(rest.outline).toBe('solid 1px')
     // The drawing is in the colour of the words, and stands apart from the button's ground.
     expect(rest.stroke).not.toBe(rest.background)
-    await named(comment, words.reply).first().focus()
+    await press.focus()
+    await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
     await expect(press).toBeFocused()
     const ringed = await look()

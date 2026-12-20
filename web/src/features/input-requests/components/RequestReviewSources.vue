@@ -29,10 +29,7 @@ const warning = computed(() => (props.space ? reading.warning.value : undefined)
 const threads = computed(() =>
   props.item.comments.filter(
     (comment) =>
-      comment.reply_to === null &&
-      comment.reply_to_request === null &&
-      comment.resolution === null &&
-      comment.kind === 'comment',
+      comment.reply_to === null && comment.reply_to_request === null && comment.kind === 'comment',
   ),
 )
 const status = (step: WorkItem['checklist'][number]) => {

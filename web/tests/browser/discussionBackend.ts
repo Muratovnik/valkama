@@ -13,21 +13,6 @@ function checklistQuote(item: WorkItem, id: unknown) {
 
 const nextId = (item: WorkItem) => Math.max(0, ...item.comments.map((entry) => entry.id)) + 1
 
-function markThread(item: WorkItem, body: Record<string, unknown>) {
-  const root = item.comments.find((entry) => entry.id === body.comment_id)
-  if (!root) return { status: 404, json: {} }
-  root.resolution =
-    body.reopen === true
-      ? null
-      : {
-          at: new Date().toISOString(),
-          by: 'user',
-          by_person: true,
-          text: String(body.resolution),
-        }
-  return { json: { work_item: item.reference, comment_id: root.id, resolution: root.resolution } }
-}
-
 type Entry = WorkItem['comments'][number]
 
 /** The items a comment told, which the read then gives it, as the server records them. */
@@ -99,27 +84,11 @@ function selectSummary(item: WorkItem, body: Record<string, unknown>) {
   item.summary_comment_id = entry.id
 }
 
-const isThreadWrite = (path: string) =>
-  path.endsWith('/comment/resolve') || path.endsWith('/comment')
-
-function threadWrite(
-  item: WorkItem,
-  path: string,
-  body: Record<string, unknown>,
-  marks: { failNext: boolean },
-) {
-  if (!path.endsWith('/comment/resolve')) return { json: writeComment(item, body) }
-  if (!marks.failNext) return markThread(item, body)
-  marks.failNext = false
-  return { status: 500, json: {} }
-}
-
 export async function installDiscussionBackend(page: Page) {
   await installBackend(page)
   const item: WorkItem = structuredClone(workItem)
   const writes: Record<string, unknown>[] = []
   let failNext = false
-  const marks = { failNext: false }
   await page.route('**/api/modules/planning/work-item?*', async (route) => {
     const query = new URL(route.request().url()).searchParams
     if (query.get('reference') !== workItemRef.reference) return route.fallback()
@@ -153,8 +122,7 @@ export async function installDiscussionBackend(page: Page) {
       })
     }
     const path = new URL(request.url()).pathname
-    // The contract's two thread answers: neither is the item, and neither moves its revision.
-    if (isThreadWrite(path)) return route.fulfill(threadWrite(item, path, body, marks))
+    if (path.endsWith('/comment')) return route.fulfill({ json: writeComment(item, body) })
     if (path.endsWith('/transition')) {
       if (!item.summary) {
         return route.fulfill({
@@ -198,6 +166,5 @@ export async function installDiscussionBackend(page: Page) {
     item,
     writes,
     failNextWrite: () => (failNext = true),
-    failNextMark: () => (marks.failNext = true),
   }
 }

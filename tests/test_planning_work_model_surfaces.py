@@ -379,9 +379,6 @@ HTTP_WRITES: dict[str, list[Args]] = {
     "/api/planning/work-item/watch/cancel": [_with(_ids(id="b"), watch_id=lambda case: case.watch)],
     "/api/planning/work-item/summary": [_with(_ids(id="K"), summary=SUMMARY)],
     "/api/planning/work-item/comment": [_with(_ids(id="S"), body="A note on the stage")],
-    "/api/planning/work-item/comment/resolve": [
-        _with(_ids(id="G"), comment_id=lambda case: case.comment, resolution="Settled")
-    ],
     "/api/planning/work-item/report": [_with(_ids(id="H"), report=SUMMARY)],
     "/api/planning/work-item/summary/select": [
         _with(
@@ -570,7 +567,6 @@ class Surfaces(unittest.TestCase):
     answered: str
     step: str
     watch: str
-    comment: int
     report: int
     revision: int
     turn_end: int
@@ -620,7 +616,6 @@ class Surfaces(unittest.TestCase):
         with calls.bind(agent, "apply_work_item_changes"):
             set_ = service.set_watch(conn, tree.refs["b"], {"on": "signal", "signal": "go"})
         cls.watch = str(set_["watch_id"])
-        cls.comment = int(service.comment_work_item(conn, tree.refs["G"], "A word")["comment_id"])
         reported = service.report_work_item(conn, tree.refs["G"], SUMMARY)
         cls.report = int(reported["comments"][-1]["id"])
         asked = {"kind": "question", "prompt": "Go on?", "fields": FIELDS}

@@ -10,16 +10,13 @@
  * whole card, which was not what the key was pressed for.
  *
  * Sending disables the form while it waits, and the browser drops focus from a control disabled
- * under it. The editor gives it back to the field; the mark beside it, from which Enter sends
- * too, takes it back itself (`useFocusThroughWait`), so a refused reply does not leave it on
- * the page.
+ * under it. The editor restores focus to the field on refusal.
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useAskedCancel } from '@/features/discussion-thread/composables/useAskedCancel.ts'
 
-import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -28,8 +25,6 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** The thread can take the mark with this reply: an unmarked comment or report. */
-    canMark: boolean
     error: string
     pending: boolean
     changed?: boolean
@@ -46,17 +41,11 @@ const emit = defineEmits<{
   submit: []
 }>()
 const text = defineModel<string>('text', { required: true })
-const mark = defineModel<boolean>('mark', { required: true })
 const { t } = useI18n()
 const uploading = provideEditorUploads()
 
 const form = ref<HTMLFormElement | null>(null)
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
-const markBox = ref<HTMLElement | null>(null)
-useFocusThroughWait(
-  () => markBox.value,
-  () => props.pending,
-)
 const previewing = ref(false)
 const empty = computed(() => !text.value.trim())
 const frozen = computed(() => props.pending || Boolean(props.recovery))
@@ -121,18 +110,6 @@ defineExpose({ uploading, takeFocus: () => editor.value?.focusAtTop() })
         >
       </template>
     </MarkdownEditor>
-    <label
-      v-if="canMark"
-      ref="markBox"
-      class="reply-mark"
-    >
-      <input
-        v-model="mark"
-        type="checkbox"
-        :disabled="frozen"
-      />
-      {{ t('threads.markWithReply') }}
-    </label>
     <ConfirmStrip
       v-if="asking"
       tone="danger"
@@ -150,18 +127,5 @@ defineExpose({ uploading, takeFocus: () => editor.value?.focusAtTop() })
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-}
-
-/* The words take the press as the box does, so the line is the target: as tall as a line of
-   content an action rides, where its words alone stood 17px. */
-.reply-mark {
-  display: flex;
-  gap: var(--space-2);
-  justify-self: start;
-  align-items: center;
-  min-block-size: var(--size-control-inline);
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  cursor: pointer;
 }
 </style>

@@ -164,7 +164,6 @@ def get_work_item(
     comments_after: int = 0,
     threads: int | None = None,
     thread: int | None = None,
-    unresolved: bool = False,
     events: int | None = None,
     sessions: bool = False,
     agents: bool = False,
@@ -173,8 +172,7 @@ def get_work_item(
     """One item in full; `comments` and `events` keep only the newest of each.
 
     `comments_after` keeps only the comments after that id. `threads` keeps the
-    threads with the newest activity, `thread` one thread whole and `unresolved`
-    a page of the roots without the resolved mark, as `read_model.present` says.
+    threads with the newest activity and `thread` one thread whole.
     `sessions` adds the agent sessions whose confirmed calls wrote to it, and
     `agents` the agents standing on it and an `executor` at the claim, each step
     and each agent, which only the card asks for. `participants` adds, to a goal
@@ -194,7 +192,6 @@ def get_work_item(
         comments_after=comments_after,
         threads=threads,
         thread=thread,
-        unresolved=unresolved,
         events=events,
     )
     if sessions:
@@ -6176,103 +6173,6 @@ def _thread_parent(
     if parent["reply_to_request"] is not None:
         return None, str(parent["reply_to_request"])
     return int(parent["reply_to"] or reply_to), None
-
-
-#: The longest decision a resolved mark carries: a short label, the reasoning is the thread.
-MAX_RESOLUTION = 280
-
-
-def resolve_comment(
-    conn: sqlite3.Connection,
-    reference: str,
-    comment_id: int,
-    *,
-    resolution: str | None = None,
-    reopen: bool = False,
-    author: str | None = None,
-) -> dict:
-    """Mark a thread's root resolved with a one-line decision, or remove the mark.
-
-    The mark is no field of the item: no revision guards it or records it, and the
-    history says who set and removed it. Marking again replaces the decision and
-    counts as a new mark; reopening a root that has none writes nothing.
-    """
-
-    write_lock(conn)
-    row = read_model.item_row(conn, reference)
-    identity = str(row["work_item_id"])
-    decision = _decision(resolution, reopen)
-    root = _resolvable_root(conn, row, comment_id)
-    # First, so that a reopen writing nothing is still a call on this item: the
-    # answer names the item by reference, which `calls.acted_on` cannot read.
-    call = calls.call_id(conn, identity)
-    if not reopen:
-        conn.execute(
-            "UPDATE work_item_comments SET resolved_at = ?, resolved_by = ?, resolution = ?,"
-            " resolved_call_id = ? WHERE id = ?",
-            (request_model.now(), model.actor(author), decision, call, comment_id),
-        )
-        detail = f"{comment_id}: {decision}" if decision else str(comment_id)
-        _log(conn, identity, "comment_resolved", detail, author)
-    elif root["resolved_at"] is not None:
-        conn.execute(
-            "UPDATE work_item_comments SET resolved_at = NULL, resolved_by = '', resolution = '',"
-            " resolved_call_id = NULL WHERE id = ?",
-            (comment_id,),
-        )
-        _log(conn, identity, "comment_reopened", str(comment_id), author)
-    words.bring_current(conn)
-    return {
-        "work_item": read_model.reference(conn, row),
-        "comment_id": comment_id,
-        "resolution": read_model.comment(conn, comment_id)["resolution"],
-    }
-
-
-def _decision(resolution: str | None, reopen: bool) -> str:
-    """The decision a mark records: one line, and blank when the thread itself says it."""
-
-    if reopen:
-        if resolution is not None:
-            raise model.PlanningError("resolution and reopen exclude each other")
-        return ""
-    text = model.text_field(
-        "" if resolution is None else resolution,
-        "resolution",
-        limit=MAX_RESOLUTION,
-        required=False,
-    )
-    # `text_field` lets a line break through; a mark is read on one line.
-    if "\n" in text:
-        raise model.PlanningError("resolution must be one line")
-    return text
-
-
-def _resolvable_root(conn: sqlite3.Connection, row: sqlite3.Row, comment_id: int) -> sqlite3.Row:
-    """The root a mark goes on, refused here before the store's trigger would."""
-
-    model.count_field(comment_id, "comment_id", positive=True)
-    found = conn.execute(
-        "SELECT work_item_id, reply_to, reply_to_request, resolved_at"
-        " FROM work_item_comments WHERE id = ?",
-        (comment_id,),
-    ).fetchone()
-    if found is None:
-        raise model.WorkItemNotFoundError(f"no comment {comment_id}")
-    if found["work_item_id"] != row["work_item_id"]:
-        raise model.PlanningError(
-            f"comment {comment_id} is not on {read_model.reference(conn, row)}"
-        )
-    if found["reply_to_request"] is not None:
-        raise model.PlanningError(
-            f"comment {comment_id} answers question {found['reply_to_request']};"
-            " a question has its own status and no mark"
-        )
-    if found["reply_to"] is not None:
-        raise model.PlanningError(
-            f"comment {comment_id} is a reply; mark its root, comment {found['reply_to']}"
-        )
-    return found
 
 
 def set_summary(

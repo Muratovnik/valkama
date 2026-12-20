@@ -16,7 +16,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 
-export type ThreadForm = 'reply' | 'resolve' | 'steps'
+export type ThreadForm = 'reply' | 'steps'
 
 type ReplyHandle = { uploading: boolean; takeFocus: () => void }
 type ThreadForms = ReturnType<typeof useThreadForms>
@@ -25,11 +25,10 @@ const THREAD_FORMS: InjectionKey<ThreadForms> = Symbol('thread-forms')
 
 /** The ids a thread's controls answer to, for focus to come back to them. */
 export const replyAnchor = (key: string) => `thread-reply-${key}`
-export const resolveAnchor = (key: string) => `thread-resolve-${key}`
 export const entryAnchor = (rootId: number) => `work-report-${rootId}`
 export const writtenAnchor = (commentId: number) => `thread-comment-${commentId}`
 
-export const anchored = (id: string) => document.querySelector<HTMLElement>(`#${id}`)
+const anchored = (id: string) => document.querySelector<HTMLElement>(`#${id}`)
 
 /**
  * The whole that stands for a thread and outlasts its forms, a comment's `article` or a
@@ -46,8 +45,7 @@ const threadWhole = (key: string) => document.querySelector<HTMLElement>(`[data-
  * disabled. A form the write closes as it answers takes what held focus with it, and what
  * opened the form waits disabled, so the thread holds the focus until the read is in
  * (`threadWhole`); then it goes back to what opened the form, and on to a new reply, which
- * exists only after that read, once it stands. A mark's thread stays one element as it folds,
- * so focus can go straight to it. Each move asks the right its action was given as it began
+ * exists only after that read, once it stands. Each move asks the right its action was given as it began
  * (`grantFocus`): a person who has gone on into another field while the write was out stays
  * there, and loses neither the field nor the letters they type into it.
  *
@@ -59,8 +57,7 @@ const threadWhole = (key: string) => document.querySelector<HTMLElement>(`[data-
  * root or reply; once the steps are written it gives way to a line saying how many.
  *
  * A reply tells the tasks chosen from its `@` list as a comment does. What was chosen is
- * kept here with the draft, by thread, and not in the field: a thread folded or filtered
- * away takes its field with it and keeps its draft, and the choice goes with the draft.
+ * kept with the draft so it survives a change of editor.
  */
 export function useThreadForms(identity: () => string, reread: () => Promise<unknown>) {
   const { pending, error, submit } = useInspectorMutation(identity, reread)
@@ -81,17 +78,11 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     return fields
   }
   const replies = ref(readReplies())
-  const decisions = ref<Record<string, string>>({})
-  const marks = ref<Record<string, boolean>>({})
   const chosen = new Map<string, ReturnType<typeof chosenTasks>>()
   /** The entry the last steps came from. */
   const added = ref<{ count: number; entry: number } | null>(null)
   /** The thread the last failed write belongs to, and which of its controls made it. */
-  const failedAt = ref<{ form: ThreadForm | 'reopen'; key: string } | null>(null)
-  /** Threads marked while the unresolved view stands: they stay until the view changes. */
-  const held = ref(new Set<string>())
-  /** Threads opened out of their folded line. */
-  const expanded = ref(new Set<string>())
+  const failedAt = ref<{ form: ThreadForm; key: string } | null>(null)
   // Only one reply editor is open. Replacing it would cancel its upload and lose the picture.
   const composer = shallowRef<ReplyHandle | null>(null)
   const uploading = computed(() => composer.value?.uploading === true)
@@ -100,7 +91,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   let owedReply: { id: number; right: FocusRight } | null = null
   let opener: HTMLElement | null = null
 
-  // A pending ID is for a check only. Never restore a resolve choice or an addressee.
+  // A pending ID is for a check only. Never restore an addressee.
   function saveReplies() {
     const fields = Object.fromEntries(
       Object.entries(replies.value).filter(([, text]) => text.trim()),
@@ -130,7 +121,6 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     save: saveReplies,
     forget: saved.forget,
   })
-  useDraftSource('resolution', () => Object.values(decisions.value).some((text) => text.trim()))
 
   // A draft emptied forgets what was chosen in it, as a comment's does.
   watch(
@@ -145,20 +135,15 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     open.value = null
     replies.value = readReplies()
     chosen.clear()
-    decisions.value = {}
-    marks.value = {}
     added.value = null
     failedAt.value = null
-    held.value = new Set()
-    expanded.value = new Set()
     owedReply = null
     opener = null
   })
 
-  const errorAt = (key: string, form: ThreadForm | 'reopen') =>
+  const errorAt = (key: string, form: ThreadForm) =>
     failedAt.value?.key === key && failedAt.value.form === form ? error.value : ''
-  const hasDraft = (key: string) =>
-    Boolean(replies.value[key]?.trim() || decisions.value[key]?.trim())
+  const hasDraft = (key: string) => Boolean(replies.value[key]?.trim())
   const isOpen = (key: string, form?: ThreadForm) =>
     open.value?.key === key && (form === undefined || open.value.form === form)
 
@@ -182,16 +167,13 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     return key
   }
   /** Focus goes back to what opened the thread's form, or to the thread's way into it. */
-  async function backTo(key: string | undefined, back: ThreadForm, right: FocusRight) {
+  async function backTo(key: string | undefined, right: FocusRight) {
     if (!key) return
     await nextTick()
-    const first = anchored(back === 'resolve' ? resolveAnchor(key) : replyAnchor(key))
+    const first = anchored(replyAnchor(key))
     const to = opener?.isConnected ? opener : first
     opener = null
     right.take(() => placeFocus(to))
-  }
-  async function hide(back: ThreadForm, right: FocusRight) {
-    await backTo(close(), back, right)
   }
   /**
    * A write went through and closed the thread's form, before the card is read again: the
@@ -206,11 +188,8 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   function cancel() {
     const current = open.value
     if (!current) return
-    if (current.form === 'reply') {
-      setReply(current.key, '')
-      marks.value[current.key] = false
-    } else if (current.form === 'resolve') decisions.value[current.key] = ''
-    void hide(current.form, grantFocus())
+    if (current.form === 'reply') setReply(current.key, '')
+    void backTo(close(), grantFocus())
   }
 
   /** Focus on a reply that has just arrived, when one is owed. */
@@ -230,60 +209,25 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     chosen.set(key, tasks)
   }
 
-  /** The root's id goes with the parent when the reply is to mark the thread as well. */
-  function sendReply(key: string, parent: ThreadParent, root: number | null) {
-    const marking = root !== null && marks.value[key] === true
+  function sendReply(key: string, parent: ThreadParent) {
     failedAt.value = { form: 'reply', key }
-    if (marking) held.value.add(key)
     const right = grantFocus()
     const body = replies.value[key] ?? ''
     const words = { body, ...parent, ...chosen.get(key)?.told(body) }
     let written = 0
     let closed: string | undefined
     void writes
-      .reply(key, words, marking ? root : null, (id) => {
+      .reply(key, words, (id) => {
         written = id
         setReply(key, '')
-        marks.value[key] = false
         closed = closeForRead(right)
       })
       .then(async (through) => {
         if (!through) return
-        await backTo(closed, 'reply', right)
-        if (marking && !writes.unmarked.value.has(root)) {
-          right.take(() => moveFocus(anchored(entryAnchor(root))))
-        } else {
-          owedReply = { id: written, right }
-          settleFocus()
-        }
+        await backTo(closed, right)
+        owedReply = { id: written, right }
+        settleFocus()
       })
-  }
-  function sendResolve(key: string, root: number) {
-    failedAt.value = { form: 'resolve', key }
-    const right = grantFocus()
-    void writes.resolve(root, decisions.value[key] ?? '', () => {
-      decisions.value[key] = ''
-      held.value.add(key)
-      expanded.value.delete(key)
-      open.value = null
-      failedAt.value = null
-      void nextTick(() => right.take(() => moveFocus(anchored(entryAnchor(root)))))
-    })
-  }
-  /**
-   * The button pressed, which the write disables until the card is read again, takes focus back
-   * from the thread's head.
-   */
-  function sendReopen(key: string, root: number) {
-    failedAt.value = { form: 'reopen', key }
-    void writes.reopen(root)
-  }
-  function markAgain(key: string, root: number) {
-    held.value.add(key)
-    const right = grantFocus()
-    void writes.markAgain(root, () => {
-      if (!writes.unmarked.value.has(root)) right.take(() => moveFocus(anchored(entryAnchor(root))))
-    })
   }
   function sendSteps(
     key: string,
@@ -300,42 +244,30 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
         added.value = { count: points.length, entry }
       })
       .then((through) => {
-        if (through) void backTo(closed, 'steps', right)
+        if (through) void backTo(closed, right)
       })
-  }
-  function toggle(key: string) {
-    if (!expanded.value.delete(key)) expanded.value.add(key)
   }
 
   return {
     added,
     cancel,
     chose,
-    decisions,
     editReply,
     errorAt,
-    expanded,
     hasDraft,
-    held,
     isOpen,
-    markAgain,
-    marks,
     pending,
     busy,
     composer,
     replies,
     replyTo,
     replyIntent,
-    sendReopen,
     sendReply,
-    sendResolve,
     sendSteps,
     setReply,
     settleFocus,
     show,
     stepsOpen,
-    toggle,
-    unmarked: writes.unmarked,
   }
 }
 

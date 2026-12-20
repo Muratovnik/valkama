@@ -213,24 +213,10 @@ class ReplyWriteTests(ThreadTestCase):
                 summary={"done": "d", "next": "n", "reply_to": root["comment_id"]},
             )
 
-    def test_a_resolved_root_carries_its_mark_in_every_read_and_a_reply_none(self) -> None:
+    def test_a_comment_carries_no_thread_status_in_any_read(self) -> None:
         root = self.comment("Decide the parser")["comment_id"]
         reply = self.comment("Take the new one", reply_to=root)["comment_id"]
         open_root = self.comment("Still open")["comment_id"]
-        # The columns as a store holds them, so the read is tested apart from the write.
-        self.conn.execute(
-            "UPDATE work_item_comments SET resolved_at = ?, resolved_by = ?, resolution = ?"
-            " WHERE id = ?",
-            ("2026-11-03T11:30:00.000000Z", "user", "Took the new parser", root),
-        )
-        self.conn.commit()
-        mark = {
-            "at": "2026-11-03T11:30:00.000000Z",
-            "by": "user",
-            "by_person": None,
-            "text": "Took the new parser",
-        }
-        wanted = {root: mark, reply: None, open_root: None}
         for name, arguments in (
             ("comments", {"parts": ["comments"]}),
             ("thread", {"thread": reply}),
@@ -239,9 +225,15 @@ class ReplyWriteTests(ThreadTestCase):
             with self.subTest(read=name):
                 comments = self.call("get_work_item", id=self.ref, **arguments)["comments"]
                 self.assertEqual(
-                    {c["id"]: wanted[c["id"]] for c in comments},
-                    {c["id"]: c["resolution"] for c in comments},
+                    [root, reply]
+                    if name == "thread"
+                    else [root, open_root]
+                    if name == "comments"
+                    else [root, reply, open_root],
+                    [c["id"] for c in comments],
                 )
+                for entry in comments:
+                    self.assertNotIn("resolution", entry)
 
     def test_by_person_says_whether_the_interface_wrote_the_comment(self) -> None:
         self.comment("Runner note, no call")
@@ -338,9 +330,8 @@ class ThreadReadTests(ThreadTestCase):
         self.assertEqual((9, 7), (answer["comments_total"], answer["threads_total"]))
 
     def test_a_comment_mode_without_parts_reads_the_comments_part_alone(self) -> None:
-        part = {"comments", "comments_total", "threads_total", "unresolved_total", "truncated"}
+        part = {"comments", "comments_total", "threads_total", "truncated"}
         for mode in (
-            {"unresolved": True},
             {"thread": self.reply},
             {"comments_after": self.roots[6]},
             {"comments_after": 0},

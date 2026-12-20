@@ -87,7 +87,7 @@ def read(conn: sqlite3.Connection, item: sqlite3.Row) -> dict:
     threads = conn.execute(
         "SELECT id, author, body, report, created_at FROM work_item_comments"
         " WHERE work_item_id = ? AND reply_to IS NULL AND reply_to_request IS NULL"
-        " AND resolved_at IS NULL AND id != ? ORDER BY id DESC LIMIT ?",
+        " AND id != ? ORDER BY id DESC LIMIT ?",
         (identity, item["summary_comment_id"] or 0, LIMIT + 1),
     )
     questions = requests.open_owner_prompts(conn, identity, LIMIT + 1)

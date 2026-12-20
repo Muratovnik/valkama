@@ -5,7 +5,7 @@
  * A second press, by key or pointer, sends nothing, and the focus a key left there comes back
  * once the read has answered, ringed, with the next Tab going where it went before.
  *
- * Read on a card — a link's remove, a report made the outcome and a thread's mark taken off —
+ * Read on a card — a link's remove and a report made the outcome —
  * at a desktop's two widths in both languages. Served by `discussionBackend.ts`'s double, each
  * write and the card's read after it held back by the test.
  *
@@ -16,7 +16,6 @@
  * form, in sight, at a desktop's two widths and a phone's.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
 
 import { cardWithThreads, openCard } from './editorPage.ts'
 import { frames } from './frames.ts'
@@ -25,7 +24,6 @@ import {
   framesOnNothing,
   inSightClear,
   readHeldAfter,
-  tabGoesOn,
   wentThrough,
 } from './heldWrite.ts'
 import { blockedWorkItem, workItemRef } from './planningFixtures.ts'
@@ -37,17 +35,11 @@ const WORDS = {
     unlink: `Remove link to ${blockedWorkItem.reference}`,
     relations: 'Relations',
     makeOutcome: 'Make task outcome',
-    expand: 'Expand',
-    reopen: 'Reopen',
-    resolve: 'Resolve',
   },
   ru: {
     unlink: `Удалить связь с ${blockedWorkItem.reference}`,
     relations: 'Связи',
     makeOutcome: 'Сделать итогом задачи',
-    expand: 'Развернуть',
-    reopen: 'Снять отметку',
-    resolve: 'Разобрано',
   },
 } as const
 
@@ -74,14 +66,6 @@ const LISTED = ['What is left:', '1. Wire the route', '2. Review the copy'].join
 
 /** A wait or a press of this spec's own gives up after this long. */
 const WAIT = { timeout: 10_000 }
-
-/** The card's thread with a mark, opened out to the button that takes the mark off. */
-async function markedThread(page: Page, words: (typeof WORDS)[keyof typeof WORDS]) {
-  const { drawer } = await cardWithThreads(page)
-  const thread = drawer.locator('.thread-entry').filter({ hasText: 'step claims' })
-  await thread.getByRole('button', { name: words.expand, exact: true }).click()
-  return { drawer, reopen: thread.getByRole('button', { name: words.reopen, exact: true }), thread }
-}
 
 for (const width of [1440, 1024] as const)
   for (const lang of ['en', 'ru'] as const)
@@ -151,44 +135,7 @@ for (const width of [1440, 1024] as const)
           await expect(make).toHaveCount(0)
           expect(sent).toHaveLength(1)
         })
-
-        test(`a thread’s mark taken off stays disabled until the card is read again, pressed again by ${second}`, async ({
-          page,
-        }) => {
-          const { reopen, thread } = await markedThread(page, words)
-          const { release, sent } = await wentThrough(
-            page,
-            reopen,
-            { key: 'Enter', path: '/api/planning/work-item/comment/resolve' },
-            second,
-          )
-          release()
-          // Read again, the thread is open, and the same button now marks it.
-          await expect(
-            thread.getByRole('button', { name: words.resolve, exact: true }),
-          ).toBeEnabled()
-          expect(sent).toHaveLength(1)
-        })
       }
-
-      test('a thread’s mark taken off with Enter has the focus back once the card is read again', async ({
-        page,
-      }) => {
-        const { drawer, reopen, thread } = await markedThread(page, words)
-        const { onward, release, sent } = await wentThrough(
-          page,
-          reopen,
-          { key: 'Enter', path: '/api/planning/work-item/comment/resolve' },
-          'key',
-        )
-        release()
-        const resolve = thread.getByRole('button', { name: words.resolve, exact: true })
-        await expect(resolve).toBeEnabled()
-        await frames(drawer)
-        await focusedByKey(resolve)
-        await tabGoesOn(page, onward)
-        expect(sent).toHaveLength(1)
-      })
 
       // The form goes as the write answers, and what opened it waits on the read disabled.
       test('a reply sent with Ctrl+Enter leaves the focus on its thread until the card is read again, then on the reply', async ({

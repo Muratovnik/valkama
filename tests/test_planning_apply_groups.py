@@ -778,7 +778,6 @@ class OrderTests(BatchCase):
                 "links",
                 "comment",
                 "comments",
-                "resolutions",
                 "questions",
                 "watch",
                 "watch_cancel",
@@ -795,7 +794,6 @@ class OrderTests(BatchCase):
     def test_the_history_follows_the_order_and_applied_names_each_group(self) -> None:
         other = self.item("Related")
         step = service.set_checklist(self.conn, self.ref, ["one"])["checklist"][0]["id"]
-        root = self.comment("A root")["comment_id"]
         self.conn.commit()
         recorded = len(self.actions())
 
@@ -804,7 +802,6 @@ class OrderTests(BatchCase):
             transition=REVIEW,
             summary=SUMMARY,
             questions=[QUESTION],
-            resolutions=[{"comment_id": root, "resolution": "Settled"}],
             comments=[{"body": "One"}, {"body": "Two"}],
             links=[{"other": other, "kind": "relates-to"}],
             refs=[{"kind": "memory", "value": "abc1234"}],
@@ -823,7 +820,6 @@ class OrderTests(BatchCase):
                 "checklist_completed",
                 "checklist_completed",
                 "linked",
-                "comment_resolved",
                 "request_created",
                 "summarized",
                 "transitioned",
@@ -858,7 +854,6 @@ class OrderTests(BatchCase):
                 "refs",
                 "links",
                 "comments",
-                "resolutions",
                 "questions",
                 "summary",
                 "transition",
@@ -921,7 +916,6 @@ class AllOrNothingTests(BatchCase):
             "refs": [{"kind": "memory", "value": "abc1234"}],
             "links": [{"other": self.other, "kind": "relates-to"}],
             "comments": three,
-            "resolutions": [{"comment_id": self.root, "resolution": "Settled"}],
             "questions": [QUESTION, QUESTION, QUESTION],
             "summary": SUMMARY,
             "transition": REVIEW,
@@ -995,7 +989,7 @@ class PublishedSchemaTests(unittest.TestCase):
         tool = next(entry for entry in tools.TOOLS if entry["name"] == BATCH)
         self.assertIn(
             "claim, subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs,"
-            " commits, links, comment or comments, resolutions, questions, summary, triage_seen, then one of"
+            " commits, links, comment or comments, questions, summary, triage_seen, then one of"
             " transition, defer or move_out",
             tool["description"],
         )

@@ -421,15 +421,13 @@ class HeldTests(unittest.TestCase):
             "apply_work_item_changes",
             SESSION,
             staged,
-            comments=[{"body": "Open root"}, {"body": "Settled root"}],
+            comments=[{"body": "Open root"}, {"body": "Another root"}],
         )
-        settled = self.comment_id("Settled root")
         self.agent(
             "apply_work_item_changes",
             SESSION,
             staged,
             comment={"body": "A reply", "reply_to": self.comment_id("Open root")},
-            resolutions=[{"comment_id": settled}],
         )
         before, after, declined, _pending = (
             requests.create(self.conn, staged, kind="question", prompt=f"{name}?", fields=[FIELD])
@@ -493,7 +491,6 @@ class HeldTests(unittest.TestCase):
         told = {item["reference"]: item for item in found}
         note = (
             "next_condition",
-            "open_threads",
             "new_answers",
             "to_confirm",
             "stage",
@@ -504,7 +501,6 @@ class HeldTests(unittest.TestCase):
                 staged: (
                     {"text": "three", "done": 1, "total": 4, "flagged": False},
                     1,
-                    1,
                     0,
                     tree.refs["S"],
                     tree.refs["G"],
@@ -513,12 +509,11 @@ class HeldTests(unittest.TestCase):
                     {"text": "first", "done": 0, "total": 2, "flagged": False},
                     0,
                     0,
-                    0,
                     None,
                     tree.refs["G"],
                 ),
-                alone: (None, 1, 0, 0, None, None),
-                unwritten: (None, 0, 1, 0, None, None),
+                alone: (None, 0, 0, None, None),
+                unwritten: (None, 1, 0, None, None),
             },
             {reference: tuple(item[name] for name in note) for reference, item in told.items()},
         )

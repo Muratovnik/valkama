@@ -50,6 +50,12 @@ function expectTargets(
 }
 
 const heads = (scope: Locator) => scope.locator('.entry-head')
+const replyLabel = { en: 'Reply', ru: 'Ответить' }
+async function boxOf(target: Locator) {
+  const box = await target.boundingBox()
+  if (!box) throw new Error('Expected visible discussion actions')
+  return box
+}
 const HEAD = ['.entry-words', '.entry-actions button svg'] as const
 const OPTION = ['.request-option-words', '.request-option-toggle svg'] as const
 
@@ -68,11 +74,11 @@ function longList() {
   return listEntry({ fields })
 }
 
-for (const locale of ['en', 'ru'])
+for (const locale of ['en', 'ru'] as const)
   for (const width of [1280, 390]) {
     const at = `${locale} at ${width}`
 
-    test(`${at}: the heads of a discussion's entries, folded and open`, async ({ page }) => {
+    test(`${at}: the heads of a discussion's entries`, async ({ page }) => {
       await inLocale(page, locale, width)
       const opened = await openCard(page)
       opened.backend.item.comments.push(...talkedOn())
@@ -80,21 +86,20 @@ for (const locale of ['en', 'ru'])
       const { drawer } = opened
       await expect(drawer.locator('.thread-entry').first()).toBeVisible()
       await expect(drawer).toHaveCSS('transform', 'none')
-      // Labelled actions can wrap to their own line. The discussion action tests cover that
-      // geometry, and the icon-only heads still align their targets to the text's first line.
-      const iconHeads = drawer.locator('.entry-head:not(.labelled-actions)')
-      const atRest = await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} at rest`)
-      expectTargets(atRest, [inline(width)], at)
-      for (const row of atRest.filter((head) => head.lines === 1 && head.marks.length))
-        expect(Math.round(row.height), `${at}: a head of one line is as tall as its icons`).toBe(
-          inline(width),
-        )
-      // The mark of a resolved thread folds it and brings it back.
-      const fold = drawer.locator('.thread-entry .entry-actions button[aria-expanded]').first()
-      await fold.click()
-      await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} unfolded`)
-      await fold.click()
-      await expectIconsOnFirstLine(iconHeads, ...HEAD, `${at} folded again`)
+      // All comment and report heads now have the labelled Reply action.
+      // It can take a line of its own. Its target must still fit inside the head.
+      const entries = heads(drawer.locator('.thread-entry'))
+      const reply = replyLabel[locale]
+      expect(await entries.count()).toBeGreaterThan(1)
+      for (const entry of await entries.all()) {
+        const action = entry.getByRole('button', { name: reply, exact: true })
+        await expect(action).toHaveText(reply)
+        const box = await boxOf(action)
+        const head = await boxOf(entry)
+        expect(box.height).toBeGreaterThanOrEqual(inline(width))
+        expect(box.x + box.width).toBeLessThanOrEqual(head.x + head.width + 1)
+        expect(box.y + box.height).toBeLessThanOrEqual(head.y + head.height + 1)
+      }
     })
 
     test(`${at}: the head of a question, answered and while its answer is changed`, async ({

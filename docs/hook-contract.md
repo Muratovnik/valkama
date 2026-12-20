@@ -650,7 +650,6 @@ event, never from a name it signed. A root a person wrote has no author to tell:
 | `reply` in a comment's thread | yes | yes | yes |
 | `reply` in a question's thread | yes | yes | yes |
 | `question_answered`, `question_changed`, `question_declined` | yes | yes | yes |
-| `thread_resolved`, `thread_reopened` | yes | no: a decision on a line is not addressed to its author | -- |
 | any other kind | yes | -- | -- |
 
 An orchestrator and its subagent that are both addressed are told once each. When
@@ -689,7 +688,7 @@ the same rules as a person's act and beside the mentions above:
 
 | Told | Never told |
 | --- | --- |
-| a comment, a reply, a report; a question asked, answered, declined, changed or withdrawn; a status change; a claim, a release, a take-over; a link made or removed; a step claimed, taken over, released, completed or reopened, and the steps replaced; a summary selected; a thread resolved or reopened | an edit of the item's fields, `created`, `execution_attached`, `overridden` |
+| a comment, a reply, a report; a question asked, answered, declined, changed or withdrawn; a status change; a claim, a release, a take-over; a link made or removed; a step claimed, taken over, released, completed or reopened, and the steps replaced; a summary selected | an edit of the item's fields, `created`, `execution_attached`, `overridden` |
 
 - **The recipients** are the person rules' own: the holders of the claim and of
   the steps and their orchestrator, the author of a thread for the replies in it,
@@ -971,7 +970,7 @@ it idles, or continue its turn once at `Stop`:
 
 | What | Wakes | For how long |
 | --- | --- | --- |
-| the first reply in a thread after a comment the session wrote with [`awaits_reply`](connection-contract.md#a-comment-that-waits-for-a-reply), by another session or a person | the session that asked, its subagent's question included | while the thread is not resolved: the wait follows the thread's resolved mark, so a reopened thread waits again; the first reply ends the wait, and one written under the mark wakes nobody; later replies are told at the next tool call |
+| the first reply in a thread after a comment the session wrote with [`awaits_reply`](connection-contract.md#a-comment-that-waits-for-a-reply), by another session or a person | the session that asked, its subagent's question included | the first answer ends the wait. A wait ended by an earlier discussion decision (`wait_ended`) does not wake the asker. Later replies are told at the next tool call |
 | a comment with `awaits_reply`, on an item or naming it in `mentions` | the holders of that item, the claim's and the steps' | for 24 hours after it was written; older, it is told at the next tool call |
 | a [blocker closed](#another-agent-sessions-news) by another session or a person | the holders of the item it blocked | once per close |
 | a [Valkama confirmation notice](#valkamas-own-records) for the current wait | whoever hears the item, through the tree too | once in each active wait; outside the six an hour |
@@ -1057,14 +1056,15 @@ model's own description and is kept to the one place the store holds it:
 - reply at 2026-11-03T10:12:00Z in your thread #41: «Agreed, take the second option.»
 - reply at 2026-11-03T10:12:00Z in thread #41 of agent reviewer-2: «Agreed, take the second option.»
 - reply at 2026-11-03T10:12:00Z in your thread on question 7d1c2a9e-3f4b-4c5d-8e6f-0a1b2c3d4e5f: «Why do you ask?»
-- thread_resolved at 2026-11-03T11:00:00Z on thread #41: «Not now.»
-- thread_reopened at 2026-11-03T11:05:00Z on thread #41
 - question_changed at 2026-11-03T12:00:00Z: «changed: route flat→threads»
 - mentioned at 2026-11-05T20:31:00Z from MAIN-12 #61: «Decided to keep the old route; MAIN-14 can drop it.»
 - mentioned at 2026-11-05T20:40:00Z in the description of MAIN-12: «MAIN-14 drops the old route first.»
 ```
 
-`thread_resolved` quotes the decision, and `question_changed` quotes
+Past thread decisions and withdrawals remain in card history as
+`comment_resolved` and `comment_reopened`. Neither event sends a notification.
+
+`question_changed` quotes
 [what changed](connection-contract.md#the-difference-between-two-answers), row by
 row. A person's `mentioned` names the item and the comment that named this one, or
 the item whose description did, quoted from the line that names this one.
@@ -1490,7 +1490,7 @@ line saying that the note stands for that read.
 
 ```text
 Valkama now: this session holds 4 open items; the 3 it wrote to last:
-- MAIN-12 «Widen the check», Dev. Next condition 2/5: «Add the probe for the second client». 3 open threads; 1 new answer. Stage MAIN-3 of goal MAIN-1.
+- MAIN-12 «Widen the check», Dev. Next condition 2/5: «Add the probe for the second client». 1 new answer. Stage MAIN-3 of goal MAIN-1.
 - MAIN-14 «Retire the old reader», Dev, held by a condition. Next condition 1/4: «Measure the cold start» (to confirm). 1 to confirm.
 - MAIN-9 «Draft the release note», Blocked. All 3 conditions ticked. 1 open question. Goal MAIN-1.
 Root of these items: ../main.
@@ -1517,8 +1517,7 @@ Each item's line says:
   ticked steps, the marked ones left out, and all of them. With no such step it
   says `All 3 conditions ticked.`, and `No conditions.` for an item without
   steps;
-- how many of the item's threads are open (a root without a resolved mark), how
-  many of its questions wait for a person, how many questions were answered
+- how many of its questions wait for a person, how many questions were answered
   after the recipient's newest write on the item, every answered one when it
   wrote nothing there, and how many steps are marked `by_previous_holder`
   (`1 to confirm`). A count of zero is left out;
@@ -1878,7 +1877,7 @@ line per item in the order the items were first written:
   and joined by commas: `created`; `claimed`; `moved to` the state the item is in
   now, when one of the calls moved it; `steps changed`, for a new list of steps;
   `steps ticked:` and `steps reopened:` with how many; `comment added`;
-  `discussion resolved`; `question put to the owner`; `summary written`, for a
+  `question put to the owner`; `summary written`, for a
   summary or a report; `links changed`; `labels changed`. The steps, links and
   labels an item is created with add nothing to `created`, and the move a claim
   makes by starting an item adds nothing to `claimed`. Only the calls made for

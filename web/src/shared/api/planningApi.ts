@@ -7,13 +7,8 @@
  * refused it, so a view can say which rather than showing a stack.
  */
 
-import { validateCommentResolved, validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
-import type {
-  CommentResolved,
-  CommentWritten,
-  NewComment,
-  NewReply,
-} from '@/shared/api/commentWriteModel.ts'
+import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
+import type { CommentWritten, NewComment, NewReply } from '@/shared/api/commentWriteModel.ts'
 import { z } from '@/shared/api/contract.ts'
 import { readCancelList } from '@/shared/api/inputRequestAction.ts'
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
@@ -443,22 +438,6 @@ export async function commentWorkItem(input: NewComment, check?: 'check'): Promi
 export async function replyInThread(input: NewReply, check?: 'check'): Promise<CommentWritten> {
   return validateCommentWritten(
     await submitIntent('/api/planning/work-item/comment', { ...input }, check),
-  )
-}
-
-/**
- * Mark a root resolved with a one-line decision, which may be blank, or remove
- * the mark with `reopen`. The mark is not a field of the item, so no revision
- * guards it.
- */
-export async function resolveThread(
-  input: { comment_id: number; id: string; author?: string } & (
-    { reopen: true } | { resolution: string }
-  ),
-  options?: WriteOptions,
-): Promise<CommentResolved> {
-  return validateCommentResolved(
-    await write('/api/planning/work-item/comment/resolve', { ...input }, options),
   )
 }
 

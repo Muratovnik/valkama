@@ -1,5 +1,5 @@
 /**
- * The history in words: a mark names its thread and its decision, a link reads from this
+ * History names each thread and its decision, a link reads from this
  * task's side, a question's id stays in the record without standing in the row, a
  * transition names its state as every other place does, through the card's workflow, and a
  * watch's event says the watch its line names in the reader's words.
@@ -67,6 +67,8 @@ describe('eventWords', () => {
       'Thread “Should the second report replace the first or stand beside…”',
     ],
     ['ru', 'comment_reopened', '77', 'Ветка, которой больше нет в этой задаче'],
+    ['ru', 'comment_resolved', '77: 15 марта', 'Прежняя ветка №77 · решение: 15 марта'],
+    ['en', 'comment_resolved', '77: Next week', 'Former thread #77 · decision: Next week'],
     ['en', 'linked', 'discovered-from MAIN-7', 'Discovered from MAIN-7'],
     ['ru', 'linked', 'discovered-from from MAIN-7', 'Привело к MAIN-7'],
     ['ru', 'unlinked', 'blocks from MAIN-8', 'Заблокировано MAIN-8'],
