@@ -101,6 +101,8 @@ const props = defineProps<{
   live?: boolean
   /** Why the last press here did not narrow the view, in words; empty otherwise. */
   notice?: string
+  /** The scope already names the only value this dimension can have. */
+  scopedValue?: boolean
 }>()
 /**
  * A period pressed to narrow the view to it, or the periods a frame covers, as the reader's own
@@ -288,6 +290,7 @@ function frame(firstKey: string, lastKey: string) {
         v-bind="chart"
         :fill="fill"
         :live="live"
+        :name-single="!scopedValue"
         frames
         @period="period"
         @span="frame"

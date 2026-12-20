@@ -3,9 +3,9 @@
  * Which hue is which series, in words: each series' name beside a swatch of its hue, in the
  * stack's order. A series that is a state draws its swatch in its tone and its shape as its marks
  * stand: whole, an outline where it is bare, and the swatch's lower half where it stands low in a
- * timeline's lane (`height`), so the legend says what a mark's height says, not its colour alone. A chart of two series or more carries one, so a series is never told apart by
- * its hue alone; one series needs none, since the chart's title already says what it is, and the
- * legend names no lone series whatever keys it still carries (`named`). A chart
+ * timeline's lane (`height`), so the legend says what a mark's height says, not its colour alone.
+ * The chart supplies the series to name. Only the chart knows whether its title or scope
+ * already names a lone series. A chart
  * that hatches a period still running names the hatch after the series (`hatch`), beside a
  * hatched swatch, so the texture never has to be guessed; and a chart that marks a period it is
  * compared with names that mark after them (`outline`), beside a short line in the ink the plot
@@ -71,7 +71,7 @@
  * the line of a key whose room is held unseen is `data-unseen`.
  * In either, the name is `data-part="name"`, and the figure at a line's end `data-part="figure"`.
  */
-import { computed, ref, useId } from 'vue'
+import { ref, useId } from 'vue'
 
 import type { PeriodLayer, PeriodSeries } from '@/shared/ui/chartGeometry.ts'
 import { markPartId, markTag, markType } from '@/shared/ui/chartGeometry.ts'
@@ -107,13 +107,6 @@ const emit = defineEmits<{
   point: [key: string | null]
   select: [key: string]
 }>()
-
-/**
- * The series the legend names. A lone one is named by its chart's title, so a legend of names keys
- * only its chart's marks; a ring's legend gives each part's figure (`figures`), which the title
- * does not, so it lists a lone part too.
- */
-const named = computed(() => (props.series.length > 1 || props.figures ? props.series : []))
 
 function press(one: PeriodSeries, event: MouseEvent) {
   if (one.href) emit('follow', one.key, event)
@@ -168,7 +161,7 @@ const markWalk = (mark: PeriodLayer) => `mark:${mark}`
 const legend = ref<HTMLElement | null>(null)
 /** Every entry the legend shows, in its order, an entry a line; none whose room is held unseen. */
 const { markAttrs } = useMarkWalk(legend, () => [
-  ...named.value.map((one) => [seriesWalk(one.key)]),
+  ...props.series.map((one) => [seriesWalk(one.key)]),
   ...(props.outline && !unseenOf('outline') ? [[markWalk('outline')]] : []),
   ...(props.change && !unseenOf('change') ? [[markWalk('change')]] : []),
 ])
@@ -186,7 +179,7 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
     :class="{ 'chart-legend-figures': figures }"
   >
     <li
-      v-for="one in named"
+      v-for="one in series"
       :key="one.key"
       class="chart-entry"
       @pointerenter="emit('point', one.key)"
@@ -208,6 +201,7 @@ const entryAttrs = (one: PeriodSeries) => ({ ...keyAttrs(one), ...markAttrs(seri
           aria-hidden="true"
           :data-height="one.height"
           :data-slot="one.slot"
+          :data-gaps="one.gaps"
           :data-tone="one.tone"
         />
         <span

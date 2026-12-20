@@ -127,6 +127,8 @@ const props = withDefaults(
        * (`incomplete`), its last where none is, rather than on its first.
        */
       live?: boolean
+      /** Name a lone series when the heading and scope only name its dimension. */
+      nameSingle?: boolean
       summaryLabels?: ChartSummaryLabels
     }
   >(),
@@ -159,6 +161,9 @@ const hatch = computed(() =>
   props.columns.some((column) => column.incomplete) ? props.words.hatch : undefined,
 )
 const empty = computed(() => !props.columns.length || !props.series.length)
+const legendEntries = computed(() =>
+  props.nameSingle || props.series.length > 1 ? props.series : [],
+)
 
 /** Whether anything in the chart acts, which gives its periods their least width. */
 const acting = computed(
@@ -341,8 +346,8 @@ function focus(event: FocusEvent, index: number, at: number | null) {
     />
     <template v-else>
       <ChartLegend
-        v-if="series.length > 1 || keys.outline || hatch || keys.change"
-        :series="series"
+        v-if="legendEntries.length || keys.outline || hatch || keys.change"
+        :series="legendEntries"
         :hatch="hatch"
         :outline="keys.outline"
         :change="keys.change"
@@ -442,6 +447,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
                       'series-pointed': segmentPointed(segment),
                     }"
                     :data-slot="segment.series.slot"
+                    :data-gaps="segment.series.gaps"
                     :data-series="segment.series.key"
                     :data-tooltip-row="segment.series.key"
                     :style="segmentPlace(one, at)"

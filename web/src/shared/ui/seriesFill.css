@@ -59,6 +59,24 @@
     --series-hue: var(--color-series-apart);
   }
 
+  /* The gaps cut only the paint. Even a narrow segment keeps its whole hit area, and the
+     unfinished period's mask still applies to the whole mark. */
+  &[data-gaps] {
+    --series-gap: var(--color-canvas);
+
+    display: grid;
+    grid-auto-flow: column;
+
+    &::after,
+    &[data-gaps='2']::before {
+      content: '';
+      justify-self: center;
+      inline-size: var(--space-half);
+      background: var(--series-gap);
+      pointer-events: none;
+    }
+  }
+
   &[data-slot='other'] {
     --series-hue: var(--color-series-other);
   }
@@ -102,6 +120,7 @@
     &[data-slot='apart'],
     &[data-slot='other'] {
       --series-hue: GrayText;
+      --series-gap: Canvas;
     }
 
     &[data-tone='quiet'] {
