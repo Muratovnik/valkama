@@ -1,0 +1,60 @@
+/* The context, the period bar and the results line up on the same grid in
+   each report. The space below the bar belongs to ReportRoom. */
+.report-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  color: var(--color-text);
+}
+
+.report-bar {
+  padding: var(--space-4) var(--size-page-gutter) var(--space-4) var(--space-5);
+}
+
+.report-body {
+  height: 100%;
+}
+
+.report-sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3) var(--size-page-gutter) var(--space-6) var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@container main (width <= 586px) {
+  .report-bar,
+  .report-sheet {
+    padding-inline-start: var(--space-3);
+  }
+}
+
+/* Reserve room for the section title, sorting, a row and a total. A narrow
+   table needs more room because its sort controls wrap. If they would cover
+   the rows, let this workspace pane scroll from its context to the last row.
+   Tables still own their horizontal scroll. */
+@container report-room (height < 18rem) or ((width <= 40rem) and (height < 24rem)) {
+  .report-body {
+    --size-section-table-limit: none;
+
+    height: auto;
+  }
+
+  .report-panel,
+  .report-rail {
+    align-self: start;
+  }
+
+  .report-sheet,
+  .report-panel,
+  .report-rail {
+    overflow: visible;
+    container-type: inline-size;
+  }
+}

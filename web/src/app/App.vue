@@ -41,6 +41,7 @@ import {
   overview,
   prefetchModule,
   primaryReport,
+  reportModule,
 } from '@/app/moduleViews.ts'
 
 import PlanningCardOverlay from '@/pages/planning/PlanningCardOverlay.vue'
@@ -638,7 +639,10 @@ const { resumeScope } = usePlatformEntryRestore({
                   (scope) => resume(inScope(tab.route.module_id, scope, tab.route), resumeScope)
                 "
               />
-              <div class="module-stage">
+              <div
+                class="module-stage"
+                :class="{ 'report-stage': reportModule(tab.route.module_id) }"
+              >
                 <AppModuleStage
                   :ref="(view) => registerModule(tab.key, view as ModuleView | null)"
                   :active-module="tab.route.module_id"
@@ -829,6 +833,11 @@ const { resumeScope } = usePlatformEntryRestore({
   @media (forced-colors: active) {
     border: 1px solid currentcolor;
   }
+}
+
+/* Short reports flow past their filters into their own workspace panel. */
+.report-stage {
+  overflow: visible;
 }
 
 /* Focus lands here when a press named no control to go back to. A ring around the whole

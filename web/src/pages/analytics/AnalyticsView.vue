@@ -106,6 +106,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { localDay } from '@/shared/lib/periodDays.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import ReportRoom from '@/shared/ui/ReportRoom.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import WaitStatus from '@/shared/ui/WaitStatus.vue'
@@ -499,7 +500,7 @@ defineExpose({ refresh })
 <template>
   <section
     ref="page"
-    class="analytics-page"
+    class="analytics-page report-page"
     :class="{ 'analytics-narrow': narrowScreen }"
     :aria-label="t('analytics.title')"
   >
@@ -511,7 +512,7 @@ defineExpose({ refresh })
     <AnalyticsBar
       v-show="!resultsOnly"
       :id="barId"
-      class="analytics-page-bar"
+      class="analytics-page-bar report-bar"
       :dimensions="filterDimensions"
       :filters-refused="filtersRefused"
       :last-event-at="read.lastEventAt.value"
@@ -526,184 +527,186 @@ defineExpose({ refresh })
       @refresh="refresh"
     />
 
-    <div class="analytics-body">
-      <AnalyticsRail
-        v-show="showsRail"
-        ref="rail"
-        class="analytics-page-rail"
-        :label="t('analytics.frame.sections')"
-        :list="narrowScreen"
-        :project-scoped="Boolean(projectId)"
-        :sections="sections"
-        :selected="view.by"
-        :tiles="tiles"
-        @choose="chooseSection"
-      />
-      <section
-        v-show="showsPanel"
-        ref="panelBox"
-        class="analytics-panel"
-        tabindex="-1"
-        :aria-label="sectionName"
-      >
-        <div
-          v-if="narrowScreen"
-          class="analytics-panel-head"
+    <ReportRoom>
+      <div class="analytics-body report-body">
+        <AnalyticsRail
+          v-show="showsRail"
+          ref="rail"
+          class="analytics-page-rail report-rail"
+          :label="t('analytics.frame.sections')"
+          :list="narrowScreen"
+          :project-scoped="Boolean(projectId)"
+          :sections="sections"
+          :selected="view.by"
+          :tiles="tiles"
+          @choose="chooseSection"
+        />
+        <section
+          v-show="showsPanel"
+          ref="panelBox"
+          class="analytics-panel report-panel"
+          tabindex="-1"
+          :aria-label="sectionName"
         >
-          <VButton
-            ref="back"
-            class="analytics-panel-back"
-            variant="text"
-            size="compact"
-            @click="showSections"
-          >
-            <VIcon
-              name="chevron-left"
-              :size="16"
-            />
-            {{ t('analytics.frame.back') }}
-          </VButton>
-          <VButton
-            v-if="customPanel"
-            variant="text"
-            size="compact"
-            :aria-controls="barId"
-            :aria-expanded="!resultsOnly"
-            @click="toggleResults"
-          >
-            {{ resultsLabel }}
-          </VButton>
-          <p
-            v-if="resultsOnly"
-            class="analytics-period-summary"
-          >
-            {{ periodSummary }}
-          </p>
-        </div>
-        <McpActivityPanel
-          v-if="view.by === MCP_ACTIVITY_SECTION"
-          ref="mcp"
-          :view="view"
-          :space="space"
-          :project-id="projectId"
-          :refreshes="refreshes"
-          :readable="mcpReadable"
-          @clear-unsupported="clearMcpFilters"
-        />
-        <QuotaPanel
-          v-else-if="quotaSection"
-          :read="quota.read.value"
-          :section="quotaSection"
-          :now="quota.now.value"
-          @retry="quota.refresh"
-        />
-        <PausesPanel
-          v-else-if="view.by === PAUSES_SECTION"
-          :view="view"
-          :refreshes="refreshes"
-          :scope="scope()"
-        />
-        <ContextPanel
-          v-else-if="view.by === CONTEXT_SECTION"
-          :project-id="projectId"
-          :read="context.read.value"
-          :anew="context.anew.value"
-          :empty-description="emptyDescription"
-          @retry="context.refresh"
-        />
-        <TimelinePanel
-          v-else-if="view.by === TIMELINE_SECTION"
-          :view="view"
-          :state-bytes="stateBytes"
-          :space="space"
-          :project-id="projectId"
-          :refreshes="refreshes"
-          @selection="(timeline) => change({ timeline, timelineMoment: undefined }, 'push')"
-        />
-        <WaitsPanel
-          v-else-if="view.by === WAITS_SECTION"
-          :view="view"
-          :state-bytes="stateBytes"
-          :space="space"
-          :project-id="projectId"
-          :route-scope="routeScope"
-          :refreshes="refreshes"
-          @selection="(timeline) => change({ timeline }, 'push')"
-        />
-        <PlatformStatePanel
-          v-else
-          :state="read.state.value"
-          :empty-description="emptyDescription"
-          reason-as-title
-          @retry="read.retry"
-        >
-          <template
-            v-if="
-              overview &&
-              mcpReadable &&
-              read.state.value.status === 'empty' &&
-              read.state.value.reason === 'analytics.empty.title'
-            "
-            #action
+          <div
+            v-if="narrowScreen"
+            class="analytics-panel-head"
           >
             <VButton
+              ref="back"
+              class="analytics-panel-back"
               variant="text"
               size="compact"
-              :data-open-section="MCP_ACTIVITY_SECTION"
-              @click="openFromCard(MCP_ACTIVITY_SECTION)"
-              >{{ t('mcpActivity.heading') }}</VButton
+              @click="showSections"
             >
-          </template>
-          <template #default="{ payload }">
-            <OverviewPanel
-              v-if="overview"
-              class="analytics-panel-fill"
-              :usage="payload"
-              :accounts="read.accounts.value"
-              :compared="read.comparedWith.value"
-              :period="read.bounds.value"
-              :filters="read.readWith.value"
-              :live="live"
-              :read-at="read.askedAt.value"
-              :measure="view.measure"
-              :project-scoped="Boolean(projectId)"
-              :scope="scopeWords.about"
-              :refused="reportRefused"
-              @update:measure="(measure) => change({ measure }, 'replace')"
-              @inspect="detail.inspect"
-              @step="narrowToPeriod"
-              @frame="(span, label) => narrowToPeriod(span, label, true)"
-              @open="openFromCard"
-              @retry="read.retry"
-            />
-            <TokenKindsPanel
-              v-else-if="view.by === TOKEN_KINDS_SECTION"
-              :usage="payload"
-              @retry="read.retry"
-            />
-            <DimensionPanel
-              v-else
-              :usage="payload"
-              :accounts="read.accounts.value"
-              :across="view.across"
-              :dimensions="filterDimensions"
-              :filters="read.readWith.value"
-              :live="live"
-              :read-at="read.askedAt.value"
-              :measure="view.measure"
-              :refused="reportRefused"
-              @update:measure="(measure) => change({ measure }, 'replace')"
-              @update:across="(across) => change({ across }, 'push')"
-              @inspect="detail.inspect"
-              @all="detail.all"
-              @step="narrowToPeriod"
-              @frame="(span, label) => narrowToPeriod(span, label, true)"
-              @retry="read.retry"
-            />
-          </template>
-        </PlatformStatePanel>
-      </section>
-    </div>
+              <VIcon
+                name="chevron-left"
+                :size="16"
+              />
+              {{ t('analytics.frame.back') }}
+            </VButton>
+            <VButton
+              v-if="customPanel"
+              variant="text"
+              size="compact"
+              :aria-controls="barId"
+              :aria-expanded="!resultsOnly"
+              @click="toggleResults"
+            >
+              {{ resultsLabel }}
+            </VButton>
+            <p
+              v-if="resultsOnly"
+              class="analytics-period-summary"
+            >
+              {{ periodSummary }}
+            </p>
+          </div>
+          <McpActivityPanel
+            v-if="view.by === MCP_ACTIVITY_SECTION"
+            ref="mcp"
+            :view="view"
+            :space="space"
+            :project-id="projectId"
+            :refreshes="refreshes"
+            :readable="mcpReadable"
+            @clear-unsupported="clearMcpFilters"
+          />
+          <QuotaPanel
+            v-else-if="quotaSection"
+            :read="quota.read.value"
+            :section="quotaSection"
+            :now="quota.now.value"
+            @retry="quota.refresh"
+          />
+          <PausesPanel
+            v-else-if="view.by === PAUSES_SECTION"
+            :view="view"
+            :refreshes="refreshes"
+            :scope="scope()"
+          />
+          <ContextPanel
+            v-else-if="view.by === CONTEXT_SECTION"
+            :project-id="projectId"
+            :read="context.read.value"
+            :anew="context.anew.value"
+            :empty-description="emptyDescription"
+            @retry="context.refresh"
+          />
+          <TimelinePanel
+            v-else-if="view.by === TIMELINE_SECTION"
+            :view="view"
+            :state-bytes="stateBytes"
+            :space="space"
+            :project-id="projectId"
+            :refreshes="refreshes"
+            @selection="(timeline) => change({ timeline, timelineMoment: undefined }, 'push')"
+          />
+          <WaitsPanel
+            v-else-if="view.by === WAITS_SECTION"
+            :view="view"
+            :state-bytes="stateBytes"
+            :space="space"
+            :project-id="projectId"
+            :route-scope="routeScope"
+            :refreshes="refreshes"
+            @selection="(timeline) => change({ timeline }, 'push')"
+          />
+          <PlatformStatePanel
+            v-else
+            :state="read.state.value"
+            :empty-description="emptyDescription"
+            reason-as-title
+            @retry="read.retry"
+          >
+            <template
+              v-if="
+                overview &&
+                mcpReadable &&
+                read.state.value.status === 'empty' &&
+                read.state.value.reason === 'analytics.empty.title'
+              "
+              #action
+            >
+              <VButton
+                variant="text"
+                size="compact"
+                :data-open-section="MCP_ACTIVITY_SECTION"
+                @click="openFromCard(MCP_ACTIVITY_SECTION)"
+                >{{ t('mcpActivity.heading') }}</VButton
+              >
+            </template>
+            <template #default="{ payload }">
+              <OverviewPanel
+                v-if="overview"
+                class="analytics-panel-fill"
+                :usage="payload"
+                :accounts="read.accounts.value"
+                :compared="read.comparedWith.value"
+                :period="read.bounds.value"
+                :filters="read.readWith.value"
+                :live="live"
+                :read-at="read.askedAt.value"
+                :measure="view.measure"
+                :project-scoped="Boolean(projectId)"
+                :scope="scopeWords.about"
+                :refused="reportRefused"
+                @update:measure="(measure) => change({ measure }, 'replace')"
+                @inspect="detail.inspect"
+                @step="narrowToPeriod"
+                @frame="(span, label) => narrowToPeriod(span, label, true)"
+                @open="openFromCard"
+                @retry="read.retry"
+              />
+              <TokenKindsPanel
+                v-else-if="view.by === TOKEN_KINDS_SECTION"
+                :usage="payload"
+                @retry="read.retry"
+              />
+              <DimensionPanel
+                v-else
+                :usage="payload"
+                :accounts="read.accounts.value"
+                :across="view.across"
+                :dimensions="filterDimensions"
+                :filters="read.readWith.value"
+                :live="live"
+                :read-at="read.askedAt.value"
+                :measure="view.measure"
+                :refused="reportRefused"
+                @update:measure="(measure) => change({ measure }, 'replace')"
+                @update:across="(across) => change({ across }, 'push')"
+                @inspect="detail.inspect"
+                @all="detail.all"
+                @step="narrowToPeriod"
+                @frame="(span, label) => narrowToPeriod(span, label, true)"
+                @retry="read.retry"
+              />
+            </template>
+          </PlatformStatePanel>
+        </section>
+      </div>
+    </ReportRoom>
     <DetailPanel
       :across="view.across"
       :compared="read.comparedWith.value"
@@ -725,29 +728,6 @@ defineExpose({ refresh })
 </template>
 
 <style scoped>
-/* The bar over the rail and the panel, the whole of the module's frame: the frame does not
-   scroll, the rail and the panel do, each on its own. The rail is a ground on the module's
-   panel, which is what parts it from the panel and the bar: a step of tone and air, no line.
-
-   The page stands on one grid of columns with the module's name over it. Its left line is
-   where the context bar starts that name, its inset in `AppContextBar.vue`, a step narrower in
-   a main column of 586px or less: the bar's first control and the edge of the rail's entries
-   (`AnalyticsRail`) stand on it, and taking turns, a section too. The bar and the panel end on
-   one right edge, the module's gutter in from the page's. */
-.analytics-page {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  height: 100%;
-  min-height: 0;
-  color: var(--color-text);
-}
-
-.analytics-page-bar {
-  padding: var(--space-4) var(--size-page-gutter) var(--space-4) var(--space-5);
-}
-
 /* One column while the list and a section take turns; beside each other, the rail's column is
    as wide as the rail asks, and the panel has the rest (`usePanelRoom` reads the rail's width to
    decide which). What the panel raises over itself — a table's held heading — stays inside it,
@@ -755,7 +735,6 @@ defineExpose({ refresh })
 .analytics-body {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-row: 2;
   min-height: 0;
   isolation: isolate;
 }
@@ -811,7 +790,6 @@ defineExpose({ refresh })
 }
 
 @container main (width <= 586px) {
-  .analytics-page-bar,
   .analytics-narrow .analytics-panel {
     padding-inline-start: var(--space-3);
   }
@@ -831,3 +809,5 @@ defineExpose({ refresh })
   font: var(--font-detail);
 }
 </style>
+
+<style scoped src="@/shared/ui/reportPage.css"></style>

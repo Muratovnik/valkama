@@ -4239,6 +4239,14 @@ scroll. In one 44-row list, the table frame reached into the eighth row. Only si
 fully visible between the sticky heading and total. Giving the table its full height let its
 heading move with the panel and shake behind the rows.
 
+Analytics, Agent decisions and Volumes share a short-pane layout. A pane can
+run out of room when filters wrap or when the workspace splits vertically.
+If the space below the filters cannot hold the headings, a readable row and
+the totals, scroll from the context and filters through the results in one
+column. Sorting and totals then travel with the rows. Wide tables still
+scroll sideways. Keep the focused item in view as the pane changes height
+and leave the neighbouring pane in place.
+
 The bar, the rail and the panel share the page's outer grid. The edge of the rail's entry
 boxes, the bar's first control and the page's heading share one left line. Entry names sit
 inside their boxes. Within the bar, the filters follow the period controls when they share a
@@ -5016,10 +5024,9 @@ reload or a link reads the same view; a choice rewrites the address in place, so
 the page instead of stepping through its choices. Choosing a custom period starts with the
 displayed first and last days, including the elapsed part of this week.
 
-The table is the section table Analytics stands on: it takes the rest of the window under the
-bar, wherever the bar's rows end, and scrolls inside its own frame under a heading row that
-stays, while the bar stays above it and the module's frame has nothing to scroll; a window too
-short for its least scrolls the page under the bar instead. Its columns are when, the point, the card — its reference over its
+The table uses the same layout as Analytics. It fills the space under the bar and scrolls
+inside its frame with a fixed heading. In a short pane the bar and table scroll together.
+Its columns are when, the point, the card — its reference over its
 title — the session that decided and what was decided, newest first; each heading sorts by its
 column, the moment newest first and words A to Z first. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
@@ -5060,7 +5067,7 @@ took and has left, the work outside goals, how work flowed in a period and the d
 estimates are judged by. Analytics stays the place of spend and quota: Volumes says what a goal
 spent only as the sum its rows carry. By default it stands in the rail's Understand group
 beside Analytics and Agent decisions. It fills the window with a fixed bar above a scrolling
-panel of sections.
+panel of sections. In a short pane the bar scrolls with the sections as in Analytics.
 
 Choose a space in the main store, one of its projects or all spaces in the context bar.
 For a space in an attached store, explain where to see the combined counts before
@@ -5168,9 +5175,9 @@ two, its time over its tokens, and the column of names takes the room that gives
 leaves a column past the frame, the words come down to their longest word and the figures' words
 to theirs, so at 1280 every column stands in the frame (Rows and tables). If the columns
 still need more space, each goal shows its name over labelled values. It keeps its depth,
-the same keyboard controls and the sort buttons over the tree. The table's frame is held to the panel's
-height, which the page's layout gives it, so a long tree scrolls in its frame under a heading row
-that stays, whatever rows the bar takes.
+the same keyboard controls and the sort buttons over the tree. A long tree scrolls in its
+frame under a fixed heading. In a short pane the sort buttons scroll with the tree to leave
+room for the goal name and figures.
 
 Under the goals, the work outside goals: the scope's tasks under no goal, by project and by
 label, each row saying how many stand in each category, the count of them beside the heading.

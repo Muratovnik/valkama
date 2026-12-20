@@ -226,6 +226,7 @@ defineExpose({
   <ModuleFrame
     v-else-if="report"
     :key="context?.primary.data_scope_id"
+    class="report-frame"
     :module="report"
     :label="moduleTitle"
   >
@@ -308,6 +309,10 @@ defineExpose({
 </template>
 
 <style scoped>
+.report-frame {
+  overflow: visible;
+}
+
 .report-restriction {
   padding: var(--space-4);
 }
