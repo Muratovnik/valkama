@@ -111,18 +111,36 @@ function decisionMark(entry: ActivityEntry) {
 }
 const groups = computed(() => {
   const { category, author } = selected.value
-  return groupHistory(
-    entries.value.filter(
-      (entry) =>
-        (!category || entry.kind === category) &&
-        (!author || entry.author === author) &&
-        matchesRecorded([entry, title(entry), detail(entry), decisionMark(entry)], query.value),
-    ),
-    (entry) => entry.at,
-  ).map((group) => ({
-    ...group,
-    runs: labelEditRuns(group.records, Boolean(query.value.trim() || category || author)),
-  }))
+  const text = query.value.trim()
+  const id = /^[#№]?\s*(\d+)$/u.exec(text)?.[1]
+  const exact = id && (text !== id || entries.value.some((entry) => String(entry.eventId) === id))
+  return groupHistory(entries.value, (entry) => entry.at).flatMap((group) => {
+    const date = groupLabel(group.date)
+    const records = group.records.filter((entry) => {
+      if ((category && entry.kind !== category) || (author && entry.author !== author)) return false
+      if (exact) return String(entry.eventId) === id
+      return (
+        !text ||
+        matchesRecorded(
+          [
+            date,
+            when(entry.at),
+            title(entry),
+            detail(entry),
+            decisionMark(entry),
+            actorName(entry.author),
+            entry.author,
+            entry.detail,
+            referenceValue(entry),
+          ],
+          text,
+        )
+      )
+    })
+    return records.length
+      ? [{ ...group, records, runs: labelEditRuns(records, Boolean(text || category || author)) }]
+      : []
+  })
 })
 const source = ref<ActivityEntry | null>(null)
 const sourceStatus = ref<'loading' | 'ready' | 'missing' | 'readOnly' | 'failed'>('loading')
@@ -195,7 +213,10 @@ const sourceMessages = {
       :data-kind="entry.kind"
     >
       <div class="entry-line">
-        <span class="entry-title">{{ title(entry) }}</span>
+        <span class="entry-title"
+          >{{ title(entry) }}
+          <span v-if="entry.eventId">{{ t('history.number', { id: entry.eventId }) }}</span></span
+        >
         <span class="entry-at">{{ when(entry.at) }}</span>
       </div>
       <p

@@ -127,5 +127,10 @@ export async function eitherUnderTheCount(
 export async function expectPutOff(drawer: Locator, terms: string) {
   const condition = drawer.locator('[data-fact="state"] [data-hindrance="deferred"]')
   await expect(condition).toBeVisible()
-  await expect(condition).toHaveText(terms)
+  const [until, reason] = terms.split(' — ')
+  if (!until || !reason) throw new Error('Expected the terms and reason')
+  const toggle = condition.getByRole('button', { name: until, exact: true })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(condition.getByText(reason, { exact: true })).toBeVisible()
 }

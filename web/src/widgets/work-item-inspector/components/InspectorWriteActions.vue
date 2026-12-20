@@ -13,21 +13,20 @@
  * scrolled away. The bar holds an action and no reason: a reason is a fact about
  * the item, and it goes with the facts.
  *
- * Whatever it offers it is one button, and it stays enabled through a write that says
- * so without doing anything. Focus lives on this button when the write is sent and
- * after it comes back: disabling it, or swapping it for the next offer's, dropped focus
- * to the page, and the keyboard reader started the card over.
  */
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { waitsOnWork } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
+import { canClaim } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -50,44 +49,85 @@ type Action = 'claim' | 'release'
 
 const action = computed<Action | null>(() => {
   const { item } = props
-  if (!item.open || WORK_ITEM_TREE.isContainer(item)) return null
-  if (item.claim_ref) return isWebAuthor(item.claim_ref) ? 'release' : null
-  return waitsOnWork(item) ? null : 'claim'
+  if (canClaim(item)) return 'claim'
+  return item.open &&
+    !WORK_ITEM_TREE.isContainer(item) &&
+    item.claim_ref &&
+    isWebAuthor(item.claim_ref)
+    ? 'release'
+    : null
 })
 
-const label = computed(() => t(action.value === 'release' ? 'workItem.release' : 'workItem.claim'))
+const menu = computed(() => {
+  const id = props.item.work_item_id
+  return [
+    {
+      key: 'claim',
+      kind: 'action' as const,
+      label: t('workItem.claim'),
+      disabled: props.busy,
+      select() {
+        if (!props.busy && props.item.work_item_id === id && action.value === 'claim') emit('claim')
+      },
+    },
+  ]
+})
 /** Absent rather than false, because `aria-disabled="false"` is a claim and not a default. */
 const held = computed(() => props.busy || undefined)
-const claims = computed(() => action.value === 'claim')
+const tools = ref<HTMLElement>()
 
 /** A scroll must not take focus away. Once Tab moves on, only the visible copy remains. */
 const focused = ref(false)
 const inert = computed(() => props.inactive && !focused.value)
 
-function press() {
-  if (props.busy) return
-  if (action.value === 'release') emit('release')
-  else if (action.value === 'claim') emit('claim')
-}
+watch(action, () => {
+  if (focused.value) void nextTick(() => placeFocus(tools.value?.querySelector('button')))
+})
 </script>
 
 <template>
   <div
     v-if="action"
+    ref="tools"
     class="write-actions"
   >
+    <VMenu
+      v-if="action === 'claim'"
+      align="start"
+      :label="t('workItem.noClaim')"
+      :entries="menu"
+    >
+      <template #trigger>
+        <VButton
+          class="write-action write-action-claim"
+          size="compact"
+          variant="text"
+          :aria-disabled="held"
+          :inert="inert"
+          flush
+          @blur="focused = false"
+          @focus="focused = true"
+        >
+          {{ t('workItem.noClaim') }}
+          <VIcon
+            name="chevron-down"
+            :size="14"
+          />
+        </VButton>
+      </template>
+    </VMenu>
     <VButton
+      v-else
       class="write-action"
       size="compact"
       variant="text"
-      :class="{ 'write-action-claim': claims }"
       :aria-disabled="held"
       :inert="inert"
       @blur="focused = false"
       @focus="focused = true"
-      @click="press"
+      @click="!busy && emit('release')"
     >
-      {{ label }}
+      {{ t('workItem.release') }}
     </VButton>
   </div>
 </template>

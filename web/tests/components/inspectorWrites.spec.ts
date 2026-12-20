@@ -314,7 +314,7 @@ describe('inspector writes and their refusals', () => {
     await flushPromises()
     expect(writes.at(-1)?.body).toEqual({ author: 'user', id: 'QA-320', release: true })
     expect(wrapper.findAll('.write-actions button').map((button) => button.text())).toEqual([
-      'Claim',
+      'Unassigned',
     ])
     wrapper.unmount()
   })

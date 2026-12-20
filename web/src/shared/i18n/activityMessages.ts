@@ -9,6 +9,9 @@ import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 export const activityMessages = {
   en: {
     history: {
+      number: '#{id}',
+      moved: 'State changed to “{state}”',
+      showEvent: 'Show in history',
       search: 'Search',
       category: 'Record category',
       all: 'All records',
@@ -48,6 +51,9 @@ export const activityMessages = {
   },
   ru: {
     history: {
+      number: '№{id}',
+      moved: 'Состояние изменено на «{state}»',
+      showEvent: 'Показать в истории',
       search: 'Поиск',
       category: 'Категория записи',
       all: 'Все записи',

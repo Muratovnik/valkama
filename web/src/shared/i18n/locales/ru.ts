@@ -798,7 +798,7 @@ export const ru = {
     priority: 'Приоритет',
     previousOwner: 'Ранее отвечал',
     previousHolder: 'Ранее отвечал: {holder}',
-    claim: 'Взять',
+    claim: 'Взять на себя',
     release: 'Отпустить',
     takeOver: 'Забрать себе',
     takeOverQuestion:
