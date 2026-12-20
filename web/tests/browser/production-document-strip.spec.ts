@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 import { aCardAsking, LINK, linkTo } from './documentBackend.ts'
 import { WINDOW } from './documentBeside.ts'
 import { test } from './test.ts'
+import { paneCommand } from './workspacePage.ts'
 
 const WORDS = {
   'en-US': {
@@ -41,7 +42,7 @@ for (const [locale, words] of Object.entries(WORDS))
       await grip.press('ArrowLeft')
       await expect(edge).toHaveAttribute('aria-valuenow', String(width))
 
-      await page.getByRole('button', { name: words.join }).press('Enter')
+      await paneCommand(page, words.join, (item) => item.press('Enter'))
       await expect(grip).toHaveCount(0)
       await expect(drawer).toBeVisible()
       await expect(reader).toBeHidden()

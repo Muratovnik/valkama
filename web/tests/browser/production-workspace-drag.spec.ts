@@ -11,7 +11,7 @@ import { identity, spaceRef, workItem } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
-import { visibleCard } from './workspacePage.ts'
+import { paneCommand, visibleCard } from './workspacePage.ts'
 import { expectTabStart, openBeside, placeCardRight } from './workspacePlacement.ts'
 
 async function startDrag(tab: Locator, x: number, y: number, kind: string) {
@@ -149,17 +149,16 @@ for (const { group, width, enter } of [
     await expect(draft).toBeInViewport({ ratio: 0.99 })
     const tabs = page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
     const tab = tabs.filter({ hasText: workItem.reference })
-    const swap = page.getByRole('button', { name: 'Swap panes' })
     const positions = async () => {
       const [item, editor] = await Promise.all([bounds(tile), bounds(draft)])
       return { tile: item.x, draft: editor.y }
     }
     const reading = await positions()
-    await swap.click()
+    await paneCommand(page, 'Swap panes')
     await expect(tabs.first()).toContainText(workItem.reference)
     await expect(tab).toBeFocused()
     await expect(draft).toBeInViewport({ ratio: 0.99 })
-    await swap.click()
+    await paneCommand(page, 'Swap panes')
     await expect(tabs.last()).toContainText(workItem.reference)
     await expect(tab).toBeFocused()
     await expect.poll(positions).toEqual(reading)
@@ -382,6 +381,10 @@ test('a vertical split keeps both readers and a separate board across a narrow v
   await expect(zones).toHaveCount(3)
   expect(await bounds(zones.last())).toEqual(preview)
   await expect(filter).toHaveValue(workItem.reference)
+  const upper = page.locator(`[id="${await analytics.getAttribute('aria-controls')}"]`)
+  await expect(upper).toHaveCSS('border-bottom-left-radius', radius)
+  await expect(upper).toHaveCSS('border-bottom-right-radius', '0px')
+  await expect(left).toHaveCSS('border-bottom-right-radius', '0px')
   const horizontal = page.getByRole('separator', { name: /Top pane height/u })
   await expect(horizontal).toHaveAttribute('aria-orientation', 'horizontal')
   const boundary = await bounds(horizontal)

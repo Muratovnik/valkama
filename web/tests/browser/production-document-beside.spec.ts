@@ -17,6 +17,7 @@ import {
 } from './documentBeside.ts'
 import { copiedTexts } from './pageClipboard.ts'
 import { test } from './test.ts'
+import { paneCommand } from './workspacePage.ts'
 
 /**
  * A document beside what it was opened from, in the built app with the real keyboard: the
@@ -315,7 +316,7 @@ test.describe('when navigation and a document compete for space', () => {
     await expect(link).toBeFocused()
     await expect(page.locator('.work-item-board')).toBeVisible()
     await expect(page.locator('[data-navigation="top"]')).toBeVisible()
-    await page.getByRole('button', { name: 'Show one pane' }).click()
+    await paneCommand(page, 'Show one pane')
     await expect(page.locator('[data-navigation="side"]')).toBeVisible()
   })
 

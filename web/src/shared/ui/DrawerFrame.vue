@@ -307,8 +307,12 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 100%;
-  background: var(--color-surface);
+  background: var(--color-drawer-ground, var(--color-surface));
   container: drawer / inline-size;
+
+  &.embedded {
+    --color-drawer-ground: var(--color-canvas);
+  }
 }
 
 /* One height whatever it shows. The identity may run under the action's cell, which
@@ -501,7 +505,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   z-index: 2;
   padding-block-end: var(--space-3);
   border-bottom: 1px solid var(--color-rule);
-  background: var(--color-surface);
+  background: var(--color-drawer-ground, var(--color-surface));
 }
 
 .drawer-frame-content {
