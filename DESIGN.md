@@ -3554,8 +3554,8 @@ chip's words off its middle. A read-only item with no labels has no such row. Th
 stay under the title, not above it: the title is what the card is found by, and editing
 controls over it would push it down by however many labels wrap. Every value stands at
 one height, the state chip's, so a wrap adds a row of that height and never a half step.
-Keep «Взять» or «Отпустить» beside the current holder, wrapping the action
-where space runs short. The overflow menu holds «Забрать себе».
+Offer «Взять на себя» in the «Не назначен» menu when the task can be claimed.
+Keep «Отпустить» beside the current holder, wrapping it where space runs short. The overflow menu holds «Забрать себе».
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.

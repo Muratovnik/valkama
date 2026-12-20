@@ -55,6 +55,7 @@ import InspectorTriageDecision from '@/widgets/work-item-inspector/components/In
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 import { agentCount, cardSessionLabels } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
+import { provideInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 import { inspectorTarget } from '@/widgets/work-item-inspector/utils/inspectorTarget.ts'
 import { provideDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
@@ -256,6 +257,16 @@ const { offersExecution, section, sections, shownSection, tabs } = useInspectorS
   agents: () => (pending.value ? null : agentCount(item.value?.agents ?? [], labelScope.value)),
   hasUsage: () => hasUsage.value,
 })
+
+provideInspectorHistory(
+  () => props.workflow,
+  (id) => {
+    activityQuery.value = `#${String(id)}`
+    activityFilters.value = {}
+    section.value = 'activity'
+    return tabs.tab('activity')
+  },
+)
 
 const analyticsOpen = computed(() => section.value === 'analytics')
 async function load() {

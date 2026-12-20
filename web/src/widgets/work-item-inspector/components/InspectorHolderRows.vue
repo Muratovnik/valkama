@@ -22,7 +22,7 @@ import { useI18n } from 'vue-i18n'
 
 import InspectorSessionName from '@/widgets/work-item-inspector/components/InspectorSessionName.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
-import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
+import { canClaim, isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 
 import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
@@ -78,6 +78,7 @@ const leaseText = computed(() => {
   const said = `${t('workItem.lease.label')}: ${state}`
   return detail ? `${said} — ${detail}` : said
 })
+const claimMenu = computed(() => props.writable && canClaim(props.item))
 const holder = computed(() => holderRef(props.item))
 const sessionLabel = useSessionLabel() ?? sessionStart
 const visibleId = computed(() => sessionLabel(actorSession(holder.value)))
@@ -181,7 +182,10 @@ defineExpose({ actionCell })
       v-else
       class="card-owner-tools"
     >
-      <div class="card-row-value card-holder-value">
+      <div
+        v-if="!claimMenu"
+        class="card-row-value card-holder-value"
+      >
         <!-- A session's link says the holder in its own hint; a bare name carries it here. -->
         <ExecutorLink
           v-if="holderExecutor?.session"
@@ -226,6 +230,7 @@ defineExpose({ actionCell })
         v-if="writable"
         ref="actionCell"
         class="card-action"
+        :class="{ 'card-row-value': claimMenu, 'card-holder-value': claimMenu }"
       >
         <InspectorWriteActions
           :inactive="actionPinned"

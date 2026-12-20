@@ -796,7 +796,7 @@ export const en = {
     priority: 'Priority',
     previousOwner: 'Previously responsible',
     previousHolder: 'Previously responsible: {holder}',
-    claim: 'Claim',
+    claim: 'Assign to me',
     release: 'Release',
     takeOver: 'Take over',
     takeOverQuestion:

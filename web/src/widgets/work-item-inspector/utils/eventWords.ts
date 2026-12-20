@@ -115,7 +115,7 @@ function labelWords(detail: string, t: Translate) {
 }
 
 /** The name the reader sees for a state of the card's workflow by its key; null for none. */
-type StateNamer = (key: string) => string | null
+export type StateNamer = (key: string) => string | null
 
 /**
  * A transition's key named through the card's workflow; a key it does not hold, or a card read
@@ -151,11 +151,16 @@ function noteWords(note: string, t: Translate, day: DaySayer) {
  * key's state in the card's workflow, and the service's own note in words. A key no state is
  * named by, and a line of another shape, read as recorded.
  */
-function moveWords(detail: string, nameState: StateNamer, t: Translate, day: DaySayer) {
+export function transitionParts(
+  detail: string,
+  nameState: StateNamer,
+  t: Translate,
+  day: DaySayer,
+) {
   const [, key, note] = /^([a-z][a-z0-9-]*)(?:: ([\s\S]*))?$/u.exec(detail) ?? []
   const name = key === undefined ? null : nameState(key)
-  if (name === null) return detail
-  return note === undefined ? name : `${name}: ${noteWords(note, t, day)}`
+  if (name === null) return { state: key ?? detail, reason: note ?? '' }
+  return { state: name, reason: note === undefined ? '' : noteWords(note, t, day) }
 }
 
 /** What the card already holds that names the things an event's line refers to. */
@@ -178,7 +183,8 @@ export function eventWords(event: RecordedEvent, context: EventContext) {
     // Both name the state an item came to stand in by its key.
     case 'created':
     case 'transitioned': {
-      return moveWords(event.detail, nameState, t, day)
+      const { state, reason } = transitionParts(event.detail, nameState, t, day)
+      return reason ? `${state}: ${reason}` : state
     }
     // An acceptance, a return, a triage mark, a card leaving, a split and a change of kind:
     // what the service writes in their lines, in words; an agent's own words as written.

@@ -42,6 +42,7 @@ import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
@@ -77,7 +78,7 @@ const deferral = computed(() => {
     day,
   )
   const line = `${t('workItem.closeActions.deferred.label')} ${until}`
-  return put.reason ? `${line} — ${put.reason}` : line
+  return { line, reason: put.reason }
 })
 
 /** The value an accepted open goal's menu names where it stands by: it is in no state. */
@@ -285,8 +286,20 @@ defineExpose({ requestMove })
         data-hindrance="deferred"
         class="deferral-detail"
       >
+        <VIcon
+          name="clock"
+          :size="16"
+        />
+        <VDisclosure
+          v-if="deferral.reason"
+          trailing
+        >
+          <template #summary>{{ deferral.line }}</template>
+          <RichText :source="deferral.reason" />
+        </VDisclosure>
         <RichText
-          :source="deferral"
+          v-else
+          :source="deferral.line"
           inline
         />
       </div>
@@ -368,6 +381,10 @@ defineExpose({ requestMove })
 }
 
 .deferral-detail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1);
+  align-items: baseline;
   flex-basis: 100%;
   min-width: 0;
   overflow-wrap: anywhere;

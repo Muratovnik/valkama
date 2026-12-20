@@ -101,11 +101,13 @@ useEventListener(
       @pointerenter="stay()"
       @pointerleave="leave()"
     >
-      <time :datetime="timing.last_activity_at"> {{ activityAt }} · {{ age }} </time>
+      <time :datetime="timing.last_activity_at">
+        <strong>{{ activityAt }}</strong> <span>{{ age }}</span>
+      </time>
       <time
         v-if="timing.state_since"
         :datetime="timing.state_since"
-        >{{ stateSince }} · {{ state }}</time
+        ><strong>{{ stateSince }}</strong> <span>{{ state }}</span></time
       >
       <span v-if="updated">{{ updated }}</span>
     </span>
@@ -115,7 +117,12 @@ useEventListener(
 <style scoped>
 .activity-facts {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-3);
   user-select: text;
+}
+
+.activity-facts time {
+  display: grid;
+  gap: var(--space-1);
 }
 </style>

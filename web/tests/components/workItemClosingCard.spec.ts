@@ -250,25 +250,24 @@ const hindrances = (item: WorkItem) => stateRow(item).wrapper
 describe('put-off work beside its state and a marked step on Overview', () => {
   it('shows the terms beside the state without interaction', () => {
     const day = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00' }))
-    expect(day.get('[data-hindrance="deferred"]').text()).toBe(
-      'Put off until November 20 — After the release',
-    )
+    expect(day.get('[data-hindrance="deferred"]').text()).toContain('After the release')
+    expect(day.get('[data-hindrance="deferred"] button').text()).toBe('Put off until November 20')
     day.unmount()
     const card = hindrances(deferred({ until_item: 'QA-12' }))
-    expect(card.get('[data-hindrance="deferred"]').text()).toContain(
-      'Put off until QA-12 closes — After the release',
+    expect(card.get('[data-hindrance="deferred"] button').text()).toContain(
+      'Put off until QA-12 closes',
     )
     expect(hindrances(task()).find('[data-hindrance]').exists()).toBe(false)
   })
 
   it('says until how many new comments, alone or with a day, whichever comes first', () => {
     const counted = hindrances(deferred({ until_comments: 3 }))
-    expect(counted.get('[data-hindrance="deferred"]').text()).toBe(
-      'Put off until 3 new comments — After the release',
+    expect(counted.get('[data-hindrance="deferred"] button').text()).toBe(
+      'Put off until 3 new comments',
     )
     const either = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00', until_comments: 1 }))
-    expect(either.get('[data-hindrance="deferred"]').text()).toBe(
-      'Put off until November 20 or until 1 new comment, whichever comes first — After the release',
+    expect(either.get('[data-hindrance="deferred"] button').text()).toBe(
+      'Put off until November 20 or until 1 new comment, whichever comes first',
     )
   })
 

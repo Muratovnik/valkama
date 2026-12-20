@@ -189,7 +189,7 @@ for (const { group, width, enter } of [
   })
 }
 
-test('the card keeps the board in reach and places Claim next to the unassigned holder', async ({
+test('the card keeps the board in reach and offers assignment from the unassigned holder', async ({
   page,
 }, info) => {
   const { card, left, right, filter, tile, original } = await openBeside(page)
@@ -208,15 +208,14 @@ test('the card keeps the board in reach and places Claim next to the unassigned 
   await expect(current).toHaveCSS('box-shadow', 'none')
   const priority = card.getByRole('combobox', { name: /^Priority:/u })
   const state = card.getByRole('combobox', { name: /^State:/u })
-  const claim = card.getByRole('button', { name: 'Claim', exact: true })
-  const holder = card.locator('[data-fact="holder"]').getByText('Unassigned', { exact: true })
-  await expect(claim).toBeVisible()
-  await expect(holder).toBeVisible()
-  const owner = await bounds(holder)
-  const action = await bounds(claim)
-  expect(action.x).toBeGreaterThanOrEqual(owner.x + owner.width)
-  expect(action.x - (owner.x + owner.width)).toBeLessThan(32)
-  expect(Math.abs(owner.y + owner.height / 2 - action.y - action.height / 2)).toBeLessThan(4)
+  const claim = card
+    .locator('[data-fact="holder"]')
+    .getByRole('button', { name: 'Unassigned', exact: true })
+  await expect(claim).toHaveAttribute('aria-haspopup', 'menu')
+  await claim.click()
+  await expect(page.getByRole('menuitem', { name: 'Assign to me' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(claim).toBeFocused()
   const first = await bounds(priority)
   const second = await bounds(state)
   expect(Math.abs(first.y - second.y)).toBeLessThan(2)
