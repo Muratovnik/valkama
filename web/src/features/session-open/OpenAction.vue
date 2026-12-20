@@ -472,6 +472,7 @@ watch(
 .open-action.named .open-action-words {
   column-gap: var(--space-1);
 }
+
 .holder-read {
   min-width: 0;
 }
