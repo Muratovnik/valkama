@@ -4,6 +4,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { fetchTurnResults, recordOpenedResult } from '@/shared/api/turnResultApi.ts'
@@ -54,7 +55,11 @@ const rows = computed(() =>
     retry: unsaved.value.has(turnKey(row)),
   })),
 )
-const root = ref<HTMLElement | null>(null)
+const root = useResultFocus((panel, index) => {
+  const remaining = panel.querySelectorAll('li')
+  const next = remaining[Math.min(index, remaining.length - 1)]
+  return next?.querySelector('button') ?? panel.querySelector('button') ?? panel
+})
 let mounted = true
 let current: AbortController | undefined
 const scopeKey = computed(() => JSON.stringify(props.scope))
@@ -64,7 +69,7 @@ function interacting() {
   // a message with no rows must not prevent recovery on the next poll.
   return (
     (items.value.length > 0 && root.value?.matches(':hover')) ||
-    root.value?.contains(document.activeElement)
+    (document.activeElement !== root.value && root.value?.contains(document.activeElement))
   )
 }
 
@@ -134,6 +139,7 @@ defineExpose({ refresh: () => void refresh(true) })
 <template>
   <section
     ref="root"
+    tabindex="-1"
     class="turn-results"
     :aria-label="t('requests.hub.results')"
   >

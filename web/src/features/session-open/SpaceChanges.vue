@@ -3,6 +3,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
+
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -13,6 +15,7 @@ import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{ scope: QuestionScope }>()
 const emit = defineEmits<{ open: [route: PlatformRoute] }>()
 const { t, d } = useI18n()
+useResultFocus((panel) => panel.querySelector<HTMLElement>('button[aria-expanded]'))
 const page = ref<Awaited<ReturnType<typeof fetchSpaceChanges>>>()
 const first = ref(false)
 const failed = ref(false)
@@ -113,7 +116,10 @@ defineExpose({
 </script>
 
 <template>
-  <section :aria-label="t('requests.hub.changes')">
+  <section
+    ref="root"
+    :aria-label="t('requests.hub.changes')"
+  >
     <VButton
       size="compact"
       :aria-expanded="visible"
