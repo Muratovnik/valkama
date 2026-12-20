@@ -109,11 +109,18 @@ for (const sample of [
     await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), sample.locale)
     const { writes, next } = await openDirectory(page)
     const hub = page.getByRole('dialog', { name: sample.title })
-    const questions = (key: string) =>
-      page.locator('[data-part="waiting"]').filter({ hasText: key })
+    const questions = async (key: string) => {
+      await page.getByRole('button', { name: new RegExp(sample.title, 'u') }).press('Enter')
+      await hub.getByRole('combobox').first().press('Enter')
+      await page
+        .getByRole('option', {
+          name: new RegExp(`^(?:Questions in |Вопросы в пространстве «)${key}»?$`, 'u'),
+        })
+        .click()
+    }
     const author = hub.getByRole('button', { name: /Review notes/u })
     const draft = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
-    await questions('MAIN').press('Enter')
+    await questions('MAIN')
     await draft.press('Space')
     await expect(draft).toBeChecked()
     await author.press('Enter')
@@ -122,7 +129,7 @@ for (const sample of [
     await author.press('Enter')
     await expect(hub).toBeHidden()
     await page.getByRole('tab', { name: sample.home, exact: true }).press('Enter')
-    await questions('NEXT').press('Enter')
+    await questions('NEXT')
     await expect(hub.getByText('Next decision?')).toBeVisible()
     await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
     await expect(draft).not.toBeChecked()
@@ -137,7 +144,7 @@ for (const sample of [
         },
       ])
     await page.keyboard.press('Escape')
-    await questions('MAIN').press('Enter')
+    await questions('MAIN')
     await expect(hub.getByText('Main decision?')).toBeVisible()
     await expect(draft).toBeChecked()
   })
