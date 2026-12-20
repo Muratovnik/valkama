@@ -205,6 +205,8 @@ describe('background work leaves what is drawn in place', () => {
   })
 
   it('keeps the space directory drawn while it is refreshed and says when the refresh failed', async () => {
+    const received = '2030-01-01T10:00:00.000Z'
+    vi.setSystemTime(new Date(received))
     const directory: PlatformPlanningPayload = {
       interface_version: 'valkama-planning',
       scope: { kind: 'global' },
@@ -217,15 +219,24 @@ describe('background work leaves what is drawn in place', () => {
     await flushPromises()
     expect(portfolio.state.value.status).toBe('ready')
 
+    vi.setSystemTime(new Date('2030-01-01T11:00:00Z'))
     const again = deferred<PlatformPlanningPayload>()
     vi.mocked(fetchPlatformPlanning).mockReturnValueOnce(again.promise)
     void portfolio.load()
     // A second read is a refresh: its payload stays, marked stale.
-    expect(portfolio.state.value).toMatchObject({ status: 'degraded', payload: { spaces: [] } })
+    expect(portfolio.state.value).toMatchObject({
+      status: 'degraded',
+      observed_at: received,
+      payload: { spaces: [] },
+    })
     expect('reason' in portfolio.state.value).toBe(false)
     again.refuse(new Error('offline'))
     await flushPromises()
-    expect(portfolio.state.value).toMatchObject({ status: 'degraded', payload: { spaces: [] } })
+    expect(portfolio.state.value).toMatchObject({
+      status: 'degraded',
+      observed_at: received,
+      payload: { spaces: [] },
+    })
     expect('reason' in portfolio.state.value).toBe(true)
   })
 })

@@ -16,7 +16,6 @@ const props = withDefaults(
   defineProps<{
     state: PlatformUiState<T>
     compact?: boolean
-    degradedLabel?: string
     emptyDescription?: string
     /** A short, complete error can serve as the entire heading. */
     reasonAsTitle?: boolean
@@ -155,9 +154,7 @@ defineExpose({ waitHeld: presence.held })
         :size="18"
       />
       <span
-        ><strong class="platform-state-banner-label">{{
-          degradedLabel ?? t('platform.states.degraded')
-        }}</strong
+        ><strong class="platform-state-banner-label">{{ t('platform.states.degraded') }}</strong
         >{{ reasonText }}</span
       >
     </aside>

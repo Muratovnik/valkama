@@ -66,6 +66,7 @@ describe('a background refresh leaves the rendered view in place', () => {
     await nextTick()
 
     const banner = panel.get('.platform-state-banner')
+    expect(banner.text()).toContain('Показаны ранее полученные данные')
     expect(banner.text()).toContain('the board service did not answer')
     expect(banner.attributes('data-tone')).toBe('warning')
     expect(banner.classes()).not.toContain('degraded')

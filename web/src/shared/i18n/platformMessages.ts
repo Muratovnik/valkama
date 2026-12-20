@@ -36,7 +36,7 @@ export const platformMessages = {
       'error': 'Could not load this view',
       'unavailable': 'Unavailable',
       'permission-denied': 'Permission denied',
-      'degraded': 'Showing degraded data',
+      'degraded': 'Showing previously loaded data',
       'refreshing': 'Refreshing…',
       'contractInvalidDetail':
         'This build cannot read the response from the local service. Update or restart Valkama, then retry.',
@@ -135,7 +135,7 @@ export const platformMessages = {
       'error': 'Не удалось загрузить представление',
       'unavailable': 'Недоступно',
       'permission-denied': 'Доступ запрещён',
-      'degraded': 'Показаны неполные данные',
+      'degraded': 'Показаны ранее полученные данные',
       'refreshing': 'Обновление…',
       'contractInvalidDetail':
         'Эта сборка не может прочитать ответ локального сервиса. Обновите или перезапустите Valkama и повторите.',

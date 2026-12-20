@@ -279,7 +279,6 @@ defineExpose({ refresh: read.refresh })
       </p>
       <PlatformStatePanel
         :state="read.state.value"
-        :degraded-label="t('volumes.retained')"
         :empty-description="t('volumes.emptyDescription')"
         @retry="read.refresh"
       >
