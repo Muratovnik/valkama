@@ -97,13 +97,14 @@ export function useLineActions() {
  * asked of `inspect` with the value's filter and its name, or the card opened elsewhere.
  */
 export function useLineMarks(options: {
+  words?: ReturnType<typeof useSpendingWords>
   by: () => UsageDimension
   /** A value pressed to open its panel: its filter value, and its name. */
   inspect: (value: string | null, label: string) => void
   lines: () => readonly SpendingLine[]
 }) {
   const actions = useLineActions()
-  const words = useSpendingWords()
+  const words = options.words ?? useSpendingWords()
   const byKey = computed(() => new Map(options.lines().map((line) => [line.key, line])))
 
   /** What a press on a line acts on is called: its value, the first of a pair, which it acts as. */

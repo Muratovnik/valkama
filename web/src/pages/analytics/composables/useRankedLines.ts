@@ -21,6 +21,7 @@ import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type { RankedRow } from '@/shared/ui/chartGeometry.ts'
 
 export function useRankedLines(options: {
+  words?: ReturnType<typeof useSpendingWords>
   by: () => UsageDimension
   /** A value pressed to open its side panel: its filter value, and its name. */
   inspect: (value: string | null, label: string) => void
@@ -31,8 +32,8 @@ export function useRankedLines(options: {
   /** What every value of the breakdown adds up to, listed or not: what `shared` says each share of. */
   whole: () => number
 }) {
-  const words = useSpendingWords()
-  const marks = useLineMarks(options)
+  const words = options.words ?? useSpendingWords()
+  const marks = useLineMarks({ ...options, words })
 
   const rows = computed<RankedRow[]>(() =>
     options.lines().map((line) => {

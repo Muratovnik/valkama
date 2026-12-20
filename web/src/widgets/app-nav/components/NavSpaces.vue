@@ -296,7 +296,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
               :aria-description="describe(row)"
               :aria-keyshortcuts="row.order?.keys"
               @keydown="shortcut($event, row.order)"
-              @click="emit('open-session', row.target, row.title, group.key)"
+              @click="emit('open-session', row.target, row.label, group.key)"
             >
               <SessionSign
                 v-if="row.sign && !store.stale"

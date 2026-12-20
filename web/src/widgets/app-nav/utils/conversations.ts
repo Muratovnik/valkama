@@ -1,4 +1,4 @@
-import { similarNames } from '@/widgets/app-nav/utils/liveList.ts'
+import { conversationIdentities } from '@/widgets/app-nav/utils/liveList.ts'
 import type { LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
 import { rowStatus } from '@/widgets/app-nav/utils/liveWords.ts'
 
@@ -63,12 +63,15 @@ export function conversations(
   }
 
   const list = [...grouped.values()]
-  // Only the rail needs the short id. Tabs compare the original titles of open readers.
-  const similar = similarNames(list, (item) => item.title)
+  const identity = conversationIdentities(
+    list,
+    (item) => item.title,
+    (item) => item.target.session_id,
+  )
   return list
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated.localeCompare(a.updated))
     .map((item) => ({
       ...item,
-      label: similar(item) ? `${item.target.session_id.slice(-8)} · ${item.title}` : item.title,
+      label: [identity(item), item.title].filter(Boolean).join(' · '),
     }))
 }

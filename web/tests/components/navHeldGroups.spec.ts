@@ -140,19 +140,20 @@ describe('spaces and conversations', () => {
     expect(activity()).toBe('working')
   })
 
-  it('keeps the short id in the rail while passing the original title to the tab', async () => {
+  it('passes the visible conversation name to the tab even for matching session tails', async () => {
     const title = 'Return to the report on Tuesday'
     const sessions = [
-      liveSession('chat-101', { title }),
-      liveSession('chat-102', { title: 'Return to the report on Friday' }),
+      liveSession('history-00112233', { title }),
+      liveSession('recent-00112233', { title: 'Return to the report on Friday' }),
     ]
     useLiveWorkStore().accept(liveFrame([liveSpace('MAIN', [], { sessions })]))
     const wrapper = mountRail('live')
-    const entry = wrapper.get('[data-nav-session="chat-101"]')
-    expect(entry.text()).toContain(`chat-101 · ${title}`)
+    const entry = wrapper.get('[data-nav-session="history-00112233"]')
+    expect(entry.text()).toContain(`histor…2233 · ${title}`)
+    expect(wrapper.get('[data-nav-session="recent-00112233"]').text()).toContain('recent…2233')
     await entry.trigger('click')
     expect(wrapper.emitted('open-session')).toEqual([
-      [{ session_id: 'chat-101', client: 'claude' }, title, 'MAIN'],
+      [{ session_id: 'history-00112233', client: 'claude' }, `histor…2233 · ${title}`, 'MAIN'],
     ])
   })
 

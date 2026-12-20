@@ -173,9 +173,20 @@ describe('workspace destinations', () => {
     state.openConversation({ session_id: 'history-00112233' }, 'Review', 'TEAM')
     state.openConversation({ session_id: 'recent-00112233' }, 'Review', 'TEAM')
     expect(state.tabs.value.slice(1).map((tab) => tab.label)).toEqual([
-      '#2 · Review',
-      '#3 · Review',
+      'histor…2233 · Review',
+      'recent…2233 · Review',
     ])
+  })
+
+  it('keeps repeated board keys tied to their stores after moving a tab', async () => {
+    const state = workspace()
+    const second = { ...space_ref, data_scope_id: `${space_ref.data_scope_id.slice(0, -1)}8` }
+    state.route.value = { ...board, scope: { kind: 'space', space_ref: second } }
+    await nextTick()
+    const labels = () => state.tabs.value.map((tab) => tab.label)
+    expect(labels()).toEqual(['TEAM · …7a36e9', 'TEAM · …7a36e8'])
+    state.reorder(state.active.value, 0)
+    expect(labels()).toEqual(['TEAM · …7a36e8', 'TEAM · …7a36e9'])
   })
 
   it('names boards by space and project and leaves the module name to assistive technology', async () => {

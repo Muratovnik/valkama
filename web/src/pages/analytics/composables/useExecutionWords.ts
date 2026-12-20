@@ -1,15 +1,17 @@
 /** Execution labels shared by the analytics charts, filters, tables and session details. */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { environmentLabel } from '@/pages/analytics/utils/environmentLabel.ts'
 import { valueKind } from '@/pages/analytics/utils/usageValues.ts'
 
-import type { UsageDimension, UsageGroupValue } from '@/shared/api/analyticsApi.ts'
+import type { UsageDimension, UsageGroupValue, UsageRow } from '@/shared/api/analyticsApi.ts'
+import { conversationLabels } from '@/shared/lib/actor.ts'
 
-/** How much of a session's id names it beside its client: enough to tell two apart. */
+/** The ordinary start shown beside the client of an unnamed session. */
 const SESSION_PREFIX = 8
 
-export function useExecutionWords() {
+export function useExecutionWords(rows?: () => readonly UsageRow[]) {
   const i18n = useI18n()
   const { t } = i18n
 
@@ -40,13 +42,37 @@ export function useExecutionWords() {
   }
 
   /** Where it ran, if the session records it, beside the start of its id. */
-  const sessionPlace = (value: UsageGroupValue & { id: string }) => {
+  const sessionPlace = (
+    value: UsageGroupValue & { id: string },
+    id = value.id.slice(0, SESSION_PREFIX),
+  ) => {
     const client =
       value.opened_host || value.opened_in
         ? environmentName(value.opened_in ?? '', value)
         : value.family
-    return [client, value.id.slice(0, SESSION_PREFIX)].filter(Boolean).join(' · ')
+    return [client, id].filter(Boolean).join(' · ')
   }
+
+  // Compare distinct sessions before folding the list. A split can repeat one session.
+  const identities = computed(() => {
+    const groups = new Map<string, Set<string>>()
+    for (const { group } of rows?.() ?? []) {
+      const session = group.executor
+      if (!session?.id) continue
+      const name = session.title || sessionPlace({ ...session, id: session.id })
+      const key = name.trim().toLowerCase()
+      const ids = groups.get(key) ?? new Set<string>()
+      ids.add(session.id)
+      groups.set(key, ids)
+    }
+    const labels = new Map<string, string>()
+    for (const ids of groups.values()) {
+      if (ids.size < 2) continue
+      const label = conversationLabels(ids)
+      for (const id of ids) labels.set(id, label(id))
+    }
+    return labels
+  })
 
   /**
    * What a value's name leaves out, for its hint and its table: the client and the start of the id
@@ -67,7 +93,12 @@ export function useExecutionWords() {
   ) {
     if (name === 'launch_class' && value.id === 'build')
       return t('analytics.values.buildLaunch', { code: value.id })
-    if (name === 'executor') return value.title ?? sessionPlace(value)
+    if (name === 'executor') {
+      const identity = identities.value.get(value.id)
+      return value.title
+        ? [identity, value.title].filter(Boolean).join(' · ')
+        : sessionPlace(value, identity)
+    }
     if (name === 'environment')
       return value.id.startsWith('client:') || (!value.family && !value.opened_host)
         ? environmentLabel(value.id, t)
