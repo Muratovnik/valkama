@@ -17,7 +17,7 @@ from typing import ClassVar
 from unittest import mock
 
 from server import store
-from server.planning import requests, service, words
+from server.planning import item_tree, requests, service, words
 
 
 def field(label: str) -> dict:
@@ -354,7 +354,8 @@ class WordSearchTests(_Store):
                     )
             return mock.DEFAULT
 
-        with mock.patch.object(service, "_presented", wraps=service._presented, side_effect=merge):
+        explain = "finder_details" if mode == "finder" else "page_hits"
+        with mock.patch.object(words, explain, wraps=getattr(words, explain), side_effect=merge):
             if mode == "page":
                 [item] = service.search_work_items_page(self.conn, [query, "Absent"])["work_items"]
             else:
@@ -638,6 +639,22 @@ class SearchPageTests(_Store):
                 self.assertNotIn(
                     "found_by", {key for row in self.page(asked)["work_items"] for key in row}
                 )
+
+    def test_one_tree_covers_the_page_and_its_looser_matches_across_spaces(self) -> None:
+        service.create_planning_space(self.conn, name="Other", key="OTH")
+        main = self.item("Brass valve")
+        other = service.create_work_item(self.conn, space="OTH", title="Copper pipe")
+        spare = service.create_work_item(self.conn, space="OTH", title="Brass spool")
+        for queries, expected in (
+            (["brass valve"], [main]),
+            (["brass valve", "copper pipe"], [main, other]),
+        ):
+            with self.subTest(queries=queries):
+                with mock.patch.object(item_tree, "of_spaces", wraps=item_tree.of_spaces) as trees:
+                    answer = self.page(queries, any_word=True)
+                self.assertEqual(self.references(expected), self.references(answer["work_items"]))
+                self.assertEqual([spare["reference"]], self.references(answer["any_word"]))
+                trees.assert_called_once()
 
     def test_a_page_of_several_queries_is_cut_when_any_query_had_more(self) -> None:
         for number in range(3):
