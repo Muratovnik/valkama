@@ -20,7 +20,7 @@ export const volumesMessages = {
     },
     filter: {
       kind: 'Kind',
-      placeholder: 'Kind or label',
+      placeholder: 'Find kind or label',
       field: 'Filter tasks',
       empty: 'No labels in this scope',
       noMatch: 'No matches',
@@ -193,7 +193,7 @@ export const volumesMessages = {
     },
     filter: {
       kind: 'Тип',
-      placeholder: 'Тип или метка',
+      placeholder: 'Найти тип или метку',
       field: 'Фильтр задач',
       empty: 'В этой выборке нет меток',
       noMatch: 'Совпадений нет',

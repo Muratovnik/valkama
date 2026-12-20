@@ -58,6 +58,7 @@ const props = withDefaults(
     subtitle?: string
     surfaceClass?: string
     writeAction?: string
+    variant?: 'drawer' | 'dialog'
     /** No confirmation came back. A retry requires the user to check the outcome. */
     writeUnconfirmed?: boolean
     writeWarning?: string
@@ -88,6 +89,7 @@ const emit = defineEmits<{
 /** Absent rather than false, because `aria-busy="false"` is a claim and not a default. */
 const busyMark = computed(() => props.busy || props.writing || undefined)
 const frameTag = computed(() => (props.asForm ? 'form' : 'div'))
+const drawer = computed(() => props.variant === 'drawer')
 const frame = ref<HTMLElement | null>(null)
 
 function requestClose() {
@@ -193,6 +195,7 @@ function keepClear() {
 <template>
   <OverlayHost
     layer="command"
+    :variant="variant"
     :open="open"
     :title="title"
     :aria-label="title"
@@ -209,7 +212,7 @@ function keepClear() {
       :is="frameTag"
       ref="frame"
       class="dialog-frame"
-      :class="{ 'is-paired': pane, 'is-reader': reader }"
+      :class="{ 'is-paired': pane, 'is-reader': reader, 'is-drawer': drawer }"
       :aria-busy="busyMark"
       @submit.self.prevent="requestSubmit"
     >
@@ -326,6 +329,14 @@ function keepClear() {
   &.is-paired,
   &.is-reader {
     flex: 1 1 auto;
+  }
+
+  &.is-drawer {
+    flex: 1 1 auto;
+    max-height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 

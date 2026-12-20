@@ -434,9 +434,7 @@ describe('the bar', () => {
     const refresh = page.get('.analytics-refresh')
     expect(refresh.attributes('aria-label')).toBe('Обновить')
     expect(refresh.text()).toBe('')
-    expect(page.get('.analytics-filter-add input').attributes('placeholder')).toBe(
-      'Добавить фильтр',
-    )
+    expect(page.get('.analytics-filter-add input').attributes('placeholder')).toBe('Быстрый поиск')
     expect(names(page)[0]).toBe('Обзор')
   })
 

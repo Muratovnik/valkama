@@ -57,8 +57,10 @@ import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.t
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import { periodDays } from '@/shared/lib/periodDays.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import FacetDrawer from '@/shared/ui/FacetDrawer.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
+import FilterTrigger from '@/shared/ui/FilterTrigger.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -235,7 +237,15 @@ defineExpose({ refresh: read.refresh })
         @chips="focusChips"
         @pick="filter.pick"
         @remove-last="filter.takeOutLast"
-      />
+      >
+        <template #trigger>
+          <FilterTrigger
+            v-model:open="filter.panel.open.value"
+            :dirty="filter.panel.dirty.value"
+            compact
+          />
+        </template>
+      </FacetFilter>
       <template #under>
         <div
           v-if="chips.length"
@@ -338,6 +348,14 @@ defineExpose({ refresh: read.refresh })
         </PlatformStatePanel>
       </div>
     </ReportRoom>
+    <FacetDrawer
+      v-model:open="filter.panel.open.value"
+      :source="filter.source"
+      :refused="refused"
+      @pick="filter.pick"
+      @apply="filter.panel.apply"
+      @cancel="filter.panel.cancel"
+    />
     <DialogFrame
       placement="start"
       :as-form="false"
