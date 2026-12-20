@@ -1,5 +1,7 @@
 import { expect } from '@playwright/test'
 
+import { filterRouteState } from '@/entities/work-item/utils/workFilter.ts'
+
 import { installBackend } from './backend.ts'
 import { boardSpace } from './boardFixtures.ts'
 import { boardRoute, openBoard, serve as serveLanes } from './boardPage.ts'
@@ -9,6 +11,23 @@ import { identity, workItem } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 import { placeCardRight } from './workspacePlacement.ts'
+
+test('the active count route opens on the match and refining it leaves it in place', async ({
+  page,
+}) => {
+  await serve(page, 'en', 800)
+  await page.goto(boardRoute(filterRouteState({ text: '', category: ['active'] })))
+  const match = page.locator('[data-board-tile="MAIN-610"]')
+  const board = page.locator('[data-board-columns]')
+  await expect(match).toBeInViewport({ ratio: 0.98 })
+  const left = await board.evaluate((node) => node.scrollLeft)
+  const field = page.getByRole('combobox', { name: 'Filter work' })
+  await field.fill('blocker')
+  await field.press('Escape')
+  await expect(field).toHaveValue('blocker')
+  await expect(match).toBeInViewport({ ratio: 0.98 })
+  expect(await board.evaluate((node) => node.scrollLeft)).toBe(left)
+})
 
 for (const width of [390, 1280])
   for (const [query, count, target] of [
@@ -28,7 +47,12 @@ for (const width of [390, 1280])
       await field.fill(query)
       await field.press('Escape')
       await expect(tiles).toHaveCount(count)
+      await expect(tiles.first()).toBeInViewport()
+      await expect(field).toBeFocused()
       await page.setViewportSize({ width: 390, height: 844 })
+      await board.evaluate((node) => {
+        node.scrollLeft = 0
+      })
       await expect(tiles.first()).not.toBeInViewport()
       await expect(reveal).toHaveText(`First · ${target}`)
       await expect(reveal).toHaveAccessibleDescription('Go to the first card on the board')
@@ -44,7 +68,7 @@ for (const width of [390, 1280])
       await field.fill(query)
       await field.press('Escape')
       await expect(tiles).toHaveCount(count)
-      await expect(tiles.first()).not.toBeInViewport()
+      await expect(tiles.first()).toBeInViewport()
       await reveal.press('Enter')
       await expect(opener).toBeFocused()
       await expect(tiles.first()).toBeInViewport({ ratio: 0.98 })

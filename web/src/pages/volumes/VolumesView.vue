@@ -397,7 +397,7 @@ defineExpose({ refresh: read.refresh })
 .volumes-filter {
   --size-facet-filter-menu-width: min(24rem, 100%);
 
-  min-width: 0;
+  min-inline-size: 10rem;
 }
 
 .volumes-chips {
@@ -414,6 +414,7 @@ defineExpose({ refresh: read.refresh })
 
 @container (width <= 30rem) {
   .volumes-filter {
+    min-inline-size: 0;
     grid-area: 2 / 1 / 3 / 4;
   }
 

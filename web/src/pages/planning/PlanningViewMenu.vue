@@ -24,7 +24,11 @@ import { graphView } from '@/pages/planning/utils/graphView.ts'
 import { keepsSavedView, readsSavedView } from '@/pages/planning/utils/savedViewReads.ts'
 
 import { LIST_COLUMNS } from '@/widgets/work-item-views/utils/listColumns.ts'
-import { firstDirection } from '@/widgets/work-item-views/utils/workOrder.ts'
+import {
+  directionLabel,
+  firstDirection,
+  MENU_SORTS,
+} from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort, ViewSortKey } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import SaveViewDialog from '@/features/saved-views/SaveViewDialog.vue'
@@ -90,26 +94,16 @@ const GROUPING_WORDS: Record<ViewGrouping, string> = {
   stage: 'workItem.viewMenu.groupStage',
 }
 
-/** The orders the menu offers, each from the end its key reads first (`firstDirection`). */
-const SORTS: readonly ViewSortKey[] = ['queue', 'waiting', 'updated', 'created', 'priority']
-const MENU_SORTS: ReadonlySet<string> = new Set(SORTS)
-
 /** The menu label for a built-in order or a list column selected from its header. */
 function sortWord(key: ViewSortKey): string {
-  if (MENU_SORTS.has(key)) return t(`workItem.viewMenu.sortBy.${key}`)
+  if (MENU_SORTS.includes(key)) return t(`workItem.viewMenu.sortBy.${key}`)
   const column = LIST_COLUMNS.find((entry) => entry.key === key)
   return column ? t(column.label) : key
 }
 
-/** What comes first, which is what a direction says: «Newest first». */
-function directionWord(key: ViewSortKey, descending: boolean): string {
-  const which = MENU_SORTS.has(key) ? key : 'other'
-  return t(`workItem.viewMenu.${descending ? 'descending' : 'ascending'}.${which}`)
-}
-
 const sortKeys = computed(() => {
   const key = props.sort?.key
-  return key && !MENU_SORTS.has(key) ? [...SORTS, key] : SORTS
+  return key && !MENU_SORTS.includes(key) ? [...MENU_SORTS, key] : MENU_SORTS
 })
 const orders = computed(() => sortKeys.value.map((key) => ({ value: key, label: sortWord(key) })))
 const directions = computed(() => {
@@ -118,7 +112,7 @@ const directions = computed(() => {
   const first = firstDirection(sort.key)
   return [first, !first].map((descending) => ({
     value: String(descending),
-    label: directionWord(sort.key, descending),
+    label: t(directionLabel(sort.key, descending)),
   }))
 })
 

@@ -129,6 +129,14 @@ const {
   () => props,
   () => filter.value.closed,
 )
+const quietBoard = computed(
+  () =>
+    props.view === 'kanban' &&
+    !props.filtered &&
+    !props.restored &&
+    !props.chain &&
+    !elsewhereText.value,
+)
 const closedFirst = computed(() => closedText.value && !props.counts.matchedOpen)
 /** The space the line breaks at between two facts with no separator; markup drops a bare one. */
 const BETWEEN = ' '
@@ -310,6 +318,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         ><span
           v-if="!reading"
           class="workspace-fact"
+          :class="{ 'visually-hidden': quietBoard }"
           >{{ countsText }}</span
         ><template v-if="!reading && elsewhereText"
           >{{ BETWEEN }}<span class="workspace-fact">{{ elsewhereText }}</span></template
@@ -322,7 +331,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
           v-if="rowsText"
           class="workspace-rows"
         >
-          · {{ rowsText }}</span
+          <span :class="{ 'visually-hidden': quietBoard }"> · </span>{{ rowsText }}</span
         ><template v-if="filtered && !reading && revealTarget">
           <VButton
             v-tooltip.name="{

@@ -65,7 +65,9 @@ export function useBarRoom(options: {
   const holding = ref(false)
 
   function overruns() {
-    const end = options.line.value?.getBoundingClientRect().right
+    const line = options.line.value
+    if (line && line.scrollWidth > line.clientWidth) return true
+    const end = line?.getBoundingClientRect().right
     const last = options.last()?.getBoundingClientRect().right
     // Half a pixel either way is rounding, not a part drawn past the end.
     const past = end !== undefined && last !== undefined && last > end + 0.5

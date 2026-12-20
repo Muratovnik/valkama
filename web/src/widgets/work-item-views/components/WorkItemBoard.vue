@@ -195,7 +195,7 @@ const revealTarget = computed(() => {
   const match = firstMatch.value
   return match && nameOf(match.state)
 })
-async function revealFirst() {
+async function revealFirst(focus = true) {
   const match = firstMatch.value
   if (!match) return
   stopColumnMotion()
@@ -204,7 +204,8 @@ async function revealFirst() {
   await nextTick()
   const tile = root.value?.querySelector(`[data-board-tile="${CSS.escape(match.reference)}"]`)
   if (!tile) return
-  placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
+  if (focus) placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
+  else tile.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const track = flatRoot.value && columnTrack(match.state.state_id)
   showAcross(track ?? tile)
   if (match.lane) clearOfHeading(tile)
@@ -226,6 +227,31 @@ watch(
     if (!first || first === columns.value[0]) return
     const target = board.querySelector(`[data-column-track="${first.state.state_id}"]`)
     if (target) showAcross(target)
+  },
+  { flush: 'post' },
+)
+
+function hasVisibleResult(board: HTMLElement) {
+  const frame = board.getBoundingClientRect()
+  for (const tile of board.querySelectorAll('[data-board-tile]')) {
+    const box = tile.getBoundingClientRect()
+    if (box.left >= frame.right || box.right <= frame.left || !box.width) continue
+    const top =
+      tile.closest('.board-lane')?.querySelector('.lane-head')?.getBoundingClientRect().bottom ??
+      tile.closest('.column-scroll')?.getBoundingClientRect().top ??
+      frame.top
+    if (box.bottom > top && box.top < frame.bottom) return true
+  }
+  return false
+}
+watch(
+  [root, () => props.spaceId, () => JSON.stringify(props.filter), () => Boolean(firstMatch.value)],
+  ([board], _, onCleanup) => {
+    if (!board || !firstMatch.value) return
+    const frame = requestAnimationFrame(() => {
+      if (!dragging.value && !hasVisibleResult(board)) void revealFirst(false)
+    })
+    onCleanup(() => cancelAnimationFrame(frame))
   },
   { flush: 'post' },
 )
