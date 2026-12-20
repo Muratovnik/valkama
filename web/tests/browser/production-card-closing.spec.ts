@@ -283,6 +283,8 @@ for (const [width, height] of cancelViewports) {
     await expect(rows).toHaveCount(13)
     await expect(rows.first()).toContainText('held by worker-a')
     await expect(rows.last()).toContainText('waits on MAIN-272')
+    await expect(dialog.getByText('Dependent cards: 1')).toBeInViewport({ ratio: 1 })
+    await expect(press).toHaveAccessibleDescription('Dependent cards: 1')
     await expect(press).toHaveText('Cancel 12 cards')
     await expect(press).toBeInViewport()
     expect(sent).toEqual([])
@@ -290,6 +292,7 @@ for (const [width, height] of cancelViewports) {
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-cancel-goal-list.png`)))
 
     await dialog.getByLabel('Reason').fill('The plan changed')
+    await expect(dialog.getByText('Dependent cards: 1')).toBeInViewport({ ratio: 1 })
     await press.click()
     const warning = dialog.getByRole('alert').filter({ hasText: 'The list changed' })
     await expect(warning).toBeFocused()

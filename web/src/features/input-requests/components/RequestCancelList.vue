@@ -31,6 +31,9 @@ const { t } = useI18n()
 const lead = ref<HTMLElement | null>(null)
 const root = ref<HTMLElement | null>(null)
 const leadId = useId()
+const warning = computed(() =>
+  props.list.cancels.length ? t('requests.kinds.listed') : t('requests.kinds.noneListed'),
+)
 /** Whether it holds more than its room shows. */
 const scrolls = ref(false)
 useResizeObserver(root, () => {
@@ -78,7 +81,7 @@ defineExpose({ takeFocus: () => moveFocus(lead.value) })
       role="alert"
       tabindex="-1"
     >
-      {{ t('requests.kinds.listed') }}
+      {{ warning }}
     </p>
     <template
       v-for="group in groups"

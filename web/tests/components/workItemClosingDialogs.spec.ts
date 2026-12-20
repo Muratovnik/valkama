@@ -42,7 +42,7 @@ vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
 }))
 
 const dialogStub = {
-  props: ['closeLabel', 'error', 'open', 'title', 'writing'],
+  props: ['closeLabel', 'error', 'note', 'open', 'title', 'writing'],
   emits: ['submit', 'close'],
   template:
     '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><slot/><p role="alert">{{ error }}</p><slot name="footer"/></form>',
@@ -250,6 +250,7 @@ describe("a goal's cancel", () => {
       expect.stringContaining('QA-9'),
     ])
     expect(wrapper.text()).toContain('waits on QA-2')
+    expect(wrapper.getComponent(dialogStub).props('note')).toBe('Dependent cards: 1')
     expect(submitButton(wrapper).text()).toBe('Cancel 2 cards')
     expect(wrapper.find('.cancel-changed').exists()).toBe(false)
   })
@@ -311,6 +312,7 @@ describe("a goal's cancel", () => {
     )
     const wrapper = cancelGoal('ru')
     await flushPromises()
+    expect(wrapper.getComponent(dialogStub).props('note')).toBe('Зависимых карточек: 1')
     expect(submitButton(wrapper).text()).toBe('Отменить 5 карточек')
   })
 })
