@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { requestList } from '../support/inputRequests.ts'
@@ -54,6 +55,19 @@ async function openDirectory(page: Page) {
       },
     })
   })
+  await page.route('**/api/session?*', (route) =>
+    route.fulfill({
+      json: {
+        kind: 'session',
+        resolved: true,
+        session: IN_VSCODE,
+        value: IN_VSCODE,
+        client_family: 'claude',
+        work_item: main.target.reference,
+        space_root: { resource_ref: planningSpaceEntity(spaceRef) },
+      },
+    }),
+  )
   await page.route('**/api/session-transcript?*', (route) =>
     route.fulfill({
       json: {
@@ -96,7 +110,7 @@ for (const sample of [
     const { writes, next } = await openDirectory(page)
     const hub = page.getByRole('dialog', { name: sample.title })
     const questions = (key: string) =>
-      page.getByRole('button', { name: new RegExp(`${key} \\(1\\)`, 'u') })
+      page.locator('[data-part="waiting"]').filter({ hasText: key })
     const author = hub.getByRole('button', { name: /Review notes/u })
     const draft = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
     await questions('MAIN').press('Enter')
