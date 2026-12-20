@@ -229,7 +229,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
   font: var(--font-detail);
 }
 
-/* The moment and the session keep to one line; the card's title and what was decided wrap. */
+/* In columns, keep the moment and the session together. */
 .decisions-at,
 .decisions-session {
   white-space: nowrap;
@@ -325,6 +325,13 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
   & .chart-cell.decisions-point {
     flex: 1 1 0;
     min-inline-size: min-content;
+  }
+
+  /* An executor name can be one long identifier. Even one such cell used to set
+     the width of every record and push the last sort buttons out of the frame. */
+  & .decisions-session {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   & :is(.decisions-item, .decisions-what) {
