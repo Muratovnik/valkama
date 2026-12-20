@@ -638,6 +638,36 @@ class WorkItemLinkInAppTests(LinkedStoreCase):
         self.assert_stays_a_redirect("/open/MAIN-1", PERSON)
 
 
+def _read_desktop_report(path: Path) -> str:
+    """On Windows the new name can be visible before the child releases its rename handle."""
+
+    deadline = time.monotonic() + 20
+    while True:
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError, PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
+class DesktopReportTests(unittest.TestCase):
+    def test_waits_until_the_child_report_can_be_read(self) -> None:
+        report = mock.Mock(spec=Path)
+        report.read_text.side_effect = [FileNotFoundError(), PermissionError(), '{"pid": 42}']
+        with mock.patch.object(time, "sleep"):
+            self.assertEqual('{"pid": 42}', _read_desktop_report(report))
+
+    def test_reports_a_persistent_denial_at_the_deadline(self) -> None:
+        report = mock.Mock(spec=Path)
+        report.read_text.side_effect = PermissionError("report locked")
+        with (
+            mock.patch.object(time, "monotonic", side_effect=[0, 20]),
+            self.assertRaisesRegex(PermissionError, "report locked"),
+        ):
+            _read_desktop_report(report)
+
+
 #: The right to wait for a process and nothing else.
 SYNCHRONIZE = 0x00100000
 
@@ -718,10 +748,7 @@ class DesktopAppProcessTests(LinkedStoreCase):
         # The answer is here while the child is still waiting for `release`.
         self.assertEqual(200, response.status)
         self.assertFalse(self.release.exists())
-        deadline = time.monotonic() + 20
-        while not self.report.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        seen = json.loads(self.report.read_text(encoding="utf-8"))
+        seen = json.loads(_read_desktop_report(self.report))
         self.assertEqual(self.child_pid, seen["pid"])
         self.assertFalse(seen["console"])
         self.assertEqual([f"--open-path={route.getheader('Location')}"], seen["argv"])
