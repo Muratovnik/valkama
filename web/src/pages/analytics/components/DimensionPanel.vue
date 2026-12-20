@@ -168,7 +168,9 @@ function chooseSplit(value: string) {
 const noticeIn = (part: ReportPart) => refusedIn(props.refused, part)
 
 /** Dimmed while a new view is read in place of this answer (`readPending.css`). */
-const pending = useAnewDimmed(usePanelStanding())
+const standing = usePanelStanding()
+const pending = useAnewDimmed(standing)
+const splitKey = computed(() => (standing.anew.value ? 'held' : 'active'))
 
 /** The table asked for, by the line over the charts. */
 const table = ref<InstanceType<typeof SpendingTable> | null>(null)
@@ -196,7 +198,9 @@ const showTable = () => table.value?.reveal()
           aria-hidden="true"
           >{{ t('analytics.panel.split.label') }}</span
         >
+        <!-- Close the menu rendered outside the panel when its choices become stale. -->
         <ChoiceSelect
+          :key="splitKey"
           class="dimension-split"
           :size="size"
           :label="t('analytics.panel.split.label')"

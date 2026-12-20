@@ -12,8 +12,8 @@ export function usePlanningPortfolio() {
   const { t } = useI18n()
   const state = ref<PlatformUiState<PlatformPlanningReady>>(uiLoading())
   let generation = 0
-  /** Whether a directory is on screen, so a read is a refresh of it. */
-  let shown = false
+  /** Time of the last accepted directory response, preserved through retries. */
+  let observedAt: string | null = null
   function invalidate() {
     generation += 1
   }
@@ -27,22 +27,23 @@ export function usePlanningPortfolio() {
    */
   async function load() {
     const current = ++generation
-    const same = shown
-    const held = same && 'payload' in state.value ? state.value.payload : undefined
-    const at = new Date().toISOString()
-    if (!same) {
-      state.value = uiLoading()
-    } else if (held !== undefined) state.value = uiDegraded(held, at)
+    const held =
+      observedAt !== null && 'payload' in state.value
+        ? { payload: state.value.payload, at: observedAt }
+        : null
+    if (observedAt === null) state.value = uiLoading()
+    else if (held) state.value = uiDegraded(held.payload, held.at)
     try {
       const payload = await fetchPlatformPlanning()
       if (current !== generation) return
       state.value = payload.state
-      shown = true
+      observedAt =
+        payload.state.status === 'degraded' ? payload.state.observed_at : new Date().toISOString()
     } catch (error) {
       if (current !== generation) return
       const message = failureMessage(typedFailure(error))
       const reason = t(message.key, message.params ?? {})
-      state.value = held === undefined ? uiError(reason) : uiDegraded(held, at, reason)
+      state.value = held ? uiDegraded(held.payload, held.at, reason) : uiError(reason)
     }
   }
   onBeforeUnmount(invalidate)

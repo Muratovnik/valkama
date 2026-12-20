@@ -188,6 +188,10 @@ const places = provideColourPlaces({ shared, view: () => view.value, scope })
 const { shown: readWaitShown } = provideReadWaits()
 const read = useUsageRead({ places, shared, view: () => view.value, scope })
 
+// The retained answer belongs to another request. Its actions would change the new address.
+// Lock it immediately, independently of the delayed dimming, leaving navigation and retry live.
+const retained = computed(() => read.anew.value || undefined)
+
 const mcp = ref<InstanceType<typeof McpActivityPanel> | null>(null)
 // The MCP journal can name sessions without any local spending rows.
 const filterValues = computed(() => {
@@ -660,6 +664,7 @@ defineExpose({ refresh })
               <OverviewPanel
                 v-if="overview"
                 class="analytics-panel-fill"
+                :inert="retained"
                 :usage="payload"
                 :accounts="read.accounts.value"
                 :compared="read.comparedWith.value"
@@ -680,11 +685,13 @@ defineExpose({ refresh })
               />
               <TokenKindsPanel
                 v-else-if="view.by === TOKEN_KINDS_SECTION"
+                :inert="retained"
                 :usage="payload"
                 @retry="read.retry"
               />
               <DimensionPanel
                 v-else
+                :inert="retained"
                 :usage="payload"
                 :accounts="read.accounts.value"
                 :across="view.across"

@@ -335,7 +335,7 @@ export const en = {
     recheck: 'Check again',
     checking: 'Checking…',
     loadFailed: 'The health report could not be loaded. Run the check again.',
-    refreshFailed: 'The new check failed. The previous report remains below.',
+    refreshFailed: 'The new check failed.',
     lastChecked: 'Checked {at}',
     attention: 'Needs attention',
     technical: 'Technical details',

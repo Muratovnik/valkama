@@ -1,4 +1,4 @@
-import { defineComponent, effectScope, h, ref, watch } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 /**
  * The Agent decisions page against a double of the server's summary (`decisionsDouble`). The
  * oracle is the page's contract in DESIGN.md: the scope is the context bar's, the point and the
@@ -11,7 +11,6 @@ import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useDecisionsRead } from '@/pages/decisions/composables/useDecisionsRead.ts'
 import DecisionsView from '@/pages/decisions/DecisionsView.vue'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
@@ -25,6 +24,7 @@ import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
+import { serveDecisions } from './decisionsServer.ts'
 import { checkReportRefresh } from './reportRefresh.ts'
 
 /** A Wednesday afternoon in the browser's own time, the moment every read is asked at. */
@@ -33,29 +33,6 @@ const NOW = new Date(2030, 2, 6, 15, 0, 0)
 const NEWEST = new Date(2030, 2, 6, 14, 0, 0)
 
 type Double = ReturnType<typeof decisionsDouble>
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status })
-}
-
-/** The server: the double's summary, failed for the first `fail` reads. */
-function serve(double: Double, fail = 0, before?: (offset: string | null) => Promise<void>) {
-  let failed = 0
-  vi.stubGlobal(
-    'fetch',
-    vi.fn<typeof fetch>(async (input) => {
-      const url = new URL(input as string, 'http://valkama.test')
-      if (url.pathname === '/api/security/bootstrap') return json({ session_token: 'x'.repeat(64) })
-      if (url.pathname !== '/api/planning/decisions') return json({}, 404)
-      if (failed < fail) {
-        failed += 1
-        return json({ error: { code: 'unavailable', message: 'busy' } }, 503)
-      }
-      await before?.(url.searchParams.get('offset'))
-      return json(double.read(url.searchParams))
-    }),
-  )
-}
 
 /** The references a plain press opened, in order. */
 const opened: string[] = []
@@ -75,7 +52,7 @@ function mountPage(
     before?: (offset: string | null) => Promise<void>
   } = {},
 ) {
-  serve(double, options.fail, options.before)
+  serveDecisions(double, options.fail, options.before)
   const i18n = createI18n({
     legacy: false,
     locale: options.locale ?? 'en',
@@ -290,35 +267,7 @@ describe('the Agent decisions page', () => {
     await flushPromises()
     expect(rows(page)).toHaveLength(400)
     expect(rows(page)[0].element).toBe(first)
-    expect(page.text()).toContain('Could not refresh.')
-  })
-
-  it('keeps already validated rows when the next page lands and publishes the last page once', async () => {
-    serve(decisionsDouble(decisionsBack(401, NEWEST)))
-    const scope = effectScope()
-    const snapshots: { items: Decision[]; received: number }[] = []
-    try {
-      scope.run(() => {
-        const { state } = useDecisionsRead({
-          query: () => ({ from: null, to: null, space: 'MAIN', project: null, points: [] }),
-          view: () => 'MAIN',
-        })
-        watch(
-          state,
-          (value) => {
-            if (value.status === 'ready') snapshots.push(value.payload)
-          },
-          { flush: 'sync' },
-        )
-      })
-      await flushPromises()
-      expect(snapshots.map(({ received }) => received)).toEqual([200, 400, 401])
-      expect(snapshots.map(({ items }) => items.length)).toEqual([200, 200, 401])
-      expect(snapshots[1].items).toBe(snapshots[0].items)
-      expect(snapshots[2].items[0]).toBe(snapshots[0].items[0])
-    } finally {
-      scope.stop()
-    }
+    expect(page.text()).toContain('Could not load all decisions.')
   })
 
   it('restarts a shifted page once so the newest decision and its neighbours appear exactly once', async () => {
@@ -348,7 +297,7 @@ describe('the Agent decisions page', () => {
     await flushPromises()
     expect(double.asked).toHaveLength(4)
     expect(events(page)).toEqual(Array.from({ length: 200 }, (_, index) => String(201 - index)))
-    expect(page.text()).toContain('Could not refresh.')
+    expect(page.text()).toContain('Could not load all decisions.')
   })
 
   it('says an empty period in the page’s words, in Russian too', async () => {
@@ -372,9 +321,16 @@ describe('the Agent decisions page', () => {
     }
     const page = mountPage(double)
     await flushPromises()
-    expect(rows(page)).toHaveLength(200)
-    expect(page.get('.decisions-table-count').text()).toContain('The newest 200 of 240 are shown.')
-    expect(page.text()).toContain('Could not refresh.')
+    const check = () => {
+      expect(rows(page)).toHaveLength(200)
+      expect(page.get('.decisions-table-count').text()).toContain(
+        'The newest 200 of 240 are shown.',
+      )
+      expect(page.text()).toContain('Could not load all decisions.')
+    }
+    check()
+    expect(await page.getComponent(DecisionsView).vm.refresh()).toBe(false)
+    check()
   })
 
   it('joins a pending Decisions refresh and allows retry after failure', async () => {
@@ -399,6 +355,7 @@ describe('the Agent decisions page', () => {
     const report = page.getComponent(DecisionsView)
     expect(await report.vm.refresh()).toBe(false)
     expect(rows(page)).toHaveLength(240)
+    expect(page.text()).toContain('Showing previously loaded data')
     expect(page.text()).toContain('Could not refresh.')
 
     double.read = read

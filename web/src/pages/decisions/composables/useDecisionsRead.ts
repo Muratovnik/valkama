@@ -33,6 +33,21 @@ export interface DecisionsShown {
   total: number
 }
 
+function hasMore(received: number, total: number) {
+  return received < Math.min(total, MOST)
+}
+
+function failedRead(
+  kept: DecisionsShown | null,
+  observedAt: string | null,
+): PlatformUiState<DecisionsShown> {
+  if (!kept || observedAt === null) return uiError('decisions.failed')
+  const reason = hasMore(kept.received, kept.total)
+    ? 'decisions.interrupted'
+    : 'decisions.refreshFailed'
+  return uiDegraded({ ...kept, reading: false }, observedAt, reason)
+}
+
 export function useDecisionsRead(options: {
   /** What the read asks; null for a period that cannot be read yet. */
   query: () => DecisionsQuery | null
@@ -42,6 +57,7 @@ export function useDecisionsRead(options: {
   const state = shallowRef<PlatformUiState<DecisionsShown>>(uiLoading())
   /** The last view is drawn, dimmed, while another view's first page is on its way. */
   const pending = ref(false)
+  let observedAt: string | null = null
   let shownKey: string | null = null
 
   const drawn = () => {
@@ -65,7 +81,7 @@ export function useDecisionsRead(options: {
     const show = ({ items, total }: { items: Decision[]; total: number }, offset: number) => {
       if (signal.aborted) return
       const received = offset + items.length
-      const reading = received < Math.min(total, MOST)
+      const reading = hasMore(received, total)
       // Validate each fresh page once. Keep the table on the same first page until the
       // full read lands, so later batches only change the count, not the column widths.
       const next =
@@ -80,6 +96,7 @@ export function useDecisionsRead(options: {
         if (!reading) next.payload.items = prefix
         else if (offset > 0) next.payload.items = drawn()?.items ?? next.payload.items
       }
+      observedAt = new Date().toISOString()
       shownKey = key
       pending.value = false
       state.value = next
@@ -97,13 +114,7 @@ export function useDecisionsRead(options: {
       if (signal.aborted) return null
       pending.value = false
       const kept = partial ?? (key === shownKey ? drawn() : null)
-      state.value = kept
-        ? uiDegraded(
-            { ...kept, reading: false },
-            new Date().toISOString(),
-            'decisions.refreshFailed',
-          )
-        : uiError('decisions.failed')
+      state.value = failedRead(kept, observedAt)
       return false
     }
   }
