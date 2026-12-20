@@ -18,6 +18,19 @@ const POLL_MS = 3000
 const FOLLOW_WINDOW = 240
 const PRELOAD_PX = 96
 
+// History can be long. Find the first visible entry without measuring the entire list.
+function firstVisible(rows: HTMLCollection, top: number) {
+  let start = 0
+  let end = rows.length
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2)
+    if (rows[mid].getBoundingClientRect().bottom <= top) start = mid + 1
+    else end = mid
+  }
+  const row = rows.item(start)
+  return row instanceof HTMLElement ? row : null
+}
+
 export function useTranscriptHistory(
   target: TranscriptTarget,
   active: () => boolean,
@@ -29,6 +42,7 @@ export function useTranscriptHistory(
   const state = ref<State>('loading')
   let before: string | null = null
   const prepending = ref(false)
+  const manualHistory = ref(false)
   const unread = ref(0)
   const away = ref(false)
   const verifiedOnly = ref(false)
@@ -69,15 +83,12 @@ export function useTranscriptHistory(
     const rows = list.value?.children
     if (!rows) return null
     const top = box.getBoundingClientRect().top
-    // History can be long. Find the first visible entry without measuring the entire list.
-    let start = 0
-    let end = rows.length
-    while (start < end) {
-      const mid = Math.floor((start + end) / 2)
-      if (rows[mid].getBoundingClientRect().bottom <= top) start = mid + 1
-      else end = mid
+    let row = firstVisible(rows, top)
+    if (row?.dataset.transcriptGroup) {
+      const calls = row.querySelector('ol')
+      if (calls && !calls.closest('[hidden]') && calls.getBoundingClientRect().top <= top)
+        row = firstVisible(calls.children, top) ?? row
     }
-    const row = rows[start]
     return row
       ? { row, offset: row.getBoundingClientRect().top - top, width: box.clientWidth }
       : null
@@ -104,6 +115,7 @@ export function useTranscriptHistory(
       !document.hidden &&
       state.value === 'ready' &&
       before &&
+      !manualHistory.value &&
       !failed.value &&
       !busy.value &&
       box &&
@@ -166,6 +178,7 @@ export function useTranscriptHistory(
     if (page.visibility === 'verified_thread_only') verifiedOnly.value = true
     if (page.state !== 'ready') {
       entries.value = []
+      manualHistory.value = false
       before = null
       reading = null
       away.value = false
@@ -181,6 +194,7 @@ export function useTranscriptHistory(
     if (page.state !== 'ready') return
     if (direction === 'latest') {
       entries.value = page.entries
+      manualHistory.value = false
       before = page.before
       after = page.after
       skipped.value = page.skipped
@@ -193,12 +207,23 @@ export function useTranscriptHistory(
     skipped.value += page.skipped
     if (direction === 'earlier') {
       const box = feed.value
+      const first = list.value?.firstElementChild
       const height = box?.scrollHeight ?? 0
       const top = box?.scrollTop ?? 0
       before = page.before
       entries.value = [...fresh, ...entries.value]
       await nextTick()
-      if (box && !signal.aborted) box.scrollTop = top + box.scrollHeight - height
+      if (box && !signal.aborted) {
+        box.scrollTop = top + box.scrollHeight - height
+        // Loading another page into the same folded run can leave a short
+        // feed short forever. Let the reader ask for the next page.
+        manualHistory.value = Boolean(
+          before &&
+          first?.hasAttribute('data-transcript-group') &&
+          list.value?.firstElementChild === first &&
+          box.scrollHeight <= height,
+        )
+      }
       return
     }
     const follow = atEnd()
@@ -308,6 +333,7 @@ export function useTranscriptHistory(
     state,
     verifiedOnly,
     prepending,
+    manualHistory,
     away,
     unread,
     skipped,
@@ -316,6 +342,7 @@ export function useTranscriptHistory(
     failed,
     read,
     jump,
+    rememberReading,
     scrolled,
   }
 }

@@ -92,7 +92,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 .transcript-children {
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
-  padding: var(--space-2) var(--space-dialog-inset);
+  padding: var(--space-2) var(--space-transcript-inset);
   overflow: auto;
   overscroll-behavior: contain;
 }

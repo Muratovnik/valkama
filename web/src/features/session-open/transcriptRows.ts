@@ -1,13 +1,23 @@
 import type { TranscriptEntry } from '@/shared/api/sessionTranscriptApi.ts'
+import { textPreview } from '@/shared/lib/textPreview.ts'
 
 interface ConversationRow {
   entry: TranscriptEntry
   key: string
   outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
+  repeatTime?: boolean
   result?: TranscriptEntry
-  sequence?: { count: number; position: number }
+  sameDay?: boolean
   toolName?: string
 }
+
+interface CallGroup {
+  calls: ConversationRow[]
+  key: string
+  names: string
+}
+
+type Block = ConversationRow | CallGroup
 
 function uniquePairs(entries: readonly TranscriptEntry[]) {
   const calls = new Map<string, TranscriptEntry | null>()
@@ -50,31 +60,7 @@ export function transcriptRows(
       rows.push(separateRow(entry, call, result))
     }
   }
-  numberUnlabelledCalls(rows)
   return rows
-}
-
-// Only adjacent calls with no description are indistinguishable. These are
-// positions within the visible run, never identities for matching results.
-function numberUnlabelledCalls(rows: ConversationRow[]) {
-  for (let first = 0; first < rows.length;) {
-    const { entry } = rows[first]
-    if (entry.kind !== 'tool' || entry.text?.trim()) {
-      first++
-      continue
-    }
-    let end = first + 1
-    while (end < rows.length) {
-      const next = rows[end].entry
-      if (next.kind !== 'tool' || next.text?.trim() || next.name !== entry.name) break
-      end++
-    }
-    if (end > first + 1) {
-      for (let i = first; i < end; i++)
-        rows[i].sequence = { position: i - first + 1, count: end - first }
-    }
-    first = end
-  }
 }
 
 function separateRow(
@@ -89,4 +75,61 @@ function separateRow(
     toolName: result === entry ? call?.name : undefined,
     outcome: call === entry && result ? (result.status ?? 'received') : undefined,
   }
+}
+
+function toolMinute(entry?: TranscriptEntry) {
+  if (entry?.kind !== 'tool' && entry?.kind !== 'result') return null
+  const timestamp = Date.parse(entry.at ?? '')
+  return Number.isFinite(timestamp) ? Math.floor(timestamp / 60_000) : null
+}
+
+function timed(row: ConversationRow, previous?: ConversationRow): ConversationRow {
+  const minute = toolMinute(row.entry)
+  const prior = previous?.entry
+  return {
+    ...row,
+    repeatTime: minute !== null && minute === toolMinute(prior),
+    sameDay: Boolean(
+      prior?.at &&
+      row.entry.at &&
+      new Date(prior.at).toDateString() === new Date(row.entry.at).toDateString(),
+    ),
+  }
+}
+
+// A received result is enough to finish the call, but never implies success.
+// Only the pairs established above can fold. A separated result, even a
+// matching one, must keep its place on the other side of the intervening row.
+export function transcriptBlocks(
+  rows: readonly ConversationRow[],
+  inspected: ReadonlySet<string>,
+  previous: readonly Block[] = [],
+): Block[] {
+  const anchors = new Set(previous.flatMap((block) => ('calls' in block ? [block.key] : [])))
+  const canFold = (row: ConversationRow) =>
+    row.result && row.result.status !== 'error' && !row.entry.child && !inspected.has(row.key)
+  const blocks: Block[] = []
+  for (let first = 0; first < rows.length;) {
+    let end = first
+    while (end < rows.length && canFold(rows[end])) end++
+    if (end - first < 2) {
+      const last = blocks.at(-1)
+      blocks.push(timed(rows[first], last && !('calls' in last) ? last : undefined))
+      first++
+      continue
+    }
+    const calls = rows
+      .slice(first, end)
+      .map((row, i) => timed(row, i ? rows[first + i - 1] : undefined))
+    // Keep an expanded group mounted when history prepends calls to the run.
+    const anchor = calls.find((row) => anchors.has(row.key)) ?? calls[0]
+    const names = [
+      ...new Set(
+        calls.map((row) => row.entry.name?.trim()).filter((name): name is string => Boolean(name)),
+      ),
+    ]
+    blocks.push({ key: anchor.key, calls, names: textPreview(names.join(' · '), 60) })
+    first = end
+  }
+  return blocks
 }
