@@ -62,7 +62,9 @@ const meta = computed(() => {
   const { attached_by, committed_at, display_name } = props.commit
   const date = committed_at ? new Date(committed_at) : null
   return [
-    display_name?.toLowerCase() === props.commit.repository?.toLowerCase() ? null : display_name,
+    props.subjectInHead || display_name?.toLowerCase() === props.commit.repository?.toLowerCase()
+      ? null
+      : display_name,
     date && !Number.isNaN(date.valueOf()) ? d(date, 'activity') : committed_at,
     attached_by === 'manual' ? t('commits.manual') : null,
   ]

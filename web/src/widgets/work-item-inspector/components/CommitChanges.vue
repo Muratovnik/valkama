@@ -3,27 +3,23 @@
  * The file toolbar stays outside the patch scroller. The arrows move focus and
  * Enter selects a file, so a walk down the list never starts a series of patch reads.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
 
-import { useDocumentLinks } from '@/entities/project-document/documentLinks.ts'
-import ReviewPatchLines from '@/entities/work-item/components/ReviewPatchLines.vue'
+import CommitPatchPanel from '@/widgets/work-item-inspector/components/CommitPatchPanel.vue'
+import CommitVersions from '@/widgets/work-item-inspector/components/CommitVersions.vue'
+
 import { useFileReview } from '@/entities/work-item/composables/useFileReview.ts'
 import type { PatchPlace } from '@/entities/work-item/utils/reviewLines.ts'
 
-import { fetchCommitFiles, fetchCommitPatch } from '@/shared/api/api.ts'
-import type { CommitFiles, CommitPatch } from '@/shared/api/api.ts'
+import { fetchCommitFiles } from '@/shared/api/api.ts'
+import type { CommitFiles } from '@/shared/api/api.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { opensInPlace } from '@/shared/lib/linkPress.ts'
-import { documentParts } from '@/shared/lib/textReferences.ts'
-import type { DocumentReference } from '@/shared/lib/textReferences.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
-import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -32,18 +28,37 @@ const props = defineProps<{ hash: string; item: WorkItem; repository: string; sp
 const { t } = useI18n()
 const listing = ref<CommitFiles>()
 const selected = ref('')
-const change = ref<CommitPatch>()
 const failed = ref(false)
 const pending = ref(false)
-const markFailed = ref(false)
 const { fileIds: reviewed, toggle: toggleReadFile } = useFileReview(
   () => props.item,
   () => props.space ?? '',
 )
 const places = new Map<string, PatchPlace>()
-const selectedPlace = computed(() => places.get(selected.value))
 const remember = (path: string, place: PatchPlace) => places.set(path, place)
-const selectedIndex = computed(() => listing.value?.files.indexOf(selected.value) ?? -1)
+const workspace = ref<HTMLElement | null>(null)
+const wide = ref(false)
+const showAll = ref(false)
+useResizeObserver(workspace, ([entry]) => {
+  wide.value = Boolean(entry && entry.contentRect.width >= 700)
+})
+const many = computed(() => (listing.value?.files.length ?? 0) > 1)
+const continuous = computed(() => showAll.value && wide.value && many.value)
+const panels = ref<HTMLElement | null>(null)
+const visibleFiles = computed(() =>
+  (listing.value?.files ?? []).flatMap((file, index) =>
+    continuous.value || file === selected.value ? [{ file, index }] : [],
+  ),
+)
+const progress = computed(() => {
+  const group = listing.value
+  if (!props.space || !group?.file_ids?.length || group.files.length !== group.file_ids.length)
+    return ''
+  return t('commits.progress', {
+    done: group.file_ids.filter((id) => reviewed.value.has(id)).length,
+    total: group.files.length,
+  })
+})
 const files = ref<HTMLElement | null>(null)
 useResizeObserver(files, () => {
   const active = document.activeElement
@@ -57,8 +72,8 @@ const { markAttrs } = useMarkWalk(files, () => lines.value, { vertical: true })
 
 function mark(index: number) {
   const group = listing.value
-  if (!group?.file_ids || group.files.length !== group.file_ids.length) return
-  markFailed.value = !toggleReadFile({
+  if (!group?.file_ids || group.files.length !== group.file_ids.length) return false
+  return toggleReadFile({
     repository: props.repository,
     hash: props.hash,
     fileId: group.file_ids[index],
@@ -72,28 +87,18 @@ let current: AbortController | undefined
 onBeforeUnmount(() => current?.abort())
 
 /** An aborted response can still settle after the next file has been chosen. */
-async function read(file = '') {
+async function read() {
   current?.abort()
-  pending.value = false
   failed.value = false
-  markFailed.value = false
-  selected.value = file
-  change.value = undefined
-  if (!file && listing.value) return
   const next = new AbortController()
   current = next
   const { repository, hash } = props
   pending.value = true
   try {
-    if (file) {
-      const answer = await fetchCommitPatch(
-        { repository, hash, file, item: props.item.work_item_id },
-        next.signal,
-      )
-      if (!next.signal.aborted) change.value = answer
-    } else {
-      const answer = await fetchCommitFiles(repository, hash, next.signal, props.item.work_item_id)
-      if (!next.signal.aborted) listing.value = answer
+    const answer = await fetchCommitFiles(repository, hash, next.signal, props.item.work_item_id)
+    if (!next.signal.aborted) {
+      listing.value = answer
+      selected.value = answer.files[0] ?? ''
     }
   } catch {
     if (!next.signal.aborted) failed.value = true
@@ -104,37 +109,6 @@ async function read(file = '') {
 
 onMounted(() => void read())
 
-const documentLink = useDocumentLinks(() => ({ project: props.repository, exact: true }))
-const workingFile = computed(() => {
-  if (!selected.value || !change.value) return null
-  const reference: DocumentReference = {
-    kind: 'document',
-    strength: 'strong',
-    value: selected.value,
-  }
-  const parts = documentParts(reference)
-  if (parts.paths.length !== 1 || parts.paths[0] !== selected.value || parts.suffix) return null
-  const link = documentLink(reference)
-  return link && !link.busy && !link.copies ? link : null
-})
-const workingFileLabel = computed(
-  () => `${t('commits.openWorkingFile')} · ${workingFile.value?.title ?? ''}`,
-)
-const reviewSpace = computed(() =>
-  props.item.state?.category === 'review' && !change.value?.truncated ? props.space : undefined,
-)
-
-function openWorkingFile() {
-  workingFile.value?.open()
-}
-
-function openWorkingDocument(event: MouseEvent) {
-  const file = workingFile.value
-  if (!file?.href || !opensInPlace(event)) return
-  event.preventDefault()
-  file.open()
-}
-
 const status = computed(() => {
   if (held.value) return shown.value ? t('platform.states.loading') : ''
   if (failed.value) return t('commits.unavailable')
@@ -142,40 +116,57 @@ const status = computed(() => {
   if (listing.value && !listing.value.files.length) return t('commits.empty')
   return ''
 })
-const comparison = computed(() => {
-  const revision = props.hash.slice(0, 12)
-  if (!listing.value) return revision
-  const base = listing.value.base
-  return base
-    ? t('commits.compared', { base: base.slice(0, 12), revision })
-    : t('commits.initial', { revision })
-})
+const placeFor = (file: string) => places.get(file)
+const directory = (file: string) => file.slice(0, file.lastIndexOf('/') + 1)
+const branch = (file: string, index: number) => {
+  const folder = directory(file)
+  return wide.value && directory(listing.value?.files[index - 1] ?? '') !== folder ? folder : ''
+}
+const fileLabel = (file: string) => (wide.value ? file.slice(directory(file).length) : file)
 const fileSelected = (file: string) => file === selected.value
 const fileSign = (file: string) => (fileSelected(file) ? 'disclosure-open' : 'disclosure-closed')
-const chooseFile = (file: string) => read(fileSelected(file) ? '' : file)
 function fileReviewed(index: number) {
   const id = listing.value?.file_ids?.[index]
   return Boolean(id && reviewed.value.has(id))
 }
-const markLabel = (index: number) =>
-  t(fileReviewed(index) ? 'commits.reviewed' : 'commits.markRead')
-const canMark = computed(() => {
-  const group = listing.value
-  return Boolean(
-    props.space &&
-    group?.file_ids?.[selectedIndex.value] &&
-    group.file_ids.length === group.files.length &&
-    !change.value?.truncated &&
-    !change.value?.binary,
-  )
-})
+watch(
+  continuous,
+  (show) => {
+    if (show) chooseFile(selected.value)
+  },
+  { flush: 'post' },
+)
+function chooseFile(file: string) {
+  selected.value = file
+  if (continuous.value) {
+    const panel =
+      panels.value?.querySelectorAll<HTMLElement>('[data-file-panel]')[
+        listing.value?.files.indexOf(file) ?? -1
+      ]
+    panel?.scrollIntoView({ block: 'start' })
+  }
+}
 </script>
 
 <template>
   <div class="changes">
     <div class="overview">
-      <h3 class="files-heading">{{ t('commits.files') }}</h3>
-      <span class="hint">{{ comparison }}</span>
+      <CommitVersions
+        :repository="repository"
+        :hash="hash"
+        :base="listing?.base"
+      />
+      <span
+        v-if="progress"
+        class="hint"
+        >{{ progress }}</span
+      >
+      <ToggleChip
+        v-if="many && wide"
+        :pressed="continuous"
+        @toggle="showAll = !showAll"
+        >{{ t('commits.continuous') }}</ToggleChip
+      >
     </div>
     <p
       role="status"
@@ -186,16 +177,18 @@ const canMark = computed(() => {
     <VButton
       v-if="failed && !held"
       size="compact"
-      @click="read(selected)"
+      @click="read()"
     >
       {{ t('commits.retry') }}
     </VButton>
     <div
       v-if="listing?.files.length && (!held || selected)"
+      ref="workspace"
       class="workspace"
-      :class="{ 'has-file': selected }"
+      :class="{ 'has-file': many }"
     >
       <div
+        v-if="many"
         ref="files"
         class="files"
         role="toolbar"
@@ -207,10 +200,17 @@ const canMark = computed(() => {
             v-for="(file, index) in listing.files"
             :key="file"
           >
+            <span
+              v-if="branch(file, index)"
+              class="path folder"
+              dir="auto"
+              >{{ branch(file, index) }}</span
+            >
             <VButton
               size="compact"
               class="file-toggle"
               variant="text"
+              :aria-label="file"
               :aria-expanded="fileSelected(file)"
               v-bind="markAttrs(file)"
               @click="chooseFile(file)"
@@ -225,7 +225,7 @@ const canMark = computed(() => {
                 <span
                   class="path"
                   dir="auto"
-                  >{{ file }}</span
+                  >{{ fileLabel(file) }}</span
                 >
                 <span
                   v-if="fileReviewed(index)"
@@ -238,77 +238,26 @@ const canMark = computed(() => {
         </ul>
       </div>
       <div
-        v-if="selected && change && !held"
-        class="selected"
+        ref="panels"
+        class="panels"
+        :class="{ continuous }"
       >
-        <div class="tools">
-          <strong
-            v-tooltip.clipped="selected"
-            class="selected-path one-line"
-            dir="auto"
-            >{{ selected }}</strong
-          >
-          <ToggleChip
-            v-if="canMark"
-            :pressed="fileReviewed(selectedIndex)"
-            @toggle="mark(selectedIndex)"
-          >
-            {{ markLabel(selectedIndex) }}
-          </ToggleChip>
-        </div>
-        <p
-          v-if="markFailed"
-          role="alert"
-          class="hint"
-        >
-          {{ t('commits.markFailed') }}
-        </p>
-        <div
-          v-if="workingFile"
-          class="working"
-        >
-          <ScreenLink
-            v-if="workingFile.href"
-            :href="workingFile.href"
-            @click="openWorkingDocument"
-            @auxclick="openWorkingDocument"
-          >
-            {{ t('commits.openWorkingFile') }}
-          </ScreenLink>
-          <VButton
-            v-else
-            size="inline"
-            variant="text"
-            :aria-label="workingFileLabel"
-            @click="openWorkingFile"
-            >{{ t('commits.openWorkingFile') }}</VButton
-          >
-          <span class="hint">{{ t('commits.workingWarning') }}</span>
-        </div>
-        <p
-          v-if="change.truncated"
-          class="hint"
-        >
-          {{ t('commits.limitedPatch') }}
-        </p>
-        <p
-          v-if="change.binary"
-          class="hint"
-        >
-          {{ t('commits.binary') }}
-        </p>
-        <ReviewPatchLines
-          v-else
-          :key="selected"
-          :space="reviewSpace"
-          :item-id="item.work_item_id"
-          :project="repository"
-          :commit="hash"
-          :base="listing.base"
-          :path="selected"
-          :place="selectedPlace"
-          :patch="change.patch"
-          @leave="remember"
+        <CommitPatchPanel
+          v-for="{ file, index } in visibleFiles"
+          :key="file"
+          :listing="listing"
+          :path="file"
+          :index="index"
+          :item="item"
+          :space="space"
+          :hash="hash"
+          :repository="repository"
+          :toggle="mark"
+          :reviewed="fileReviewed(index)"
+          :continuous="continuous"
+          :place="placeFor(file)"
+          :remember="remember"
+          data-file-panel
         />
       </div>
     </div>
@@ -326,19 +275,23 @@ const canMark = computed(() => {
   container: changes / inline-size;
 }
 
-.overview,
-.tools,
-.working {
+.overview {
   display: flex;
-  flex: none;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   align-items: center;
 }
 
-.files-heading {
-  margin: 0;
-  font: var(--font-control);
+.panels {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  &.continuous {
+    gap: var(--space-3);
+    overflow: auto;
+  }
 }
 
 .workspace {
@@ -375,6 +328,13 @@ const canMark = computed(() => {
   list-style: none;
 }
 
+.folder {
+  display: block;
+  margin-block-end: var(--space-1);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
 .file-toggle {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -408,25 +368,6 @@ const canMark = computed(() => {
   text-align: start;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.selected {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: 0;
-  padding: var(--space-2);
-}
-
-.selected-path {
-  flex: 1 1 18ch;
-  min-width: 0;
-  font: var(--font-code);
-}
-
-.working {
-  padding-block-end: var(--space-2);
 }
 
 .reviewed {

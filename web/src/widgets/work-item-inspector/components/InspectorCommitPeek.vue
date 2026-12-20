@@ -21,7 +21,9 @@ const { t } = useI18n()
 const browsable = computed(() => hasCommitFiles(props.commit, props.item))
 const title = computed(() => (browsable.value && props.commit.subject) || t('reference.commit'))
 const context = computed(() =>
-  browsable.value ? (props.commit.repository ?? '') : commitName(props.commit),
+  browsable.value
+    ? props.commit.display_name || props.commit.repository || ''
+    : commitName(props.commit),
 )
 </script>
 
