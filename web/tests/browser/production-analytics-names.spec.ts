@@ -15,7 +15,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { answerUsage, seatValue, task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
@@ -111,8 +111,11 @@ for (const [locale, dimension] of [
         await expect(segment).toHaveAccessibleName(/00000001 · Fix the rail/u)
         await segment.hover()
         await expect(page.locator('.tooltip-hint')).toContainText('00000001 · Fix the rail')
-        await key.press('Enter')
-        await expect(page.getByRole('dialog')).toContainText('00000002 · Fix the rail')
+        await days.locator(`${LEGEND_SERIES}[data-series="v:${RAIL.id}"]`).press('Enter')
+        await expect(page.getByRole('dialog')).toContainText('00000001 · Fix the rail')
+        await expect
+          .poll(() => parsePlatformRoute(page.url()).state?.detail)
+          .toBe(JSON.stringify({ by: 'executor', value: RAIL.id }))
         await page.keyboard.press('Escape')
         await expect(page.getByRole('dialog')).toBeHidden()
         const request = page.waitForRequest(
@@ -136,18 +139,15 @@ for (const [locale, dimension] of [
         await menu.getByRole('option', { name: /00000002 · Fix the rail/u }).click()
         await page.keyboard.press('Escape')
         await expect(chips).toHaveCount(2)
+        const filters = () => parsePlatformRoute(page.url()).state?.filters
+        await expect.poll(filters).toBe(JSON.stringify({ executor: [RAIL.id, twin.id] }))
         const remove = (id: string) =>
           chips.getByRole('button', { name: new RegExp(`${id} · Fix the rail`, 'u') })
         await expect(remove('00000002')).toHaveCount(1)
         await remove('00000001').click()
         await expect(chips).toHaveCount(1)
         await expect(chips).toContainText('00000002 · Fix the rail')
-        await expect(page).toHaveURL(
-          new URL(
-            pageAt({ by: 'executor', filters: JSON.stringify({ executor: [twin.id] }) }),
-            page.url(),
-          ).href,
-        )
+        await expect.poll(filters).toBe(JSON.stringify({ executor: [twin.id] }))
       })
     }
   })
