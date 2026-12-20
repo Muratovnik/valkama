@@ -32,7 +32,7 @@ import OpenPanel from '@/features/session-open/OpenPanel.vue'
 
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { onTranscriptFollowed, useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import SidePanel from '@/shared/ui/SidePanel.vue'
@@ -58,6 +58,9 @@ const { t } = useI18n()
 const store = useLiveWorkStore()
 const prefix = `nav-work-${useId()}`
 const panelOpen = ref(false)
+onTranscriptFollowed(() => {
+  panelOpen.value = false
+})
 const { context: openContext, finished: openFinished, panel: openPanel } = provideRowOpen()
 
 const railButton = useTemplateRef<HTMLElement>('rail-button')

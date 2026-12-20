@@ -12,6 +12,7 @@ const props = defineProps<{
   agent?: string | null
   client?: string | null
   label?: string
+  sessionTitle?: string
   shortId?: string
 }>()
 const { t } = useI18n()
@@ -33,6 +34,7 @@ function show() {
   if (canRead.value)
     open?.({
       session_id: props.session,
+      ...(props.sessionTitle ? { sessionTitle: props.sessionTitle } : {}),
       ...(props.client ? { client: props.client } : {}),
       ...(props.agent ? { agent_id: props.agent } : {}),
     })
@@ -48,11 +50,13 @@ function show() {
     :aria-label="words"
     @click="show"
   >
-    <VIcon
-      name="message-square"
-      :size="16"
-    />
-    <span class="transcript-id">{{ shortId }}</span>
+    <slot>
+      <VIcon
+        name="message-square"
+        :size="16"
+      />
+      <span class="transcript-id">{{ shortId }}</span>
+    </slot>
   </VButton>
   <VButton
     v-else-if="canRead"

@@ -102,7 +102,8 @@ async function openReader(page: Page, width: number) {
   await page.getByRole('button', { name: /^Needs my answer/ }).click()
   const questions = questionsPanel(page)
   await questions.getByRole('radio', { name: 'No', exact: true }).check()
-  await questions.getByRole('button', { name: 'Preview conversation' }).click()
+  await questions.getByRole('button', { name: 'Conversation actions' }).click()
+  await page.getByRole('menuitem', { name: 'Preview conversation' }).click()
   return page.getByRole('dialog', { name: 'Session transcript', exact: true })
 }
 

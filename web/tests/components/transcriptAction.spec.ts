@@ -14,7 +14,7 @@ const SESSION = '019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e'
 const openLabel = () => 'Open session'
 
 const localCard = () => true
-function shortcut(locale: 'ru' | 'en', session: string, agent?: string) {
+function shortcut(locale: 'ru' | 'en', session: string, agent?: string, sessionTitle?: string) {
   const shortId = ref(agent ? '' : session.slice(0, 13))
   const labels = sessionLabels([SESSION, session])
   const wrapper = mount(
@@ -24,7 +24,13 @@ function shortcut(locale: 'ru' | 'en', session: string, agent?: string) {
         provideTranscriptScope(localCard, labels)
         return () =>
           h('div', [
-            h(TranscriptAction, { session, client: 'claude', agent, shortId: shortId.value }),
+            h(TranscriptAction, {
+              session,
+              client: 'claude',
+              agent,
+              sessionTitle,
+              shortId: shortId.value,
+            }),
             h('output', JSON.stringify(target.value)),
           ])
       },
@@ -36,7 +42,7 @@ function shortcut(locale: 'ru' | 'en', session: string, agent?: string) {
 
 it('keeps the distinguishing session label when a child shortcut has no visible id', async () => {
   const sibling = `${SESSION.slice(0, -1)}f`
-  const { wrapper } = shortcut('en', sibling, 'reader')
+  const { wrapper } = shortcut('en', sibling, 'reader', 'Review the menu')
   try {
     await wrapper.get('button').trigger('click')
     expect(JSON.parse(wrapper.get('output').text())).toEqual({
@@ -44,6 +50,7 @@ it('keeps the distinguishing session label when a child shortcut has no visible 
       session_id: sibling,
       sessionLabel: '019a3c2e…1c3f',
       agent_id: 'reader',
+      sessionTitle: 'Review the menu',
     })
   } finally {
     wrapper.unmount()

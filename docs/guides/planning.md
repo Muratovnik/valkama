@@ -229,9 +229,12 @@ search covers the records loaded for that task.
 Open the conversation from Work, the Agents tab of a card or a session link.
 Use the search field under Work to find a task or session even in a collapsed
 group. Escape clears the search and restores the previous groups.
-A holder's session ID opens the conversation. The name beside it opens
-the client where available. Verified IDs in the participants and subscribers
-rows also lead to their conversations.
+Select a holder's name or session ID to read the conversation in Valkama.
+Use the separate launch button to open the client where available. Verified
+IDs in the participants and subscribers rows also lead to their conversations.
+In a question, **Conversation actions** offers **Preview conversation** so you
+can check a message without leaving your answer. Selecting a session link again
+returns to that session. Selecting an existing tab resumes its current branch.
 
 The activity beside a session describes its own turn. An open client or a
 claim alone gives no indication that a request is running. A child can keep

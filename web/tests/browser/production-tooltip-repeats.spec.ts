@@ -310,7 +310,7 @@ for (const width of [1280, 390] as const)
     }) => {
       const drawer = await card(page, locale, width)
       const button = drawer.locator('.card-holder button.open-action')
-      const shown = await button.locator('.open-action-name').textContent()
+      const shown = await drawer.locator('.card-holder .open-action-name').textContent()
       const name = shown?.trim() ?? ''
       expect(name).not.toBe('')
       await pointAt(page, button)
@@ -341,12 +341,7 @@ for (const width of [1280, 390] as const)
       expect(lines.actionLines).toBe(1)
       expect(lines.noteLines).toBe(1)
       expect(lines.noteTop).toBeGreaterThanOrEqual(lines.actionBottom - 1)
-      // The holder's name is on the button, so the hint never says it again: only while the
-      // name is cut does the hint say it, whole, on a line over the action.
-      const cut = await button
-        .locator('.open-action-name')
-        .evaluate((node) => node.scrollWidth > node.clientWidth)
-      await expect(hint(page).locator('.tooltip-words')).toHaveText(cut ? [name] : [])
+      await expect(hint(page).locator('.tooltip-words')).toHaveCount(0)
       expect(lines.action).not.toContain(name)
       expect(lines.action).not.toContain('coordinator')
       await expect(note).not.toContainText('coordinator')
