@@ -35,22 +35,23 @@ async function topOf(locator: Locator) {
   return box?.y ?? 0
 }
 
-for (const [index, from] of ['header', 'relations'].entries()) {
-  test(`Back restores the ${from} link when both links open the same task`, async ({ page }) => {
+const sources = ['header', 'relationship map', 'relations']
+for (const [index, from] of sources.entries()) {
+  test(`Back restores the ${from} link when three links open the same task`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 })
     await installBackend(page)
     await page.goto(CARD)
     const drawer = visibleCard(page)
     await drawer.getByRole('tab', { name: /Relations/u }).click()
     const links = drawer.locator(`[data-open-reference="${blockedWorkItem.reference}"]`)
-    await expect(links).toHaveCount(2)
+    await expect(links).toHaveCount(sources.length)
     const source = links.nth(index)
     await source.focus()
     await page.keyboard.press('Enter')
     await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
     await page.keyboard.press('Escape')
     await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
-    await expect(links).toHaveCount(2)
+    await expect(links).toHaveCount(sources.length)
     await expect(source).toBeFocused()
     await expect(source).toBeInViewport()
   })

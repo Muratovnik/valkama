@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 /**
  * One thing that can be done to an entry of a discussion: replying, its mark, changing an
  * answer. An entry is what a reader came for, so what can be done to it recedes. It is an
@@ -11,17 +8,16 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
  * no pointer to bring it out with. The ink rises under the keys as it does under the pointer,
  * which `VButton`'s ghost does for the pointer alone.
  */
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{
+defineProps<{
   /** One meaning, one icon key, wherever the entry stands. */
   icon: string
   label: string
   disabled?: boolean
-  showLabel?: boolean
 }>()
-const variant = computed(() => (props.showLabel ? 'text' : 'ghost'))
 </script>
 
 <template>
@@ -29,16 +25,15 @@ const variant = computed(() => (props.showLabel ? 'text' : 'ghost'))
     v-tooltip.name="label"
     class="entry-action"
     size="inline"
-    :variant="variant"
+    variant="ghost"
     :disabled="disabled"
     :aria-label="label"
-    :icon="!showLabel"
+    icon
   >
     <VIcon
       :name="icon"
       :size="16"
     />
-    <span v-if="showLabel">{{ label }}</span>
   </VButton>
 </template>
 

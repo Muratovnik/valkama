@@ -10,9 +10,11 @@ import { describe, expect, it } from 'vitest'
 
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 
+import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
+import { emptyChain, largeGoalChain } from '../fixtures/chain.ts'
 import { workItemFixture } from '../fixtures/workItem.ts'
 
 type Link = WorkItem['links'][number]
@@ -32,11 +34,12 @@ function link(reference: string, end: Partial<Link>): Link {
   }
 }
 
-function mountRelations(links: Link[], opened?: Record<string, boolean>) {
+function mountRelations(links: Link[], opened?: Record<string, boolean>, chain?: WorkItemChain) {
   const item = { ...workItemFixture('Relations', 1), links }
   return mount(InspectorRelations, {
     props: {
       item,
+      chain,
       reread: () => Promise.resolve(),
       writable: false,
       ...(opened ? { opened } : {}),
@@ -97,6 +100,67 @@ describe('relation rows', () => {
     ])
     expect(row(wrapper, 'MAIN-14').find('.semantic-state').exists()).toBe(false)
     expect(row(wrapper, 'MAIN-14').text()).toContain('Work of MAIN-14')
+  })
+})
+
+describe('relationship map', () => {
+  it('connects the goal, its branch and an external blocker without unrolling a cycle', async () => {
+    const [stage, child, found] = largeGoalChain().members
+    stage.parent_reference = 'QA-320'
+    child.parent_reference = stage.reference
+    found.parent_reference = null
+    const remote = link('WEST-18', {})
+    const chain = {
+      ...emptyChain(),
+      total: 3,
+      closed: 3,
+      members: [child, stage, found],
+      edges: [
+        { from: found.work_item_id, to: child.work_item_id, kind: 'discovered-from' },
+        { from: child.work_item_id, to: found.work_item_id, kind: 'blocks' },
+        { from: remote.work_item_id, to: child.work_item_id, kind: 'blocks', reference: 'WEST-18' },
+        { from: remote.work_item_id, to: child.work_item_id, kind: 'blocks', reference: 'WEST-18' },
+      ],
+    } satisfies WorkItemChain
+    const wrapper = mountRelations(
+      [
+        link('EAST-18', {
+          kind: 'relates-to',
+          work_item_id: '00000000-0000-4000-8000-000000000918',
+        }),
+      ],
+      {},
+      chain,
+    )
+    const map = wrapper.get('ul[aria-label="Relationship map"]')
+    const branch = map.get('ul[aria-label="QA-320 · Contains"]')
+    const contents = branch.get('ul[aria-label="MAIN-1000 · Contains"]')
+    const discoveries = contents.get('ul[aria-label="MAIN-1001 · Led to"]')
+    expect(discoveries.get('ul[aria-label="MAIN-1002 · Blocked by"]').text()).toContain('MAIN-1001')
+    expect(branch.findAll('[data-open-reference="MAIN-1000"]')).toHaveLength(1)
+    const blocked = contents.get('ul[aria-label="MAIN-1001 · Blocked by"]')
+    expect(blocked.findAll('[data-open-reference="WEST-18"]')).toHaveLength(1)
+    expect(map.get('ul[aria-label="QA-320 · Relates to"]').text()).toContain('EAST-18')
+    expect(map.text()).toContain('Chain item 1001')
+    await blocked.get('[data-open-reference="WEST-18"]').trigger('click')
+    expect(wrapper.emitted('open')).toEqual([['WEST-18']])
+  })
+
+  it('keeps long branches visible and restores the expanded branch with every distinct endpoint', async () => {
+    const links = Array.from({ length: 9 }, (_, i) => link(`MAIN-${30 + i}`, {}))
+    const wrapper = mountRelations(links)
+    expect(wrapper.get('h3 button').text()).toBe('Relationship map · 9')
+    const branch = () => wrapper.get('ul[aria-label="QA-320 · Blocked by"]')
+    expect(branch().findAll('[data-open-reference]')).toHaveLength(6)
+    const more = wrapper.get('button[aria-expanded="false"]')
+    expect(more.text()).toBe('Show all · 9')
+    await more.trigger('click')
+    const updates = wrapper.emitted<[Record<string, boolean>]>('update:opened') ?? []
+    expect(updates).toHaveLength(1)
+    await wrapper.setProps({ opened: updates[0][0] })
+    expect(branch().findAll('[data-open-reference]')).toHaveLength(9)
+    await branch().get('[data-open-reference="MAIN-38"]').trigger('click')
+    expect(wrapper.emitted('open')).toEqual([['MAIN-38']])
   })
 })
 

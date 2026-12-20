@@ -215,29 +215,27 @@ test('the map keeps direct links out of the member count and restores the chosen
   await showChain(page)
   const drawer = page.locator('.drawer:visible')
   const toggle = drawer.getByRole('button', { name: 'Relationship map · 21' })
-  await toggle.press('Enter')
-  const rows = drawer.getByRole('list', { name: 'Relationship map' }).getByRole('listitem')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const map = drawer.getByRole('list', { name: 'Relationship map' })
+  const branch = (name: string) => map.getByRole('list', { name, exact: true })
   const other = blockedWorkItem.reference
-  for (const label of [
-    'MAIN-12 Contains → MAIN-264',
-    'MAIN-264 Contains → MAIN-1001',
-    'MAIN-264 Contains → MAIN-1002',
-    'MAIN-1101 Discovered from → MAIN-1001',
-    'MAIN-1103 Blocks → MAIN-1105',
-    `${other} Blocks → MAIN-264`,
-    `${other} Duplicates → MAIN-264`,
-    `${other} Relates to ↔ MAIN-264`,
-  ]) {
-    await expect(
-      rows.filter({ hasText: new RegExp(label.split(' ').join(String.raw`\s*`), 'u') }),
-    ).toHaveCount(1)
+  for (const [source, target] of [
+    ['MAIN-264 · Part of', 'MAIN-12'],
+    ['MAIN-264 · Contains', 'MAIN-1001'],
+    ['MAIN-264 · Contains', 'MAIN-1002'],
+    ['MAIN-1001 · Led to', 'MAIN-1101'],
+    ['MAIN-1105 · Blocked by', 'MAIN-1103'],
+  ] as const) {
+    await expect(branch(source).getByRole('button', { name: target, exact: true })).toHaveCount(1)
   }
   await expect(drawer.locator('.chain-summary-line')).toContainText(
     'Child and discovered work items 16',
   )
-  const endpoint = rows
-    .filter({ hasText: 'Duplicates' })
-    .getByRole('button', { name: other, exact: true })
+  const endpoint = branch('MAIN-264 · Blocked by · Duplicated by · Relates to').getByRole(
+    'button',
+    { name: other, exact: true },
+  )
+  await expect(map.getByRole('button', { name: other, exact: true })).toHaveCount(1)
   await endpoint.press('Enter')
   await expect(drawer.locator('.head-reference')).toHaveText(other)
   await page.keyboard.press('Escape')
