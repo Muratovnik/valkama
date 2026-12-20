@@ -487,6 +487,9 @@ const transcriptKey = computed(() => JSON.stringify(transcript.value))
 useAppReferenceLinks({
   source: () => [
     route.value,
+    // Local tabs keep the address, and focus can cross a split without changing tabs.
+    active.value,
+    activeGroup.value,
     sessionContext.value,
     transcript.value,
     requestsVisible.value,
