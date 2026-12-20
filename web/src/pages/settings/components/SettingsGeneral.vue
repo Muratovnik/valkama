@@ -54,7 +54,6 @@ function emitLocale(value: string) {
       class="settings-general-scope"
       :aria-label="t('settings.scope.client')"
     >
-      <p class="settings-general-scope-label">{{ t('settings.scope.client') }}</p>
       <SettingsSheet>
         <SettingsGroup
           class="settings-general-group"
@@ -122,7 +121,6 @@ function emitLocale(value: string) {
       class="settings-general-scope"
       :aria-label="t('settings.scope.installation')"
     >
-      <p class="settings-general-scope-label">{{ t('settings.scope.installation') }}</p>
       <SettingsSheet>
         <SettingsAlerts
           class="settings-general-group"
@@ -151,12 +149,6 @@ function emitLocale(value: string) {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.settings-general-scope-label {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-label);
 }
 
 .settings-general-group + .settings-general-group {

@@ -35,6 +35,21 @@ afterEach(() => {
 })
 
 describe('SettingsAlerts settings', () => {
+  it.each(['generic', 'title', 'prompt'] as const)(
+    'shows the lock screen disclosures for %s',
+    async (content) => {
+      serve({ initial: { ...STORED, content } })
+      const wrapper = await mountAlerts()
+      const examples = wrapper.get('.settings-alerts-examples').text()
+      expect(examples).toContain('Valkama: your answer is needed')
+      expect(examples.includes('DEMO-7 · Update the map')).toBe(content !== 'generic')
+      expect(examples.includes('Include the new trail?')).toBe(content === 'prompt')
+      expect(examples).toContain('Nova quota passed 75%')
+      expect(examples).toContain('78% used · resets at 18:00')
+      expect(examples.includes('Atlas')).toBe(content !== 'generic')
+    },
+  )
+
   it.each([true, false])(
     'saves only the new language (settings still loading: %s)',
     async (holdSettings) => {
