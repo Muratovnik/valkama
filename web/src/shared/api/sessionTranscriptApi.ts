@@ -21,6 +21,7 @@ const entry = strictObject({
   status: z.enum(['ok', 'error']).optional(),
   at: z.string().optional(),
   detail_token: key.optional(),
+  continuation: key.optional(),
   child: target.optional(),
   truncated: z.boolean().optional(),
 })
@@ -45,7 +46,11 @@ const page = strictObject({
   has_newer: z.boolean().default(false),
   skipped: z.number().int().nonnegative(),
 })
-const detail = strictObject({ text: z.string(), truncated: z.boolean() })
+const detail = strictObject({
+  text: z.string(),
+  truncated: z.boolean(),
+  continuation: key.optional(),
+})
 
 export type TranscriptTarget = z.infer<typeof target>
 export type TranscriptEntry = z.infer<typeof entry>

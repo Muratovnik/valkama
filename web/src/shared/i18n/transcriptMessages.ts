@@ -71,6 +71,11 @@ export const transcriptMessages = {
     reading: 'Loading details…',
     detailFailed: 'This output is unavailable.',
     clipped: 'Text shortened',
+    showMessage: 'Show full message',
+    hideMessage: 'Collapse message',
+    messageUnavailable:
+      'The rest of this message is unavailable. The transcript may have changed or access may be restricted.',
+    messageLimit: 'Only part of this message is available in the transcript.',
     skipped: 'Skipped records: {count}',
     user: 'User',
     assistant: 'Assistant',
@@ -153,6 +158,11 @@ export const transcriptMessages = {
     reading: 'Загружаем данные…',
     detailFailed: 'Вывод недоступен.',
     clipped: 'Текст сокращён',
+    showMessage: 'Показать сообщение целиком',
+    hideMessage: 'Свернуть сообщение',
+    messageUnavailable:
+      'Не удалось прочитать продолжение сообщения. Журнал мог измениться или доступ к нему ограничен.',
+    messageLimit: 'В журнале доступна только часть сообщения.',
     skipped: 'Пропущено записей: {count}',
     user: 'Пользователь',
     assistant: 'Ассистент',

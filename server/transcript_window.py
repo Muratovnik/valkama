@@ -17,10 +17,11 @@ from dataclasses import dataclass
 from typing import BinaryIO
 
 from .executions.drivers.contract import ExecutionDriver
+from .executions.drivers.transcript_text import MESSAGE_LIMIT, TEXT_LIMIT
 
 PAGE_BLOCKS = 30
 WINDOW = 512 * 1024
-MAX_LINE = WINDOW // 2
+MAX_LINE = MESSAGE_LIMIT
 MAX_ROWS = 1024
 MAX_ANCESTORS = 8
 _IMAGE_URL = re.compile(
@@ -175,20 +176,39 @@ class Window:
         return {"state": "ready" if tools else "unrecognized", "tools": tools[::-1]}
 
     def detail(self, token: str) -> dict:
+        cursor, separator, signed = token.partition(":")
+        if separator:
+            if not re.fullmatch(r"[1-9][0-9]{0,5}", cursor):
+                raise StaleError
+            token = signed
+        kind = f"message:{cursor}:" if separator else "detail"
         pos, part = self._unpack(token, "detail")
         self.handle.seek(pos)
         raw = self.handle.readline(min(WINDOW, self.size - pos))
         stamp = ".".join(token.split(".")[2:4])
-        if not hmac.compare_digest(token, self._token("detail", pos, part, raw, stamp=stamp)):
+        if not hmac.compare_digest(token, self._token(kind, pos, part, raw, stamp=stamp)):
             raise StaleError
         blocks = self._blocks(raw)
         if not blocks or part >= len(blocks):
             raise StaleError
         block = blocks[part]
+        if separator:
+            if block["kind"] not in {"user", "assistant"}:
+                raise StaleError
+            return self._message(block, pos, part, raw, int(cursor))
         if block["kind"] not in {"tool", "result"}:
             raise StaleError
-        text, cut = _short(block.get("text") or "", 120 * 1024)
+        text, cut = _short(block.get("text") or "", TEXT_LIMIT)
         return {"text": text, "truncated": cut or bool(block.get("truncated"))}
+
+    def _message(self, block: dict, pos: int, part: int, raw: bytes, start: int = 0) -> dict:
+        text, cut = _short(block["text"][start:], TEXT_LIMIT if start else 3072)
+        chunk = {"text": text, "truncated": cut or bool(block.get("truncated"))}
+        if cut:
+            cursor = start + len(text)
+            signed = self._token(f"message:{cursor}:", pos, part, raw)
+            chunk["continuation"] = f"{cursor}:{signed}"
+        return chunk
 
     def _entry(self, block: dict, pos: int, part: int, raw: bytes) -> dict:
         kind = block["kind"]
@@ -219,6 +239,8 @@ class Window:
                 ]
             if text:
                 item["detail_token"] = self._token("detail", pos, part, raw)
+        elif text and kind in {"user", "assistant"}:
+            item.update(self._message(block, pos, part, raw))
         elif text:
             item["text"], item["truncated"] = _short(text, 3072)
         if block.get("truncated"):

@@ -1,0 +1,55 @@
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { message, mountConversation, page } from '../support/transcriptConversation.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+it.each([200, 403, 404])(
+  'reads a previous message in place with detail status %i',
+  async (status) => {
+    const text = 'ответ '.repeat(280)
+    const older = { ...message('older'), text, truncated: true, continuation: 'start' }
+    const load = vi.fn(async (url: string) => {
+      const params = new URL(url, 'http://localhost').searchParams
+      if (params.get('detail') === 'start')
+        return Response.json(
+          { text: 'продолжение ', truncated: true, continuation: 'tail' },
+          { status },
+        )
+      if (params.get('detail') === 'tail')
+        return Response.json({ text: 'Конец!', truncated: false })
+      if (params.has('before')) return Response.json(page([older], null, 'old', false))
+      return Response.json(page([message('short')], 'before', 'head', false))
+    })
+    vi.stubGlobal('fetch', load)
+    const wrapper = mountConversation()
+    try {
+      await flushPromises()
+      expect(wrapper.get('li').find('button').exists()).toBe(false)
+      Object.defineProperty(wrapper.get('[role="region"]').element, 'clientHeight', { value: 100 })
+      await wrapper.get('[role="region"]').trigger('scroll')
+      await flushPromises()
+      const row = wrapper.get('[data-transcript-entry="older"]')
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(row.get('button').text()).toBe('Show full message')
+      await row.get('button').trigger('click')
+      await flushPromises()
+      expect(row.text()).toContain(text.trim())
+      if (status === 200) {
+        expect(row.text()).toContain(`${text}продолжение Конец!`)
+        await row.get('button').trigger('click')
+        expect(row.text()).not.toContain('Конец!')
+        expect(load).toHaveBeenCalledTimes(4)
+      } else {
+        expect(row.get('[role="status"]').text()).toContain('unavailable')
+        expect(row.find('button').exists()).toBe(false)
+        expect(load).toHaveBeenCalledTimes(3)
+      }
+    } finally {
+      wrapper.unmount()
+    }
+  },
+)
