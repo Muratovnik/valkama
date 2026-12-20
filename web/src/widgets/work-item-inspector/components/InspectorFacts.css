@@ -1,6 +1,10 @@
 /* The label column fits the longest name. The value column includes any actions
    on that value, so they wrap together. */
 .card-facts-block {
+  /* Peer values read in one ink. The state dot and priority glyph retain their tones. */
+  --color-state-label: var(--color-text-muted);
+  --color-facet-quiet: var(--color-text-muted);
+
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-2) var(--space-4);

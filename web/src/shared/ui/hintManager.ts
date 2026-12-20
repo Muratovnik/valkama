@@ -27,7 +27,7 @@
  *   anywhere within it is on it, and what it presses there is what it covers.
  * - Focus a key brought (`:focus-visible` after a key, never after a press) shows its anchor's hint
  *   at once. Such a hint is read, never pressed: its surface lets a press through. A key that acts
- *   or dismisses (`ACTING_KEYS`) brings none: the focus the page moves in answer, into a layer it
+ *   or dismisses (`movesFocus` excludes it) brings none: the focus the page moves in answer, into a layer it
  *   opened or back to the element a closed one came from, is the page's, and its hint would make
  *   the next Escape close the hint instead of the layer under it. Focus moving from the anchor
  *   into the shown surface, or within it, keeps it and asks for nothing else.
@@ -58,7 +58,7 @@
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
 import { activeRowOf } from '@/shared/ui/controlParts.ts'
-import { walkHighlight } from '@/shared/ui/highlightWalk.ts'
+import { movesFocus, walkHighlight } from '@/shared/ui/highlightWalk.ts'
 import type { HighlightWalk } from '@/shared/ui/highlightWalk.ts'
 import { closeUnderPopups } from '@/shared/ui/hintPopups.ts'
 import { crossesReach, reachedAt } from '@/shared/ui/hintReach.ts'
@@ -72,8 +72,6 @@ const REST_MS = 500
 const WARM_MS = 300
 /** How long a hint the pointer raised stays after the pointer leaves its anchor, in ms. */
 const GRACE_MS = 120
-/** Keys that act on what has focus or dismiss a layer, rather than move focus themselves. */
-const ACTING_KEYS = new Set(['Enter', ' ', 'Escape'])
 
 /** How one kind of hint finds its anchors. When any of them shows is the manager's. */
 export interface HintKind {
@@ -555,7 +553,7 @@ function listen(): () => void {
   document.addEventListener(
     'keydown',
     (event: KeyboardEvent) => {
-      keyed = !ACTING_KEYS.has(event.key)
+      keyed = movesFocus(event)
     },
     captured,
   )
