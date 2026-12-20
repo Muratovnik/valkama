@@ -454,7 +454,7 @@ const { tabStop, toggle } = keys
 /* The title, status and labelled measures stay together once the columns cannot fit.
    The same row still owns focus, expansion and the route to the goal. */
 .volumes-goals-table[data-fit='stack'] {
-  --space-tree-step: var(--space-3);
+  --space-tree-step: calc(var(--space-2) + var(--space-half));
 
   & .volumes-goal-row {
     gap: var(--space-2) var(--space-4);

@@ -73,24 +73,25 @@ it('joins a pending Volumes refresh and allows retry after failure', async () =>
 
 it('reports a failed refresh to the shell while keeping the last data available', async () => {
   let failing = false
-  let active = 4
-  const page = mountPage(
-    volumesDouble(() => {
-      if (failing) throw new Error('volumes unavailable')
-      return volumesAnswer({ categories: { active } })
-    }),
-  )
+  let active = 12_345
+  const page = mountPage(volumesDouble(answer))
+  function answer() {
+    if (failing) throw new Error('volumes unavailable')
+    return volumesAnswer({ categories: { active } })
+  }
   const report = page.getComponent(VolumesView)
   await flushPromises()
-  expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('4')
+  expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('12,345')
   failing = true
   expect(await report.vm.refresh()).toBe(false)
-  expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('4')
+  expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('12,345')
   expect(page.text()).toContain('Could not refresh.')
+  expect(page.text()).toContain('Previous snapshot')
 
   failing = false
   active = 7
   expect(await report.vm.refresh()).toBe(true)
+  expect(page.text()).toContain('Current snapshot')
   expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('7')
 })
 
@@ -426,7 +427,7 @@ describe('the Volumes page’s states', () => {
     expect(page.get('tr[data-row="alpha"] [data-category="ready"]').text()).toBe('2')
     expect(page.get('tr[data-row="-"]').text()).toContain('No project')
     expect(page.get('.volumes-outside .volumes-heading-count').text()).toBe('3 tasks')
-    expect(page.get('.volumes-outside-summary').text()).toContain('Open now 3')
+    expect(page.get('.volumes-outside-summary').text()).toContain('Open 3')
     const options = page.get('[aria-label="Show sections"]').findAll('[role="radio"]')
     await options.find((one) => one.text() === 'Goals')?.trigger('click')
     expect(page.get('[aria-label="Outside goals"]').isVisible()).toBe(false)

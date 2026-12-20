@@ -26,7 +26,7 @@ const props = defineProps<{
   period: Volumes['period']
 }>()
 
-const { d, t } = useI18n()
+const { d, n, t } = useI18n()
 const words = useVolumesWords()
 const selectedPeriod = computed(() =>
   t('volumes.flow.selectedPeriod', { range: words.dateRange(props.period) }),
@@ -92,7 +92,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
         :data-measure="total.measure"
       >
         <dt class="volumes-flow-total-name">{{ total.label }}</dt>
-        <dd class="volumes-figure volumes-flow-total-figure">{{ total.count }}</dd>
+        <dd class="volumes-figure volumes-flow-total-figure">{{ n(total.count) }}</dd>
       </div>
     </dl>
     <div
@@ -154,7 +154,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
                 width: barWidth(day, measure),
               }"
             />
-            {{ day[measure] }}
+            {{ n(day[measure]) }}
           </td>
         </tr>
       </tbody>
