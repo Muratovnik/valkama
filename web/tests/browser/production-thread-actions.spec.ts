@@ -1,6 +1,6 @@
 /**
- * Discussion actions in the built app at both widths and in both languages. Comments name
- * Reply in visible text. The actions keep their reach and lead to the same forms.
+ * Discussion actions in the built app at both widths and in both languages. The same
+ * icons keep their names and reach and lead to the same forms on every kind of entry.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -106,7 +106,7 @@ const answersAcross = (button: Locator) =>
     return edges.every(([x, y]) => node.contains(document.elementFromPoint(x, y)))
   })
 
-async function expectActions(actions: Locator, where: string, shown: readonly string[] = []) {
+async function expectActions(actions: Locator, where: string) {
   const count = await actions.count()
   expect(count, `${where}: its actions`).toBeGreaterThan(0)
   for (const action of await actions.all()) {
@@ -117,9 +117,7 @@ async function expectActions(actions: Locator, where: string, shown: readonly st
       title: (node as HTMLElement).dataset.tooltip ?? '',
       words: node.textContent?.trim() ?? '',
     }))
-    expect(look.words, `${where}: words on a press`).toBe(
-      shown.includes(look.label) ? look.label : '',
-    )
+    expect(look.words, `${where}: words on a press`).toBe('')
     expect(look.glyphs, `${where}: its glyph`).toBe(1)
     expect(look.label, `${where}: its name`).not.toBe('')
     expect(look.title, `${where}: ${look.label} under the pointer`).toBe(look.label)
@@ -142,23 +140,20 @@ async function expectBoxes(actions: Locator, floor: number, where: string) {
 
 for (const locale of ['en', 'ru'] as const) {
   for (const width of [1280, 390]) {
-    test(`${locale} at ${width}: comments show action names with their glyphs`, async ({
-      page,
-    }) => {
+    test(`${locale} at ${width}: every discussion entry uses named icons`, async ({ page }) => {
       const { answeredQuestion, comment, drawer, report, waiting, words } = await openDiscussion(
         page,
         locale,
         width,
       )
       await page.mouse.move(0, 0)
-      // The root names Reply in text. A nested reply has the same accessible name on its icon.
       for (const [entry, label] of [
         [comment, 'a comment'],
         [report, 'a report'],
       ] as const) {
         const head = entry.locator(':scope > .entry-head')
         await expect(named(head, words.reply)).toHaveCount(1)
-        await expectActions(ownActions(head), label, [words.reply])
+        await expectActions(ownActions(head), label)
       }
       const nested = comment.locator('.reply')
       await expect(named(nested, words.reply)).toHaveCount(1)
@@ -278,7 +273,7 @@ test('a press elsewhere in a thread with the form open goes back to the form and
 })
 
 test('a reply addresses the selected entry while staying in its thread', async ({ page }) => {
-  const { backend, answeredQuestion, comment, requests, waiting, words } =
+  const { backend, answeredQuestion, comment, report, requests, waiting, words } =
     await openDiscussion(page)
   const send = async (scope: Locator, press: Locator, body: string) => {
     await press.click()
@@ -290,6 +285,8 @@ test('a reply addresses the selected entry while staying in its thread', async (
   expect(backend.writes.at(-1)).toMatchObject({ body: 'To the comment', reply_to: 3 })
   await send(comment, named(comment.locator('.reply'), words.reply).first(), 'To the reply')
   expect(backend.writes.at(-1)).toMatchObject({ body: 'To the reply', reply_to: 4 })
+  await send(report, named(report, words.reply), 'To the report')
+  expect(backend.writes.at(-1)).toMatchObject({ body: 'To the report', reply_to: 10 })
   await send(waiting, named(waiting, words.reply), 'To the question')
   expect(backend.writes.at(-1)).toMatchObject({
     body: 'To the question',

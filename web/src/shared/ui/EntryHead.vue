@@ -14,15 +14,10 @@
  * room around the glyph. A head with nothing to do keeps the height of its words.
  */
 import LineEnd from '@/shared/ui/LineEnd.vue'
-
-defineProps<{ labelledActions?: boolean }>()
 </script>
 
 <template>
-  <div
-    class="entry-head reach-grow"
-    :class="{ 'labelled-actions': labelledActions }"
-  >
+  <div class="entry-head reach-grow">
     <div class="entry-words"><slot /></div>
     <LineEnd class="entry-actions"><slot name="actions" /></LineEnd>
   </div>
@@ -46,22 +41,6 @@ defineProps<{ labelledActions?: boolean }>()
 
 .entry-actions:empty {
   display: none;
-}
-
-.labelled-actions {
-  flex-wrap: wrap;
-
-  & .entry-words {
-    /* Keep room for a short signature, the gap and a date. With less, move the
-       labelled actions below the words before they split even a short byline. */
-    flex-basis: min(100%, 24ch);
-  }
-
-  & .entry-actions {
-    flex-wrap: wrap;
-    max-width: 100%;
-    margin-inline-start: auto;
-  }
 }
 </style>
 

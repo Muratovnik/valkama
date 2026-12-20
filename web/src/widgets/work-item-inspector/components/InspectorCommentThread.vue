@@ -109,10 +109,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
     :data-thread="key"
     :aria-labelledby="metaId"
   >
-    <EntryHead
-      ref="head"
-      labelled-actions
-    >
+    <EntryHead ref="head">
       <MetaLine
         :id="metaId"
         class="thread-meta"
@@ -144,7 +141,6 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
           icon="reply"
           :disabled="busy"
           :label="t('threads.reply')"
-          show-label
           @click="pressReply"
         />
       </template>
