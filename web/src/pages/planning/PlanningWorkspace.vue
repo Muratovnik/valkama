@@ -270,6 +270,7 @@ const graphChain = computed(() =>
     ? {
         members: props.chain.members.map((member) => member.work_item_id),
         reference: props.chain.root.reference,
+        scope: props.chain.scope,
         total: countedItems.value.length,
       }
     : null,
@@ -327,9 +328,9 @@ const graphEnds = computed(() => {
 })
 
 /** A visible graph carries its own chain exit. The workspace keeps it when no rows match. */
-const chipReference = computed(() =>
+const chipChain = computed(() =>
   props.chain && (stageView.value !== 'graph' || matchedItems.value.length === 0)
-    ? props.chain.root.reference
+    ? { reference: props.chain.root.reference, scope: props.chain.scope }
     : null,
 )
 /** The grouping of the view on the stage, and what it offers; the graph has none. */
@@ -536,7 +537,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       :selecting="boardPicking"
       :reading="reading"
       :categories="categories"
-      :chain="chipReference"
+      :chain="chipChain"
       :counts="barCounts"
       :exclusion="barExclusion"
       :filter="filter"

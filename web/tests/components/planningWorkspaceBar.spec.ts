@@ -392,9 +392,9 @@ describe('the work bar', () => {
   })
 
   it('names the chain with the number the counts give, and leaves it on request', async () => {
-    const wrapper = bar({ chain: 'MAIN-1' })
+    const wrapper = bar({ chain: { reference: 'MAIN-1', scope: 'chain' } })
     const chip = wrapper.get('.workspace-chip')
-    expect(chip.text()).toBe('Chain MAIN-1 · 3')
+    expect(chip.text()).toBe('With discoveries · MAIN-1 · 3')
     expect(wrapper.get('.workspace-figures').text()).toBe('2 open of 3')
     await chip.trigger('click')
     expect(wrapper.emitted('exit-chain')).toHaveLength(1)

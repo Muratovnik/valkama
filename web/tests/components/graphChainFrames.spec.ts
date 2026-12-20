@@ -199,7 +199,12 @@ describe('a chain grown from a goal, drawn in frames', () => {
     ]
     const graph = openGoalChain({
       items: staged,
-      chain: { members: [id(2), id(3), id(4), id(9)], reference: 'MAIN-1', total: 4 },
+      chain: {
+        members: [id(2), id(3), id(4), id(9)],
+        reference: 'MAIN-1',
+        scope: 'chain' as const,
+        total: 4,
+      },
       branch: { head: id(9), members: [id(3)], reference: 'MAIN-9' },
     })
     expect(await drawn(graph)).toEqual(['MAIN-3', 'MAIN-4'])

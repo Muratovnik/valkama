@@ -95,7 +95,7 @@ describe('a chain narrows the board and the list', () => {
       const spent = wrapper.findAll('[data-spend="spent"]').map((part) => part.text())
       expect(spent).toEqual(view === 'list' ? ['Spent 2\u{A0}h · 30K tokens'] : [])
       const chip = wrapper.get('.workspace-chip')
-      expect(chip.text()).toBe('Chain MAIN-1 · 3')
+      expect(chip.text()).toBe('With discoveries · MAIN-1 · 3')
       expect(chip.attributes('aria-label')).toBe('Leave chain MAIN-1 and show the whole space')
       await chip.trigger('click')
       expect(wrapper.emitted('exit-chain')).toHaveLength(1)

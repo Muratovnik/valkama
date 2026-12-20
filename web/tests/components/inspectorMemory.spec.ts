@@ -174,9 +174,7 @@ describe('InspectorMemory source identity', () => {
   it('distinguishes an empty knowledge list from task links and acknowledges an attachment', async () => {
     const wrapper = mountMemory()
     await flushPromises()
-    expect(wrapper.text()).toContain('No memory links attached.')
-    await wrapper.get('.data-empty button').trigger('click')
-    expect(wrapper.emitted('relations')).toHaveLength(1)
+    expect(wrapper.get('.data-empty').text()).toBe('No memory links attached.')
     await wrapper.get('input').setValue('decision')
     await wrapper.get('form').trigger('submit')
     await flushPromises()

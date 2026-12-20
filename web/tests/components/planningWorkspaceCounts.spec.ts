@@ -286,7 +286,7 @@ describe('one population above the stage', () => {
 
   it('gives the chain chip the number the counts line says, the board drawing its members', () => {
     const wrapper = workspace({ chain: chain() })
-    expect(wrapper.get('.workspace-chip').text()).toBe('Chain MAIN-1 · 3')
+    expect(wrapper.get('.workspace-chip').text()).toBe('With discoveries · MAIN-1 · 3')
     expect(countsLine(wrapper)).toBe('3 open of 3 · Goals and stages outside columns: 1 (1 open)')
     // The board draws the members: the root goal is under way, and a goal under way is no
     // tile (`standsAsTile`).
@@ -319,7 +319,7 @@ describe('one population above the stage', () => {
     expect(graph.isVisible()).toBe(false)
     const exit = wrapper.get('.workspace-chip')
     expect(exit.isVisible()).toBe(true)
-    expect(exit.text()).toBe('Chain MAIN-1 · 3')
+    expect(exit.text()).toBe('With discoveries · MAIN-1 · 3')
     await exit.trigger('click')
     expect(wrapper.emitted('exit-chain')).toHaveLength(1)
     await wrapper.setProps({ chain: null })

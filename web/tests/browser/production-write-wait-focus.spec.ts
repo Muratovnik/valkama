@@ -53,7 +53,7 @@ const runningExecutionHistory = () => ({
 const WORDS = {
   en: {
     discuss: `Discuss condition “${STEP}”`,
-    unlink: `Remove link to ${blockedWorkItem.reference}`,
+    unlink: `Remove link to ${blockedWorkItem.reference} · Depends on`,
     relations: 'Relations',
     execution: 'Execution',
     stop: 'Stop',
@@ -68,7 +68,7 @@ const WORDS = {
   },
   ru: {
     discuss: `Обсудить условие «${STEP}»`,
-    unlink: `Удалить связь с ${blockedWorkItem.reference}`,
+    unlink: `Удалить связь с ${blockedWorkItem.reference} · Зависит от`,
     relations: 'Связи',
     execution: 'Исполнение',
     stop: 'Остановить',

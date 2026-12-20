@@ -266,10 +266,10 @@ defineExpose({ restore, reveal, view })
         v-if="chain && !firstHeld"
         variant="ghost"
         size="compact"
-        :aria-label="t('workItem.chain.showOnGraph')"
+        class="chain-graph"
         @click="emit('graph', chain, lane)"
       >
-        {{ t('workItem.chain.onGraph') }}
+        {{ t('workItem.chain.showOnGraph') }}
       </VButton>
     </div>
 
@@ -413,6 +413,10 @@ defineExpose({ restore, reveal, view })
 
 /* The section's actions, the size a section heading gives its own, on the line a heading
    would take. */
+.chain-graph {
+  margin-inline-start: auto;
+}
+
 .chain-actions {
   display: flex;
   flex-wrap: wrap;
