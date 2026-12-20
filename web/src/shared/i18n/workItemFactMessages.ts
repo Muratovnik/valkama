@@ -8,6 +8,27 @@
  */
 export const workItemFactMessages = {
   en: {
+    reviewLines: {
+      sideLimit: 'Choose lines on one side of the change.',
+      lengthLimit: 'Choose up to 12 lines.',
+      sectionLimit: 'Choose lines in one section of the patch.',
+      draftLocked: 'Add or clear the note before changing lines.',
+      choose:
+        'Choose a line or select up to 12 lines on one side. Use the arrow keys to move and Shift to extend the range.',
+      old: 'Before the change',
+      new: 'After the change',
+      remark: 'Review note',
+      quote: 'Include the selected code',
+      add: 'Add to draft',
+      saved: 'Review note saved in this tab.',
+      full: 'Shorten the text or remove a note.',
+      drafts: 'Notes for the return',
+      include: 'Include these notes when returning the item',
+      remove: 'Remove',
+      open: 'Show the reviewed version',
+      historical: 'This anchor is stale. The reviewed commit is no longer attached to this item.',
+      unavailable: 'The original excerpt is unavailable.',
+    },
     workTiming: {
       state: 'In state for {duration}',
       activity: 'Last activity {age}',
@@ -77,6 +98,27 @@ export const workItemFactMessages = {
     },
   },
   ru: {
+    reviewLines: {
+      sideLimit: 'Выберите строки с одной стороны изменения.',
+      lengthLimit: 'Можно выбрать до 12 строк.',
+      sectionLimit: 'Выберите строки в пределах одного участка изменений.',
+      draftLocked: 'Добавьте замечание в подборку или очистите текст перед сменой строк.',
+      choose:
+        'Выберите строку или выделите до 12 строк одной стороны. С клавиатуры используйте стрелки, с Shift — диапазон.',
+      old: 'До изменения',
+      new: 'После изменения',
+      remark: 'Замечание',
+      quote: 'Приложить выбранный код',
+      add: 'В подборку',
+      saved: 'Замечание в черновике этой вкладки.',
+      full: 'Сократите текст или уберите часть замечаний.',
+      drafts: 'Замечания к возврату',
+      include: 'Включить эту подборку при возврате',
+      remove: 'Убрать',
+      open: 'Показать из проверенной версии',
+      historical: 'Привязка устарела. Проверенный коммит больше не прикреплён к задаче.',
+      unavailable: 'Исходный фрагмент недоступен.',
+    },
     workTiming: {
       state: 'В состоянии {duration}',
       activity: 'Последнее событие {age}',

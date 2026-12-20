@@ -148,6 +148,7 @@ function releaseKey(event: KeyboardEvent, reference: TextReference) {
   event.preventDefault()
   resolve(reference)?.open()
 }
+const documentTarget = (ref: TextReference) => (ref.kind === 'document' ? ref.value : undefined)
 const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.value : undefined)
 </script>
 
@@ -199,6 +200,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
         class="rich-reference"
         :class="{ identifier: isId(node), copies: linkFor(node.reference)?.copies }"
         :href="hrefOf(node.reference)"
+        :data-document-target="documentTarget(node.reference)"
         :data-open-reference="itemReference(node.reference)"
         :role="roleOf(node.reference)"
         :tabindex="tabStopOf(node.reference)"

@@ -3,10 +3,10 @@
  * The immutable patch, with old and new coordinates. In Review, mouse and arrow keys
  * also select source lines. Each data-change row carries its revision coordinates in data-lines.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { patchLines, pickedLines } from '@/entities/work-item/utils/reviewLines.ts'
+import { lineRange, patchLines, pickedLines } from '@/entities/work-item/utils/reviewLines.ts'
 import type { PatchPlace } from '@/entities/work-item/utils/reviewLines.ts'
 import { addNote, noteKey } from '@/entities/work-item/utils/reviewNotes.ts'
 
@@ -36,7 +36,19 @@ function changeKind(row: (typeof rows.value)[number]) {
   if (row.new === undefined) return 'removed'
   return 'context'
 }
-const saved = props.space ? props.place : undefined
+const identity = () =>
+  JSON.stringify([props.space, props.itemId, props.project, props.commit, props.base, props.path])
+function savedPlace() {
+  const place = props.place
+  if (!props.space || !place || place.target !== identity()) return undefined
+  const lines = pickedLines(rows.value, place.first, place.last)
+  return lines?.side === place.range?.side &&
+    lines?.start === place.range?.start &&
+    lines?.end === place.range?.end
+    ? place
+    : undefined
+}
+const saved = savedPlace()
 const first = ref(saved?.first ?? -1)
 const last = ref(saved?.last ?? -1)
 const entered = ref(saved?.entered ?? '')
@@ -46,6 +58,12 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   emit('leave', props.path, {
+    target: identity(),
+    range: selection.value && {
+      side: selection.value.side,
+      start: selection.value.start,
+      end: selection.value.end,
+    },
     top: pre.value?.scrollTop ?? 0,
     first: first.value,
     last: last.value,
@@ -54,6 +72,13 @@ onBeforeUnmount(() => {
   })
 })
 const message = ref('')
+watch(identity, () => {
+  first.value = -1
+  last.value = -1
+  entered.value = ''
+  quote.value = false
+  message.value = ''
+})
 const selection = computed(() =>
   !props.space || first.value < 0 ? null : pickedLines(rows.value, first.value, last.value),
 )
@@ -63,11 +88,13 @@ function indexOf(node: Node | null) {
   return row && pre.value?.contains(row) ? Number(row.dataset.patchIndex) : -1
 }
 function pick(start: number, end: number) {
-  const chosen = start >= 0 && end >= 0 && pickedLines(rows.value, start, end)
-  if (!chosen) {
-    first.value = -1
-    last.value = -1
-    quote.value = false
+  const chosen = lineRange(rows.value, start, end)
+  if (typeof chosen === 'string') {
+    message.value = t(`reviewLines.${chosen}`)
+    return
+  }
+  if (entered.value) {
+    message.value = t('reviewLines.draftLocked')
     return
   }
   first.value = start
