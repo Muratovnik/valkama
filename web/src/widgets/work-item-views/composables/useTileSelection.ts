@@ -21,11 +21,11 @@ export function useVisiblePicks() {
   // Read only the boxes in the port, against their own lane's heading (which can wrap).
   const scroller = computed(() => inside.values().next().value?.closest('.work-item-lanes'))
   const headings = computed(() => {
-    const titles = scroller.value?.querySelector('.lanes-head')
-    const lanes = new Map<HTMLInputElement, Element>()
+    const titles = scroller.value?.querySelector<HTMLElement>('.lanes-head')
+    const lanes = new Map<HTMLInputElement, HTMLElement>()
     if (titles) {
       for (const box of inside) {
-        const lane = box.closest('.board-lane')?.querySelector(':scope > .lane-head')
+        const lane = box.closest('.board-lane')?.querySelector<HTMLElement>(':scope > .lane-head')
         lanes.set(box, lane ?? titles)
       }
     }
