@@ -21,7 +21,7 @@ import { answerUsage, seatValue, task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAt, withReset } from '../fixtures/quota.ts'
 import { openDimension } from './analyticsFilter.ts'
-import { openPanel, pageAt, record, serveQuota } from './analyticsPage.ts'
+import { openPanel, openReport, pageAt, record, serveQuota } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { drawLined } from './drawnViews.ts'
 import { wholeText } from './hintFramesPage.ts'
@@ -32,6 +32,8 @@ import {
   MAIN_ACCOUNT,
   MAIN_ID,
   on,
+  RAIL,
+  REVIEW,
   session,
   SIDE_ACCOUNT,
   SIDE_ID,
@@ -69,6 +71,43 @@ async function open(page: Page, state: Record<string, string> = {}) {
 
 const lead = (analytics: Locator, section: string) =>
   analytics.locator(`[data-section="${section}"] .rail-tile-lead`)
+
+for (const locale of ['en-US', 'ru-RU']) {
+  test.describe(`Executor identity in ${locale}`, () => {
+    test.use({ locale })
+    for (const width of [390, 1440]) {
+      test(`keeps equal session titles distinct through keyboard selection at ${width}px`, async ({
+        page,
+      }) => {
+        const twin = { ...RAIL, id: '1a2b3c4d-0000-4000-8000-000000000002' }
+        const world = WORLD.map((row) =>
+          row.group.executor?.id === REVIEW.id
+            ? { ...row, group: { ...row.group, executor: twin } }
+            : row,
+        )
+        await serve(page, {}, world)
+        const report = await openReport(page, width, pageAt({ by: 'executor' }))
+        const rows = report.locator('.spending-bars .ranked-line')
+        await expect(rows).toHaveCount(3)
+        await expect(rows.nth(0).locator('.ranked-label')).toHaveText('00000001 · Fix the rail')
+        const chosen = rows.nth(1)
+        await expect(chosen.locator('.ranked-label')).toHaveText('00000002 · Fix the rail')
+        await expect(chosen).toHaveAccessibleName(/00000002 · Fix the rail/u)
+        await expect(rows.nth(2).locator('.ranked-label')).toHaveText('codex · 9f8e7d6c')
+        const request = page.waitForRequest(
+          (entry) => new URL(entry.url()).searchParams.get('executor') === twin.id,
+        )
+        await chosen.press('Enter')
+        await request
+        await expect(
+          page
+            .getByRole('dialog')
+            .getByRole('heading', { name: '00000002 · Fix the rail', exact: true }),
+        ).toBeVisible()
+      })
+    }
+  })
+}
 
 async function texts(labels: Locator) {
   const said = await labels.allTextContents()

@@ -153,7 +153,7 @@ function changeRank(change: LineChange | null): number | null {
 
 export function useTableModel(source: () => TableSource) {
   const { locale, t } = useI18n()
-  const words = useSpendingWords()
+  const words = useSpendingWords(() => source().usage.rows)
 
   /** A figure's cell: a row's as an entry says it (`entrySpent`), a total's as it is. */
   const figureCell = (
