@@ -10,7 +10,7 @@ which a search names as skipped rather than leaves out.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 from ..sqlite_snapshot import read_snapshot, write_lock
@@ -342,6 +342,33 @@ def outgoing_questions(routing: PlanningRouting, parameters: Mapping[str, list[s
     return {"items": items, "next_offset": page["next_offset"]}
 
 
+class _Inbox(NamedTuple):
+    by_space: dict[str, list[dict]]
+    reminders: dict[str, dict]
+
+
+_SOURCE_ERRORS = (api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError)
+
+
+def _pending_inbox(
+    conn: sqlite3.Connection, tasks: task_filter.WorkFilter | None, reminds: bool
+) -> _Inbox | None:
+    """Read the store once. On failure let each source report its own coverage."""
+
+    try:
+        with read_snapshot(conn):
+            by_space: dict[str, list[dict]] = {
+                key: [] for (key,) in conn.execute("SELECT key FROM planning_spaces")
+            }
+            within = tasks.condition() if tasks is not None else None
+            for record in _every_request(conn, None, "pending", None, within):
+                by_space[record["reference"].rsplit("-", 1)[0]].append(record)
+            reminders = triage.due(conn, participation.load(conn)) if reminds else {}
+            return _Inbox(by_space, reminders)
+    except _SOURCE_ERRORS:
+        return None
+
+
 def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dict:
     """One page of the questions of every source, or of one space or item, newest first.
 
@@ -393,6 +420,7 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
     items: list[dict] = []
     coverage: list[dict] = []
     due: list[dict] = []
+    inboxes: dict[str, _Inbox | None] = {}
     seen: set[tuple[str, str]] = set()
     for space_ref in resources:
         # A global read names why a source was skipped; an exact one refuses
@@ -407,10 +435,17 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
             coverage.append(entry)
             continue
         try:
-            with routing.planning_store(_store_parameters(space_ref)) as (conn, _key):
+            with routing.planning_store(_store_parameters(space_ref)) as (conn, key):
                 _capability(conn)
-                own, within = _narrowed(conn, space_ref["space_key"], held, tasks, routing)
-                found = _every_request(conn, own, status, reference, within)
+                scope = space_ref["data_scope_id"]
+                if scope_kind == "global" and status == "pending" and scope not in inboxes:
+                    inboxes[scope] = _pending_inbox(conn, tasks, reminds)
+                inbox = inboxes.get(scope)
+                if inbox is not None:
+                    found = inbox.by_space[key]
+                else:
+                    own, within = _narrowed(conn, key, held, tasks, routing)
+                    found = _every_request(conn, own, status, reference, within)
                 for record in found:
                     identity = (space_ref["data_scope_id"], record["request_id"])
                     if identity not in seen:
@@ -423,20 +458,17 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
                                 "request": record,
                             }
                         )
-                line = (
-                    triage.due(
-                        conn,
-                        participation.load(conn),
-                        read_model.space_identity(conn, space_ref["space_key"]),
-                    )
-                    if reminds
-                    else None
-                )
+                line = None
+                if inbox is not None:
+                    line = inbox.reminders.get(key)
+                elif reminds:
+                    space = read_model.space_identity(conn, key)
+                    line = triage.due(conn, participation.load(conn), space).get(key)
             entry.update(status="searched", reason=None)
             if line is not None:
                 # The source's own ref: two stores may hold a space of one key.
                 due.append({"space_ref": space_ref, **line})
-        except api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError:
+        except _SOURCE_ERRORS:
             if scope_kind != "global":
                 raise
         coverage.append(entry)
@@ -563,7 +595,7 @@ def _every_request(
     space: str | None,
     status: str | None,
     reference: str | None,
-    within: tuple[list[str], list[object]] | None = None,
+    within: tuple[Sequence[str], Sequence[object]] | None = None,
 ) -> list[dict]:
     """Every request of one space the filters keep, read in a single pass.
 

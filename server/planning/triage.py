@@ -71,7 +71,12 @@ _WAITING = (
     " AND (:items IS NULL OR i.work_item_id IN (SELECT value FROM json_each(:items)))"
     " AND NOT EXISTS (SELECT 1 FROM work_item_requests r"
     f" WHERE r.work_item_id = i.work_item_id AND {questions.OWNER_QUESTION})"
-    " ORDER BY since, p.key, i.number"
+)
+_ORDERED = _WAITING + " ORDER BY since, p.key, i.number"
+_UNSEEN = (
+    "SELECT key, COUNT(*), MIN(since) FROM ("  # noqa: S608 - fixed stack query
+    + _WAITING
+    + " AND m.seen_at IS NULL) GROUP BY key"
 )
 #: The tables the stack is read from: a store without one of them has no stack.
 STACK_TABLES = ("triage_marks", "work_item_requests")
@@ -99,7 +104,6 @@ _OPEN_OWNER_QUESTION = (
     "SELECT 1 FROM work_item_requests r WHERE r.work_item_id = ? AND "  # noqa: S608 - constant text
     + questions.OWNER_QUESTION
 )
-_SPACE = "SELECT key, name FROM planning_spaces WHERE planning_space_id = ?"
 
 
 @dataclass(frozen=True)
@@ -134,17 +138,23 @@ def waiting(
         spaces = [
             str(row[0]) for row in conn.execute("SELECT planning_space_id FROM planning_spaces")
         ]
+    rows = _stack_rows(conn, _ORDERED, spaces, named)
+    return [
+        Waiting(str(row[0]), str(row[1]), int(row[2]), str(row[3]), row[4], row[5]) for row in rows
+    ]
+
+
+def _stack_rows(
+    conn: sqlite3.Connection, query: str, spaces: list[str], items: str | None = None
+) -> list[sqlite3.Row]:
     if not spaces:
         return []
     try:
-        rows = conn.execute(_WAITING, {"spaces": json.dumps(spaces), "items": named}).fetchall()
+        return conn.execute(query, {"spaces": json.dumps(spaces), "items": items}).fetchall()
     except sqlite3.OperationalError:
         if all(store.has_table(conn, table) for table in STACK_TABLES):
             raise
         return []
-    return [
-        Waiting(str(row[0]), str(row[1]), int(row[2]), str(row[3]), row[4], row[5]) for row in rows
-    ]
 
 
 def entered(conn: sqlite3.Connection, work_item_id: str) -> str | None:
@@ -209,8 +219,10 @@ def listed(conn: sqlite3.Connection, ids: Iterable[str], seen: str) -> list[Wait
     ]
 
 
-def due(conn: sqlite3.Connection, settings: participation.Settings, space: str) -> dict | None:
-    """The line that it is time to review the stack of one space, by its id, or None.
+def due(
+    conn: sqlite3.Connection, settings: participation.Settings, space: str | None = None
+) -> dict[str, dict]:
+    """Review reminders by space key, for one space by id or the whole store.
 
     It stands while the space's reminder is on (`triage_reminder`) and the items of its
     stack no review has marked are at least `triage_count`, or the oldest of them entered
@@ -220,24 +232,29 @@ def due(conn: sqlite3.Connection, settings: participation.Settings, space: str) 
     (`waiting`), and no line.
     """
 
-    if not settings.on(space, "triage_reminder"):
-        return None
-    unseen = [found for found in waiting(conn, space) if found.seen_at is None]
-    if not unseen:
-        return None
-    oldest_at = unseen[0].since
-    entered = leases.moment(oldest_at)
-    aged = entered is not None and entered <= leases.utc_now() - timedelta(
-        days=settings.number(space, "triage_age_days")
-    )
-    if len(unseen) < settings.number(space, "triage_count") and not aged:
-        return None
-    key, name = conn.execute(_SPACE, (space,)).fetchone()
-    return {
-        "space": {"key": str(key), "name": str(name)},
-        "count": len(unseen),
-        "oldest_at": oldest_at,
+    enabled = {
+        str(key): (str(identity), str(name))
+        for identity, key, name in conn.execute(
+            "SELECT planning_space_id, key, name FROM planning_spaces"
+            " WHERE ? IS NULL OR planning_space_id = ?",
+            (space, space),
+        )
+        if settings.on(str(identity), "triage_reminder")
     }
+    reminders = {}
+    for key, count, oldest in _stack_rows(conn, _UNSEEN, [s for s, _ in enabled.values()]):
+        identity, name = enabled[key]
+        entered = leases.moment(str(oldest))
+        aged = entered is not None and entered <= leases.utc_now() - timedelta(
+            days=settings.number(identity, "triage_age_days")
+        )
+        if count >= settings.number(identity, "triage_count") or aged:
+            reminders[key] = {
+                "space": {"key": key, "name": name},
+                "count": count,
+                "oldest_at": str(oldest),
+            }
+    return reminders
 
 
 def refusal(conn: sqlite3.Connection, work_item_id: str) -> str:
