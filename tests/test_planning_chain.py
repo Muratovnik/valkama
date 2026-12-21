@@ -21,7 +21,7 @@ from unittest import mock
 
 from server import mcp_surface, store
 from server.planning import api as planning_api
-from server.planning import chain, service
+from server.planning import chain, service, usage
 from tests.planning_fixtures import standing_in
 from tests.planning_tree import Tree
 
@@ -188,6 +188,25 @@ class ChainFixture(unittest.TestCase):
 
 class ChainBoundaryTests(ChainFixture):
     MEMBERS = ("C1", "C2", "C3", "D0", "D1", "E", "E1", "E2", "F", "D2")
+
+    def test_usage_keeps_the_scope_and_work_order_after_a_child_joins(self) -> None:
+        root = self.refs["R"]
+        for added in (False, True):
+            if added:
+                service.create_work_item(
+                    self.conn, space="QA", title="New", parent=root, priority="urgent"
+                )
+            for scope in ("tree", "chain"):
+                with self.subTest(added=added, scope=scope):
+                    members = self.read(id=root, scope=scope)["members"]
+                    self.assertEqual(
+                        (3 if scope == "tree" else len(self.MEMBERS)) + added, len(members)
+                    )
+                    lines = usage.for_item(self.conn, root, scope)["by_item"]
+                    self.assertEqual(
+                        [root, *(member["reference"] for member in members)],
+                        [line["reference"] for line in lines],
+                    )
 
     def test_the_chain_follows_discovery_and_children_downward_only(self) -> None:
         found = self.read(id=self.refs["R"])

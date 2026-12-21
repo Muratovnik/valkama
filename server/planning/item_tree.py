@@ -332,17 +332,23 @@ def of_spaces(conn: sqlite3.Connection, space_ids: Iterable[str]) -> Tree:
     )
 
 
+def subtrees_in_space(conn: sqlite3.Connection, space_id: str, roots: list[str]) -> Tree:
+    """Load these subtrees without following links or leaving the space."""
+
+    if not roots:
+        return Tree(nodes={}, waits={})
+    query = _BELOW_IN_SPACE + _FACTS + " JOIN below b ON b.id = i.work_item_id"
+    rows = conn.execute(_facts(conn, query), (space_id, json.dumps(roots), space_id))
+    return Tree(nodes={str(row[0]): _node(row) for row in rows}, waits={})
+
+
 def container_states_in_space(
     conn: sqlite3.Connection, space_id: str, identities: Iterable[str]
 ) -> dict[str, str | None]:
     """Derive public states from these subtrees without following links or leaving the space."""
 
     roots = list(identities)
-    if not roots:
-        return {}
-    query = _BELOW_IN_SPACE + _FACTS + " JOIN below b ON b.id = i.work_item_id"
-    rows = conn.execute(_facts(conn, query), (space_id, json.dumps(roots), space_id))
-    tree = Tree(nodes={str(row[0]): _node(row) for row in rows}, waits={})
+    tree = subtrees_in_space(conn, space_id, roots)
     return {root: tree.container_state(root) for root in roots}
 
 

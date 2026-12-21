@@ -16,9 +16,10 @@ round differently is a difference and not noise:
 from __future__ import annotations
 
 from collections.abc import Mapping
+from unittest import mock
 
 from server.analytics import work_context
-from server.planning import api
+from server.planning import api, chain
 from tests.analytics_fixtures import DAY, HOUR, UsageStore
 
 ITEM = "/api/planning/work-item/usage"
@@ -147,7 +148,8 @@ class TotalsTests(WorkContextCase):
             cost=0.000031,
         )
         self.part(under, "tool", "Bash", "result", tokens=(20, 5, 0, 0, 2, 0), cost=0.000031)
-        usage = self.item_usage(goal, "tree")
+        with mock.patch.object(chain, "chain", side_effect=AssertionError("full chain report")):
+            usage = self.item_usage(goal, "tree")
         self.assertEqual(line(usage), line(usage["context"]["total"]))
         self.assertEqual(31, usage["context"]["total"]["tokens"]["input"])
         self.assertEqual(
