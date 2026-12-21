@@ -187,8 +187,12 @@ for (const words of languages) {
           await expect(reader.locator('.transcript-path [aria-current="page"]')).toHaveText([
             ...path,
           ])
-          await expect(reader.locator('.session-copy')).toHaveAccessibleDescription(
-            ['claude', id, agent].filter(Boolean).join(' · '),
+          const detail = ['claude', id, agent].filter(Boolean).join(' · ')
+          const copy = reader.locator('.session-copy')
+          await expect(copy).toHaveAttribute('aria-description', detail)
+          // When the tooltip is open its description also includes the action.
+          await expect(copy).toHaveAccessibleDescription(
+            new RegExp(`^(?:${words.copy} )?${detail}$`),
           )
           const read = calls.slice(before).find((query) => !query.has('progress'))
           expect(read?.get('session_id')).toBe(id)
