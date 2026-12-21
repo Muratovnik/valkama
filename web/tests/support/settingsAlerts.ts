@@ -1,4 +1,22 @@
+import { createI18n } from 'vue-i18n'
+
+import { flushPromises, mount } from '@vue/test-utils'
 import { vi } from 'vitest'
+
+import SettingsAlerts from '@/pages/settings/components/SettingsAlerts.vue'
+
+import { messages } from '@/shared/i18n/index.ts'
+
+export async function mountAlerts(locale = 'en') {
+  const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
+  const wrapper = mount(SettingsAlerts, {
+    props: { locale },
+    global: { plugins: [i18n] },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  return wrapper
+}
 
 export type Answer = { body: unknown; status?: number }
 type Held = { body: unknown; release: (answer?: Answer) => void }

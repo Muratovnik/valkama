@@ -91,7 +91,6 @@ describe('«All spaces»', () => {
       },
     ])
     expect(view.get('.space-count').text()).toContain(own)
-    expect(view.get('[data-part="waiting"]').text()).toContain(own)
     const filter = view.get('[data-number="ready"]')
     expect(filter.get('[data-part="figure"]').text()).toBe(ready)
     expect(filter.attributes('aria-label')).toContain(ready)
@@ -109,9 +108,8 @@ describe('«All spaces»', () => {
     const card = view.findAll('article').find((entry) => entry.text().includes('LINK'))
     if (!card) throw new Error('expected the space sharing Beta')
     expect(card.text()).toContain('Own cards: 0')
-    expect(view.text()).toContain('cards from other spaces on shared projects')
     const board = card.get('[role="group"]')
-    expect(board.text()).toContain('Board filters')
+    expect(board.attributes('aria-label')).toBe('Board filters')
     const ready = board.get('[data-number="ready"]')
     expect(ready.get('[data-part="figure"]').text()).toBe('1')
     await ready.trigger('click')
@@ -158,12 +156,6 @@ describe('«All spaces»', () => {
     expect(input.map((item) => item.space_ref.space_key)).toEqual(['NEW', 'MAIN', 'MAIN'])
     const [first, second] = cards
     if (!first || !second) throw new Error('expected the waiting and active cards')
-    const answer = first.get('button[data-part="waiting"]')
-    await answer.trigger('click')
-    expect(wrapper.emitted('requests')).toEqual([
-      [{ space: waiting.space_ref, ownQuestionsOnly: true, project: null, labels: [], kinds: [] }],
-    ])
-    expect(second.find('button[data-part="waiting"]').exists()).toBe(false)
     await second.get('[data-part="open-space"]').trigger('click')
     expect(wrapper.emitted('open-space')).toEqual([[active.space_ref]])
   })
@@ -175,11 +167,31 @@ describe('«All spaces»', () => {
         card.get('.space-title').text(),
         card.get('.space-key').text(),
         card.get('.space-count').text(),
-        card.get('.projects-names').text(),
+        card.findAll('.project-link, .projects-names').map((entry) => entry.text()),
       ]),
     ).toEqual([
-      ['Main work', 'MAIN', 'Own cards: 12', 'Alpha · Beta'],
-      ['New space', 'NEW', 'Own cards: 0', 'No projects'],
+      ['Main work', 'MAIN', 'Own cards: 12', ['Alpha', 'Beta']],
+      ['New space', 'NEW', 'Own cards: 0', ['No projects']],
+    ])
+  })
+
+  it('opens the chosen project in its own space even when a project matches its title', async () => {
+    const [main] = spaces
+    if (!main) throw new Error('expected a space')
+    const view = portfolio('en', [
+      { ...main, title: 'Beta', projects: [{ project_id: 'beta', display_name: 'Beta' }] },
+    ])
+    const project = view.get('.project-link')
+    expect(project.text()).toBe('Project tasks')
+    expect(project.attributes('aria-label')).toContain('Beta')
+    await project.trigger('click')
+    expect(view.emitted('go')).toEqual([
+      [
+        {
+          module_id: 'planning',
+          scope: { kind: 'space', space_ref: main.space_ref, project_ref: { project_id: 'beta' } },
+        },
+      ],
     ])
   })
 
@@ -224,7 +236,7 @@ describe('«All spaces»', () => {
     expect(card?.text()).not.toContain('null')
   })
 
-  it('shows questions separately from the work states they can overlap', () => {
+  it('shows the work states in board order', () => {
     const numbers = portfolio()
       .findAll('.portfolio-space')
       .map((card) =>
@@ -248,11 +260,6 @@ describe('«All spaces»', () => {
         ['active', 'In progress', '0'],
       ],
     ])
-    expect(
-      portfolio()
-        .findAll('[data-part="waiting"]')
-        .map((row) => row.text()),
-    ).toEqual(['Answer questions in MAIN (1)'])
     expect(portfolio().find('[data-part="absent"]').exists()).toBe(false)
   })
 
@@ -266,17 +273,15 @@ describe('«All spaces»', () => {
       '0',
     ])
     expect(card.get('.space-count').text()).toBe('Own cards: 12')
-    expect(card.find('[data-part="waiting"]').exists()).toBe(false)
   })
 
-  it('names the states and pending questions in Russian', () => {
+  it('names the states in Russian', () => {
     const [card] = portfolio('ru').findAll('.portfolio-space')
     expect(card?.findAll('[data-part="label"]').map((label) => label.text())).toEqual([
       'Не разобрано',
       'Готово к работе',
       'В работе',
     ])
-    expect(card?.get('[data-part="waiting"]').text()).toBe('Ответить на вопросы в MAIN (1)')
   })
 
   it('opens only the requested category, even at zero, without resuming an old view', async () => {
@@ -294,7 +299,6 @@ describe('«All spaces»', () => {
       route('NEW', 'ready'),
     ])
     expect(wrapper.emitted('open-space')).toBeUndefined()
-    expect(wrapper.emitted('requests')).toBeUndefined()
   })
 
   it('shows «—» for each number a space has none for, and says why', () => {

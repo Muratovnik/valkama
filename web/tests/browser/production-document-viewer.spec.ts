@@ -110,6 +110,40 @@ test('a line leads to its block, and links lead on and back to the same place', 
   await expect(viewer.getByRole('button', { name: /^Back to/u })).toHaveCount(0)
 })
 
+test('Back and Enter still lead to the notes after a paragraph and link are inserted', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  const { drawer } = await aCardAsking(page, 'Read `docs/plan.md:9` first.')
+  await linkIn(drawer, 'docs/plan.md:9').click()
+  const { viewer, title } = viewerOf(page)
+  const notes = linkIn(viewer, 'notes.md')
+  await notes.press('Enter')
+  await expect(title).toHaveText('The notes')
+  await page.route(
+    '**/api/documents/read*',
+    async (route) => {
+      const markdown =
+        '# The migration plan\n\nInserted.\n\nSee [the other part](#part-two) and [the notes](notes.md).\n\n## Part two'
+      await route.fulfill({
+        json: {
+          project: 'demo',
+          path: 'docs/plan.md',
+          markdown,
+          size: markdown.length,
+          modified_at: '2026-11-03T15:15:09Z',
+          revision: 'b'.repeat(16),
+        },
+      })
+    },
+    { times: 1 },
+  )
+  await viewer.getByRole('button', { name: 'Back to docs/plan.md' }).click()
+  await expect(notes).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(title).toHaveText('The notes')
+})
+
 test('an anchor it does not have opens at the start and says so', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   const { drawer } = await aCardAsking(page, 'Read `docs/plan.md#kb:gone` first.')

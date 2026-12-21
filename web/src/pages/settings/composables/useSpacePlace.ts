@@ -2,13 +2,35 @@ import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useSettingFailureText } from '@/pages/settings/composables/useParticipation.ts'
-import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
+import { useStoredRecord, windowRecords } from '@/pages/settings/composables/useStoredRecord.ts'
 
 import { participationRefusal, writeLaunchPlace } from '@/shared/api/participationApi.ts'
 import type { LaunchPlace } from '@/shared/api/participationApi.ts'
 import { fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { byUse } from '@/shared/lib/byUse.ts'
+
+function placeRecord(ref: PlanningSpaceRef, failureText: ReturnType<typeof useSettingFailureText>) {
+  // A slow answer for another space must never replace the current suggestions.
+  const labels = shallowRef<readonly string[]>([])
+  let latest = 0
+  const record = useStoredRecord<LaunchPlace, 'launch'>({
+    read: async () => {
+      const request = ++latest
+      const model = await fetchPlanning(ref)
+      if (model.planning_space?.key !== ref.space_key) throw new Error('the space is not there')
+      if (request === latest) labels.value = model.work_items.flatMap((item) => item.labels)
+      return model.planning_space.launch_place
+    },
+    write: (place) => writeLaunchPlace(ref, place),
+    refused: (error) => participationRefusal(error) !== null,
+    isApplied: (record, place) => record === place,
+    failureText,
+  })
+  return { ...record, labels }
+}
+
+const useRecords = windowRecords<ReturnType<typeof placeRecord>>()
 
 /**
  * What the participation tab reads from the space itself: where its launches run, and the
@@ -22,27 +44,7 @@ import { byUse } from '@/shared/lib/byUse.ts'
 export function useSpacePlace(space: () => PlanningSpaceRef | null) {
   const failureText = useSettingFailureText()
   const { locale } = useI18n()
-  const records = new Map<string, ReturnType<typeof placeRecord>>()
-
-  function placeRecord(ref: PlanningSpaceRef) {
-    // A slow answer for another space must never replace the current suggestions.
-    const labels = shallowRef<readonly string[]>([])
-    let latest = 0
-    const record = useStoredRecord<LaunchPlace, 'launch'>({
-      read: async () => {
-        const request = ++latest
-        const model = await fetchPlanning(ref)
-        if (model.planning_space?.key !== ref.space_key) throw new Error('the space is not there')
-        if (request === latest) labels.value = model.work_items.flatMap((item) => item.labels)
-        return model.planning_space.launch_place
-      },
-      write: (place) => writeLaunchPlace(ref, place),
-      refused: (error) => participationRefusal(error) !== null,
-      isApplied: (record, place) => record === place,
-      failureText,
-    })
-    return { ...record, labels }
-  }
+  const records = useRecords()
 
   const stored = computed(() => {
     const ref = space()
@@ -50,7 +52,7 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
     const name = `${ref.data_scope_id}/${ref.space_key}`
     let found = records.get(name)
     if (found === undefined) {
-      found = placeRecord(ref)
+      found = placeRecord(ref, failureText)
       records.set(name, found)
     }
     return found

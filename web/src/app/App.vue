@@ -779,6 +779,7 @@ const { resumeScope } = usePlatformEntryRestore({
     :primary-scope-id="contextReady?.primary.data_scope_id"
     :scope="requestsScope"
     @all="requestsScope = null"
+    @narrow="requestsScope = $event"
     @close="requestsOpen = false"
     @select="openTarget"
     @open="openRoute"

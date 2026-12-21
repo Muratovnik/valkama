@@ -229,7 +229,7 @@ describe('the folds', () => {
     },
   )
 
-  it('starts each fold folded and opens it in place, its rows on one line', async () => {
+  it('opens the long waits in place with their status under the title', async () => {
     const { wrapper } = rail(folded(1, 1, 1))
     const toggles = wrapper.findAll('.nav-work-list .nav-fold-toggle')
     for (const toggle of toggles) {
@@ -248,7 +248,7 @@ describe('the folds', () => {
       'true',
       'false',
     ])
-    expect(list.findAll('.nav-row-detail')).toHaveLength(0)
+    expect(list.get('.nav-row-detail').text()).toContain('no activity seen')
     expect(list.findAll('.nav-row')).toHaveLength(1)
   })
 

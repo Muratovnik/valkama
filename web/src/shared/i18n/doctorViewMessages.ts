@@ -1,6 +1,5 @@
 export const doctorViewMessages = {
   ru: {
-    checking: 'Проверяем установку…',
     noWrites: 'За показанный период ({days} дн.) записей не было.',
     copyCommand: 'Скопировать команду',
     copied: 'Команда скопирована',
@@ -26,7 +25,6 @@ export const doctorViewMessages = {
     },
   },
   en: {
-    checking: 'Checking the installation…',
     noWrites: 'No writes in the last {days} days.',
     copyCommand: 'Copy command',
     copied: 'Command copied',

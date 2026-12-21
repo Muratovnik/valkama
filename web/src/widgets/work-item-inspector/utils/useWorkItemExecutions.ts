@@ -53,11 +53,39 @@ export function useWorkItemExecutions(
   const launchOpen = ref(false)
   const launchError = ref('')
   const {
-    acknowledge: acknowledgeLaunchUnknown,
+    acknowledge: clearLaunchUnknown,
     busy: launchWriting,
     run: sendLaunch,
     unconfirmed: launchUnknown,
-  } = useDialogWrite(() => launchOpen.value && reference())
+  } = useDialogWrite(reference)
+  const launchDraft = ref(0)
+  const historyChecked = ref(false)
+
+  function endLaunchDraft() {
+    launchOpen.value = false
+    launchDraft.value++
+    historyChecked.value = false
+    clearLaunchUnknown()
+  }
+
+  async function checkLaunch() {
+    if (!launchUnknown.value || checking.value || !launchOpen.value) return
+    if (historyChecked.value) {
+      endLaunchDraft()
+      return
+    }
+    checking.value = true
+    const asked = reference()
+    try {
+      const loaded = await load()
+      if (loaded && asked === reference() && launchUnknown.value) {
+        historyChecked.value = true
+        launchOpen.value = false
+      }
+    } finally {
+      checking.value = false
+    }
+  }
   // Only the visible draft holds the inspector's write lock. Its old request can
   // finish after navigation without unlocking a different write on the card.
   watch(
@@ -130,16 +158,18 @@ export function useWorkItemExecutions(
     }
     try {
       const payload = await fetchExecutionHistory(asked)
-      if (mine !== serial || asked !== reference()) return
+      if (mine !== serial || asked !== reference()) return false
       executions.value = payload.executions
       error.value = ''
       historyStale.value = false
       shown = asked
       reconcileStop()
+      return true
     } catch (error_) {
-      if (mine !== serial || asked !== reference()) return
+      if (mine !== serial || asked !== reference()) return false
       if (first) error.value = error_ instanceof Error ? error_.message : String(error_)
       else historyStale.value = true
+      return false
     } finally {
       if (mine === serial) loading.value = false
     }
@@ -160,7 +190,7 @@ export function useWorkItemExecutions(
   watch(
     reference,
     () => {
-      launchOpen.value = false
+      endLaunchDraft()
       launchRead += 1
       if (stoppingFor) {
         stoppingFor = undefined
@@ -197,7 +227,7 @@ export function useWorkItemExecutions(
           launchError.value = refused(answer.message)
           return
         }
-        launchOpen.value = false
+        endLaunchDraft()
         void Promise.allSettled([load(), onChanged()])
       },
       (error) => {
@@ -271,7 +301,9 @@ export function useWorkItemExecutions(
   )
 
   return {
-    acknowledgeLaunchUnknown,
+    checkLaunch,
+    historyChecked,
+    launchDraft,
     capabilities,
     checkHistory,
     checking,

@@ -25,6 +25,17 @@ import {
   went,
 } from './volumesPageHost.ts'
 
+it('does not prescribe different filters for reversed dates', async () => {
+  const page = mountPage(
+    volumesDouble(() => volumesAnswer({})),
+    undefined,
+    { state: { period: 'custom', from: '2030-03-03', to: '2030-03-02' } },
+  )
+  await flushPromises()
+  expect(page.text()).toContain('Choose the first and the last day')
+  expect(page.text()).not.toContain('Change the filters or date range.')
+})
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -228,7 +239,7 @@ describe('the Volumes page’s numbers', () => {
       )
       await flushPromises()
       expect(number(page, 'completed').attributes('aria-description')).toBe(
-        '3 tasks, 0 goals, 0 stages Open in the list',
+        '3 tasks, 0 goals, 0 stages · Open in the list',
       )
       await number(page, 'completed').trigger('click')
       await number(page, 'cancelled').trigger('click')
@@ -324,7 +335,7 @@ describe('the Volumes page’s numbers', () => {
 
     expect(number(page, 'commits').text()).toBe('Commits on no card—')
     expect(number(page, 'commits').attributes('aria-description')).toBe(
-      'The commits on no card cannot be read for this scope. Show the commits on no card',
+      'The commits on no card cannot be read for this scope. · Show the commits on no card',
     )
   })
 })

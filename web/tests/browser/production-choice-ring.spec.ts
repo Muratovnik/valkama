@@ -12,7 +12,7 @@ import { boardRoute, serve } from './boardPage.ts'
 import { frames } from './frames.ts'
 import { projectId, spaceRef } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { openBoardScope } from './workspacePage.ts'
+import { boardScope, currentWorkspaceTab, openBoardScope } from './workspacePage.ts'
 
 /**
  * What holds focus, and whether it is drawn ringed, two frames after the last change: a key or a
@@ -183,11 +183,74 @@ for (const width of [1280, 390])
     const space = dialog.getByRole('combobox', { name: 'Space', exact: true })
     await space.press('Enter')
     const search = page.getByRole('searchbox', { name: 'Find a space' })
-    const field = page.locator('.choice-search').filter({ has: search })
     await expect(search).toBeFocused()
-    await expect(field).toHaveCSS('outline-style', 'solid')
-    await expect(field).toHaveCSS('outline-width', '2px')
+    await expect(search).toHaveCSS('outline-style', 'solid')
+    await expect(search).toHaveCSS('outline-width', '2px')
+    const focused = page.getByRole('listbox').locator(':focus-within')
+    expect(await focused.count()).toBeGreaterThan(0)
+    expect(
+      await focused.evaluateAll(
+        (nodes) => nodes.filter((node) => getComputedStyle(node).outlineStyle !== 'none').length,
+      ),
+    ).toBe(1)
     await search.fill('Example space 7')
     await expect(page.getByRole('option')).toHaveCount(1)
-    await expect(field).toHaveCSS('outline-style', 'solid')
+    await expect(search).toHaveCSS('outline-style', 'solid')
   })
+
+test('scope search cancels, tabs between choices and commits the focused result', async ({
+  page,
+}) => {
+  const projects = Array.from({ length: 8 }, (_, i) => ({
+    project_id: i ? `module-${i}` : projectId,
+    display_name: i ? `Module ${i}` : 'Example Project',
+  }))
+  const contextSpaces = Array.from({ length: 8 }, (_, i) => ({
+    ...spaceRef,
+    space_key: i ? `SPACE${i}` : spaceRef.space_key,
+    name: i ? `Workspace ${i}` : 'Main space',
+    default_project: projectId,
+    projects,
+    other_space_projects: [],
+  }))
+  await installBackend(page, { contextSpaces })
+  await serve(page)
+  await page.goto(boardRoute())
+  const dialog = await openBoardScope(page)
+  const space = dialog.getByRole('combobox', { name: 'Space', exact: true })
+  const project = dialog.getByRole('combobox', { name: 'Project', exact: true })
+  const search = page.getByRole('searchbox', { name: 'Find a project' })
+  await project.press('Enter')
+  await search.fill('Module 5')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await search.press('Escape')
+  await expect(project).toBeFocused()
+  await expect(project).toContainText('All projects')
+  await project.press('Enter')
+  await expect(search).toHaveValue('')
+  await expect(page.getByRole('option')).toHaveCount(9)
+  await search.press('Shift+Tab')
+  await expect(space).toBeFocused()
+  await space.press('Enter')
+  const spaces = page.getByRole('searchbox', { name: 'Find a space' })
+  await spaces.fill('Workspace 6')
+  await spaces.press('ArrowDown')
+  await expect(page.getByRole('option', { name: /Workspace 6/u })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(project).toBeFocused()
+  await project.press('Enter')
+  await search.fill('Example')
+  await search.press('ArrowDown')
+  await expect(page.getByRole('option', { name: 'Example Project' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(boardScope(page)).toHaveAccessibleDescription('MAIN · Example Project')
+  await expect(currentWorkspaceTab(page)).toBeFocused()
+  await openBoardScope(page)
+  await space.press('Enter')
+  await expect(spaces).toHaveValue('')
+  await spaces.fill('Workspace 6')
+  await spaces.press('ArrowDown')
+  await expect(page.getByRole('option', { name: /Workspace 6/u })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/SPACE6/u)
+})

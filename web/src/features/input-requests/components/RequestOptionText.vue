@@ -41,8 +41,6 @@ const props = defineProps<{
   view: DescriptionView
   /** A mark drawn in the control's place says it is chosen, so the word is left to a reader. */
   quietMark?: boolean
-  /** Whether the press on the recommendation's why is a tab stop, as the row's toggle is. */
-  tabStop?: number
 }>()
 const { t } = useI18n()
 provideReferenceLinks((reference, parent) => (props.live ? parent(reference) : null))
@@ -52,7 +50,11 @@ const showsExcerpt = computed(() => props.view === 'excerpt' && !props.open)
 const chosenMark = computed(() => props.live && props.chosen)
 
 const label = computed(() => {
-  const nodes = parseRichInline(props.option.label)
+  const { label, recommended } = props.option
+  const words = recommended
+    ? label.replace(/\s+\((?:recommended|рекомендую|рекомендуется)\)\s*$/iu, '')
+    : label
+  const nodes = parseRichInline(words || label)
   return props.live ? nodes : unlinked(nodes)
 })
 </script>
@@ -72,7 +74,6 @@ const label = computed(() => {
         v-if="option.recommended"
         :id="noteId"
         class="request-option-note"
-        :tab-stop="tabStop"
         :text="t('requests.recommended')"
         :why="option.why"
       />

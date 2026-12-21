@@ -9,7 +9,7 @@ import CommitChanges from '@/widgets/work-item-inspector/components/CommitChange
 
 import { provideDocumentOpener } from '@/entities/project-document/documentLinks.ts'
 
-import { fetchCommitFiles, fetchCommitPatch } from '@/shared/api/api.ts'
+import { fetchCommit, fetchCommitFiles, fetchCommitPatch } from '@/shared/api/api.ts'
 import type { CommitPatch } from '@/shared/api/api.ts'
 import { resolveDocuments } from '@/shared/api/documentApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
@@ -19,6 +19,7 @@ import { stateOf, workItemFixture } from '../fixtures/workItem.ts'
 const item = workItemFixture('Target', 1)
 
 vi.mock('@/shared/api/api.ts', () => ({
+  fetchCommit: vi.fn(),
   fetchCommitFiles: vi.fn(),
   fetchCommitPatch: vi.fn(),
 }))
@@ -88,11 +89,11 @@ it('walks file buttons without loading patches or claiming page and modified key
   await b.trigger('keydown', { key: 'Home' })
   await flushPromises()
   expect(document.activeElement).toBe(a.element)
-  expect(fetchCommitPatch).not.toHaveBeenCalled()
+  expect(fetchCommitPatch).toHaveBeenCalledTimes(1)
   wrapper.unmount()
 })
 
-it('lists files on open, loads only the chosen patch and ignores a superseded response', async () => {
+it('opens the first file automatically and ignores a superseded response', async () => {
   let resolve!: (answer: CommitPatch) => void
   const first = new Promise<CommitPatch>((done) => {
     resolve = done
@@ -103,8 +104,9 @@ it('lists files on open, loads only the chosen patch and ignores a superseded re
   const wrapper = preview()
   expect(fetchCommitFiles).toHaveBeenCalledTimes(1)
   await flushPromises()
-  expect(wrapper.text()).toContain('Empty tree → aaaaaaaaaaaa')
-  expect(fetchCommitPatch).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain('Initial commit')
+  expect(wrapper.text()).toContain('aaaaaaaaaaaa')
+  expect(fetchCommitPatch).toHaveBeenCalledTimes(1)
   const files = wrapper.findAll('li button')
   expect(files).toHaveLength(2)
   const [a, b] = files
@@ -120,7 +122,7 @@ it('lists files on open, loads only the chosen patch and ignores a superseded re
   expect(wrapper.find('img').exists()).toBe(false)
   expect(wrapper.text()).toContain(words.limitedPatch)
   await b.trigger('click')
-  expect(wrapper.find('pre').exists()).toBe(false)
+  expect(wrapper.get('pre').text()).toContain('bad')
   wrapper.unmount()
 })
 
@@ -132,15 +134,12 @@ it('opens the selected file only after resolving it in this repository', async (
   const openFile = vi.fn(async () => true)
   const wrapper = preview(openFile)
   await flushPromises()
-  expect(resolveDocuments).not.toHaveBeenCalled()
-  await wrapper.get('li button').trigger('click')
-  await flushPromises()
   expect(vi.mocked(resolveDocuments).mock.calls[0]?.slice(0, 2)).toEqual([
     { project: 'alpha', exact: true },
     ['a.md'],
   ])
   const action = wrapper.get('button[aria-label^="Open working copy"]')
-  expect(wrapper.text()).toContain('The file on disk may differ from this commit.')
+  expect(action.attributes('aria-label')).toContain('The file on disk may differ from this commit.')
   await action.trigger('click')
   expect(openFile).toHaveBeenCalledExactlyOnceWith({
     project: 'alpha',
@@ -239,12 +238,36 @@ it('can retry a failed listing and distinguishes binary files from partial resul
   const wrapper = preview()
   await flushPromises()
   expect(wrapper.text()).toContain(words.unavailable)
-  await wrapper.get('button').trigger('click')
-  await flushPromises()
-  await wrapper.get('li button').trigger('click')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === words.retry)
+    ?.trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain(words.limitedFiles)
   expect(wrapper.text()).toContain(words.binary)
   expect(wrapper.find('pre').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('keeps the file open when a parent version is unavailable', async () => {
+  const base = 'c'.repeat(64)
+  vi.mocked(fetchCommitFiles).mockResolvedValue({ files: ['file.ts'], base, truncated: false })
+  vi.mocked(fetchCommitPatch).mockResolvedValue(
+    patch(
+      'diff --git a/file.ts b/file.ts\nindex abc..def\n--- a/file.ts\n+++ b/file.ts\n@@ -1 +1 @@\n-old\n+new',
+    ),
+  )
+  vi.mocked(fetchCommit).mockRejectedValue(new Error('missing'))
+  const wrapper = preview()
+  await flushPromises()
+  expect(wrapper.get('pre').text()).toBe('@@ -1 +1 @@\n-old\n+new')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('Parent'))
+    ?.trigger('click')
+  await flushPromises()
+  expect(fetchCommit).toHaveBeenCalledExactlyOnceWith('alpha', base)
+  expect(document.body.textContent).toContain(words.versionMissing)
+  expect(wrapper.get('pre').text()).toContain('+new')
   wrapper.unmount()
 })

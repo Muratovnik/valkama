@@ -878,16 +878,18 @@ keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
-within each group. The question count opens only questions on that space's own
-items. Sharing a project never puts a question on two space cards. After the last answer, move focus from the removed
-question button to the way into that space.
+within each group. The question inbox filters by space. Its own-card filter
+shows a question only in the space that owns the card.
 Show triage, ready and in progress as separate rows, counted as on the space's Volumes
 page. Keep zero counts visible. Each row opens the space's board filtered by that category.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
 Align the status rows across cards and give every card the height of the fullest one.
-Limit the project preview to four lines. Reveal clipped names on hover and focus,
-and open the full list on activation. The full-width «Open space» at the foot opens
+Put the count of own cards under «Space contents». Show up to four project
+names on separate lines. For longer lists open all projects in a dialog.
+Each project opens the board narrowed to that project. Give the state labels
+the same starting edge as the space name, with the hover fill extending past it.
+The full-width «Open space» at the foot opens
 the board or resumes its existing tab. Its accessible name includes the space key.
 The second choice in the bar appears only in
 a space with more than one project to choose, and an address that
@@ -933,8 +935,8 @@ other spaces before saving. Keep the name and projects if a competing save takes
 the key in the meantime, and let the reader choose a different key. Keys in
 attached stores do not block a save. A key typed in place of the space's says that the
 space's projects move to it; an emptied one gives the key's form instead, since there is no key
-for them to move to. Once the space has issued a number its key stands as
-text with the reason it does not change, since it is in those numbers; a renamed space says
+for them to move to. Show the saved name and key in the window title. Once the space has issued
+a number, remove the key field. A renamed space says
 that what names the space by its name will no longer find it under the form, over the foot's
 buttons, from the first letter typed, and the foot's buttons go down by those words while the
 form above stays where it stood in the window; no room is held for them, since held over the
@@ -942,9 +944,8 @@ buttons it stood there as a blank of some 100px while nothing was renamed, and h
 name, as a gap between the name and the key farther than between any other two fields.
 The projects stand one a row, by name as the interface's language orders names, whatever the
 browser's language is, so a Russian interface puts Cyrillic names before Latin ones: a radio
-that makes it the default, on the name's first line however the name wraps; its name, which
-takes at most two fifths of the row and wraps there rather than take its folder's room; its
-folder, cut in its middle so that its last folder, which tells one project from the next, stays
+that makes it the default, on the name's first line however the name wraps; its name and marks beside the remove control, with its folder underneath,
+cut in its middle so that its last folder, which tells one project from the next, stays
 whole while the row has room for it, and shown whole in its hint, its «…» against that last
 folder in every row: given the whole room before the last folder, the cut start hid whole
 letters and left what was left of one empty after its «…», from none to some 8px; a last
@@ -1002,7 +1003,8 @@ The desktop rail shows current activity across spaces and the conversation list
 together. Each section folds independently. Start with current work above
 spaces and let the reader swap the two sections on this device. The Spaces
 heading opens the overview. Its arrow folds the list. A space without conversations occupies
-one line. The arrow beside a populated space folds its conversations. The name
+one line. The information button beside Spaces explains that each session appears
+once, including sessions folded away in the queue. The arrow beside a populated space folds its conversations. The name
 opens its board, and a
 conversation opens its transcript. A session attached to several tasks has one row.
 The search finds it by any of those task names or references. Each group shows the
@@ -1152,16 +1154,17 @@ work said nothing of what each row was doing.
 
 In the queue, group the state, task number and actions above a task title.
 Put the client icon beside a session title. Let short titles use one line
-and long ones wrap to two. Give the status the full row width. Break session
+and long ones wrap to two. Align the status with the start of its title. Break session
 titles after slashes. Distinguish
 sessions with matching title prefixes by their short identifiers in both lists.
 Keep the duration and its unit together and the agent count beside the state.
 The smaller status line starts under the title and says the state in a word, «работает», «спрашивает» or
 «ждёт», then how long in the largest whole unit («N мин», «N ч», «N дн.») or nothing under a minute,
 then after « · » the goal's title for an item or the folder for a session that has a title
-of its own. How long counts from the session's `since` and moves on once a minute, from one
-clock for the whole list. Time passing never changes the order. For pinned
-items and those inside a fold, put the title on its own line on desktop
+of its own. Omit a folder repeating a single-project space's name. How long counts from
+the session's `since` and moves on once a minute, from one clock for the whole list.
+Time passing never changes the order. Long waits keep the same title and status layout.
+For pinned items and those inside other folds, put the title on its own line on desktop
 and give the state in the hint. On a phone keep those rows compact with
 the state at the end. The row's accessible name says the whole row in a sentence: what it
 is, its goal or folder and the state. An explicit request can name an answer,
@@ -3554,8 +3557,8 @@ chip's words off its middle. A read-only item with no labels has no such row. Th
 stay under the title, not above it: the title is what the card is found by, and editing
 controls over it would push it down by however many labels wrap. Every value stands at
 one height, the state chip's, so a wrap adds a row of that height and never a half step.
-Keep «Взять» or «Отпустить» beside the current holder, wrapping the action
-where space runs short. The overflow menu holds «Забрать себе».
+Offer «Взять на себя» in the «Не назначен» menu when the task can be claimed.
+Keep «Отпустить» beside the current holder, wrapping it where space runs short. The overflow menu holds «Забрать себе».
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
@@ -3826,14 +3829,16 @@ is no scroll to take that back. The arrows bring the chosen row into view by no 
 it takes, not to the middle of the view as a browser's own do. The radio is named by its
 label alone and described only by a line, or a screen reader would read paragraphs on every
 arrow press; a description standing under the options is named as its details and read by
-going on to it. The chevron is a tab stop only on the row the keyboard stands on, so that
-Tab reaches Send. A review's point is the one exception: closed, it names the way chosen under it
+going on to it. Tab reaches each chevron independently of the radio group, including before
+a verdict enables the choices. Arrows on a radio still choose. A review's point is the one exception: closed, it names the way chosen under it
 by its label in its quiet line, and the way's description shows when the point is opened, where
 the rule above holds again, so that a review of a dozen accepted points reads as a list of
 decisions rather than a dozen forms.
 No row offers an option of the person's own: a field's comment stands for it. With nothing
 chosen, its words are sent as the person's own option; with something chosen, as a note on what
-was chosen. A row «Your own option» that opened a field, and a comment beside it, were two places
+was chosen. The editor shows which role the words have. A button under the choices clears
+the selection and focuses the same editor with all its words intact.
+A row «Your own option» that opened a field, and a comment beside it, were two places
 to write one thing, and the person had to decide which their words belonged in while what was
 chosen decided it anyway. A change of answer opens the comment on whichever of the two the answer
 in force holds; an older answer holding both opens it on the own option, then the note after a

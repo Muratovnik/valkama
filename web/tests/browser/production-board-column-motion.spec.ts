@@ -8,19 +8,25 @@ import { test } from './test.ts'
 
 const board = (page: Page) => page.locator('[data-board-columns]')
 
-type Frame = { focusInside: boolean; width: number }
+type Frame = { focusInside: boolean; ground: string; width: number }
 type ObservedBoard = Window & { columnFrames?: Promise<Frame[]> }
 
 /** Read actual widths while the user's press eases toward its new endpoint. */
-async function widthsAfterPress(page: Page, state: string, pressFold: () => Promise<void>) {
+async function widthsAfterPress(
+  page: Page,
+  state: string,
+  pressFold: () => Promise<void>,
+  verifyGround = false,
+) {
   const selector = `[data-column-track="${state}"]`
   const track = board(page).locator(selector)
   const width = () => track.evaluate((node) => node.getBoundingClientRect().width)
   const initial = await width()
+  const ground = await track.evaluate((node) => getComputedStyle(node).backgroundColor)
   await page.evaluate(
-    ({ selector, initial }) => {
+    ({ selector, initial, ground }) => {
       ;(window as ObservedBoard).columnFrames = new Promise((resolve) => {
-        const frames = [{ width: initial, focusInside: true }]
+        const frames = [{ width: initial, ground, focusInside: true }]
         // Register before sending the real press. Listen in the capture phase
         // while the pressed control still belongs to the outgoing track.
         document.addEventListener(
@@ -31,9 +37,10 @@ async function widthsAfterPress(page: Page, state: string, pressFold: () => Prom
               const moving = track?.closest('[data-board-columns]')
               const bounds = track?.getBoundingClientRect()
               const focus = document.activeElement?.getBoundingClientRect()
-              if (bounds && focus)
+              if (track && bounds && focus)
                 frames.push({
                   width: bounds.width,
+                  ground: getComputedStyle(track).backgroundColor,
                   focusInside:
                     track?.contains(document.activeElement) === true &&
                     focus.left >= bounds.left - 1 &&
@@ -48,13 +55,19 @@ async function widthsAfterPress(page: Page, state: string, pressFold: () => Prom
         )
       })
     },
-    { selector, initial },
+    { selector, initial, ground },
   )
   await pressFold()
   const frames = await page.evaluate(() => (window as ObservedBoard).columnFrames)
   expect(frames?.length ?? 0).toBeGreaterThan(2)
   expect(frames?.filter(({ focusInside }) => !focusInside)).toEqual([])
+  if (verifyGround)
+    expect(frames?.filter((frame) => frame.width > 40 && frame.ground !== ground)).toEqual([])
   return frames?.map((frame) => frame.width) ?? []
+}
+
+function foldAction(page: Page, group: string, fold: ReturnType<typeof toggle>) {
+  return group === 'none' ? () => fold.click() : () => page.keyboard.press('Enter')
 }
 
 for (const [locale, width, group] of [
@@ -73,7 +86,12 @@ for (const [locale, width, group] of [
 
     const shown = await widthsAfterPress(page, identity(951), () => unfold.click())
     await expect(fold).toBeFocused()
-    const hidden = await widthsAfterPress(page, identity(951), () => page.keyboard.press('Enter'))
+    const hidden = await widthsAfterPress(
+      page,
+      identity(951),
+      foldAction(page, group, fold),
+      group === 'none',
+    )
     await expect(unfold).toBeFocused()
 
     expect(shown[0]).toBe(40)

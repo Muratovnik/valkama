@@ -48,6 +48,7 @@ export interface LazyViewOptions {
    * is read and answer the same close. The panel is its default slot.
    */
   frame?: Component
+  outline?: 'card'
 }
 
 export interface LazyView<C extends Component> {
@@ -81,7 +82,7 @@ function whenIdle(task: () => void) {
 /** Wrap a dynamic import as a view that loads on demand. */
 export function lazyView<C extends Component>(
   loader: () => Promise<{ default: C }>,
-  { frame }: LazyViewOptions = {},
+  { frame, outline }: LazyViewOptions = {},
 ): LazyView<C> {
   const ready = shallowRef(false)
   let resident: Component | null = null
@@ -172,7 +173,8 @@ export function lazyView<C extends Component>(
       })
 
       function panel() {
-        if (presence.shown.value) return h(PlatformStatePanel, { state: LOADING, since })
+        if (presence.shown.value || (outline && downloading.value))
+          return h(PlatformStatePanel, { state: LOADING, since, outline })
         if (failure.value === null) return null
         return h(PlatformStatePanel, { state: failure.value, onRetry: attempt })
       }

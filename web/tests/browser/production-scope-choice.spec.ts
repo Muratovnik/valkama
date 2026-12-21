@@ -15,6 +15,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { boardWorkflow } from '../fixtures/board.ts'
 import { installBackend } from './backend.ts'
+import { hint, pass } from './hintFramesPage.ts'
 import { requestedShot } from './keptShots.ts'
 import {
   blockedWorkItem,
@@ -23,6 +24,7 @@ import {
   planningReadModel,
   planningSpace,
   projectId,
+  shellSpaceFor,
   spaceRef,
   spaceScope,
   workItem,
@@ -362,3 +364,30 @@ for (const width of [1280, 760, 390]) {
     })
   })
 }
+
+test('scrolling to external projects keeps neighbouring names readable', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
+  const main = shellSpaceFor(spaceRef)
+
+  const other_space_projects = Array.from({ length: 24 }, (_, i) => ({
+    project_id: `linked-${i}`,
+    display_name: `Linked ${i}`,
+    space_key: 'SIDE',
+  }))
+  await installBackend(page, { contextSpaces: [{ ...main, other_space_projects }] })
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+  await openBoardScope(page)
+  await projectChoice(page).click()
+  const last = page.getByRole('option', { name: /Linked 23/u })
+  await last.scrollIntoViewIfNeeded()
+  await last.hover()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(last).toContainText('In MAIN · from SIDE')
+  await expect(last).toHaveAttribute('data-tooltip', 'Linked 23')
+  await pass(page, 650)
+  await expect(hint(page)).toHaveCount(0)
+  const near = page.getByRole('option', { name: /Linked 22/u })
+  await expect(near).toBeInViewport({ ratio: 1 })
+  await near.click({ trial: true })
+})

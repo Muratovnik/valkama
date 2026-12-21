@@ -134,6 +134,9 @@ for (const width of [1280, 620, 390]) {
     await dialog.getByRole('textbox', { name: 'Title' }).fill('Alert settings survive a restart')
     await expect(dialog).toContainText('Choose a condition: a part takes at least one.')
     await dialog.locator(`[data-step="${CONDITIONS[2].id}"]`).getByRole('checkbox').click()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await choose(page, drawer, 'Split off a part…')
     await expect(create).toBeEnabled()
     await fitsWindow(page, dialog)
     // Each box stands on its condition's first line, the wrapped one included.

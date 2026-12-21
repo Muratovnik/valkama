@@ -195,7 +195,7 @@ const revealTarget = computed(() => {
   const match = firstMatch.value
   return match && nameOf(match.state)
 })
-async function revealFirst() {
+async function revealFirst(focus = true) {
   const match = firstMatch.value
   if (!match) return
   stopColumnMotion()
@@ -204,7 +204,8 @@ async function revealFirst() {
   await nextTick()
   const tile = root.value?.querySelector(`[data-board-tile="${CSS.escape(match.reference)}"]`)
   if (!tile) return
-  placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
+  if (focus) placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
+  else tile.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const track = flatRoot.value && columnTrack(match.state.state_id)
   showAcross(track ?? tile)
   if (match.lane) clearOfHeading(tile)
@@ -220,12 +221,43 @@ watch(
   ([board, space, { width }]) => {
     if (!board || width === null || openedSpace === space) return
     openedSpace = space
-    if (board.scrollLeft || board.contains(document.activeElement)) return
+    if (props.filtered || board.scrollLeft || board.contains(document.activeElement)) return
 
     const first = firstColumn.value
     if (!first || first === columns.value[0]) return
     const target = board.querySelector(`[data-column-track="${first.state.state_id}"]`)
     if (target) showAcross(target)
+  },
+  { flush: 'post' },
+)
+
+function hasVisibleResult(board: HTMLElement) {
+  const frame = board.getBoundingClientRect()
+  for (const tile of board.querySelectorAll('[data-board-tile]')) {
+    const box = tile.getBoundingClientRect()
+    if (!box.width || box.left < frame.left || box.right > frame.right) continue
+    const top =
+      tile.closest('.board-lane')?.querySelector('.lane-head')?.getBoundingClientRect().bottom ??
+      tile.closest('.column-scroll')?.getBoundingClientRect().top ??
+      frame.top
+    if (box.bottom > top && box.top < frame.bottom) return true
+  }
+  return false
+}
+watch(
+  [
+    root,
+    // A board returning from zero results still has fallback tracks until measured.
+    () => Boolean(firstMatch.value) && (grouped.value || measured.value.width !== null),
+    () => props.spaceId,
+    () => JSON.stringify(props.filter),
+  ],
+  ([board, ready], _, onCleanup) => {
+    if (!board || !ready) return
+    const frame = requestAnimationFrame(() => {
+      if (!dragging.value && !hasVisibleResult(board)) void revealFirst(false)
+    })
+    onCleanup(() => cancelAnimationFrame(frame))
   },
   { flush: 'post' },
 )

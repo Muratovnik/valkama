@@ -1,9 +1,9 @@
 /**
- * The four numbers of each space's card at «All spaces» in the real app, from 320 to
+ * The board counts of each space's card at «All spaces» in the real app, from 320 to
  * 1920px, in English and in Russian. The oracle is the
  * portfolio's contract in DESIGN.md («Work», the context bar's «All spaces») and the
  * directory's in the connection contract («A space's card in the portfolio»): each card shows
- * the cards in triage, the tasks ready and in progress and the questions waiting for the owner;
+ * the cards in triage, the tasks ready and in progress;
  * a space without numbers marks missing states «—» and says why; no word of a number is cut and nothing
  * runs past the page's width. The rows the cards stand in at 1440 and 1024px are the ones they
  * stood in before the cards were held to a phone's frame. Each run prints what it measured and
@@ -40,10 +40,8 @@ const WORDS = {
     labels: ['Triage', 'Ready', 'In progress'],
     own: 'Own cards: 412',
     board: 'Board filters',
-    shared: 'cards from other spaces on shared projects',
-    guide: 'What counts here?',
+    guide: 'Space contents',
     detail: 'Triage includes tasks, goals and stages. Ready and In progress count tasks only.',
-    waiting: 'Answer questions in MAIN (12)',
     oldStore: 'No data: an earlier build wrote this space’s store.',
     unreadable: 'The space could not be read.',
   },
@@ -51,11 +49,9 @@ const WORDS = {
     labels: ['Не разобрано', 'Готово к работе', 'В работе'],
     own: 'Своих карточек: 412',
     board: 'Фильтры доски',
-    shared: 'карточки других пространств по общим проектам',
-    guide: 'Что входит в подсчёт?',
+    guide: 'Состав пространства',
     detail:
       'в «Не разобрано» входят задачи, цели и этапы, в «Готово к работе» и «В работе» — только задачи.',
-    waiting: 'Ответить на вопросы в MAIN (12)',
     oldStore: 'Нет данных: хранилище пространства записано прежней сборкой.',
     unreadable: 'Пространство не прочитано.',
   },
@@ -96,7 +92,7 @@ for (const size of SIZES) {
   test.describe(`«All spaces», ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('each space separates pending questions from its state counts', async ({ page }, info) => {
+    test('each space separates its own total from board state counts', async ({ page }, info) => {
       await installBackend(page)
       // Routed after the backend's own, so this answers the directory.
       await page.route('**/api/platform/planning?*', (route) => {
@@ -119,18 +115,28 @@ for (const size of SIZES) {
       const cards = page.locator('[data-scroll-owner="planning-portfolio"]').getByRole('article')
       await expect(cards).toHaveCount(3)
       const first = cards.first()
-      await expect(first.getByText(words.own, { exact: true })).toBeVisible()
       const filters = first.getByRole('group', { name: words.board })
-      await expect(filters.getByText(words.board, { exact: true })).toBeVisible()
-      await expect(page.getByText(words.shared)).toBeVisible()
-      const guide = page.getByRole('button', { name: words.guide })
+      await expect(filters).toBeVisible()
+      const guide = first.getByRole('button', { name: words.guide })
+      await expect(first.getByText(words.own, { exact: true })).toBeHidden()
       await guide.press('Enter')
-      await expect(page.getByText(words.detail)).toBeVisible()
+      await expect(first.getByText(words.detail)).toBeVisible()
+      await expect(first.getByText(words.own, { exact: true })).toBeVisible()
       await guide.press('Space')
-      await expect(page.getByText(words.detail)).toBeHidden()
+      await expect(first.getByText(words.detail)).toBeHidden()
       await expect(guide).toBeFocused()
 
       await page.evaluate(() => document.fonts.ready)
+      const titleBox = await first
+        .getByText(SPACES[0]?.title ?? 'Missing title', { exact: true })
+        .boundingBox()
+      const label = filters.getByText(words.labels[0] ?? 'Missing state', { exact: true })
+      const start = await label.boundingBox()
+      await label.hover()
+      expect(start?.x).toBe(titleBox?.x)
+      const hovered = await label.boundingBox()
+      expect(hovered?.x).toBe(start?.x)
+
       for (const { title } of SPACES.slice(0, 2)) {
         const card = page.getByRole('article').filter({ hasText: title })
         const name = card.getByText(title, { exact: true })
@@ -179,8 +185,6 @@ for (const size of SIZES) {
       expect(geometry[0]?.offsets).toHaveLength(3)
       expect(geometry[1]).toEqual(geometry[0])
       expect(geometry[2]).toEqual(geometry[0])
-      await expect(cards.nth(0).locator('[data-part="waiting"]')).toHaveText(words.waiting)
-      await expect(cards.nth(1).locator('[data-part="waiting"]')).toHaveCount(0)
       await expect(cards.nth(0).locator('[data-part="absent"]')).toHaveCount(0)
       await expect(cards.nth(1).locator('[data-part="absent"]')).toHaveText(words.oldStore)
       await expect(cards.nth(2).locator('[data-part="absent"]')).toHaveText(words.unreadable)
@@ -239,7 +243,7 @@ for (const size of SIZES) {
   })
 }
 
-for (const count of [15, 19]) {
+for (const count of [6, 15, 19]) {
   test(`all ${count} projects remain reachable without moving the next space`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await installBackend(page)

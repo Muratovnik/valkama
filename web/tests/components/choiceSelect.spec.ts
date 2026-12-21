@@ -14,6 +14,42 @@ function optionNamed(label: string) {
   )
 }
 
+it('Enter in search accepts only one available match after composition ends', async () => {
+  const wrapper = mount(ChoiceSelect, {
+    attachTo: document.body,
+    props: {
+      label: 'Section',
+      modelValue: 'all',
+      searchable: true,
+      searchLabel: 'Find a section',
+      options: [
+        { value: 'all', label: 'All' },
+        { value: 'blue', label: 'Blue' },
+        { value: 'black', label: 'Black', disabled: true },
+      ],
+    },
+  })
+  await wrapper.get('[role="combobox"]').trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+  const field = present(document.querySelector<HTMLInputElement>('input[type="search"]'), 'search')
+  async function enter(query: string, isComposing = false) {
+    field.value = query
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true }))
+    await flushPromises()
+  }
+  await enter('bl')
+  await enter('black')
+  await enter('green')
+  await enter('blue', true)
+  expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  expect(field.isConnected).toBe(true)
+  await enter('blue')
+  expect(wrapper.emitted('update:modelValue')).toEqual([['blue']])
+  wrapper.unmount()
+})
+
 describe('ChoiceSelect as an action select', () => {
   // A parent that answers a choice by leaving its model empty — the state move
   // the server refused — must get the same choice again. Reka decides at mount

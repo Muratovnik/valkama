@@ -35,7 +35,8 @@ export function writtenCommit(
 ): AttachedCommit | null {
   const hash = written.toLowerCase()
   const found = commits.filter(
-    (commit) => commit.hash.startsWith(hash) || hash.startsWith(commit.hash),
+    (commit) =>
+      commit.hash.startsWith(hash) || (commit.hash.length < 40 && hash.startsWith(commit.hash)),
   )
   return found.length === 1 ? found[0] : null
 }

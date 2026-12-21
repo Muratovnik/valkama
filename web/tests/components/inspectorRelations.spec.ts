@@ -60,14 +60,25 @@ function row(wrapper: ReturnType<typeof mountRelations>, reference: string) {
 }
 
 describe('relation rows', () => {
-  it('distinguishes links from distinct work when two groups point at one card', () => {
+  it('distinguishes links from distinct work when two groups point at one card', async () => {
     const wrapper = mountRelations([
       link('MAIN-12', {}),
       link('MAIN-12', { kind: 'relates-to' }),
       link('MAIN-13', {}),
+      link('MAIN-12', { direction: 'outgoing' }),
     ])
-    expect(wrapper.get('.relation-section h3').text()).toContain('Items 2 · Links 3')
-    expect(wrapper.findAll('.link-row')).toHaveLength(3)
+    expect(wrapper.get('.relation-section h3').text()).toContain('Items 2 · Links 4')
+    expect(wrapper.findAll('.link-row')).toHaveLength(4)
+    await wrapper.setProps({ writable: true })
+    expect(
+      wrapper.findAll('.link-remove').map((button) => button.attributes('aria-label')),
+    ).toEqual(
+      expect.arrayContaining([
+        'Remove link to MAIN-12 · Required by',
+        'Remove link to MAIN-12 · Depends on',
+        'Remove link to MAIN-12 · Relates to',
+      ]),
+    )
   })
 
   it('shows a finished blocker as finished, by the other end’s state', () => {
@@ -150,9 +161,9 @@ describe('relationship map', () => {
     const branch = map.get('ul[aria-label="QA-320 · Contains"]')
     const contents = branch.get('ul[aria-label="MAIN-1000 · Contains"]')
     const discoveries = contents.get('ul[aria-label="MAIN-1001 · Led to"]')
-    expect(discoveries.get('ul[aria-label="MAIN-1002 · Blocked by"]').text()).toContain('MAIN-1001')
+    expect(discoveries.get('ul[aria-label="MAIN-1002 · Depends on"]').text()).toContain('MAIN-1001')
     expect(branch.findAll('[data-open-reference="MAIN-1000"]')).toHaveLength(1)
-    const blocked = contents.get('ul[aria-label="MAIN-1001 · Blocked by"]')
+    const blocked = contents.get('ul[aria-label="MAIN-1001 · Depends on"]')
     expect(blocked.findAll('[data-open-reference="WEST-18"]')).toHaveLength(1)
     expect(map.get('ul[aria-label="QA-320 · Relates to"]').text()).toContain('EAST-18')
     expect(map.text()).toContain('Chain item 1001')
@@ -164,7 +175,7 @@ describe('relationship map', () => {
     const links = Array.from({ length: 9 }, (_, i) => link(`MAIN-${30 + i}`, {}))
     const wrapper = mountRelations(links)
     expect(wrapper.get('h3 button').text()).toBe('Relationship map · 9')
-    const branch = () => wrapper.get('ul[aria-label="QA-320 · Blocked by"]')
+    const branch = () => wrapper.get('ul[aria-label="QA-320 · Depends on"]')
     expect(branch().findAll('[data-open-reference]')).toHaveLength(6)
     const more = wrapper.get('button[aria-expanded="false"]')
     expect(more.text()).toBe('Show all · 9')
@@ -196,11 +207,26 @@ describe('relation groups', () => {
     link('MAIN-32', { kind: 'relates-to', direction: 'outgoing' }),
   ]
 
+  it('only calls a dependency blocking when the open card waits for it', async () => {
+    const wrapper = mountRelations(links().slice(0, 5))
+    await wrapper.setProps({
+      item: { ...wrapper.props('item'), open: true, waits_for: ['MAIN-25'] },
+    })
+    expect(toggle(wrapper, 'Depends on').text()).toBe('Depends on 5')
+    expect(wrapper.findAll('.link-state').map((state) => state.text())).toEqual([
+      'Done',
+      'Done',
+      'Done',
+      'Done',
+      'Blocking · Backlog',
+    ])
+  })
+
   it('folds a group past five links to its count by state, and opens a shorter one', async () => {
     const wrapper = mountRelations(links())
-    const blockers = toggle(wrapper, 'Blocked by')
+    const blockers = toggle(wrapper, 'Depends on')
     expect(blockers.attributes('aria-expanded')).toBe('false')
-    expect(blockers.text()).toBe('Blocked by 6 · 4 done · 2 backlog')
+    expect(blockers.text()).toBe('Depends on 6 · 4 done · 2 backlog')
     const related = toggle(wrapper, 'Relates to')
     expect(related.attributes('aria-expanded')).toBe('true')
     expect(related.text()).toBe('Relates to 2')
@@ -208,13 +234,13 @@ describe('relation groups', () => {
     await blockers.trigger('click')
     expect(blockers.attributes('aria-expanded')).toBe('true')
     // Open, the rows say their states, and the heading says only how many there are.
-    expect(blockers.text()).toBe('Blocked by 6')
+    expect(blockers.text()).toBe('Depends on 6')
     expect(wrapper.emitted('update:opened')).toEqual([[{ 'blocks-incoming': true }]])
   })
 
   it('stands each group as the host says the reader left it', () => {
     const wrapper = mountRelations(links(), { 'blocks-incoming': true, 'relates-to': false })
-    expect(toggle(wrapper, 'Blocked by').attributes('aria-expanded')).toBe('true')
+    expect(toggle(wrapper, 'Depends on').attributes('aria-expanded')).toBe('true')
     expect(toggle(wrapper, 'Relates to').attributes('aria-expanded')).toBe('false')
   })
 })

@@ -12,11 +12,10 @@ import type { DocumentView } from '@/widgets/document-viewer/composables/useDocu
 /** How long what a press said stays, before the line goes back to what stands. */
 const SAID_FOR_MS = 5000
 
-export function useViewerStatus(view: DocumentView) {
+export function useViewerStatus(view: DocumentView, targetProblem: () => string) {
   const { t, d } = useI18n()
   const { staleness } = view
   const said = ref('')
-  const anchorMissing = ref('')
   const quiet = useTimeoutFn(
     () => {
       said.value = ''
@@ -45,10 +44,11 @@ export function useViewerStatus(view: DocumentView) {
       ? t('documentLinks.viewer.deleted')
       : t('documentLinks.viewer.rereadFailed')
   })
-  const status = computed(() => said.value || staleWords.value || anchorMissing.value)
+  const status = computed(
+    () => said.value || [staleWords.value, targetProblem()].filter(Boolean).join(' · '),
+  )
 
   return {
-    anchorMissing,
     said,
     say,
     status,

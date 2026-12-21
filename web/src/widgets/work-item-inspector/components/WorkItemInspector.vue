@@ -55,6 +55,7 @@ import InspectorTriageDecision from '@/widgets/work-item-inspector/components/In
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 import { agentCount, cardSessionLabels } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
+import { provideInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 import { inspectorTarget } from '@/widgets/work-item-inspector/utils/inspectorTarget.ts'
 import { provideDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
@@ -256,6 +257,16 @@ const { offersExecution, section, sections, shownSection, tabs } = useInspectorS
   agents: () => (pending.value ? null : agentCount(item.value?.agents ?? [], labelScope.value)),
   hasUsage: () => hasUsage.value,
 })
+
+provideInspectorHistory(
+  () => props.workflow,
+  (id) => {
+    activityQuery.value = `#${String(id)}`
+    activityFilters.value = {}
+    section.value = 'activity'
+    return tabs.tab('activity')
+  },
+)
 
 const analyticsOpen = computed(() => section.value === 'analytics')
 async function load() {
@@ -621,6 +632,7 @@ defineExpose({ close, openFrom, dirty })
       />
       <PlatformStatePanel
         v-else
+        outline="card"
         :state="state"
         :retryable="readRetryable"
         @retry="retryRead"
@@ -695,7 +707,6 @@ defineExpose({ close, openFrom, dirty })
                 :writable="writable"
                 :saving="busy"
                 @attach="attachMemory"
-                @relations="section = 'relations'"
               />
               <InspectorRelations
                 v-else-if="section === 'relations'"
@@ -769,6 +780,9 @@ defineExpose({ close, openFrom, dirty })
 
   <LaunchDialog
     v-if="launchable"
+    :key="running.launchDraft.value"
+    :history-checked="running.historyChecked.value"
+    :history-failed="running.historyStale.value || Boolean(running.error.value)"
     :open="running.launchOpen.value"
     :busy="busy"
     :error="running.launchError.value"
@@ -778,7 +792,7 @@ defineExpose({ close, openFrom, dirty })
     :reference="reference"
     :repo="running.capabilities.value?.repository ?? ''"
     :title="title"
-    @acknowledge-write="running.acknowledgeLaunchUnknown"
+    @acknowledge-write="running.checkLaunch"
     @close="running.launchOpen.value = false"
     @submit="submitLaunch"
   />

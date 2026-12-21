@@ -33,6 +33,24 @@ const signOf = (wrapper: Rail, name: string) => {
   return [...sign.classList].find((each) => each.startsWith('session-sign-')) ?? null
 }
 
+it('omits a repeated folder only for a known single-project space', () => {
+  const sessions = [
+    liveSession('00000000-0000-4000-8000-000000000176', { title: 'Compare exports' }),
+  ]
+  const main = liveSpace('MAIN', [], { name: 'Example Project', sessions })
+  const other = { project_id: 'other', display_name: 'Other' }
+  for (const [projects, show] of [
+    [main.projects, false],
+    [[...(main.projects ?? []), other], true],
+    [null, true],
+  ] as const) {
+    const { wrapper } = rail(liveFrame([{ ...main, projects: projects && [...projects] }]))
+    const session = row(wrapper, 'Compare exports')
+    expect(session.textContent.includes('example-project')).toBe(show)
+    expect(session.querySelector('button')?.getAttribute('aria-label')).toContain('example-project')
+  }
+})
+
 it('distinguishes conversations that differ only after a long common beginning in both lists', () => {
   const title = 'Сверка отчёта по международным перевозкам за '
   const sessions = ['март', 'апрель'].map((month, i) =>

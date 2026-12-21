@@ -32,8 +32,13 @@ function resultFilters(scope: QuestionScope | null) {
   return query
 }
 
-export async function fetchTurnResults(scope: QuestionScope | null, signal: AbortSignal) {
+export async function fetchTurnResults(
+  scope: QuestionScope | null,
+  signal: AbortSignal,
+  before?: number,
+) {
   const query = resultFilters(scope)
+  if (before !== undefined) query.set('before', String(before))
   const { payload, response } = await readJsonResponse(`/api/planning/turn-results?${query}`, {
     signal,
   })

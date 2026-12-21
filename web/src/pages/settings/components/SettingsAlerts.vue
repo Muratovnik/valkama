@@ -27,12 +27,37 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ locale: string }>()
 const { t } = useI18n()
-const { settings, panelState, load, update, failureOf, saveLanguage } = useAlertSettings(
+const { settings, confirmed, panelState, load, update, failureOf, saveLanguage } = useAlertSettings(
   () => props.locale,
 )
 const { readiness, checking, sending, testOutcome, recheck, sendTest } = useAlertChannel()
 
 const EVENTS_LABEL_ID = 'settings-alerts-events-label'
+
+// The alert service returns effective values only. Keep the comparison in step with
+// server/alerts/settings.py, even while the master switch masks the saved choices.
+const eventDefaults: Record<AlertEvent, boolean> = {
+  question: true,
+  review: true,
+  launchFailed: false,
+  quota: true,
+}
+const enabledDefault = computed(() => (settings.value?.enabled ? undefined : t('alerts.on')))
+const contentDefault = computed(() =>
+  settings.value?.content === 'title' ? undefined : t('alerts.content.title'),
+)
+
+function eventNote(event: AlertEvent) {
+  const record = settings.value
+  if (!record) return ''
+  const value = record.events[event]
+  const initial = eventDefaults[event]
+  const words = (on: boolean) => t(on ? 'alerts.on' : 'alerts.off')
+  const notes = []
+  if (!record.enabled) notes.push(t('settings.savedChoice', { value: words(value) }))
+  if (value !== initial) notes.push(t('settings.defaultValue', { value: words(initial) }))
+  return notes.join(' · ')
+}
 
 const contentOptions = computed<ChoiceOption[]>(() =>
   ALERT_CONTENTS.map((value) => ({ value, label: t(`alerts.content.${value}`) })),
@@ -43,6 +68,11 @@ const contentHint = computed(() =>
     : t('alerts.contentHint'),
 )
 
+const quotaHint = computed(() =>
+  t('alerts.example.hint', {
+    account: settings.value?.content === 'generic' ? '' : t('alerts.example.named'),
+  }),
+)
 const readinessState = computed(() => readiness.value?.state ?? 'not-observed')
 const readinessText = computed(() =>
   readiness.value ? readinessLabel(readiness.value) : t('alerts.checking'),
@@ -88,25 +118,6 @@ function readinessDetail(answer: AlertReadiness): string {
 
 <template>
   <SettingsGroup :title="t('alerts.title')">
-    <template
-      v-if="settings && failureOf('locale')"
-      #note
-    >
-      <FieldError
-        class="settings-alerts-failure"
-        role="alert"
-        >{{ failureOf('locale') }}
-        {{
-          t('alerts.confirmedLanguage', { language: t(`language.${settings.locale}`) })
-        }}</FieldError
-      >
-      <VButton
-        class="settings-alerts-retry"
-        size="compact"
-        @click="saveLanguage"
-        >{{ t('alerts.retryLanguage') }}</VButton
-      >
-    </template>
     <!-- In place of the rows, the panel lies inside the group as a thing of its own: flush
          under the head it took the head's tone and ran into it, and its round corners
          stood out of the group's edge. -->
@@ -122,8 +133,22 @@ function readinessDetail(answer: AlertReadiness): string {
     </div>
     <template v-else>
       <SettingsRow
+        v-if="confirmed"
+        :label="t('alerts.confirmedLanguage', { language: t(`language.${confirmed.locale}`) })"
+        :failure="failureOf('locale')"
+      >
+        <VButton
+          v-if="failureOf('locale') || confirmed.locale !== locale"
+          class="settings-alerts-retry"
+          size="compact"
+          @click="saveLanguage"
+          >{{ t('alerts.retryLanguage') }}</VButton
+        >
+      </SettingsRow>
+      <SettingsRow
         :label="t('alerts.enabled')"
         :hint="t('alerts.enabledHint')"
+        :default-value="enabledDefault"
         :failure="failureOf('enabled')"
       >
         <ToggleSwitch
@@ -164,7 +189,10 @@ function readinessDetail(answer: AlertReadiness): string {
                 :aria-describedby="eventFailureId(event)"
                 @change="update({ key: event, value: ($event.target as HTMLInputElement).checked })"
               />
-              {{ t(`alerts.event.${event}`) }}
+              <span
+                >{{ t(`alerts.event.${event}`) }}
+                <small class="settings-alerts-note">{{ eventNote(event) }}</small>
+              </span>
             </label>
             <FieldError
               v-if="failureOf(event)"
@@ -179,7 +207,9 @@ function readinessDetail(answer: AlertReadiness): string {
       <SettingsRow
         :label="t('alerts.contentLabel')"
         :hint="contentHint"
+        :default-value="contentDefault"
         :failure="failureOf('content')"
+        stack
       >
         <SelectionControl
           class="settings-alerts-control"
@@ -189,6 +219,23 @@ function readinessDetail(answer: AlertReadiness): string {
           :label="t('alerts.contentLabel')"
           @update:model-value="selectContent"
         />
+        <div
+          class="settings-alerts-examples"
+          aria-live="polite"
+        >
+          <strong>{{ t('alerts.example.task') }}</strong>
+          <span>{{ t('alerts.example.heading') }}</span>
+          <span v-if="settings.content !== 'generic'">{{ t('alerts.example.item') }}</span>
+          <span v-if="settings.content === 'prompt'">{{ t('alerts.example.question') }}</span>
+          <strong>{{ t('alerts.example.quota') }}</strong>
+          <span>{{ t('alerts.example.model') }}</span>
+          <span
+            ><template v-if="settings.content !== 'generic'"
+              >{{ t('alerts.example.account') }} · </template
+            >{{ t('alerts.example.use') }}</span
+          >
+          <span>{{ quotaHint }}</span>
+        </div>
       </SettingsRow>
 
       <SettingsRow
@@ -257,6 +304,13 @@ function readinessDetail(answer: AlertReadiness): string {
 </template>
 
 <style scoped>
+.settings-alerts-examples {
+  display: grid;
+  gap: var(--space-1);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
+}
+
 /* The rows' own inset, so the panel stands on the group's ground with air on every side,
    and a read under way puts its dots where the rows' labels will start. */
 .settings-alerts-panel {
@@ -278,6 +332,11 @@ function readinessDetail(answer: AlertReadiness): string {
 
 .settings-alerts-events {
   display: grid;
+}
+
+.settings-alerts-note {
+  display: block;
+  font: var(--font-detail);
 }
 
 /* The whole line takes the press, and the box stands on its first line however it wraps. */

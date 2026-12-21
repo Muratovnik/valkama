@@ -140,7 +140,9 @@ const liveStore = useLiveWorkStore()
 const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
 const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.queue')))
 const liveName = computed(() =>
-  liveStore.stale ? liveLabel.value : t('liveWork.open', { count: liveStore.count }),
+  liveStore.stale || !liveStore.frame
+    ? liveLabel.value
+    : t('liveWork.open', { count: liveStore.count }),
 )
 /** A row of the list, or its space's name, is the page on show. */
 const liveWithin = computed(() => {
@@ -775,7 +777,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-5);
   min-width: 0;
   min-height: 0;
   padding: var(--space-2) var(--space-3);
@@ -796,7 +798,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-5);
   min-height: calc(7 * var(--size-control-height));
 }
 

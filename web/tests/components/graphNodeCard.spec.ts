@@ -100,6 +100,24 @@ describe('a graph node', () => {
     expect(quiet.find('.flow-node-owner').exists()).toBe(false)
   })
 
+  it.each([true, false])(
+    'names the parent and the priority the graph marks, overview %s',
+    (overview) => {
+      const marked = card({
+        node: node('dev', { priority: 'high' }),
+        parentReference: 'MAIN-17',
+        overview,
+      })
+      const label = marked.get('.flow-node-card').attributes('aria-label')
+      expect(label).toContain('Parent MAIN-17')
+      expect(label).toContain('Priority High')
+      const plain = card({ node: node('dev', { priority: 'medium' }), overview })
+      const other = plain.get('.flow-node-card').attributes('aria-label')
+      expect(other).not.toContain('Parent')
+      expect(other).not.toContain('Priority')
+    },
+  )
+
   it('names who held finished work although the close ended the claim', () => {
     const closed = card({
       node: node('done', { claim_ref: '', last_claim_ref: 'claude (session 5937aa01-1234-4c00)' }),

@@ -62,6 +62,12 @@ function serveCommit() {
         const url = new URL(requestUrl(input), 'http://localhost')
         if (url.pathname !== '/api/commit') throw new Error(`unexpected ${url}`)
         asked.push(url.searchParams)
+        if (url.searchParams.has('file'))
+          return Response.json({
+            patch: '@@ -1 +1 @@\n-old\n+new',
+            truncated: false,
+            binary: false,
+          })
         if (url.searchParams.get('view') === 'changes')
           return Response.json({ files: ['src/reader.ts'], base: '', truncated: false })
         return Response.json({
@@ -123,14 +129,14 @@ describe('the commits in «Связи»', () => {
     mounted = card(record())
     await mounted.findAll('.commit-name')[1].trigger('click')
     await flushPromises()
-    expect(asked).toHaveLength(1)
+    expect(asked).toHaveLength(2)
     expect(asked[0].get('repository')).toBe('beta')
     expect(asked[0].get('hash')).toBe(COMMITS[1].hash)
     const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog?.textContent).toContain('docs: record the decision')
     expect(dialog?.textContent).toContain('attached by hand')
     expect(asked[0].get('view')).toBe('changes')
-    expect(dialog?.querySelector('li button')?.textContent).toBe('src/reader.ts')
+    expect(dialog?.querySelector('pre')?.getAttribute('aria-label')).toBe('src/reader.ts')
   })
 
   it('opens one from its hash in the card’s text, and leaves a hash it does not carry as text', async () => {
@@ -140,8 +146,23 @@ describe('the commits in «Связи»', () => {
     expect(links.map((link) => link.text())).toEqual(['a3cc0de4'])
     await links[0].trigger('click')
     await flushPromises()
-    expect(asked.map((query) => query.get('repository'))).toEqual(['alpha'])
+    expect(asked.map((query) => query.get('repository'))).toEqual(['alpha', 'alpha'])
   })
+
+  it.each([8, 64])(
+    'opens the same full revision through a %i character reference',
+    async (length) => {
+      const hash = 'ab12'.repeat(16)
+      const asked = serveCommit()
+      mounted = card(record([commit({ hash })]), hash.slice(0, length))
+      await mounted.get('.rich-reference').trigger('click')
+      await flushPromises()
+      expect(asked.map((query) => [query.get('hash'), query.get('file')])).toEqual([
+        [hash, null],
+        [hash, 'src/reader.ts'],
+      ])
+    },
+  )
 
   it('says nothing of commits where the item has none', () => {
     mounted = card(record([]))
@@ -154,6 +175,7 @@ describe('a hash written in text', () => {
   it('means the one attached commit it starts or is started by, and none where two could be meant', () => {
     expect(writtenCommit(COMMITS, 'A3CC0DE')?.repository).toBe('alpha')
     expect(writtenCommit(COMMITS, `${COMMITS[1].hash}`)?.repository).toBe('beta')
+    expect(writtenCommit(COMMITS, COMMITS[0].hash + 'a'.repeat(24))).toBeNull()
     expect(writtenCommit(COMMITS, 'ffffff1')).toBeNull()
     const twin = commit({ repository: 'gamma', hash: 'a3cc0de4aaaaaaa' })
     expect(writtenCommit([...COMMITS, twin], 'a3cc0de4')).toBeNull()

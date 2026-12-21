@@ -11,6 +11,7 @@ import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { termOf } from '@/shared/lib/textFold.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -33,6 +34,8 @@ const label = computed(() => t(queue.value ? 'liveWork.search' : 'liveWork.searc
 const short = computed(() =>
   t(queue.value ? 'liveWork.searchShort' : 'liveWork.searchSessionsShort'),
 )
+const wait = useLoadingPresence(() => queue.value && Boolean(props.pending))
+const waitLabel = computed(() => (wait.shown.value ? t('platform.states.loading') : ''))
 const expanded = computed(() => props.touch || props.open.isOpen(props.section))
 const searching = ref(false)
 const words = defineModel<string>({ default: '' })
@@ -121,10 +124,16 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
         <slot name="order" />
       </div>
     </div>
+    <span
+      v-if="wait.held.value && expanded"
+      class="nav-wait"
+      role="status"
+      >{{ waitLabel }}</span
+    >
     <!-- Escape from a filtered result clears the filter before folding its group. -->
     <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
     <div
-      v-if="!pending"
+      v-if="!pending && !wait.held.value"
       v-show="expanded"
       :id="listId"
       ref="list"
@@ -157,6 +166,13 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 
 <style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
+.nav-wait {
+  min-block-size: 1lh;
+  padding-inline: var(--space-4);
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
 .nav-list {
   display: flex;
   flex-direction: column;

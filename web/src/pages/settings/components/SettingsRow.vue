@@ -1,9 +1,13 @@
 <script setup lang="ts">
 /** A setting as the screen reads it: what it is on the left, its control on the right. */
+import { useI18n } from 'vue-i18n'
+
 import FieldError from '@/shared/ui/FieldError.vue'
 
 defineProps<{
   label: string
+  /** The original value in words, supplied only when the current value differs. */
+  defaultValue?: string
   /** Why the last change to this row did not hold; it stands under the control. */
   failure?: string
   hint?: string
@@ -24,6 +28,7 @@ defineProps<{
    */
   stack?: boolean
 }>()
+const { t } = useI18n()
 </script>
 
 <template>
@@ -36,6 +41,11 @@ defineProps<{
         :id="labelId"
         class="settings-row-label"
         ><slot name="label">{{ label }}</slot></strong
+      >
+      <small
+        v-if="defaultValue"
+        class="settings-row-default"
+        >{{ t('settings.defaultValue', { value: defaultValue }) }}</small
       >
       <small
         v-if="hint"
@@ -93,6 +103,10 @@ defineProps<{
 
   .settings-row-label {
     font: var(--font-label);
+  }
+
+  .settings-row-default {
+    font: var(--font-detail);
   }
 
   .settings-row-hint {

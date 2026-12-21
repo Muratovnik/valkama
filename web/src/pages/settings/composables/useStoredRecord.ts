@@ -1,4 +1,17 @@
-import { computed, ref, shallowRef } from 'vue'
+import type { App } from 'vue'
+import { computed, getCurrentInstance, ref, shallowRef } from 'vue'
+
+/** Keep an in-flight queue and its answer across page changes in this window only. */
+export function windowRecords<T>() {
+  const windows = new WeakMap<App, Map<string, T>>()
+  return () => {
+    const app = getCurrentInstance()?.appContext.app
+    if (!app) throw new Error('Settings require an application')
+    const records = windows.get(app) ?? new Map<string, T>()
+    windows.set(app, records)
+    return records
+  }
+}
 
 /** Where a record is kept: how it is read, how a change is written, and how a failure is said. */
 interface RecordStore<R, C, Row extends string> {
@@ -150,6 +163,7 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
   return {
     /** The record as shown: null until it has been read. */
     record: computed(() => shown.value),
+    confirmed: computed(() => saved.value),
     unconfirmed: computed(() => [...failures.value.values()].some((failure) => failure.uncertain)),
     loadFailed: computed(() => loadFailed.value),
     failedChanges: computed(() => [...failures.value.values()].map(({ change }) => change)),

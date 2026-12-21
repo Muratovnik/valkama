@@ -35,7 +35,7 @@ import { nodeMarkerState } from '@/widgets/work-item-graph/utils/graphNodeMarker
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
-import { holderRef } from '@/entities/work-item/utils/facets.ts'
+import { holderRef, printsFacet } from '@/entities/work-item/utils/facets.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import { holderName } from '@/shared/lib/actor.ts'
@@ -47,6 +47,7 @@ const {
   node,
   ready,
   chainGroup,
+  parentReference,
   framed = false,
   live = null,
   marked = false,
@@ -121,7 +122,11 @@ const liveWord = useLiveWord()
 const accessibleName = computed(() =>
   [
     `${node.reference} ${node.title}`,
+    ...(printsFacet('priority', 'graph', node)
+      ? [[t('workItem.priority'), t(`priority.${node.priority}`)].join(' ')]
+      : []),
     stateName(node),
+    ...(parentReference ? [`${t('workItem.parent')} ${parentReference}`] : []),
     ...(readinessLabel.value ? [readinessLabel.value] : []),
     ...(holder.value ? [`${ownerLabel.value} ${holderName(holder.value)}`] : []),
     ...(live ? [liveWord(live, true)] : []),

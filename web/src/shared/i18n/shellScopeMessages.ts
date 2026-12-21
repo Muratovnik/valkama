@@ -14,7 +14,6 @@ export const shellScopeMessages = {
       inSpace: 'In {key}',
       externalFilter: 'In {key} · from {source}',
       externalUnknown: 'In {key} · external project',
-      filteredScope: 'Filter the data in {key} without changing spaces.',
       fromSpace: 'From {key}',
       spaceMissing: 'Not found',
       primaryReport: 'This report only covers the main store. Choose a space in that store.',
@@ -34,8 +33,9 @@ export const shellScopeMessages = {
       spaceMissing: 'Space {space} was not found. Choose a space below.',
       otherSpace: 'This address names work outside the space it opens.',
       workItemCount: 'Own cards: {count}',
-      boardScope: 'Boards can also show cards from other spaces on shared projects.',
-      countGuide: 'What counts here?',
+      composition: 'Space contents',
+      openProject: 'Open {project} tasks in {space}',
+      projectWork: 'Project tasks',
       countScope:
         'Each space counts all its own cards, including closed ones, and only questions on those cards. Triage includes tasks, goals and stages. Ready and In progress count tasks only.',
       projects: 'Projects',
@@ -45,7 +45,6 @@ export const shellScopeMessages = {
       closeProjects: 'Close project list',
       noProjects: 'No projects',
       numbers: 'Board filters',
-      waitingQuestions: 'Answer questions in {space} ({count})',
       numbersAbsent: {
         old_store: 'No data: an earlier build wrote this space’s store.',
         unreadable: 'The space could not be read.',
@@ -65,7 +64,6 @@ export const shellScopeMessages = {
       inSpace: 'В {key}',
       externalFilter: 'В {key} · из {source}',
       externalUnknown: 'В {key} · внешний проект',
-      filteredScope: 'Фильтр по проекту действует в {key}. Пространство не изменится.',
       fromSpace: 'Из {key}',
       spaceMissing: 'Не найдено',
       primaryReport:
@@ -86,8 +84,9 @@ export const shellScopeMessages = {
       spaceMissing: 'Пространство {space} не найдено. Выберите пространство ниже.',
       otherSpace: 'Адрес называет работу вне пространства, которое открывает.',
       workItemCount: 'Своих карточек: {count}',
-      boardScope: 'На доске могут быть и карточки других пространств по общим проектам.',
-      countGuide: 'Что входит в подсчёт?',
+      composition: 'Состав пространства',
+      openProject: 'Открыть задачи проекта {project} в {space}',
+      projectWork: 'Задачи проекта',
       countScope:
         'В число своих карточек входят задачи, цели и этапы, включая закрытые. Вопросы относятся только к своим карточкам. На доске в «Не разобрано» входят задачи, цели и этапы, в «Готово к работе» и «В работе» — только задачи.',
       projects: 'Проекты',
@@ -97,7 +96,6 @@ export const shellScopeMessages = {
       closeProjects: 'Закрыть список проектов',
       noProjects: 'Проектов нет',
       numbers: 'Фильтры доски',
-      waitingQuestions: 'Ответить на вопросы в {space} ({count})',
       numbersAbsent: {
         old_store: 'Нет данных: хранилище пространства записано прежней сборкой.',
         unreadable: 'Пространство не прочитано.',

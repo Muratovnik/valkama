@@ -30,15 +30,6 @@ const nothing = () => {}
 /** A block of the text and how far down it the scroller's top edge stands. */
 type TextPlace = Pick<ReaderPlace, 'block' | 'within'>
 
-/**
- * What in a block takes focus by itself: the links and the copy buttons of its text. A
- * reference that acts is a button by its role, being inline (`RichInlines`).
- */
-const CONTROLS = 'a[href], button, [role="button"]'
-const controlsOf = (box: HTMLElement | null | undefined) => [
-  ...(box?.querySelectorAll<HTMLElement>(CONTROLS) ?? []),
-]
-
 /** Whether any of a box stands in the scroller's window. */
 function inView(box: HTMLElement | null, scroller: HTMLElement): boolean {
   if (!box) return false
@@ -48,7 +39,6 @@ function inView(box: HTMLElement | null, scroller: HTMLElement): boolean {
 }
 
 export function useReaderPlace(options: {
-  anchorMissing: Ref<string>
   marked: ShallowRef<ReadonlySet<number>>
   parsed: Readonly<ShallowRef<RichDocument | null>>
   root: Ref<HTMLElement | null>
@@ -57,7 +47,7 @@ export function useReaderPlace(options: {
   view: DocumentView
   focusHead: () => void
 }) {
-  const { anchorMissing, marked, parsed, root, scroller, text, view } = options
+  const { marked, parsed, root, scroller, text, view } = options
 
   /**
    * Kept by the heading above the reader: what was added or cut above it then moves nothing
@@ -115,13 +105,11 @@ export function useReaderPlace(options: {
       const holding = blocks?.indexOf(active) ?? -1
       focus = holding === -1 ? 'head' : holding
     }
-    return { ...placeInText(), focus, marked: [...marked.value], missing: anchorMissing.value }
+    return { ...placeInText(), focus }
   }
 
   /** The reader as the host before this one left them, at this host's width. */
   async function takePlace(place: ReaderPlace) {
-    marked.value = new Set(place.marked)
-    anchorMissing.value = place.missing
     await nextTick()
     goTo(place)
     if (place.focus === 'head') options.focusHead()
@@ -157,24 +145,26 @@ export function useReaderPlace(options: {
     held = null
   })
 
-  /** The control in the text that holds focus, by its block and its place in it. */
   function heldLink(): HeldLink | null {
     const active = document.activeElement
-    const blocks = text.value
-    if (!(active instanceof HTMLElement) || !blocks || !root.value?.contains(active)) return null
-    const block = blocks.indexOf(active)
-    const nth = block === -1 ? -1 : controlsOf(blocks.box(block)).indexOf(active)
-    return nth === -1 ? null : { block, nth }
+    if (!(active instanceof HTMLElement) || !scroller.value?.contains(active)) return null
+    const destination = active.dataset.documentTarget
+    return destination ? { destination, caption: active.textContent ?? '' } : null
   }
 
-  /**
-   * Focus back on a control the reader left by, ringed as the way back was asked for
-   * (`moveFocus`); false when the text no longer has it.
-   */
   function focusLink(link: HeldLink): boolean {
-    const control = controlsOf(text.value?.box(link.block))[link.nth]
+    const links = scroller.value?.querySelectorAll<HTMLElement>('[data-document-target]')
+    const matches = [...(links ?? [])].filter(
+      (control) => control.dataset.documentTarget === link.destination,
+    )
+    const unique =
+      matches.length > 1
+        ? matches.filter((control) => control.textContent === link.caption)
+        : matches
+    const control = unique[0]
+    if (unique.length !== 1 || !control) return false
     moveFocus(control, { preventScroll: true })
-    return control !== undefined && document.activeElement === control
+    return document.activeElement === control
   }
 
   const detach = view.attachReader({

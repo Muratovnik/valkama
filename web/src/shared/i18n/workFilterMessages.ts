@@ -44,6 +44,9 @@ export const workFilterMessages = {
       },
       // The filters ready-made, over «Filter by»: a condition is a point of a card's acceptance.
       conditions: 'Filters',
+      pending: 'Unapplied filters',
+      dismiss: 'Close and keep draft',
+      help: 'How filters combine',
       // «Closed in a period»: its periods in the menu, its chip, and its days' fields.
       period: 'Period',
       none: 'Any time',
@@ -142,6 +145,9 @@ export const workFilterMessages = {
         },
       },
       conditions: 'Фильтры',
+      pending: 'Есть неприменённые фильтры',
+      dismiss: 'Закрыть и сохранить черновик',
+      help: 'Как сочетаются фильтры',
       period: 'Период',
       none: 'За всё время',
       apply: 'Применить',

@@ -71,8 +71,8 @@ export type TextRun = string | TextReference
  * - session: a UUID, which is how every client names a session;
  * - memory: the AgentMemory record and lesson ids (`mem_…`, `lsn_…`);
  * - work item: the planning grammar itself (`WORK_ITEM_REFERENCE`);
- * - commit: 7–40 lowercase hex digits holding at least one digit and one
- *   letter, so neither a number nor an English word qualifies.
+ * - commit: a full Git object name, or a shorter hex prefix with both a digit
+ *   and a letter so an ordinary number or word does not qualify.
  */
 const FENCE_BEFORE = String.raw`(?<![\p{L}\p{N}_-])`
 const FENCE_AFTER = String.raw`(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])`
@@ -81,7 +81,7 @@ const SHAPES = [
   String.raw`(?<session>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`,
   String.raw`(?<memory>(?:mem|lsn)_[a-z0-9]+(?:_[a-z0-9]+)*)`,
   `(?<item>${ITEM})`,
-  String.raw`(?<commit>(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40})`,
+  String.raw`(?<commit>[0-9a-f]{64}|[0-9a-f]{40}|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,64})`,
 ]
 const PATTERN = new RegExp(`${FENCE_BEFORE}(?:${SHAPES.join('|')})${FENCE_AFTER}`, 'gu')
 

@@ -285,7 +285,7 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
   margin-top: 2px;
 }
 .sk-list .sk-work {
-  margin-top: 12px;
+  margin-top: var(--space-5, 20px);
 }
 .sk-entry::before,
 .sk-entry::after {

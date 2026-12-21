@@ -25,7 +25,7 @@ import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DialogWriteNotice from '@/shared/ui/DialogWriteNotice.vue'
 import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
-import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
+import type { OverlayPaneNames, OverlayPlacement, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 
 const props = withDefaults(
@@ -48,7 +48,7 @@ const props = withDefaults(
     noteId?: string
     pane?: OverlayPaneNames | null
     paneRoom?: number
-    placement?: 'center' | 'start' | 'top'
+    placement?: OverlayPlacement
     /** The conversation or patch owns its scroller inside the taller dialog. */
     reader?: boolean
     /** A long subject stays on one line, with its full text in the header's hint. */
@@ -57,8 +57,11 @@ const props = withDefaults(
     steadyScroll?: boolean
     subtitle?: string
     surfaceClass?: string
+    variant?: 'drawer' | 'dialog'
+    writeAction?: string
     /** No confirmation came back. A retry requires the user to check the outcome. */
     writeUnconfirmed?: boolean
+    writeWarning?: string
     /** A write is on its way. Dismissal and submission wait for its outcome. */
     writing?: boolean
   }>(),
@@ -86,6 +89,7 @@ const emit = defineEmits<{
 /** Absent rather than false, because `aria-busy="false"` is a claim and not a default. */
 const busyMark = computed(() => props.busy || props.writing || undefined)
 const frameTag = computed(() => (props.asForm ? 'form' : 'div'))
+const drawer = computed(() => props.variant === 'drawer')
 const frame = ref<HTMLElement | null>(null)
 
 function requestClose() {
@@ -191,6 +195,7 @@ function keepClear() {
 <template>
   <OverlayHost
     layer="command"
+    :variant="variant"
     :open="open"
     :title="title"
     :aria-label="title"
@@ -207,7 +212,7 @@ function keepClear() {
       :is="frameTag"
       ref="frame"
       class="dialog-frame"
-      :class="{ 'is-paired': pane, 'is-reader': reader }"
+      :class="{ 'is-paired': pane, 'is-reader': reader, 'is-drawer': drawer }"
       :aria-busy="busyMark"
       @submit.self.prevent="requestSubmit"
     >
@@ -266,6 +271,7 @@ function keepClear() {
           <DialogWriteNotice
             v-if="writeUnconfirmed"
             part="warning"
+            :warning="writeWarning"
           />
           <p
             v-else-if="error"
@@ -289,6 +295,7 @@ function keepClear() {
         <DialogWriteNotice
           v-else-if="writeUnconfirmed"
           part="retry"
+          :action="writeAction"
           @acknowledge="emit('acknowledge-write')"
         />
         <slot name="footer" />
@@ -322,6 +329,14 @@ function keepClear() {
   &.is-paired,
   &.is-reader {
     flex: 1 1 auto;
+  }
+
+  &.is-drawer {
+    flex: 1 1 auto;
+    max-height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 

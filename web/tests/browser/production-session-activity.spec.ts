@@ -123,7 +123,7 @@ for (const words of languages) {
         const action = overview.getByRole('button', {
           name: new RegExp(`^${words.read}.*${label}$`, 'u'),
         })
-        await expect(action).toHaveText(label)
+        await expect(action.locator('.holder-id')).toHaveText(label)
         await expect(copies.nth(index)).toHaveAccessibleDescription(
           `6f1c2a8e-0000-4000-8000-00000000000${end}`,
         )
@@ -176,16 +176,24 @@ for (const words of languages) {
           name: words.read + [child.label, children[i], parents[i]].join(', '),
           exact: true,
         })
-        for (const [link, agent] of [
-          [parentLink, null],
-          [childLink, child.agent_id],
+        for (const [link, agent, title, path, message] of [
+          [parentLink, null, parents[i], [], 'Fictional message 12'],
+          [childLink, child.agent_id, child.label, [child.label], 'Fictional child response'],
         ] as const) {
           const before = calls.length
           await link.click()
-          await expect(reader).toContainText(
-            agent ? 'Fictional child response' : 'Fictional message 12',
+          await expect(reader).toContainText(message)
+          await expect(caption).toContainText(title)
+          await expect(reader.locator('.transcript-path [aria-current="page"]')).toHaveText([
+            ...path,
+          ])
+          const detail = ['claude', id, agent].filter(Boolean).join(' · ')
+          const copy = reader.locator('.session-copy')
+          await expect(copy).toHaveAttribute('aria-description', detail)
+          // When the tooltip is open its description also includes the action.
+          await expect(copy).toHaveAccessibleDescription(
+            new RegExp(`^(?:${words.copy} )?${detail}$`),
           )
-          await expect(caption).toContainText(parents[i])
           const read = calls.slice(before).find((query) => !query.has('progress'))
           expect(read?.get('session_id')).toBe(id)
           expect(read?.get('agent_id')).toBe(agent)
@@ -262,7 +270,8 @@ for (const words of languages)
         name: `${words.read}claude, 6f1c2a8e…0001`,
         exact: true,
       })
-      await expect(id).toHaveText('6f1c2a8e…0001')
+      await expect(id.locator('.open-action-name')).toHaveText('claude')
+      await expect(id.locator('.holder-id')).toHaveText('6f1c2a8e…0001')
       await expect(holder.getByRole('img', { name: 'Claude Code' })).toBeVisible()
       const activity = holder.locator('[data-session-activity]')
       await expect(activity).toHaveCount(0)
@@ -288,6 +297,9 @@ for (const words of languages)
       await page.screenshot(shot(info, `holder-${at}.png`))
 
       await id.click()
+      // The dependency can slide under the pointer as the panes resize. Its preview
+      // would own Escape. This case checks the conversation's own return to the holder.
+      await page.mouse.move(0, 0)
       const reader = workspaceConversation(page, words.panel)
       const caption = currentWorkspaceTab(page)
       await expect(caption).toContainText('6f1c2a8e…0001')
@@ -314,6 +326,7 @@ for (const words of languages)
       await show({ state: 'waiting', since, wait_reason: 'permission' })
       await expect(status).toHaveText(words.waiting)
       await expect.poll(() => motion(status)).toBe(0)
+      await expect(page.locator('.reference-preview')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(id).toBeFocused()
       await expect(activity).toHaveText(words.waiting)

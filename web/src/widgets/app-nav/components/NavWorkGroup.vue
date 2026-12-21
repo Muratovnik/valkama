@@ -32,7 +32,7 @@ import OpenPanel from '@/features/session-open/OpenPanel.vue'
 
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { onTranscriptFollowed, useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import SidePanel from '@/shared/ui/SidePanel.vue'
@@ -58,6 +58,9 @@ const { t } = useI18n()
 const store = useLiveWorkStore()
 const prefix = `nav-work-${useId()}`
 const panelOpen = ref(false)
+onTranscriptFollowed(() => {
+  panelOpen.value = false
+})
 const { context: openContext, finished: openFinished, panel: openPanel } = provideRowOpen()
 
 const railButton = useTemplateRef<HTMLElement>('rail-button')
@@ -126,15 +129,16 @@ function escape(event: KeyboardEvent) {
   placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(props.foldId)}`))
 }
 
-const pending = computed(() => store.frame === null)
+const pending = computed(() => store.frame === null && !store.stale)
 const empty = computed(
   () =>
     !store.elsewhere.length &&
     !store.spaces.some((space) => space.rows.length || space.sessions.length),
 )
-const countWords = computed(() =>
-  store.stale ? t('liveWork.stale') : t('liveWork.open', { count: store.count }),
-)
+const countWords = computed(() => {
+  if (store.stale) return t('liveWork.stale')
+  return pending.value ? t('liveWork.queue') : t('liveWork.open', { count: store.count })
+})
 </script>
 
 <template>
@@ -208,6 +212,7 @@ const countWords = computed(() =>
         :list-id="`${prefix}-sheet`"
         :open="open"
         :empty="empty"
+        :pending="pending"
         touch
       >
         <NavWorkTree

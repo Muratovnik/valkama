@@ -106,7 +106,9 @@ it('holds the chosen disclosure through later layout passes and resumes followin
     height += 40
     resize()
     expect(box.scrollTop).toBe(170)
-    const jump = wrapper.findAll('button').find((button) => button.text() === 'Go to latest')
+    const jump = wrapper
+      .findAll('button')
+      .find((button) => button.attributes('aria-label') === 'Go to latest')
     expect(jump).toBeDefined()
     await jump?.trigger('click')
     height += 60
@@ -259,7 +261,7 @@ it('counts repeated links in order, apart from calls, unique branches and substa
     link('single'),
   ])
   try {
-    expect(wrapper.get('.transcript-children button').text()).toContain('Subagents (8)')
+    expect(wrapper.get('.transcript-children button').text()).toContain('Agents (8)')
     const groups = wrapper.findAll('[data-transcript-group]')
     expect(groups).toHaveLength(2)
     expect(groups[0].get('button').text()).toContain('Calls (2)')

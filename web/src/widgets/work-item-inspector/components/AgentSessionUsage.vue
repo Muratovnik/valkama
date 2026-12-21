@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 
 import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
+import WorkUsageFailure from '@/widgets/work-item-inspector/components/WorkUsageFailure.vue'
 import {
   isEstimated,
   saysAnything,
@@ -36,6 +37,7 @@ const props = defineProps<{
   waiting: boolean
 }>()
 
+const emit = defineEmits<{ retry: [] }>()
 const { t } = useI18n()
 const { background, figures } = useUsageWords()
 const { shown, held } = useLoadingPresence(() => props.waiting && !props.session)
@@ -95,9 +97,6 @@ const rows = computed(() => {
       : []),
   ]
 })
-const problem = computed(() =>
-  t(rows.value.length ? 'workItem.usage.staleSession' : 'workItem.usage.failedSession'),
-)
 // Placeholders reserve the same columns as readings. A failed read alone has none.
 const hasRows = computed(() => held.value || rows.value.length > 0)
 </script>
@@ -130,12 +129,12 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
       </span>
       <span class="session-reading">{{ t('workItem.usage.readingSession') }}</span>
     </div>
-    <span
+    <WorkUsageFailure
       v-else-if="failed"
-      class="session-problem"
-    >
-      {{ problem }}
-    </span>
+      :stale="!!session"
+      session
+      @retry="emit('retry')"
+    />
     <p
       v-for="row in rows"
       :key="row.key"
@@ -178,8 +177,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
 }
 
 .session-progress,
-.session-reading,
-.session-problem {
+.session-reading {
   grid-column: 1 / -1;
 }
 

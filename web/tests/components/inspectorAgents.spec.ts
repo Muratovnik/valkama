@@ -343,97 +343,42 @@ const claimed = (id: string, items: number, session = 'one') =>
     link: 'claim',
     coordinator_items: items,
   })
-const groupLines = (wrapper: ReturnType<typeof mountAgents>) =>
-  wrapper.findAll('.agent-group-link').map((line) => line.text())
-
-describe('the ambiguity, said once for its group', () => {
-  it('says it once under the group head, and no row of the group says it again', () => {
-    const wrapper = mountAgents([claimed('a', 13), claimed('b', 13), claimed('c', 13)])
-    expect(groupLines(wrapper)).toEqual(['ambiguous: the coordinator held 13 items'])
-    for (const index of [0, 1, 2]) expect(row(wrapper, index)).not.toContain('ambiguous')
-  })
-
-  it('says the same once in Russian, declined to its count', () => {
-    const wrapper = mountAgents([claimed('a', 13), claimed('b', 13)], 'ru')
-    expect(groupLines(wrapper)).toEqual(['неоднозначно: координатор держал 13\u{A0}задач'])
-  })
-
-  it.each([
-    {
-      case: 'a range of counts in English',
-      counts: [13, 19],
-      locale: 'en' as const,
-      says: 'ambiguous: the coordinator held 13–19 items',
+describe('the evidence for each participation', () => {
+  it.each([false, true])(
+    'shows each count beside the right agent in a mixed group (analytics %s)',
+    async (analytics) => {
+      const wrapper = mountAgents([
+        agent({ agent_id: 'exact', executor: executorOf('one'), link: 'exact' }),
+        claimed('single', 1),
+        claimed('many', 13),
+        claimed('more', 19),
+        claimed('again', 19),
+      ])
+      await wrapper.setProps({ analytics })
+      expect(row(wrapper, 0)).toContain('wrote to this item')
+      expect(row(wrapper, 0)).not.toContain('ambiguous')
+      expect(row(wrapper, 1)).toContain("by the coordinator's claim")
+      expect(row(wrapper, 2)).toContain('ambiguous: the coordinator held 13 items')
+      expect(row(wrapper, 3)).toContain('ambiguous: the coordinator held 19 items')
+      expect(row(wrapper, 4)).toContain('ambiguous: the coordinator held 19 items')
+      expect(wrapper.text().match(/ambiguous/gu)).toHaveLength(3)
     },
-    {
-      case: 'a range declined by its upper bound in Russian',
-      counts: [13, 19],
-      locale: 'ru' as const,
-      says: 'неоднозначно: координатор держал 13–19\u{A0}задач',
-    },
-    {
-      case: 'an upper bound of 21 in Russian takes the singular form',
-      counts: [13, 21],
-      locale: 'ru' as const,
-      says: 'неоднозначно: координатор держал 13–21\u{A0}задачу',
-    },
-  ])('gives $case', ({ counts, locale, says }) => {
-    const wrapper = mountAgents(
-      counts.map((items, index) => claimed(`agent-${index}`, items)),
-      locale,
-    )
-    expect(groupLines(wrapper)).toEqual([says])
+  )
+
+  it('declines each Russian count separately, even across sessions', () => {
+    const wrapper = mountAgents([claimed('a', 13), claimed('b', 22), claimed('c', 21, 'two')], 'ru')
+    expect(row(wrapper, 0)).toContain('неоднозначно: координатор держал 13\u{A0}задач')
+    expect(row(wrapper, 1)).toContain('неоднозначно: координатор держал 22\u{A0}задачи')
+    expect(row(wrapper, 2)).toContain('неоднозначно: координатор держал 21\u{A0}задачу')
   })
 
-  it('keeps the words of exact and single-item rows in a mixed group, and says the ambiguity once', () => {
-    const wrapper = mountAgents([
-      agent({ agent_id: 'exact', executor: executorOf('one'), link: 'exact' }),
-      claimed('single', 1),
-      claimed('many', 19),
-    ])
-    expect(row(wrapper, 0)).toContain('wrote to this item')
-    expect(row(wrapper, 1)).toContain("by the coordinator's claim")
-    expect(row(wrapper, 2)).not.toContain('ambiguous')
-    expect(groupLines(wrapper)).toEqual(['ambiguous: the coordinator held 19 items'])
-  })
-
-  it("keeps an ambiguous row's exact count in its tooltip and its accessible description", () => {
-    const wrapper = mountAgents([claimed('a', 19)])
-    const item = wrapper.get('.agent')
-    expect(hintOf(item.get('.agent-name .rich-text'))).toBe(
-      'ambiguous: the coordinator held 19 items',
-    )
-    expect(item.attributes('aria-description')).toBe('ambiguous: the coordinator held 19 items')
-  })
-
-  it('says it under a group with no way to its parent too', () => {
+  it('shows the count with no way to the parent too', () => {
     const wrapper = orphanUnder(NOBODY)
     expect(wrapper.findAllComponents(OpenAction)).toHaveLength(0)
-    expect(groupLines(wrapper)).toEqual(['ambiguous: the coordinator held 5 items'])
-    // The same group with a way to its parent offers it.
+    expect(row(wrapper)).toContain('ambiguous: the coordinator held 5 items')
     expect(orphanUnder(executorOf('orphan')).findAllComponents(OpenAction)).toHaveLength(1)
   })
-
-  it('says nothing where no row of the group is ambiguous', () => {
-    const wrapper = mountAgents([
-      agent({ agent_id: 'a', executor: executorOf('one'), link: 'exact' }),
-      agent({ agent_id: 'b', executor: executorOf('one'), link: 'claim', coordinator_items: 1 }),
-    ])
-    expect(groupLines(wrapper)).toEqual([])
-  })
-
-  it('says it under each group that has one, and not under the rest', () => {
-    const wrapper = mountAgents([
-      claimed('a', 7, 'one'),
-      agent({ agent_id: 'b', session_id: 'two', executor: executorOf('two'), link: 'exact' }),
-    ])
-    const groups = wrapper.findAll('.agent-group')
-    expect(groups).toHaveLength(2)
-    expect(groups[0].find('.agent-group-link').exists()).toBe(true)
-    expect(groups[1].find('.agent-group-link').exists()).toBe(false)
-  })
 })
-
 function overview(agents: WorkItemAgent[] | undefined, closed = false) {
   const i18n = createI18n({ legacy: false, locale: 'en', messages, pluralRules })
   const item = workItemFixture('Item', 1)

@@ -57,8 +57,10 @@ import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.t
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import { periodDays } from '@/shared/lib/periodDays.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import FacetDrawer from '@/shared/ui/FacetDrawer.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
+import FilterTrigger from '@/shared/ui/FilterTrigger.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -152,7 +154,8 @@ const filter = useVolumesFilter({
   change,
   view: () => view.value,
   shown: () => shown.value,
-  scope: () => JSON.stringify([props.scope, view.value.period, view.value.from, view.value.to]),
+  scope: () =>
+    JSON.stringify(['volumes', props.scope, view.value.period, view.value.from, view.value.to]),
 })
 const { tasks, chips, field, row, text, refused } = filter
 const filtered = computed(() => chips.value.length > 0)
@@ -197,6 +200,13 @@ function open(target: VolumesTarget) {
   }
 }
 
+const emptyDescription = computed(() => {
+  const state = read.state.value
+  return state.status === 'empty' && state.reason === 'volumes.empty'
+    ? t('volumes.emptyDescription')
+    : undefined
+})
+
 defineExpose({ refresh: read.refresh })
 </script>
 
@@ -235,7 +245,15 @@ defineExpose({ refresh: read.refresh })
         @chips="focusChips"
         @pick="filter.pick"
         @remove-last="filter.takeOutLast"
-      />
+      >
+        <template #trigger>
+          <FilterTrigger
+            v-model:open="filter.panel.open.value"
+            :dirty="filter.panel.dirty.value"
+            compact
+          />
+        </template>
+      </FacetFilter>
       <template #under>
         <div
           v-if="chips.length"
@@ -281,7 +299,7 @@ defineExpose({ refresh: read.refresh })
         </p>
         <PlatformStatePanel
           :state="read.state.value"
-          :empty-description="t('volumes.emptyDescription')"
+          :empty-description="emptyDescription"
           @retry="read.refresh"
         >
           <template #default="{ payload }">
@@ -338,6 +356,14 @@ defineExpose({ refresh: read.refresh })
         </PlatformStatePanel>
       </div>
     </ReportRoom>
+    <FacetDrawer
+      v-model:open="filter.panel.open.value"
+      :source="filter.source"
+      :refused="refused"
+      @pick="filter.pick"
+      @apply="filter.panel.apply"
+      @cancel="filter.panel.cancel"
+    />
     <DialogFrame
       placement="start"
       :as-form="false"
@@ -397,7 +423,7 @@ defineExpose({ refresh: read.refresh })
 .volumes-filter {
   --size-facet-filter-menu-width: min(24rem, 100%);
 
-  min-width: 0;
+  min-inline-size: 10rem;
 }
 
 .volumes-chips {
@@ -415,6 +441,7 @@ defineExpose({ refresh: read.refresh })
 @container (width <= 30rem) {
   .volumes-filter {
     grid-area: 2 / 1 / 3 / 4;
+    min-inline-size: 0;
   }
 
   .volumes-chips {

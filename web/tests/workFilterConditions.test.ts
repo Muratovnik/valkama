@@ -146,7 +146,7 @@ describe('the menu', () => {
     ])
     expect(values('goal')).toEqual([
       ['MAIN-1 · Item 1', undefined],
-      ['MAIN-2 · Item 2', 'MAIN-1 › MAIN-2'],
+      ['MAIN-2 · Item 2', 'MAIN-1 · Item 1'],
     ])
   })
 

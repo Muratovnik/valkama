@@ -128,6 +128,7 @@ describe('SettingsQuota', () => {
     await flushPromises()
     expect(writes).toEqual([{ poll: true }])
     expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.get('.settings-row-default').text()).toBe('Default: Off')
   })
 
   it('puts the switch back and says so when the write is refused', async () => {
@@ -137,6 +138,7 @@ describe('SettingsQuota', () => {
     await flushPromises()
     expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false')
     expect(wrapper.text()).toContain('Not saved:')
+    expect(wrapper.find('.settings-row-default').exists()).toBe(false)
   })
 
   it('names the recipient, account and usual intervals before the off switch is used', async () => {

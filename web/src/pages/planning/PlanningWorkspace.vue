@@ -96,6 +96,7 @@ const props = defineProps<{
   chainPending?: boolean
   /** Board moves confirmed by the write and the following read. */
   confirmedBoardMoves?: readonly ConfirmedBoardMove[]
+  creating?: boolean
   /** Moves each time the card asks for the graph, which then takes focus. */
   graphFocus?: number
   /** How the address groups the views; a view that does not offer it draws none. */
@@ -109,6 +110,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'cancel-create': []
   'chain-closed': [closed: boolean]
   'create': []
   'exit-branch': []
@@ -147,16 +149,13 @@ async function closeBulk() {
 }
 
 function workspaceShortcut(event: KeyboardEvent) {
-  if (
-    event.key === 'Escape' &&
-    !event.defaultPrevented &&
-    !event.isComposing &&
-    bulkEdit.value?.selectingOnBoard &&
-    !bar.value?.panelOpen
-  ) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (event.key === 'Escape' && !bar.value?.panelOpen) {
+    if (!props.creating && !bulkEdit.value?.selectingOnBoard) return
     event.preventDefault()
     event.stopPropagation()
-    closeBulk()
+    if (props.creating) emit('cancel-create')
+    else closeBulk()
     return
   }
   const command = taskShortcut(event, props.writable)
@@ -270,6 +269,7 @@ const graphChain = computed(() =>
     ? {
         members: props.chain.members.map((member) => member.work_item_id),
         reference: props.chain.root.reference,
+        scope: props.chain.scope,
         total: countedItems.value.length,
       }
     : null,
@@ -327,9 +327,9 @@ const graphEnds = computed(() => {
 })
 
 /** A visible graph carries its own chain exit. The workspace keeps it when no rows match. */
-const chipReference = computed(() =>
+const chipChain = computed(() =>
   props.chain && (stageView.value !== 'graph' || matchedItems.value.length === 0)
-    ? props.chain.root.reference
+    ? { reference: props.chain.root.reference, scope: props.chain.scope }
     : null,
 )
 /** The grouping of the view on the stage, and what it offers; the graph has none. */
@@ -535,8 +535,9 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       :bulk="bulkAvailable || boardPicking"
       :selecting="boardPicking"
       :reading="reading"
+      :creating="creating"
       :categories="categories"
-      :chain="chipReference"
+      :chain="chipChain"
       :counts="barCounts"
       :exclusion="barExclusion"
       :filter="filter"
@@ -550,6 +551,7 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       :route-state="savedState"
       :return-label="returnLabel"
       :view-place="viewPlace"
+      :filter-project="project"
       :view="view"
       :writable="writable"
       @return="returnToSource"

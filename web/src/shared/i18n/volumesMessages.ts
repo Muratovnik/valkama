@@ -20,7 +20,7 @@ export const volumesMessages = {
     },
     filter: {
       kind: 'Kind',
-      placeholder: 'Kind or label',
+      placeholder: 'Find kind or label',
       field: 'Filter tasks',
       empty: 'No labels in this scope',
       noMatch: 'No matches',
@@ -64,7 +64,8 @@ export const volumesMessages = {
       baseline: 'At acceptance',
       spent: 'Spent',
       spentAll: 'Including cancelled',
-      measures: 'Spend is agent time and new tokens. “Left” uses historical completed tasks.',
+      measures:
+        'Spend covers agent time and new tokens over the goal’s lifetime. “Left” uses historical completed tasks.',
       tokensUnit: '{value} token | {value} tokens',
       remaining: 'Left',
       sortBy: 'Sort by {column}',
@@ -192,7 +193,7 @@ export const volumesMessages = {
     },
     filter: {
       kind: 'Тип',
-      placeholder: 'Тип или метка',
+      placeholder: 'Найти тип или метку',
       field: 'Фильтр задач',
       empty: 'В этой выборке нет меток',
       noMatch: 'Совпадений нет',
@@ -238,7 +239,7 @@ export const volumesMessages = {
       spent: 'Потрачено',
       spentAll: 'С отменёнными',
       measures:
-        'Расход — время агентов и новые токены. Оценка остатка опирается на ранее выполненные задачи.',
+        'Расход за весь срок цели — время агентов и новые токены. Оценка остатка опирается на ранее выполненные задачи.',
       tokensUnit: '{value} токен | {value} токена | {value} токенов',
       remaining: 'Осталось',
       sortBy: 'Сортировать по столбцу «{column}»',

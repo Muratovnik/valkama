@@ -7,8 +7,8 @@
  * `OpenPanel`, as does an app that answers with a next step. What came of it is said
  * in the shell's status region.
  *
- * For a confirmed holder the id opens the local conversation, leaving the client's name
- * as the way to its application. The same applies to a session reference with no label.
+ * A readable name and id lead to the same conversation. The separate launch control
+ * follows the client plan, even when the owner cannot open the transcript locally.
  * The client's mark, its registration and a setting that chose the place stand after the name
  * as glyphs, each named by its words and saying them under the pointer: as words they made
  * a second run of text in another ink and weight beside the name. Whose is the client's sign,
@@ -145,10 +145,10 @@ const reader = useTranscriptOpening()
 const client = computed(() => family.value ?? (plan.value?.client || undefined))
 const shortId = computed(() => {
   if (!props.transcript || !reader.available(props.session, client.value)) return ''
-  if (props.name === props.session) return props.session
-  return props.actor ? (props.sessionLabel ?? sessionStart(props.session)) : ''
+  if (!props.name) return ''
+  return props.actor ? (props.sessionLabel ?? sessionStart(props.session)) : props.name
 })
-const actor = computed(() => (shortId.value ? props.actor || t('session.open') : undefined))
+const actor = computed(() => (shortId.value ? props.actor : undefined))
 const ownTurn = computed(() => {
   const state = plan.value?.state ?? props.executor?.state
   return state === 'live' || state === 'headless' ? reader.turn(props.session) : undefined
@@ -223,7 +223,7 @@ const tooltip = computed(() => {
         client: client.value,
         name: props.destination ? undefined : caption.value,
       })
-  return { ...detail, words: props.destination ? undefined : caption.value }
+  return { ...detail, words: props.destination || shortId.value ? undefined : caption.value }
 })
 /** Where it opens or why it does not, as the words a session that cannot be opened says. */
 const markWords = computed(() => openWords(t, view.value))
@@ -259,13 +259,29 @@ watch(
     ref="root"
     class="open-action-root"
   >
+    <TranscriptAction
+      v-if="shortId"
+      class="holder-read"
+      :session="session"
+      :client="client"
+      :agent="executor?.agent"
+      :label="ownerLabel"
+      :short-id="name"
+    >
+      <span class="open-action-name one-line">{{ actor || name }}</span>
+      <span
+        v-if="actor"
+        class="holder-id"
+        >{{ shortId }}</span
+      >
+    </TranscriptAction>
     <VButton
       v-if="view.pressable"
       v-tooltip.detail="tooltip"
       class="open-action"
       :icon="destination"
       :data-header-inline="inlineHeader"
-      :class="{ named: !nameWhole }"
+      :class="{ named: !shortId && !nameWhole }"
       :variant="variant"
       :size="size"
       :aria-label="spoken"
@@ -287,7 +303,14 @@ watch(
         v-if="!destination"
         class="open-action-words"
       >
+        <VIcon
+          v-if="shortId"
+          class="open-action-launch"
+          name="external-link"
+          :size="14"
+        />
         <span
+          v-else
           class="open-action-name one-line"
           :class="{ whole: nameWhole }"
           >{{ caption }}</span
@@ -318,11 +341,11 @@ watch(
     <span
       v-else
       class="open-action-still"
-      :class="{ 'named': !nameWhole, 'text-inset': textInset }"
+      :class="{ 'named': !shortId && !nameWhole, 'text-inset': textInset }"
     >
       <span class="open-action-words">
         <span
-          v-if="stillName"
+          v-if="stillName && !shortId"
           v-tooltip.clipped="stillName"
           class="open-action-name one-line"
           :class="{ who: !nameWhole }"
@@ -363,12 +386,11 @@ watch(
       :session="session"
     />
     <TranscriptAction
-      v-if="transcript"
+      v-if="transcript && !shortId"
       :session="session"
       :client="client"
       :agent="executor?.agent"
       :label="ownerLabel"
-      :short-id="shortId"
     />
     <SessionActivity
       v-if="turn"
@@ -389,7 +411,11 @@ watch(
 </template>
 
 <style scoped>
-/* The one root, so a host's class lands here: it can place this, and shrinks to its row. */
+.holder-id {
+  color: var(--color-accent);
+  font-family: var(--font-family-mono);
+}
+
 .open-action-root {
   display: inline-flex;
   flex-wrap: wrap;
@@ -421,6 +447,10 @@ watch(
   align-items: baseline;
   min-width: 0;
   padding-block: var(--space-1);
+
+  & > .open-action-launch {
+    align-self: center;
+  }
 }
 
 /* A host whose label stands beside the name can lift it off the button's quiet ink. */
@@ -437,13 +467,24 @@ watch(
 /* Reserve room for the copy and transcript controls beside a holder. A named button
    grows only to its content. Below the space for a readable name with its signs, the
    controls can still wrap; above it only the name shortens, with the full ID on copy. */
-.open-action.named {
+.open-action.named,
+.holder-read {
   flex: 1 1 10em;
   max-width: max-content;
   font-weight: inherit;
+}
 
-  .open-action-words {
-    column-gap: var(--space-1);
+:is(.open-action.named, .holder-read + .open-action) .open-action-words {
+  column-gap: var(--space-1);
+}
+
+.holder-read {
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--space-holder-read-inset, 0px));
+
+  /* The reason follows the name directly when the external action has no words. */
+  &:has(+ .open-action-still .open-action-place.bare) {
+    padding-inline-end: var(--space-1);
   }
 }
 
@@ -465,6 +506,10 @@ watch(
 
   & + .open-action-mark {
     margin-inline-start: var(--space-1);
+  }
+
+  .holder-read + .open-action .open-action-mark + & {
+    margin-inline-start: var(--space-half);
   }
 }
 

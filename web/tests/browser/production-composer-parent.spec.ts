@@ -339,6 +339,19 @@ test('a pending create keeps the same draft through every way of dismissing the 
   expect(write.sent).toHaveLength(1)
 })
 
+async function checkMissing(page: Page, dialog: Locator, original: unknown[]) {
+  const lookup = await heldWrites(page, '/api/planning/work-items', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'intent_missing', message: 'No record.' } },
+    }),
+  )
+  lookup.release()
+  await dialog.getByRole('button', { name: 'Check submission' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('The server found no record')
+  expect(lookup.sent).toEqual([{ author: 'user', check_intent: original[0] }])
+}
+
 test('a dropped answer keeps the draft and asks for a check before another write', async ({
   page,
 }) => {
@@ -360,7 +373,13 @@ test('a dropped answer keeps the draft and asks for a check before another write
   await description.press('Control+Enter')
   expect(write.sent).toHaveLength(1)
 
-  await dialog.getByRole('button', { name: 'I checked, allow retry' }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: words.open, exact: true }).first().click()
+  await expect(title).toHaveValue('Check whether this was filed')
+  await expect(create).toBeDisabled()
+  await checkMissing(page, dialog, write.sent)
+
   await expect(create).toBeEnabled()
   expect(write.sent).toHaveLength(1)
 
@@ -395,7 +414,7 @@ test('a saved first submission and an edited retry keep their own outcomes', asy
   await description.press('Control+Enter')
   await expect(dialog.getByRole('alert')).toHaveText(words.noAnswer)
   await description.fill('Additional steps')
-  await dialog.getByRole('button', { name: 'I checked, allow retry' }).click()
+  await checkMissing(page, dialog, first.sent)
   const retry = await heldWrites(page, '/api/planning/work-items', (route) =>
     route.fulfill({
       status: 400,

@@ -25,7 +25,7 @@ function beforeRender(root: HTMLElement | null) {
   const origin = focused?.closest<HTMLElement>('[data-workspace-panel]')
   const inside = Boolean(focused && root?.contains(focused))
   const inStrip = Boolean(focused?.closest('[data-workspace-tabs]'))
-  return { focused, origin, inside, inStrip }
+  return { focused, origin, inside, inStrip, overlay: overlayTop() }
 }
 type Start = ReturnType<typeof beforeRender>
 
@@ -46,8 +46,9 @@ function returnOutside({ trigger, fold }: Return) {
   return document.activeElement === destination
 }
 
-function enterReader(panel: Element, { focused }: Start) {
-  const fromDialog = focused instanceof HTMLElement && !focused.checkVisibility()
+function enterReader(panel: Element, { focused, overlay }: Start) {
+  const fromDialog =
+    overlay !== null || (focused instanceof HTMLElement && !focused.checkVisibility())
   if (
     panel.contains(focused) ||
     (!fromDialog && document.activeElement !== focused && !focusOnNothing())

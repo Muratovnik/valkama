@@ -39,6 +39,7 @@ import { useResizeObserver } from '@vueuse/core'
 
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VField from '@/shared/ui/VField.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -84,6 +85,8 @@ const props = withDefaults(
      * It grows with its text to `--size-text-area-max-height`, then scrolls inside.
      */
     rows?: number
+    /** A search inside an already named group, with the icon in the clear button's place. */
+    searchIcon?: boolean
     /** A one-line field's placeholder where the whole one would be cut; see above. */
     shortPlaceholder?: string
     /** `compact` rides a toolbar of compact controls, as `SegmentedControl` does. */
@@ -99,6 +102,7 @@ const props = withDefaults(
     shortPlaceholder: '',
     type: 'text',
     rows: 0,
+    searchIcon: false,
     inputmode: undefined,
     min: undefined,
     max: undefined,
@@ -124,6 +128,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 const element = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
+const groupedSearch = computed(() => props.type === 'search' && props.hideLabel && props.searchIcon)
 /** Absent rather than false, because `aria-invalid="false"` is a claim and not a default. */
 const invalidMark = computed(() => (props.error || props.invalid ? 'true' : undefined))
 
@@ -225,7 +230,7 @@ defineExpose({
       ref="element"
       v-tooltip.detail="detail"
       class="control"
-      :class="[`size-${size}`, { 'one-line': completion }]"
+      :class="[`size-${size}`, { 'one-line': completion, 'group-search': groupedSearch }]"
       :type="type"
       :value="String(modelValue)"
       :placeholder="shownPlaceholder"
@@ -244,6 +249,12 @@ defineExpose({
       v-bind="combobox"
       @input="edited"
       @keydown="emit('keydown', $event)"
+    />
+    <VIcon
+      v-if="groupedSearch && !rows && !modelValue"
+      class="search-icon"
+      name="search"
+      aria-hidden="true"
     />
     <span
       v-if="shortPlaceholder && !rows"
@@ -304,6 +315,23 @@ defineExpose({
       border-color: var(--color-focus-ring);
     }
   }
+}
+
+.group-search,
+.search-icon {
+  grid-area: 1 / 1;
+}
+
+.group-search:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-ring));
+}
+
+.search-icon {
+  place-self: center end;
+  margin-inline-end: var(--space-text-input-inline);
+  color: var(--color-text-muted);
+  pointer-events: none;
 }
 
 textarea.control {

@@ -28,6 +28,7 @@ import {
   spaceScope,
   workItemRef,
 } from '../browser/planningFixtures.ts'
+import { deferred } from '../fixtures/workItem.ts'
 
 // The card asks for its chain on every open; this spec is about something else.
 vi.mock('@/shared/api/planningChainApi.ts', async () => {
@@ -50,16 +51,6 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
 vi.mock('@/shared/api/platformPlanningApi.ts', () => ({
   fetchPlatformPlanning: vi.fn(),
 }))
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: Error) => void
-  const promise = new Promise<T>((accept, refuse) => {
-    resolve = accept
-    reject = refuse
-  })
-  return { promise, resolve, reject }
-}
 
 function model(title: string) {
   const result = validateReadModel(structuredClone(planningReadModel))
@@ -96,7 +87,7 @@ function place(space: PlanningSpaceRef, open = false) {
 
 const workspace = {
   name: 'PlanningWorkspaceProbe',
-  props: ['model', 'reading', 'stale', 'writable'],
+  props: ['model', 'reading', 'creating', 'stale', 'writable'],
   // These cards open from the route, with no visit to a list row.
   methods: { neighbours: () => null },
   template:
@@ -138,6 +129,28 @@ beforeEach(() => {
 })
 
 describe('Planning exact resource lifecycle', () => {
+  it.each(['success', 'cancel', 'failure'])('settles one queued form on %s', async (path) => {
+    const first = deferred<ReturnType<typeof model>>()
+    vi.mocked(fetchPlanning).mockReturnValueOnce(first.promise).mockResolvedValue(model('Retry'))
+    const wrapper = surface()
+    const workspace = wrapper.getComponent({ name: 'PlanningWorkspaceProbe' })
+    workspace.vm.$emit('create')
+    workspace.vm.$emit('create')
+    await flushPromises()
+    expect(workspace.props('creating')).toBe(true)
+    if (path === 'cancel') workspace.vm.$emit('cancel-create')
+    if (path === 'failure') {
+      first.reject(new Error('Read failed'))
+      await flushPromises()
+      await wrapper.get('.platform-state-retry').trigger('click')
+    } else first.resolve(model('First item'))
+    await flushPromises()
+    const forms = wrapper.findAllComponents({ name: 'WorkItemComposer' })
+    expect(forms).toHaveLength(1)
+    expect(forms[0].props('open')).toBe(path === 'success')
+    wrapper.unmount()
+  })
+
   it.each([spaceRef, attachedSpaceRef])(
     'opens a foreign card in its own space within the same store $data_scope_id',
     async (source) => {

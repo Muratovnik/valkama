@@ -11,8 +11,7 @@
  * cut in its middle, so its last folder, which tells one project from the next, stays whole while
  * the row has room for it; it is shown whole in its hint. The radio is named by the project's name
  * and described by its folder, which tells one project from the next to a reader as well, and
- * focus a key brings onto the radio lays a cut folder whole (`focusAnchorOf`). On a narrow window
- * the folder goes under the name.
+ * focus a key brings onto the radio lays a cut folder whole (`focusAnchorOf`). The folder stands under the name.
  *
  * The start of a cut folder is as wide as what it shows of itself and its «…», worked out from
  * the room its row leaves it (`ellipsisFit`), so the «…» stands against the last folder in every
@@ -84,7 +83,15 @@ const options = computed<ChoiceOption[]>(() =>
   namesFirst(props.choices, query.value).map(({ project, from, held }) => {
     const key = from?.space_key
     let description = t('spaceWindow.inNoSpace', { root: project.root })
-    if (key !== undefined) description = t(held ? 'spaceWindow.held' : 'spaceWindow.moves', { key })
+    if (key !== undefined) {
+      description = held
+        ? t('spaceWindow.held', { key })
+        : t('spaceWindow.moves', {
+            key,
+            destination:
+              draft.value.key || draft.value.name.trim() || t('spaceWindow.newDestination'),
+          })
+    }
     return {
       value: project.project_id,
       label: project.display_name,
@@ -478,18 +485,10 @@ const headLeast = (project: string) => {
   overflow-wrap: anywhere;
 }
 
-/* The radio, the name, the folder, the marks and the remove on one line. The rows borrow the
-   list's columns, so the longest name sets where every folder starts, up to its share of the
-   row: a longer one wraps there. The folder takes what the line has left. Sized to its longest
-   name alone, the name's column took the whole row and left every folder none. */
 .project-rows {
-  --project-name-share: 40%;
-
   display: grid;
-  grid-template-columns:
-    auto fit-content(var(--project-name-share)) minmax(0, 1fr) auto
-    var(--size-control-height);
-  gap: var(--space-1) var(--space-3);
+  grid-template-columns: auto minmax(0, 1fr) auto var(--size-control-height);
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -498,25 +497,25 @@ const headLeast = (project: string) => {
    name's lines. Words are set down by half of what their line leaves of that height. */
 .project-row {
   display: grid;
+  grid-template-areas:
+    'radio name marks remove'
+    '. root root .';
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: var(--space-2);
   align-items: start;
   min-height: var(--size-control-height);
 }
 
 .project-default {
+  grid-area: radio;
   inline-size: var(--font-size-interface);
   block-size: var(--font-size-interface);
   margin: calc(var(--size-control-height) / 2 - var(--font-size-interface) / 2) 0 0;
 }
 
-.project-name,
-.project-root {
-  padding-block: calc(var(--size-control-height) / 2 - 0.5lh);
-}
-
 .project-name {
+  grid-area: name;
+  padding-block: calc(var(--size-control-height) / 2 - 0.5lh);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -530,6 +529,7 @@ const headLeast = (project: string) => {
   --root-head-least: 1.5em;
 
   display: flex;
+  grid-area: root;
   min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-dense);
@@ -565,6 +565,7 @@ const headLeast = (project: string) => {
 /* Smaller words than the name's, centred on the same middle: a line of the control's height. */
 .project-marks {
   display: grid;
+  grid-area: marks;
   gap: var(--space-2);
   align-content: center;
   align-items: center;
@@ -586,6 +587,7 @@ const headLeast = (project: string) => {
 }
 
 .project-remove {
+  grid-area: remove;
   justify-self: end;
   margin-block-start: calc(var(--size-control-height) / 2 - var(--size-control-height-compact) / 2);
 }
@@ -600,40 +602,5 @@ const headLeast = (project: string) => {
 .projects-search {
   justify-self: stretch;
   min-width: 0;
-}
-
-/* A narrow window: the folder goes under the name, beside the radio's column. */
-@container overlay (width < 520px) {
-  .project-rows {
-    grid-template-columns: auto minmax(0, 1fr) auto var(--size-control-height);
-  }
-
-  .project-row {
-    grid-template-areas:
-      'radio name marks remove'
-      '. root root .';
-    row-gap: 0;
-  }
-
-  .project-default {
-    grid-area: radio;
-  }
-
-  .project-name {
-    grid-area: name;
-  }
-
-  .project-root {
-    grid-area: root;
-    padding-block: 0;
-  }
-
-  .project-marks {
-    grid-area: marks;
-  }
-
-  .project-remove {
-    grid-area: remove;
-  }
 }
 </style>

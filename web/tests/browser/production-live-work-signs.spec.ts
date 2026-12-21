@@ -10,7 +10,7 @@ import type { Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { NAV_WIDTH_STORAGE_KEY } from '@/shared/lib/shellLayout.ts'
 
-import { busyFrame, liveRow, liveSession } from '../support/liveFrame.ts'
+import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { settled } from './documentBeside.ts'
 import { installLiveStreams, openFolds } from './liveWorkPage.ts'
@@ -32,9 +32,12 @@ async function open(page: Page, width: number) {
     liveRow('MAIN-32', { title: 'Asks a person', state: 'waiting', asks: true }),
   )
   const completed = liveSession('00000000-0000-4000-8000-000000000176', {
-    title: 'Turn already ended',
+    title: 'Compare these two reports and follow up on their differences before publishing',
   })
-  frame.spaces[0].sessions.push(completed)
+  frame.spaces[0].sessions.push({
+    ...completed,
+    executor: { ...completed.executor, family: 'codex' },
+  })
   await streams.live({
     ...frame,
     turns: { [completed.session]: { since: completed.since, state: 'waiting' } },
@@ -57,8 +60,20 @@ async function signBoxes(page: Page, within: string) {
       const text = label.getBoundingClientRect()
       const leading = Number.parseFloat(getComputedStyle(label).lineHeight)
       const box = sign.getBoundingClientRect()
+      const client = row.querySelector('.nav-row-glyph')
+      const detail = row.querySelector('.nav-row-detail')
       const middle = box.top + box.height / 2
       return {
+        paired:
+          client && detail
+            ? {
+                glyph: getComputedStyle(client).color,
+                state: getComputedStyle(sign).color,
+                offset: client.getBoundingClientRect().top - box.top,
+                inset: detail.getBoundingClientRect().left - text.left,
+                lines: Math.round(text.height / leading),
+              }
+            : null,
         sign: sign.classList.contains('session-sign-idle')
           ? 'session-sign-idle'
           : [...sign.classList].find((name) => name.startsWith('session-sign-')),
@@ -76,6 +91,11 @@ async function signBoxes(page: Page, within: string) {
 }
 
 function expectOneBox(boxes: Awaited<ReturnType<typeof signBoxes>>) {
+  const completed = boxes.find((box) => box.check && box.paired?.lines === 2)
+  expect(completed?.paired).toBeTruthy()
+  expect(completed?.paired?.glyph).toBe(completed?.paired?.state)
+  expect(completed?.paired?.inset).toBe(0)
+  expect(completed?.paired?.offset).toBe(0)
   expect(new Set(boxes.map((box) => box.sign))).toEqual(
     new Set(
       ['working', 'asks', 'waiting', 'idle', 'held', 'quiet'].map((sign) => `session-sign-${sign}`),
@@ -111,3 +131,77 @@ test('every sign has one box and one middle in the phone’s leads, at 390', asy
   expect(boxes.length).toBeGreaterThanOrEqual(6)
   expectOneBox(boxes)
 })
+
+async function waitingList(page: Page, width: number) {
+  await page.clock.setFixedTime(new Date('2026-02-01T10:00:00Z'))
+  await page.setViewportSize({ width: width === 390 ? 390 : 1280, height: 750 })
+  await page.addInitScript(
+    ([key, value]) => localStorage.setItem(key, value),
+    [NAV_WIDTH_STORAGE_KEY, String(width)],
+  )
+  await installBackend(page)
+  const streams = await installLiveStreams(page)
+  await page.goto(SETTINGS)
+  await expect.poll(() => streams.open()).toHaveLength(1)
+  const sessions = ['Review notes', 'Archive logs', 'Inspect report', 'Check totals'].map(
+    (title, index) =>
+      liveSession(`00000000-0000-4000-8000-00000000010${index}`, {
+        title,
+        since: '2026-02-01T09:00:00Z',
+      }),
+  )
+  const rows = sessions.slice(2).map(({ executor }, index) =>
+    liveRow(`MAIN-${index + 41}`, {
+      title: ['Inspect report', 'Check totals'][index],
+      parent: 'MAIN-40',
+      executor,
+      state: 'waiting',
+      long: true,
+      since: '2026-02-01T05:00:00Z',
+    }),
+  )
+  const goal = liveRow('MAIN-40', { kind: 'goal', title: 'Review' })
+  await streams.live(
+    liveFrame([liveSpace('MAIN', [goal, ...rows], { sessions: sessions.slice(0, 2) })]),
+  )
+  if (width === 390) {
+    await page.locator('.nav-work-rail').click()
+    await settled(page.getByRole('dialog', { name: 'Live queue' }))
+  } else {
+    await expect(page.getByRole('separator', { name: 'Navigation width' })).toHaveAttribute(
+      'aria-valuenow',
+      String(width),
+    )
+    await expect(page.locator('[data-nav-space="MAIN"] [data-nav-session]')).toHaveCount(4)
+    const info = page.getByRole('button', { name: 'Which conversations appear here?' })
+    await info.press('Enter')
+    await expect(
+      page.getByRole('tooltip').filter({ hasText: 'sessions in folded groups' }),
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(info).toBeFocused()
+  }
+  const space = page.locator('[data-nav-node="space:MAIN"]:visible')
+  await expect(space.getByLabel('Live queue: 2')).toBeVisible()
+  await space.locator('[data-nav-node="long:MAIN"]').getByRole('button').first().click()
+  return space
+}
+
+for (const width of [200, 480, 390]) {
+  test(`long waits show the task, status and elapsed time at ${width}`, async ({ page }) => {
+    const space = await waitingList(page, width)
+    for (const title of ['Inspect report', 'Check totals']) {
+      const link = space.getByRole('link', { name: new RegExp(title, 'u') })
+      await expect(link.getByText(title, { exact: true })).toBeVisible()
+      await expect(link.getByText('no activity seen 5 h · Review')).toBeVisible()
+      expect(
+        await link.evaluate((node) =>
+          [...node.querySelectorAll('.nav-row-title, .nav-row-detail')].map(
+            (part) =>
+              part.scrollWidth <= part.clientWidth && part.scrollHeight <= part.clientHeight,
+          ),
+        ),
+      ).toEqual([true, true])
+    }
+  })
+}

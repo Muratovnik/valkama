@@ -123,7 +123,7 @@ export async function framesOnNothing(page: Page, part: Locator) {
  * not under anything drawn over it, such as a bar that sticks to the top of its scroller. Whole,
  * the middle of each of its edges must be; otherwise the middle of the part of it in sight.
  */
-export const inSightClear = (control: Locator, whole = true) =>
+export const inSightClear = (control: Locator, whole: boolean | 'ring' = true) =>
   control.evaluate((node, all) => {
     const box = node.getBoundingClientRect()
     let top = 0
@@ -160,11 +160,16 @@ export const inSightClear = (control: Locator, whole = true) =>
         ]
       : [[(shown.left + shown.right) / 2, (shown.top + shown.bottom) / 2]]
     // A box brought in by its nearest edge stands flush with it, at a fraction of a pixel.
+    const focus = all === 'ring' ? getComputedStyle(node) : null
+    if (focus && (!node.matches(':focus-visible') || focus.outlineStyle === 'none')) return false
+    const ring = focus
+      ? Math.max(0, Number.parseFloat(focus.outlineWidth) + Number.parseFloat(focus.outlineOffset))
+      : 0
     const within =
-      box.top >= top - 1 &&
-      box.bottom <= bottom + 1 &&
-      box.left >= left - 1 &&
-      box.right <= right + 1
+      box.top - ring >= top - 1 &&
+      box.bottom + ring <= bottom + 1 &&
+      box.left - ring >= left - 1 &&
+      box.right + ring <= right + 1
     return (
       (!all || within) &&
       points.every(([x = 0, y = 0]) => {

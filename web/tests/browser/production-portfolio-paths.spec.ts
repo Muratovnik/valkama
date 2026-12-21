@@ -11,6 +11,7 @@ import { openedLinks } from './openSessionPage.ts'
 import {
   globalScope,
   planningReadyFor,
+  projectId,
   shellSpaceFor,
   spaceRef,
   workItem,
@@ -28,8 +29,8 @@ test.describe('space ownership across a shared project', () => {
       theme: 'dark',
       space: 'Разработка и сопровождение клиентских приложений',
       title: 'Ждут моего ответа',
-      own: 'Вопросы в пространстве «Разработка и сопровождение клиентских приложений» · 1',
-      all: 'Вопросы во всех пространствах · 2',
+      own: 'Вопросы в пространстве «Разработка и сопровождение клиентских приложений»',
+      all: 'Вопросы во всех пространствах',
       back: /Показать вопросы всех пространств/u,
     },
     {
@@ -39,8 +40,8 @@ test.describe('space ownership across a shared project', () => {
       theme: 'light',
       space: 'Development and maintenance of customer applications',
       title: 'Needs my answer',
-      own: 'Questions in Development and maintenance of customer applications · 1',
-      all: 'Questions in all spaces · 2',
+      own: 'Questions in Development and maintenance of customer applications',
+      all: 'Questions in all spaces',
       back: /Show every space’s questions/u,
     },
   ] as const) {
@@ -89,7 +90,9 @@ test.describe('space ownership across a shared project', () => {
       })
       await page.goto(portfolio)
       const hub = page.getByRole('dialog', { name: title })
-      await page.locator('[data-part="waiting"]').filter({ hasText: '1' }).first().tap()
+      await page.getByRole('button', { name: new RegExp(title, 'u') }).tap()
+      await hub.getByRole('combobox', { name: all }).tap()
+      await page.getByRole('option', { name: own }).tap()
       await expect(hub.getByText(own)).toBeVisible()
       await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
       await expect(hub.getByText('Keep original?')).toBeVisible()
@@ -187,19 +190,19 @@ test('retry saves the opened turn without reopening it or answering a question',
   await page.goto(portfolio)
   await page.getByRole('button', { name: /^Needs my answer/u }).click()
   const hub = page.getByRole('dialog', { name: 'Needs my answer' })
-  await expect(hub.getByText('Questions in all spaces · 1')).toBeVisible()
+  await expect(hub.getByText('Questions in all spaces')).toBeVisible()
   await hub.getByRole('tab', { name: 'Turn results (1)' }).click()
-  await hub.getByRole('button', { name: /^Open session MAIN-264 First turn/u }).press('Enter')
-  await expect(hub.getByText(/Its read mark could not be saved/u)).toBeVisible()
+  const first = hub.getByRole('listitem').filter({ hasText: 'First turn' })
+  await first.getByRole('button', { name: /^Open /u }).press('Enter')
+  await first.getByRole('button', { name: 'Mark as read' }).click()
+  await expect(hub.getByText(/The read mark could not be saved/u)).toBeVisible()
   await hub.getByRole('button', { name: 'Retry' }).click()
-  await expect(
-    hub.getByRole('button', { name: /^Open session MAIN-264 Following turn/u }),
-  ).toBeVisible()
+  await expect(hub.getByText(/Following turn/u)).toBeVisible()
   expect(await openedLinks(page)).toHaveLength(1)
   const receipt = { event_id: 31, session: IN_DESKTOP }
   expect(receipts).toEqual([receipt, receipt])
   await hub.getByRole('tab', { name: 'Questions', exact: true }).click()
-  await expect(hub.getByText('Questions in all spaces · 1')).toBeVisible()
+  await expect(hub.getByText('Questions in all spaces')).toBeVisible()
   expect(requests.writes).toHaveLength(0)
 })
 
@@ -209,7 +212,7 @@ for (const size of [
 ]) {
   const { width } = size
 
-  test(`the space and the menu open their questions with results one tab away at ${width}`, async ({
+  test(`the menu opens a space’s questions with results one tab away at ${width}`, async ({
     page,
   }, info) => {
     await page.setViewportSize(size)
@@ -218,15 +221,20 @@ for (const size of [
     await expect(cards).toHaveCount(8)
     const main = cards.first()
     await expect(main.locator('.space-key')).toHaveText('MAIN')
-    const answer = main.getByRole('button', { name: 'Answer questions in MAIN (1)' })
-    await expect(answer).toBeInViewport({ ratio: 1 })
+    const inbox = page.getByRole('button', { name: /^Needs my answer/u })
+    await expect(inbox).toBeInViewport({ ratio: 1 })
+    const details = main.getByRole('button', { name: 'Space contents' })
+    await details.click()
     await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
+    await details.click()
     await expect(page.locator('[data-part="new-space"]')).toBeVisible()
     await page.screenshot(shot(info, `waiting-${width}.png`))
-    await answer.press('Enter')
+    await inbox.press('Enter')
     const hub = page.getByRole('dialog', { name: 'Needs my answer' })
     const selected = hub.getByRole('tab', { selected: true })
     await expect(selected).toHaveText('Questions')
+    await hub.getByRole('combobox', { name: 'Questions in all spaces' }).click()
+    await page.getByRole('option', { name: 'Questions in Main' }).click()
     const choice = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
     await expect(choice).toBeVisible()
     const scope = requests.reads
@@ -235,7 +243,7 @@ for (const size of [
     expect(scope?.get('data_scope_id')).toBe(spaceRef.data_scope_id)
     expect(scope?.get('space_key')).toBe('MAIN')
     expect(scope?.has('other_spaces')).toBe(false)
-    await expect(hub.getByText('Questions in Main · 1')).toBeVisible()
+    await expect(hub.getByText('Questions in Main')).toBeVisible()
     await hub.getByRole('tab', { name: 'Turn results', exact: true }).click()
     await expect(
       hub.getByText('Turn results from the primary store. On the board of Main'),
@@ -244,7 +252,7 @@ for (const size of [
     await hub
       .getByRole('button', { name: 'Show every space’s questions, not only those of Main' })
       .click()
-    await expect(hub.getByText('Questions in all spaces · 1')).toBeVisible()
+    await expect(hub.getByText('Questions in all spaces')).toBeVisible()
     expect(scope?.has('project_id')).toBe(false)
     await choice.check()
     await send(hub).click()
@@ -252,13 +260,11 @@ for (const size of [
     expect(requests.writes).toHaveLength(1)
     await page.keyboard.press('Escape')
     await expect(hub).toBeHidden()
-    await expect(answer).toHaveCount(0)
+    await expect(inbox).toBeFocused()
     const resume = main.getByRole('button', { name: 'Open space MAIN' })
-    await expect(resume).toBeFocused()
-    const inbox = page.getByRole('button', { name: /^Needs my answer/u })
     await inbox.click()
     await expect(selected).toHaveText('Questions')
-    await expect(hub.getByText('Questions in all spaces · 0')).toBeVisible()
+    await expect(hub.getByText('Questions in all spaces')).toBeVisible()
     await hub.getByRole('tab', { name: 'Turn results', exact: true }).click()
     await expect(selected).toHaveText('Turn results')
     await expect(hub.getByText('Turn results from the primary store.')).toBeVisible()
@@ -272,7 +278,7 @@ for (const size of [
     const filter = page.getByRole('combobox', { name: 'Filter work' })
     await filter.fill('MAIN-264')
     await inbox.click()
-    await expect(hub.getByText('Questions in all spaces · 0')).toBeVisible()
+    await expect(hub.getByText('Questions in all spaces')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(filter).toHaveValue('MAIN-264')
     await page
@@ -326,4 +332,48 @@ test('a status opens its board filter and reset brings the other categories back
     page.getByRole('button', { name: 'Remove from filter: State: In progress' }),
   ).toBeVisible()
   await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
+})
+
+test('select a project from a long list and return to the overview', async ({ page }) => {
+  const local = shellSpaceFor(spaceRef)
+  const projects = [
+    ...Array.from({ length: 5 }, (_, i) => ({
+      project_id: `item-${i}`,
+      display_name: `Sample ${i}`,
+    })),
+    ...local.projects,
+  ]
+  await installBackend(page, { contextSpaces: [{ ...local, projects }] })
+  await page.route('**/api/platform/planning?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('directory_only') !== 'true')
+      return route.fallback()
+    const directory = planningReadyFor()
+    return route.fulfill({
+      json: {
+        interface_version: 'valkama-planning',
+        scope: globalScope,
+        state: {
+          interface_version: 'valkama-ui-state',
+          status: 'ready',
+          payload: {
+            spaces: directory.spaces.map((space) => ({ ...space, projects })),
+            planning_spaces: [],
+          },
+        },
+      },
+    })
+  })
+  await page.goto(portfolio)
+  const list = page.getByRole('button', { name: 'Projects in MAIN (6)' })
+  await list.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Example Project' }).press('Enter')
+  await expect(page.locator('[data-scope-choice="board"]')).toContainText('Example Project')
+  await expect(page).toHaveURL(
+    serializePlatformRoute({
+      module_id: 'planning',
+      scope: { kind: 'space', space_ref: spaceRef, project_ref: { project_id: projectId } },
+    }),
+  )
+  await page.goBack()
+  await expect(list).toBeVisible()
 })

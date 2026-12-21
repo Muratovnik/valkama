@@ -169,7 +169,7 @@ test('a lane shows its goal’s chain on the board, in every view, and the chip 
     .poll(() => routeState(page))
     .toEqual({ view: 'kanban', group: 'goal', chain: 'MAIN-401', chain_scope: 'chain' })
   const chip = page.locator('.workspace-chip')
-  await expect(chip).toHaveText('Chain MAIN-401 · 6')
+  await expect(chip).toHaveText('With discoveries · MAIN-401 · 6')
   await expect(page.locator('.board-lane')).toHaveCount(1)
   // The finished member is counted in the Done cell, not drawn.
   await expect(tiles(page.locator('.work-item-board'))).resolves.toHaveLength(4)
@@ -185,7 +185,7 @@ test('a lane shows its goal’s chain on the board, in every view, and the chip 
   await expect(tiles(page.locator('.work-item-board'))).resolves.toHaveLength(5)
   await selectView(page, 'List')
   await expect(page.locator('tbody tr')).toHaveCount(6)
-  await expect(chip).toHaveText('Chain MAIN-401 · 6')
+  await expect(chip).toHaveText('With discoveries · MAIN-401 · 6')
   await chip.click()
   await expect.poll(() => routeState(page)).toEqual({ view: 'list' })
   await expect(page.locator('tbody tr')).toHaveCount(13)

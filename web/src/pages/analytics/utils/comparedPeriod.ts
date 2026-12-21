@@ -10,8 +10,9 @@
  * yesterday: it is compared with the same hours of yesterday instead, from its midnight to the
  * same time. «Now» is compared with the hour before it, an hour earlier minute for minute, so
  * each minute is outlined by the minute an hour before it; the read's own period of the same
- * length right before would start a few seconds into a minute. The past four weeks and a custom
- * period keep the read's own comparison, which is like for like.
+ * length right before would start a few seconds into a minute. A fixed date that is still running follows today.
+ * Other custom periods and four weeks keep the preceding total. Daily columns compare only
+ * the hours shared by both days.
  *
  * The read writes a period's bounds at the offset it is asked at, and the page names the period
  * by them. That week is asked at the offset its own Monday had, and yesterday at its own, not
@@ -25,7 +26,7 @@
  * ending in it would be named by the day before; it ends a second into the day instead. Either
  * way the period moves by no more than the hour the clocks did, and that second.
  */
-import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
+import { isCurrentDay, periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -69,7 +70,7 @@ export function comparedPeriod(view: AnalyticsView, now: Date): PeriodBounds | n
     const hour = periodBounds(view, now)
     return hour && { ...hour, from: hourBefore(hour.from), to: hourBefore(hour.to) }
   }
-  if (view.period === 'today') return sameTimeBefore(now, 0, 1)
+  if (isCurrentDay(view, now)) return sameTimeBefore(now, 0, 1)
   if (view.period !== 'week') return null
   return sameTimeBefore(now, (now.getDay() + 6) % 7, WEEK)
 }

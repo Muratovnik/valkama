@@ -3,8 +3,6 @@
  * that carries one of them. Every view reads the same answer, the chips say which it is, the
  * address keeps it only when it is «any», and Reset takes it out.
  */
-import assert from 'node:assert/strict'
-
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -18,6 +16,7 @@ import {
   allOf,
   anyOf,
   boxOf,
+  checkFilterLists,
   chips,
   field,
   menu,
@@ -27,8 +26,8 @@ import {
   shownTiles,
   words,
 } from './filterPage.ts'
-import { identity, spaceScope } from './planningFixtures.ts'
-import { labelledSpace, oneLabelSpace } from './served/filter.ts'
+import { spaceScope } from './planningFixtures.ts'
+import { labelledSpace, longFilterSpace, oneLabelSpace } from './served/filter.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
@@ -234,7 +233,7 @@ for (const [width, height] of [
     await openSpace(page, { width, height, state: { query: 'MAIN', labels: 'ui' } })
     const open = page.getByRole('button', { name: 'Filters', exact: true })
     await open.click()
-    const dialog = page.getByRole('region', { name: 'Filters' })
+    const dialog = page.getByRole('dialog', { name: 'Filters' })
     await expect(dialog.getByRole('button', { name: 'Apply' })).toBeInViewport({ ratio: 1 })
     await dialog.getByRole('button', { name: 'Label', exact: true }).click()
     const search = dialog.getByRole('searchbox', { name: 'Search · Label' })
@@ -362,9 +361,9 @@ test('the period and pending answer survive clearing text and changing width', a
   await page.getByRole('option', { name: 'Created', exact: true }).click()
   await pending.click()
   await expect(pending).toHaveAttribute('aria-pressed', 'true')
-  await expect(pending).toHaveText('✓Waiting for my answer')
+  await expect(pending).toHaveText('Waiting for my answer')
   await expect(
-    page.getByRole('region', { name: 'Filters' }).getByText(/Waiting for my answer/u),
+    page.getByRole('dialog', { name: 'Filters' }).getByText(/Waiting for my answer/u),
   ).toHaveCount(1)
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(filters).toBeFocused()
@@ -386,36 +385,36 @@ test('the period and pending answer survive clearing text and changing width', a
   await expect(field(page)).toBeFocused()
 })
 
+test('complete filter lists keep each label inside its own button', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+  await openSpace(page, { items: longFilterSpace(), width: 1024, height: 768 })
+  await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
+  const region = page.getByRole('dialog', { name: 'Фильтры' })
+  await expect(region).toBeInViewport({ ratio: 1 })
+  const rows = region.getByRole('button', { name: /^MAIN-\d+ ·/u })
+  await checkFilterLists(region, rows)
+  await region.getByRole('button', { name: 'Этап', exact: true }).click()
+  await expect(rows.filter({ hasText: 'Проект 600' })).toContainText('MAIN-601 · Подготовка')
+  await expect(rows.filter({ hasText: 'Проект 602' })).toContainText('MAIN-603 · Подготовка')
+  await region.getByRole('searchbox', { name: 'Поиск · Этап' }).fill('Проект 602')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toHaveAccessibleName(/^MAIN-603 · Подготовка .*MAIN-602 · Проект 602/u)
+})
+
 test.describe('a narrow touch panel', () => {
   test.use({ hasTouch: true, colorScheme: 'dark' })
 
   test('independent long goal and stage searches in Russian', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
-    const items = labelledSpace()
-    const root = items.find((item) => item.number === 401)
-    assert.ok(root, 'Missing fixture goal')
-    const title = `Совпадение ${'Подробное название '.repeat(5)}`
-    for (let n = 0; n < 130; n++) {
-      const number = 600 + n
-      items.push({
-        ...root,
-        reference: `MAIN-${number}`,
-        number,
-        work_item_id: identity(number),
-        title: n >= 128 ? title : `Проект ${number}`,
-        kind: n % 2 ? 'stage' : 'goal',
-        parent_id: n % 2 ? root.work_item_id : null,
-      })
-    }
     await openSpace(page, {
-      items,
+      items: longFilterSpace(),
       width: 320,
       height: 568,
       state: { labels: 'ui', query: 'MAIN' },
     })
     const open = page.getByRole('button', { name: 'Фильтры', exact: true })
     await open.tap()
-    const region = page.getByRole('region', { name: 'Фильтры' })
+    const region = page.getByRole('dialog', { name: 'Фильтры' })
     for (const [name, number] of [
       ['Цель', 728],
       ['Этап', 729],

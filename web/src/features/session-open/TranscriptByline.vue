@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -11,7 +10,7 @@ const props = defineProps<{
   speaker: string
   timestamp: string
   at?: string
-  collapsible?: boolean
+  callNumber?: number
   description?: string
   result?: 'ok' | 'error' | 'received' | 'unknown'
 }>()
@@ -29,11 +28,11 @@ const hint = computed(() =>
 </script>
 
 <template>
-  <span
-    class="transcript-byline"
-    :class="{ 'long-name': collapsible }"
-  >
-    <span class="transcript-title">
+  <span class="transcript-byline">
+    <span
+      v-if="speaker || result"
+      class="transcript-title"
+    >
       <LineEnd
         v-if="result"
         v-tooltip.name="hint"
@@ -46,18 +45,8 @@ const hint = computed(() =>
           :label="t(messages[result])"
         />
       </LineEnd>
-      <CollapsibleText
-        v-if="collapsible"
-        class="transcript-speaker"
-        :reset-key="speaker"
-        :lines="1"
-        ><strong>{{ speaker }}</strong></CollapsibleText
-      >
-      <strong
-        v-else
-        class="transcript-speaker"
-        >{{ speaker }}</strong
-      >
+      <strong class="transcript-speaker">{{ speaker }}</strong>
+      <span v-if="callNumber">#{{ callNumber }}</span>
     </span>
     <span v-if="description">{{ description }}</span>
     <slot />
@@ -88,14 +77,6 @@ const hint = computed(() =>
     gap: var(--space-2);
     align-items: first baseline;
     min-width: 0;
-  }
-
-  &.long-name {
-    align-items: first baseline;
-
-    & .transcript-title {
-      flex: 1 1 24ch;
-    }
   }
 
   & .transcript-speaker {

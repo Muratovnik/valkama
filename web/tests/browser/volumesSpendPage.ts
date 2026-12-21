@@ -55,3 +55,19 @@ export async function expectGoalMeasures(row: Locator, language: 'en' | 'ru') {
     .locator('[data-figure="spent-all"]')
     .evaluate((cell) => cell.scrollIntoView({ block: 'center', inline: 'end' }))
 }
+
+export async function expectSeparateBars(row: Locator) {
+  const bars = row.locator('[data-flow-bar]')
+  await expect(bars).toHaveCount(4)
+  const boxes = await bars.evaluateAll((all) =>
+    all.map((bar) => {
+      const { left, right, width } = bar.getBoundingClientRect()
+      return { left, right, width }
+    }),
+  )
+  for (const [index, box] of boxes.entries()) {
+    expect(box.width).toBeGreaterThan(0)
+    const previous = boxes[index - 1]
+    if (previous) expect(box.left - previous.right).toBeGreaterThanOrEqual(8)
+  }
+}

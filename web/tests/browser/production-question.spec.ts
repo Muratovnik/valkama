@@ -17,7 +17,7 @@ import {
   send,
   wordsField,
 } from './questionBackend.ts'
-import { openQuestion } from './questionPage.ts'
+import { openQuestion, tabToSend } from './questionPage.ts'
 import { test } from './test.ts'
 import { cardTabClose } from './workspacePage.ts'
 
@@ -71,10 +71,9 @@ test('the options are a radio group by the keyboard, and Tab reaches Send', asyn
   await page.keyboard.press('ArrowDown')
   await expect(group.getByRole('radio', { name: 'Move them', exact: true })).toBeChecked()
   expect(requests.writes).toEqual([])
-  await page.keyboard.press('Tab')
-  await expect(card.getByRole('button', { name: "Don't answer", exact: true })).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(send(card)).toBeFocused()
+  await tabToSend(card)
+  await expect(group.getByRole('radio', { name: 'Move them', exact: true })).toBeChecked()
+  expect(requests.writes).toEqual([])
   await page.keyboard.press('Enter')
   await expect(card).toBeFocused()
   expect(requests.writes[0]?.body.answers).toEqual({ route: 'move' })

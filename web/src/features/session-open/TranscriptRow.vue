@@ -6,8 +6,10 @@ import TranscriptByline from '@/features/session-open/TranscriptByline.vue'
 import TranscriptDetail from '@/features/session-open/TranscriptDetail.vue'
 import { transcriptMessage } from '@/features/session-open/transcriptMessage.ts'
 
+import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import RichText from '@/shared/ui/RichText.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
@@ -16,6 +18,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   entry: TranscriptEntry
   target: TranscriptTarget
+  callNumber?: number
   outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
@@ -26,13 +29,58 @@ const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElemen
 const { t, d } = useI18n()
 const opened = ref(false)
 const userMessage = computed(() => props.entry.kind === 'user')
-const files = computed(() =>
-  userMessage.value && props.entry.text ? transcriptMessage(props.entry.text) : undefined,
+const expanded = ref(false)
+const messageState = ref<'idle' | 'reading' | 'failed' | 'complete' | 'partial'>('idle')
+const rest = ref('')
+watch([() => props.entry.continuation, () => props.target], () => {
+  expanded.value = false
+  rest.value = ''
+  messageState.value = 'idle'
+})
+watch(expanded, async (show, _, cleanup) => {
+  let token = props.entry.continuation
+  if (!show || !token || rest.value) return
+  emit('inspect')
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  messageState.value = 'reading'
+  let text = ''
+  try {
+    while (token) {
+      const part = await transcriptDetail(props.target, token, controller.signal)
+      if (controller.signal.aborted) return
+      text += part.text
+      token = part.continuation
+      if (!token) {
+        rest.value = text
+        messageState.value = part.truncated ? 'partial' : 'complete'
+      }
+    }
+  } catch {
+    if (!controller.signal.aborted) messageState.value = 'failed'
+  }
+})
+const showingRest = computed(() => expanded.value && Boolean(rest.value))
+const reading = computed(() => messageState.value === 'reading')
+const messageLabel = computed(() => {
+  if (reading.value) return t('transcript.reading')
+  return t(showingRest.value ? 'transcript.hideMessage' : 'transcript.showMessage')
+})
+const message = computed(() =>
+  showingRest.value ? (props.entry.text ?? '') + rest.value : props.entry.text,
 )
-const body = computed(() => files.value?.request ?? props.entry.text)
+const files = computed(() =>
+  userMessage.value && message.value ? transcriptMessage(message.value) : undefined,
+)
+const body = computed(() => files.value?.request ?? message.value)
 const original = ref(false)
 const toolMessage = computed(() => props.entry.kind === 'tool' || props.entry.kind === 'result')
 const speaker = computed(() => {
+  if (userMessage.value && !props.entry.name) return ''
+  if (props.entry.kind === 'result') {
+    const tool = props.toolName ?? props.entry.name
+    return tool ? `${t('transcript.result')} · ${tool}` : t('transcript.result')
+  }
   const name = props.entry.name || t(`transcript.${props.entry.kind}`)
   return props.toolName && props.toolName !== name ? `${name} · ${props.toolName}` : name
 })
@@ -84,14 +132,14 @@ const fallback = computed<'unknown' | 'received' | undefined>(() => {
   return props.entry.kind === 'tool' ? 'unknown' : undefined
 })
 const byline = computed(() => ({
+  callNumber: props.callNumber,
   speaker: speaker.value,
   at: props.entry.at,
   timestamp: props.repeatTime && !timedCall.value ? '' : formatTime(Boolean(props.sameDay)),
   description: props.entry.kind === 'tool' ? props.entry.text?.trim() : undefined,
   result: props.entry.status ?? props.result?.status ?? props.outcome ?? fallback.value,
 }))
-const longName = computed(() => toolMessage.value && speaker.value.length > 36)
-const inlineHeading = computed(() => hasDetails.value && !longName.value && !props.entry.child)
+const inlineHeading = computed(() => hasDetails.value && !props.entry.child)
 const childLabel = computed(() => {
   const { child, name } = props.entry
   return [t('transcript.child'), name, child?.agent_id ?? child?.session_id]
@@ -118,10 +166,9 @@ function openChild(event: MouseEvent) {
     @focusin="emit('inspect')"
   >
     <TranscriptByline
-      v-if="!inlineHeading"
+      v-if="!inlineHeading && (speaker || byline.timestamp || entry.child)"
       v-bind="byline"
       class="transcript-head"
-      :collapsible="longName"
     >
       <VButton
         v-if="entry.child"
@@ -138,8 +185,14 @@ function openChild(event: MouseEvent) {
         />
       </VButton>
     </TranscriptByline>
+    <RichText
+      v-if="showingRest && body"
+      class="transcript-text"
+      :source="body"
+      keep-table-words
+    />
     <CollapsibleText
-      v-if="
+      v-else-if="
         body && (entry.kind === 'user' || entry.kind === 'assistant' || entry.kind === 'subagent')
       "
       class="transcript-text"
@@ -160,9 +213,29 @@ function openChild(event: MouseEvent) {
       <pre
         v-if="original"
         class="transcript-source"
-        >{{ entry.text }}</pre>
+        >{{ message }}</pre>
     </VDisclosure>
-    <small v-if="!opened && (entry.truncated || result?.truncated)">{{
+    <template v-if="!toolMessage && entry.truncated">
+      <small
+        v-if="messageState === 'failed'"
+        role="status"
+        >{{ t('transcript.messageUnavailable') }}</small
+      >
+      <VButton
+        v-else-if="entry.continuation"
+        size="inline"
+        variant="text"
+        :aria-expanded="showingRest"
+        :aria-disabled="reading"
+        flush
+        @click="!reading && (expanded = !expanded)"
+        >{{ messageLabel }}</VButton
+      >
+      <small v-if="!entry.continuation || (showingRest && messageState === 'partial')">{{
+        t('transcript.messageLimit')
+      }}</small>
+    </template>
+    <small v-else-if="!opened && (entry.truncated || result?.truncated)">{{
       t('transcript.clipped')
     }}</small>
     <VDisclosure
@@ -176,9 +249,12 @@ function openChild(event: MouseEvent) {
           v-if="inlineHeading"
           v-bind="byline"
         />
-        <span :class="{ 'visually-hidden': inlineHeading }">{{
-          detailLabel || t('transcript.callDetails')
-        }}</span>
+        <span
+          v-if="!inlineHeading"
+          class="visually-hidden"
+          >{{ speaker }} #{{ callNumber }}</span
+        >
+        <span class="visually-hidden">{{ detailLabel || t('transcript.callDetails') }}</span>
       </template>
       <template v-if="opened">
         <p
@@ -262,6 +338,11 @@ function openChild(event: MouseEvent) {
   color: var(--color-text-muted);
 }
 
+.transcript-call-meta,
+.transcript-part {
+  padding-inline-start: var(--space-4);
+}
+
 .transcript-source {
   min-width: 0;
   margin: 0;
@@ -283,6 +364,7 @@ function openChild(event: MouseEvent) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
+  padding-block-end: var(--space-3);
   font: var(--font-note);
 }
 </style>

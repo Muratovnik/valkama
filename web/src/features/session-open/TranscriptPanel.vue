@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
@@ -55,7 +55,7 @@ type Conversation = InstanceType<typeof TranscriptConversation>
 const pages = shallowReactive<Record<number, Conversation | null>>({})
 const path = computed(() =>
   trail.value.map((at, index) => {
-    if (!index) return t('transcript.history')
+    if (!index) return (at.agent_id && at.sessionTitle) || t('transcript.history')
     const name = pages[index - 1]?.labelFor(at)
     return (
       name || [t('transcript.subagent'), sessionStart(at.agent_id ?? at.session_id)].join(' · ')
@@ -64,6 +64,13 @@ const path = computed(() =>
 )
 const jumps = computed(() => (props.active ? (pages[trail.value.length - 1]?.jumps ?? []) : []))
 const triggers: (HTMLElement | null)[] = []
+watch(
+  () => props.target,
+  (target) => {
+    trail.value = [target]
+    triggers.length = 0
+  },
+)
 function same(a: TranscriptTarget, b: TranscriptTarget) {
   return (
     a.session_id === b.session_id &&
@@ -162,7 +169,7 @@ async function back(index: number) {
       :class="{ 'dialog-pages': !inline }"
     >
       <nav
-        v-if="path.length > 1"
+        v-if="path.length > 1 || (target.agent_id && target.sessionTitle)"
         class="transcript-path"
         :aria-label="t('transcript.branchPath')"
       >

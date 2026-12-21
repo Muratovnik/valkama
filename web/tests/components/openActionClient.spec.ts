@@ -152,7 +152,7 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     wrapper.unmount()
   })
 
-  it('uses the rendered executor caption for its hint while retaining the separate transcript ID', async () => {
+  it('reads from the executor name and ID and keeps the launch destination separate', async () => {
     answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps, 'live'))
     const actor = 'claude agent reviewer'
     const short = '6f1c2a8e-0000'
@@ -160,16 +160,17 @@ describe("the executor's sign is its client's, as a tile draws it", () => {
     const wrapper = mountAction({ actor, name, executor: executor(vscode, 'live') }, 'en', true)
     await flushPromises()
     const button = wrapper.get('button.open-action')
-    expect(button.get('.open-action-name').text()).toBe(actor)
     const identity = `${actor}, ${short}`
     expect(button.attributes('aria-label')).toContain(identity)
     expect(tooltipOf(button.element)).toMatchObject({
       text: 'Open in VS Code',
       note: 'Claude Code · open',
-      words: actor,
+      words: '',
     })
     const transcript = wrapper.get(`button[aria-label="Read transcript for ${identity}"]`)
-    expect(transcript.text()).toBe(short)
+    expect(transcript.get('.open-action-name').text()).toBe(actor)
+    expect(transcript.get('.holder-id').text()).toBe(short)
+    expect(tooltipOf(transcript.element)?.text).toBe('Read transcript')
     expect(tooltipOf(transcript.element)?.note).toBe(SESSION)
     wrapper.unmount()
   })

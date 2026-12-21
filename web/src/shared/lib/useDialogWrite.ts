@@ -11,11 +11,11 @@ export function explicitlyRefused(error: unknown): boolean {
 }
 
 /**
- * A write belongs to one open draft. Changing its target, closing it externally, or
+ * A write belongs to a draft. Changing its identity, explicitly ending it or
  * disposing of the component invalidates its callbacks without cancelling the request.
  * A missing answer leaves the draft locked against another submit until the user checks.
  */
-export function useDialogWrite(openFor: () => string | false) {
+export function useDialogWrite(draftFor: () => string | false) {
   const busy = ref(false)
   const unconfirmed = ref(false)
   let draft = 0
@@ -26,7 +26,7 @@ export function useDialogWrite(openFor: () => string | false) {
     unconfirmed.value = false
   }
 
-  watch(openFor, invalidate, { flush: 'sync' })
+  watch(draftFor, invalidate, { flush: 'sync' })
   onScopeDispose(invalidate)
 
   function acknowledge() {
@@ -38,7 +38,7 @@ export function useDialogWrite(openFor: () => string | false) {
     accepted: (result: T) => void,
     refused: (error: unknown) => void,
   ) {
-    if (busy.value || unconfirmed.value || openFor() === false) return
+    if (busy.value || unconfirmed.value || draftFor() === false) return
     const submitted = draft
     busy.value = true
     let timer: ReturnType<typeof setTimeout> | undefined

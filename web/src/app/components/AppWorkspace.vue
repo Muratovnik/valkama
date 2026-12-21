@@ -162,7 +162,7 @@ const groups = computed(() => {
       height: paired.value ? 'var(--size-workspace-height)' : '100%',
       groupHeight: `${box.height}px`,
     }
-    const innerEnd = paired.value && box.x + box.width < Math.floor(width.value)
+
     return {
       id: group.id,
       box,
@@ -174,7 +174,6 @@ const groups = computed(() => {
       columns,
       at,
       body,
-      innerEnd,
     }
   })
 })
@@ -188,7 +187,7 @@ function placement(box?: VisibleGroup['at'] & { groupHeight?: string; height?: s
     '--workspace-group-height': box?.groupHeight,
   }
 }
-const lastGroup = computed(() => groups.value.at(-1))
+
 const isCurrent = (group: VisibleGroup) => compact.value || group.id === props.activeGroup
 const currentTab = (group: VisibleGroup, position: number) =>
   paired.value && isCurrent(group) && position === group.index
@@ -204,8 +203,21 @@ const visible = (key: string) => byTab.value.get(key)?.selected === key
 const interacting = ref(props.active)
 const ownsKeys = (key: string) => interacting.value === key
 const panelGroup = (key: string) => byTab.value.get(key)?.id
-const panelInnerEnd = (key: string) => byTab.value.get(key)?.innerEnd
-const panelStyle = (key: string) => placement(byTab.value.get(key)?.body)
+function corners(box: VisibleGroup['box'], edge?: string) {
+  const innerEnd = edge === 'left' || box.x + box.width < Math.floor(width.value)
+  const innerBottom = edge === 'top' || box.y + box.height < Math.floor(height.value)
+  const radius = 'var(--radius-shell)'
+  return [
+    radius,
+    innerEnd ? radius : '0',
+    innerEnd && innerBottom ? radius : '0',
+    innerBottom ? radius : '0',
+  ].join(' ')
+}
+function panelStyle(key: string) {
+  const group = byTab.value.get(key)
+  return group && { ...placement(group.body), borderRadius: corners(group.box) }
+}
 const otherSelections = computed<string[]>((previous) => {
   const keys = groups.value.flatMap(({ selected }) =>
     selected && selected !== props.active ? [selected] : [],
@@ -365,13 +377,31 @@ function arrangement(group: VisibleGroup): MenuEntry[] {
     })
   }
   if (paired.value)
-    actions.push({
-      key: 'close-group',
-      kind: 'action',
-      label: t('workspace.mergeGroup'),
-      opens: true,
-      select: () => change({ kind: 'close', group: group.id }),
-    })
+    actions.push(
+      {
+        key: 'swap',
+        kind: 'action',
+        label: t('workspace.swap'),
+        icon: 'swap',
+        opens: true,
+        select: () => change({ kind: 'swap', group: group.id }),
+      },
+      {
+        key: 'join',
+        kind: 'action',
+        label: t('workspace.join'),
+        icon: 'join',
+        opens: true,
+        select: () => change({ kind: 'join' }),
+      },
+      {
+        key: 'close-group',
+        kind: 'action',
+        label: t('workspace.mergeGroup'),
+        opens: true,
+        select: () => change({ kind: 'close', group: group.id }),
+      },
+    )
   if (!paired.value && !compact.value) actions.push(...neighbors.value)
   return actions
 }
@@ -459,9 +489,10 @@ function landing(group: VisibleGroup) {
   ]
     .map((value) => `${value}px`)
     .join(' ')
-  if (edge === 'join') return { inset }
+  const borderRadius = corners(box, edge)
+  if (edge === 'join') return { inset, borderRadius }
   const size = landingSize(box, edge, paired.value ? undefined : outerRatio)
-  return { inset, ...size }
+  return { inset, borderRadius, ...size }
 }
 const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
 const moving = (key: string) => carried.value?.key === key
@@ -497,7 +528,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
       v-for="group in groups"
       :key="group.id"
       ref="headers"
-      class="workspace-header reach-compact-row"
+      class="workspace-header reach-compact-row reveal-row"
       :style="placement(group.at)"
       :data-group="group.id"
       :data-current-group="isCurrent(group)"
@@ -563,43 +594,17 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
           </template>
         </div>
       </ChoiceStrip>
-      <VMenu
+      <div
         v-if="group.selected && (group.tabs.length > 1 || paired)"
-        size="compact"
-        icon="split"
-        :entries="arrangement(group)"
-        :label="t('workspace.arrange')"
-      />
-      <template v-if="paired && group === lastGroup">
-        <VButton
-          v-tooltip.name="t('workspace.swap')"
-          class="workspace-swap"
+        class="reveal"
+      >
+        <VMenu
           size="compact"
-          variant="ghost"
-          :aria-label="t('workspace.swap')"
-          icon
-          @click="change({ kind: 'swap', group: group.id })"
-        >
-          <VIcon
-            name="swap"
-            :size="18"
-          />
-        </VButton>
-        <VButton
-          v-tooltip.name="t('workspace.join')"
-          class="workspace-join"
-          size="compact"
-          variant="ghost"
-          :aria-label="t('workspace.join')"
-          icon
-          @click="change({ kind: 'join' })"
-        >
-          <VIcon
-            name="join"
-            :size="18"
-          />
-        </VButton>
-      </template>
+          icon="split"
+          :entries="arrangement(group)"
+          :label="t('workspace.arrange')"
+        />
+      </div>
     </div>
 
     <div
@@ -620,7 +625,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         :inert="!visible(entry.key)"
         :tabs="ids"
         :value="entry.key"
-        :class="{ paired, 'inner-end': panelInnerEnd(entry.key) }"
+        :class="{ paired }"
         data-workspace-panel
       >
         <slot
@@ -802,13 +807,9 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   min-height: 0;
   padding-top: var(--space-1);
   background: var(--color-canvas);
+  isolation: isolate;
   overflow: auto;
-  border-start-start-radius: var(--radius-shell);
   container: main workspace / inline-size;
-
-  &.inner-end {
-    border-start-end-radius: var(--radius-shell);
-  }
 
   &.paired {
     container-name: main workspace paired;
@@ -837,3 +838,5 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 </style>
 
 <style scoped src="@/shared/ui/reach.css"></style>
+
+<style scoped src="@/shared/ui/reveal.css"></style>

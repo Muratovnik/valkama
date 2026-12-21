@@ -125,7 +125,7 @@ for (const [width, height, whole] of [
     await branchChip.click()
     await expect.poll(() => routeState(page)).toEqual(CHAIN)
     await expect(branchChip).toHaveCount(0)
-    await expect(page.locator('.graph-chip')).toHaveText('Chain MAIN-264 · 17')
+    await expect(page.locator('.graph-chip')).toHaveText('With discoveries · MAIN-264 · 17')
     await expect(page.locator('.flow-node-card.recessed')).toHaveCount(0)
     expect(await rootFramed(page)).toBe(true)
   })

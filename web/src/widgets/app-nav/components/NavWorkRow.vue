@@ -40,7 +40,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 const props = defineProps<{
   current: boolean
   entry: LiveEntry
-  /** Two for the work to follow now: the state in words under the title. */
+  /** Current work and long waits give the state in words under the title. */
   lines: 1 | 2
   /** Where an item's row leads; null for a session, and for a space no project binds. */
   route: PlatformRoute | null
@@ -183,6 +183,7 @@ function press(event: MouseEvent) {
       const sessionTitle = session.value.title || session.value.folder
       reader.open({
         session_id: id,
+        agent_id: executor.agent || undefined,
         ...(executor.family ? { client: executor.family } : {}),
         ...(sessionTitle ? { sessionTitle } : {}),
       })

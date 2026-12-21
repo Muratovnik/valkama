@@ -24,12 +24,18 @@ export function useRequestNote(
     },
     { immediate: true },
   )
-  async function press() {
-    if (!written.value && !editor()?.uploading) asked.value = !asked.value
-    if (!open.value) return
+  async function focus() {
+    asked.value = true
     preview.value = false
     await nextTick()
     editor()?.takeFocus()
   }
-  return { open, press, written }
+  async function press() {
+    if (open.value && !written.value && !editor()?.uploading) {
+      asked.value = false
+      return
+    }
+    await focus()
+  }
+  return { open, press, focus, written }
 }

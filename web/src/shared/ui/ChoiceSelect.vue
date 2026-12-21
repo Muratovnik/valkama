@@ -41,6 +41,7 @@ import type { ChoiceOption } from '@/shared/ui/choiceControls'
 import ControlIcon from '@/shared/ui/ControlIcon.vue'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -88,7 +89,7 @@ const invalidMark = computed(() => (props.invalid ? 'true' : undefined))
 const chevronSize = computed(() => (props.size === 'heading' || props.size === 'fact' ? 14 : 18))
 const open = ref(false)
 const query = ref('')
-const searchInput = ref<HTMLInputElement | null>(null)
+const searchInput = useTemplateRef<InstanceType<typeof VTextInput>>('searchInput')
 const trigger = useTemplateRef<InstanceType<typeof SelectTrigger>>('trigger')
 const codec = computed(() => choiceValueCodec(props.options))
 const selected = computed(() => props.options.find((option) => option.value === props.modelValue))
@@ -137,7 +138,35 @@ let focusSearchOnOpen = false
 function focusSearch() {
   if (!focusSearchOnOpen || !searchInput.value) return
   focusSearchOnOpen = false
-  placeFocus(searchInput.value)
+  placeFocus(searchInput.value.control())
+}
+
+function searchKey(event: KeyboardEvent) {
+  if (!event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    // Reka walks the options. Keep its typeahead out of the text field.
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      updateOpen(false)
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      const only = filtered.value.length === 1 && filtered.value[0]
+      if (only && !only.disabled) {
+        updateValue(optionToken(only.value))
+        updateOpen(false)
+      }
+    }
+  }
+  event.stopPropagation()
+}
+
+function leaveSearch(event: KeyboardEvent) {
+  if (!props.searchable || event.key !== 'Tab') return
+  // Let the browser tab from the trigger, not from the portal at the end of the page.
+  event.stopPropagation()
+  updateOpen(false)
+  placeFocus(trigger.value?.$el as HTMLElement | undefined)
 }
 
 function updateOpen(value: boolean) {
@@ -238,27 +267,21 @@ defineExpose({
           :body-lock="false"
           @close-auto-focus="keepMovedFocus"
           @focusin="focusSearch"
+          @keydown.capture="leaveSearch"
         >
-          <label
+          <VTextInput
             v-if="searchable"
+            ref="searchInput"
+            v-model="query"
             class="choice-search"
-            @keydown.stop
-          >
-            <ControlIcon
-              name="search"
-              class="choice-search-icon"
-            />
-            <span class="visually-hidden">{{ searchLabel }}</span>
-            <input
-              ref="searchInput"
-              v-model="query"
-              class="choice-search-field"
-              type="search"
-              :placeholder="searchLabel"
-              :aria-label="searchLabel"
-              @keydown.esc.prevent.stop="open = false"
-            />
-          </label>
+            type="search"
+            autocomplete="off"
+            size="compact"
+            :label="searchLabel"
+            hide-label
+            search-icon
+            @keydown="searchKey"
+          />
           <SelectViewport class="choice-viewport">
             <!-- Its own element, so the refusal it writes is not Reka's: Reka writes its own
                  `aria-disabled` and `data-disabled` over what is handed to the item. No

@@ -1,7 +1,7 @@
 import { computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
+import { useStoredRecord, windowRecords } from '@/pages/settings/composables/useStoredRecord.ts'
 
 import {
   alertRefusalDetail,
@@ -27,23 +27,32 @@ export function useAlertFailureText() {
   }
 }
 
+const useRecords =
+  windowRecords<
+    ReturnType<typeof useStoredRecord<AlertSettings, AlertChange['key'], AlertChange>>
+  >()
+
 /** The stored alert settings, written through the page's one write queue. */
 export function useAlertSettings(locale: () => string) {
   const { t } = useI18n()
   const reasonOf = useAlertFailureText()
-  const stored = useStoredRecord<AlertSettings, AlertChange['key'], AlertChange>({
-    read: fetchAlertSettings,
-    write: saveAlertSettings,
-    slotOf: (key) => key,
-    apply: (record, { key, value }) =>
-      isAlertEvent(key)
-        ? { ...record, events: { ...record.events, [key]: value } }
-        : { ...record, [key]: value },
-    isApplied: (record, { key, value }) =>
-      (isAlertEvent(key) ? record.events[key] : record[key]) === value,
-    failureText: (error, uncertain) =>
-      t(uncertain ? 'alerts.unconfirmed' : 'alerts.saveFailed', { reason: reasonOf(error) }),
-  })
+  const records = useRecords()
+  const stored =
+    records.get('alerts') ??
+    useStoredRecord<AlertSettings, AlertChange['key'], AlertChange>({
+      read: fetchAlertSettings,
+      write: saveAlertSettings,
+      slotOf: (key) => key,
+      apply: (record, { key, value }) =>
+        isAlertEvent(key)
+          ? { ...record, events: { ...record.events, [key]: value } }
+          : { ...record, [key]: value },
+      isApplied: (record, { key, value }) =>
+        (isAlertEvent(key) ? record.events[key] : record[key]) === value,
+      failureText: (error, uncertain) =>
+        t(uncertain ? 'alerts.unconfirmed' : 'alerts.saveFailed', { reason: reasonOf(error) }),
+    })
+  records.set('alerts', stored)
   const settings = stored.record
   const language = () => (locale() === 'ru' ? 'ru' : 'en')
   let localeChangedWhileLoading = false
@@ -76,5 +85,13 @@ export function useAlertSettings(locale: () => string) {
 
   onMounted(load)
 
-  return { settings, panelState, load, update, failureOf: stored.failureOf, saveLanguage }
+  return {
+    settings,
+    confirmed: stored.confirmed,
+    panelState,
+    load,
+    update,
+    failureOf: stored.failureOf,
+    saveLanguage,
+  }
 }

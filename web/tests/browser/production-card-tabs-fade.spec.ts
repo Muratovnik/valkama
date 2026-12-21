@@ -26,6 +26,7 @@ import { serve as serveChain, smallChain } from './chainFixtures.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { paneCommand } from './workspacePage.ts'
 import { pairOnWideScreen } from './workspacePlacement.ts'
 
 test('at 390px the row fades at the end that has more sections, and only there', async ({
@@ -91,7 +92,7 @@ test('at 1280px in one pane the sections fit and the row draws no mask', async (
   const strip = await openCard(page, 1280)
   await pairOnWideScreen(page)
   await expectFadeOnCut(strip, 'beside the board')
-  await page.getByRole('button', { name: 'Показать одну панель' }).click()
+  await paneCommand(page, 'Показать одну панель')
   await still(strip)
   expect(await overrun(strip), 'five sections fit a desktop card').toBeLessThanOrEqual(0)
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ mask: 'none' })

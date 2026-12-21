@@ -324,17 +324,13 @@ for (const width of [1280, 390]) {
     await page.getByRole('tab', { name: /Relations|Связи/u }).click()
     const rows = page.locator('.ref-row').filter({ has: page.locator('.ref-session') })
     await expect(rows).toHaveCount(2)
-    const pressable = rows.nth(0).locator('button.open-action')
-    const still = rows.nth(1).locator('.open-action-still')
+    const pressable = rows.nth(0).locator('.holder-read')
+    const still = rows.nth(1).locator('.holder-read')
     await expect(pressable).toBeVisible()
     await expect(still).toBeVisible()
     const [first = Number.NaN, second = Number.NaN] = await wordsLeft(rows.locator('.ref-kind'))
 
-    // Relations offers a session as a ghost, whose ground is painted at rest and so is what
-    // it draws first: the ground starts at the label's edge.
-    await expect(pressable).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    const [ground] = await boxes(pressable)
-    expectOneEdge([ground?.left ?? Number.NaN], first)
+    expectOneEdge(await wordsLeft(pressable), first)
     expectOneEdge(await wordsLeft(still), second)
   })
 }

@@ -85,7 +85,7 @@ async function seen(words: Locator) {
 const LONG_TAIL = {
   project_id: 'long-tail',
   display_name: 'Ledger exports',
-  root: 'D:/work/clients/northern-region/shared-services/archived-and-active-projects/very-long-last-folder-name-for-this-project-and-its-nightly-archive',
+  root: 'D:/work/clients/northern-region/shared-services/archived-and-active-projects/very-long-last-folder-name-for-this-project-and-its-nightly-archive-with-monthly-backups-and-verification-reports',
   space: 'LNG',
   default: false,
 }

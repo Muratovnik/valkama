@@ -263,12 +263,12 @@ export function useWorkspaceTabs({
     select(row.key)
   }
 
-  function openTranscript({ sessionTitle, ...target }: TranscriptSelection, source?: string) {
+  function openTranscript(target: TranscriptSelection, source?: string) {
     const origin = source ? find(source) : undefined
     const scope = origin?.route.scope
     openConversation(
       target,
-      sessionTitle,
+      target.sessionTitle,
       scope?.kind === 'space' ? scope.space_ref.space_key : '',
       origin?.kind === 'card' ? origin.key : undefined,
     )
@@ -297,9 +297,11 @@ export function useWorkspaceTabs({
         source,
       )
     // An ID-only link must not erase the name or space supplied by the live directory.
-    if (row.kind === 'conversation' && !source) {
+    if (row.kind === 'conversation') {
+      // Reusing the tab for an explicit link returns to its root. Selecting a tab leaves its path alone.
+      row.target = { ...row.target, ...target }
       if (title) row.title = title
-      if (space) row.space = space
+      if (space && !source) row.space = space
     }
     if (source) {
       opening = undefined

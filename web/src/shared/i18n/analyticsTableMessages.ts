@@ -22,9 +22,9 @@ export const analyticsTableMessages = {
       unplaced: 'Unknown before',
       absent: {
         tokens: {
-          before: 'No tokens before',
-          now: 'No tokens now',
-          both: 'No tokens in either',
+          before: 'Not recorded before',
+          now: 'Not recorded now',
+          both: 'Neither recorded',
         },
         cost: {
           partialBefore: 'Partial cost before',
@@ -52,9 +52,9 @@ export const analyticsTableMessages = {
       unplaced: 'Был неизвестен',
       absent: {
         tokens: {
-          before: 'Токенов не было',
-          now: 'Без токенов',
-          both: 'Оба без токенов',
+          before: 'Ранее нет учёта',
+          now: 'Сейчас нет учёта',
+          both: 'Нет учёта в обоих',
         },
         cost: {
           partialBefore: 'Ранее неполная стоимость',

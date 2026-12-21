@@ -79,7 +79,7 @@ test('a read under way in a card starts at the column the card’s content takes
   const panel = await cardReading(page, 'waits')
   await expect(panel).toHaveAttribute('aria-busy', 'true')
   const offset = await panel.evaluate((node) => {
-    const dots = node.querySelector('.work-dots')?.getBoundingClientRect().left ?? 0
+    const dots = node.querySelector('[data-outline="card"]')?.getBoundingClientRect().left ?? 0
     const body = node.parentElement
     if (!body) return Number.NaN
     const start =
@@ -225,18 +225,20 @@ for (const colorScheme of ['dark', 'light'] as const)
   })
 
 for (const colorScheme of ['dark', 'light'] as const)
-  test(`in the ${colorScheme} forced palette a read under way keeps its dots`, async ({ page }) => {
+  test(`in the ${colorScheme} forced palette a read under way keeps its outline`, async ({
+    page,
+  }) => {
     await page.emulateMedia({ colorScheme, forcedColors: 'active' })
     const panel = await cardReading(page, 'waits')
     await expect(panel).toHaveAttribute('aria-busy', 'true')
     const paint = await panel.evaluate((node) => ({
-      dots: [...node.querySelectorAll('.work-dots i')].map(
+      dots: [...node.querySelectorAll('[data-part="wait-line"]')].map(
         (dot) => getComputedStyle(dot).backgroundColor,
       ),
       ground: getComputedStyle(document.body).backgroundColor,
     }))
     // The palette cleared a fill drawn in the text's colour to the ground, and the dots with it.
-    expect(paint.dots).toHaveLength(3)
+    expect(paint.dots.length).toBeGreaterThan(0)
     for (const dot of paint.dots) {
       expect(dot).not.toBe('rgba(0, 0, 0, 0)')
       expect(dot).not.toBe(paint.ground)

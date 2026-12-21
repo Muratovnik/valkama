@@ -19,7 +19,7 @@
  *
  * A chip names its value as the menu names it, from one list, in the dimensions' order.
  */
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useFilterOptions } from '@/pages/analytics/composables/useFilterOptions.ts'
@@ -28,6 +28,7 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 import type { FilterValues } from '@/pages/analytics/composables/useUsageRead.ts'
 import { filterKey, filterValue } from '@/pages/analytics/utils/usageValues.ts'
 
+import { orderFilters } from '@/shared/api/analyticsAddress.ts'
 import { USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
 import type { UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import type { OptionRow } from '@/shared/ui/choiceControls.ts'
@@ -36,6 +37,7 @@ import type { FacetSource } from '@/shared/ui/facetMenu.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { runsWithin } from '@/shared/ui/textRuns.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
+import { useFilterDraft } from '@/shared/ui/useFilterDraft.ts'
 
 /** A value's row: its name, drawn in its runs where it holds a title, and what it leaves out. */
 type ValueRow = OptionRow & { runs?: readonly TextRun[] }
@@ -50,6 +52,7 @@ const PENDING = '…'
 const rowKey = (dimension: UsageDimension, key: string) => `${dimension}:${key}`
 
 export function useAnalyticsFilter(input: {
+  apply: (next: UsageFilters) => void
   /** Every filter taken out. */
   clear: () => void
   /** The dimensions a filter may be set on. */
@@ -57,8 +60,10 @@ export function useAnalyticsFilter(input: {
   /** A filter set anew. */
   filter: (dimension: UsageDimension, values: (string | null)[]) => void
   filters: () => UsageFilters
+  fits: (next: UsageFilters) => boolean
   /** The dimensions whose values the menu shows, which are read for it. */
   need: (dimensions: UsageDimension[]) => void
+  scope: () => string
   /** What each filter offers, as the read gave it. */
   values: () => Partial<Record<UsageDimension, FilterValues>>
 }) {
@@ -72,9 +77,14 @@ export function useAnalyticsFilter(input: {
   /** What the menu's text holds: a search of the menu alone, which filters nothing. */
   const text = ref('')
 
+  const panel = useFilterDraft(input.filters, input.scope, input.apply)
+  const refused = ref('')
+  watch(panel.open, () => {
+    refused.value = ''
+  })
   /** The keys of the values a dimension's filter holds. */
-  const chosen = (dimension: UsageDimension) =>
-    (input.filters()[dimension] ?? []).map((value) => filterKey(value))
+  const chosen = (dimension: UsageDimension, filters = input.filters()) =>
+    (filters[dimension] ?? []).map((value) => filterKey(value))
 
   // -------------------------------------------------------------------------
   // The menu: the dimensions, and the values of the one stepped into.
@@ -107,7 +117,7 @@ export function useAnalyticsFilter(input: {
     facets: () => input.dimensions().map((id) => ({ id, name: words.dimension(id) })),
     values(facet) {
       const dimension = facet as UsageDimension
-      const keys = chosen(dimension)
+      const keys = chosen(dimension, panel.open.value ? panel.draft.value : input.filters())
       const note = noteOf(dimension)
       return {
         rows: options(dimension, input.values()[dimension], keys).map((option) => ({
@@ -139,17 +149,25 @@ export function useAnalyticsFilter(input: {
   }
 
   /** A value goes into its dimension's filter, or out if it was in. */
-  function pick(key: string, facet: string | null, left: string) {
-    text.value = left
+  function pick(key: string, facet: string | null, left = '') {
+    if (!panel.open.value) text.value = left
     if (facet === null) return
     const dimension = facet as UsageDimension
     const value = key.slice(facet.length + 1)
-    const keys = chosen(dimension)
+    const keys = chosen(dimension, panel.open.value ? panel.draft.value : input.filters())
     const next = keys.includes(value) ? keys.filter((one) => one !== value) : [...keys, value]
-    input.filter(
-      dimension,
-      next.map((one) => filterValue(one)),
-    )
+    const values = next.map((one) => filterValue(one))
+    if (!panel.open.value) {
+      input.filter(dimension, values)
+      return
+    }
+    const filters = orderFilters({ ...panel.draft.value, [dimension]: values })
+    if (!input.fits(filters)) {
+      refused.value = t('analytics.filters.full', { dimension: words.dimension(dimension) })
+      return
+    }
+    refused.value = ''
+    panel.draft.value = filters
   }
 
   // -------------------------------------------------------------------------
@@ -247,6 +265,8 @@ export function useAnalyticsFilter(input: {
 
   return {
     chips,
+    panel,
+    refused,
     clear,
     focusChips,
     focusField,

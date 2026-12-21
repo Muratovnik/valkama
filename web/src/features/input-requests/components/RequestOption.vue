@@ -53,10 +53,8 @@ const props = withDefaults(
     pressable?: boolean
     /** How the option's writes ended, where the answer chose it. */
     results?: readonly OptionActionResult[]
-    /** Whether its toggle is a tab stop; a form keeps one, on the row the keyboard stands on. */
-    toggleStop?: number
   }>(),
-  { dense: false, disabled: false, pressable: false, toggleStop: undefined, results: undefined },
+  { dense: false, disabled: false, pressable: false, results: undefined },
 )
 const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
@@ -102,7 +100,6 @@ const describedBy = computed(() => {
         :open="open"
         :quiet-mark="dense"
         :option="option"
-        :tab-stop="toggleStop"
         :view="view"
       />
     </component>
@@ -115,7 +112,6 @@ const describedBy = computed(() => {
         class="request-option-toggle"
         variant="text"
         size="compact"
-        :tabindex="toggleStop"
         :aria-expanded="open"
         :aria-label="`${toggleLabel}: ${option.label}`"
         icon

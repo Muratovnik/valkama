@@ -15,31 +15,7 @@
 }
 
 .choice-search {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: center;
-  padding: 0 var(--space-2);
   margin: var(--space-2);
-  border: 1px solid var(--color-rule-strong);
-  color: var(--color-text-muted);
-  background: var(--color-control-surface);
-  border-radius: var(--radius-control);
-
-  &:has(.choice-search-field:focus-visible) {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: calc(-1 * var(--size-focus-ring));
-  }
-}
-
-.choice-search-field {
-  width: 100%;
-  min-height: var(--size-control-height-compact);
-  padding: 0;
-  border: 0;
-  color: var(--color-text);
-  background: transparent;
-  outline: 0;
 }
 
 .choice-viewport {

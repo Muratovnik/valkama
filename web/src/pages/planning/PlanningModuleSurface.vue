@@ -69,7 +69,6 @@ import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
-import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
@@ -118,7 +117,6 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
-  'requests': [scope: QuestionScope | null]
   'state': [state: Record<string, string | number | boolean>]
 }>()
 
@@ -423,8 +421,10 @@ async function loadPlanning() {
     const message = failureMessage(typedFailure(error))
     const reason = t(message.key, message.params ?? {})
     resource.value = rejectResource(resource.value, generation, key, reason)
-    if (model.value === null) planning.value = uiError(reason)
-    else emit('notice', reason)
+    if (model.value === null) {
+      composerOpen.value = false
+      planning.value = uiError(reason)
+    } else emit('notice', reason)
   }
 }
 
@@ -521,7 +521,6 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     :portfolio="directory.state.value"
     :missing-space="missingSpace"
     @retry="directory.load"
-    @requests="emit('requests', $event)"
     @go="emit('go', $event)"
     @open-space="(space) => emit('open-space', space)"
   />
@@ -535,6 +534,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       :model="shownModel ?? model ?? readingModel"
       :project="projectId"
       :reading="!model"
+      :creating="composerOpen && !model"
       :route-state="route.state"
       :state-bytes="stateBytes"
       :view-place="viewPlace"
@@ -555,6 +555,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       @chain-closed="setChainClosed"
       @retry-chain="retryChain"
       @create="openComposer"
+      @cancel-create="composerOpen = false"
       @fields-changed="loadPlanning"
       @exit-chain="narrow(null)"
       @exit-branch="exitBranch"

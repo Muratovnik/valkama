@@ -365,7 +365,7 @@ describe('WorkItemInspector resource state', () => {
     { terminal: true, writable: false, holder: 'claude', action: [] },
     { terminal: false, writable: true, holder: 'claude', action: [] },
     { terminal: false, writable: true, holder: 'user', action: ['Release'] },
-    { terminal: false, writable: true, holder: '', action: ['Claim'] },
+    { terminal: false, writable: true, holder: '', action: ['Unassigned'] },
     { terminal: false, writable: false, holder: 'claude', action: [] },
   ])(
     'keeps ownership actions truthful for $terminal/$writable/$holder',

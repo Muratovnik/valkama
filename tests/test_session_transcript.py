@@ -57,11 +57,15 @@ class TranscriptTests(unittest.TestCase):
 
     def read(self, **query: str) -> dict:
         args = {"session_id": SID, **query}
-        status, result = session_transcript.read(self.conn, {k: [v] for k, v in args.items()})
+        status, result = session_transcript.read(
+            self.conn, {k: [v] for k, v in args.items()}, continuation=True
+        )
         self.assertEqual(200, status)
         return result
 
-    def request(self, *, origin: str = "same-origin", **query: str) -> tuple[int, dict, dict]:
+    def request(
+        self, *, origin: str = "same-origin", continuation: str = "", **query: str
+    ) -> tuple[int, dict, dict]:
         handler = object.__new__(http_surface.Handler)
         handler.server = object.__new__(http_surface.PlatformHTTPServer)
         handler.server.security_context = http_security.SecurityContext(
@@ -71,11 +75,44 @@ class TranscriptTests(unittest.TestCase):
         handler.headers = Message()
         handler.headers["Host"] = "127.0.0.1:8642"
         handler.headers["Sec-Fetch-Site"] = origin
+        if continuation:
+            handler.headers["X-Valkama-Transcript-Continuation"] = continuation
         with mock.patch.object(handler, "_send") as send:
             handler.do_GET()
         send.assert_called_once()
         status, body, _type = send.call_args.args
         return status, json.loads(body), send.call_args.kwargs["headers"]
+
+    def test_earlier_message_continues_in_bound_chunks_and_rechecks_access(self) -> None:
+        answer = "я" * 1535 + "🌲" + "ответ " * 21300 + "Конец!"
+        self.path.write_bytes(encoded(message(answer, role="assistant"), *[message("short")] * 30))
+        latest = self.read()
+        self.assertNotIn("continuation", latest["entries"][0])
+        old = self.request(before=latest["before"])[1]["entries"][0]
+        entry = self.request(before=latest["before"], continuation="1")[1]["entries"][0]
+        self.assertEqual(old, {k: v for k, v in entry.items() if k != "continuation"})
+        self.assertEqual("я" * 1535, entry["text"])
+        first = entry["continuation"]
+        chunk = self.read(detail=first)
+        self.assertTrue(chunk["truncated"])
+        self.assertLessEqual(len(chunk["text"].encode()), 120 * 1024)
+        tail = self.read(detail=chunk["continuation"])
+        self.assertFalse(tail["truncated"])
+        self.assertNotIn("continuation", tail)
+        self.assertEqual(answer, entry["text"] + chunk["text"] + tail["text"])
+        self.assertEqual(404, self.request(detail=first)[0])
+        self.assertEqual(
+            404, self.request(detail="1:" + first.partition(":")[2], continuation="1")[0]
+        )
+        self.assertEqual(403, self.request(detail=first, origin="cross-site", continuation="1")[0])
+        with mock.patch.object(
+            session_transcript.transcript_roots,
+            "read_roots",
+            return_value=(str(self.home / "other"),),
+        ):
+            self.assertEqual(404, self.request(detail=first, continuation="1")[0])
+        self.path.unlink()
+        self.assertEqual(404, self.request(detail=first, continuation="1")[0])
 
     def test_fetch_is_origin_bound_read_only_and_never_accepts_a_path_or_prefix(self) -> None:
         before = self.conn.total_changes

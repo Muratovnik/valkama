@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /*
  * When put-off work comes back (`UntilChoice`), read off the built page: a card's «Put off»
@@ -127,5 +127,21 @@ export async function eitherUnderTheCount(
 export async function expectPutOff(drawer: Locator, terms: string) {
   const condition = drawer.locator('[data-fact="state"] [data-hindrance="deferred"]')
   await expect(condition).toBeVisible()
-  await expect(condition).toHaveText(terms)
+  const [until, reason] = terms.split(' — ')
+  if (!until || !reason) throw new Error('Expected the terms and reason')
+  const toggle = condition.getByRole('button', { name: until, exact: true })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(condition.getByText(reason, { exact: true })).toBeVisible()
+}
+
+export async function openStateMenu(page: Page, drawer: Locator) {
+  await drawer.locator('.card-facts .card-state').first().click()
+  return page.getByRole('listbox')
+}
+
+export async function openDefer(page: Page, drawer: Locator) {
+  await openStateMenu(page, drawer)
+  await page.getByRole('option', { name: 'Later' }).click()
+  return page.getByRole('dialog', { name: 'Put off' })
 }

@@ -6,10 +6,9 @@
  */
 import { useI18n } from 'vue-i18n'
 
+import RelationTarget from '@/widgets/work-item-inspector/components/RelationTarget.vue'
 import { BRANCH_PREVIEW } from '@/widgets/work-item-inspector/utils/relationMap.ts'
 import type { RelationNode } from '@/widgets/work-item-inspector/utils/relationMap.ts'
-
-import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -22,7 +21,8 @@ function label(branch: Branch) {
   return branch.relations
     .map((relation) => {
       if (relation === 'contains' || relation === 'partOf') return t(`workItem.chain.${relation}`)
-      if (relation === 'blocks.incoming') return t('workItem.chain.blockedBy')
+      if (relation === 'blocks.incoming') return t('workItem.chain.dependency.incoming')
+      if (relation === 'blocks.outgoing') return t('workItem.chain.dependency.outgoing')
       return t(`workItem.relation.${relation}`)
     })
     .join(' · ')
@@ -49,21 +49,12 @@ function toggleName(branch: Branch) {
         aria-current="true"
         >{{ current }}</strong
       >
-      <template v-else>
-        <VButton
-          variant="ghost"
-          size="inline"
-          class="reference"
-          :data-open-reference="node.reference"
-          @click="emit('open', node.reference)"
-          >{{ node.reference }}</VButton
-        >
-        <span
-          v-if="node.title"
-          v-work-item-title="node.title"
-          class="node-title"
-        />
-      </template>
+      <RelationTarget
+        v-else
+        :reference="node.reference"
+        :title="node.title"
+        @open="emit('open', $event)"
+      />
     </div>
     <div
       v-for="branch in node.branches"
@@ -120,16 +111,6 @@ function toggleName(branch: Branch) {
 
 .current {
   font: var(--font-group-title);
-}
-
-.node-head .reference {
-  max-width: 100%;
-  white-space: normal;
-}
-
-.node-title {
-  flex: 1 1 12ch;
-  min-width: 0;
 }
 
 .branch {
