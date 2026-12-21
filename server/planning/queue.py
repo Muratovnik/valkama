@@ -86,6 +86,7 @@ def withheld(
     *,
     settings: participation.Settings | None,
     read_space: str | None = None,
+    steps: Sequence[dict] | None = None,
 ) -> list[str]:
     """Why the queue of its space does not give this item; empty when it does.
 
@@ -107,6 +108,7 @@ def withheld(
     `read_space` is the space a read of one space is of, by id: an item of
     another space it holds is asked of that space's queue, and adds
     `outside_space`. Without it the item is asked of its own space's queue.
+    A record passes the steps it has already read for display.
     """
 
     identity = str(row["work_item_id"])
@@ -119,7 +121,9 @@ def withheld(
     ready = node.category in model.WORKABLE_CATEGORIES
     if not ready:
         found.append("not_ready")
-    if row["claim_ref"] or any(step["claimed_by"] for step in model.checklist(row["checklist"])):
+    if not row["claim_ref"] and steps is None:
+        steps = model.checklist(row["checklist"])
+    if row["claim_ref"] or (steps and any(step["claimed_by"] for step in steps)):
         found.append("held")
     if tree.waits_for(identity):
         found.append("waits")
@@ -230,3 +234,27 @@ def places(given: Sequence[sqlite3.Row]) -> dict[str, int]:
         counted[space] = counted.get(space, 0) + 1
         found[str(row["work_item_id"])] = counted[space]
     return found
+
+
+def ordered_item_ids(
+    conn: sqlite3.Connection, space_id: str, tree: item_tree.Tree, members: set[str] | None = None
+) -> list[str]:
+    """Return all or selected ids in list order using the supplied tree for start times."""
+
+    query = (
+        "SELECT i.work_item_id, i.parent_id, i.priority, i.created_at, i.number,"
+        " s.position AS state_position, p.key AS space_key"
+        " FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id"
+        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+        " WHERE i.planning_space_id = ?"
+    )
+    parameters = [space_id]
+    if members is not None:
+        if not members:
+            return []
+        query += " AND i.work_item_id IN (SELECT value FROM json_each(?))"
+        parameters.append(json.dumps(list(members)))
+    rows = conn.execute(query, parameters).fetchall()
+    rows.sort(key=lambda row: list_key(row, tree))
+    return [str(row["work_item_id"]) for row in rows]

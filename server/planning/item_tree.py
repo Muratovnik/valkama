@@ -54,6 +54,20 @@ _FACTS = (
 )
 #: Every item of the spaces named, as one JSON array.
 _SPACES = _FACTS + " WHERE i.planning_space_id IN (SELECT value FROM json_each(?))"  # noqa: S608 - constant text
+#: A search shows only the page. A task needs its ancestors' queue facts and a
+#: container needs its descendants' starts. Descend from the hits, never their parents.
+_HITS = "SELECT value FROM json_each(:hits)"
+_IN_SCOPE = " IN (SELECT value FROM json_each(:spaces))"
+_PAGE = (
+    "WITH RECURSIVE "  # noqa: S608 - fixed expressions, bound page and space ids
+    + lineage.up("parents", _HITS, " AND w.planning_space_id" + _IN_SCOPE)
+    + ", "
+    + lineage.down("branches", _HITS, " WHERE w.planning_space_id" + _IN_SCOPE)
+    + " "
+    + _FACTS
+    + " WHERE i.work_item_id IN (SELECT id FROM parents UNION SELECT id FROM branches)"
+    " AND i.planning_space_id" + _IN_SCOPE
+)
 #: The items named, as one JSON array, and everything under each, at any depth.
 _BELOW = (
     f"WITH RECURSIVE {lineage.down('below', 'SELECT value FROM json_each(?)')}"  # noqa: S608 - fixed SQL fragments, values bound separately
@@ -61,10 +75,13 @@ _BELOW = (
     + " JOIN below b ON b.id = i.work_item_id"
 )
 #: The read-only space must constrain both the seed and each descendant.
+#: Space membership is a guard. Prefer the id and parent indexes over looking
+#: through the whole space for each visited item, even without ANALYZE statistics.
 _BELOW_IN_SPACE = "WITH RECURSIVE " + lineage.down(  # noqa: S608 - fixed SQL fragments, values bound separately
     "below",
-    "SELECT work_item_id FROM work_items WHERE planning_space_id = ? AND work_item_id IN (SELECT value FROM json_each(?))",
-    " WHERE w.planning_space_id = ?",
+    "SELECT work_item_id FROM work_items WHERE likely(planning_space_id = ?)"
+    " AND work_item_id IN (SELECT value FROM json_each(?))",
+    " WHERE likely(w.planning_space_id = ?)",
 )
 #: Every item over the one named, at any height. `UNION` keeps each once, so a cycle
 #: in a damaged store ends instead of looping.
@@ -317,19 +334,39 @@ def cancelling(
     return frozenset(str(row[0]) for row in rows)
 
 
-def of_spaces(conn: sqlite3.Connection, space_ids: Iterable[str]) -> Tree:
-    """Every item of these spaces: five statements, whatever the spaces hold."""
+def of_spaces(
+    conn: sqlite3.Connection, space_ids: Iterable[str], *, page: Iterable[str] | None = None
+) -> Tree:
+    """The spaces' facts, optionally limited to what the records of one page need."""
 
     named = sorted(set(space_ids))
     spaces = json.dumps(named)
-    blockers = _waits(conn.execute(_WAITS_IN_SPACES, (spaces,)))
+    if page is None:
+        rows = conn.execute(_facts(conn, _SPACES), (spaces,))
+    else:
+        rows = conn.execute(_facts(conn, _PAGE), {"spaces": spaces, "hits": json.dumps(list(page))})
+    nodes = {str(row[0]): _node(row) for row in rows}
+    if page is None:
+        blockers = _waits(conn.execute(_WAITS_IN_SPACES, (spaces,)))
+    else:
+        blockers = _waits(conn.execute(_WAITS_ON_ITEMS, (json.dumps(list(nodes)),)))
     return Tree(
-        nodes={str(row[0]): _node(row) for row in conn.execute(_facts(conn, _SPACES), (spaces,))},
+        nodes=nodes,
         waits=blockers["waits"],
         cancelled=blockers["cancelled"],
         asked=questions.asked(conn, spaces=named),
         waiting_cancel=cancelling(conn, spaces=named),
     )
+
+
+def subtrees_in_space(conn: sqlite3.Connection, space_id: str, roots: list[str]) -> Tree:
+    """Load these subtrees without following links or leaving the space."""
+
+    if not roots:
+        return Tree(nodes={}, waits={})
+    query = _BELOW_IN_SPACE + _FACTS + " JOIN below b ON b.id = i.work_item_id"
+    rows = conn.execute(_facts(conn, query), (space_id, json.dumps(roots), space_id))
+    return Tree(nodes={str(row[0]): _node(row) for row in rows}, waits={})
 
 
 def container_states_in_space(
@@ -338,11 +375,7 @@ def container_states_in_space(
     """Derive public states from these subtrees without following links or leaving the space."""
 
     roots = list(identities)
-    if not roots:
-        return {}
-    query = _BELOW_IN_SPACE + _FACTS + " JOIN below b ON b.id = i.work_item_id"
-    rows = conn.execute(_facts(conn, query), (space_id, json.dumps(roots), space_id))
-    tree = Tree(nodes={str(row[0]): _node(row) for row in rows}, waits={})
+    tree = subtrees_in_space(conn, space_id, roots)
     return {root: tree.container_state(root) for root in roots}
 
 

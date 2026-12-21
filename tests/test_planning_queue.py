@@ -700,6 +700,21 @@ class ListOrderTests(OrderCase):
 class OneReadTests(OrderCase):
     """The list, the board's feed and the chain say the place the queue gives work in."""
 
+    def test_a_record_reads_its_steps_once_for_display_and_the_queue(self) -> None:
+        tree = self.space()
+        tree.add("t", state="dev", started=True, step_holder="first holder")
+        for read in (
+            lambda: self.listed(tree)[0],
+            lambda: service.get_work_item(self.conn, tree.refs["t"]),
+            lambda: service.get_work_item_brief(self.conn, tree.refs["t"]),
+        ):
+            with mock.patch.object(model, "checklist", wraps=model.checklist) as parsed:
+                record = read()
+                parsed.assert_called_once()
+            self.assertEqual(["not_ready", "held"], record["withheld"])
+            self.assertEqual("first holder", record["checklist"][0]["claimed_by"])
+            record["checklist"][0]["claimed_by"] = ""
+
     def test_every_read_names_first_the_task_the_queue_gives_next(self) -> None:
         tree = self.space()
         tree.add("G", kind="goal", state="container")

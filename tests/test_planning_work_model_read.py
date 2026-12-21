@@ -506,24 +506,17 @@ class OnePassTests(ReadCase):
         self.stage()
         self.tree.add("a", state="dev", parent="S", started=True)
         self.conn.commit()
-        loaded: list[object] = []
-        of_spaces = item_tree.of_spaces
-
-        def counted(conn: object, space_ids: object) -> item_tree.Tree:
-            loaded.append(space_ids)
-            return of_spaces(conn, space_ids)  # type: ignore[arg-type]
-
         alone = mock.patch.object(item_tree, "of_item", side_effect=AssertionError("per item"))
         # Every item's title holds "item"; a reference alone is read as a phrase.
         for query, containers in (("item", ("G", "S")), (self.tree.refs["S"], ("S",))):
-            counting = mock.patch.object(item_tree, "of_spaces", counted)
-            with self.subTest(query=query), alone, counting:
-                loaded.clear()
+            counting = mock.patch.object(item_tree, "of_spaces", wraps=item_tree.of_spaces)
+            with self.subTest(query=query), alone, counting as loaded:
                 found = {
                     item["reference"]: item["container_state"]
                     for item in service.search_work_items(self.conn, query, space=self.tree.key)
                 }
-                self.assertEqual(1, len(loaded))
+                loaded.assert_called_once()
+                self.assertIn("page", loaded.call_args.kwargs)
                 self.assertEqual(
                     {self.tree.refs[name]: "in_progress" for name in containers},
                     {ref: state for ref, state in found.items() if state is not None},

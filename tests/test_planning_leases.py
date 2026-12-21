@@ -41,6 +41,7 @@ from server import housekeeping, http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.ops import tray
 from server.planning import calls, leases, participation, requests, service, sweep, views
+from server.planning.stream import PlanningStream
 
 PROTOCOL = {"io.modelcontextprotocol/protocolVersion": mcp_surface.MODERN_PROTOCOL}
 ONE = "019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e"
@@ -297,6 +298,18 @@ class LeaseStateTests(LeaseTestCase):
         # Reads never write: the claim and the revision are where they were.
         self.assertEqual((held(ONE), revision), (self.item()["claim_ref"], self.item()["revision"]))
         self.assertIsNone(self.item()["claim"]["expires_at"])
+
+    def test_a_session_ending_updates_the_stream_without_an_item_write(self) -> None:
+        stream = PlanningStream()
+        before = stream.refresh(self.conn, space="LSE")
+        assert before is not None
+        self.assertEqual("live", before["work_items"][0]["claim_state"])
+        self.assertIsNone(stream.refresh(self.conn, space="LSE"))
+        self.set_session(ONE, status="ended")
+        after = stream.refresh(self.conn, space="LSE")
+        assert after is not None
+        self.assertEqual("stale", after["work_items"][0]["claim_state"])
+        self.assertEqual([self.reference], [row["reference"] for row in after["stale_claims"]])
 
     def test_a_failed_session_and_a_missing_session_row_read_stale(self) -> None:
         self.set_session(ONE, status="failed")
@@ -1186,6 +1199,20 @@ class SilenceTests(SweepTestCase):
         self.ask()
         self.silent(ONE, timedelta(days=4))
         # The pause is the item's: the same session loses the item nobody asked about.
+        with self.at_now():
+            settings = participation.load(self.conn)
+            statements: list[str] = []
+            self.conn.set_trace_callback(statements.append)
+            try:
+                stale = views.stale_claims(self.conn, settings=settings, space="LSE")
+                split = len(statements)
+                lapsed = list(service.lapsed_holds(self.conn, settings=settings))
+            finally:
+                self.conn.set_trace_callback(None)
+        self.assertEqual([elsewhere], [claim["reference"] for claim in stale])
+        self.assertEqual(["No question here"], [row["title"] for row, _, _ in lapsed])
+        for reads in (statements[:split], statements[split:]):
+            self.assertEqual(1, sum("FROM work_item_requests " in sql for sql in reads))
         self.assertEqual(1, self.sweep())
         self.assertEqual("", self.read(elsewhere)["claim_ref"])
         lease = self.read()["claim"]
@@ -1214,6 +1241,11 @@ class SilenceTests(SweepTestCase):
         )
         self.conn.commit()
         self.silent(ONE, timedelta(days=4))
+        with self.at_now():
+            stale = views.stale_claims(
+                self.conn, settings=participation.load(self.conn), space="LSE"
+            )
+        self.assertEqual([self.reference], [claim["reference"] for claim in stale])
         self.assertEqual(1, self.sweep())
         self.assertEqual(("", ["", "", ""], "ready"), self.holders())
         self.assertEqual(("released", f"lease-expired: {held(ONE)}"), self.by_valkama()[0])

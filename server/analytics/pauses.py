@@ -60,7 +60,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent import futures
 from dataclasses import dataclass
 
-from .. import transcripts
+from .. import transcript_roots, transcripts
 from ..planning import usage as item_usage
 from ..telemetry import usage_collect, usage_ledger, usage_pauses
 from ..telemetry.usage_targets import CODEX, Finder, Target
@@ -243,8 +243,9 @@ class Reader:
 
         found: list[dict[_Bin, list[float]] | None] = [None] * len(targets)
         stale: list[tuple[int, Target, _State]] = []
+        bounds = transcript_roots.read_roots()
         for index, target in enumerate(targets):
-            path = usage_collect.source(target)
+            path = usage_collect.source(target, bounds)
             if path is None:
                 continue
             try:
@@ -497,7 +498,7 @@ def read(
     known: dict[tuple, bool] = {}
     read_runs = missing = 0
     finder = Finder(conn, transcripts.directory(_store_path(conn)))
-    targets = [target for target in finder.targets(set()) if (target.session, target.agent) in runs]
+    targets = list(finder.targets(set(), wanted=set(runs)))
     for target, bins in zip(targets, reader.read(targets, until=until), strict=True):
         run = runs[(target.session, target.agent)]
         if bins is None:

@@ -73,8 +73,8 @@ import json
 import operator
 import sqlite3
 import threading
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import closing
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from itertools import batched
 from typing import Any, NamedTuple
@@ -87,6 +87,7 @@ from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
 from ..quota import accounts, seats
 from ..sqlite_snapshot import read_snapshot
+from ..sqlite_uri import file_uri
 from ..telemetry import usage_reread
 from ..telemetry.usage_states import BACKGROUND
 from . import context_parts, skill_windows, space_scope
@@ -1285,20 +1286,135 @@ def _unplaced_seats(admitted: frozenset[Value] | None) -> frozenset[Value]:
     )
 
 
+_MAX_SHARED = 32_768
+_PLAIN_SEGMENTS = _segment_read({})
+
+
+@dataclass
+class _Period:
+    """Only concurrent HTTP readers of one file and interval share work.
+
+    The queue lock guards membership. The report lock serializes all other
+    access, including use of the read-only SQLite version observer.
+    """
+
+    path: str
+    readers: int = 0
+    rows_valid: bool = False
+    observer: sqlite3.Connection | None = None
+    version: int | None = None
+    rows: list[Sequence] | None = None
+    projection: str = ""
+    cuts: dict[int, tuple[Sequence, list[tuple[int, _Part]]]] = field(default_factory=dict)
+    size: int = 0
+
+    def check_snapshot(self, conn: sqlite3.Connection) -> None:
+        # data_version is comparable only on the same connection. Sample it
+        # around the first real read (BEGIN alone doesn't pin a snapshot).
+        self.rows_valid = False
+        try:
+            if self.observer is None:
+                self.observer = sqlite3.connect(
+                    file_uri(self.path, "ro"), uri=True, check_same_thread=False, timeout=0
+                )
+            before = self.observer.execute("PRAGMA data_version").fetchone()[0]
+            conn.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
+            after = self.observer.execute("PRAGMA data_version").fetchone()[0]
+        except sqlite3.OperationalError:
+            return
+        if before == after:
+            if before != self.version:
+                self.rows = None
+                self.version = before
+            self.rows_valid = True
+
+    def segments(
+        self, cursor: sqlite3.Cursor, sql: str, parameters: tuple[str, str]
+    ) -> Iterable[Sequence]:
+        if self.rows_valid and self.rows is not None and self.projection == sql:
+            yield from self.rows
+            return
+        cursor.execute(sql, parameters)
+        # Keep one projection. A project or client lookup may need extra
+        # columns, but must not evict the rows used by the other tiles.
+        if not self.rows_valid or (self.rows is not None and sql != _PLAIN_SEGMENTS):
+            yield from cursor
+            return
+        batch: list[Sequence] = []
+        for row in cursor:
+            yield row
+            if len(batch) == _MAX_SHARED:
+                yield from cursor
+                return
+            batch.append(row)
+        self.rows, self.projection = batch, sql
+
+    def parts(self, row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
+        # Even an unrelated commit invalidates the rows. A cut still applies
+        # if every input to _parts agrees on the freshly selected stretch.
+        segment = row[_SEGMENT]
+        previous = self.cuts.get(segment)
+        if previous is not None and (
+            previous[0] is row or previous[0][:_ORGANIZATION] == row[:_ORGANIZATION]
+        ):
+            return previous[1]
+        parts = _parts(row, bounds)
+        size = 1 + len(parts)
+        if self.size + size <= 2 * _MAX_SHARED:
+            self.cuts[segment] = row, parts
+            self.size += size
+        return parts
+
+
+_QUEUE = threading.Lock()
+_PERIODS: dict[tuple[str, int, int, str, int, bool], _Period] = {}
+
+
+@contextmanager
+def _queued(conn: sqlite3.Connection, request: UsageQuery) -> Iterator[_Period | None]:
+    databases = conn.execute("PRAGMA database_list").fetchall()
+    if len(databases) != 1 or not (path := databases[0][2]):
+        yield None
+        return
+    key = path, request.start, request.end, request.step, request.utc_offset, request.compare
+    with _QUEUE:
+        period = _PERIODS.setdefault(key, _Period(path))
+        period.readers += 1
+    try:
+        yield period
+    finally:
+        with _QUEUE:
+            period.readers -= 1
+            if not period.readers:
+                del _PERIODS[key]
+                if period.observer is not None:
+                    period.observer.close()
+
+
 def read(
     conn: sqlite3.Connection,
     request: UsageQuery,
     *,
     checkpoint: Callable[[], None] | None = None,
+    share_segments: bool = False,
 ) -> dict:
-    """What agent work spent in the period, in total, by group and by step, in one pass."""
+    """Share raw stretches only among the server's unrestricted HTTP connections."""
 
-    with _ONE_AT_A_TIME:
+    share = (
+        share_segments
+        and not conn.in_transaction
+        and len(request.group_by) == 1
+        and request.context_index is None
+    )
+    period_context = _queued(conn, request) if share else nullcontext()
+    with period_context as period, _ONE_AT_A_TIME:
         # A report can lose its reader while waiting behind the previous report.
         if checkpoint is not None:
             checkpoint()
         with read_snapshot(conn):
-            return _read(conn, request, checkpoint)
+            if period is not None:
+                period.check_snapshot(conn)
+            return _read(conn, request, checkpoint, period)
 
 
 @dataclass
@@ -1434,11 +1550,12 @@ def _collect(
     checkpoint: Callable[[], None] | None = None,
     *,
     series: bool = True,
+    period: _Period | None = None,
 ) -> _Pass:
     # A traceback can keep a half-read stream and its snapshot alive after an error.
     with closing(conn.cursor()) as cursor:
         cursor.row_factory = None
-        return _collect_segments(cursor, request, checkpoint, series=series)
+        return _collect_segments(cursor, request, checkpoint, series=series, period=period)
 
 
 def _collect_segments(
@@ -1447,6 +1564,7 @@ def _collect_segments(
     checkpoint: Callable[[], None] | None,
     *,
     series: bool,
+    period: _Period | None,
 ) -> _Pass:
     conn = cursor.connection
     # A totals-only read has no comparison or graph. The ends of the selected
@@ -1456,20 +1574,22 @@ def _collect_segments(
     needs_projects = PROJECT in needed or request.space is not None
     # Stored to the millisecond: rounded outward, the range holds every stretch that can
     # spend time inside, and `_parts` decides exactly.
-    cursor.execute(
-        _segment_read(
-            request.filters, client=request.environment_by_client, projects=needs_projects
-        ),
-        (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)),
+    sql = _segment_read(
+        request.filters, client=request.environment_by_client, projects=needs_projects
+    )
+    parameters = stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)
+    rows: Iterable[Sequence] = (
+        cursor.execute(sql, parameters)
+        if period is None
+        else period.segments(cursor, sql, parameters)
     )
     seat_names: dict[str, dict] = {}
     listing = project_registry.read_registry() if needs_projects else None
     projects = [] if listing is None else listing["projects"]
     # Only dimensions that need a preliminary pass keep every segment in memory.
     project_reads = None
-    rows: Iterable[Sequence] = cursor
     if SEAT in needed or listing is not None:
-        batch: Sequence[Sequence] = cursor.fetchall()
+        batch: Sequence[Sequence] = list(rows)
         if SEAT in needed:
             batch, seat_names = _with_seats(conn, batch)
         if listing is not None:
@@ -1514,7 +1634,7 @@ def _collect_segments(
         listing=request.listing,
         checkpoint=checkpoint,
     ):
-        parts = _parts(row, bounds)
+        parts = _parts(row, bounds) if period is None else period.parts(row, bounds)
         if not parts:
             continue
         key = tuple(reader(row) for reader in grouping)
@@ -1650,9 +1770,12 @@ def _listing_lines(listed: Mapping[str | None, Tally]) -> list[dict]:
 
 
 def _read(
-    conn: sqlite3.Connection, request: UsageQuery, checkpoint: Callable[[], None] | None
+    conn: sqlite3.Connection,
+    request: UsageQuery,
+    checkpoint: Callable[[], None] | None,
+    period: _Period | None,
 ) -> dict:
-    found = _collect(conn, request, checkpoint)
+    found = _collect(conn, request, checkpoint, period=period)
     bounds, first, main, earlier = found.bounds, found.first, found.main, found.earlier
     background = _executor_background(conn, request) if request.group_by == (EXECUTOR,) else None
     if background is not None:

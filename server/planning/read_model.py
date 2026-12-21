@@ -16,6 +16,7 @@ stands in never reaches a reader.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import json
 import re
 import sqlite3
@@ -941,7 +942,7 @@ def present(
     instead. `open` says whether work on it is over, whatever its kind.
     """
 
-    record, lease = _record(conn, row, full=full, page=page, settings=settings)
+    record, lease, steps = _record(conn, row, full=full, page=page, settings=settings)
     identity = str(row["work_item_id"])
     if not full:
         # A count, under its own name. Calling it `comments` in the brief and
@@ -952,7 +953,8 @@ def present(
         )
         return record
     record["claim"] = lease.as_dict() if lease is not None else None
-    _put_verification(conn, row, record)
+    if not _INTERMEDIATE.get():
+        _put_verification(conn, row, steps, record)
     record["description"] = row["description"]
     record["summary"] = model.summary(row["summary"], required=False)
     record["summary_comment_id"] = row["summary_comment_id"]
@@ -1070,8 +1072,8 @@ def _record(
     full: bool,
     page: _Page | None = None,
     settings: participation.Settings | None = None,
-) -> tuple[dict, leases.Lease | None]:
-    """What the brief record, the full one and the card share, and the lease it read.
+) -> tuple[dict, leases.Lease | None, list[dict]]:
+    """The shared record, its lease and the steps with their private proofs.
 
     Everything here is read from the item's row, its state and what is under it,
     never from its history, so it costs the same however long the history is.
@@ -1090,6 +1092,7 @@ def _record(
         waiting = triage.field(conn, [identity], str(row["planning_space_id"])).get(identity)
     else:
         waiting = None
+    steps = model.checklist(row["checklist"])
     record = {
         "work_item_id": row["work_item_id"],
         "planning_space_id": row["planning_space_id"],
@@ -1119,7 +1122,9 @@ def _record(
         "source": row["source"],
         "checklist": [
             {key: value for key, value in step.items() if key != "proof"}
-            for step in model.checklist(row["checklist"])
+            if "proof" in step
+            else step
+            for step in steps
         ],
         "revision": int(row["revision"]),
         "created_at": row["created_at"],
@@ -1166,7 +1171,12 @@ def _record(
     # The take-next queue's own rule (`queue.withheld`): the queue gives exactly
     # what reads workable, and the codes say why anything else is not given.
     record["withheld"] = queue.withheld(
-        conn, row, facts, settings=snapshot, read_space=page.read_space if page else None
+        conn,
+        row,
+        facts,
+        settings=snapshot,
+        read_space=page.read_space if page else None,
+        steps=steps,
     )
     record["workable"] = not record["withheld"]
     if page is not None:
@@ -1178,7 +1188,7 @@ def _record(
         record["lapsed_claim"] = (
             _lapsed(conn, [identity], allow_missing_events=True).get(identity) if unheld else None
         )
-    return record, lease
+    return record, lease, steps
 
 
 #: The parts an item is read by, in the order its table of contents names them.
@@ -1304,7 +1314,7 @@ def card(
     reader above this module counts: the questions, which `requests` reads.
     """
 
-    record, lease = _record(conn, row, full=True)
+    record, lease, steps = _record(conn, row, full=True)
     state = record["state"]
     found = {
         **record,
@@ -1325,7 +1335,7 @@ def card(
     if waiting:
         found["watches"] = waiting
     shown = {name: found[name] for name in CARD_FIELDS if name in found}
-    _put_verification(conn, row, shown)
+    _put_verification(conn, row, steps, shown)
     if shown["summary"] is None:
         del shown["summary"]
     awaiting = record["container_state"] == closing_rules.AWAITING
@@ -1355,10 +1365,22 @@ def card(
     return shown
 
 
-def _put_verification(conn: sqlite3.Connection, row: sqlite3.Row, target: dict) -> None:
+_INTERMEDIATE = contextvars.ContextVar("planning_intermediate", default=False)
+
+
+@contextlib.contextmanager
+def intermediate_results() -> Iterator[None]:
+    """Skip display-only checks on discarded step results. Transition guards run separately."""
+    with _INTERMEDIATE.set(True):
+        yield
+
+
+def _put_verification(
+    conn: sqlite3.Connection, row: sqlite3.Row, steps: list[dict], target: dict
+) -> None:
     from . import check_receipts
 
-    found = check_receipts.review(conn, row, model.checklist(row["checklist"]))
+    found = check_receipts.review(conn, row, steps)
     if found is not None:
         target["verification"] = found
 

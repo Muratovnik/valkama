@@ -517,7 +517,7 @@ def _for_item(
     root = str(item["work_item_id"])
     order = [root]
     if scope is not None and scope != ITEM_SCOPE:
-        order += [str(m["work_item_id"]) for m in chain.chain(conn, reference, scope)["members"]]
+        order.extend(chain.ordered_members(conn, item, scope))
     rows = conn.execute(
         "SELECT s.*, r.launch_class, r.client AS run_client FROM usage_segments s"
         " LEFT JOIN usage_runs r ON r.id = s.run_id"

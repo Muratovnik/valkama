@@ -65,6 +65,7 @@ from .planning import service as planning_service
 from .planning import space_window as planning_space_window
 from .planning import views as planning_views
 from .planning.routing import PlanningRouting
+from .planning.stream import PlanningStream
 from .projects import scopes
 from .quota import names as quota_names
 from .quota import poll as quota_poll
@@ -111,28 +112,34 @@ class EventFrames:
     ) -> None:
         self._clock = clock
         self._keepalive_seconds = keepalive_seconds
-        self._last_payload: str | None = None
+        self._last_key: str | None = None
         self._last_write = clock()
 
     def frame(self, payload: str, event_id: str | None = None) -> bytes | None:
-        if payload != self._last_payload:
-            self._last_payload = payload
+        # A board's event id is the digest of its entire payload. The stream
+        # can start with just that id when the browser already has the text.
+        key = payload if event_id is None else event_id
+        if key != self._last_key:
+            self._last_key = key
             self._last_write = self._clock()
             head = "" if event_id is None else f"id: {event_id}\n"
             return f"{head}data: {payload}\n\n".encode()
+        return self.quiet()
+
+    def quiet(self) -> bytes | None:
         if self._clock() - self._last_write >= self._keepalive_seconds:
             self._last_write = self._clock()
             return b": keep-alive\n\n"
         return None
 
-    def held(self, payload: str, revision: str) -> bytes:
-        """The client already holds `payload`: it is not sent, and the client is told so.
+    def held(self, revision: str) -> bytes:
+        """The client already holds this revision, and is told so.
 
         The short event stands where the frame would have been, so the client knows
         the stream is open and current without a second copy of what it has.
         """
 
-        self._last_payload = payload
+        self._last_key = revision
         self._last_write = self._clock()
         return f"id: {revision}\nevent: current\ndata: {revision}\n\n".encode()
 
@@ -335,6 +342,31 @@ class _ReadAbandonedError(Exception):
     """A caller that opted out of an answer after closing has left the read."""
 
 
+class _PlanningHandoff:
+    """Pass the latest primary board read to one opening stream on this listener.
+
+    The receiving stream still routes the request and checks the graph inputs
+    and live state in its own snapshot. No response bytes or connections cross
+    requests. A concurrent read can only displace the opportunity to reuse it.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._last: tuple[str, float, PlanningStream] | None = None
+
+    def offer(self, revision: str, stream: PlanningStream) -> None:
+        with self._lock:
+            self._last = revision, time.monotonic(), stream
+
+    def take(self, revision: str) -> PlanningStream | None:
+        with self._lock:
+            if self._last is None or self._last[0] != revision:
+                return None
+            _, at, stream = self._last
+            self._last = None
+            return stream if time.monotonic() - at < STREAM_REREAD_SECONDS else None
+
+
 class _Call(NamedTuple):
     """One request, as the boundary table sees it."""
 
@@ -346,6 +378,7 @@ class _Call(NamedTuple):
     checkpoint: Callable[[], None] | None = None
     owns_runner: bool = True
     runner_identity: tuple[str, str] | None = None
+    handoff: _PlanningHandoff | None = None
 
     def store(self) -> sqlite3.Connection:
         """This request's connection, for a boundary whose policy declares one."""
@@ -565,14 +598,18 @@ def _planning_read(call: _Call) -> _Answer | None:
                 400, "invalid_request", "Exact scope is supported by the Planning model read"
             )
         routing = PlanningRouting(call.store(), db_path())
-        return _read_model_answer(
-            routing.planning_read_model(
-                call.parameters,
-                lambda conn, key, project: planning_views.planning_payload(
-                    conn, space=key, project=project
-                ),
+
+        def load(conn: sqlite3.Connection, key: str, project: str | None) -> _Answer:
+            if conn is call.conn and call.handoff is not None:
+                stream = PlanningStream()
+                first = stream.refresh(conn, space=key, project=project)
+                if first is not None:
+                    return _read_model_answer(first, (call.handoff, stream))
+            return _read_model_answer(
+                planning_views.planning_payload(conn, space=key, project=project)
             )
-        )
+
+        return routing.planning_read_model(call.parameters, load)
     # Planning reads an item's usage, Quota its share of each week and Analytics what its
     # context held; the usage reads join them here, as the exact card read is handed its loader.
     answer = planning_api.handle_get(
@@ -594,10 +631,16 @@ def _planning_read(call: _Call) -> _Answer | None:
     return answer
 
 
-def _read_model_answer(payload: Mapping[str, object]) -> _Answer:
+def _read_model_answer(
+    payload: Mapping[str, object],
+    handoff: tuple[_PlanningHandoff, PlanningStream] | None = None,
+) -> _Answer:
     """A space's read model, carrying the revision its event stream compares with."""
 
-    _revision, text = read_model_text(payload)
+    revision, text = read_model_text(payload)
+    if handoff is not None:
+        slot, stream = handoff
+        slot.offer(revision, stream)
     return _Raw(200, text.encode("utf-8"), "application/json")
 
 
@@ -617,7 +660,7 @@ def _execution_read(call: _Call) -> _Answer | None:
 
 def _analytics_read(call: _Call) -> _Answer | None:
     return analytics_api.handle_get(
-        call.store(), call.path, call.parameters, checkpoint=call.checkpoint
+        call.store(), call.path, call.parameters, checkpoint=call.checkpoint, share_segments=True
     )
 
 
@@ -1094,6 +1137,7 @@ class PlatformHTTPServer(ThreadingHTTPServer):
 
         if server_address[0] != "127.0.0.1":
             raise ValueError("Valkama HTTP must bind exactly 127.0.0.1")
+        self.planning_handoff = _PlanningHandoff()
         super().__init__(server_address, request_handler, bind_and_activate=adopted is None)
         if adopted is not None:
             self.socket.close()
@@ -1280,6 +1324,7 @@ class Handler(BaseHTTPRequestHandler):
                 checkpoint=self._check_reader if cancellable else None,
                 owns_runner=self.server.owns_runner,
                 runner_identity=self.server.runner_identity,
+                handoff=self.server.planning_handoff,
             )
             try:
                 answer = boundary.run(call)
@@ -1915,8 +1960,23 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                 return chunk is not None
 
+            planning = (
+                self.server.planning_handoff.take(since)
+                if exact_parameters is not None and since is not None
+                else None
+            ) or PlanningStream()
+            last_read: float
+
+            def refresh(
+                selected: sqlite3.Connection, key: str | None, project: str | None
+            ) -> dict | None:
+                # Attached stores may have an older schema and are reopened on each read.
+                if selected is not conn:
+                    return planning_views.planning_payload(selected, space=key, project=project)
+                return planning.refresh(selected, space=key, project=project)
+
             def push() -> None:
-                nonlocal since
+                nonlocal since, last_read
                 current: object
                 frame: bytes | None
                 if view == "live":
@@ -1927,18 +1987,21 @@ class Handler(BaseHTTPRequestHandler):
                         # the stream is open refuses here and closes the stream.
                         model = PlanningRouting(conn, db_path()).planning_read_model(
                             exact_parameters,
-                            lambda selected, key, project: planning_views.planning_payload(
-                                selected, space=key, project=project
-                            ),
+                            refresh,
                         )
                     else:
-                        model = planning_views.planning_payload(conn, space=board)
-                    revision, text = read_model_text(model)
-                    if since == revision:
-                        frame = frames.held(text, revision)
+                        model = refresh(conn, board, None)
+                    if model is None:
+                        frame = frames.quiet() if since is None else frames.held(since)
+                        since = None
                     else:
-                        frame = frames.frame(text, event_id=revision)
-                    since = None
+                        last_read = time.monotonic()
+                        revision, text = read_model_text(model)
+                        if since == revision:
+                            frame = frames.held(revision)
+                        else:
+                            frame = frames.frame(text, event_id=revision)
+                        since = None
                 else:
                     if view == "activity":
                         current = planning_views.activity_feed(conn)
@@ -1954,10 +2017,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
 
             try:
+                last_read = time.monotonic()
                 push()
                 agent_news(True)
                 send_live()
-                last_read = time.monotonic()
                 while True:
                     changed = False
                     try:
@@ -1976,7 +2039,10 @@ class Handler(BaseHTTPRequestHandler):
                     pushed = changed or current_version != observed_version or reread
                     if pushed:
                         observed_version = current_version
-                        last_read = time.monotonic()
+                        if view != "planning":
+                            last_read = time.monotonic()
+                        elif reread:
+                            planning = PlanningStream()
                         push()
                     agent_news(pushed)
                     # A read model's frames say when the stream is quiet; `live` has none.

@@ -92,6 +92,51 @@ class ConditionChecksTests(unittest.TestCase):
     def bind(self, **evidence: object) -> None:
         self.apply(checklist_ticks=[{"item_id": self.step, "evidence": evidence}])
 
+    def attach(self, *hashes: str) -> None:
+        item = service.get_work_item(self.conn, self.ref)["work_item_id"]
+        for commit in hashes:
+            identity = self.conn.execute(
+                "INSERT INTO commits(project_id, hash, reported_at) VALUES ('repo', ?, '2026-01-01')",
+                (commit,),
+            ).lastrowid
+            self.conn.execute(
+                "INSERT INTO work_item_commits(work_item_id, commit_id, attached_by) VALUES (?,?,?)",
+                (item, identity, "migrated"),
+            )
+        self.conn.commit()
+
+    def test_batch_reads_commit_paths_once_and_keeps_each_commits_limit(self) -> None:
+        def git(*args: str) -> str:
+            return (
+                check_receipts.git(
+                    str(self.repo), "-c", "user.name=Tests", "-c", "user.email=t@example.org", *args
+                )
+                .decode("ascii")
+                .strip()
+            )
+
+        empty = git("rev-parse", "HEAD")
+        git("add", "--", self.file.name)
+        first = git("commit-tree", git("write-tree"), "-m", "root")
+        (self.repo / "second").write_text("added")
+        git("add", "second")
+        tree = git("write-tree")
+        merge = git("commit-tree", tree, "-p", first, "-p", empty, "-m", "merge")
+        self.attach(empty, first, merge)
+        with mock.patch.object(check_receipts, "git", wraps=check_receipts.git) as calls_to_git:
+            result = self.apply(
+                update={"title": "Changed"}, checklist_ticks=[{"item_id": self.step}]
+            )
+        self.assertEqual(["second", self.file.name], result["verification"]["unmentioned_paths"])
+        self.assertFalse(result["verification"]["incomplete"])
+        self.assertEqual(1, calls_to_git.call_count)
+        with mock.patch.object(check_receipts, "MAX_FILES", 2):
+            self.assertTrue(self.check()["incomplete"])
+        self.attach("1" * len(empty), first[:9])
+        partial = self.check()
+        self.assertTrue(partial["incomplete"])
+        self.assertEqual(["second", self.file.name], partial["unmentioned_paths"])
+
     def test_an_unreadable_or_oversize_tree_never_looks_like_a_valid_check(self) -> None:
         root = check_receipts.repository(str(self.repo))
         head, fingerprint, paths = check_receipts.snapshot(root)
@@ -148,6 +193,8 @@ class ConditionChecksTests(unittest.TestCase):
         self.assertEqual(("current", 0), (run["state"], run["exit_code"]))
         self.bind(receipt=run["id"])
         self.assertEqual(run, self.check()["conditions"][self.step])
+        for read in (service.get_work_item, service.get_work_item_brief):
+            self.assertNotIn("proof", read(self.conn, self.ref)["checklist"][0])
         self.assertEqual(["норма.txt"], self.check()["unmentioned_paths"])
         self.apply(summary={"done": "Updated норма.txt", "next": "Review"})
         self.assertEqual([], self.check()["unmentioned_paths"])

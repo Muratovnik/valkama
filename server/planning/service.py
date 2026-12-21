@@ -377,18 +377,8 @@ def ordered_item_ids(conn: sqlite3.Connection, space_id: str) -> list[str]:
     Load the sort keys and tree once. No other space contributes a row and no
     brief record is built just to retrieve its id.
     """
-    rows = conn.execute(
-        "SELECT i.work_item_id, i.parent_id, i.priority, i.created_at, i.number,"
-        " s.position AS state_position, p.key AS space_key"
-        " FROM work_items i"
-        " JOIN workflow_states s ON s.state_id = i.state_id"
-        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
-        " WHERE i.planning_space_id = ?",
-        (space_id,),
-    ).fetchall()
     tree = item_tree.of_spaces(conn, [space_id])
-    rows.sort(key=lambda row: queue.list_key(row, tree))
-    return [str(row["work_item_id"]) for row in rows]
+    return queue.ordered_item_ids(conn, space_id, tree)
 
 
 def list_work_items_page(
@@ -474,9 +464,10 @@ def search_work_items(
 
     # A merge may transfer a matching question between ranking and presentation.
     with read_snapshot(conn):
-        rows, present = _search_rows(
+        text = model.text_field(query, "query", limit=MAX_QUERY)
+        rows, matcher = _search_rows(
             conn,
-            model.text_field(query, "query", limit=MAX_QUERY),
+            text,
             space_id=_space_id(conn, space),
             label=_label(label) if label is not None else None,
             closed=None if open_items is None else not open_items,
@@ -484,13 +475,18 @@ def search_work_items(
             similar=similar,
             limit=limit,
             offset=offset,
-            finder=finder,
         )
-        return present(rows)
+        items = _search_briefs(conn, rows)
+        if matcher is not None:
+            if finder:
+                words.finder_details(conn, rows, items, text, matcher)
+            else:
+                _add_details(items, words.page_hits(conn, rows, matcher))
+        return items
 
 
 #: The rows one query found, best first, and how a list shows them.
-_Found = tuple[list[sqlite3.Row], Callable[[Sequence[sqlite3.Row]], list[dict]]]
+_Found = tuple[list[sqlite3.Row], words.Words | words.Phrase | None]
 
 
 def _space_id(conn: sqlite3.Connection, space: str | None) -> str | None:
@@ -511,7 +507,6 @@ def _search_rows(
     limit: int,
     offset: int,
     among: list[str] | None = None,
-    finder: bool = False,
 ) -> _Found:
     """The rows of one query of `search_work_items`, read as that search reads it, and
     how a list shows them; `among`, when given, keeps only the items it names by id.
@@ -533,7 +528,7 @@ def _search_rows(
             closed=closed,
             among=among,
         )
-        return list(picked or []), lambda shown: _presented(conn, shown)
+        return list(picked or []), None
     found = [] if exact else words.stems(text)
     if found and model.exact_reference(text) is None and model.exact_number(text) is None:
         rows = words.search_rows(
@@ -547,7 +542,7 @@ def _search_rows(
             among=among,
         )
         if rows is not None:
-            return rows, _showing(conn, text, words.Words(found), finder=finder)
+            return rows, words.Words(found)
     return _phrase_rows(
         conn,
         text,
@@ -557,38 +552,23 @@ def _search_rows(
         label=label,
         closed=closed,
         among=among,
-        finder=finder,
     )
 
 
-def _presented(
-    conn: sqlite3.Connection,
-    rows: Sequence[sqlite3.Row],
-    matcher: words.Words | words.Phrase | None = None,
-    *,
-    finder: str | None = None,
-) -> list[dict]:
-    """The items a search found as a list shows them, each saying where `matcher` finds
-    the query: the comment, question or summary holding it (`words.page_hits`), or, for
-    the finder that typed `finder`, the one field holding it (`words.finder_details`)."""
-
-    tree = item_tree.of_spaces(conn, {str(row["planning_space_id"]) for row in rows})
-    items = read_model.briefs(conn, rows, tree=tree, search=True)
-    if matcher is None:
-        return items
-    if finder is not None:
-        words.finder_details(conn, rows, items, finder, matcher)
-        return items
-    details = words.page_hits(conn, rows, matcher)
-    for row, item in zip(rows, items, strict=True):
-        item.update(details[str(row["work_item_id"])])
-    return items
+def _search_briefs(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
+    if not rows:
+        return []
+    tree = item_tree.of_spaces(
+        conn,
+        {str(row["planning_space_id"]) for row in rows},
+        page=[str(row["work_item_id"]) for row in rows],
+    )
+    return read_model.briefs(conn, rows, tree=tree, search=True)
 
 
-def _showing(
-    conn: sqlite3.Connection, text: str, matcher: words.Words | words.Phrase, *, finder: bool
-) -> Callable[[Sequence[sqlite3.Row]], list[dict]]:
-    return lambda shown: _presented(conn, shown, matcher, finder=text if finder else None)
+def _add_details(items: list[dict], details: dict[str, dict[str, object]]) -> None:
+    for item in items:
+        item.update(details.get(str(item["work_item_id"]), {}))
 
 
 def _phrase_rows(
@@ -601,7 +581,6 @@ def _phrase_rows(
     label: str | None,
     closed: bool | None,
     among: list[str] | None,
-    finder: bool = False,
 ) -> _Found:
     """The search before the word index: the whole query as one substring of any text
     an item is found by (`words.phrase_clause`)."""
@@ -639,7 +618,7 @@ def _phrase_rows(
         values.append(number)
     query += " ORDER BY " + order + " LIMIT ? OFFSET ?"
     rows = conn.execute(query, (*values, limit, offset)).fetchall()
-    return rows, _showing(conn, text, words.Phrase(text), finder=finder)
+    return rows, words.Phrase(text)
 
 
 def search_work_items_page(
@@ -684,48 +663,38 @@ def search_work_items_page(
     many = len(texts) > 1
     size = max(1, min(int(limit), MAX_SEARCH_PAGE))
     with read_snapshot(conn):
-        if many:
-            page, read = _merged_page(
-                conn,
-                texts,
-                space_id=_space_id(conn, space),
-                label=_label(label) if label is not None else None,
-                closed=None if open_items is None else not open_items,
-                exact=exact,
-                similar=similar,
-                size=size,
-                offset=model.count_field(offset, "offset"),
-            )
-            truncated = any(count > offset + size for count in read.values())
-        else:
-            found = search_work_items(
-                conn,
-                texts[0],
-                space=space,
-                limit=size + 1,
-                offset=offset,
-                label=label,
-                exact=exact,
-                open_items=open_items,
-                similar=similar,
-            )
-            page = {str(item["work_item_id"]): item for item in found[:size]}
-            read = {texts[0]: len(found)}
-            truncated = len(found) > size
-        loosen = [
-            text
-            for text in texts
-            if any_word and not (exact or similar or offset) and read[text] < ANY_WORD_BELOW
-        ]
-        answer = _page(list(page.values()), size, offset, truncated=truncated)
-        loose: dict[str, dict] = {}
-        for text in loosen:
-            found = _any_word(
-                conn, text, space=space, label=label, open_items=open_items, seen=[*page, *loose]
-            )
-            _gather(loose, found, text if many else None)
+        space_id = _space_id(conn, space)
+        label = _label(label) if label is not None else None
+        closed = None if open_items is None else not open_items
+        offset = model.count_field(offset, "offset")
+        page, details, read = _merged_page(
+            conn,
+            texts,
+            space_id=space_id,
+            label=label,
+            closed=closed,
+            exact=exact,
+            similar=similar,
+            size=size,
+            offset=offset,
+        )
+        truncated = any(count > offset + size for count in read.values())
+        loose: dict[str, sqlite3.Row] = {}
+        if any_word and not (exact or similar or offset):
+            for text in texts:
+                if read[text] >= ANY_WORD_BELOW:
+                    continue
+                for row in _any_word(
+                    conn, text, space_id=space_id, label=label, closed=closed, seen=[*page, *loose]
+                ):
+                    key = str(row["work_item_id"])
+                    loose[key] = row
+                    details[key] = {"found_by": [text]} if many else {}
+        items = _search_briefs(conn, [*page.values(), *loose.values()])
+        _add_details(items, details)
+        answer = _page(items[: len(page)], size, offset, truncated=truncated)
         if loose:
-            answer["any_word"] = list(loose.values())
+            answer["any_word"] = items[len(page) :]
         return answer
 
 
@@ -740,18 +709,18 @@ def _merged_page(
     similar: bool,
     size: int,
     offset: int,
-) -> tuple[dict[str, dict], dict[str, int]]:
-    """The items of several queries whose best place lies on the page, by id, each
-    naming the queries that found it; and how many rows each query had, read from its
-    first place to one past the page.
+) -> tuple[dict[str, sqlite3.Row], dict[str, dict[str, object]], dict[str, int]]:
+    """Page rows by id, each row's match details and the end reached by each query.
 
-    Each query is read from its first place, because an item answered on an earlier
-    page is one that any query places there. A query that places an item of the page
-    beyond what was read is asked about those items alone, so `found_by` is the same
-    whichever page the item falls on.
+    A single query skips straight to the page. With several, read from the start
+    to exclude items any query placed earlier. Check unread matches separately
+    so found_by includes even a query that ranks an item far beyond this page.
     """
 
-    def first(text: str, count: int, among: list[str] | None = None) -> _Found:
+    many = len(texts) > 1
+    skip = offset if many else 0
+
+    def read(text: str, count: int, among: list[str] | None = None) -> _Found:
         return _search_rows(
             conn,
             text,
@@ -761,57 +730,51 @@ def _merged_page(
             exact=exact,
             similar=similar,
             limit=count,
-            offset=0,
+            offset=0 if many else offset,
             among=among,
         )
 
-    reads = {text: first(text, offset + size + 1) for text in texts}
-    best: dict[str, int] = {}
-    for rows, _present in reads.values():
-        for place, row in enumerate(rows):
+    reads = {text: read(text, skip + size + 1) for text in texts}
+    earlier = {str(row["work_item_id"]) for rows, _matcher in reads.values() for row in rows[:skip]}
+    page: dict[str, sqlite3.Row] = {}
+    details: dict[str, dict[str, object]] = {}
+    for rows, matcher in reads.values():
+        owned = []
+        for row in rows[skip : skip + size]:
             key = str(row["work_item_id"])
-            best[key] = min(best.get(key, place), place)
-    # The page's rows, each kept by the first query placing it on the page.
-    kept: dict[str, tuple[str, sqlite3.Row]] = {}
-    for text, (rows, _present) in reads.items():
-        for row in rows[offset : offset + size]:
-            key = str(row["work_item_id"])
-            if best[key] >= offset:
-                kept.setdefault(key, (text, row))
-    shown: dict[str, dict] = {}
-    for text, (_rows, present) in reads.items():
-        for item in present([row for owner, row in kept.values() if owner == text]):
-            shown[str(item["work_item_id"])] = item
-    for text, (rows, _present) in reads.items():
-        found = {str(row["work_item_id"]) for row in rows}
-        unread = [key for key in kept if key not in found]
-        if unread:
-            found.update(str(row["work_item_id"]) for row in first(text, len(unread), unread)[0])
-        for key in kept:
-            if key in found:
-                shown[key].setdefault("found_by", []).append(text)
-    page = {key: shown[key] for key in kept}
-    return page, {text: len(rows) for text, (rows, _present) in reads.items()}
-
-
-def _gather(into: dict[str, dict], found: list[dict], text: str | None) -> None:
-    """Add items once each, by id; with `text`, each names the queries that found it."""
-
-    for item in found:
-        kept = into.setdefault(str(item["work_item_id"]), item)
-        if text is not None:
-            kept.setdefault("found_by", []).append(text)
+            if key not in earlier and key not in page:
+                page[key] = row
+                owned.append(row)
+        if owned and matcher is not None:
+            details.update(words.page_hits(conn, owned, matcher))
+    if many:
+        found_by: dict[str, list[str]] = {key: [] for key in page}
+        for text, (rows, _matcher) in reads.items():
+            found = {str(row["work_item_id"]) for row in rows}
+            unread = [key for key in page if key not in found]
+            if unread:
+                found.update(str(row["work_item_id"]) for row in read(text, len(unread), unread)[0])
+            for key in page:
+                if key in found:
+                    found_by[key].append(text)
+        for key in page:
+            details.setdefault(key, {})["found_by"] = found_by[key]
+    return (
+        page,
+        details,
+        {text: offset - skip + len(rows) for text, (rows, _matcher) in reads.items()},
+    )
 
 
 def _any_word(
     conn: sqlite3.Connection,
     text: str,
     *,
-    space: str | None,
+    space_id: str | None,
     label: str | None,
-    open_items: bool | None,
+    closed: bool | None,
     seen: list[str],
-) -> list[dict]:
+) -> list[sqlite3.Row]:
     """The items holding any word of a query of several words, the ones in `seen` left
     out; nothing for a reference or a number, which are read as a phrase."""
 
@@ -822,13 +785,13 @@ def _any_word(
     rows = words.any_rows(
         conn,
         words.any_stems(text),
-        space_id=_space_id(conn, space),
+        space_id=space_id,
         limit=ANY_WORD_LIMIT,
-        label=_label(label) if label is not None else None,
-        closed=None if open_items is None else not open_items,
+        label=label,
+        closed=closed,
         excluded=seen,
     )
-    return _presented(conn, rows or [])
+    return rows or []
 
 
 def _page(found: list[dict], size: int, offset: int, *, truncated: bool) -> dict:
@@ -4411,8 +4374,10 @@ def lapsed_holds(
         "SELECT i.* FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id", clauses
     )
     mine = calls.confirmed_session()
-    for row in conn.execute(query + " ORDER BY i.number", parameters).fetchall():
-        asked = leases.question_stands(conn, row)
+    rows = conn.execute(query + " ORDER BY i.number", parameters).fetchall()
+    standing = leases.questions_standing(conn, rows)
+    for row in rows:
+        asked = row["work_item_id"] in standing
         lease = leases.lease(conn, row, settings=settings, asked=asked)
         lapsed = lease is not None and leases.lapsed(lease) and not _calling(lease, mine)
         claim = lease if lapsed else None

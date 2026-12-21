@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import http_surface, store, watchers
-from server.planning import service
+from server.planning import service, views
 from server.projects import project_registry
 from tests.registry_fixtures import registry_bytes
 
@@ -140,6 +140,52 @@ class LiveStreamTests(unittest.TestCase):
                 found.append((name, json.loads(line[6:])))
                 name = "message"
         return found
+
+    def test_a_slow_subscriber_keeps_one_wakeup_and_hears_the_next_change(self) -> None:
+        registry = watchers.Watchers()
+        stream = registry.subscribe()
+        for _ in range(10):
+            registry.publish("changed")
+        self.assertEqual("changed", stream.get_nowait())
+        self.assertTrue(stream.empty())
+        registry.publish("changed")
+        self.assertEqual("changed", stream.get_nowait())
+
+    def test_a_planning_stream_skips_unrelated_commits_then_sends_a_changed_item(self) -> None:
+        handler = mock.Mock(headers={})
+        handler._open_store.return_value = store.connect()
+        writer = store.connect()
+        self.addCleanup(writer.close)
+        ticks = iter(["unpin", "rename"])
+
+        def wait(*, timeout: float) -> None:
+            self.assertGreater(timeout, 0)
+            match next(ticks, None):
+                case "unpin":
+                    service.pin_work_item(writer, self.reference, False)
+                case "rename":
+                    service.update_work_item(writer, self.reference, title="Renamed")
+                case _:
+                    raise BrokenPipeError
+            writer.commit()
+
+        with (
+            mock.patch.object(watchers, "WATCHERS") as registry,
+            mock.patch.object(views, "planning_payload", wraps=views.planning_payload) as build,
+            mock.patch.object(
+                http_surface, "read_model_text", wraps=http_surface.read_model_text
+            ) as encode,
+        ):
+            registry.subscribe.return_value.get.side_effect = wait
+            http_surface.Handler._stream_events(handler, "LIVE")
+        models = [
+            json.loads(data.split(b"data: ", 1)[1])
+            for (data,), _ in handler.wfile.write.call_args_list
+            if data.startswith(b"id:")
+        ]
+        self.assertEqual(["Pinned", "Renamed"], [m["work_items"][0]["title"] for m in models])
+        self.assertEqual(2, build.call_count)
+        self.assertEqual(2, encode.call_count)
 
     def test_a_live_stream_carries_only_the_frame(self) -> None:
         response = self.open("/api/events?view=live")

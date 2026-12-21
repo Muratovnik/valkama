@@ -17,7 +17,8 @@ from typing import ClassVar
 from unittest import mock
 
 from server import store
-from server.planning import requests, service, words
+from server.planning import item_tree, requests, service, words
+from tests.planning_tree import Tree
 
 
 def field(label: str) -> dict:
@@ -354,7 +355,8 @@ class WordSearchTests(_Store):
                     )
             return mock.DEFAULT
 
-        with mock.patch.object(service, "_presented", wraps=service._presented, side_effect=merge):
+        explain = "finder_details" if mode == "finder" else "page_hits"
+        with mock.patch.object(words, explain, wraps=getattr(words, explain), side_effect=merge):
             if mode == "page":
                 [item] = service.search_work_items_page(self.conn, [query, "Absent"])["work_items"]
             else:
@@ -638,6 +640,47 @@ class SearchPageTests(_Store):
                 self.assertNotIn(
                     "found_by", {key for row in self.page(asked)["work_items"] for key in row}
                 )
+
+    def test_one_tree_covers_the_page_and_its_looser_matches_across_spaces(self) -> None:
+        service.create_planning_space(self.conn, name="Other", key="OTH")
+        main = self.item("Brass valve")
+        other = service.create_work_item(self.conn, space="OTH", title="Copper pipe")
+        spare = service.create_work_item(self.conn, space="OTH", title="Brass spool")
+        for queries, expected in (
+            (["brass valve"], [main]),
+            (["brass valve", "copper pipe"], [main, other]),
+        ):
+            with self.subTest(queries=queries):
+                with mock.patch.object(item_tree, "of_spaces", wraps=item_tree.of_spaces) as trees:
+                    answer = self.page(queries, any_word=True)
+                self.assertEqual(self.references(expected), self.references(answer["work_items"]))
+                self.assertEqual([spare["reference"]], self.references(answer["any_word"]))
+                trees.assert_called_once()
+
+    def test_a_short_page_reads_only_the_branches_it_shows(self) -> None:
+        for number in range(12):
+            self.item(f"Other work {number}")
+        one = self.item("Brass valve")
+        with mock.patch.object(item_tree, "_node", wraps=item_tree._node) as nodes:
+            answer = self.page(["valve"])
+        self.assertEqual([one["reference"]], self.references(answer["work_items"]))
+        self.assertEqual(1, nodes.call_count)
+
+    def test_a_page_keeps_ancestor_blockers_and_the_start_below_a_container(self) -> None:
+        tree = Tree(self.conn)
+        goal = tree.add("G", kind="goal", state="container")
+        stage = tree.add("S", kind="stage", state="container", parent="G")
+        task = tree.add("t", state="dev", started=True, parent="S")
+        tree.add("sibling", state="ready", parent="G")
+        tree.add("blocker", state="ready")
+        tree.block("blocker", "G")
+        leaf = item_tree.of_spaces(self.conn, [tree.space_id], page=[task])
+        self.assertEqual({task, stage, goal}, set(leaf.nodes))
+        self.assertEqual([tree.refs["blocker"]], leaf.waits_for(goal))
+        branch = item_tree.of_spaces(self.conn, [tree.space_id], page=[stage])
+        self.assertEqual({task, stage, goal}, set(branch.nodes))
+        self.assertEqual("in_progress", branch.container_state(stage))
+        self.assertEqual(leaf.started_at(task), branch.started_at(stage))
 
     def test_a_page_of_several_queries_is_cut_when_any_query_had_more(self) -> None:
         for number in range(3):

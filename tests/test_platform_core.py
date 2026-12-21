@@ -405,13 +405,16 @@ class PlatformHttpBoundaryTests(unittest.TestCase):
         self.assertEqual([], watchers.WATCHERS._queues)
 
     def test_an_open_stream_says_what_time_alone_changed_with_nothing_written(self) -> None:
-        said = {"live_work": "before"}
+        payload = http_surface.planning_views.planning_payload
+        said = "before"
         client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
         response = None
         try:
             with (
                 mock.patch.object(
-                    http_surface.planning_views, "planning_payload", lambda *_, **__: said
+                    http_surface.planning_views,
+                    "planning_payload",
+                    lambda *args, **kwargs: {**payload(*args, **kwargs), "live_work": {said: {}}},
                 ),
                 mock.patch.object(http_surface, "STREAM_REREAD_SECONDS", 0.1),
             ):
@@ -420,7 +423,7 @@ class PlatformHttpBoundaryTests(unittest.TestCase):
                 # The read model's frame names its revision first.
                 self.assertTrue(response.readline().startswith(b"id: "))
                 self.assertIn(b"before", response.readline())
-                said = {"live_work": "after"}
+                said = "after"
                 deadline = time.monotonic() + 3
                 line = response.readline()
                 # The live-work frame comes as a named event: the read model is unnamed.

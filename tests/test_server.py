@@ -61,7 +61,7 @@ class EventFrameTests(unittest.TestCase):
 
     def test_a_payload_the_client_holds_is_not_sent_now_or_later(self) -> None:
         frames = http_surface.EventFrames(clock=lambda: 0.0)
-        self.assertEqual(b"id: r1\nevent: current\ndata: r1\n\n", frames.held('{"a": 1}', "r1"))
+        self.assertEqual(b"id: r1\nevent: current\ndata: r1\n\n", frames.held("r1"))
         self.assertIsNone(frames.frame('{"a": 1}', event_id="r1"))
         self.assertEqual(b'id: r2\ndata: {"a": 2}\n\n', frames.frame('{"a": 2}', event_id="r2"))
 
@@ -73,6 +73,18 @@ class EventFrameTests(unittest.TestCase):
         for refused in ({}, {"revision": "r"}):
             with self.subTest(payload=refused), self.assertRaises(ValueError):
                 http_surface.read_model_text(refused)
+
+    def test_only_one_matching_stream_can_take_the_latest_read_while_fresh(self) -> None:
+        slot = http_surface._PlanningHandoff()
+        stream = http_surface.PlanningStream()
+        slot.offer("first", stream)
+        slot.offer("second", stream)
+        self.assertIsNone(slot.take("first"))
+        self.assertIs(stream, slot.take("second"))
+        self.assertIsNone(slot.take("second"))
+        with mock.patch.object(http_surface, "STREAM_REREAD_SECONDS", 0):
+            slot.offer("old", stream)
+            self.assertIsNone(slot.take("old"))
 
     def test_a_change_after_dedup_is_still_delivered(self) -> None:
         frames = http_surface.EventFrames(clock=lambda: 0.0)

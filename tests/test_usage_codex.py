@@ -393,6 +393,26 @@ class CodexRootTests(CodexCase):
         self.read()
         self.assertEqual(7, self.tokens("input_tokens"))
 
+    def test_a_settled_thread_moves_to_the_archive_and_gains_new_bytes(self) -> None:
+        home = self.root / "home"
+        path = home / "sessions" / "2030/03/04" / "rollout-sess-1.jsonl"
+        self.codex_session("sess-1", str(path))
+        self.ticks((0, HOUR))
+        run = CodexRun(path, "sess-1")
+        self.one_turn(run, 7)
+        self.read()
+        self.read()
+        run.started(30)
+        run.usage_record(35, input_tokens=13, cached=0, output=1)
+        run.complete(40)
+        archive = home / "archived_sessions" / path.name
+        archive.parent.mkdir()
+        path.rename(archive)
+        with mock.patch("server.telemetry.usage_targets.WALK_SECONDS", 0):
+            self.read()
+        self.assertEqual(20, self.tokens("input_tokens"))
+        self.assertEqual(str(archive), self.run_row()["path"])
+
     def test_rollout_metadata_after_a_preamble_and_nested_spawn_identify_children(self) -> None:
         parent = self.rollout()
         for name in ("later", "nested"):

@@ -346,14 +346,14 @@ def _spawner(target: Target) -> tuple[str, str] | None:
     return (target.session, "" if thread == target.session else thread)
 
 
-def source(target: Target) -> str | None:
+def source(target: Target, bounds: tuple[str, ...] | None = None) -> str | None:
     """The file a run is read from: its own path while it is there, else Valkama's archive.
 
     A Codex rollout's own path is there compressed as well (`rollouts.located`).
     """
 
     own = rollouts.located(target.path)
-    if own is not None and transcript_roots.readable(own):
+    if own is not None and transcript_roots.readable(own, bounds):
         return own
     return target.archive if target.archive and os.path.isfile(target.archive) else None
 
@@ -466,6 +466,8 @@ class Collector:
         self.conn = conn
         self.store_path = store_path
         self.finder = Finder(conn, transcripts.directory(store_path))
+        self._visited: set[tuple[str, str]] = set()
+        self._backlog = False
 
     def run_pass(self, report: Callable[[str], None], seconds: float = PASS_SECONDS) -> bool:
         """Read what is new, for about `seconds`; whether anything was left for the next pass."""
@@ -473,15 +475,31 @@ class Collector:
         work = _Pass(
             liveness.Coverage(liveness.intervals(self.store_path)), time.monotonic() + seconds
         )
+        started = False
+        work.backlog = self._backlog
+        previous = self.finder.bounds
         for target in self.finder.targets(work.moved):
-            if time.monotonic() >= work.deadline:
+            if previous != self.finder.bounds:
+                self._visited.clear()
+                previous = self.finder.bounds
+            key = target.session, target.agent
+            if key in self._visited:
+                # Skipped files cannot establish that an ended session is settled.
+                work.moved.add(target.session)
+                continue
+            if seconds <= 0 or (started and time.monotonic() >= work.deadline):
+                self._backlog = work.backlog
                 return True
+            started = True
+            self._visited.add(key)
             try:
                 self._read(target, work)
             except (OSError, *rollouts.DAMAGED):
                 self._mark(target, "unreadable")
             except Exception as error:  # noqa: BLE001 -- one run must not cost the others
                 report(f"usage reader skipped a run: {type(error).__name__}")
+        self._visited.clear()
+        self._backlog = False
         return work.backlog
 
     # -- reading one ----------------------------------------------------------
@@ -491,7 +509,7 @@ class Collector:
 
         conn = self.conn
         select = (
-            "SELECT * FROM usage_runs WHERE session_id = ? AND agent_id = ?",
+            "SELECT id, path, status, read_offset FROM usage_runs WHERE session_id = ? AND agent_id = ?",
             (target.session, target.agent),
         )
         found = conn.execute(*select).fetchone()
@@ -516,9 +534,16 @@ class Collector:
             self.conn.execute("UPDATE usage_runs SET status = ? WHERE id = ?", (status, run["id"]))
 
     def _read(self, target: Target, work: _Pass) -> None:
-        path = source(target)
+        path = source(target, self.finder.bounds)
         if path is None:
             self._mark(target, "missing")
+            return
+        # A compressed file's size can require reading its contents.
+        if (
+            rollouts.is_compressed(path)
+            and path != target.archive
+            and not transcript_roots.readable(path)
+        ):
             return
         size = rollouts.size(path)
         run = self._run(target, path)
@@ -531,21 +556,27 @@ class Collector:
                 self._mark(target, "reading")
             return
         work.moved.add(target.session)
+        if path != target.archive and not transcript_roots.readable(path):
+            return
         with rollouts.open_bytes(path) as handle:
             while True:
-                if time.monotonic() >= work.deadline:
-                    work.backlog = True
-                    return
                 lines, reached, more = _read_lines(handle, offset, CHUNK_BYTES)
                 if reached == offset:
                     return
-                run = self._run(target, path)
-                if int(run["read_offset"]) != offset or not self._apply(
-                    run, target, lines, reached, work
+                run = self.conn.execute(
+                    "SELECT * FROM usage_runs WHERE id = ?", (run["id"],)
+                ).fetchone()
+                if (
+                    run is None
+                    or int(run["read_offset"]) != offset
+                    or not self._apply(run, target, lines, reached, work)
                 ):
                     return
                 offset = reached
                 if not more:
+                    return
+                if time.monotonic() >= work.deadline:
+                    work.backlog = True
                     return
 
     def _apply(

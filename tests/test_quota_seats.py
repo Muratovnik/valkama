@@ -442,6 +442,29 @@ class AccountTests(_Seats):
         self.sample("2030-03-04T09:05:00Z", SEAT_A, session=None, organization=OTHER)
         self.assertEqual(by_uuid(ACCOUNT_B, SEAT_A, OTHER), self.account_of("2030-03-04T09:05:00Z"))
 
+    def test_an_account_depends_on_the_full_sample_identity_and_the_current_read(self) -> None:
+        self.poll("2030-02-26T09:00:00Z", SEAT_A_BEFORE, account=ACCOUNT_A,
+                  resets_at="2030-03-01T09:00:00Z")  # fmt: skip
+        resolver = accounts.Resolver(self.conn, [SEAT_A, SEAT_B])
+        carried = accounts.Account(ORGANIZATION, ACCOUNT_A, "5T09:00Z")
+        self.assertEqual(carried, resolver.account(SEAT_A, ORGANIZATION, None))
+        self.assertEqual(
+            accounts.Account(OTHER, None, "5T09:00Z"), resolver.account(SEAT_A, OTHER, None)
+        )
+        self.assertEqual(
+            accounts.Account(ORGANIZATION, ACCOUNT_B, "5T09:00Z"),
+            resolver.account(SEAT_A, ORGANIZATION, ACCOUNT_B),
+        )
+        self.assertEqual(
+            accounts.Account(ORGANIZATION, None, "5T19:00Z"),
+            resolver.account(SEAT_B, ORGANIZATION, None),
+        )
+        self.assertEqual(carried, resolver.account(SEAT_A, ORGANIZATION, None))
+
+        self.poll("2030-03-04T09:00:00Z", SEAT_A, account=ACCOUNT_B)
+        fresh = accounts.Resolver(self.conn, [SEAT_A])
+        self.assertEqual(by_uuid(ACCOUNT_B, SEAT_A), fresh.account(SEAT_A, ORGANIZATION, None))
+
     def test_an_account_with_another_seat_that_week_is_not_carried_over(self) -> None:
         self.poll("2030-02-26T09:00:00Z", SEAT_A_BEFORE, account=ACCOUNT_A,
                   resets_at="2030-03-01T09:00:00Z")  # fmt: skip

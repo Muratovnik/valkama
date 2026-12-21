@@ -212,7 +212,7 @@ class EnvironmentTests(Case):
         run.prompt(0)
         run.end_turn(10)
         # The share is not there in a test, so the bytes come from a file of its own.
-        with mock.patch.object(usage_collect, "source", lambda _target: str(local)):
+        with mock.patch.object(usage_collect, "source", return_value=str(local)):
             self.read()
         self.assertEqual(
             ["terminal@wsl:Ubuntu-24.04"], [r["environment"] for r in self.segments("sess-w")]

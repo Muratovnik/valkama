@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import store
-from server.planning import chain, exact_api, service
+from server.planning import chain, exact_api, item_tree, service
 from server.planning.routing import PlanningRouting
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
@@ -69,6 +69,15 @@ class PlanningScaleTests(unittest.TestCase):
             self.assertEqual(["not_ready", "ancestor_triage"], items[1]["withheld"])
             self.assertEqual(["not_ready"], items[2]["withheld"])
             self.assertEqual({1}, {item["comment_count"] for item in items})
+
+            # A page of roots must not rescan all 1200 items at every recursive step.
+            roots = [identities[0], *identities[2:41]]
+            conn.set_progress_handler(lambda: 1, 50_000)
+            try:
+                page = item_tree.subtrees_in_space(conn, space["planning_space_id"], roots)
+            finally:
+                conn.set_progress_handler(None, 0)
+            self.assertEqual(set(identities[:41]), set(page.nodes))
 
     def test_an_item_read_costs_the_same_however_many_links_it_has(self) -> None:
         """Each link names its other end's state without a query of its own.

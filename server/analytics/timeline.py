@@ -6,8 +6,10 @@ import datetime as dt
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from itertools import batched
+from typing import Literal
 
 from .. import sessions, utc
 from ..planning import item_strip, item_tree, model, read_model
@@ -215,69 +217,93 @@ def runs(conn: sqlite3.Connection, request: TimelineQuery, scope: Scope) -> list
     return conn.execute(_ITEM_RUNS, parameters).fetchall()
 
 
+type Visibility = dict[int, frozenset[str | None] | None]
+type CallHolds = dict[int, list[StateSpan]]
+type TrackDetail = Literal["timeline", "hooks", "calls"]
+
+
 def states(
-    conn: sqlite3.Connection, run_id: int, window: Interval, visible: frozenset[str | None] | None
-) -> list[StateSpan]:
+    conn: sqlite3.Connection, window: Interval, visible: Visibility
+) -> dict[int, list[StateSpan]]:
     rows = conn.execute(
-        "SELECT started_at, ended_at, state, seconds, work_item_id, provisional"
-        " FROM usage_run_states WHERE run_id = ? AND ended_at >= ? AND started_at < ?"
-        " ORDER BY ordinal",
-        (run_id, stamp(window.start), stamp(window.end)),
+        "SELECT run_id, started_at, ended_at, state, seconds, work_item_id, provisional"
+        " FROM usage_run_states WHERE run_id IN (SELECT value FROM json_each(?))"
+        " AND ended_at >= ? AND started_at < ? ORDER BY run_id, ordinal",
+        (json.dumps(list(visible)), stamp(window.start), stamp(window.end)),
     )
-    found: list[StateSpan] = []
-    for started, ended, state, seconds, item, provisional in rows:
-        if visible is not None and item not in visible:
+    found: dict[int, list[StateSpan]] = defaultdict(list)
+    previous_end: str | None = None
+    end = 0
+    for run, started, ended, state, seconds, item, provisional in rows:
+        allowed = visible[run]
+        if allowed is not None and item not in allowed:
             continue
-        span = StateSpan(
-            Interval(millis(started), millis(ended)), state, seconds, item, bool(provisional)
-        )
+        start = end if started == previous_end else millis(started)
+        end = millis(ended)
+        previous_end = ended
+        span = StateSpan(Interval(start, end), state, seconds, item, bool(provisional))
         fitted = span.inside(window)
         if fitted is not None:
-            found.append(fitted)
+            found[run].append(fitted)
     return found
 
 
 def _calls(
     conn: sqlite3.Connection,
-    run_id: int,
     window: Interval,
-    visible: frozenset[str | None] | None,
-    held: dict[int, list[StateSpan]],
-) -> list[sqlite3.Row]:
-    return [
-        row
-        for row in conn.execute(
-            "SELECT ordinal, kind, call_id, started_at, ended_at, tool, command_class, program,"
-            " hook_event, hook_matcher, held_seconds, held_background_seconds, ran_seconds,"
-            " hook_before_ms, hook_after_ms, work_item_id, provisional"
-            " FROM usage_run_calls WHERE run_id = ? AND ("
-            " ((ended_at >= ? OR ended_at IS NULL) AND started_at < ?)"
-            " OR ordinal IN (SELECT value FROM json_each(?))) ORDER BY started_at, ordinal",
-            (run_id, stamp(window.start), stamp(window.end), json.dumps(list(held))),
+    visible: Visibility,
+    held: dict[int, CallHolds],
+    detail: TrackDetail,
+) -> dict[int, list[sqlite3.Row]]:
+    bounds = (json.dumps(list(visible)), stamp(window.start), stamp(window.end))
+    if detail == "hooks":
+        rows = conn.execute(
+            "SELECT run_id, ordinal, kind, started_at, ended_at, hook_event, ran_seconds, work_item_id"
+            " FROM usage_run_calls WHERE run_id IN (SELECT value FROM json_each(?))"
+            " AND ended_at >= ? AND started_at < ? AND kind = ? ORDER BY run_id, started_at, ordinal",
+            (*bounds, HOOK),
         )
-        if visible is None or row["work_item_id"] in visible or row["ordinal"] in held
-    ]
+    else:
+        # A call can finish before the window and still hold background time inside it.
+        rows = conn.execute(
+            "SELECT run_id, ordinal, kind, call_id, started_at, ended_at, tool, command_class, program,"
+            " hook_event, hook_matcher, held_seconds, held_background_seconds, ran_seconds,"
+            " hook_before_ms, hook_after_ms, work_item_id"
+            " FROM usage_run_calls WHERE run_id IN (SELECT value FROM json_each(?)) AND ("
+            " ((ended_at >= ? OR ended_at IS NULL) AND started_at < ?)"
+            " OR (run_id, ordinal) IN (SELECT CAST(r.key AS INTEGER), c.value"
+            " FROM json_each(?) r, json_each(r.value) c)) ORDER BY run_id, started_at, ordinal",
+            (*bounds, json.dumps({run: list(calls) for run, calls in held.items()})),
+        )
+    found: dict[int, list[sqlite3.Row]] = defaultdict(list)
+    for row in rows:
+        run = row["run_id"]
+        allowed = visible[run]
+        if allowed is None or row["work_item_id"] in allowed or row["ordinal"] in held.get(run, {}):
+            found[run].append(row)
+    return found
 
 
 def _call_holds(
-    conn: sqlite3.Connection, run_id: int, window: Interval, visible: frozenset[str | None] | None
-) -> dict[int, list[StateSpan]]:
-    holds: dict[int, list[StateSpan]] = defaultdict(list)
-    for call, state, start, end, seconds, item, provisional in conn.execute(
-        "SELECT call_ordinal, state, started_at, ended_at, seconds, work_item_id, provisional"
-        " FROM usage_run_call_holds WHERE run_id = ? AND ended_at >= ? AND started_at < ?"
-        " ORDER BY started_at, call_ordinal, ordinal",
-        (run_id, stamp(window.start), stamp(window.end)),
+    conn: sqlite3.Connection, window: Interval, visible: Visibility
+) -> dict[int, CallHolds]:
+    holds: dict[int, CallHolds] = defaultdict(lambda: defaultdict(list))
+    for run, call, state, start, end, seconds, item, provisional in conn.execute(
+        "SELECT run_id, call_ordinal, state, started_at, ended_at, seconds, work_item_id, provisional"
+        " FROM usage_run_call_holds WHERE run_id IN (SELECT value FROM json_each(?))"
+        " AND ended_at >= ? AND started_at < ? ORDER BY run_id, started_at, call_ordinal, ordinal",
+        (json.dumps(list(visible)), stamp(window.start), stamp(window.end)),
     ):
-        if visible is not None and item not in visible:
+        allowed = visible[run]
+        if allowed is not None and item not in allowed:
             continue
         span = StateSpan(
             Interval(millis(start), millis(end)), state, seconds, item, bool(provisional)
         )
         within = span.inside(window)
         if within is not None:
-            holds[call].append(within)
-    return dict(holds)
+            holds[run][call].append(within)
+    return holds
 
 
 def _cardless_sessions(
@@ -344,7 +370,12 @@ def selection(
 
 
 def item_histories(
-    conn: sqlite3.Connection, selected: Sequence[sqlite3.Row], request: TimelineQuery, scope: Scope
+    conn: sqlite3.Connection,
+    selected: Sequence[sqlite3.Row],
+    request: TimelineQuery,
+    scope: Scope,
+    *,
+    holders_only: bool = False,
 ) -> list[dict]:
     time = {"start": stamp(request.window.start), "end": stamp(request.window.end)}
     found = {
@@ -362,6 +393,10 @@ def item_histories(
         found.update(scope.items)
     if not found:
         return []
+    if holders_only:
+        return item_strip.read_item_strips(
+            conn, found, start_at=time["start"], end_at=time["end"], holders_only=True
+        )
     activity = conn.execute(
         "SELECT s.work_item_id, r.session_id, r.agent_id, s.state, s.started_at, s.ended_at"
         " FROM usage_run_states s JOIN usage_runs r ON r.id = s.run_id"
@@ -441,30 +476,35 @@ def _parent_sessions(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> d
 
 
 def _show_nonwork(
-    rows: Sequence[StateSpan],
+    rows: Iterable[StateSpan],
     actors: tuple[Actor, ...],
     holds: dict[ClaimKey, list[Interval]],
     *,
     session_scope: bool,
 ) -> Iterator[StateSpan]:
+    claims: dict[str, list[Interval]] = {}
     for row in rows:
         if row.state in WORK or row.item is None:
             yield row
             continue
-        claimed = joined(
-            interval for actor in actors for interval in holds.get((row.item, actor), ())
-        )
+        if row.item not in claims:
+            claims[row.item] = list(
+                joined(
+                    interval for actor in actors for interval in holds.get((row.item, actor), ())
+                )
+            )
+        claimed = claims[row.item]
         reached = row.interval.start
         for claim in claimed:
             within = claim.inside(row.interval)
             if within is None:
                 continue
             if session_scope and reached < within.start:
-                yield replace(row.part(Interval(reached, within.start)), outside_claim=True)
+                yield row.part(Interval(reached, within.start))._replace(outside_claim=True)
             yield row.part(within)
             reached = within.end
         if session_scope and reached < row.interval.end:
-            yield replace(row.part(Interval(reached, row.interval.end)), outside_claim=True)
+            yield row.part(Interval(reached, row.interval.end))._replace(outside_claim=True)
 
 
 def _track_spans(
@@ -481,7 +521,7 @@ def _track_spans(
         if row["kind"] == HOOK and row["ended_at"] is not None
     )
     return _show_nonwork(
-        list(overlay_hooks(span_rows, hooks)), actors, holds, session_scope=session_scope
+        overlay_hooks(span_rows, hooks), actors, holds, session_scope=session_scope
     )
 
 
@@ -502,36 +542,38 @@ def saved_tracks(
     cardless: frozenset[str],
     holds: dict[ClaimKey, list[Interval]],
     *,
-    include_context: bool = False,
-    include_call_holds: bool = False,
-    keep_hook_calls: bool = False,
+    detail: TrackDetail = "timeline",
 ) -> Iterator[SavedTrack]:
-    """Read the exact tracks before display sampling; surrounding items are optional."""
+    """Bound intermediate rows by reading a batch of runs in the same snapshot."""
     parents = _parent_sessions(conn, current)
-    for run in current:
-        visible = _visible_items(scope, run["session_id"] in cardless)
-        wanted = visible if scope.items is None or include_context else scope.items
-        call_holds = _call_holds(conn, run["id"], window, wanted) if include_call_holds else {}
-        call_rows = _calls(conn, run["id"], window, visible, call_holds)
-        spans = list(
-            _track_spans(
-                states(conn, run["id"], window, visible),
-                call_rows,
-                _claim_actors(run, parents),
-                holds,
-                session_scope=scope.items is None,
+    for batch in batched(current, 64, strict=False):
+        visible = {run["id"]: _visible_items(scope, run["session_id"] in cardless) for run in batch}
+        wanted: Visibility = visible
+        if scope.items is not None and detail != "timeline":
+            wanted = dict.fromkeys(visible, scope.items)
+        held = _call_holds(conn, window, wanted) if detail == "calls" else {}
+        calls = _calls(conn, window, visible, held, detail)
+        tracks = states(conn, window, wanted)
+        for run in batch:
+            key = run["id"]
+            call_holds = held.get(key, {})
+            call_rows = calls.get(key, [])
+            spans = list(
+                _track_spans(
+                    tracks.get(key, []),
+                    call_rows,
+                    _claim_actors(run, parents),
+                    holds,
+                    session_scope=scope.items is None,
+                )
             )
-        )
-        if scope.items is not None and not include_context:
-            spans = [span for span in spans if span.item in scope.items]
-            call_rows = [
-                row
-                for row in call_rows
-                if row["work_item_id"] in scope.items
-                or row["ordinal"] in call_holds
-                or (keep_hook_calls and row["kind"] == HOOK)
-            ]
-        yield SavedTrack(run, spans, call_rows, wanted, call_holds)
+            if scope.items is not None and detail == "calls":
+                call_rows = [
+                    row
+                    for row in call_rows
+                    if row["work_item_id"] in scope.items or row["ordinal"] in call_holds
+                ]
+            yield SavedTrack(run, spans, call_rows, wanted[key], call_holds)
 
 
 def call_key(row: sqlite3.Row) -> str:
@@ -658,9 +700,7 @@ def _read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
     rolled_up: dict[str, float] = defaultdict(float)
     busy: list[Interval] = []
     tracks = []
-    for saved in saved_tracks(
-        conn, current_runs, request.window, scope, cardless, holds, include_context=True
-    ):
+    for saved in saved_tracks(conn, current_runs, request.window, scope, cardless, holds):
         run, spans, call_rows = saved.run, saved.spans, saved.calls
         run_id = run["id"]
         seconds = state_totals(spans, scope.items)

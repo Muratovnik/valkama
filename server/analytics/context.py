@@ -36,7 +36,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from .. import utc
-from ..planning import chain, model, read_model
+from ..planning import item_tree, model, read_model
 from ..planning import usage as item_usage
 from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_sources import UNATTRIBUTED
@@ -275,9 +275,8 @@ def _item(conn: sqlite3.Connection, reference: str | None) -> tuple[dict | None,
     tree = row["kind"] == model.CONTAINER_KIND
     items = {root}
     if tree:
-        items.update(
-            str(member["work_item_id"]) for member in chain.chain(conn, root, "tree")["members"]
-        )
+        below = item_tree.subtrees_in_space(conn, str(row["planning_space_id"]), [root])
+        items.update(below.descendants(root))
     named = item_usage.item_names(conn, [root])[root]
     return {
         "work_item_id": root,
