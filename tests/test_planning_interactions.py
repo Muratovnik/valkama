@@ -72,6 +72,40 @@ class SpaceQuestionsTests(VolumesCase):
         held = self.board_set(space, project)
         return {name for name in self.asked if self.ids(name) <= held}
 
+    def test_pending_poll_skips_closed_history_and_reads_both_stacks_once(self) -> None:
+        before = self.listed(None)
+        for index, status in enumerate(("answered", "declined", "expired")):
+            self.question("MAIN:app", f"2026-11-12T09:00:0{index}.000Z", status=status)
+        self.question("ALPHA:app", "2026-11-13T09:00:00.000Z", expires_at="2000-01-01T00:00:00Z")
+        self.conn.commit()
+        statements: list[str] = []
+        self.conn.set_trace_callback(statements.append)
+        try:
+            with mock.patch.object(requests, "_present", wraps=requests._present) as present:
+                self.assertEqual(before, self.listed(None))
+        finally:
+            self.conn.set_trace_callback(None)
+        self.assertLessEqual(present.call_count, len(self.asked) + 1)
+        self.assertEqual(2, len(before["triage_due"]))
+        self.assertEqual(1, sum("triage_marks" in sql for sql in statements))
+
+    def test_one_unreadable_question_leaves_other_spaces_searchable(self) -> None:
+        present = requests._present
+
+        def read(conn: sqlite3.Connection, row: sqlite3.Row, at: str) -> dict:
+            if row["request_id"] == self.asked["MAIN:app"]:
+                raise ValueError("unreadable fields")
+            return present(conn, row, at)
+
+        with mock.patch.object(requests, "_present", read):
+            page = self.listed(None)
+        self.assertEqual({"ALPHA:app", "ALPHA:none"}, self.names(page))
+        self.assertEqual(
+            {"ALPHA": "searched", "MAIN": "unavailable"},
+            {entry["space_ref"]["space_key"]: entry["status"] for entry in page["coverage"]},
+        )
+        self.assertEqual(["ALPHA"], [line["space"]["key"] for line in page["triage_due"]])
+
     def test_multiple_pages_project_each_request_once_per_source(self) -> None:
         for count in (203, 403):
             with self.subTest(count=count):
