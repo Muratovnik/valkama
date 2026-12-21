@@ -297,6 +297,9 @@ for (const words of languages)
       await page.screenshot(shot(info, `holder-${at}.png`))
 
       await id.click()
+      // The dependency can slide under the pointer as the panes resize. Its preview
+      // would own Escape. This case checks the conversation's own return to the holder.
+      await page.mouse.move(0, 0)
       const reader = workspaceConversation(page, words.panel)
       const caption = currentWorkspaceTab(page)
       await expect(caption).toContainText('6f1c2a8e…0001')
@@ -323,6 +326,7 @@ for (const words of languages)
       await show({ state: 'waiting', since, wait_reason: 'permission' })
       await expect(status).toHaveText(words.waiting)
       await expect.poll(() => motion(status)).toBe(0)
+      await expect(page.locator('.reference-preview')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(id).toBeFocused()
       await expect(activity).toHaveText(words.waiting)
