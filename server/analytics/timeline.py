@@ -7,7 +7,8 @@ import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from copy import replace
+from dataclasses import dataclass
 from itertools import batched
 from typing import Literal
 
@@ -232,13 +233,16 @@ def states(
         (json.dumps(list(visible)), stamp(window.start), stamp(window.end)),
     )
     found: dict[int, list[StateSpan]] = defaultdict(list)
+    previous_end: str | None = None
+    end = 0
     for run, started, ended, state, seconds, item, provisional in rows:
         allowed = visible[run]
         if allowed is not None and item not in allowed:
             continue
-        span = StateSpan(
-            Interval(millis(started), millis(ended)), state, seconds, item, bool(provisional)
-        )
+        start = end if started == previous_end else millis(started)
+        end = millis(ended)
+        previous_end = ended
+        span = StateSpan(Interval(start, end), state, seconds, item, bool(provisional))
         fitted = span.inside(window)
         if fitted is not None:
             found[run].append(fitted)

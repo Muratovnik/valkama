@@ -144,7 +144,9 @@ class ScopeReadsTests(UsageStore):
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
                 (run, 0, MODEL, stamp(0), stamp(10), 10, item),
-                (run, 1, TOOL, stamp(10), stamp(20), 10, None),
+                (run, 1, TOOL, stamp(10), stamp(11.432), 1.432123, item),
+                (run, 2, TOOL, stamp(11.432), stamp(12), 0.568, None),
+                (run, 3, MODEL, stamp(13), stamp(17), 4, item),
             ],
         )
         request = timeline.query(
@@ -158,7 +160,16 @@ class ScopeReadsTests(UsageStore):
             [
                 StateSpan(
                     Interval(timeline.millis(stamp(5)), timeline.millis(stamp(10))), MODEL, 5, item
-                )
+                ),
+                StateSpan(
+                    Interval(timeline.millis(stamp(10)), timeline.millis(stamp(11.432))),
+                    TOOL,
+                    1.432123 * 1432 / 1432,
+                    item,
+                ),
+                StateSpan(
+                    Interval(timeline.millis(stamp(13)), timeline.millis(stamp(15))), MODEL, 2, item
+                ),
             ],
         )
 
