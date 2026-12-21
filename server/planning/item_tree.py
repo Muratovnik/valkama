@@ -75,10 +75,13 @@ _BELOW = (
     + " JOIN below b ON b.id = i.work_item_id"
 )
 #: The read-only space must constrain both the seed and each descendant.
+#: Space membership is a guard. Prefer the id and parent indexes over looking
+#: through the whole space for each visited item, even without ANALYZE statistics.
 _BELOW_IN_SPACE = "WITH RECURSIVE " + lineage.down(  # noqa: S608 - fixed SQL fragments, values bound separately
     "below",
-    "SELECT work_item_id FROM work_items WHERE planning_space_id = ? AND work_item_id IN (SELECT value FROM json_each(?))",
-    " WHERE w.planning_space_id = ?",
+    "SELECT work_item_id FROM work_items WHERE likely(planning_space_id = ?)"
+    " AND work_item_id IN (SELECT value FROM json_each(?))",
+    " WHERE likely(w.planning_space_id = ?)",
 )
 #: Every item over the one named, at any height. `UNION` keeps each once, so a cycle
 #: in a damaged store ends instead of looping.
