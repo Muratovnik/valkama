@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
 from typing import NamedTuple
 
 from ..intervals import joined as union
@@ -23,8 +22,7 @@ class Interval(NamedTuple):
         return Interval(start, end) if start < end else None
 
 
-@dataclass(frozen=True, slots=True)
-class StateSpan:
+class StateSpan(NamedTuple):
     interval: Interval
     state: str
     seconds: float
@@ -35,6 +33,8 @@ class StateSpan:
     def inside(self, window: Interval) -> StateSpan | None:
         if self.interval.start == self.interval.end:
             return self if window.start <= self.interval.start < window.end else None
+        if window.start <= self.interval.start < self.interval.end <= window.end:
+            return self.part(self.interval)
         fitted = self.interval.inside(window)
         return None if fitted is None else self.part(fitted)
 
@@ -61,7 +61,7 @@ def overlay_hooks(states: Iterable[StateSpan], hooks: Iterable[Interval]) -> Ite
     intervals = iter(joined(hooks))
     hook = next(intervals, None)
     for row in states:
-        if row.state not in {MODEL, TOOL} or row.interval.start >= row.interval.end:
+        if hook is None or row.state not in {MODEL, TOOL} or row.interval.start >= row.interval.end:
             yield row
             continue
         start, end = row.interval

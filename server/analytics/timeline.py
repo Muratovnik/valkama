@@ -7,7 +7,7 @@ import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import batched
 from typing import Literal
 
@@ -232,13 +232,16 @@ def states(
         (json.dumps(list(visible)), stamp(window.start), stamp(window.end)),
     )
     found: dict[int, list[StateSpan]] = defaultdict(list)
+    previous_end: str | None = None
+    end = 0
     for run, started, ended, state, seconds, item, provisional in rows:
         allowed = visible[run]
         if allowed is not None and item not in allowed:
             continue
-        span = StateSpan(
-            Interval(millis(started), millis(ended)), state, seconds, item, bool(provisional)
-        )
+        start = end if started == previous_end else millis(started)
+        end = millis(ended)
+        previous_end = ended
+        span = StateSpan(Interval(start, end), state, seconds, item, bool(provisional))
         fitted = span.inside(window)
         if fitted is not None:
             found[run].append(fitted)
@@ -497,11 +500,11 @@ def _show_nonwork(
             if within is None:
                 continue
             if session_scope and reached < within.start:
-                yield replace(row.part(Interval(reached, within.start)), outside_claim=True)
+                yield row.part(Interval(reached, within.start))._replace(outside_claim=True)
             yield row.part(within)
             reached = within.end
         if session_scope and reached < row.interval.end:
-            yield replace(row.part(Interval(reached, row.interval.end)), outside_claim=True)
+            yield row.part(Interval(reached, row.interval.end))._replace(outside_claim=True)
 
 
 def _track_spans(

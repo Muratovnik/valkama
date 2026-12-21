@@ -8,6 +8,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_states import BACKGROUND, HOOK, TOOL
@@ -111,8 +112,7 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
     }
 
 
-@dataclass(frozen=True, slots=True)
-class Example:
+class Example(NamedTuple):
     session_id: str
     agent_id: str | None
     work_item_id: str | None
@@ -129,8 +129,7 @@ class Example:
         }
 
 
-@dataclass(frozen=True, slots=True)
-class Sample:
+class Sample(NamedTuple):
     group: str
     example: Example
     held: float | None
@@ -139,13 +138,10 @@ class Sample:
 
 
 def state_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterable[Sample]:
+    session = run["session_id"]
+    agent = run["agent_id"] or None
     for span in spans:
-        example = Example(
-            run["session_id"],
-            run["agent_id"] or None,
-            span.item,
-            span.interval.start,
-        )
+        example = Example(session, agent, span.item, span.interval.start)
         yield Sample(
             span.state,
             example,
