@@ -86,7 +86,8 @@ An earlier record made on uncommitted changes counts with the paths
 it names with their content: a path differs since when its content now is not
 the one the run read. One that names none, as a record made before this check
 does, or whose run changed the tree itself, cannot be placed and is refused. The order the records are given in does not
-matter: of two that both carry a step, the newer one's run of it decides.
+matter. A failure needs a later successful attempt. Appending a different step
+to a record does not make its earlier attempt a retry.
 
 Besides its verdict, a judged chain says what of the browser suite it needs run
 again (`BrowserRerun`): no spec, when each browser run counts as it is; the
@@ -1218,6 +1219,44 @@ class _Handoff:
         ]
 
 
+def _attempt(link: Link, entry: Mapping[str, object]) -> tuple[datetime, datetime] | None:
+    """Use the step's own interval, or its bounds in a single-step legacy record."""
+    window = entry
+    if "started" not in entry and "finished" not in entry:
+        # An append creates its record on completion. Its start need not be
+        # the earliest start in the file, so never mix step and record times.
+        if len(link.record["steps"]) != 1:
+            return None
+        window = link.record
+    try:
+        start = datetime.fromisoformat(str(window.get("started")))
+        raw_end = str(window.get("finished"))
+        end = datetime.fromisoformat(raw_end)
+    except ValueError:
+        return None
+    if start.tzinfo is None or end.tzinfo is None or start > end:
+        return None
+    # Legacy records round down to seconds. A start in the same second is ambiguous.
+    if "." not in raw_end:
+        end = end.replace(microsecond=999999)
+    return start, end
+
+
+def _later(
+    link: Link, entry: Mapping[str, object], prior: Link, failure: Mapping[str, object]
+) -> bool:
+    first = _attempt(prior, failure)
+    repeat = _attempt(link, entry)
+    return first is not None and repeat is not None and repeat[0] > first[1]
+
+
+def _launcher(link: Link, entry: Mapping[str, object]) -> str | None:
+    argv = _argv(entry)
+    if not argv:
+        return None
+    return _unit_program(argv[0], entry.get("cwd"), str(link.tree["worktree"]))
+
+
 def _judge(
     links: list[Link], current: Mapping[str, object], required: Sequence[str], handoff: str | None
 ) -> tuple[int, str, BrowserRerun]:
@@ -1326,13 +1365,25 @@ def _judge(
                 f"{link.path}: step {entry['name']} {touched}, and no record has it untouched"
             )
             browser_whole = browser_whole or key[0] == BROWSER
-    decided: set[tuple[object, ...]] = set()
-    for link in links:
-        keys = {key for owner, _, key, touched in plain if owner is link and touched is None}
-        for owner, entry, key, touched in plain:
-            if owner is link and touched is None and key not in decided:
-                counting.append((link, entry))
-        decided |= keys
+    decided: dict[tuple[object, ...], Link] = {}
+    failed_keys = {key for _, entry, key, change in plain if change is None and entry["exit"]}
+    for link, entry, key, touched in plain:
+        if touched is not None:
+            continue
+        if entry["exit"] != 0:
+            program = _launcher(link, entry)
+            if program is not None and any(
+                candidate == key
+                and change is None
+                and other["exit"] == 0
+                and _launcher(source, other) == program
+                and _later(source, other, link, entry)
+                for source, other, candidate, change in plain
+            ):
+                continue
+        elif key not in failed_keys and decided.setdefault(key, link) is not link:
+            continue
+        counting.append((link, entry))
 
     valid_runs = [ran for _, _, ran, _ in runs if ran.units is None or ran.units]
     for link, entry, this, touched_units in runs:
@@ -1348,16 +1399,29 @@ def _judge(
     for link in links:
         mine = [(entry, ran) for owner, entry, ran, _ in runs if owner is link]
         for entry, ran in mine:
-            same = [other for other in covered if ran.same_program(other)]
             if entry["exit"] == 0:
+                same = [other for other in covered if ran.same_program(other)]
                 empty_selection = expected is not None and link.newest and ran.units == frozenset()
-                if not empty_selection and _superseded(ran, same):
+                retry = any(
+                    step["exit"] != 0
+                    and ran.same_program(other)
+                    and _later(link, entry, source, step)
+                    for source, step, other, _ in runs
+                )
+                if not empty_selection and not retry and _superseded(ran, same):
                     continue
-            elif ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), same):
-                # A failure needs a newer pass even for modules the changes touched.
-                continue
-            elif _repaired(link, entry, ran, same):
-                repaired.add(id(entry))
+            else:
+                later = [
+                    other
+                    for source, step, other, _ in runs
+                    if step["exit"] == 0
+                    and ran.same_program(other)
+                    and _later(source, step, link, entry)
+                ]
+                if ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), later):
+                    continue
+                if _repaired(link, entry, ran, later):
+                    repaired.add(id(entry))
             counting.append((link, entry))
         covered += [ran for entry, ran in mine if entry["exit"] == 0]
     repeats = _browser_repeats(browsed)

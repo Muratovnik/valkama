@@ -2,15 +2,89 @@
 
 import contextlib
 import io
+import json
 import sys
 from pathlib import Path
 from unittest import mock
 
-from tests import affected, run_record
+from tests import affected, record_chain, run_record
 from tests import test_record_chain as chain
 
 
 class HandoffTests(chain.ChainCase):
+    def timed(self, name: str, step: chain.Step, start: int, end: int, saved: int) -> Path:
+        def instant(second: int) -> str:
+            return f"2026-12-10T12:00:{second:02d}+03:00"
+
+        path = self.record(name, [step, chain.TYPOS])
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record.update(started=instant(0), finished=instant(saved))
+        record["steps"][0].update(started=instant(start), finished=instant(end))
+        path.write_text(json.dumps(record), encoding="utf-8")
+        return path
+
+    def test_program_and_attempt_at_both_acceptance_points(self) -> None:
+        base = self.change("server/app.py")
+        other: chain.Step = ("imports", ["C:/env/lint-imports.exe"], "", 0, "")
+
+        def expect(code: int, name: str, *paths: Path) -> None:
+            for result, said in (self.judged(*paths), self.handoff(base, *paths)):
+                self.assertEqual(code, result, said)
+                if code == 1:
+                    self.assertIn(f"failed: {name}", said)
+                else:
+                    line = next(row for row in said.splitlines() if "later" in row)
+                    self.assertIn(f"{name} exit=0", line)
+
+        for check, different in ((chain.MYPY, other), (other, chain.MYPY), (chain.UNIT, other)):
+            name, args, folder, _, _ = check
+            with self.subTest(program=name):
+                duties = [chain.SUBJECTS, chain.UNIT, chain.MYPY]
+                rest = self.record("rest", [step for step in duties if step != check])
+                failed = self.timed("failed", (name, args, folder, 1, ""), 5, 9, 20)
+                unrelated = self.timed("unrelated", different, 11, 12, 35)
+                early = self.timed("early", check, 1, 3, 25)
+                overlap = self.timed("overlap", check, 8, 11, 30)
+                later = self.timed("later", check, 11, 14, 15)
+                steps: tuple[Path, ...] = (failed, unrelated, early, overlap, rest)
+                if check == chain.MYPY:
+                    moved = (name, ["C:/another/mypy.exe"], folder, 0, "")
+                    steps += (self.timed("another", moved, 11, 14, 28),)
+                expect(1, name, *steps)
+                expect(1, name, *reversed(steps))
+                expect(0, name, *steps, later)
+
+    def test_a_missing_attempt_time_needs_independent_bounds(self) -> None:
+        start = "2026-12-10T12:00:01+03:00"
+        end = "2026-12-10T12:00:02+03:00"
+        entry: dict[str, object] = {}
+        record = {"started": start, "finished": end, "steps": [entry]}
+        link = record_chain.Link(Path("legacy"), record, newest=True)
+        next_step = {
+            "started": "2026-12-10T12:00:03+03:00",
+            "finished": "2026-12-10T12:00:04+03:00",
+        }
+        self.assertTrue(record_chain._later(link, next_step, link, entry))
+        within = {**next_step, "started": "2026-12-10T12:00:02.500000+03:00"}
+        self.assertFalse(record_chain._later(link, within, link, entry))
+        record["steps"] = [next_step, entry]
+        self.assertFalse(record_chain._later(link, next_step, link, entry))
+        for invalid in (
+            {"started": start},
+            {"started": end, "finished": start},
+            {"started": "bad", "finished": end},
+        ):
+            self.assertFalse(record_chain._later(link, next_step, link, invalid))
+
+    def test_another_program_cannot_replace_a_touched_check(self) -> None:
+        old = self.record("old", [chain.MYPY])
+        base = self.change("server/app.py")
+        imports: chain.Step = ("imports", ["C:/env/lint-imports.exe"], "", 0, "")
+        other = self.record("other", [chain.SUBJECTS, chain.TYPOS, chain.UNIT, imports])
+        for result, said in (self.judged(other, old), self.handoff(base, other, old)):
+            self.assertEqual(3, result, said)
+            self.assertIn("step mypy reads server/app.py", said)
+
     def handoff(self, base: str, *records: Path) -> tuple[int, str]:
         output = io.StringIO()
         with contextlib.redirect_stdout(output):

@@ -166,10 +166,15 @@ class ChainCase(test_run_record.TreeCase):
         logs.mkdir(parents=True, exist_ok=True)
         entries = []
         for name, argv, where, code, said in steps:
+            started = run_record.now("microseconds")
             log = logs / f"{name}.log"
             log.write_bytes(said.encode("utf-8"))
             cwd = tree / where if where else tree
             entry = run_record.step(name, argv, cwd, log, code)
+            # The browser fixtures exercise legacy records as well as explicitly
+            # timed attempts. Other steps model the runner's sequential attempts.
+            if not any("test:browser" in word or "playwright" in word for word in argv):
+                entry.update(started=started, finished=run_record.now("microseconds"))
             if lists := run_record.named_lists(argv, cwd):
                 entry["lists"] = lists
             entries.append(entry)

@@ -968,6 +968,10 @@ class HeavyGateTests(Workspace):
         # The record keeps the step as the instructions spell it, and its admission.
         record = json.loads((self.out / "record.json").read_text(encoding="utf-8"))
         step = record["steps"][1]
+        light_end = dt.datetime.fromisoformat(record["steps"][0]["finished"])
+        start = dt.datetime.fromisoformat(step["started"])
+        self.assertLessEqual(light_end, start)
+        self.assertLessEqual(start, dt.datetime.fromisoformat(step["finished"]))
         self.assertEqual(heavy.argv, step["argv"])
         self.assertEqual(f"valkama:{parallel.KIND}", step["admitted"][0]["lease"])
 
