@@ -286,6 +286,7 @@ class Placement:
     units: frozenset[str] | None = None
     scope: tuple[str, ...] | None = None
     program: str | None = None
+    coverage: str | None = None
 
 
 def module_of(unit: str) -> str | None:
@@ -401,6 +402,18 @@ def _after_interpreter_options(arguments: Sequence[str]) -> list[str]:
     return words
 
 
+def _inherits_mode(options: Sequence[str], helper: bool) -> bool:
+    if helper:
+        return True
+    flags = iter(options)
+    for word in flags:
+        if word in _INTERPRETER_VALUED:
+            next(flags, None)
+        elif word in {"-E", "-I"}:
+            return False
+    return True
+
+
 def _unit_program(program: str, cwd: object, worktree: str) -> str | None:
     """The recorded interpreter path, without consulting the checking process's cwd or PATH."""
 
@@ -427,6 +440,7 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(NEWEST)
     program = _word(argv[0]).lower().rsplit(".", 1)[0]
     arguments = argv[1:]
+    script = ""
     options: list[str] = []
     if program.startswith("python"):
         arguments = _after_interpreter_options(arguments)
@@ -434,6 +448,7 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         if arguments[:1] == ["-m"] and len(arguments) > 1:
             tool, arguments = arguments[1], arguments[2:]
         elif arguments:
+            script = arguments[0]
             tool, arguments = _word(arguments[0]), arguments[1:]
         else:
             return Placement(NEWEST)
@@ -476,12 +491,35 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(DESKTOP)
     if isinstance(units, bool):
         return Placement(NEWEST)
-    # A runner may start Python without its own flags. For instance, -O on
-    # parallel.py does not disable assertions in the worker as it does in unittest.
-    if options and tool in {"affected.py", "parallel.py"}:
+    # The helper starts workers from its own checkout. Their interpreter
+    # inherits the environment, even if the helper itself used -E.
+    helper = tool in {"affected.py", "parallel.py"}
+    root = Path(worktree)
+    if helper and git_worktrees.canonical(str(root / script)) != git_worktrees.canonical(
+        str(root / "tests" / tool)
+    ):
+        return Placement(NEWEST)
+    if "cwd" in entry and (
+        not entry["cwd"] or _directory(entry) != git_worktrees.canonical(worktree)
+    ):
+        return Placement(NEWEST)
+    if tool == "affected.py" and options == ["-X", "utf8"]:
+        # affected.py starts a fresh interpreter without this launcher option.
+        options = []
+    if options and helper:
         options = [tool, *options]
+    mode = entry.get("unit_mode")
+    if mode and mode != unit_environment.mode({}) and _inherits_mode(options, helper):
+        options = [*options, "environment", str(mode)]
     launcher = _unit_program(argv[0], entry.get("cwd"), worktree)
-    return Placement(UNITS, units, program=unit_environment.program_key(launcher, entry, options))
+    return Placement(
+        UNITS,
+        units,
+        program=unit_environment.program_key(launcher, entry, options),
+        coverage=tool
+        if tool == "coverage" or (tool == "parallel.py" and "--coverage" in arguments)
+        else None,
+    )
 
 
 def _named_paths(tool: str, arguments: Sequence[str]) -> list[str]:
@@ -895,9 +933,16 @@ class _Ran:
     units: frozenset[str] | None
     excluded: frozenset[str]
     program: str | None = None
+    coverage: str | None = None
 
     def same_program(self, other: _Ran) -> bool:
         return self.program is not None and self.program == other.program
+
+    def can_repair(self, failed: _Ran) -> bool:
+        # A plain test pass says nothing about a failed coverage combine.
+        return self.same_program(failed) and (
+            not failed.coverage or self.coverage == failed.coverage
+        )
 
     def covers(self, unit: str) -> bool:
         module = module_of(unit)
@@ -1193,6 +1238,16 @@ class _Handoff:
         if not re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", program):
             return
         args = _after_interpreter_options(args)
+        options = argv[1 : len(argv) - len(args)]
+        if {"-O", "-OO"}.intersection(options):
+            return
+        if (
+            ran is not None
+            and "unit_mode" in entry
+            and entry["unit_mode"] != unit_environment.mode({})
+            and _inherits_mode(options, args[:2] != ["-m", "unittest"])
+        ):
+            return
         if args == ["-m", "mypy"]:
             self.commands.discard("mypy")
         elif (
@@ -1310,7 +1365,11 @@ def _judge(
                 ):
                     unknown = WEB_BUILD
             if placement.kind == UNITS:
-                runs.append((link, entry, *_touched_units(link, placement, unknown, reached)))
+                ran, changed = _touched_units(link, placement, unknown, reached)
+                ran.coverage = placement.coverage
+                if not entry.get("cwd"):
+                    ran.program = None
+                runs.append((link, entry, ran, changed))
                 continue
             if placement.kind == BROWSER and (
                 run := _browsed(link, entry, rank, position, unknown, web_names, spec_reach)
@@ -1412,7 +1471,7 @@ def _judge(
                 empty_selection = expected is not None and link.newest and ran.units == frozenset()
                 retry = any(
                     step["exit"] != 0
-                    and ran.same_program(other)
+                    and ran.can_repair(other)
                     and _later(link, entry, source, step)
                     for source, step, other, _ in runs
                 )
@@ -1423,7 +1482,9 @@ def _judge(
                     other
                     for source, step, other, _ in runs
                     if step["exit"] == 0
-                    and ran.same_program(other)
+                    and other.can_repair(ran)
+                    and _known_mode(entry)
+                    and _known_mode(step)
                     and _later(source, step, link, entry)
                 ]
                 if ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), later):
@@ -2005,6 +2066,12 @@ def _failed_modules(log: str, argv: Sequence[str], ran: _Ran) -> set[str]:
         key = "failures" if line.startswith("FAIL: ") else "errors"
         counts[key] = counts.get(key, 0) - 1
     return set() if counts.get("failures") or counts.get("errors") else modules
+
+
+def _known_mode(entry: Mapping[str, object]) -> bool:
+    """Legacy passes may carry untouched tests but cannot establish a repair."""
+    mode = entry.get("unit_mode")
+    return isinstance(mode, str) and re.fullmatch("[0-9a-f]{64}", mode) is not None
 
 
 def _repaired(link: Link, entry: Mapping[str, object], ran: _Ran, newer: list[_Ran]) -> bool:

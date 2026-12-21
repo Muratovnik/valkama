@@ -171,6 +171,8 @@ class ChainCase(test_run_record.TreeCase):
             log.write_bytes(said.encode("utf-8"))
             cwd = tree / where if where else tree
             entry = run_record.step(name, argv, cwd, log, code)
+            if any(Path(word).name in {"unittest", "parallel.py", "affected.py"} for word in argv):
+                entry["unit_mode"] = unit_environment.mode({})
             # The browser fixtures exercise legacy records as well as explicitly
             # timed attempts. Other steps model the runner's sequential attempts.
             if not any("test:browser" in word or "playwright" in word for word in argv):
@@ -2204,6 +2206,8 @@ class LinkedEnvironmentTests(ChainCase):
         gated: bool = False,
         external: bool = False,
         options: Sequence[str] = (),
+        optimize: str = "",
+        expected: int = 0,
     ) -> Path:
         python = release.environment_interpreter(tree / ".venv").executable
         argv = [str(python), *options, "-m", "unittest", "tests.test_app"]
@@ -2215,6 +2219,7 @@ class LinkedEnvironmentTests(ChainCase):
         }
         if external:
             environment["PYTHONPATH"] = str(self.root)
+        environment["PYTHONOPTIMIZE"] = optimize
         with contextlib.redirect_stdout(io.StringIO()) as output:
             if gated:
                 code = isolated.run_gates(
@@ -2227,10 +2232,32 @@ class LinkedEnvironmentTests(ChainCase):
                 code = run_record.run(
                     out, argv, cwd=tree, name=label, environment=environment, root=tree
                 )
-        self.assertEqual(0, code, output.getvalue())
+        self.assertEqual(expected, code, output.getvalue())
         record = out / run_record.NAME
         self.assertEqual(1, json.loads(record.read_text(encoding="utf-8"))["steps"][0]["tests"])
         return record
+
+    def test_inherited_optimization_can_remove_the_failing_assertion(self) -> None:
+        self.write(".gitignore", "/tmp/\n/.venv\n__pycache__/\n")
+        self.write("tests/__init__.py", "")
+        self.write(
+            "tests/test_app.py",
+            "import unittest\n"
+            "class Example(unittest.TestCase):\n"
+            "    def test_value(self):\n"
+            "        assert False, 'must run'\n",
+        )
+        self.commit("test: check assertions")
+        self.install_sample(self.repo / ".venv")
+        failed = self.run_app(self.repo, "unittest", gated=True, expected=1)
+        passed = self.run_app(self.repo, "optimized", optimize="1")
+        first, second = [json.loads(path.read_bytes())["steps"][0] for path in (failed, passed)]
+        self.assertIsNotNone(first["unit_environment"])
+        self.assertEqual(first["unit_environment"], second["unit_environment"])
+        self.assertEqual(first["argv"], second["argv"])
+        code, said = self.judged(passed, failed)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertIn("unittest exit=1", said)
 
     def test_a_gate_resolving_its_inner_python_on_path_cannot_clear_a_failure(self) -> None:
         command = [

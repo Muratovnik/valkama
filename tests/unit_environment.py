@@ -135,6 +135,11 @@ def _snapshot(program: Path) -> dict[str, str]:
         return {}
 
 
+def mode(environment: Mapping[str, str]) -> str:
+    """Keep only a fingerprint of inherited assertion and warning settings."""
+    return _digest([environment.get(key, "") for key in ("PYTHONOPTIMIZE", "PYTHONWARNINGS")])
+
+
 @contextmanager
 def observe(
     argv: Sequence[str], cwd: Path, environment: Mapping[str, str]
@@ -155,6 +160,7 @@ def observe(
         # In a gate, the inner command may still require a PATH search.
         yield {"unit_environment": None}
         return
+    evidence["unit_mode"] = mode(environment)
     program = cwd / argv[0]
     prefix = program.parent.parent
     if prefix.name != ".venv" or program != release.environment_interpreter(prefix).executable:
@@ -174,10 +180,12 @@ def observe(
 def program_key(
     program: str | None, entry: Mapping[str, object], options: Sequence[str]
 ) -> str | None:
-    """Old records keep their lexical keys. Only matching, still-live observations can cross paths."""
+    """Only matching, still-live observations can cross interpreter paths."""
 
-    if program is None or "unit_environment" not in entry:
-        return program
+    if program is None:
+        return None
+    if "unit_environment" not in entry:
+        return "path:" + _digest([program, options]) if options else program
     proof = entry["unit_environment"]
     if not isinstance(proof, dict) or set(proof) != {"link", "target", "runtime", "packages"}:
         return None

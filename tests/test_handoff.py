@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from unittest import mock
 
-from tests import affected, record_chain, run_record
+from tests import affected, record_chain, run_record, unit_environment
 from tests import test_record_chain as chain
 
 
@@ -53,6 +53,96 @@ class HandoffTests(chain.ChainCase):
                 expect(1, name, *steps)
                 expect(1, name, *reversed(steps))
                 expect(0, name, *steps, later)
+
+    def test_unit_retry_needs_the_original_root_mode_selection_and_operation(self) -> None:
+        base = self.change("server/app.py")
+        rest = self.record("rest", [chain.SUBJECTS, chain.MYPY, chain.TYPOS])
+        python = sys.executable
+        unit = ["-m", "unittest"]
+        app = "tests.test_app"
+        docs = "tests.test_docs"
+        first = [*unit, app]
+        selected = "tests.test_app\n1 test modules for 1 changed files\n"
+        measured = ["tests/parallel.py", "--coverage"]
+
+        def verify(expected: int, *records: Path) -> None:
+            for code, said in (self.judged(rest, *records), self.handoff(base, rest, *records)):
+                self.assertEqual(expected, code, said)
+                if expected == 1:
+                    self.assertIn("failed: original", said)
+
+        def attempt(args: list[str], cwd: str = "", code: int = 0) -> chain.Step:
+            return ("original" if code else "later", [python, *args], cwd, code, selected)
+
+        failed = attempt(first, code=1)
+        other = self.other / "tests"
+        unrelated = [
+            attempt(args, cwd)
+            for args, cwd in (
+                (first, "web"),
+                (unit, "web"),
+                ([*unit, "discover"], "web"),
+                ([*unit, "discover", "-s", "web"], ""),
+                ([*unit, "discover", "-t", "web"], ""),
+                ([*unit, "discover", "-p", "test_docs.py"], ""),
+                ([*unit, "-k", "docs"], ""),
+                ([*unit, app + ".Case"], ""),
+                ([str(other / "parallel.py")], ""),
+                ([str(other / "affected.py"), "HEAD~1..HEAD"], ""),
+                *[([flag, *first], "") for flag in ("-O", "-OO", "-I", "-Werror")],
+            )
+        ]
+        # Any one false positive would remove the original failure.
+        verify(1, self.record("single", [failed, *unrelated]))
+        verify(0, self.record("single", [failed, attempt([*unit, "discover"])]))
+        both = self.record("failed", [attempt([*unit, app, docs], code=1)])
+        partial = self.record("partial", [attempt(first)])
+        verify(1, both, partial)
+        verify(0, both, partial, self.record("restored", [attempt([*unit, docs])]))
+        broken = self.record("combine", [attempt(measured, code=1)])
+        verify(1, broken, self.record("plain", [attempt(["tests/parallel.py"])]))
+        verify(0, broken, self.record("combined", [attempt(measured)]))
+
+    def test_an_optimized_pass_alone_cannot_cover_the_normal_suite(self) -> None:
+        base = self.change("server/app.py")
+        for flag in ("-O", "-OO"):
+            step: chain.Step = ("optimized", [sys.executable, flag, "-m", "unittest"], "", 0, "")
+            path = self.record("pass", [chain.SUBJECTS, chain.MYPY, chain.TYPOS, step])
+            code, said = self.handoff(base, path)
+            self.assertEqual(3, code, said)
+            self.assertIn("tests.test_app", said)
+
+    def test_only_a_known_matching_worker_mode_can_clear_a_failure(self) -> None:
+        base = self.change("server/app.py")
+        rest = self.record("rest", [chain.SUBJECTS, chain.MYPY, chain.TYPOS])
+        python = str(self.root / "python.exe")
+
+        def pair(args: list[str], env: dict[str, str] | None, expected: int) -> None:
+            command = [python, *args]
+            steps = [
+                ("original", command, "", 1, ""),
+                ("later", command, "", 0, ""),
+            ]
+            path = self.record("attempts", steps)
+            record = json.loads(path.read_text(encoding="utf-8"))
+            for entry, given in zip(record["steps"], ({}, env), strict=True):
+                entry.pop("unit_mode", None)
+                if given is not None:
+                    with unit_environment.observe(command, self.repo, given) as observed:
+                        pass
+                    entry.update(observed)
+            path.write_text(json.dumps(record), encoding="utf-8")
+            for result, said in (self.judged(rest, path), self.handoff(base, rest, path)):
+                self.assertEqual(expected, result, said)
+
+        direct = ["-m", "unittest", "tests.test_app"]
+        for env in ({"PYTHONOPTIMIZE": "1"}, {"PYTHONWARNINGS": "ignore"}):
+            with self.subTest(env=env):
+                pair(direct, env, 1)
+                pair(["-E", *direct], env, 0)
+                pair(["-E", "tests/parallel.py"], env, 1)
+        pair(direct, {}, 0)
+        pair(direct, None, 1)
 
     def test_a_missing_attempt_time_needs_independent_bounds(self) -> None:
         start = "2026-12-10T12:00:01+03:00"
