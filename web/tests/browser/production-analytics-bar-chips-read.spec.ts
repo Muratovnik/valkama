@@ -30,6 +30,7 @@ import { task } from '../fixtures/analytics.ts'
 import { failRefresh, frames, serveFailing } from './analyticsBarFailure.ts'
 import { pageAt, record } from './analyticsPage.ts'
 import { hint, pass } from './hintFramesPage.ts'
+import { resumeClock, standClock } from './pageClock.ts'
 import { DAYS, PROJECT, SESSION } from './served/analyticsBarStates.ts'
 import { test } from './test.ts'
 
@@ -299,6 +300,31 @@ function expectSteadyLead(
         .toBe(state.words[0]?.lead === 0)
 }
 
+/** Run the hint delay on the page clock, letting real frames drive the next resize. */
+async function expectChipHint(
+  page: Page,
+  trigger: () => Promise<void>,
+  width: number,
+  name: string | null,
+) {
+  await standClock(page)
+  await trigger()
+  await pass(page, 1000)
+  await resumeClock(page)
+  const surface = hint(page)
+  if (name === null) {
+    await expect(surface, `${width}px: the whole chip's hint`).toHaveCount(0)
+    return
+  }
+  await expect(surface, `${width}px: the cut chip's hint`).toBeVisible()
+  await expect(surface).toHaveText(name)
+}
+
+async function expectHintGone(page: Page) {
+  await expect(hint(page)).toBeHidden()
+  await expect(hint(page)).toHaveCount(0)
+}
+
 /**
  * At each width, the chip's hint while the pointer rests on it: its whole words where it is cut,
  * none where it is whole. Returns the widths it was cut at.
@@ -313,12 +339,9 @@ async function expectHints(page: Page, name: string, seen: Record<number, ChipSt
     expect(state.cut, `a single chip at ${width}px`).toHaveLength(1)
     const cut = state.cut[0]
     if (cut) cutAt.push(width)
-    await chip.hover()
-    await pass(page, 1000)
-    if (cut) await expect.soft(hint(page), `${width}px: the cut chip's hint`).toHaveText(name)
-    else await expect.soft(hint(page), `${width}px: the whole chip's hint`).toHaveCount(0)
+    await expectChipHint(page, () => chip.hover(), width, cut ? name : null)
     await page.mouse.move(0, 0)
-    await expect(hint(page)).toHaveCount(0)
+    await expectHintGone(page)
   }
   return cutAt
 }
@@ -344,22 +367,19 @@ async function expectSessionHints(
   await page.setViewportSize({ width: WIDTHS[0], height: 900 })
   await frames(page)
   await page.keyboard.press('Tab')
-  await chip.focus()
-  await expect(chip).toBeFocused()
-  await expect(chip).toHaveAccessibleName(accessibleName)
-  await pass(page, 1000)
-  await expect(hint(page)).toHaveText(name)
+  const focus = async () => {
+    await chip.focus()
+    await expect(chip).toBeFocused()
+    await expect(chip).toHaveAccessibleName(accessibleName)
+  }
+  await expectChipHint(page, focus, WIDTHS[0], name)
   await page.keyboard.press('Tab')
-  await expect(hint(page)).toHaveCount(0)
+  await expectHintGone(page)
 
   const wide = await acrossWidths(page, clear, lead, [WIDE])
   expect(wide[WIDE]?.cut, 'the session fits on a wide screen').toEqual([false])
   await expectHints(page, name, wide)
-  await chip.focus()
-  await expect(chip).toBeFocused()
-  await expect(chip).toHaveAccessibleName(accessibleName)
-  await pass(page, 1000)
-  await expect(hint(page)).toHaveCount(0)
+  await expectChipHint(page, focus, WIDE, null)
 }
 
 for (const locale of ['ru', 'en'] as const)
@@ -407,7 +427,7 @@ for (const locale of ['ru', 'en'] as const)
 
         const states = { first, named, switching, settled, failed }
         const name = `${dimension}: ${value.named}`
-        const cutAt = await expectHints(page, name, settled)
+        const cutAt = await expectHints(page, name, failed)
         await expectSessionHints(page, kind, name, {
           clear: words.clear,
           remove: words.remove,
