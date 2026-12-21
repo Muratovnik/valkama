@@ -272,10 +272,12 @@ test('an external blocker opens in its own space and returns to the same link', 
   await page.goto(cardRoute(workItemRef.reference))
   const drawer = page.locator('.drawer:visible')
   await drawer.getByRole('tab', { name: 'Relations' }).press('Enter')
-  const link = drawer.getByRole('button', { name: /^SIDE-73.*Remote delivery/u })
-  await link.press('Enter')
-  await expect(drawer.locator('.head-reference')).toHaveText('SIDE-73')
-  await page.keyboard.press('Escape')
-  await expect(link).toBeFocused()
-  await expect(link).toBeInViewport()
+  for (const section of ['.node-head', '.link-groups']) {
+    const link = drawer.locator(section).getByRole('button', { name: /^SIDE-73.*Remote delivery/u })
+    await link.press('Enter')
+    await expect(drawer.locator('.head-reference')).toHaveText('SIDE-73')
+    await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport()
+  }
 })

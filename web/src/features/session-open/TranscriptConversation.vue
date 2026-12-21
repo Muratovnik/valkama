@@ -307,7 +307,7 @@ defineExpose({ jumps, labelFor })
 .transcript-conversation {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) fit-content(32%) auto;
+  grid-template-rows: minmax(0, max-content) fit-content(32%) auto;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;

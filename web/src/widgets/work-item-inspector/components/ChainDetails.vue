@@ -43,7 +43,6 @@ const controls = computed(() => (open.value ? bodyId : undefined))
       size="inline"
       :aria-expanded="open"
       :aria-controls="controls"
-      flush
       @click="open = !open"
     >
       <VIcon

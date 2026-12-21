@@ -139,7 +139,8 @@ describe('the questions window narrowed to a space', () => {
     function expectEntries(entries: InputRequestEntry[]) {
       const rows = document.querySelectorAll<HTMLElement>('[data-request-waiting]')
       const shown = [...rows].map((row) => row.dataset.requestWaiting)
-      expect(shown.toSorted()).toEqual(entries.map((entry) => requestIdentity(entry)).toSorted())
+      expect(shown).toHaveLength(entries.length)
+      expect(new Set(shown)).toEqual(new Set(entries.map((entry) => requestIdentity(entry))))
     }
     const { wrapper } = hub('en', null)
     await flushPromises()

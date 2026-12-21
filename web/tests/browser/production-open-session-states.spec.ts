@@ -390,25 +390,27 @@ test('a holder’s name and what keeps it from opening are told apart', async ({
 for (const locale of ['en', 'ru'] as const)
   test(`the holder is as wide as its words at 1500px, in ${locale}`, async ({ page }) => {
     await openCard(page, { always: 'claude-desktop', locale, width: 1500 })
-    const head = page.locator('.drawer .card-holder-value button.open-action')
-    const fit = await head.evaluate((button) => {
-      const rects: DOMRect[] = []
-      const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
-      for (let at = walker.nextNode(); at; at = walker.nextNode()) {
-        const range = document.createRange()
-        range.selectNodeContents(at)
-        if (at.textContent?.trim()) rects.push(...range.getClientRects())
-      }
-      // The place and the rest stand as glyphs, which are the words' end as much as a letter.
-      for (const mark of button.querySelectorAll('.open-action-mark'))
-        rects.push(mark.getBoundingClientRect())
-      const box = button.getBoundingClientRect()
-      const middles = rects.map((rect) => rect.top + rect.height / 2)
-      return {
-        lines: Math.max(...middles) - Math.min(...middles) > 4 ? 2 : 1,
-        air: Math.round(box.right - Math.max(...rects.map((rect) => rect.right))),
-      }
-    })
-    expect(fit.lines).toBe(1)
-    expect(fit.air).toBeLessThanOrEqual(12)
+    const holder = page.locator('.drawer .card-holder-value')
+    for (const head of [holder.locator('.holder-read'), holder.locator('button.open-action')]) {
+      const fit = await head.evaluate((button) => {
+        const rects: DOMRect[] = []
+        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+        for (let at = walker.nextNode(); at; at = walker.nextNode()) {
+          const range = document.createRange()
+          range.selectNodeContents(at)
+          if (at.textContent?.trim()) rects.push(...range.getClientRects())
+        }
+        // The place and the rest stand as glyphs, which are the words' end as much as a letter.
+        for (const mark of button.querySelectorAll('.open-action-mark'))
+          rects.push(mark.getBoundingClientRect())
+        const box = button.getBoundingClientRect()
+        const middles = rects.map((rect) => rect.top + rect.height / 2)
+        return {
+          lines: Math.max(...middles) - Math.min(...middles) > 4 ? 2 : 1,
+          air: Math.round(box.right - Math.max(...rects.map((rect) => rect.right))),
+        }
+      })
+      expect(fit.lines).toBe(1)
+      expect(fit.air).toBeLessThanOrEqual(12)
+    }
   })

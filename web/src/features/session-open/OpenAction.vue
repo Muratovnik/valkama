@@ -340,7 +340,7 @@ watch(
     <span
       v-else
       class="open-action-still"
-      :class="{ 'named': !nameWhole, 'text-inset': textInset }"
+      :class="{ 'named': !shortId && !nameWhole, 'text-inset': textInset }"
     >
       <span class="open-action-words">
         <span
@@ -469,12 +469,18 @@ watch(
   font-weight: inherit;
 }
 
-.open-action.named .open-action-words {
+:is(.open-action.named, .holder-read + .open-action) .open-action-words {
   column-gap: var(--space-1);
 }
 
 .holder-read {
   min-width: 0;
+  margin-inline-start: calc(-1 * var(--space-holder-read-inset, 0px));
+
+  /* The reason follows the name directly when the external action has no words. */
+  &:has(+ .open-action-still .open-action-place.bare) {
+    padding-inline-end: var(--space-1);
+  }
 }
 
 /* The glyphs hold a zero-width letter for their baseline; each glyph stands its middle on
@@ -495,6 +501,10 @@ watch(
 
   & + .open-action-mark {
     margin-inline-start: var(--space-1);
+  }
+
+  .holder-read + .open-action .open-action-mark + & {
+    margin-inline-start: var(--space-half);
   }
 }
 

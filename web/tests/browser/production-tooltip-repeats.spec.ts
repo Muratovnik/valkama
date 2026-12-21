@@ -309,7 +309,8 @@ for (const width of [1280, 390] as const)
       const shown = await drawer.locator('.card-holder .open-action-name').textContent()
       const name = shown?.trim() ?? ''
       expect(name).not.toBe('')
-      await pointAt(page, button)
+      // The client sign at the centre has a separate hint. Point at the external action.
+      await pointAt(page, button.locator('.open-action-words > .v-icon'))
       await expect(hint(page)).toBeVisible()
       const note = hint(page).locator('.tooltip-note')
       // The fixture registers a session but sends no active turn for it.
