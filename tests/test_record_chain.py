@@ -1586,6 +1586,21 @@ class DesktopTests(ChainCase):
 
 
 class PlacementTests(ChainCase):
+    def test_another_program_with_the_same_arguments_cannot_repair_a_failure(self) -> None:
+        imports: Step = ("lint-imports", ["C:/env/lint-imports.exe"], "", 0, "")
+        for original, other in ((MYPY, imports), (imports, MYPY)):
+            with self.subTest(program=original[0]):
+                name, command, where, _, _ = original
+                failure: Step = (name, command, where, 1, "")
+                failed = self.record(f"{name}-failed", [failure])
+                unrelated = self.record(f"{name}-other", [other])
+                code, said = self.judged(unrelated, failed)
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertIn(f"failed: {name}", said)
+                repeat = self.record(f"{name}-repeat", [original])
+                code, said = self.judged(repeat, unrelated, failed)
+                self.assertEqual(run_record.PASSED, code, said)
+
     def test_a_path_no_rule_places_touches_every_step_of_the_earlier_record(self) -> None:
         full = self.record("full", [TYPOS, SUBJECTS, UNIT, LINT])
         self.write("requirements-dev.txt", "ruff==1.0\n")

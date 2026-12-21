@@ -1295,7 +1295,13 @@ def _judge(
                         duplicate_inputs.append((link, outside))
                     elif entry["exit"] == 0:
                         duplicate_checked = True
-            plain.append((link, entry, (placement.kind, *identity(entry, worktree)), touched))
+            # Reading the same files does not make two commands interchangeable.
+            # For example, mypy and lint-imports both take no arguments here.
+            # Keep the name independent of the worktree's installation directory.
+            argv = _argv(entry)
+            program = os.path.normcase(_word(argv[0])) if argv else None
+            key = (placement.kind, program, *identity(entry, worktree))
+            plain.append((link, entry, key, touched))
 
     problems: list[str] = []
     if not duplicate_checked:
