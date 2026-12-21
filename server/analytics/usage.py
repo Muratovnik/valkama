@@ -1406,7 +1406,8 @@ def read(
         and len(request.group_by) == 1
         and request.context_index is None
     )
-    with _queued(conn, request) if share else nullcontext() as period, _ONE_AT_A_TIME:
+    period_context = _queued(conn, request) if share else nullcontext()
+    with period_context as period, _ONE_AT_A_TIME:
         # A report can lose its reader while waiting behind the previous report.
         if checkpoint is not None:
             checkpoint()
