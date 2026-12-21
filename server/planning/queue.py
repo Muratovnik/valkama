@@ -86,6 +86,7 @@ def withheld(
     *,
     settings: participation.Settings | None,
     read_space: str | None = None,
+    steps: Sequence[dict] | None = None,
 ) -> list[str]:
     """Why the queue of its space does not give this item; empty when it does.
 
@@ -107,6 +108,7 @@ def withheld(
     `read_space` is the space a read of one space is of, by id: an item of
     another space it holds is asked of that space's queue, and adds
     `outside_space`. Without it the item is asked of its own space's queue.
+    A record passes the steps it has already read for display.
     """
 
     identity = str(row["work_item_id"])
@@ -119,7 +121,9 @@ def withheld(
     ready = node.category in model.WORKABLE_CATEGORIES
     if not ready:
         found.append("not_ready")
-    if row["claim_ref"] or any(step["claimed_by"] for step in model.checklist(row["checklist"])):
+    if not row["claim_ref"] and steps is None:
+        steps = model.checklist(row["checklist"])
+    if row["claim_ref"] or (steps and any(step["claimed_by"] for step in steps)):
         found.append("held")
     if tree.waits_for(identity):
         found.append("waits")

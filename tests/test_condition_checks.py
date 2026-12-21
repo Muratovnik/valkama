@@ -193,6 +193,8 @@ class ConditionChecksTests(unittest.TestCase):
         self.assertEqual(("current", 0), (run["state"], run["exit_code"]))
         self.bind(receipt=run["id"])
         self.assertEqual(run, self.check()["conditions"][self.step])
+        for read in (service.get_work_item, service.get_work_item_brief):
+            self.assertNotIn("proof", read(self.conn, self.ref)["checklist"][0])
         self.assertEqual(["норма.txt"], self.check()["unmentioned_paths"])
         self.apply(summary={"done": "Updated норма.txt", "next": "Review"})
         self.assertEqual([], self.check()["unmentioned_paths"])
