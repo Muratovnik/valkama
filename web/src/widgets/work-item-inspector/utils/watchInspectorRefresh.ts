@@ -122,7 +122,8 @@ export function watchInspectorRefresh(
           card.resourceRef.resource_id,
           card.reference,
           card.writable,
-          card.forcedRead,
+          // The overlay can mount before its space supplies the initial counter.
+          card.forcedRead ?? 0,
         ]),
       () => card.refreshToken,
       () => card.board,

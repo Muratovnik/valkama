@@ -1,15 +1,18 @@
 import { createPinia } from 'pinia'
+import { effectScope, nextTick, ref, shallowReactive } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 
+import { watchInspectorRefresh } from '@/widgets/work-item-inspector/utils/watchInspectorRefresh.ts'
+
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import { fetchPlanning, fetchWorkItem, subscribePlanning } from '@/shared/api/planningApi.ts'
 import { validateReadModel, validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import type { PlanningReadModel, WorkItem, WorkItemRow } from '@/shared/api/planningModel.ts'
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import {
@@ -127,6 +130,36 @@ async function openCard(prepare?: (fixture: Fixture) => void) {
 
 describe('open card reads', () => {
   useInspectorHarness()
+  it('keeps the first card read when the space mounts beside it', async () => {
+    const card = shallowReactive<Parameters<typeof watchInspectorRefresh>[0]>({
+      projectId: '',
+      reference: workItem.reference,
+      resourceRef: planningSpaceEntity(spaceRef),
+      refreshToken: 0,
+      writable: false,
+    })
+    const load = vi.fn(async () => {})
+    const scope = effectScope()
+    try {
+      scope.run(() =>
+        watchInspectorRefresh(card, ref(false), {
+          load,
+          ready: () => null,
+          refreshQuestions: vi.fn(),
+        }),
+      )
+      expect(load).toHaveBeenCalledOnce()
+      card.forcedRead = 0
+      await nextTick()
+      expect(load).toHaveBeenCalledOnce()
+      card.forcedRead = 1
+      await nextTick()
+      expect(load).toHaveBeenCalledTimes(2)
+    } finally {
+      scope.stop()
+    }
+  })
+
   it('ignores executor details absent from the board but preserves step order and count', async () => {
     const { wrapper, board, row, other, stream } = await openCard(({ row, item }) => {
       const step = row.checklist[0]
