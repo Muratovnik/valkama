@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from collections.abc import Container, Mapping, Sequence
 from datetime import date, datetime, timedelta
 
 from .. import utc
@@ -69,6 +70,33 @@ def utc_now() -> datetime:
     return utc.now()
 
 
+def _check_scope(scope: str) -> None:
+    model.refuse_retired("scope", scope)
+    if scope not in SCOPES:
+        raise model.PlanningError("scope must be chain or tree")
+
+
+def ordered_members(conn: sqlite3.Connection, root: sqlite3.Row, scope: str) -> list[str]:
+    """Only member ids in report order, without computing readiness or report totals."""
+
+    _check_scope(scope)
+    root_id = str(root["work_item_id"])
+    space_id = str(root["planning_space_id"])
+    if scope == "tree":
+        tree = item_tree.subtrees_in_space(conn, space_id, [root_id])
+        members = tree.descendants(root_id)
+    else:
+        tree = item_tree.of_spaces(conn, [space_id])
+        links = conn.execute(
+            "SELECT l.from_id, l.to_id, l.kind FROM work_item_links l"
+            " JOIN work_items f ON f.work_item_id = l.from_id"
+            " WHERE f.planning_space_id = ? AND l.kind = 'discovered-from'",
+            (space_id,),
+        ).fetchall()
+        members = _members(root_id, scope, tree.nodes, tree.children, links)
+    return queue.ordered_item_ids(conn, space_id, tree, members)
+
+
 def chain(
     conn: sqlite3.Connection,
     reference: object,
@@ -79,9 +107,7 @@ def chain(
 ) -> dict:
     """The chain rooted at the named item, in the named scope."""
 
-    model.refuse_retired("scope", scope)
-    if scope not in SCOPES:
-        raise model.PlanningError("scope must be chain or tree")
+    _check_scope(scope)
     root = read_model.item_row(conn, reference)
     root_id = str(root["work_item_id"])
     space_id = str(root["planning_space_id"])
@@ -206,15 +232,15 @@ def chain(
 def _members(
     root_id: str,
     scope: str,
-    rows: dict[str, sqlite3.Row],
-    children: dict[str, list[str]],
+    rows: Container[str],
+    children: Mapping[str, Sequence[str]],
     links: list[sqlite3.Row],
 ) -> set[str]:
     """Who belongs to the chain, by the definition in the module docstring."""
 
     if scope == "tree":
         return lineage.descendants(root_id, children)
-    members = set(children.get(root_id, []))
+    members = set(children.get(root_id, ()))
     discovered: dict[str, list[str]] = {}
     for link in links:
         # Stored from the item that was found to the item it was found from.
@@ -225,7 +251,7 @@ def _members(
         current = pending.pop()
         found = list(discovered.get(current, []))
         if current != root_id:
-            found.extend(children.get(current, []))
+            found.extend(children.get(current, ()))
         for identity in found:
             if identity == root_id or identity in members or identity not in rows:
                 continue

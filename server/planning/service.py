@@ -377,18 +377,8 @@ def ordered_item_ids(conn: sqlite3.Connection, space_id: str) -> list[str]:
     Load the sort keys and tree once. No other space contributes a row and no
     brief record is built just to retrieve its id.
     """
-    rows = conn.execute(
-        "SELECT i.work_item_id, i.parent_id, i.priority, i.created_at, i.number,"
-        " s.position AS state_position, p.key AS space_key"
-        " FROM work_items i"
-        " JOIN workflow_states s ON s.state_id = i.state_id"
-        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
-        " WHERE i.planning_space_id = ?",
-        (space_id,),
-    ).fetchall()
     tree = item_tree.of_spaces(conn, [space_id])
-    rows.sort(key=lambda row: queue.list_key(row, tree))
-    return [str(row["work_item_id"]) for row in rows]
+    return queue.ordered_item_ids(conn, space_id, tree)
 
 
 def list_work_items_page(

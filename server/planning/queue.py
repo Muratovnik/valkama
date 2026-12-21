@@ -230,3 +230,27 @@ def places(given: Sequence[sqlite3.Row]) -> dict[str, int]:
         counted[space] = counted.get(space, 0) + 1
         found[str(row["work_item_id"])] = counted[space]
     return found
+
+
+def ordered_item_ids(
+    conn: sqlite3.Connection, space_id: str, tree: item_tree.Tree, members: set[str] | None = None
+) -> list[str]:
+    """Return all or selected ids in list order using the supplied tree for start times."""
+
+    query = (
+        "SELECT i.work_item_id, i.parent_id, i.priority, i.created_at, i.number,"
+        " s.position AS state_position, p.key AS space_key"
+        " FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id"
+        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+        " WHERE i.planning_space_id = ?"
+    )
+    parameters = [space_id]
+    if members is not None:
+        if not members:
+            return []
+        query += " AND i.work_item_id IN (SELECT value FROM json_each(?))"
+        parameters.append(json.dumps(list(members)))
+    rows = conn.execute(query, parameters).fetchall()
+    rows.sort(key=lambda row: list_key(row, tree))
+    return [str(row["work_item_id"]) for row in rows]
