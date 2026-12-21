@@ -14,7 +14,7 @@ from tests.analytics_fixtures import UsageStore, stamp
 
 
 def example(which: str, second: int = 0) -> Example:
-    return Example("session", None, "item", f"2030-03-04T10:00:{second:02}Z", which)
+    return Example("session", None, "item", second * 1000, which)
 
 
 class WaitScopeTests(unittest.TestCase):
@@ -78,6 +78,49 @@ class WaitQuantileTests(unittest.TestCase):
 
 
 class StoredWaitsTests(UsageStore):
+    def test_reads_tracks_in_batches_and_keeps_equal_call_ordinals_separate(self) -> None:
+        for index in range(24):
+            run = self.add_run(f"worker-{index}")
+            self.conn.execute(
+                "UPDATE usage_runs SET reading=?, last_at=? WHERE id=?", (READING, stamp(10), run)
+            )
+            self.conn.execute(
+                "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds)"
+                " VALUES (?, 0, ?, ?, ?, 10)",
+                (run, TOOL, stamp(0), stamp(10)),
+            )
+            self.conn.execute(
+                "INSERT INTO usage_run_calls(run_id, ordinal, kind, started_at, ended_at, tool)"
+                " VALUES (?, 0, ?, ?, ?, 'build')",
+                (run, CALL, stamp(0), stamp(1)),
+            )
+            if index == 0:
+                self.conn.execute(
+                    "INSERT INTO usage_run_call_holds(run_id, call_ordinal, ordinal, state,"
+                    " started_at, ended_at, seconds) VALUES (?, 0, 0, ?, ?, ?, 5)",
+                    (run, BACKGROUND, stamp(1), stamp(6)),
+                )
+        period = usage.query(start=stamp(2), end=stamp(10))
+        for by in waits.BY:
+            with self.subTest(by=by):
+                statements: list[str] = []
+                self.conn.set_trace_callback(statements.append)
+                try:
+                    report = waits.read(self.conn, waits.query(period, by=by))
+                finally:
+                    self.conn.set_trace_callback(None)
+                self.assertEqual(report["seconds_by_state"], {TOOL: 192})
+                if by == "hook":
+                    self.assertEqual(report["groups"], [])
+                elif by == "state":
+                    self.assertEqual(report["groups"][0]["count"], 24)
+                else:
+                    [group] = report["groups"]
+                    self.assertEqual((group["count"], group["held_background"]), (1, 4))
+                    self.assertEqual(group["longest"][0]["session_id"], "worker-0")
+                    self.assertEqual(group["longest"][0]["at"], stamp(2))
+                self.assertLess(len(statements), 24)
+
     def test_window_counts_clipped_holds_background_after_return_and_each_hook_once(self) -> None:
         self.segment("session", 0, 15)
         run = self.runs["session", ""]
