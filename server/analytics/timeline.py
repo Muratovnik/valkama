@@ -7,7 +7,6 @@ import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
-from copy import replace
 from dataclasses import dataclass
 from itertools import batched
 from typing import Literal
@@ -501,11 +500,11 @@ def _show_nonwork(
             if within is None:
                 continue
             if session_scope and reached < within.start:
-                yield replace(row.part(Interval(reached, within.start)), outside_claim=True)
+                yield row.part(Interval(reached, within.start))._replace(outside_claim=True)
             yield row.part(within)
             reached = within.end
         if session_scope and reached < row.interval.end:
-            yield replace(row.part(Interval(reached, row.interval.end)), outside_claim=True)
+            yield row.part(Interval(reached, row.interval.end))._replace(outside_claim=True)
 
 
 def _track_spans(
