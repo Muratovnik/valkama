@@ -287,6 +287,7 @@ class Placement:
     scope: tuple[str, ...] | None = None
     program: str | None = None
     coverage: str | None = None
+    filtered: bool = False
 
 
 def module_of(unit: str) -> str | None:
@@ -489,7 +490,11 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(BROWSER if browser else WEB)
     elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "desktop"):
         return Placement(DESKTOP)
-    if isinstance(units, bool):
+    if (
+        isinstance(units, bool)
+        and tool not in {"unittest", "parallel.py", "affected.py"}
+        and not (tool == "coverage" and arguments[:1] == ["run"] and "unittest" in arguments)
+    ):
         return Placement(NEWEST)
     # The helper starts workers from its own checkout. Their interpreter
     # inherits the environment, even if the helper itself used -E.
@@ -498,11 +503,11 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     if helper and git_worktrees.canonical(str(root / script)) != git_worktrees.canonical(
         str(root / "tests" / tool)
     ):
-        return Placement(NEWEST)
+        return Placement(NEWEST, filtered=True)
     if "cwd" in entry and (
         not entry["cwd"] or _directory(entry) != git_worktrees.canonical(worktree)
     ):
-        return Placement(NEWEST)
+        return Placement(NEWEST, filtered=True)
     if tool == "affected.py" and options == ["-X", "utf8"]:
         # affected.py starts a fresh interpreter without this launcher option.
         options = []
@@ -512,10 +517,15 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     if mode and mode != unit_environment.mode({}) and _inherits_mode(options, helper):
         options = [*options, "environment", str(mode)]
     launcher = _unit_program(argv[0], entry.get("cwd"), worktree)
+    key = unit_environment.program_key(launcher, entry, options)
+    if isinstance(units, bool):
+        # An unknown selection proves no module coverage. An exact repeat
+        # can still repair this command, subject to the same worker checks.
+        return Placement(NEWEST, program=key, filtered=True)
     return Placement(
         UNITS,
         units,
-        program=unit_environment.program_key(launcher, entry, options),
+        program=key,
         coverage=tool
         if tool == "coverage" or (tool == "parallel.py" and "--coverage" in arguments)
         else None,
@@ -1407,6 +1417,11 @@ def _judge(
             argv = _argv(entry)
             program = _program_name(argv[0]) if argv else None
             key = (placement.kind, program, *identity(entry, worktree))
+            if placement.filtered:
+                # Never equate two missing observations, including in a
+                # single record. The original failure must remain visible.
+                known = placement.program and entry.get("cwd") and _known_mode(entry)
+                key += (placement.program if known else (link.path, position),)
             plain.append((link, entry, key, touched))
 
     problems: list[str] = []

@@ -144,6 +144,30 @@ class HandoffTests(chain.ChainCase):
         pair(direct, {}, 0)
         pair(direct, None, 1)
 
+    def test_an_exact_filtered_retry_still_needs_the_same_worker(self) -> None:
+        base = self.change("server/app.py")
+        rest = self.record("rest", [chain.SUBJECTS, chain.MYPY, chain.TYPOS, chain.UNIT])
+        python = str(self.root / "python.exe")
+        for args in (["-k", "test_value", "tests.test_docs"], ["discover", "-s", "tests"]):
+            command = [python, "-m", "unittest", *args]
+            for update, expected in (
+                ({"unit_mode": unit_environment.mode({"PYTHONOPTIMIZE": "1"})}, 1),
+                ({"unit_environment": None}, 1),
+                ({"unit_mode": None}, 1),
+                ({"cwd": str(self.repo / "web")}, 1),
+                ({"argv": [str(self.other / "python.exe"), *command[1:]]}, 1),
+                ({}, 0),
+            ):
+                with self.subTest(args=args, update=update):
+                    path = self.record(
+                        "attempts", [("bad", command, "", 1, ""), ("retry", command, "", 0, "")]
+                    )
+                    record = json.loads(path.read_bytes())
+                    record["steps"][1].update(update)
+                    path.write_text(json.dumps(record), encoding="utf-8")
+                    for code, said in (self.judged(rest, path), self.handoff(base, rest, path)):
+                        self.assertEqual(expected, code, said)
+
     def test_a_missing_attempt_time_needs_independent_bounds(self) -> None:
         start = "2026-12-10T12:00:01+03:00"
         end = "2026-12-10T12:00:02+03:00"
