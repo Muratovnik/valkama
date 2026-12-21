@@ -165,6 +165,49 @@ class ReadingTests(Case):
         self.assertFalse(self.read())
         self.assertEqual(30.0, self.seconds())
 
+    def test_permission_lost_after_discovery_prevents_reading_the_file(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.end_turn(10)
+        real = usage_collect.Collector._read
+
+        def restrict(collector, target, work):
+            with mock.patch.dict(
+                os.environ, {"VALKAMA_TRANSCRIPT_ROOTS": str(self.root / "other")}
+            ):
+                real(collector, target, work)
+
+        with mock.patch.object(usage_collect.Collector, "_read", restrict):
+            self.read()
+        self.assertEqual([], self.segments())
+        self.read()
+        self.assertEqual(10, self.seconds())
+
+    def test_short_passes_reach_every_active_session_and_return_to_the_first(self) -> None:
+        runs = [self.session(name) for name in ("alpha", "beta", "gamma")]
+        self.ticks((0, HOUR))
+        for run in runs:
+            run.prompt(0)
+            run.end_turn(10)
+        real = usage_collect.Collector._read
+
+        def one(collector, target, work):
+            real(collector, target, work)
+            work.deadline = 0.0
+
+        with mock.patch.object(usage_collect.Collector, "_read", one):
+            for _ in runs:
+                self.read()
+        for name in ("alpha", "beta", "gamma"):
+            self.assertEqual(10, self.seconds(name))
+        for run in runs:
+            run.prompt(30)
+            run.end_turn(35)
+        self.read()
+        for name in ("alpha", "beta", "gamma"):
+            self.assertEqual(15, self.seconds(name))
+
     def test_a_budget_spent_between_a_session_and_its_subagents_loses_neither(self) -> None:
         run = self.session()
         self.ticks((0, HOUR))

@@ -196,6 +196,13 @@ class _Walk:
     #: Each file's size and time when walked, which says whether a thread changed.
     stamps: dict[str, cache.FileIdentity] = field(default_factory=dict)
 
+    def family(self, owner: str, children: dict[str, list[str]]) -> tuple:
+        return tuple(
+            (one, self.files[one], self.stamps[self.files[one]])
+            for one in (owner, *children.get(owner, []))
+            if one in self.files
+        )
+
 
 def _walk_roots(roots: Sequence[str], bounds: tuple[str, ...]) -> list[str]:
     """Start at the allowed subtree when a configured root is above the boundary."""
@@ -292,25 +299,43 @@ class Finder:
         self.archive_root = archive_root
         self._settled: dict[str, object] = {}
         self._walked = _Walk()
-        self._bounds: tuple[str, ...] = ()
+        self.bounds: tuple[str, ...] = ()
+        self._archive_event = 0
         #: The archived copies found by the last `targets`, by session and then agent.
         self.archives: dict[str, dict[str, str]] = {}
 
-    def targets(self, moved: set[str]) -> Iterator[Target]:
+    def targets(
+        self, moved: set[str], *, wanted: set[tuple[str, str]] | None = None
+    ) -> Iterator[Target]:
         """Everything to look at. `moved` is filled in by the caller as it finds new bytes."""
 
-        archives = self.archives = self._archives()
+        selected: dict[str, set[str]] | None = None
+        if wanted is not None:
+            if not wanted:
+                return
+            selected = {}
+            for session, agent in wanted:
+                selected.setdefault(session, set()).add(agent)
+        archives = self._archives(selected)
         rows = self.conn.execute(
             "SELECT id, client, transcript_path, status, last_seen, started_at FROM sessions"
             " WHERE parent_session_id = '' ORDER BY status != 'active', last_seen DESC"
         ).fetchall()
         known = {str(row["id"]) for row in rows}
         bounds = transcript_roots.read_roots()
-        if self._bounds != bounds:
+        if self.bounds != bounds:
             self._walked = _Walk()
             self._settled.clear()
-            self._bounds = bounds
+            self.bounds = bounds
+        # A selected Codex run may belong to any ancestor in the walk, even
+        # one outside the report. Only known Claude sessions can skip it.
         codex = [row for row in rows if sessions.client_family(row["client"]) == CODEX]
+        if (
+            selected is not None
+            and selected.keys() <= known
+            and not any(row["id"] in selected for row in codex)
+        ):
+            codex = []
         walk = self._walk(codex, bounds)
         parents = {thread: head.parent for thread, head in walk.heads.items()}
         for row in codex:
@@ -326,8 +351,20 @@ class Finder:
                 children[owner].append(thread)
         for row in rows:
             session, client = str(row["id"]), sessions.client_family(row["client"])
-            seen = str(row["last_seen"] or "")
-            if self._settled.get(session) == seen:
+            if selected is not None and session not in selected:
+                continue
+            agents = selected[session] if selected is not None else None
+            # A settled session can gain a child or move to archived_sessions
+            # without a new event in the store.
+            seen = (
+                row["status"],
+                row["last_seen"],
+                row["transcript_path"],
+                walk.family(session, children)
+                if client == CODEX and row["status"] != "active"
+                else (),
+            )
+            if selected is None and self._settled.get(session) == seen:
                 continue
             path = normalize_path(str(row["transcript_path"] or ""))
             if path and not transcript_roots.readable(path, bounds):
@@ -340,22 +377,27 @@ class Finder:
                     continue
                 if rollouts.located(path) is None:
                     path = walk.files.get(session, path)
-                yield from self._codex(session, path, kept.get("", ""), children, walk)
+                yield from self._codex(session, path, kept.get("", ""), children, walk, agents)
             elif client == CLAUDE and (path or kept):
-                yield Target(session, "", client, path, kept.get("", ""), path)
-                yield from self._claude_agents(session, path, kept)
+                if agents is None or "" in agents:
+                    yield Target(session, "", client, path, kept.get("", ""), path)
+                if agents is None or agents - {""}:
+                    for target in self._claude_agents(session, path, kept):
+                        if agents is None or target.agent in agents:
+                            yield target
             else:
                 continue
-            if row["status"] != "active" and session not in moved:
+            if selected is None and row["status"] != "active" and session not in moved:
                 self._settled[session] = seen
-        for owner, threads in sorted(children.items()):
-            if owner in known:
+        for owner in sorted(children):
+            if owner in known or (selected is not None and owner not in selected):
                 continue
-            stamps = tuple(
-                (one, walk.files[one], walk.stamps[walk.files[one]])
-                for one in (owner, *threads)
-                if one in walk.files
-            )
+            if selected is not None:
+                yield from self._codex(
+                    owner, walk.files.get(owner, ""), "", children, walk, selected[owner]
+                )
+                continue
+            stamps = walk.family(owner, children)
             if self._settled.get(owner) == stamps:
                 continue
             yield from self._codex(owner, walk.files.get(owner, ""), "", children, walk)
@@ -379,41 +421,74 @@ class Finder:
             return None
         return _rollout_head(path)
 
-    @staticmethod
     def _codex(
-        session: str, path: str, archive: str, children: dict[str, list[str]], walk: _Walk
+        self,
+        session: str,
+        path: str,
+        archive: str,
+        children: dict[str, list[str]],
+        walk: _Walk,
+        agents: set[str] | None = None,
     ) -> Iterator[Target]:
         """A Codex session's own rollout, where there is one, and every thread read under it."""
 
         own = rollouts.located(path)
-        head = _rollout_head(own) if own is not None and transcript_roots.readable(own) else None
+        head = (
+            _rollout_head(own)
+            if own is not None and transcript_roots.readable(own, self.bounds)
+            else None
+        )
         threads = children.get(session, [])
         folder = head.folder if head is not None else ""
         if not folder and threads:
             folder = walk.heads[threads[0]].folder
-        if path or archive:
+        if (path or archive) and (agents is None or "" in agents):
             yield Target(session, "", CODEX, path, archive, path, folder)
         for thread in threads:
+            if agents is not None and thread not in agents:
+                continue
             spawner = walk.heads[thread].parent
             yield Target(session, thread, CODEX, walk.files[thread], "", path, folder, spawner)
 
-    def _archives(self) -> dict[str, dict[str, str]]:
-        found: dict[str, dict[str, str]] = {}
-        for row in self.conn.execute(
-            "SELECT session_id, COALESCE(agent_id, '') AS agent, archive_path FROM execution_events"
-            " WHERE kind = ? AND COALESCE(archive_path, '') != '' AND session_id IS NOT NULL"
-            " ORDER BY id",
-            (transcripts.ARCHIVED,),
-        ):
-            found.setdefault(str(row["session_id"]), {})[str(row["agent"])] = os.path.join(
+    def _archives(self, selected: dict[str, set[str]] | None) -> dict[str, dict[str, str]]:
+        # Events are append-only. Bound the query as well as the cursor so an
+        # archive arriving during this pass is picked up by the next one.
+        found = self.archives if selected is None else {}
+        last = self._archive_event
+        if selected is None:
+            last = self.conn.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM execution_events"
+            ).fetchone()[0]
+            if last == self._archive_event:
+                return found
+            rows = self.conn.execute(
+                "SELECT session_id, agent_id, archive_path FROM execution_events"
+                " WHERE kind = ? AND archive_path != '' AND session_id IS NOT NULL"
+                " AND id > ? AND id <= ? ORDER BY id",
+                (transcripts.ARCHIVED, self._archive_event, last),
+            )
+        else:
+            rows = self.conn.execute(
+                "SELECT session_id, agent_id, archive_path FROM execution_events"
+                " WHERE kind = ? AND archive_path != ''"
+                " AND session_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+                (transcripts.ARCHIVED, json.dumps(list(selected))),
+            )
+        for row in rows:
+            session = str(row["session_id"])
+            if selected is None:
+                self._settled.pop(session, None)
+            found.setdefault(session, {})[str(row["agent_id"] or "")] = os.path.join(
                 self.archive_root, *str(row["archive_path"]).split("/")
             )
+        if selected is None:
+            self._archive_event = last
         return found
 
     def _claude_agents(self, session: str, path: str, kept: dict[str, str]) -> Iterator[Target]:
         found = {agent for agent in kept if agent}
         with_files = claude_transcript.agent_folder(path, session)
-        if with_files and transcript_roots.readable(with_files):
+        if with_files and transcript_roots.readable(with_files, self.bounds):
             try:
                 with os.scandir(with_files) as entries:
                     for entry in entries:
