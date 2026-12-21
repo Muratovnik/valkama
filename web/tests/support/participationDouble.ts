@@ -12,7 +12,7 @@ type Values = Record<string, string | number>
 type Rule = { description: string | null; ready: boolean | null }
 
 const D = { agent: 'agent', human: 'human' } as const
-const POINTS = [
+export const POINTS = [
   'finding',
   'proposed_goal',
   'task_in_goal',

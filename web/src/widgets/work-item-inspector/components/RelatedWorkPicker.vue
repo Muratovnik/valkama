@@ -55,17 +55,24 @@ const creation = usePlanningIntent(() => props.item.work_item_id, createWorkItem
 useDraftSource('relatedCreation', () => Boolean(creation.token('')))
 useDraftSource('relatedLink', () => created.value !== null)
 let generation = 0
+function resetDraft() {
+  kind.value = props.initialKind
+  direction.value = props.initialDirection
+  mode.value = 'existing'
+  created.value = null
+  title.value = ''
+  query.value = ''
+  selectedId.value = ''
+  error.value = ''
+  found.value = false
+  linkUnknown.value = false
+}
 watch(
   () => props.item.work_item_id,
   () => {
     generation++
-    created.value = null
-    title.value = ''
-    query.value = ''
-    error.value = ''
+    resetDraft()
     busy.value = false
-    found.value = false
-    linkUnknown.value = false
   },
   { flush: 'sync' },
 )
@@ -132,15 +139,6 @@ const frozen = computed(
 const { shown: searchShown, held: searchHeld } = useLoadingPresence(() => searching.value)
 /** What the dialog's status line says of the search: the panel's word once it is shown. */
 const searchWord = computed(() => (searchShown.value ? t('platform.states.loading') : ''))
-
-watch(
-  () => props.open,
-  (open) => {
-    if (!open || created.value || creation.status()) return
-    kind.value = props.initialKind
-    direction.value = props.initialDirection
-  },
-)
 
 watch(
   [query, mode, () => props.open, () => props.item.work_item_id],
@@ -220,10 +218,7 @@ async function submit() {
       kind: relationKind,
     })
     if (here !== generation) return
-    created.value = null
-    title.value = ''
-    query.value = ''
-    selectedId.value = ''
+    resetDraft()
     emit('changed')
     emit('close')
   } catch (error_) {

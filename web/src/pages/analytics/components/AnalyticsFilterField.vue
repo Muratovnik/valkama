@@ -13,16 +13,19 @@ import { useI18n } from 'vue-i18n'
 
 import type { AnalyticsFilter } from '@/pages/analytics/composables/useAnalyticsFilter.ts'
 
+import FacetDrawer from '@/shared/ui/FacetDrawer.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
+import FilterTrigger from '@/shared/ui/FilterTrigger.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 
-defineProps<{
+const props = defineProps<{
   filter: AnalyticsFilter
   /** The bar is short of room for words: the field's least is its short word's. */
   short: boolean
 }>()
 
 const { t } = useI18n()
+const panelOpen = props.filter.panel.open
 
 const field = useTemplateRef<{ takeFocus: () => void }>('field')
 defineExpose({ takeFocus: () => field.value?.takeFocus() })
@@ -48,6 +51,13 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
     @remove-last="filter.takeOutLast"
     @update:text="filter.type"
   >
+    <template #trigger>
+      <FilterTrigger
+        v-model:open="panelOpen"
+        :dirty="filter.panel.dirty.value"
+        compact
+      />
+    </template>
     <template #value="{ option }">
       <span
         v-if="option.runs"
@@ -56,6 +66,22 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
       <template v-else>{{ option.text }}</template>
     </template>
   </FacetFilter>
+  <FacetDrawer
+    v-model:open="panelOpen"
+    :source="filter.source"
+    :refused="filter.refused.value"
+    @need="filter.need"
+    @pick="filter.pick"
+    @apply="filter.panel.apply"
+    @cancel="filter.panel.cancel"
+  >
+    <template #default="{ row }"
+      ><span
+        v-if="row.runs"
+        v-text-runs="row.runs"
+      /><template v-else>{{ row.text }}</template></template
+    >
+  </FacetDrawer>
 </template>
 
 <style scoped>

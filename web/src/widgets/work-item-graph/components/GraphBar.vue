@@ -27,6 +27,9 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ChainScopeChip from '@/entities/work-item/components/ChainScopeChip.vue'
+
+import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
@@ -36,7 +39,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   /** The branch of the chain the field is framed on: a goal's reference, `''` for none. */
   branch: string | null
-  chain: { reference: string; total: number } | null
+  chain: { reference: string; scope: ChainScope; total: number } | null
   hiddenDone: number
   includesOtherSpaces: boolean
   /** The field draws a key, so the narrow bar has one to offer. */
@@ -78,11 +81,11 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
 
 <template>
   <div class="graph-bar">
-    <ScopeChip
+    <ChainScopeChip
       v-if="chain"
       class="graph-chip"
-      :label="t('graph.chainChip', { reference: chain.reference, count: chain.total })"
-      :exit-label="t('graph.chainExit', { reference: chain.reference })"
+      :chain="chain"
+      :count="chain.total"
       @exit="emit('exit-chain')"
     />
     <SegmentedControl

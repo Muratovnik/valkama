@@ -112,27 +112,14 @@ for (const width of [1280, 390]) {
     expect(Math.abs(wordEdge - subjectEdge)).toBeLessThanOrEqual(1)
     await first.getByRole('button').click()
     const dialog = page.getByRole('dialog', { name: COMMITS[0].subject })
-    const file = dialog.getByRole('button', { name: 'src/sample.ts' })
-    await expect(file).toBeVisible()
-    // The list ends with its only file. The patch gets space only once requested.
-    const list = dialog.getByRole('toolbar', { name: 'Changed files' })
-    const unused = await list.evaluate((node) => {
-      const style = getComputedStyle(node)
-      const inset = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
-      return node.clientHeight - inset - (node.querySelector('button')?.offsetHeight ?? 0)
-    })
-    expect(Math.abs(unused)).toBeLessThanOrEqual(1)
-    await expect(file).toHaveAttribute('aria-expanded', 'false')
-    await expect(file.locator('svg')).toHaveClass(/disclosure-closed/)
-    expect(asked.map((query) => [query.get('repository'), query.get('hash')])).toEqual([
-      ['alpha', 'a3cc0de4f1b2c3d4e5f60718293a4b5c6d7e8f90'],
-    ])
-    await file.click()
     const patch = dialog.getByRole('region', { name: 'src/sample.ts' })
     await expect(patch).toContainText('-old')
-    await expect(file).toHaveAttribute('aria-expanded', 'true')
-    await expect(file.locator('svg')).toHaveClass(/disclosure-open/)
     await expect(patch).toContainText('+new')
+    await expect(dialog.getByRole('button', { name: /Initial commit/u })).toBeVisible()
+    expect(asked.map((query) => [query.get('repository'), query.get('hash')])).toEqual([
+      ['alpha', 'a3cc0de4f1b2c3d4e5f60718293a4b5c6d7e8f90'],
+      ['alpha', 'a3cc0de4f1b2c3d4e5f60718293a4b5c6d7e8f90'],
+    ])
     expect(asked.at(-1)?.get('file')).toBe('src/sample.ts')
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
@@ -151,18 +138,36 @@ const changes = (file: string) =>
     ]).flat(),
   ].join('\n')
 
-async function openChanges(page: Page, locale: string, relations: string) {
+async function openChanges(
+  page: Page,
+  locale: string,
+  relations: string,
+  { files = paths, source = changes } = {},
+) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await installBackend(page, { card: (read) => ({ ...read, commits: [revision] }) })
   await installDocuments(page)
   await page.route('**/api/commit?*', (route) => {
-    const file = new URL(route.request().url()).searchParams.get('file')
+    const query = new URL(route.request().url()).searchParams
+    const file = query.get('file')
+    if (!query.has('view'))
+      return route.fulfill({
+        json: {
+          kind: 'commit',
+          value: query.get('hash'),
+          resolved: true,
+          detail:
+            query.get('hash') === revision.hash
+              ? 'Current revision details'
+              : 'Parent revision details',
+        },
+      })
     return route.fulfill({
       json: file
-        ? { patch: changes(file), binary: false, truncated: false }
+        ? { patch: source(file), binary: false, truncated: false }
         : {
-            files: paths,
-            file_ids: paths.map((_, index) => `id-${index}`),
+            files,
+            file_ids: files.map((_, index) => `id-${index}`),
             base: 'c'.repeat(40),
             truncated: false,
           },
@@ -261,10 +266,10 @@ test.describe('reading the patch beside its file list', () => {
         await expect(original).toBeFocused()
         const patch = dialog.getByRole('region', { name: 'docs/plan.md' })
         await expect(patch).toContainText('old 0 in docs/plan.md')
-        await expect(
-          dialog.getByText('cccccccccccc → ffffffffffff', { exact: false }),
-        ).toBeVisible()
-        await expect(dialog.getByText(words.warning)).toBeInViewport()
+        await expect(dialog.getByRole('button', { name: /cccccccccccc/u })).toBeVisible()
+        await expect(dialog.getByRole('button', { name: /ffffffffffff/u })).toBeVisible()
+        const working = dialog.getByRole('link', { name: words.working })
+        await expect(working).toHaveAccessibleName(new RegExp(words.warning, 'u'))
         const added = patch.locator('[data-change="added"]')
         const removed = patch.locator('[data-change="removed"]')
         await expect(added).toHaveCount(80)
@@ -274,7 +279,7 @@ test.describe('reading the patch beside its file list', () => {
         expect(addition.tone).not.toBe(deletion.tone)
         await expect(added.first().getByRole('img', { name: words.added })).toHaveText('+')
         await expect(removed.first().getByRole('img', { name: words.removed })).toHaveText('-')
-        await expect(dialog.getByText('demo', { exact: true })).toHaveCount(1)
+        await expect(dialog.getByText('Demo', { exact: true })).toHaveCount(1)
         await expect(dialog.getByRole('heading', { name: revision.subject })).toBeInViewport()
         const subjects = await dialog
           .getByText(revision.subject, { exact: true })
@@ -298,7 +303,6 @@ test.describe('reading the patch beside its file list', () => {
         await page.keyboard.press('Space')
         await expect(original).toContainText(words.reviewed)
         await page.keyboard.press('Tab')
-        const working = dialog.getByRole('link', { name: words.working })
         await expect(working).toBeFocused()
         await page.keyboard.press('Enter')
         const viewer = page.locator('.document-drawer')
@@ -362,5 +366,55 @@ test.describe('reading the patch beside its file list', () => {
         expect(press.bottom).toBeLessThanOrEqual(rail.bottom)
       })
     }
+  }
+})
+
+for (const [width, height] of [
+  [860, 570],
+  [1024, 768],
+] as const) {
+  test(`a short replacement fits on opening at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const dialog = await openChanges(page, 'ru', labels.ru.relations, {
+      files: ['docs/plan.md'],
+      source: () =>
+        'diff --git a/docs/plan.md b/docs/plan.md\nindex abc..def\n--- a/docs/plan.md\n+++ b/docs/plan.md\n@@ -1,7 +1,7 @@\n one\n two\n three\n-before\n+after\n five\n six\n seven',
+    })
+    await expect(dialog.locator('[data-change="removed"]')).toBeInViewport({ ratio: 1 })
+    await expect(dialog.locator('[data-change="added"]')).toBeInViewport({ ratio: 1 })
+    await page.getByRole('button', { name: labels.ru.mark }).click()
+    await expect(dialog.getByText('Просмотрено 1 из 1')).toBeVisible()
+  })
+}
+
+test('on a wide pane the file list jumps within a continuous review', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const dialog = await openChanges(page, 'en', labels.en.relations)
+  await dialog.getByRole('button', { name: 'Show all patches' }).click()
+  const list = dialog.getByRole('toolbar')
+  await list.getByRole('button', { name: longPath }).click()
+  const second = dialog.getByRole('region', { name: longPath })
+  await expect(second).toContainText('old 0')
+  await expect(second).toBeInViewport()
+  await expect(dialog.getByRole('region', { name: 'docs/plan.md' })).toBeAttached()
+})
+
+test('Escape from the parent and commit summaries restores the original review', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const dialog = await openChanges(page, 'en', labels.en.relations)
+  const patch = dialog.getByRole('region', { name: 'docs/plan.md' })
+  await expect(patch).toContainText('old 0')
+  for (const [name, detail] of [
+    ['Parent cccccccccccc', 'Parent revision details'],
+    ['Commit ffffffffffff', 'Current revision details'],
+  ] as const) {
+    const target = dialog.getByRole('button', { name })
+    await target.click()
+    await expect(page.getByText(detail)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(target).toBeFocused()
+    await expect(patch).toContainText('old 0')
   }
 })

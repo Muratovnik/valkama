@@ -156,7 +156,7 @@ describe('the breakdown beside the period before', () => {
         'No tokens',
         'No price',
         '0',
-        'No tokens now',
+        'Not recorded now',
         '—',
         '—',
         '—',

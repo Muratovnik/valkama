@@ -26,6 +26,24 @@ test('memory reads reject version skew and project identity drift', async () => 
   await assert.rejects(fetchMemoryLinks('sample'), /does not match requested project/)
 })
 
+test('the same search contract reads both an unspecified zero and an explicitly empty folder', async () => {
+  const search = {
+    interface_version: 'valkama-memory-api',
+    project_id: 'sample',
+    provider_id: 'markdown',
+    capabilities: ['memory.search'],
+    root: 'docs',
+    results: [],
+    truncated: false,
+    health: 'ready',
+  }
+  for (const reason of [null, { code: 'source_empty', message: 'no Markdown files to search' }]) {
+    respond({ ...search, reason })
+    const answer = await searchMemory('sample', 'doc')
+    assert.deepEqual(answer.reason, reason)
+  }
+})
+
 test('memory search rejects duplicate and malformed result identities', async () => {
   const item = {
     connection_id: 'markdown',

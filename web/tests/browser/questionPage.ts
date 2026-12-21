@@ -1,14 +1,28 @@
 /**
  * A card open on the questions the double answers, for the specs that read them.
  */
-import type { Page } from '@playwright/test'
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
 import { openCard } from './editorPage.ts'
-import { installQuestions } from './questionBackend.ts'
+import { installQuestions, send } from './questionBackend.ts'
 export { asked, QUESTION_ID } from './questionBackend.ts'
 import { installStreamDouble } from './streamDouble.ts'
+
+/** After choosing an option, pass both alternatives to sending without activating either. */
+export async function tabToSend(card: Locator) {
+  const page = card.page()
+  await page.keyboard.press('Tab')
+  await expect(
+    card.getByRole('button', { name: 'Clear selection and write my own answer', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(card.getByRole('button', { name: "Don't answer", exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(send(card)).toBeFocused()
+}
 
 /**
  * A card open on these questions, with the stream under the test's hand. `prepare` adds

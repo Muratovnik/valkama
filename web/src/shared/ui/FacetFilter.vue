@@ -107,6 +107,7 @@ const emit = defineEmits<{
 }>()
 
 defineSlots<{
+  trigger?: () => unknown
   /** A value row's words, drawn the host's way; its text by default. */
   value?: (scope: { option: Row }) => unknown
 }>()
@@ -453,6 +454,7 @@ defineExpose({ takeFocus: focusText })
     :data-facet-values="valuesMark"
     @focusout="focusout"
   >
+    <slot name="trigger" />
     <div class="filter-box">
       <VTextInput
         ref="text"

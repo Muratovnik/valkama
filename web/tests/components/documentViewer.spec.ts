@@ -21,6 +21,7 @@ import {
   scrolledInto,
   status,
   surface,
+  viewer,
   viewerSuite,
 } from '../support/documentViewer.ts'
 
@@ -59,6 +60,7 @@ const PLAN_BLOCKS = [
 ]
 const said = (list: HTMLElement[]) => list.map((block) => block.textContent?.trim())
 
+const marked = () => said(blocks().filter((block) => block.classList.contains('is-target')))
 const refreshControl = () => control('Refresh')
 const closeControl = () => control('Close the document')
 
@@ -129,6 +131,47 @@ describe('the states of a document', () => {
       'Part two',
     ])
     expect(document.activeElement).toBe(marked[0])
+  })
+
+  it.each(['#L9999', '#L1-L9999', '#L0', '#kb:twice'])(
+    'reports unresolved %s without marking a substitute',
+    async (suffix) => {
+      disk['docs/plan.md'] = file(
+        'docs/plan.md',
+        '# Steps\n\n<!-- kb:twice -->\n\nOne\n\n<!-- kb:twice -->\n\nTwo',
+      )
+      await opened('docs/plan.md', suffix)
+      expect(status()).toContain(suffix)
+      expect(status()).toContain(suffix.includes('twice') ? 'more than once' : 'line')
+      expect(blocks()).toHaveLength(3)
+      expect(blocks().filter((block) => block.classList.contains('is-target'))).toHaveLength(0)
+      expect(scrolledInto).toEqual([])
+    },
+  )
+
+  it('tracks a moved section through a refresh and reports its disappearance', async () => {
+    const path = 'docs/plan.md'
+    disk[path] = file(path, 'Intro\n\n## Steps')
+    const openFile = vi.fn(() => true)
+    const view = await viewer(undefined, { say: vi.fn(), openFile })
+    view.open({ project: 'demo', path, suffix: '#Steps' })
+    await flushPromises()
+    expect(marked()).toEqual(['Steps'])
+    disk[path] = file(path, 'Added\n\nIntro\n\n## Steps', 'b'.repeat(16))
+    await comeBack()
+    expect(marked()).toEqual(['Steps'])
+    const scroller = body()
+    if (!scroller) throw new Error('No body')
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 500, 500))
+    for (const [index, block] of blocks().entries())
+      vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 20 * index, 500, 20))
+    control('Open in VS Code')?.click()
+    await flushPromises()
+    expect(openFile).toHaveBeenCalledWith({ project: 'demo', path, suffix: '', line: 5 })
+    disk[path] = file(path, 'Added\n\nIntro\n\n## Other', 'c'.repeat(16))
+    await comeBack()
+    expect(marked()).toEqual([])
+    expect(status()).toContain('#Steps')
   })
 
   it('an anchor it does not have: from the start, and a line that says so', async () => {

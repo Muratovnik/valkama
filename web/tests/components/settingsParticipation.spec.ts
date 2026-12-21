@@ -3,6 +3,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import readModel from '../fixtures/server/planning-read-model.json'
+import { POINTS } from '../support/participationDouble.ts'
 import { ATTACHED, mountTab, REFUSED, SPACE } from '../support/participationTab.ts'
 
 const row = (wrapper: VueWrapper, key: string) => wrapper.get(`[data-participation-row="${key}"]`)
@@ -19,17 +20,8 @@ const radio = (wrapper: VueWrapper, key: string, name: string) => {
 }
 const ownSwitch = (wrapper: VueWrapper, key: string) =>
   row(wrapper, key).get('[role="switch"][aria-label^="Own value"]')
-const POINT_KEYS = [
-  'finding',
-  'proposed_goal',
-  'task_in_goal',
-  'decision',
-  'cancel_outside',
-  'cancel_shared',
-  'condition',
-  'goal_close',
-  'goal_defer',
-]
+const apply = (wrapper: VueWrapper) =>
+  row(wrapper, 'set').get('button[aria-describedby]').trigger('click')
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -115,19 +107,56 @@ describe('the Participation tab', () => {
     expect(wrapper.find('[data-participation-row="launch"]').exists()).toBe(false)
   })
 
-  it('choosing a set shows every row with the value the set gives it, and writes the set', async () => {
+  it('previews changes and pins even matching rows only on apply', async () => {
+    const { wrapper, writes, double } = mountTab({
+      own: { '': { finding: 'agent', lease_quiet_days: 23 } },
+      labels: { '': { map: { ready: true, description: 'Atlas' } } },
+    })
+    await flushPromises()
+    await radio(wrapper, 'set', 'Default').trigger('click')
+    const summary = row(wrapper, 'set')
+    expect(summary.text()).toContain('Agent → Person')
+    expect(summary.text()).toContain('including matches: 11')
+    expect(summary.text()).toContain('Apply to space MAIN')
+    expect(writes).toEqual([])
+    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('false')
+    await apply(wrapper)
+    await flushPromises()
+    expect(writes).toEqual([{ space: SPACE, set: 'default' }])
+    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('true')
+    expect(ownSwitch(wrapper, 'queue').attributes('aria-checked')).toBe('true')
+    double.write({ space: null, key: 'queue', value: 'off' })
+    const saved = double.read('MAIN')
+    expect(saved.values.find((row) => row.key === 'queue')).toMatchObject({
+      own: true,
+      value: 'on',
+      inherited: 'off',
+    })
+    expect(saved.values.find((row) => row.key === 'lease_quiet_days')).toMatchObject({
+      own: false,
+      value: 23,
+    })
+    expect(saved.labels).toMatchObject([
+      { label: 'map', description: 'Atlas', own: { ready: false, description: false } },
+    ])
+  })
+
+  it('applying a set shows every row with the value the set gives it, and writes the set', async () => {
     const { wrapper, writes } = mountTab({}, null, { hold: true })
     await flushPromises()
 
     await radio(wrapper, 'set', 'Minimal').trigger('click')
+    expect(writes).toEqual([])
+    await apply(wrapper)
     // Before the answer: every point is the set's at once.
-    for (const key of POINT_KEYS) expect(checked(wrapper, key)).toEqual(['Agent'])
+    for (const key of POINTS) expect(checked(wrapper, key)).toEqual(['Agent'])
     expect(row(wrapper, 'queue').get('[role="switch"]').attributes('aria-checked')).toBe('true')
     await flushPromises()
     expect(writes).toEqual([{ space: null, set: 'minimal' }])
 
     await radio(wrapper, 'set', 'Manual work').trigger('click')
-    for (const key of POINT_KEYS) expect(checked(wrapper, key)).toEqual(['Person'])
+    await apply(wrapper)
+    for (const key of POINTS) expect(checked(wrapper, key)).toEqual(['Person'])
     expect(row(wrapper, 'queue').get('[role="switch"]').attributes('aria-checked')).toBe('false')
     expect(checked(wrapper, 'set')).toEqual(['Manual work'])
   })
@@ -136,9 +165,11 @@ describe('the Participation tab', () => {
     const { wrapper, writes, double, held } = mountTab({}, null, { hold: true })
     await flushPromises()
     await radio(wrapper, 'set', 'Minimal').trigger('click')
+    await apply(wrapper)
     await flushPromises()
     double.write({ space: null, set: 'minimal' })
     await radio(wrapper, 'set', 'Manual work').trigger('click')
+    await apply(wrapper)
     held[0].release({ body: {}, status: 200 })
     await flushPromises()
     expect(checked(wrapper, 'set')).toEqual(['Manual work'])

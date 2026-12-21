@@ -30,6 +30,25 @@ _HALF_MICRO_USD = 5e-7
 
 
 class TotalsTests(UsageStore):
+    def test_closed_model_period_changes_only_after_late_data(self) -> None:
+        period = {"from": day(0), "to": day(1)}
+        model = "missing-price"
+        self.segment("s", 0, 60, model=model, cost=None, tokens=(1250000, 0, 0, 0, 0, 0))
+        first = self.read(**period, group_by="model")
+
+        def detail() -> int:
+            answer = self.read(**period, model=model, group_by="model,seat")
+            return int(answer["total"]["unpriced_tokens"])
+
+        self.assertEqual(1250000, first["total"]["unpriced_tokens"])
+        self.assertEqual(1250000, first["rows"][0]["unpriced_tokens"])
+        self.assertEqual(1250000, detail())
+        self.segment("s", 120, 180, model=model, cost=None, tokens=(100000, 0, 0, 0, 0, 0))
+        self.assertEqual(1350000, detail())
+        refreshed = self.read(**period, group_by="model")
+        self.assertEqual(1350000, refreshed["total"]["unpriced_tokens"])
+        self.assertEqual(1350000, refreshed["rows"][0]["unpriced_tokens"])
+
     def test_the_whole_store_is_what_the_per_item_and_per_session_reads_say(self) -> None:
         reference, item = self.item()
         self.session("s-1")

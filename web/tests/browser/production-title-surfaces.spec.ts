@@ -25,7 +25,7 @@ for (const width of [390, 1280]) {
 
     for (const [surface, open] of Object.entries(TITLE_SURFACES)) {
       const title =
-        surface === "a card's links"
+        surface === "a card's links" || surface === 'a path in free text'
           ? `${SLASHED}/validation/incompatible-version/missing-dependency/retry-required/connection-timeout`
           : SLASHED
 

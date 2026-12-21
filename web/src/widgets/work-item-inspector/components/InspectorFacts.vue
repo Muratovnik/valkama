@@ -106,7 +106,9 @@ const ROW_FACETS: ReadonlySet<FacetId> = new Set([
   'state',
 ])
 const ROWS = FACET_ORDER.filter((facet) => ROW_FACETS.has(facet))
-const pairState = computed(() => !isBlocked(props.item))
+const pairState = computed(
+  () => !isBlocked(props.item) && props.item.state?.category !== 'deferred',
+)
 const rows = computed(() =>
   pairState.value
     ? ROWS

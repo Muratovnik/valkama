@@ -11,7 +11,7 @@ import { identity, spaceRef, workItem } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
-import { visibleCard } from './workspacePage.ts'
+import { paneCommand, visibleCard } from './workspacePage.ts'
 import { expectTabStart, openBeside, placeCardRight } from './workspacePlacement.ts'
 
 async function startDrag(tab: Locator, x: number, y: number, kind: string) {
@@ -149,17 +149,16 @@ for (const { group, width, enter } of [
     await expect(draft).toBeInViewport({ ratio: 0.99 })
     const tabs = page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
     const tab = tabs.filter({ hasText: workItem.reference })
-    const swap = page.getByRole('button', { name: 'Swap panes' })
     const positions = async () => {
       const [item, editor] = await Promise.all([bounds(tile), bounds(draft)])
       return { tile: item.x, draft: editor.y }
     }
     const reading = await positions()
-    await swap.click()
+    await paneCommand(page, 'Swap panes')
     await expect(tabs.first()).toContainText(workItem.reference)
     await expect(tab).toBeFocused()
     await expect(draft).toBeInViewport({ ratio: 0.99 })
-    await swap.click()
+    await paneCommand(page, 'Swap panes')
     await expect(tabs.last()).toContainText(workItem.reference)
     await expect(tab).toBeFocused()
     await expect.poll(positions).toEqual(reading)
@@ -189,7 +188,7 @@ for (const { group, width, enter } of [
   })
 }
 
-test('the card keeps the board in reach and places Claim next to the unassigned holder', async ({
+test('the card keeps the board in reach and offers assignment from the unassigned holder', async ({
   page,
 }, info) => {
   const { card, left, right, filter, tile, original } = await openBeside(page)
@@ -208,15 +207,14 @@ test('the card keeps the board in reach and places Claim next to the unassigned 
   await expect(current).toHaveCSS('box-shadow', 'none')
   const priority = card.getByRole('combobox', { name: /^Priority:/u })
   const state = card.getByRole('combobox', { name: /^State:/u })
-  const claim = card.getByRole('button', { name: 'Claim', exact: true })
-  const holder = card.locator('[data-fact="holder"]').getByText('Unassigned', { exact: true })
-  await expect(claim).toBeVisible()
-  await expect(holder).toBeVisible()
-  const owner = await bounds(holder)
-  const action = await bounds(claim)
-  expect(action.x).toBeGreaterThanOrEqual(owner.x + owner.width)
-  expect(action.x - (owner.x + owner.width)).toBeLessThan(32)
-  expect(Math.abs(owner.y + owner.height / 2 - action.y - action.height / 2)).toBeLessThan(4)
+  const claim = card
+    .locator('[data-fact="holder"]')
+    .getByRole('button', { name: 'Unassigned', exact: true })
+  await expect(claim).toHaveAttribute('aria-haspopup', 'menu')
+  await claim.click()
+  await expect(page.getByRole('menuitem', { name: 'Assign to me' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(claim).toBeFocused()
   const first = await bounds(priority)
   const second = await bounds(state)
   expect(Math.abs(first.y - second.y)).toBeLessThan(2)
@@ -382,6 +380,10 @@ test('a vertical split keeps both readers and a separate board across a narrow v
   await expect(zones).toHaveCount(3)
   expect(await bounds(zones.last())).toEqual(preview)
   await expect(filter).toHaveValue(workItem.reference)
+  const upper = page.locator(`[id="${await analytics.getAttribute('aria-controls')}"]`)
+  await expect(upper).toHaveCSS('border-bottom-left-radius', radius)
+  await expect(upper).toHaveCSS('border-bottom-right-radius', '0px')
+  await expect(left).toHaveCSS('border-bottom-right-radius', '0px')
   const horizontal = page.getByRole('separator', { name: /Top pane height/u })
   await expect(horizontal).toHaveAttribute('aria-orientation', 'horizontal')
   const boundary = await bounds(horizontal)

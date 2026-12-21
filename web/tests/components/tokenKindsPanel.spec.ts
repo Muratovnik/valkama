@@ -78,7 +78,32 @@ describe('the panel of the tokens by kind', () => {
     const usage = usageOf(true)
     usage.total.tokens.cache_write_5m = null
     await panel.setProps({ usage })
-    expect(writes()).toBe('No tokens now')
+    expect(writes()).toBe('Not recorded now')
+  })
+
+  it.each([
+    'input',
+    'output',
+    'cache_write_5m',
+    'cache_write_1h',
+    'cached_read',
+    'reasoning',
+  ] as const)('distinguishes missing and zero %s', async (kind) => {
+    const panel = mountPanel(true, 'ru')
+    const cells = () =>
+      panel
+        .get(`[data-kind="${kind}"]`)
+        .findAll('td')
+        .map((cell) => cell.text())
+    for (const count of [null, 0, 20]) {
+      const usage = usageOf(true)
+      usage.total.tokens[kind] = 10
+      if (!usage.comparison) throw new Error('Missing comparison')
+      usage.comparison.total.tokens[kind] = count
+      await panel.setProps({ usage })
+      if (count === null) expect(cells()).toEqual(['10', 'Токены не учтены', 'Ранее нет учёта'])
+      else expect(cells().slice(0, 2)).toEqual(['10', String(count)])
+    }
   })
 
   it('names the kinds in Russian, the ones apart under the total', () => {

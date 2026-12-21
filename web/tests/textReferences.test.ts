@@ -20,11 +20,15 @@ describe('candidate references', () => {
     expect(values(text)).toEqual(['MAIN-12', 'a1b2c3d', 'MAIN-13', 'MAIN-14'])
   })
 
-  it('finds a commit only as 7 to 40 hex characters holding a digit and a letter', () => {
+  it('finds a commit as a full Git object name or a mixed abbreviated prefix', () => {
     expect(values('a1b2c3d 0123456789abcdef0123456789abcdef01234567')).toEqual([
       'a1b2c3d',
       '0123456789abcdef0123456789abcdef01234567',
     ])
+    expect(values('1'.repeat(64))).toEqual(['1'.repeat(64)])
+    expect(values('f'.repeat(40))).toEqual(['f'.repeat(40)])
+    expect(values('a1'.repeat(32))).toEqual(['a1'.repeat(32)])
+    expect(values('a1'.repeat(33))).toEqual([])
     // A number, an English hex word, a short hash and an uppercase one are not.
     expect(values('1234567 deadbeef facade a1b2c3 A1B2C3D')).toEqual([])
   })

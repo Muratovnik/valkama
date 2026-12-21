@@ -1,11 +1,14 @@
+import { defineComponent, h } from 'vue'
+
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import RequestReviewSources from '@/features/input-requests/components/RequestReviewSources.vue'
 
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 import { requestEntry } from '../support/inputRequests.ts'
@@ -129,4 +132,30 @@ describe('evidence before the owner gives a verdict', () => {
     expect(wrapper.emitted('question')).toEqual([[entry]])
     wrapper.unmount()
   })
+})
+
+it('opens an unmentioned path through the same file resolver as card text', async () => {
+  const path = 'src/with spaces/demo.ts'
+  const open = vi.fn()
+  const item = {
+    ...workItemFixture('Review', 8),
+    verification: { runs: [], conditions: {}, unmentioned_paths: [path], incomplete: false },
+  }
+  const render = () => h(WorkItemChecks, { item })
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        provideReferenceLinks((reference) =>
+          reference.kind === 'document' && reference.value === path
+            ? { open, title: 'Open in editor' }
+            : null,
+        )
+        return render
+      },
+    }),
+    { global: { plugins: plugins('en') } },
+  )
+  await wrapper.get('[role="button"]').trigger('click')
+  expect(open).toHaveBeenCalledOnce()
+  wrapper.unmount()
 })

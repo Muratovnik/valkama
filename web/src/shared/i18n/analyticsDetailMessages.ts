@@ -5,6 +5,7 @@
  */
 export const analyticsDetailMessages = {
   en: {
+    readTimes: 'Data received separately. Page {page} · Details {detail}',
     open: 'Details of {value}',
     label: 'Details: {title}',
     close: 'Close the details',
@@ -38,6 +39,7 @@ export const analyticsDetailMessages = {
     },
   },
   ru: {
+    readTimes: 'Данные получены отдельно. Страница {page} · Подробности {detail}',
     open: 'Подробнее: {value}',
     label: 'Подробности: {title}',
     close: 'Закрыть подробности',

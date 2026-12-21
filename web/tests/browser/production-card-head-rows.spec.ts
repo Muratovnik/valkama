@@ -314,12 +314,12 @@ test('with nobody on the item the row keeps its label, its word and its action',
   await expect(holder.value).toContainText('Не назначен')
   const action = drawer
     .locator('.card-action .write-actions')
-    .getByRole('button', { name: 'Взять', exact: true })
+    .getByRole('button', { name: 'Не назначен', exact: true })
   const actionBox = await box(action)
   const holderBox = await box(holder.value)
   expect(middle(actionBox)).toBeCloseTo(middle(holderBox), 0)
-  const words = await wordsOf(holder.value)
-  expect(actionBox.x - words.right).toBeCloseTo(ROW_GAP, 0)
+  await action.click()
+  await expect(page.getByRole('menuitem', { name: 'Взять на себя' })).toBeVisible()
 })
 
 for (const locale of ['ru', 'en'] as const) {
@@ -376,12 +376,12 @@ for (const width of [WIDE, PHONE]) {
     })
     const action = drawer
       .locator('.card-action')
-      .getByRole('button', { name: 'Взять', exact: true })
+      .getByRole('button', { name: 'Не назначен', exact: true })
     await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     expect(await inkOf(action)).toBe(await tokenInk(page, '--color-text'))
     const actionBox = await box(action)
     const owner = await box(row(drawer, 'Исполнитель').value)
-    expect(actionBox.x - owner.right).toBeCloseTo(ROW_GAP, 0)
+    expect(actionBox.x).toBeCloseTo(owner.x, 0)
     expect(actionBox.y).toBeCloseTo(owner.y, 0)
     expect(actionBox.height).toBe(ROW_HEIGHT)
     await action.hover()

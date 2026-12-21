@@ -23,6 +23,18 @@ import type { StandingItem } from '@/shared/lib/standing.ts'
 /** What the views can be ordered by. */
 export type ViewSortKey = SortKey | 'created' | 'queue' | 'waiting'
 
+export const MENU_SORTS: readonly ViewSortKey[] = [
+  'queue',
+  'waiting',
+  'updated',
+  'created',
+  'priority',
+]
+export function directionLabel(key: ViewSortKey, descending: boolean) {
+  const which = MENU_SORTS.includes(key) ? key : 'other'
+  return `workItem.viewMenu.${descending ? 'descending' : 'ascending'}.${which}`
+}
+
 export interface ViewSort {
   descending: boolean
   key: ViewSortKey

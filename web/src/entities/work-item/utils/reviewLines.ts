@@ -13,6 +13,8 @@ export interface PatchPlace {
   first: number
   last: number
   quote: boolean
+  range: Pick<NonNullable<ReturnType<typeof pickedLines>>, 'side' | 'start' | 'end'> | null
+  target: string
   top: number
 }
 
@@ -50,22 +52,24 @@ export function patchLines(patch: string): PatchLine[] {
 
 /** A range belongs to one hunk on one side. Context alone defaults to the new revision. */
 export function pickedLines(rows: PatchLine[], first: number, last: number) {
+  const result = lineRange(rows, first, last)
+  return typeof result === 'string' ? null : result
+}
+
+export function lineRange(rows: PatchLine[], first: number, last: number) {
   if (![first, last].every((index) => Number.isInteger(index) && index >= 0 && index < rows.length))
-    return null
+    return 'sectionLimit'
+  const startRow = rows[first]
+  if (!startRow?.hunk || startRow.hunk !== rows[last]?.hunk) return 'sectionLimit'
+  if (Math.abs(first - last) >= 12) return 'lengthLimit'
   const part = rows.slice(Math.min(first, last), Math.max(first, last) + 1)
-  if (
-    !part.length ||
-    part.length > 12 ||
-    !part[0]?.hunk ||
-    part.some((row) => row.hunk !== part[0]?.hunk)
-  )
-    return null
+  if (part.some((row) => row.hunk !== startRow.hunk)) return 'sectionLimit'
   const side: DiffSide = part.some((row) => row.new === undefined) ? 'old' : 'new'
-  if (part.some((row) => row[side] === undefined)) return null
+  if (part.some((row) => row[side] === undefined)) return 'sideLimit'
   const start = part[0]?.[side]
   const end = part.at(-1)?.[side]
-  if (start === undefined || end === undefined) return null
+  if (start === undefined || end === undefined) return 'sectionLimit'
   return end - start + 1 === part.length
     ? { side, start, end, quote: part.map((row) => row.text.slice(1)).join('\n') }
-    : null
+    : 'sectionLimit'
 }

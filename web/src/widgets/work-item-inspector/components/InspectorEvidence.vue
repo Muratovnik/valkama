@@ -224,6 +224,8 @@ const sectionStatus = computed(() =>
 }
 
 .ref-session {
+  --space-holder-read-inset: var(--space-fill-inset);
+
   justify-self: start;
 }
 

@@ -19,6 +19,7 @@ import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.t
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -66,6 +67,10 @@ const currentDescription = computed(() => {
     : undefined
 })
 const canJump = computed(() => state.value === 'ready' && (away.value || unread.value > 0))
+const jumpLabel = computed(() => {
+  const latest = t('transcript.latest')
+  return unread.value ? `${latest} · ${t('transcript.new', { count: unread.value })}` : latest
+})
 function showLatest() {
   jump()
   moveFocus(feed.value, { preventScroll: true })
@@ -107,11 +112,6 @@ defineExpose({ jumps, labelFor })
 </script>
 <template>
   <div class="transcript-conversation">
-    <TranscriptChildren
-      :active="activeSession"
-      :branches="branches"
-      @child="(target, trigger) => emit('child', target, trigger)"
-    />
     <div
       ref="feed"
       class="transcript-feed"
@@ -175,6 +175,7 @@ defineExpose({ jumps, labelFor })
                   v-for="member in block.members"
                   :key="member.key"
                   :entry="member.entry"
+                  :call-number="member.callNumber"
                   :result="member.result"
                   :repeat-time="member.repeatTime"
                   :same-day="member.sameDay"
@@ -187,6 +188,7 @@ defineExpose({ jumps, labelFor })
           <TranscriptRow
             v-else
             :entry="block.entry"
+            :call-number="block.callNumber"
             :result="block.result"
             :tool-name="block.toolName"
             :outcome="block.outcome"
@@ -200,6 +202,11 @@ defineExpose({ jumps, labelFor })
         </template>
       </ol>
     </div>
+    <TranscriptChildren
+      :active="activeSession"
+      :branches="branches"
+      @child="(target, trigger) => emit('child', target, trigger)"
+    />
     <small
       v-if="prepending"
       class="transcript-progress"
@@ -263,16 +270,24 @@ defineExpose({ jumps, labelFor })
       >
       <VButton
         v-if="canJump"
+        v-tooltip.name="jumpLabel"
+        class="transcript-latest"
         variant="secondary"
         size="compact"
+        :aria-label="jumpLabel"
+        icon
         @click="showLatest"
       >
         <VIcon
           name="chevron-down"
           :size="16"
         />
-        <span v-if="unread">{{ t('transcript.new', { count: unread }) }} · </span>
-        {{ t('transcript.latest') }}
+        <span
+          v-if="unread"
+          class="transcript-unread"
+          aria-hidden="true"
+          >{{ unread }}</span
+        >
       </VButton>
       <span
         v-if="skipped"
@@ -292,7 +307,7 @@ defineExpose({ jumps, labelFor })
 .transcript-conversation {
   position: relative;
   display: grid;
-  grid-template-rows: fit-content(32%) minmax(0, max-content) auto;
+  grid-template-rows: minmax(0, max-content) fit-content(32%) auto;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
@@ -300,10 +315,9 @@ defineExpose({ jumps, labelFor })
 }
 
 .transcript-feed {
-  /* Keep the offscreen labels of tool rows inside this scroller. Otherwise
-     focusing a row can scroll the entire dialog, including the list above. */
+  /* Keep the offscreen labels of tool rows inside this scroller. */
   position: relative;
-  grid-row: 2;
+  grid-row: 1;
   min-width: 0;
   min-height: 0;
   padding: var(--space-3) var(--space-transcript-inset);
@@ -357,6 +371,23 @@ defineExpose({ jumps, labelFor })
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
+}
+
+.transcript-latest {
+  position: relative;
+  margin-inline-start: auto;
+  border-radius: 50%;
+}
+
+.transcript-unread {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--space-1));
+  inset-inline-end: calc(-1 * var(--space-1));
+  padding-inline: var(--space-1);
+  color: var(--color-surface-sheet);
+  font: var(--font-note);
+  background: var(--color-text);
+  border-radius: var(--radius-control);
 }
 
 .transcript-command {

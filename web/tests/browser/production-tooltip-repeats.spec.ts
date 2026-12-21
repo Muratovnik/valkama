@@ -229,11 +229,7 @@ for (const locale of ['en', 'ru'] as const) {
     const head = await sweep(page, drawer)
     await chain.evaluate((node) => node.scrollIntoView({ block: 'start' }))
     const inChain = await sweep(page, drawer)
-    await drawer
-      .getByRole('button', {
-        name: /^(Related work and evidence|Связанные работы и свидетельства)$/u,
-      })
-      .click()
+    await drawer.locator('.relations .link-row').first().scrollIntoViewIfNeeded()
     await expect(drawer.locator('.relations .link-row').first()).toBeInViewport()
     const inRelations = await sweep(page, drawer)
     expect(head.pointed + inRelations.pointed).toBeGreaterThan(2)
@@ -310,10 +306,11 @@ for (const width of [1280, 390] as const)
     }) => {
       const drawer = await card(page, locale, width)
       const button = drawer.locator('.card-holder button.open-action')
-      const shown = await button.locator('.open-action-name').textContent()
+      const shown = await drawer.locator('.card-holder .open-action-name').textContent()
       const name = shown?.trim() ?? ''
       expect(name).not.toBe('')
-      await pointAt(page, button)
+      // The client sign at the centre has a separate hint. Point at the external action.
+      await pointAt(page, button.locator('.open-action-words > .v-icon'))
       await expect(hint(page)).toBeVisible()
       const note = hint(page).locator('.tooltip-note')
       // The fixture registers a session but sends no active turn for it.
@@ -341,12 +338,7 @@ for (const width of [1280, 390] as const)
       expect(lines.actionLines).toBe(1)
       expect(lines.noteLines).toBe(1)
       expect(lines.noteTop).toBeGreaterThanOrEqual(lines.actionBottom - 1)
-      // The holder's name is on the button, so the hint never says it again: only while the
-      // name is cut does the hint say it, whole, on a line over the action.
-      const cut = await button
-        .locator('.open-action-name')
-        .evaluate((node) => node.scrollWidth > node.clientWidth)
-      await expect(hint(page).locator('.tooltip-words')).toHaveText(cut ? [name] : [])
+      await expect(hint(page).locator('.tooltip-words')).toHaveCount(0)
       expect(lines.action).not.toContain(name)
       expect(lines.action).not.toContain('coordinator')
       await expect(note).not.toContainText('coordinator')
@@ -360,6 +352,14 @@ for (const width of [1280, 390] as const)
       const drawn = await note.evaluate(drawnColours, 'own' as const)
       expect(drawn.contrast).toBeGreaterThanOrEqual(4.5)
 
+      const read = drawer.locator('.card-holder .holder-read')
+      const cut = await read
+        .locator('.open-action-name')
+        .evaluate((word) => word.scrollWidth > word.clientWidth)
+      expect(width > 390 || cut, 'the phone fixture must clip the holder name').toBe(true)
+      await pointAt(page, read)
+      const id = await read.locator('.holder-id').textContent()
+      await expect(hint(page).locator('.tooltip-words')).toHaveText(cut ? [`${name} · ${id}`] : [])
       await drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u }).click()
       await pointAt(page, drawer.locator('.usage-line'))
       await expect(hint(page)).toHaveCount(0)

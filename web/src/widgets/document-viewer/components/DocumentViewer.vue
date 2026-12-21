@@ -8,7 +8,7 @@
  * text says, a path copied or why not, sounds in this viewer's own status line and not
  * in the corner of the window behind it.
  */
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useTitle } from '@vueuse/core'
@@ -28,12 +28,12 @@ import {
   provideDocumentOpener,
   useDocumentOpener,
 } from '@/entities/project-document/documentLinks.ts'
+import { matchAnchor } from '@/entities/project-document/planSection.ts'
 
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { toClipboard } from '@/shared/lib/copyNote.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { blockAtLine } from '@/shared/lib/richText.ts'
-import type { RichDocument } from '@/shared/lib/richText.ts'
 import { suffixTarget } from '@/shared/lib/textReferences.ts'
 import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
 import { pageWasTouched } from '@/shared/ui/overlayStack.ts'
@@ -72,7 +72,10 @@ const {
   title,
 } = props.view
 
-const { anchorMissing, isQuiet, said, say, status, warns } = useViewerStatus(props.view)
+const { isQuiet, said, say, status, warns } = useViewerStatus(
+  props.view,
+  () => destination.value.problem,
+)
 const outer = useDocumentOpener()
 provideDocumentOpener({
   // Read through, not copied: the editor's name follows the setting and the language.
@@ -143,27 +146,34 @@ const header = ref<InstanceType<typeof OverlayHeader> | null>(null)
 const scroller = ref<HTMLElement | null>(null)
 const text = ref<InstanceType<typeof DocumentText> | null>(null)
 const refusal = ref<HTMLElement | null>(null)
-const marked = shallowRef<ReadonlySet<number>>(new Set())
-
-/** Where a suffix leads: the first block to land on and every block to mark. */
-function blocksFor(shown: RichDocument, suffix: string): { first: number; marks: number[] } {
-  const target = suffixTarget(suffix)
-  if (target?.kind === 'anchor') {
-    const first = shown.blocks.findIndex(({ anchors }) =>
-      anchors.some((anchor) => anchor === target.id || anchor === target.id.toLowerCase()),
-    )
-    anchorMissing.value =
-      first === -1 ? t('documentLinks.viewer.anchorMissing', { anchor: suffix }) : ''
-    return { first, marks: first === -1 ? [] : [first] }
-  }
-  if (target?.kind !== 'lines') return { first: -1, marks: [] }
-  const at = blockAtLine(shown, target.first)
-  const first = at ? shown.blocks.indexOf(at) : -1
-  const within = shown.blocks.flatMap((block, index) =>
-    block.lastLine >= target.first && block.firstLine <= target.last ? [index] : [],
-  )
-  return { first, marks: within.length || first === -1 ? within : [first] }
+function anchorProblem(repeated: boolean, suffix: string) {
+  if (repeated) return t('documentLinks.viewer.anchorRepeated', { anchor: suffix })
+  if (staleness.value || placement.value.kind === 'scroll')
+    return t('documentLinks.viewer.anchorGone', { anchor: suffix })
+  return t('documentLinks.viewer.anchorMissing', { anchor: suffix })
 }
+
+const destination = computed(() => {
+  const shown = parsed.value
+  const suffix = place.value?.suffix ?? ''
+  const target = suffixTarget(suffix)
+  const marks = new Set<number>()
+  let problem = ''
+  if (shown && target?.kind === 'anchor') {
+    const match = matchAnchor(shown, target.id)
+    if (match.status === 'found') marks.add(match.first)
+    else problem = anchorProblem(match.status === 'repeated', suffix)
+  } else if (shown && target?.kind === 'lines') {
+    const first = blockAtLine(shown, target.first)
+    const last = blockAtLine(shown, target.last)
+    if (first && last) {
+      const end = shown.blocks.indexOf(last)
+      for (let at = shown.blocks.indexOf(first); at <= end; at++) marks.add(at)
+    } else problem = t('documentLinks.viewer.lineMissing', { anchor: suffix })
+  }
+  return { marks, problem }
+})
+const marked = computed(() => destination.value.marks)
 
 /**
  * Focus follows the reader, while `focusRight` says it may. A block a link sent them to is an
@@ -180,11 +190,7 @@ function land(box: HTMLElement | null) {
 
 watch(placement, async (aim) => {
   said.value = ''
-  anchorMissing.value = ''
-  const shown = parsed.value
-  const { first, marks } =
-    aim.kind === 'suffix' && shown ? blocksFor(shown, aim.suffix) : { first: -1, marks: [] }
-  marked.value = new Set(marks)
+  const first = marked.value.values().next().value ?? -1
   await nextTick()
   if (placement.value !== aim) return
   if (aim.kind === 'suffix') {
@@ -195,14 +201,17 @@ watch(placement, async (aim) => {
   } else {
     scroller.value?.scrollTo({ top: aim.top })
     focusRight.take(() => {
-      if (!aim.link || !focusLink(aim.link)) land(null)
+      if (!aim.link) land(null)
+      else if (!focusLink(aim.link)) {
+        land(null)
+        void say(t('documentLinks.viewer.linkGone'))
+      }
     })
   }
   focusRight.spend()
 })
 
 const { focusLink, lineAt, windowSuffix } = useReaderPlace({
-  anchorMissing,
   focusHead: () => header.value?.focusTitle(),
   marked,
   parsed,

@@ -1555,7 +1555,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send_private_read(analytics_api.read_skill_profile, parameters)
             return
         if url.path == "/api/session-transcript":
-            self._send_private_read(session_transcript.read, parameters)
+            continuation = self.headers.get("X-Valkama-Transcript-Continuation") == "1"
+            self._send_private_read(
+                lambda conn, query: session_transcript.read(conn, query, continuation=continuation),
+                parameters,
+            )
             return
         if url.path == memory_api.RECORD_PATH:
             self._send_private_read(

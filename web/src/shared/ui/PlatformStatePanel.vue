@@ -10,6 +10,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitOutline from '@/shared/ui/WaitOutline.vue'
 import WaitStatus from '@/shared/ui/WaitStatus.vue'
 
 const props = withDefaults(
@@ -17,6 +18,7 @@ const props = withDefaults(
     state: PlatformUiState<T>
     compact?: boolean
     emptyDescription?: string
+    outline?: 'card' | 'diagnostics'
     /** A short, complete error can serve as the entire heading. */
     reasonAsTitle?: boolean
     retryable?: boolean
@@ -73,6 +75,7 @@ useFocusThroughWait(
 /** The wait is on screen, so its status region says it. */
 const waitShown = computed(() => shownState.value.status === 'loading' && presence.shown.value)
 
+const outlineMark = computed(() => (waitShown.value ? 'wait-mark' : undefined))
 const reason = computed(() => ('reason' in shownState.value ? (shownState.value.reason ?? '') : ''))
 const reasonText = computed(() => (te(reason.value) ? t(reason.value) : reason.value))
 const useReason = computed(
@@ -182,13 +185,18 @@ defineExpose({ waitHeld: presence.held })
     v-else
     ref="stateBox"
     class="platform-state-panel"
-    :class="{ compact, waiting: pictureWaits }"
+    :class="{ compact, waiting: pictureWaits && !outline }"
     :data-tone="statePresentation('platform-ui-state', shownState.status).tone"
     :role="panelRole"
     :aria-busy="busyMark"
   >
+    <WaitOutline
+      v-if="outline && shownState.status === 'loading'"
+      :layout="outline"
+      :data-part="outlineMark"
+    />
     <span
-      v-if="shownState.status === 'loading'"
+      v-else-if="shownState.status === 'loading'"
       class="work-dots"
       data-part="wait-mark"
       aria-hidden="true"
@@ -205,7 +213,10 @@ defineExpose({ waitHeld: presence.held })
       :name="panelIcon"
       :size="22"
     />
-    <div class="platform-state-copy">
+    <div
+      class="platform-state-copy"
+      :class="{ 'visually-hidden': outline && busyMark }"
+    >
       <h2
         v-if="!pictureWaits"
         class="platform-state-title"

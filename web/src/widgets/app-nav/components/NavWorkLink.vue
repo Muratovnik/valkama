@@ -157,11 +157,20 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
 
   &.session {
     grid-template-rows: auto auto;
-    grid-template-columns: var(--nav-row-lead) auto minmax(0, 1fr) auto;
+    grid-template-columns: var(--nav-row-lead) 14px minmax(0, 1fr) auto;
     align-items: start;
 
     .nav-row-numeral {
       min-block-size: var(--nav-row-line);
+      color: var(--color-text);
+
+      &::before {
+        content: none;
+      }
+
+      @media (forced-colors: active) {
+        color: inherit;
+      }
     }
 
     .nav-row-words {
@@ -171,11 +180,11 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
     .nav-row-title {
       grid-column: 3 / -1;
       margin-block-start: calc(var(--nav-row-line) / 2 - 0.5lh);
-      margin-inline-start: var(--space-1);
     }
 
     .nav-row-detail {
-      grid-column: 1 / -2;
+      grid-column: 3 / -2;
+      overflow-wrap: anywhere;
     }
   }
 

@@ -247,12 +247,14 @@ export function useTranscriptHistory(
     const first = list.value?.firstElementChild
     const height = box?.scrollHeight ?? 0
     const top = box?.scrollTop ?? 0
+    const anchor = box && rememberReading(box)
     before = page.before
     entries.value = [...fresh, ...entries.value]
     await nextTick()
     if (!box || signal.aborted) return
     const held = heldDisclosure()
     if (held) restore(box, held)
+    else if (anchor && list.value?.contains(anchor.row)) restore(box, anchor)
     else box.scrollTop = top + box.scrollHeight - height
     // A group at the reading edge can absorb an entire page without
     // pushing the reader down. Let the reader ask for the next page.
@@ -385,7 +387,11 @@ export function useTranscriptHistory(
     const held = heldDisclosure()
     if (held) restore(box, held)
     else if (!away.value && !prepending.value) scrollEnd()
-    else if (reading && box.clientWidth !== reading.width && list.value?.contains(reading.row)) {
+    else if (
+      reading &&
+      (box.clientWidth !== reading.width || box.scrollTop === reading.scroll) &&
+      list.value?.contains(reading.row)
+    ) {
       restore(box, reading)
     }
     scrolled()

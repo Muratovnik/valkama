@@ -21,7 +21,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function workspace() {
+function workspace(initial = target) {
+  const selection = ref(initial)
   const reads: string[] = []
   vi.stubGlobal('fetch', async (url: string) => {
     const request = new URL(url, 'http://localhost')
@@ -60,11 +61,12 @@ function workspace() {
             }
           : null,
       )
-      return () => h(AppWorkspaceConversation, { target, active: props.active, onLink: link })
+      return () =>
+        h(AppWorkspaceConversation, { target: selection.value, active: props.active, onLink: link })
     },
   })
   const wrapper = mount(host, { attachTo: document.body, props: { active: true }, global })
-  return { wrapper, reads, link }
+  return { wrapper, reads, link, selection }
 }
 
 it('keeps the default reader in a dialog when opened from another dialog', async () => {
@@ -126,6 +128,41 @@ it('keeps both reading positions, pauses the hidden tab and sends links to the w
     expect(feed().element.scrollTop).toBe(73)
     expect(document.activeElement).toBe(trigger.element)
     expect(reader.find(`[aria-label="${i18n.global.t('drawer.close')}"]`).exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('identifies a directly opened child by its task and reads the requested child', async () => {
+  const branch = { ...child, sessionTitle: 'Review the menu' }
+  const { wrapper, reads } = workspace(branch)
+  try {
+    await flushPromises()
+    expect(wrapper.get('[aria-current="page"]').text()).toBe('Review the menu')
+    expect(reads).toEqual(['sample-agent'])
+    expect(wrapper.get('[role="region"]').text()).toContain('See MAIN-42')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('returns from a branch to the requested parent on an explicit link', async () => {
+  const { wrapper, selection } = workspace()
+  try {
+    await flushPromises()
+    const feed = () => wrapper.get('[data-transcript-active="true"] [role="region"]')
+    await wrapper
+      .get(`[aria-label="${i18n.global.t('transcript.child')} · Review · sample-agent"]`)
+      .trigger('click')
+    await flushPromises()
+    expect(feed().text()).toContain('See MAIN-42')
+    selection.value = { ...target }
+    await flushPromises()
+    expect(feed().text()).toContain('Review')
+    expect(feed().text()).not.toContain('See MAIN-42')
+    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(
+      'claude · sample-session',
+    )
   } finally {
     wrapper.unmount()
   }

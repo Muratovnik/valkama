@@ -12,12 +12,12 @@ const region = useTemplateRef<HTMLElement>('region')
 // The service requires both sessions to be live. When either ends, keep
 // the last call already read for this branch until its row closes.
 const readable = computed(() => props.active && !props.child.ended_at)
-const { enabled, progress } = useAgentProgress(
+const { enabled, progress, notice } = useAgentProgress(
   region,
   () => props.child.target,
   () => readable.value,
 )
-const latest = computed(() => progress.value?.tools.at(-1))
+const latest = computed(() => progress.value?.state === 'ready' && progress.value.tools.at(-1))
 </script>
 
 <template>
@@ -30,7 +30,7 @@ const latest = computed(() => progress.value?.tools.at(-1))
       <span class="branch-tool">{{ t('transcript.lastTool', { name: latest.name }) }}</span>
       <template v-if="latest.description"> · {{ latest.description }}</template>
     </template>
-    <template v-else-if="progress">{{ t('transcript.noProgress') }}</template>
+    <template v-else-if="progress">{{ notice }}</template>
   </span>
 </template>
 

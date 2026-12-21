@@ -473,10 +473,7 @@ export function parseRichDocument(source: string, { base }: { base: string }): R
   return { blocks: documentBlocks, facts }
 }
 
-/**
- * The top block a source line lies in; a line between blocks belongs to the one
- * after it, and one past the end to the last. Null for a document with no blocks.
- */
+/** A source line without a rendered block has no exact target. */
 export function blockAtLine(
   { blocks: list }: RichDocument,
   line: number,
@@ -489,7 +486,8 @@ export function blockAtLine(
     if (candidate && candidate.lastLine < line) low = middle + 1
     else high = middle
   }
-  return list[low] ?? null
+  const found = list[low]
+  return found && found.firstLine <= line && line <= found.lastLine ? found : null
 }
 
 /**

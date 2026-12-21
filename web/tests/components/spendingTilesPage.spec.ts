@@ -20,6 +20,21 @@ describe('the tiles on the page', () => {
     vi.useRealTimers()
   })
 
+  it('names both sets of minutes above the overview', async () => {
+    serve([
+      {
+        at: new Date(2026, 10, 11, 14, 10),
+        group: { work_item: task(1, 'One') },
+        spend: { seconds: 60 },
+      },
+    ])
+    const page = await mountAnalytics({ routeState: { period: 'now' } })
+    expect(page.text().replaceAll(/\s/gu, ' ')).toContain(
+      'Current 13:30 – 14:29 · Previous 12:30 – 13:29',
+    )
+    page.unmount()
+  })
+
   it.each([
     {
       locale: 'en',

@@ -266,10 +266,10 @@ defineExpose({ restore, reveal, view })
         v-if="chain && !firstHeld"
         variant="ghost"
         size="compact"
-        :aria-label="t('workItem.chain.showOnGraph')"
+        class="chain-graph"
         @click="emit('graph', chain, lane)"
       >
-        {{ t('workItem.chain.onGraph') }}
+        {{ t('workItem.chain.showOnGraph') }}
       </VButton>
     </div>
 
@@ -413,11 +413,21 @@ defineExpose({ restore, reveal, view })
 
 /* The section's actions, the size a section heading gives its own, on the line a heading
    would take. */
+.chain-graph {
+  margin-inline-start: auto;
+}
+
 .chain-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+}
+
+@container drawer (width < 520px) {
+  .chain-graph {
+    --space-compact-button-inset: var(--space-2);
+  }
 }
 
 /* Three parts, the map, its figures and the list, stand further apart than the rows inside

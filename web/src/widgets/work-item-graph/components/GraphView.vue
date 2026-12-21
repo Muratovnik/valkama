@@ -65,6 +65,7 @@ import { foldTarget, frameTarget } from '@/widgets/work-item-graph/utils/graphWa
 
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 
+import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 const props = defineProps<{
@@ -82,7 +83,7 @@ const props = defineProps<{
    */
   branch?: { head: string | null; members: readonly string[]; reference: string } | null
   /** The chain this field is scoped to, named in its header chip. */
-  chain?: { members: readonly string[]; reference: string; total: number } | null
+  chain?: { members: readonly string[]; reference: string; scope: ChainScope; total: number } | null
   /** The far ends of the links with other spaces, which stand in their spaces' frames. */
   ends?: OtherSpaceEnds
   /** The queue and the search the items were narrowed by; a new one frames the field afresh. */
@@ -288,9 +289,7 @@ const keyed = computed(
     keptHolds.value,
 )
 
-const chainChip = computed(() =>
-  props.chain ? { reference: props.chain.reference, total: props.chain.total } : null,
-)
+const chainChip = computed(() => props.chain ?? null)
 
 const {
   nodes: flowNodes,

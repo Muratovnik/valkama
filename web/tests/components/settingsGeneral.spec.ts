@@ -62,6 +62,29 @@ describe('SettingsGeneral opening sessions and files', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
+  it('marks changed interface values and the editor on return, clearing each restored default', async () => {
+    const wrapper = mountGeneral()
+    const defaults = (page: typeof wrapper) =>
+      page.findAll('.settings-row-default').map((note) => note.text())
+    expect(defaults(wrapper)).toEqual([])
+    select(wrapper, 'Editor for files').vm.$emit('update:modelValue', 'cursor')
+    select(wrapper, 'State names').vm.$emit('update:modelValue', 'workflow')
+    await wrapper.get('[aria-label="Execution tab on a card"]').trigger('click')
+    await wrapper.get('[aria-label="Subagent tool activity"]').trigger('click')
+    await flushPromises()
+    wrapper.unmount()
+    const reopened = mountGeneral()
+    expect(defaults(reopened)).toEqual([
+      'Default: Translated',
+      'Default: Off',
+      'Default: On',
+      'Default: VS Code',
+    ])
+    select(reopened, 'Editor for files').vm.$emit('update:modelValue', 'vscode')
+    await reopened.get('[aria-label="Execution tab on a card"]').trigger('click')
+    expect(defaults(reopened)).toEqual(['Default: Translated', 'Default: On'])
+  })
+
   it('offers each family only the places that can hold its sessions', () => {
     const wrapper = mountGeneral()
     // The fallback is explained beside its own control.

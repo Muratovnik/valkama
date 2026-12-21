@@ -18,13 +18,14 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ChartSection from '@/pages/analytics/components/ChartSection.vue'
+import { useDayPairs } from '@/pages/analytics/composables/useDayPairs.ts'
 import { useDayWords } from '@/pages/analytics/composables/useDayWords.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { notYet, unfinished } from '@/pages/analytics/utils/dayFigures.ts'
 import { figureOf, spentOf, unnamedEntries } from '@/pages/analytics/utils/usageFigures.ts'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
-import type { Usage } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
 import type { PeriodChartProps } from '@/shared/ui/chartGeometry.ts'
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
@@ -46,6 +47,7 @@ const props = defineProps<{
   usage: Usage
   /** Whether the read of the period before failed: the legend keeps the room of its mark's key. */
   beforeFailed?: boolean
+  filters?: UsageFilters
   /** Whether the period is live, «Now» or «Today»: its chart opens on the step running. */
   live?: boolean
   /** The value's name in runs, where it holds a task's title (`valueRuns`). */
@@ -57,6 +59,7 @@ const summaryLabels = useChartSummaryLabels()
 const words = useSpendingWords()
 const dayWords = useDayWords()
 
+const { pairs, columns } = useDayPairs(props, words.duration)
 const step = computed(() => props.usage.period.step)
 const title = computed(() =>
   t('analytics.detail.days', { measure: words.measure(props.measure), per: words.per(step.value) }),
@@ -71,14 +74,15 @@ const chart = computed<PeriodChartProps>(() => {
   return {
     label: title.value,
     series: [{ key: SERIES, label: props.name, labelRuns: props.nameRuns, slot: props.hue }],
-    columns: usage.series.map((point, index) => {
+    columns: columns.value.series.map((point, index) => {
       const figure = figureOf(measure, spentOf(point))
-      const was = props.before?.[index]
+      const was = pairs.value[index]?.previous
       const pending = step.value === 'minute' && notYet(point.start, usage.last_event_at)
       const values = figure === null ? {} : { [SERIES]: figure }
       const unnamed = unnamedEntries(measure, values)
       return {
         key: point.start,
+        notes: pairs.value[index]?.notes,
         ...words.stepName(point.start, step.value),
         values,
         absent: figure === null ? [SERIES] : [],

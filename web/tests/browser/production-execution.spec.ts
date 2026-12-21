@@ -286,7 +286,22 @@ test('a launch waits for confirmation and keeps the packet after an unreadable a
     }),
   )
   retry.release()
-  await dialog.getByRole('button', { name: 'I checked, allow retry' }).click()
+  const reopen = drawer.getByRole('button', { name: 'Start an attempt', exact: true })
+  await page.keyboard.press('Escape')
+  await reopen.click()
+  await expect(task).toHaveValue(prompt)
+  await expect(start).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Check history' }).click()
+  await expect(dialog).toBeHidden()
+  await reopen.click()
+  await expect(start).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Discard this draft' }).click()
+  await expect(dialog).toBeHidden()
+  expect(retry.sent).toEqual([])
+  await reopen.click()
+  await expect(task).toHaveValue('')
+  await task.fill(prompt)
+  await model.fill(name)
   await start.click()
   await expect(dialog.getByRole('alert')).toHaveText(
     'The launch was refused: Client is unavailable.',

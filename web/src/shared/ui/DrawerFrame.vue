@@ -50,8 +50,16 @@ const name = ref<HTMLElement | null>(null)
 const tabs = ref<HTMLElement | null>(null)
 const content = ref<HTMLElement | null>(null)
 
-const titleAway = useScrolledPast(name, body)
-const actionAway = useScrolledPast(() => props.actionAnchor, body, 'start')
+const titlePast = useScrolledPast(name, body)
+const { start: actionAway } = useScrolledPast(() => props.actionAnchor, body)
+
+// Changing sections may leave only the last line of a long name above the tabs.
+// Keep the tabs under the pointer and the name in the bar until it is whole again.
+const keepTitle = ref(false)
+watch(titlePast.start, (clipped) => {
+  if (!clipped) keepTitle.value = false
+})
+const titleAway = computed(() => titlePast.end.value || (keepTitle.value && titlePast.start.value))
 
 /**
  * What a press went down on stays until the press ends. A fade that began under it took
@@ -110,6 +118,7 @@ function stuckFrom() {
 async function scrollToContent() {
   const scroller = body.value
   if (!scroller || !content.value) return
+  keepTitle.value = scroller.scrollTop > 0
   if (scroller.scrollTop > 0) {
     scroller.scrollTo({ top: Math.min(scroller.scrollTop, stuckFrom()) })
     return
@@ -307,8 +316,12 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 100%;
-  background: var(--color-surface);
+  background: var(--color-drawer-ground, var(--color-surface));
   container: drawer / inline-size;
+
+  &.embedded {
+    --color-drawer-ground: var(--color-canvas);
+  }
 }
 
 /* One height whatever it shows. The identity may run under the action's cell, which
@@ -501,7 +514,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   z-index: 2;
   padding-block-end: var(--space-3);
   border-bottom: 1px solid var(--color-rule);
-  background: var(--color-surface);
+  background: var(--color-drawer-ground, var(--color-surface));
 }
 
 .drawer-frame-content {

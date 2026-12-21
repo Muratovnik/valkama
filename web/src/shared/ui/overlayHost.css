@@ -52,19 +52,21 @@
   transition: opacity var(--duration-surface) var(--ease-out);
 }
 
-:is(.overlay-enter-active, .overlay-leave-active) .overlay-scrim {
+:is(.overlay-enter-active, .overlay-leave-active)
+  :is(.overlay-scrim, .overlay-surface-drawer.is-contained) {
   transition: opacity var(--duration-surface) var(--ease-out);
 }
 
-:is(.overlay-enter-from, .overlay-leave-to) .overlay-scrim {
+:is(.overlay-enter-from, .overlay-leave-to)
+  :is(.overlay-scrim, .overlay-surface-drawer.is-contained) {
   opacity: 0;
 }
 
-:is(.overlay-enter-active, .overlay-leave-active) .overlay-surface-drawer {
+:is(.overlay-enter-active, .overlay-leave-active) .overlay-surface-drawer:not(.is-contained) {
   transition: transform var(--duration-surface) var(--ease-out);
 }
 
-:is(.overlay-enter-from, .overlay-leave-to) .overlay-surface-drawer {
+:is(.overlay-enter-from, .overlay-leave-to) .overlay-surface-drawer:not(.is-contained) {
   transform: translateX(100%);
 
   &.is-start {

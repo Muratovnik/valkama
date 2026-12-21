@@ -63,7 +63,12 @@ import { customDays } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 
-import { isMomentSpan, PERIODS, TIMELINE_SECTION } from '@/shared/api/analyticsAddress.ts'
+import {
+  addressFits,
+  isMomentSpan,
+  PERIODS,
+  TIMELINE_SECTION,
+} from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView, PeriodPreset } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -86,6 +91,8 @@ const props = defineProps<{
   /** What each filter offers, as the read gave it. */
   values: Partial<Record<UsageDimension, FilterValues>>
   view: AnalyticsView
+  scope?: string
+  stateBytes?: number
 }>()
 /**
  * A change of the view, a filter set anew, the dimensions whose values the filter's menu shows,
@@ -113,6 +120,9 @@ const barWords = computed(() => ({
 
 /** The filter on the shared field and chips (`useAnalyticsFilter`), which the bar places. */
 const filter = useAnalyticsFilter({
+  scope: () => JSON.stringify(['analytics', props.scope, props.view.by]),
+  apply: (filters) => emit('amend', { filters }),
+  fits: (filters) => addressFits({ ...props.view, filters }, props.stateBytes),
   clear: () => emit('amend', { filters: {} }),
   dimensions: () => props.dimensions,
   filter: (dimension, chosen) => emit('filter', dimension, chosen),

@@ -81,6 +81,7 @@ const ACCEPTANCE_BASES = [
   'agent',
   'migrated',
 ] as const
+export const MAX_LABELS = 32
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
 const REF_KINDS = ['memory', 'session', 'url'] as const
@@ -153,7 +154,7 @@ const workItemBriefShape = {
   claim_ref: actor(),
   claim_state: claimStateField(),
   parent_id: boundedText(UUID, 36).nullable(),
-  labels: boundedList(workLabel, 32),
+  labels: boundedList(workLabel, MAX_LABELS),
   /** The projects it changes; a goal or stage reads its tasks'. */
   projects: itemProjectsField(),
   /**

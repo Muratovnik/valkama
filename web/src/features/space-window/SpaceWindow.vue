@@ -5,7 +5,7 @@
  *
  * The key is the server's for the name until the reader types one, and can be typed until the
  * space has issued a number: from then on it is in those numbers, and the window shows it as
- * text with that reason; while the key's error says why it cannot be sent, which states the
+ * text in the title; while the key's error says why it cannot be sent, which states the
  * key's form, no hint says the form again; the field holds the room of every hint and reason it
  * can come to say, so neither moves what stands under it. A renamed space says what a new name
  * changes under the form, over the foot's buttons and over a refusal there (`DialogFrame`'s
@@ -20,7 +20,7 @@
  * stood while the registry refused its projects says so above the fields, and its button
  * becomes «Retry binding», which saves the same draft as that space's edit.
  *
- * Its parts are `data-part` `notice`, `key-locked` and `remove`.
+ * Its parts are `data-part` `notice` and `remove`.
  */
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -87,7 +87,9 @@ const editingKey = computed(() => {
 const title = computed(() => {
   const key = editingKey.value
   if (key === null) return t('spaceWindow.create')
-  return t(addingProjects.value ? 'spaceWindow.addTitle' : 'spaceWindow.editTitle', { key })
+  const name = ready.value && origin.value?.name
+  const space = name && name !== key ? `${name} (${key})` : key
+  return t(addingProjects.value ? 'spaceWindow.addTitle' : 'spaceWindow.editTitle', { space })
 })
 const renamed = computed(
   () =>
@@ -241,19 +243,8 @@ const submitLabel = computed(() => {
           :describedby="nameDescribedBy"
           :detail="renameDetail"
         />
-        <div
-          v-if="keyLocked && origin"
-          class="space-key-locked"
-          data-part="key-locked"
-        >
-          <span class="space-key-label">{{ t('spaceWindow.key') }}</span>
-          <span
-            ><strong class="space-key-value">{{ origin.key }}</strong> —
-            {{ t('spaceWindow.keyLocked', { key: origin.key }) }}</span
-          >
-        </div>
         <VTextInput
-          v-else
+          v-if="!keyLocked"
           autocomplete="off"
           :model-value="draft.key"
           :disabled="saving"
@@ -350,20 +341,6 @@ const submitLabel = computed(() => {
   display: grid;
   gap: var(--space-3);
   justify-items: start;
-}
-
-.space-key-locked {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-}
-
-.space-key-label {
-  font: var(--font-label);
-}
-
-.space-key-value {
-  font-variant-numeric: tabular-nums;
 }
 
 /* Remove stands apart from the way out and the save, at the foot's start. */

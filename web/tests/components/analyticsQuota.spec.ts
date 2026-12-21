@@ -155,7 +155,7 @@ describe('the quota tiles', () => {
     // Read five hours ago: every five hours has reset since, every week still stands.
     stubAnalyticsReads(usage, () => quotaAnswer(quotaAt(NOW.getTime() - 5 * HOUR)))
     const reset = await mountAnalytics()
-    expect(says(reset, 'quota_five_hour').lead).toBe('Reset since read')
+    expect(says(reset, 'quota_five_hour').lead).toBe('Quota window ended at 13:30')
     expect(says(reset, 'quota_week').lead).toBe(`Account ${NIGHT_NAME}`)
   })
 

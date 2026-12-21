@@ -67,3 +67,15 @@ export const cardTabClose = (page: Page) =>
   page
     .locator('[data-workspace-tabs]')
     .getByRole('button', { name: /^(?:Close|Закрыть) MAIN-\d+/u })
+
+export async function paneCommand(
+  page: Page,
+  name: string,
+  activate: (item: Locator) => Promise<void> = (item) => item.click(),
+) {
+  const menu = page
+    .getByRole('button', { name: /^(Arrange the selected tab|Расположить выбранную вкладку)$/u })
+    .last()
+  await activate(menu)
+  await activate(page.getByRole('menuitem', { name, exact: true }))
+}

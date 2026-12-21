@@ -218,14 +218,12 @@ for (const size of SIZES) {
       await expect(boardScope(page)).toBeFocused()
       await boardScope(page).click()
       await choices.getByRole('button', { name: addProject }).click()
-      const adding = page.getByRole('dialog', {
-        name: size.lang === 'ru' ? 'Добавить проект в ATL' : 'Add a project to ATL',
-      })
+      const adding = page.getByRole('dialog', { name: words.addTitle })
       const search = adding.getByRole('combobox', { name: words.add })
       await expect(search).toBeFocused()
       await expect(search).toBeInViewport()
       await expect(adding.getByLabel(words.name, { exact: true })).toHaveCount(0)
-      await expect(adding.locator('[data-part="key-locked"]')).toHaveCount(0)
+      await expect(adding.getByLabel(words.key, { exact: true })).toHaveCount(0)
       await expect(adding.getByRole('button', { name: words.remove, exact: true })).toHaveCount(0)
       await expect(adding.getByRole('radiogroup')).toHaveAccessibleDescription(defaultHint)
       // An edit could already be saved when the user starts a second project.
@@ -294,7 +292,7 @@ for (const size of SIZES) {
       const dialog = page.getByRole('dialog', { name: words.editTitle('ATL') })
       await expect(dialog.locator('[data-project]')).toHaveCount(2)
       // The key is in the numbers of the space's work, so it stands as text.
-      await expect(dialog.locator('[data-part="key-locked"]')).toContainText(words.locked)
+      await expect(dialog).toHaveAccessibleName(words.locked)
       await expect(dialog.getByLabel(words.key, { exact: true })).toHaveCount(0)
       const infoButton = dialog.getByRole('button', {
         name: size.lang === 'ru' ? 'Основной проект' : 'Default project',
@@ -322,6 +320,7 @@ for (const size of SIZES) {
       // reason and cannot be chosen: Enter on it alone adds nothing, beside a press that adds
       // lighthouse.
       const held = page.getByRole('option', { name: /nw-app/u })
+      await expect(page.getByRole('option', { name: /nw-tools/u })).toContainText(words.moves)
       await expect(held).toContainText(words.held)
       await expect(held).toHaveAttribute('data-disabled', '')
       // A screen reader announces it as unavailable, which `data-disabled` does not say.

@@ -19,12 +19,12 @@
  * The head's controls are out of the Tab order: the rows are the list's one Tab
  * stop, and the keys reach the head from them (`useListKeys.ts`).
  */
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { fitOf, sortsChosen } from '@/widgets/work-item-views/utils/listColumns.ts'
 import type { Level, ListColumn, SortKey } from '@/widgets/work-item-views/utils/listColumns.ts'
-import { nextSort } from '@/widgets/work-item-views/utils/workOrder.ts'
+import { directionLabel, nextSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort, ViewSortKey } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
@@ -100,6 +100,10 @@ const TURN = 'turn'
 const chosen = computed(() =>
   props.folded.some((column) => column.key === sortKey.value) ? sortKey.value : '',
 )
+const directionId = useId()
+const direction = computed(() => t(directionLabel(sortKey.value, descending.value)))
+const describedBy = computed(() => (chosen.value ? directionId : undefined))
+const arrow = computed(() => (descending.value ? 'arrow-down' : 'arrow-up'))
 const choices = computed(() => {
   const columns = props.folded.map((column) => ({ label: t(column.label), value: column.key }))
   if (!chosen.value) return columns
@@ -161,10 +165,27 @@ function choose(value: string) {
             :placeholder="t('workItem.list.sortOther')"
             :model-value="chosen"
             :options="choices"
-            :bare="bare"
+            :bare="bare && !chosen"
+            :describedby="describedBy"
             keyed
             @update:model-value="choose"
-          />
+          >
+            <template #value="{ selected }">
+              <strong class="list-order"
+                >{{ selected?.label || t('workItem.list.sortOther')
+                }}<VIcon
+                  v-if="chosen"
+                  :name="arrow"
+                  :size="14"
+              /></strong>
+            </template>
+          </ChoiceSelect>
+          <span
+            v-if="holdsTitle(column) && chosen"
+            :id="directionId"
+            class="visually-hidden"
+            >{{ direction }}</span
+          >
         </span>
       </th>
     </tr>
@@ -275,6 +296,13 @@ function choose(value: string) {
 
 /* An order's name is never cut: a heading too narrow for the choice pushes the table past the
    list, which gives way to a level where it stands, at the last bare (`useListFit.ts`). */
+.list-order {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  font: var(--font-column-head);
+}
+
 .list-sort-choice {
   flex: none;
   min-width: max-content;

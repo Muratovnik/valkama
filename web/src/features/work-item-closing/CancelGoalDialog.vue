@@ -20,7 +20,8 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { cancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
+import { useCancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
+import ClosingReport from '@/features/work-item-closing/ClosingReport.vue'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { dependentCount } from '@/entities/work-item/utils/cancelImpact.ts'
@@ -66,6 +67,10 @@ const busy = computed(() => reading.value || submitting.value)
 const readFailed = ref('')
 const failure = ref('')
 const reason = ref('')
+const summary = useCancelSummary(
+  () => props.item,
+  () => reason.value,
+)
 /** A missing reason is said once the press asked for it, and only while it is still missing. */
 const asked = ref(false)
 const error = computed(() => {
@@ -106,9 +111,10 @@ async function confirm(current: CancelList, why: string) {
       cancelWorkItem({
         id: props.item.reference,
         state: props.state,
+        expectedRevision: props.item.revision,
         cancels: current.list_token,
         reason: why,
-        summary: cancelSummary(props.item, why),
+        summary: summary.value,
       }),
     () => emit('done'),
     (error_) => {
@@ -332,6 +338,10 @@ function submit() {
         :rows="2"
         :maxlength="400"
         :disabled="busy"
+      />
+      <ClosingReport
+        :item="item"
+        :summary="summary"
       />
     </template>
     <template #footer>

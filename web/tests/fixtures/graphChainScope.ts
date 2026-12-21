@@ -129,7 +129,12 @@ export async function drawn(graph: ReturnType<typeof openGraph>) {
     .sort((left, right) => left.localeCompare(right))
 }
 
-export const chain = { members: [id(2), id(3), id(4)], reference: 'MAIN-1', total: 3 }
+export const chain = {
+  members: [id(2), id(3), id(4)],
+  reference: 'MAIN-1',
+  scope: 'chain' as const,
+  total: 3,
+}
 
 // The same chain grown from task 1, which holds no work: 2 (done) and 3 found on
 // the way of 1, and 4 on the way of 2.

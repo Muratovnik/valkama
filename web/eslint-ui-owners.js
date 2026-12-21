@@ -90,18 +90,10 @@ const tabOwners = ['shared/ui/SegmentedControl.vue', 'shared/ui/TabPanel.vue']
 /**
  * Files allowed to author a text control.
  *
- * Checkboxes, radios and the search box are excluded: the first two are a different control
- * with no styling of their own to diverge, and a search box is an icon-leading control named by
- * its placeholder rather than a field in a form. What did diverge was the text field — six
- * screens wrote their own, and no two agreed on the fill, the hairline or the radius, which was
- * 4px in three of them while the token said 8px. `ChoiceSelect` keeps its own because a
- * combobox's text box is part of the selection widget rather than a field in a form.
+ * The native checkbox, radio, color and search controls are exempt. A search inside
+ * a choice uses VTextInput too, so the field and the popup cannot draw competing rings.
  */
-const textFieldOwners = [
-  'shared/ui/VTextInput.vue',
-  'shared/ui/ChoiceSelect.vue',
-  'shared/ui/CommandList.vue',
-]
+const textFieldOwners = ['shared/ui/VTextInput.vue', 'shared/ui/CommandList.vue']
 
 /** An element of the template, in any case: Vue renders `<SELECT>` as a select too. */
 const element = (names) => `VElement[rawName=/^(?:${names})$/i]`

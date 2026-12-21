@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { eventWords, stateNamer } from '@/widgets/work-item-inspector/utils/eventWords.ts'
+import { stateNamer, transitionParts } from '@/widgets/work-item-inspector/utils/eventWords.ts'
+import { useInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
 import type { ThreadMove } from '@/widgets/work-item-inspector/utils/threadRows.ts'
 
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
@@ -10,31 +11,44 @@ import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import RichText from '@/shared/ui/RichText.vue'
+import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ move: ThreadMove }>()
 const { t, d } = useI18n()
 const day = usePutOffDay()
-const nameState = stateNamer(undefined, useStateName())
+const history = useInspectorHistory()
+const nameState = history?.name ?? stateNamer(undefined, useStateName())
+const author = computed(() => actorName(props.move.author))
+const session = computed(() => actorSession(props.move.author))
+const show = () => history?.show(props.move.eventId)
 const when = computed(() => d(new Date(props.move.at), 'activity'))
-const detail = computed(() => eventWords(props.move, { comments: [], t, day, nameState }))
+const moveText = computed(() => transitionParts(props.move.detail, nameState, t, day))
 </script>
 
 <template>
   <div class="comment-move">
-    <strong>{{ t('activity.transitioned') }}</strong>
-    <RichText
-      :source="detail"
-      inline
-    />
     <VDisclosure>
-      <template #summary>{{ t('requests.hub.origin', { id: move.eventId }) }}</template>
-      <MetaLine
-        :session="actorSession(move.author)"
-        :when="when"
-        >{{ actorName(move.author) }}</MetaLine
+      <template #summary
+        >{{ t('history.moved', { state: moveText.state }) }} ·
+        {{ t('history.number', { id: move.eventId }) }}</template
       >
-      <p>{{ move.detail }}</p>
+      <MetaLine
+        :session="session"
+        :when="when"
+        >{{ author }}</MetaLine
+      >
+      <RichText
+        v-if="moveText.reason"
+        :source="moveText.reason"
+      />
+      <VButton
+        v-if="history"
+        variant="text"
+        size="inline"
+        @click="show"
+        >{{ t('history.showEvent') }}</VButton
+      >
     </VDisclosure>
   </div>
 </template>
@@ -42,7 +56,7 @@ const detail = computed(() => eventWords(props.move, { comments: [], t, day, nam
 <style scoped>
 .comment-move {
   display: grid;
-  gap: var(--space-1);
+  padding-block: var(--space-2);
   overflow-wrap: anywhere;
 }
 </style>

@@ -4,6 +4,7 @@ import { textPreview } from '@/shared/lib/textPreview.ts'
 interface ConversationRow {
   entry: TranscriptEntry
   key: string
+  callNumber?: number
   outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
@@ -61,7 +62,48 @@ export function transcriptRows(
       rows.push(separateRow(entry, call, result))
     }
   }
+  numberCalls(rows, previous, (entry) => {
+    const call = entry.pair_id && calls.get(entry.pair_id)
+    const result = entry.pair_id && results.get(entry.pair_id)
+    return call && result && compatible(call, result) ? [call.id, result.id] : [entry.id]
+  })
   return rows
+}
+
+function knownCalls(previous: readonly ConversationRow[]) {
+  const known = new Map<string, number>()
+  let latest = 0
+  for (const row of previous) {
+    if (!row.callNumber) continue
+    known.set(row.entry.id, row.callNumber)
+    if (row.result) known.set(row.result.id, row.callNumber)
+    latest = Math.max(latest, row.callNumber)
+  }
+  return { known, latest }
+}
+
+function numberCalls(
+  rows: ConversationRow[],
+  previous: readonly ConversationRow[],
+  pairKeys: (entry: TranscriptEntry) => [string, string?],
+) {
+  const { known, latest } = knownCalls(previous)
+  let next = latest + 1
+  const assigned = new Map<string, number>()
+  const used = new Set<number>()
+  for (const row of rows) {
+    const entry = row.entry
+    if (entry.kind !== 'tool' && entry.kind !== 'result') continue
+    const [key, result] = pairKeys(entry)
+    let number = assigned.get(key)
+    if (!number) {
+      const old = known.get(key) ?? (result && known.get(result))
+      number = old && !used.has(old) ? old : next++
+      used.add(number)
+      assigned.set(key, number)
+    }
+    row.callNumber = number
+  }
 }
 
 function separateRow(

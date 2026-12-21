@@ -10,7 +10,7 @@
  * filter's menu. On the grouped board the line also says how many goals are drawn
  * as rows, the one thing its columns do not count.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
@@ -25,17 +25,20 @@ import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
 import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 
+import ChainScopeChip from '@/entities/work-item/components/ChainScopeChip.vue'
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
 import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
+import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
-import ScopeChip from '@/shared/ui/ScopeChip.vue'
+import FilterTrigger from '@/shared/ui/FilterTrigger.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { useFilterDraft } from '@/shared/ui/useFilterDraft.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -45,7 +48,7 @@ const props = defineProps<{
   /** The states the workflow has, by category, for the filter menu. */
   categories: readonly NonNullable<WorkItemBrief['state']>['category'][]
   /** The chain the board or the list is narrowed to; the graph names its own. */
-  chain: string | null
+  chain: { reference: string; scope: ChainScope } | null
   /** The space's own work; `elsewhere`, the cards of other spaces that name its project. */
   counts: {
     elsewhere: number
@@ -72,6 +75,8 @@ const props = defineProps<{
   viewPlace: string
   writable: boolean
   bulk?: boolean
+  creating?: boolean
+  filterProject?: string
   /** The groupings the view on the stage offers: the board's unless it says. */
   groupings?: readonly ViewGrouping[]
   /** The space is being read, so the bar has nothing to count yet and says no number. */
@@ -103,8 +108,15 @@ const filter = defineModel<WorkFilter>('filter', { required: true })
 
 const { t } = useI18n()
 
+const creatingMark = computed(() => props.creating || undefined)
+const createSign = computed(() => (props.creating ? '…' : '+'))
+const createLabel = computed(() =>
+  t(props.creating ? 'workCommands.openingForm' : WORK_COMMANDS.create.label),
+)
 const createHint = computed(() =>
-  t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
+  props.creating
+    ? createLabel.value
+    : t('workCommands.createHint', { key: WORK_COMMANDS.create.keys[0] }),
 )
 const commandLabel = computed(() => t('workItem.bulk.open'))
 const picking = computed(() => (props.view === 'kanban' ? props.selecting : undefined))
@@ -128,6 +140,14 @@ const {
 } = useWorkBarLine(
   () => props,
   () => filter.value.closed,
+)
+const quietBoard = computed(
+  () =>
+    props.view === 'kanban' &&
+    !props.filtered &&
+    !props.restored &&
+    !props.chain &&
+    !elsewhereText.value,
 )
 const closedFirst = computed(() => closedText.value && !props.counts.matchedOpen)
 /** The space the line breaks at between two facts with no separator; markup drops a bare one. */
@@ -172,17 +192,19 @@ async function pick(...args: Parameters<typeof work.pick>) {
   }
 }
 const scopeTarget = useTemplateRef<HTMLDivElement>('scopeTarget')
-const panelOpen = ref(false)
-const opener = useTemplateRef<HTMLDivElement>('opener')
-watch([() => props.viewPlace, filter], () => {
-  panelOpen.value = false
-})
-async function finish(next?: WorkFilter) {
-  panelOpen.value = false
-  if (next) filter.value = next
-  await nextTick()
-  placeFocus(opener.value?.querySelector('button'))
-}
+const {
+  open: panelOpen,
+  dirty,
+  draft,
+  apply,
+  cancel,
+} = useFilterDraft(
+  () => filter.value,
+  () => JSON.stringify(['planning', props.viewPlace, props.filterProject]),
+  (next) => {
+    filter.value = next
+  },
+)
 const commands = useTemplateRef<HTMLDivElement>('commands')
 function focusBulk() {
   if (commands.value) placeFocus(commands.value.querySelector('button'))
@@ -192,10 +214,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 </script>
 
 <template>
-  <header
-    class="workspace-head"
-    :inert="panelOpen"
-  >
+  <header class="workspace-head">
     <div class="workspace-tools">
       <PlanningViewMenu
         :grouping="grouping"
@@ -245,24 +264,22 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         v-tooltip.detail="createHint"
         class="workspace-action"
         variant="primary"
+        :aria-disabled="creatingMark"
+        :aria-busy="creatingMark"
         reach
-        @click="emit('create')"
+        @click="!creating && emit('create')"
       >
-        <span aria-hidden="true">+</span
-        ><span class="workspace-action-text">{{ t(WORK_COMMANDS.create.label) }}</span>
+        <span aria-hidden="true">{{ createSign }}</span><span class="workspace-action-text">{{
+          createLabel
+        }}</span>
       </VButton>
     </div>
     <div class="workspace-status">
-      <div
-        ref="opener"
-        class="workspace-opener"
-      >
-        <VButton
-          size="compact"
-          :aria-expanded="panelOpen"
-          @click="panelOpen = true"
-          >{{ t('workItem.filter.conditions') }}</VButton
-        >
+      <div class="workspace-opener">
+        <FilterTrigger
+          v-model:open="panelOpen"
+          :dirty="dirty"
+        />
       </div>
       <VButton
         v-if="returnLabel"
@@ -272,11 +289,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         @click="emit('return')"
         >{{ returnLabel }}</VButton
       >
-      <ScopeChip
+      <ChainScopeChip
         v-if="chain"
         class="workspace-chip"
-        :label="t('graph.chainChip', { reference: chain, count: counts.total })"
-        :exit-label="t('graph.chainExit', { reference: chain })"
+        :chain="chain"
+        :count="counts.total"
         @exit="emit('exit-chain')"
       />
       <div
@@ -310,6 +327,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         ><span
           v-if="!reading"
           class="workspace-fact"
+          :class="{ 'visually-hidden': quietBoard }"
           >{{ countsText }}</span
         ><template v-if="!reading && elsewhereText"
           >{{ BETWEEN }}<span class="workspace-fact">{{ elsewhereText }}</span></template
@@ -322,7 +340,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
           v-if="rowsText"
           class="workspace-rows"
         >
-          · {{ rowsText }}</span
+          <span :class="{ 'visually-hidden': quietBoard }"> · </span>{{ rowsText }}</span
         ><template v-if="filtered && !reading && revealTarget">
           <VButton
             v-tooltip.name="{
@@ -333,6 +351,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
             variant="ghost"
             class="workspace-match-action workspace-reveal"
             :aria-description="t('workItem.revealFirst')"
+            data-hint-jump
             @click="emit('reveal')"
           >
             <VIcon
@@ -399,12 +418,13 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
     </div>
   </header>
   <PlanningFilterPanel
-    v-if="panelOpen"
-    :filter="filter"
+    v-model:open="panelOpen"
+    v-model:filter="draft"
     :items="items"
     :categories="categories"
     :held="heldCount"
-    @close="finish"
+    @apply="apply"
+    @cancel="cancel"
   />
 </template>
 
@@ -435,6 +455,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 
 .workspace-opener {
   display: flex;
+  margin-inline-start: auto;
 }
 
 .workspace-scope {
@@ -473,13 +494,16 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
-  margin-inline-start: auto;
 }
 
 /* The picked facets, first on the line they explain, and the days of «Closed in a period» of the
    reader's own after them; gone with the last one. */
 .workspace-chips {
   display: flex;
+
+  /* A longer operator changes the words after it. Let the chips use the free space
+     so the first toggle stays under the pointer while the counts stay at the end. */
+  flex-grow: 1;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   align-items: center;

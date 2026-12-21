@@ -21,10 +21,10 @@ const plugins = () => ({ plugins: [createAppI18n('en')] })
 const tooltip = () => document.body.querySelector('[role="tooltip"]')
 
 /** An option as a form's row shows it, its radio in the slot as `RequestField` places it. */
-function row(option: InputRequestOption, toggleStop?: number) {
+function row(option: InputRequestOption) {
   return mount(RequestOption, {
     attachTo: document.body,
-    props: { chosen: false, option, view: 'none', pressable: true, toggleStop },
+    props: { chosen: false, option, view: 'none', pressable: true },
     slots: {
       default: (slot: { labelId: string; describedBy?: string }) =>
         h('input', {
@@ -55,7 +55,8 @@ describe('the why of a recommended option', () => {
   })
 
   it('shows the why on keyboard focus and closes it when focus leaves', async () => {
-    const wrapper = row({ id: 'keep', label: 'Keep it', recommended: true, why: WHY })
+    const wrapper = row({ id: 'keep', label: 'Keep it (Recommended)', recommended: true, why: WHY })
+    expect(wrapper.text().match(/recommended/giu)).toEqual(['recommended'])
     const words = wrapper.get('.request-option-words button')
     expect(words.text()).toBe('recommended')
     expect(tooltip()).toBeNull()
@@ -97,10 +98,11 @@ describe('the why of a recommended option', () => {
     expect(described(wrapper.get('input').element)).toContain(WHY)
   })
 
-  it('makes the press a tab stop by the row’s rule for its toggle', () => {
+  it('keeps the explanation reachable without selecting the option', () => {
     const option = { id: 'keep', label: 'Keep it', recommended: true, why: WHY }
-    expect(row(option, -1).get('.request-option-words button').attributes('tabindex')).toBe('-1')
-    expect(row(option, 0).get('.request-option-words button').attributes('tabindex')).toBe('0')
+    expect(
+      row(option).get<HTMLButtonElement>('.request-option-words button').element.tabIndex,
+    ).toBe(0)
   })
 })
 

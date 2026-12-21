@@ -54,11 +54,13 @@ import { usePanelStanding } from '@/pages/analytics/composables/useReadStanding.
 import { useReadWaitReport } from '@/pages/analytics/composables/useReadWaits.ts'
 import { useSectionCaveats } from '@/pages/analytics/composables/useSectionCaveats.ts'
 import { useSessionAllTime } from '@/pages/analytics/composables/useSessionAllTime.ts'
+import { receivedAt } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useTaskAllTime } from '@/pages/analytics/composables/useTaskAllTime.ts'
 import {
   useValueRead,
   valueBreakdowns,
+  valueFilters,
   valueSteps,
 } from '@/pages/analytics/composables/useValueRead.ts'
 import type { ValueBreakdown } from '@/pages/analytics/composables/useValueRead.ts'
@@ -124,7 +126,7 @@ const emit = defineEmits<{
   'retry-page': []
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const words = useSpendingWords(() => props.page?.rows ?? [])
 const actions = useLineActions()
 const places = useColourPlaces()
@@ -139,6 +141,7 @@ const { state, retry } = useValueRead({
   compared: () => props.compared,
 })
 
+const detailFilters = computed(() => valueFilters(props.filters, props.by, props.value))
 const answers = computed(() => (state.value.status === 'ready' ? state.value.answers : null))
 const steps = computed(() => (answers.value ? valueSteps(answers.value) : null))
 /** The steps of the period before, read with the answers. */
@@ -230,6 +233,22 @@ const allTime = computed(() => {
   if (session) return session
   const task = taskAllTime.value
   return task ? { ...task, about: [] } : null
+})
+
+const readTimes = computed(() => {
+  if (props.by !== 'model' || !props.page || !steps.value) return ''
+  const page = receivedAt(props.page)
+  const detail = receivedAt(steps.value)
+  if (!page || !detail || (!props.page.total.unpriced_tokens && !steps.value.total.unpriced_tokens))
+    return ''
+  const clock = new Intl.DateTimeFormat(locale.value, {
+    hourCycle: 'h23',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    fractionalSecondDigits: 3,
+  })
+  return t('analytics.detail.readTimes', { page: clock.format(page), detail: clock.format(detail) })
 })
 
 const spent = computed(() => (steps.value ? spentOf(steps.value.total) : null))
@@ -439,6 +458,7 @@ const lists = computed(() =>
           :about="about"
           :about-label="t('analytics.detail.aboutPeriod')"
         >
+          <p v-if="readTimes">{{ readTimes }}</p>
           <ValueFigures
             :figures="figures"
             :room="figureNames"
@@ -466,6 +486,7 @@ const lists = computed(() =>
         <ValueDays
           v-if="steps"
           data-part="days"
+          :filters="detailFilters"
           :before="before"
           :before-failed="beforeFailed"
           :measure="measure"

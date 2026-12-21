@@ -96,7 +96,7 @@ const counted = computed<VolumesNumber[]>(() => {
       under: age,
       hint: [parts, age && t('volumes.numbers.oldestCard', { age }), opensWords(target)]
         .filter(Boolean)
-        .join(' '),
+        .join(' · '),
       target,
       inPeriod: CLOSED.includes(row.category),
     }
@@ -116,7 +116,7 @@ const counted = computed<VolumesNumber[]>(() => {
         opensWords(WAITING_TARGET),
       ]
         .filter(Boolean)
-        .join(' '),
+        .join(' · '),
       target: WAITING_TARGET,
     },
     {
@@ -129,7 +129,7 @@ const counted = computed<VolumesNumber[]>(() => {
         opensWords(COMMITS_TARGET),
       ]
         .filter(Boolean)
-        .join(' '),
+        .join(' · '),
       target: COMMITS_TARGET,
     },
   ]

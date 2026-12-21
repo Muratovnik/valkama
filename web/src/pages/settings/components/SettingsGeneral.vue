@@ -12,6 +12,7 @@ import SettingsQuota from '@/pages/settings/components/SettingsQuota.vue'
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 import SettingsSheet from '@/pages/settings/components/SettingsSheet.vue'
 
+import { DEFAULT_SETTINGS } from '@/shared/lib/settings.ts'
 import { STATE_NAMINGS } from '@/shared/lib/stateNames.ts'
 import type { StateNaming } from '@/shared/lib/stateNames.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
@@ -26,6 +27,17 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const { settings } = storeToRefs(useSettingsStore())
+
+function switchDefault(key: 'executionTab' | 'agentProgress') {
+  const initial = DEFAULT_SETTINGS[key]
+  if (settings.value[key] === initial) return undefined
+  return t(`settings.${key}.${initial ? 'on' : 'off'}`)
+}
+const stateNamesDefault = computed(() =>
+  settings.value.stateNames === DEFAULT_SETTINGS.stateNames
+    ? undefined
+    : t(`settings.stateNames.${DEFAULT_SETTINGS.stateNames}`),
+)
 
 const languageOptions = computed<ChoiceOption[]>(() => [
   { value: 'ru', label: t('language.ru'), icon: 'language' },
@@ -54,7 +66,6 @@ function emitLocale(value: string) {
       class="settings-general-scope"
       :aria-label="t('settings.scope.client')"
     >
-      <p class="settings-general-scope-label">{{ t('settings.scope.client') }}</p>
       <SettingsSheet>
         <SettingsGroup
           class="settings-general-group"
@@ -76,6 +87,7 @@ function emitLocale(value: string) {
           <SettingsRow
             :label="t('settings.stateNames.label')"
             :hint="t('settings.stateNames.hint')"
+            :default-value="stateNamesDefault"
           >
             <SelectionControl
               class="settings-general-control"
@@ -89,6 +101,7 @@ function emitLocale(value: string) {
           <SettingsRow
             :label="t('settings.executionTab.label')"
             :hint="t('settings.executionTab.hint')"
+            :default-value="switchDefault('executionTab')"
           >
             <ToggleSwitch
               class="settings-general-switch"
@@ -102,6 +115,7 @@ function emitLocale(value: string) {
           <SettingsRow
             :label="t('settings.agentProgress.label')"
             :hint="t('settings.agentProgress.hint')"
+            :default-value="switchDefault('agentProgress')"
           >
             <ToggleSwitch
               v-model="settings.agentProgress"
@@ -122,7 +136,6 @@ function emitLocale(value: string) {
       class="settings-general-scope"
       :aria-label="t('settings.scope.installation')"
     >
-      <p class="settings-general-scope-label">{{ t('settings.scope.installation') }}</p>
       <SettingsSheet>
         <SettingsAlerts
           class="settings-general-group"
@@ -151,12 +164,6 @@ function emitLocale(value: string) {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.settings-general-scope-label {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-label);
 }
 
 .settings-general-group + .settings-general-group {

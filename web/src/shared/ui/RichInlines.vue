@@ -17,8 +17,8 @@
  * that copies rather than opens has a dotted underline, which is what tells the two apart
  * without colour, in forced colours as well.
  *
- * A path keeps the reading font, because a weak one starts as text and may become a link
- * when the server answers: only its underline and tooltip may change then. A line may
+ * A path keeps its type and width while the server decides whether it can be opened.
+ * Only its underline and tooltip may change when the answer comes. A line may
  * break after each of its `/`, which a browser does not offer on its own, so a long path
  * fills the rest of its line rather than leaving it empty.
  */
@@ -123,6 +123,7 @@ const isWhole = ({ caption, code, reference }: ReferenceNode) =>
  */
 const groundOf = (node: ReferenceNode, index: number) => {
   if (node.code) return ['rich-code', tight(index, afterOf(node))]
+  if (isPath(node) && !node.caption) return ['rich-code', 'rich-path']
   return isWhole(node) ? 'rich-whole' : undefined
 }
 /** Absent rather than false: a control that is not waiting makes no claim about it. */
@@ -148,6 +149,7 @@ function releaseKey(event: KeyboardEvent, reference: TextReference) {
   event.preventDefault()
   resolve(reference)?.open()
 }
+const documentTarget = (ref: TextReference) => (ref.kind === 'document' ? ref.value : undefined)
 const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.value : undefined)
 </script>
 
@@ -199,6 +201,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
         class="rich-reference"
         :class="{ identifier: isId(node), copies: linkFor(node.reference)?.copies }"
         :href="hrefOf(node.reference)"
+        :data-document-target="documentTarget(node.reference)"
         :data-open-reference="itemReference(node.reference)"
         :role="roleOf(node.reference)"
         :tabindex="tabStopOf(node.reference)"
@@ -230,14 +233,12 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
     ><RichInlines
       v-else-if="node.caption"
       :nodes="node.caption" /><span
-      v-else-if="isWhole(node)"
-      class="rich-whole"
-      >{{ node.reference.value }}</span
-    ><ReferenceWords
       v-else
-      :path="isPath(node)"
-      :text="node.reference.value"
-  /></template>
+      :class="groundOf(node, index)"
+      ><ReferenceWords
+        :path="isPath(node)"
+        :text="node.reference.value" /></span
+  ></template>
 </template>
 
 <style scoped>
@@ -256,6 +257,13 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   background: var(--color-surface-recess);
   border-radius: var(--radius-status);
   box-decoration-break: clone;
+}
+
+/* Cloning the inset at a line break can push the first directory off a line it fits.
+   A bare path keeps the code ground and breaks at the same places while it resolves. */
+.rich-path {
+  padding-inline: 0;
+  font-family: var(--font-family-mono);
 }
 
 /* A link in prose is underlined as well as coloured, so it is not told apart by

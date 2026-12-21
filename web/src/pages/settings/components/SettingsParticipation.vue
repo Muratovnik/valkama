@@ -8,11 +8,21 @@
  * set is chosen and the hint says in how many rows they differ from the nearest. In a space the
  * set gives each row a value of the space's own.
  *
- * Every row writes its own change as soon as it is made (`useParticipation`); the launch place
+ * Browsing sets only previews their effect. Applying one writes through the same scope
+ * queue as an individual row (`useParticipation`). The launch place
  * is the space's record and writes through its own queue (`useSpacePlace`), so a refusal of one
  * never takes the other back.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onDeactivated,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ParticipationLabels from '@/pages/settings/components/ParticipationLabels.vue'
@@ -20,7 +30,6 @@ import ParticipationValueRow from '@/pages/settings/components/ParticipationValu
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 import SettingsScopeChoice from '@/pages/settings/components/SettingsScopeChoice.vue'
-import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
 import SettingsSheet from '@/pages/settings/components/SettingsSheet.vue'
 import { useParticipation } from '@/pages/settings/composables/useParticipation.ts'
 import { useSpacePlace } from '@/pages/settings/composables/useSpacePlace.ts'
@@ -73,6 +82,15 @@ const scopeKey = computed(() => {
 const { participation, panelState, load, change, failedLabels, failureOf } =
   useParticipation(scopeSpace)
 const spacePlace = useSpacePlace(() => props.space)
+let returning = false
+onDeactivated(() => {
+  returning = true
+})
+onActivated(() => {
+  if (!returning) return
+  void load()
+  void spacePlace.load()
+})
 
 function changeParticipation(edit: ParticipationEdit, descriptionDraft?: string) {
   if (!readOnly.value) change(edit, descriptionDraft)
@@ -102,6 +120,50 @@ const preset = computed(() => {
   return presetOf(values, record.sets)
 })
 const selectedPreset = computed(() => (preset.value?.count === 0 ? preset.value.nearest : null))
+const preview = ref<ParticipationSet | null>(null)
+watch(scopeKey, () => {
+  preview.value = null
+})
+const candidate = computed(() => preview.value ?? selectedPreset.value)
+const impactId = useId()
+const applyLabel = computed(() =>
+  scope.value === 'global'
+    ? t('settings.participation.set.apply')
+    : t('settings.participation.set.applySpace', { space: spaceLabel.value }),
+)
+const impact = computed(() => {
+  const record = participation.value
+  if (!record || !candidate.value) return null
+  const set = record.sets[candidate.value]
+  const changes: string[] = []
+  let inherited = 0
+  for (const row of record.values) {
+    const next = set[row.key]
+    if (next === undefined) continue
+    if (scope.value === 'space' && !row.own) inherited++
+    if (next === row.value) continue
+    const point = next === 'agent' || next === 'human'
+    const name = point
+      ? t(`settings.participation.points.${row.key}`)
+      : t(`settings.participation.switches.${row.key}.label`)
+    const words = (value: string | number) =>
+      t(point ? `settings.participation.deciders.${value}` : `settings.participation.${value}`)
+    changes.push(`${name} · ${words(row.value)} → ${words(next)}`)
+  }
+  return { changes, inherited }
+})
+const canApply = computed(
+  () =>
+    !readOnly.value &&
+    impact.value !== null &&
+    (impact.value.inherited > 0 || impact.value.changes.length > 0),
+)
+const applyDisabled = computed(() => !canApply.value || undefined)
+function applySet() {
+  if (!canApply.value || !candidate.value) return
+  changeParticipation({ set: candidate.value })
+  preview.value = null
+}
 const setHint = computed(() => {
   const comparison = preset.value
   if (comparison === null) return ''
@@ -185,27 +247,50 @@ const placeOptions = computed(() =>
         class="settings-participation-fields"
         :disabled="readOnly"
       >
-        <SettingsScopedRow
+        <SettingsRow
           data-participation-row="set"
-          scope="global"
           :label="t('settings.participation.set.label')"
           :hint="setHint"
-          :own="selectedPreset"
           :failure="failureOf('set')"
-          @update:own="(set) => changeParticipation({ set: set as ParticipationSet | null })"
+          stack
         >
-          <template #default="{ names, value, update }">
-            <SegmentedControl
-              :aria-describedby="names['aria-describedby']"
-              :aria-labelledby="names['aria-labelledby']"
-              :label="t('settings.participation.set.label')"
-              :model-value="value"
-              :options="setOptions"
-              wrap
-              @update:model-value="update"
-            />
+          <SegmentedControl
+            class="settings-participation-choice"
+            :label="t('settings.participation.set.label')"
+            :model-value="candidate"
+            :options="setOptions"
+            wrap
+            @update:model-value="preview = $event"
+          />
+          <template v-if="impact && !readOnly">
+            <div
+              :id="impactId"
+              class="settings-participation-impact"
+              aria-live="polite"
+            >
+              <span
+                v-for="line in impact.changes"
+                :key="line"
+                >{{ line }}</span
+              >
+              <span v-if="!impact.changes.length">{{ t('settings.participation.set.same') }}</span>
+              <span v-if="impact.inherited">{{
+                t('settings.participation.set.pin', { count: impact.inherited })
+              }}</span>
+              <span v-if="canApply">{{ t('settings.participation.set.unchanged') }}</span>
+            </div>
+            <VButton
+              class="settings-participation-choice"
+              size="compact"
+              variant="text"
+              :aria-disabled="applyDisabled"
+              :aria-describedby="impactId"
+              flush
+              @click="applySet"
+              >{{ applyLabel }}</VButton
+            >
           </template>
-        </SettingsScopedRow>
+        </SettingsRow>
         <SettingsGroup :title="t('settings.participation.decides.title')">
           <ParticipationValueRow
             v-for="row in points"
@@ -296,5 +381,18 @@ const placeOptions = computed(() =>
 
 .settings-participation-retry {
   justify-self: start;
+}
+
+.settings-participation-choice {
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-participation-impact {
+  display: grid;
+  gap: var(--space-1);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 </style>

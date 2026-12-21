@@ -89,19 +89,21 @@ const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
         @diagnostics="returnToReport"
         @locale="(value) => emit('locale', value)"
       />
-      <SettingsParticipation
-        v-else-if="activeSection === 'participation'"
-        :space="space"
-        :primary-write-scope-id="primaryWriteScopeId"
-      />
       <InstallationHealth
-        v-else
+        v-else-if="activeSection === 'diagnostics'"
         :previous="lastReport"
         :returning="returning"
         :before-check="pollStore.settled"
         @checked="(report) => (lastReport = report)"
         @open-field="openField"
       />
+      <KeepAlive>
+        <SettingsParticipation
+          v-if="activeSection === 'participation'"
+          :space="space"
+          :primary-write-scope-id="primaryWriteScopeId"
+        />
+      </KeepAlive>
     </TabPanel>
   </section>
 </template>

@@ -231,16 +231,12 @@ describe('the Volumes page’s goals', () => {
     const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [goalOfTwoStages()] })))
     await flushPromises()
 
+    expect(page.text()).toContain('over the goal’s lifetime')
     expect(figure(page, 'MAIN-10', 'closed').text()).toBe('3 of 6')
     expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('5')
     expect(figure(page, 'MAIN-10', 'remaining').text()).toBe(
       '≈\u{A0}5\u{A0}h · 40K tokens from 7 done tasks',
     )
-  })
-
-  it('adds up each goal’s two spending figures from the rows under it', async () => {
-    const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [goalOfTwoStages()] })))
-    await flushPromises()
 
     // The sums the fixture writes out: 1 h + 2 h and 10K + 20K; 2 h + 2 h and 30K + 20K.
     expect(figure(page, 'MAIN-11', 'spent').text()).toBe('1\u{A0}h · 10K tokens')

@@ -122,7 +122,7 @@ const actionText = (wrapper: ReturnType<typeof facts>) =>
 
 describe('the one action a card offers', () => {
   it.each([
-    { case: 'nobody holds it', record: item(), says: 'Claim' },
+    { case: 'nobody holds it', record: item(), says: 'Unassigned' },
     {
       case: 'it waits on an open blocker',
       record: item({ links: [blockedBy('MAIN-12', false)] }),
@@ -131,7 +131,7 @@ describe('the one action a card offers', () => {
     {
       case: 'its only blocker has finished',
       record: item({ links: [blockedBy('MAIN-12', true)] }),
-      says: 'Claim',
+      says: 'Unassigned',
     },
     {
       case: 'it is a goal',

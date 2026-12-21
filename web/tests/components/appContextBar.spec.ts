@@ -111,9 +111,9 @@ describe('the scope choice in the context bar', () => {
       ['All projects', 'In MAIN', undefined],
       ['Alpha', undefined, undefined],
       ['Beta', undefined, undefined],
-      ['Delta', 'In MAIN · from SIDE', 'Filter the data in MAIN without changing spaces.'],
+      ['Delta', 'In MAIN · from SIDE', undefined],
       // An unknown origin still has a known filtering scope.
-      ['Loose', 'In MAIN · external project', 'Filter the data in MAIN without changing spaces.'],
+      ['Loose', 'In MAIN · external project', undefined],
     ])
     expect(project?.value).toBe(project?.options[0]?.value)
   })

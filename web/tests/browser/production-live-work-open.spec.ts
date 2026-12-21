@@ -32,8 +32,8 @@ function frame() {
   return busy
 }
 
-async function open(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 900 })
+async function open(page: Page, width: number, height = 900) {
+  await page.setViewportSize({ width, height })
   await installBackend(page)
   const streams = await installLiveStreams(page)
   await page.goto(SETTINGS)
@@ -44,6 +44,44 @@ async function open(page: Page, width: number) {
   await page.locator('.nav-work-rail').click()
   await settled(page.getByRole('dialog', { name: /^(Live queue|Очередь)$/u }))
   return { within: '.side-panel-body', streams }
+}
+
+for (const [source, ending] of [
+  ['Answer a review in one form', '0201'],
+  ['Session 0101', '0101'],
+]) {
+  test(`opening ${source} from the phone queue reveals the selected transcript`, async ({
+    page,
+  }) => {
+    await open(page, 390, 750)
+    await page.route('**/api/session-transcript?*', (route) =>
+      route.fulfill({
+        json: {
+          state: 'ready',
+          entries: [
+            {
+              id: 'sample',
+              kind: 'assistant',
+              text: new URL(route.request().url()).searchParams.get('session_id'),
+            },
+          ],
+          skipped: 0,
+          before: null,
+          after: '',
+          live: false,
+        },
+      }),
+    )
+    const queue = page.getByRole('dialog', { name: 'Live queue' })
+    await queue
+      .getByRole('button', { name: new RegExp(`Read transcript for .*${source}`, 'u') })
+      .click()
+    await expect(queue).toBeHidden()
+    const feed = page.getByRole('region', { name: 'Conversation', exact: true })
+    await expect(feed).toContainText(`00000000-0000-4000-8000-00000000${ending}`)
+    await expect(feed).toBeFocused()
+    await expect(feed).toBeInViewport()
+  })
 }
 
 const size = (part: Locator) =>

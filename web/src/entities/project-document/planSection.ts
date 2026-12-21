@@ -1,5 +1,6 @@
 import { DocumentRefusal, readDocument, resolveDocuments } from '@/shared/api/documentApi.ts'
 import { parseRichDocument } from '@/shared/lib/richText.ts'
+import type { RichDocument } from '@/shared/lib/richText.ts'
 import { documentParts, sourceDocument, suffixTarget } from '@/shared/lib/textReferences.ts'
 
 /** Only a Markdown file with a recognized section can be checked. */
@@ -35,7 +36,10 @@ export async function checkPlanSection(
     if (file.status === 'ambiguous') return 'fileAmbiguous'
     if (file.status !== 'file' || !file.markdown) return 'unavailable'
     const document = await readDocument(file.project, file.relative, signal)
-    return matchAnchor(document.markdown, document.path, section.anchor)
+    return matchAnchor(
+      parseRichDocument(document.markdown, { base: document.path }),
+      section.anchor,
+    ).status
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof DocumentRefusal && error.code === 'project_unknown')
@@ -45,14 +49,15 @@ export async function checkPlanSection(
   }
 }
 
-function matchAnchor(markdown: string, path: string, anchorId: string) {
-  const { blocks } = parseRichDocument(markdown, { base: path })
-  let matches = 0
-  for (const block of blocks) {
+export function matchAnchor({ blocks }: RichDocument, id: string) {
+  const name = id.startsWith('kb:') ? id : id.toLowerCase()
+  let first = -1
+  for (const [index, block] of blocks.entries()) {
     for (const anchor of block.anchors) {
-      if (anchor !== anchorId) continue
-      if (++matches > 1) return 'repeated'
+      if (anchor !== name) continue
+      if (first !== -1) return { status: 'repeated', first: -1 } as const
+      first = index
     }
   }
-  return matches ? 'found' : 'missing'
+  return { status: first === -1 ? 'missing' : 'found', first } as const
 }

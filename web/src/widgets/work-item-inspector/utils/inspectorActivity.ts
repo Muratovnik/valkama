@@ -17,6 +17,7 @@ export interface ActivityEntry {
   /** Message key naming what happened; the entry never spells its own label. */
   titleKey: string
   action?: string
+  eventId?: number
   /** The participation point an agent's own decision marked the event with; absent on any other. */
   point?: DecisionPoint
   reference?: Ref
@@ -36,6 +37,7 @@ export function buildActivity(item: WorkItem): ActivityEntry[] {
     kind: 'event',
     at: event.at,
     author: event.author,
+    eventId: event.related?.event_id,
     titleKey: `activity.${event.action}`,
     action: event.action,
     detail: event.detail,

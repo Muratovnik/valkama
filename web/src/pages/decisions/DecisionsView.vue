@@ -91,6 +91,13 @@ const read = useDecisionsRead({
   },
 })
 
+const emptyDescription = computed(() => {
+  const state = read.state.value
+  return state.status === 'empty' && state.reason === 'decisions.empty'
+    ? t('decisions.emptyDescription')
+    : undefined
+})
+
 defineExpose({ refresh: read.refresh })
 </script>
 
@@ -103,6 +110,7 @@ defineExpose({ refresh: read.refresh })
       class="decisions-bar report-bar"
       :from="view.from"
       :line-room="0"
+      :holds="[view.point]"
       :order="order"
       :period="view.period"
       :periods="periods"
@@ -139,7 +147,7 @@ defineExpose({ refresh: read.refresh })
       >
         <PlatformStatePanel
           :state="read.state.value"
-          :empty-description="t('decisions.emptyDescription')"
+          :empty-description="emptyDescription"
           @retry="read.refresh"
         >
           <template #default="{ payload }">
@@ -184,6 +192,13 @@ defineExpose({ refresh: read.refresh })
 .decisions-point {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+@container (width > 30rem) {
+  .decisions-actions {
+    flex: none;
+    min-inline-size: max-content;
+  }
 }
 
 @container (width <= 30rem) {

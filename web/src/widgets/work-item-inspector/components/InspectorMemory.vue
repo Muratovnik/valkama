@@ -51,7 +51,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   attach: [value: { label: string; value: string }]
-  relations: []
 }>()
 
 const { t, d } = useI18n()
@@ -67,6 +66,13 @@ useFocusThroughWait(
 )
 const failure = ref('')
 const answer = shallowRef<MemorySearch | null>(null)
+const sourceEmpty = computed(
+  () =>
+    answer.value?.health === 'ready' &&
+    answer.value.reason?.code === 'source_empty' &&
+    !answer.value.truncated &&
+    !answer.value.results.length,
+)
 const results = computed(() => answer.value?.results ?? [])
 const {
   failed: sourceFailed,
@@ -124,14 +130,6 @@ const attachedIds = computed(() => new Set(attached.value.map((entry) => entry.v
 const alreadyAttached = (entry: MemoryResult) => attachedIds.value.has(entry.external_id)
 const attachLabel = (entry: MemoryResult) =>
   t(alreadyAttached(entry) ? 'memory.attached' : 'memory.attach')
-const hasRelations = computed(() =>
-  Boolean(
-    props.item.source ||
-    props.item.links.length ||
-    props.item.commits?.length ||
-    props.item.refs.length,
-  ),
-)
 const searchable = computed(
   () => Boolean(props.projectId && query.value.trim()) && !unsupported.value,
 )
@@ -202,19 +200,7 @@ function when(value: string): string {
       v-else
       :title="t('memory.none')"
       inline
-    >
-      <template
-        v-if="hasRelations"
-        #action
-      >
-        <VButton
-          size="inline"
-          variant="text"
-          @click="emit('relations')"
-          >{{ t('memory.viewRelations') }}</VButton
-        >
-      </template>
-    </DataEmptyState>
+    />
 
     <DataEmptyState
       v-if="writable && !projectId"
@@ -253,7 +239,22 @@ function when(value: string): string {
         :title="t('memory.unsupported')"
         inline
       />
+      <DataEmptyState
+        v-if="sourceEmpty"
+        :title="t('memory.sourceEmpty')"
+        inline
+      >
+        <template #action>
+          <VButton
+            variant="ghost"
+            size="inline"
+            @click="search"
+            >{{ t('platform.actions.retry') }}</VButton
+          >
+        </template>
+      </DataEmptyState>
       <form
+        v-else
         ref="form"
         class="memory-form"
         :aria-busy="busyMark"
@@ -333,7 +334,7 @@ function when(value: string): string {
         </li>
       </ul>
       <DataEmptyState
-        v-else-if="answer?.health === 'ready' && !unsupported && !answer.truncated"
+        v-else-if="answer?.health === 'ready' && !unsupported && !answer.truncated && !sourceEmpty"
         :title="t('memory.noResults')"
         inline
       />

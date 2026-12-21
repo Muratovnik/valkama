@@ -221,6 +221,7 @@ describe('the project of new work', () => {
     expect(destination()).toBe('Will be created in MAIN, in “Queued”.')
     await wrapper.get('[role="switch"]').trigger('click')
     expect(destination()).toBe('Will be created in MAIN, in “Triage”.')
+    await wrapper.get('.composer-actions button').trigger('click')
     await wrapper.setProps({
       open: false,
       project: 'other-tools',
@@ -353,12 +354,12 @@ describe('new work left unsorted', () => {
     expect(wrapper.get('[role="switch"]').text()).toBe('В «Не разобрано»')
   })
 
-  it('starts off each time the dialog opens', async () => {
+  it('keeps the chosen starting state on reopen', async () => {
     const wrapper = mountComposer({ workflow: WITH_QUEUE })
     await wrapper.get('[role="switch"]').trigger('click')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false')
+    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
   })
 
   it.each(['MAIN', 'SIDE'])(

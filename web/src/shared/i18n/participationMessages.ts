@@ -8,7 +8,12 @@ export const participationMessages = {
     invalidNumber: 'Enter a whole number from {least} to {most}.',
     set: {
       label: 'Set',
-      hint: 'Every row as the «{name}» set has it.',
+      hint: 'Current values match “{name}”.',
+      same: 'All decisions and switches already match.',
+      pin: 'All decisions and switches will have their own values. Rows that will stop following shared values, including matches: {count}.',
+      unchanged: 'Numbers and labels will stay the same.',
+      apply: 'Apply to shared values',
+      applySpace: 'Apply to space {space}',
       closest: 'Closest set: {name}',
       expected: 'In the closest set: {value}',
       names: {
@@ -108,7 +113,12 @@ export const participationMessages = {
     invalidNumber: 'Введите целое число от {least} до {most}.',
     set: {
       label: 'Набор',
-      hint: 'Значения всех строк набора «{name}».',
+      hint: 'Текущие значения совпадают с набором «{name}».',
+      same: 'Все решения и переключатели уже совпадают.',
+      pin: 'У всех решений и переключателей будут свои значения, даже если они совпадают с общими. Строк, которые перестанут наследовать общие значения: {count}.',
+      unchanged: 'Числа и метки останутся прежними.',
+      apply: 'Применить к общим значениям',
+      applySpace: 'Применить к пространству {space}',
       closest: 'Ближайший набор: {name}',
       expected: 'В ближайшем наборе: {value}',
       names: {

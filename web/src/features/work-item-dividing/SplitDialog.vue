@@ -37,9 +37,7 @@ const chosen = computed({
     )
   },
 })
-const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
-  () => props.open && props.item.work_item_id,
-)
+const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.item.work_item_id)
 const error = ref('')
 const hintId = useId()
 
@@ -50,17 +48,12 @@ const changed = computed(() => {
   return [...selectedConditions.value].some(([id, text]) => current.get(id) !== text)
 })
 
-// Each open starts from nothing named and nothing chosen: the part is named for what it takes.
-watch(
-  [() => props.open, () => props.item.work_item_id],
-  ([opened]) => {
-    if (!opened) return
-    title.value = ''
-    chosen.value = new Set()
-    error.value = ''
-  },
-  { immediate: true },
-)
+function resetDraft() {
+  title.value = ''
+  chosen.value = new Set()
+  error.value = ''
+}
+watch(() => props.item.work_item_id, resetDraft)
 
 /** Why the part cannot be created yet; empty once it can. */
 const blocked = computed(() => {
@@ -76,7 +69,7 @@ function clearSelection() {
 }
 
 async function submit() {
-  if (busy.value || unconfirmed.value || blocked.value) return
+  if (!props.open || busy.value || unconfirmed.value || blocked.value) return
   error.value = ''
   await run(
     () =>
@@ -86,7 +79,10 @@ async function submit() {
         title: title.value.trim(),
         steps: takeable.value.filter((step) => chosen.value.has(step.id)).map((step) => step.id),
       }),
-    () => emit('done'),
+    () => {
+      resetDraft()
+      emit('done')
+    },
     (failure) => {
       error.value = writeFailure(failure, t)
     },

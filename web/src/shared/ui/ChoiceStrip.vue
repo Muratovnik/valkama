@@ -167,20 +167,24 @@ watch(
  * chosen changes nothing, and one let go off the row chooses nothing, and either left a focused
  * choice under the fade.
  */
-let pressing = false
+// A release over a disabled control can send pointerup without mouseup.
+let pressing: 'down' | 'released' | false = false
 useEventListener(strip, 'mousedown', () => {
-  pressing = true
+  pressing = 'down'
 })
 useEventListener(
   window,
-  'mouseup',
+  ['pointerup', 'pointercancel', 'mouseup'],
   () => {
-    if (pressing) setTimeout(pressed)
+    if (pressing !== 'down') return
+    pressing = 'released'
+    setTimeout(pressed)
   },
   { capture: true },
 )
 
 function pressed() {
+  if (pressing !== 'released') return
   pressing = false
   const choice = document.activeElement
   if (strip.value?.contains(choice)) reveal(choice)

@@ -10,6 +10,7 @@ import { collatorOf } from '@/shared/lib/collator.ts'
 import type { OptionRow } from '@/shared/ui/choiceControls.ts'
 import type { FacetChip } from '@/shared/ui/FacetFilterChips.vue'
 import type { FacetSource } from '@/shared/ui/facetMenu.ts'
+import { useFilterDraft } from '@/shared/ui/useFilterDraft.ts'
 
 type Tasks = Pick<VolumesView, 'kinds' | 'labels'>
 
@@ -29,6 +30,11 @@ export function useVolumesFilter(options: {
   const tasks = computed(() => {
     const { kinds, labels } = options.view()
     return { kinds, labels }
+  })
+  const panel = useFilterDraft(() => tasks.value, options.scope, options.change)
+  const current = computed(() => (panel.open.value ? panel.draft.value : tasks.value))
+  watch(panel.open, () => {
+    refused.value = ''
   })
 
   // The filtered reply only names labels on matching tasks. Keep the other choices
@@ -59,7 +65,7 @@ export function useVolumesFilter(options: {
   const kindName = (kind: string) => t(`workItem.kind.${kind}`)
   const title = (facet: string) => t(`volumes.filter.${facet}`)
   const values = computed(() => {
-    const { kinds, labels: chosen } = tasks.value
+    const { kinds, labels: chosen } = current.value
     const names = [...new Set([...labels.value, ...chosen])].sort(collatorOf(locale.value).compare)
     return {
       kind: TASK_KINDS.map((value) => ({
@@ -108,7 +114,7 @@ export function useVolumesFilter(options: {
     const kind = values.value.kind.find((one) => one.key === key)
     const label = values.value.label.find((one) => one.key === key)
     if (!kind && !label) return
-    const next = { ...tasks.value }
+    const next = { ...current.value }
     if (kind)
       next.kinds = kind.selected
         ? next.kinds.filter((one) => one !== kind.value)
@@ -122,6 +128,10 @@ export function useVolumesFilter(options: {
       return
     }
     refused.value = ''
+    if (panel.open.value) {
+      panel.draft.value = next
+      return
+    }
     text.value = ''
     if (!next.kinds.length && !next.labels.length) field.value?.takeFocus()
     options.change(next)
@@ -136,5 +146,5 @@ export function useVolumesFilter(options: {
     options.change({ kinds: [], labels: [] })
     field.value?.takeFocus()
   }
-  return { chips, clear, field, pick, refused, row, source, takeOutLast, tasks, text, words }
+  return { chips, clear, field, panel, pick, refused, row, source, takeOutLast, tasks, text, words }
 }

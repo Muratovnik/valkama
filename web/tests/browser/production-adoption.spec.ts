@@ -17,6 +17,7 @@ import {
   spaceScope,
   workItem,
 } from './planningFixtures.ts'
+import { tabToSend } from './questionPage.ts'
 import { test } from './test.ts'
 
 test('root keyboard finder opens the exact attached result with partial coverage', async ({
@@ -168,11 +169,10 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
   await expect(choice).not.toHaveAttribute('aria-invalid')
   await expectNoSilentClipping(page, 'Question at 390px')
   await page.screenshot({ path: testInfo.outputPath('question-narrow.png') })
-  // Past the way not to answer at all: the field's comment stands on the line naming it, and
-  // the way to the task is the number in the head.
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
-  await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeFocused()
+  // Passing the two alternatives must leave the explicit No intact until Send.
+  await tabToSend(dialog)
+  await expect(no).toBeChecked()
+  expect(requests.writes).toEqual([])
   await page.keyboard.press('Enter')
   await expect(dialog.locator('.request-state')).toContainText('You answered')
   await expect(dialog.locator('.request-option.is-chosen')).toContainText('No')

@@ -54,7 +54,7 @@ const ticks = (id: string) => ticked.value.has(id)
         :for="`${boxId}-${step.id}`"
         ><RichText
           :source="step.text"
-          inline
+          inline /><slot :step="step"
       /></label>
     </li>
   </ul>

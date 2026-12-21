@@ -211,10 +211,11 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 }
 
 .rail-tile-account.rail-tile-lead-wrap {
-  grid-template-rows: 2lh 1lh;
+  grid-template-rows: auto 1lh;
+  align-content: start;
+  min-block-size: calc(3lh + var(--space-half));
 
   & .rail-tile-lead {
-    align-self: start;
     text-wrap: balance;
   }
 }

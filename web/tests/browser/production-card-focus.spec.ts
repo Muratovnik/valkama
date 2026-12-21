@@ -294,10 +294,11 @@ test('taking and releasing keep focus on the action, whatever it comes to offer'
 }) => {
   const { answer, claims, drawer } = await cardWithHeldClaims(page, '')
   const action = drawer.locator('.card-action').getByRole('button')
-  await expect(action).toHaveText('Claim')
-  await action.focus()
+  await expect(action).toHaveText('Unassigned')
+  await action.press('Enter')
+  await page.getByRole('menuitem', { name: 'Assign to me' }).press('Enter')
+  await expect(action).toBeFocused()
   const frames = await framesOfFocus(page, async () => {
-    await page.keyboard.press('Enter')
     await expect(action).toHaveAttribute('aria-disabled', 'true')
     await answer()
     await expect(action).toHaveText('Release')
@@ -305,7 +306,7 @@ test('taking and releasing keep focus on the action, whatever it comes to offer'
     await page.keyboard.press('Enter')
     await expect(action).toHaveAttribute('aria-disabled', 'true')
     await answer()
-    await expect(action).toHaveText('Claim')
+    await expect(action).toHaveText('Unassigned')
   })
   expect(frames.filter((inCard) => !inCard)).toEqual([])
   await expect(action).toBeFocused()

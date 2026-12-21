@@ -42,13 +42,9 @@ export type Placement =
   | { kind: 'scroll'; link: HeldLink | null; serial: number; top: number }
   | { kind: 'suffix'; serial: number; suffix: string }
 
-/**
- * A control in the text by where it stands, since the element goes with the text: the top
- * block that holds it and its place among that block's controls.
- */
 export interface HeldLink {
-  block: number
-  nth: number
+  caption: string
+  destination: string
 }
 
 /** What one host's viewer gives the next: the reader's place, as the text itself knows it. */
@@ -57,10 +53,6 @@ export interface ReaderPlace {
   block: number
   /** Where focus was: a block, the head, or outside the viewer. */
   focus: number | 'head' | 'outside'
-  /** The blocks a suffix marked. */
-  marked: readonly number[]
-  /** What the viewer says of an anchor it could not find. */
-  missing: string
   /** How far down that block its top edge stands, as a share of its height. */
   within: number
 }

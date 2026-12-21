@@ -132,6 +132,12 @@ test.describe('Analytics at 1440', () => {
     const entries = legend.locator('[data-walk]')
     expect(await entries.count(), 'two entries at least').toBeGreaterThan(1)
     expect(await stopsIn(legend)).toHaveLength(1)
+    // Enter the report through its keyboard shortcut, independent of how many spaces
+    // and reorder controls precede the workspace.
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#main-content')).toBeFocused()
     await tabInto(page, legend)
     await expect(entries.first()).toBeFocused()
     await page.keyboard.press('ArrowRight')

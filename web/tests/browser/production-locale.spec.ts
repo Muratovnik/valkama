@@ -79,7 +79,10 @@ test('Russian «All spaces» names an empty space with no projects in Russian', 
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
 
   const space = page.locator('.portfolio-space').filter({ hasText: 'New space' })
-  await expect(space.getByText('Своих карточек: 0', { exact: true })).toBeVisible()
+  const own = space.getByText('Своих карточек: 0', { exact: true })
+  await expect(own).toBeHidden()
+  await space.getByRole('button', { name: 'Состав пространства' }).click()
+  await expect(own).toBeVisible()
   await expect(space.locator('.projects-names')).toHaveText('Проектов нет')
   await expect(space.getByRole('button', { name: 'Открыть пространство' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Пространства', selected: true })).toBeVisible()
@@ -159,10 +162,10 @@ test('every order of the Russian phone list has its whole name', async ({ page }
   // How much of the name a shown choice cuts. A choice with no room for a name beside the
   // title's sort is bare: the name is its hint and the value read out, never cut on screen.
   const cut = () =>
-    choice.evaluate((trigger) => {
-      const title = trigger.querySelector('.choice-title') as HTMLElement
-      const shown = !trigger.closest('.choice-select')?.classList.contains('bare')
-      return Number(shown) * (title.scrollWidth - title.clientWidth)
+    choice.locator('.list-order').evaluate((title) => {
+      const frame = title.closest('.choice-value')
+      if (!frame) throw new Error('The order has no value frame')
+      return frame.classList.contains('visually-hidden') ? 0 : title.scrollWidth - frame.clientWidth
     })
   expect(await cut(), 'the order the list opens on is whole').toBeLessThanOrEqual(0)
   for (const order of ['Состояние', 'Приоритет', 'Исполнитель', 'Условия', 'Обновлено']) {

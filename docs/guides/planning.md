@@ -161,10 +161,14 @@ closes as its duplicate with its own history intact
 
 ## Opening a turn result
 
-Open **Needs my answer** and select **Turn results**. Open a row's
-session to view the result. The browser and desktop share the receipt for that turn.
-Another session's result stays in place. A later turn from the same session appears
-again. Reading a result leaves the question waiting until someone answers it.
+Open **Needs my answer** and select **Turn results**. Select a result's
+name to read the conversation in Valkama when available. Use the separate
+client action to open it externally. Both leave the result unread.
+Select **Show older results** to continue through the list.
+
+Select **Mark as read** to remove that turn from the list in both the
+browser and desktop. A later turn from the same session appears again.
+Reading or marking a result leaves the question waiting until someone answers it.
 Only questions contribute to the navigation badge.
 
 ## Coordinating edits to a file
@@ -229,9 +233,12 @@ search covers the records loaded for that task.
 Open the conversation from Work, the Agents tab of a card or a session link.
 Use the search field under Work to find a task or session even in a collapsed
 group. Escape clears the search and restores the previous groups.
-A holder's session ID opens the conversation. The name beside it opens
-the client where available. Verified IDs in the participants and subscribers
-rows also lead to their conversations.
+Select a holder's name or session ID to read the conversation in Valkama.
+Use the separate launch button to open the client where available. Verified
+IDs in the participants and subscribers rows also lead to their conversations.
+In a question, **Conversation actions** offers **Preview conversation** so you
+can check a message without leaving your answer. Selecting a session link again
+returns to that session. Selecting an existing tab resumes its current branch.
 
 The activity beside a session describes its own turn. An open client or a
 claim alone gives no indication that a request is running. A child can keep

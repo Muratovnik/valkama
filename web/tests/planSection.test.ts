@@ -32,6 +32,8 @@ describe('a plan section named by a work item', () => {
   })
 
   it.each([
+    ['## Steps', 'Steps', 'found'],
+    ['## Steps', 'steps', 'found'],
     ['## Steps\n\n<!-- kb:step -->\n\nDo this.', 'kb:step', 'found'],
     ['## Steps\n\n## Steps', 'steps-1', 'found'],
     ['## Moved\n\n```md\n<!-- kb:step -->\n```', 'kb:step', 'missing'],

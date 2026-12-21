@@ -52,7 +52,7 @@ test('Back after Show on graph opens the card on its Chain, the chain in view', 
   await page.locator('.drawer section.chain').getByRole('button', { name: 'Show on graph' }).click()
   await expect(page.locator('[data-workspace-card]')).toBeAttached()
   await expect(page.locator('[data-workspace-card]')).toBeHidden()
-  await expect(page.locator('.graph-chip')).toHaveText('Chain MAIN-264 · 17')
+  await expect(page.locator('.graph-chip')).toHaveText('With discoveries · MAIN-264 · 17')
 
   await page.goBack()
   await expect(shownTab(page)).toHaveText('Relations')
@@ -101,7 +101,7 @@ test('return from an empty chain restores a filtered board, its scroll and the l
   const position = () => lane.evaluate((element) => element.scrollTop)
   await expect.poll(position).toBe(184)
   await page.locator('.drawer section.chain').getByRole('button', { name: 'Show on graph' }).click()
-  await expect(page.locator('.graph-chip')).toHaveText('Chain MAIN-264 · 17')
+  await expect(page.locator('.graph-chip')).toHaveText('With discoveries · MAIN-264 · 17')
   await expect(tile).toBeHidden()
   const back = page.getByRole('button', { name: 'Restore filter · Kanban' })
   await back.focus()
@@ -227,18 +227,18 @@ test('the map keeps direct links out of the member count and restores the chosen
     ['MAIN-264 · Contains', 'MAIN-1001'],
     ['MAIN-264 · Contains', 'MAIN-1002'],
     ['MAIN-1001 · Led to', 'MAIN-1101'],
-    ['MAIN-1105 · Blocked by', 'MAIN-1103'],
+    ['MAIN-1105 · Depends on', 'MAIN-1103'],
   ] as const) {
-    await expect(branch(source).getByRole('button', { name: target, exact: true })).toHaveCount(1)
+    await expect(branch(source).locator(`button[data-open-reference="${target}"]`)).toHaveCount(1)
   }
   await expect(drawer.locator('.chain-summary-line')).toContainText(
     'Child and discovered work items 16',
   )
-  const endpoint = branch('MAIN-264 · Blocked by · Duplicated by · Relates to').getByRole(
+  const endpoint = branch('MAIN-264 · Depends on · Duplicated by · Relates to').getByRole(
     'button',
-    { name: other, exact: true },
+    { name: new RegExp(`^${other}\\b`, 'u') },
   )
-  await expect(map.getByRole('button', { name: other, exact: true })).toHaveCount(1)
+  await expect(map.getByRole('button', { name: new RegExp(`^${other}\\b`, 'u') })).toHaveCount(1)
   await endpoint.press('Enter')
   await expect(drawer.locator('.head-reference')).toHaveText(other)
   await page.keyboard.press('Escape')
@@ -272,10 +272,12 @@ test('an external blocker opens in its own space and returns to the same link', 
   await page.goto(cardRoute(workItemRef.reference))
   const drawer = page.locator('.drawer:visible')
   await drawer.getByRole('tab', { name: 'Relations' }).press('Enter')
-  const link = drawer.getByRole('button', { name: /^SIDE-73.*Remote delivery/u })
-  await link.press('Enter')
-  await expect(drawer.locator('.head-reference')).toHaveText('SIDE-73')
-  await page.keyboard.press('Escape')
-  await expect(link).toBeFocused()
-  await expect(link).toBeInViewport()
+  for (const section of ['.node-head', '.link-groups']) {
+    const link = drawer.locator(section).getByRole('button', { name: /^SIDE-73.*Remote delivery/u })
+    await link.press('Enter')
+    await expect(drawer.locator('.head-reference')).toHaveText('SIDE-73')
+    await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport()
+  }
 })
