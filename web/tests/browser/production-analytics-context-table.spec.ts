@@ -37,17 +37,17 @@ const COLUMNS = 6
 /** The least sideways scroll that brings anything into reach (`chartTableGive.ts`). */
 const LEAST_SCROLL = 24
 
+const tableFrame = (page: Page) => panelOf(page).locator('[data-region="table-frame"]')
+
 /** The table's frame: its columns' left edges, and how far it scrolls each way. */
 function framed(page: Page) {
-  return panelOf(page)
-    .locator('[data-region="table-frame"]')
-    .evaluate((frame) => ({
-      heads: [...frame.querySelectorAll('thead th')].map(
-        (head) => Math.round(head.getBoundingClientRect().left * 10) / 10,
-      ),
-      sideways: frame.scrollWidth - frame.clientWidth,
-      down: frame.scrollHeight - frame.clientHeight,
-    }))
+  return tableFrame(page).evaluate((frame) => ({
+    heads: [...frame.querySelectorAll('thead th')].map(
+      (head) => Math.round(head.getBoundingClientRect().left * 10) / 10,
+    ),
+    sideways: frame.scrollWidth - frame.clientWidth,
+    down: frame.scrollHeight - frame.clientHeight,
+  }))
 }
 
 /** Closes every class a reader opened. */
@@ -111,16 +111,14 @@ for (const locale of LOCALES)
  */
 async function sweep(page: Page) {
   const seen: { sideways: number; width: number }[] = []
+  const table = tableFrame(page)
   for (let width = 1024; width >= 930; width -= 1) {
     await page.setViewportSize({ width, height: 800 })
     // Two frames: the table's step and its headings' give are measured before a paint.
     await page.evaluate(
-      () =>
-        new Promise((done) => {
-          requestAnimationFrame(() => requestAnimationFrame(done))
-        }),
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     )
-    const { sideways } = await framed(page)
+    const sideways = await table.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
     seen.push({ width, sideways })
   }
   return seen
@@ -130,6 +128,9 @@ for (const locale of LOCALES)
   test(`${locale}: at no width from 1024 to 930 does the table scroll sideways by a sliver, folded or opened`, async ({
     page,
   }, info) => {
+    // Both 95-step sweeps resize the same page. Allow for 380 frames under load
+    // while keeping the usual timeout for each action and assertion.
+    test.setTimeout(90_000)
     await speak(page, locale)
     await serve(page)
     await serveContext(page, heavyContext())

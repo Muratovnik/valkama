@@ -99,6 +99,9 @@ let reading: AbortController | null = null
 let answered: (() => void) | null = null
 /** Where focus stood before a press on the card's text took it away. */
 let focusBefore: HTMLElement | null = null
+// The number and its address are Tab stops even while the portal is mounting.
+const COPY_STOPS = 2
+let pendingControl = -1
 
 const cardElement = () => document.querySelector<HTMLElement>('.reference-preview')
 const inCard = (target: EventTarget | null) =>
@@ -165,6 +168,7 @@ function closed(anchor: HTMLElement | undefined) {
 }
 
 watch(mine, (now, before) => {
+  pendingControl = -1
   if (!now) {
     closed(before?.anchor)
     return
@@ -178,24 +182,36 @@ watch(pointedPart, () => {
   if (answered && element && !pointerAway(element)) answered()
 })
 
+function enterMountedCard() {
+  const anchor = mine.value?.anchor
+  const index = pendingControl
+  pendingControl = -1
+  if (index >= 0 && document.activeElement === anchor && drawn.value?.element === anchor)
+    placeFocus(cardElement()?.querySelectorAll('button')[index], { preventScroll: true })
+}
+
 /** From the reference into the card's controls, and out of them from the reference again. */
 function tabThroughCard(event: KeyboardEvent) {
   const anchor = mine.value?.anchor
   const controls = [...(cardElement()?.querySelectorAll<HTMLElement>('button') ?? [])]
   const at = controls.indexOf(document.activeElement as HTMLElement)
   const step = event.shiftKey ? -1 : 1
-  if (at < 0) {
-    if (focusBefore) giveFocusBack()
-    else if (document.activeElement === anchor && !event.shiftKey && mine.value?.by === 'focus') {
-      event.preventDefault()
-      placeFocus(controls[0])
-    }
+  if (at < 0 && focusBefore) {
+    giveFocusBack()
     return
   }
-  const next = controls[at + step]
-  if (next) {
+  if (at < 0 && (document.activeElement !== anchor || mine.value?.by !== 'focus')) return
+  const next = (at < 0 ? pendingControl : at) + step
+  pendingControl = -1
+  if (next >= 0 && next < (controls.length || COPY_STOPS)) {
     event.preventDefault()
-    placeFocus(next)
+    if (controls[next]) placeFocus(controls[next])
+    else pendingControl = next
+    return
+  }
+  if (at < 0) {
+    // Shift+Tab from the pending first stop returns to the still-focused reference.
+    if (next === -1) event.preventDefault()
     return
   }
   // Back on the reference: Shift+Tab stops there, and Tab goes on from it as the browser moves it.
@@ -297,7 +313,7 @@ watch([drawn, open], ([shown, isOpen], [before]) => {
         hide-when-detached
         @mousedown="pressInCard"
       >
-        <Drawn />
+        <Drawn @vue:mounted="enterMountedCard" />
       </HoverCardContent>
     </HoverCardPortal>
   </HoverCardRoot>
