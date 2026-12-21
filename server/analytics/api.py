@@ -132,6 +132,8 @@ def _usage(
     conn: sqlite3.Connection,
     parameters: Mapping[str, list[str]],
     checkpoint: Callable[[], None] | None,
+    *,
+    share_segments: bool,
 ) -> dict:
     """What agent work spent in a period: `from`, `to`, `step`, `utc_offset`, `group_by`,
     a filter per dimension, `none`, `compare`, `space`, the one space it is narrowed to,
@@ -154,7 +156,7 @@ def _usage(
     )
     return {
         "interface_version": ANALYTICS_API_INTERFACE,
-        "usage": usage.read(conn, request, checkpoint=checkpoint),
+        "usage": usage.read(conn, request, checkpoint=checkpoint, share_segments=share_segments),
     }
 
 
@@ -432,11 +434,12 @@ def handle_get(
     parameters: Mapping[str, list[str]],
     *,
     checkpoint: Callable[[], None] | None = None,
+    share_segments: bool = False,
 ) -> tuple[int, dict] | None:
     """Answer one read, or return None when the path is not ours."""
 
     if path == USAGE_PATH:
-        return 200, _usage(conn, parameters, checkpoint)
+        return 200, _usage(conn, parameters, checkpoint, share_segments=share_segments)
     reader = _READS.get(path)
     if reader is None:
         return None
