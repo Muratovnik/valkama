@@ -227,6 +227,8 @@ _NAMED_PROJECT_SPECS = re.compile(r"^Named project spec files: (.+)$", re.MULTIL
 _SUMMARY = "Specs not passed"
 _NOT_PASSED = re.compile(_SUMMARY + r" \((\d+)\): (.*)")
 _BROWSER_TOTAL = re.compile(r"^Total: [1-9]\d* tests? in ([1-9]\d*) files?$", re.MULTILINE)
+_BROWSER_START = re.compile(r"^Running ([1-9]\d*) tests? using [1-9]\d* workers?$", re.MULTILINE)
+_PROJECT_RESULT = re.compile(r"  [^:\n]+: (\d+) tests? in (\d+) files?(?: — (\d+) passed)?")
 #: What a Python tool reads besides Python: its configuration, by file name.
 PYTHON_SOURCES = (".py", ".pyi")
 PYTHON_CONFIGURATION = frozenset(
@@ -688,10 +690,11 @@ def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:
     relative = where[len(root) :] if where.startswith(root) else where
     found = entry.get("lists")
     lists = {str(key): value for key, value in found.items()} if isinstance(found, dict) else {}
-    given = [word for word in words if word.startswith("--specs=")]
-    specs = lists.get(given[0].removeprefix("--specs=")) if len(given) == 1 else None
+    given = list(run_record.spec_arguments(words))
+    specs = lists.get(given[0][2]) if len(given) == 1 else None
     if isinstance(specs, list):
-        unlisted = tuple(word for word in words if word != given[0])
+        start, end, _ = given[0]
+        unlisted = words[:start] + words[end:]
         return (unlisted, relative.replace("\\", "/"), ("--specs", tuple(sorted(map(str, specs)))))
     named = tuple(sorted((key, tuple(value or ())) for key, value in lists.items()))
     return (words, relative.replace("\\", "/"), named)
@@ -1417,6 +1420,10 @@ def _judge(
             argv = _argv(entry)
             program = _program_name(argv[0]) if argv else None
             key = (placement.kind, program, *identity(entry, worktree))
+            if placement.kind == BROWSER and any(run_record.spec_arguments(argv)):
+                # The suite parser set aside an unknown or ambiguous list. A
+                # later run over the same file path need not read the same list.
+                key += (link.path, position)
             if placement.filtered:
                 # Never equate two missing observations, including in a
                 # single record. The original failure must remain visible.
@@ -1615,6 +1622,8 @@ class _Browsed:
     touched: dict[str, str] = field(default_factory=dict)
     failed: frozenset[str] | None = frozenset()
     verified_specs: int = 0
+    selection: tuple[int, int] | None = None
+    completed: bool = False
     left_out: frozenset[str] = frozenset()
     served: bool = False
 
@@ -1650,7 +1659,14 @@ class _Browsed:
         """Whether this run is a newer run of all the specs of `other`, each as it is now, which
         replaces it."""
 
-        if self.rank >= other.rank or self.whole is not None:
+        # A later record can contain an earlier step. An unlocalized failure on
+        # unchanged inputs needs its own positive evidence in _browser_repeats.
+        if self.whole is not None:
+            return False
+        if other.failed is None and other.whole is None:
+            if not other.touched or not _later(self.link, self.entry, other.link, other.entry):
+                return False
+        elif self.rank >= other.rank:
             return False
         if other.specs is None:
             return self.specs is None and not self.touched and self.ran_all_of(other)
@@ -1670,6 +1686,8 @@ def _suite_run(
     if not isinstance(words, tuple) or not isinstance(lists, tuple):
         return None
     if not lists:
+        if any(run_record.spec_arguments(_argv(entry))):
+            return None
         specs = None
     elif lists[0] == "--specs" and isinstance(lists[1], tuple):
         # The runner skips a line that starts with `#`, whatever path it names.
@@ -1807,6 +1825,54 @@ def _different_modes(run: _Browsed, runs: Sequence[_Browsed]) -> str:
     )
 
 
+def _browser_selection(text: str) -> tuple[int, int] | None:
+    """Selection at launch, before a possible interruption. Worker count is an allocation."""
+
+    header = _LEFT_OUT.search(text)
+    starts = _BROWSER_START.findall(text)
+    if not header or len(starts) != 1:
+        return None
+    try:
+        return int(starts[0]), int(header[0].split()[0])
+    except ValueError:
+        return None
+
+
+def _finished_selection(text: str, selection: tuple[int, int]) -> bool:
+    """Total alone describes the plan. Match the per-project outcomes from this step's log."""
+
+    report = text.rpartition("\nProjects:\n")[2]
+    projects, marker, tail = report.partition("\nTotal: ")
+    if not marker:
+        return False
+    planned, files = selection
+    if not re.fullmatch(rf"{planned} tests? in {files} files?", tail.partition("\n")[0]):
+        return False
+    if "\nSpecs not passed (0): none" not in tail:
+        return False
+    passed = project_files = 0
+    seen: set[str] = set()
+    for line in projects.splitlines():
+        row = _PROJECT_RESULT.fullmatch(line)
+        project = line.partition(":")[0]
+        if (
+            not row
+            or project in seen
+            or row[1] != (row[3] or "0")
+            or len(row[1]) > len(str(planned))
+            or len(row[2]) > len(str(files))
+        ):
+            return False
+        tests, count = int(row[1]), int(row[2])
+        if bool(tests) != bool(count) or count > min(files, tests):
+            return False
+        seen.add(project)
+        passed += tests
+        project_files += count
+    # One file may participate in several projects.
+    return passed == planned and project_files >= files > 0
+
+
 def _browser_step(
     link: Link, entry: Mapping[str, object], rank: int, position: int
 ) -> _Browsed | None:
@@ -1815,11 +1881,13 @@ def _browser_step(
         return None
     run = _Browsed(link, entry, rank, position, *found)
     text = _log_text(link, entry)
+    run.selection = _browser_selection(text)
     reported = _reported_failures(text)
     if entry.get("exit") != 0:
         run.failed = reported or None
     elif reported == frozenset() and (total := _BROWSER_TOTAL.findall(text)):
         run.verified_specs = int(total[-1])
+        run.completed = run.selection is not None and _finished_selection(text, run.selection)
     run.left_out = frozenset(_left_out(text))
     run.served = _SERVER_RAN.search(text) is not None
     if run.specs is None and (selection := _NAMED_PROJECT_SPECS.search(text)):
@@ -1885,12 +1953,44 @@ def _known_overlap(first: _Browsed, second: _Browsed) -> bool:
         return False
 
 
+def _full_repeat(failed: _Browsed, runs: Sequence[_Browsed]) -> str | None:
+    """With no failed names, require a completed replay of the exact selected command."""
+
+    if failed.selection is None or _npm_script(failed.entry) != "test:browser:allowed":
+        return None
+    if failed.specs is not None and failed.selection[1] != len(failed.specs):
+        return None
+    for other in runs:
+        if (
+            other.completed
+            and other.key == failed.key
+            and other.specs == failed.specs
+            and other.selection == failed.selection
+            and other.left_out == failed.left_out
+            and other.served == failed.served
+            and other.entry.get("npm_runtime") == failed.entry.get("npm_runtime")
+            and other.link.record.get("tools") == failed.link.record.get("tools")
+            and (
+                _same_browser_snapshot(failed, other)
+                or not (failed.whole or failed.touched or other.whole or other.touched)
+            )
+            and _later(other.link, other.entry, failed.link, failed.entry)
+            and not any(run is not other and _known_overlap(other, run) for run in runs)
+        ):
+            return f"full repeat {other.entry['name']} passed"
+    return None
+
+
 def _browser_repeats(runs: Sequence[_Browsed]) -> dict[int, str]:
     """A failure stays visible; its first comparable repeat can cover its named failed specs."""
 
     keys = [(run, *_single_worker_key(run)) for run in runs]
     caught: dict[int, str] = {}
     for failed, failed_key, _ in keys:
+        if failed.failed is None:
+            if outcome := _full_repeat(failed, runs):
+                caught[id(failed.entry)] = outcome
+            continue
         names = failed.named_failures()
         if names is None or failed.whole is not None:
             continue

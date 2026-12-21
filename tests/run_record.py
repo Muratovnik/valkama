@@ -1010,23 +1010,31 @@ def _add_steps(
     return label, write(out, record, steps, result)
 
 
+def spec_arguments(argv: Sequence[str]) -> Iterator[tuple[int, int, str]]:
+    """The argument range and path for either spelling the browser runner accepts."""
+
+    for index, word in enumerate(argv):
+        if word.startswith("--specs="):
+            yield index, index + 1, word.removeprefix("--specs=")
+        elif word == "--specs":
+            yield index, index + 2, argv[index + 1] if index + 1 < len(argv) else ""
+
+
 def named_lists(argv: Sequence[str], cwd: Path) -> dict[str, list[str] | None]:
-    """The lines of each list file a `--specs=FILE` argument names, None for one it cannot read.
+    """The lines of each list file named by --specs, None for one it cannot read.
 
     The file is the run's selection and lives outside the tree, so the record keeps
     what it said: two runs of the same words over other lists are not the same step.
     """
 
     found: dict[str, list[str] | None] = {}
-    for word in argv:
-        if word.startswith("--specs="):
-            name = word.removeprefix("--specs=")
-            try:
-                text = (cwd / name).read_text(encoding="utf-8")
-            except OSError, ValueError:
-                found[name] = None
-                continue
-            found[name] = sorted({line.strip() for line in text.splitlines() if line.strip()})
+    for _, _, name in spec_arguments(argv):
+        try:
+            text = (cwd / name).read_text(encoding="utf-8")
+        except OSError, ValueError:
+            found[name] = None
+            continue
+        found[name] = sorted({line.strip() for line in text.splitlines() if line.strip()})
     return found
 
 
