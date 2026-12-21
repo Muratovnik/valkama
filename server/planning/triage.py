@@ -49,11 +49,11 @@ from . import leases, lineage, model, participation, questions, standing, store
 #: its entry and its mark. `accepted` climbs from each goal or stage with no parent
 #: down through accepted open ones only, so an item under it stands in accepted open
 #: goals and stages all the way up; `UNION` ends a cycle in a damaged store.
-_WAITING = (
-    "WITH RECURSIVE "  # noqa: S608 - fixed SQL fragments, values bound separately
+_STACK = (
+    "WITH RECURSIVE {ancestors}"  # noqa: S608 - fixed SQL fragments, values bound separately
     + lineage.down(
         "accepted",
-        " SELECT i.work_item_id FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"  # noqa: S608 - fixed SQL fragments, values bound separately
+        " SELECT i.work_item_id FROM {roots} JOIN workflow_states s ON s.state_id = i.state_id"  # noqa: S608 - fixed SQL fragments, values bound separately
         " WHERE i.planning_space_id IN (SELECT value FROM json_each(:spaces))"
         f" AND i.parent_id IS NULL AND i.kind = '{model.CONTAINER_KIND}'"
         f" AND s.category = '{model.SERVICE_CATEGORY}'",
@@ -62,17 +62,24 @@ _WAITING = (
     )
     + f" SELECT i.work_item_id, p.key, i.number, {standing.ENTERED_AT} AS since,"  # noqa: S608 - fixed SQL fragments, values bound separately
     " m.seen_at, m.author"
-    " FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
+    " FROM {candidates} JOIN workflow_states s ON s.state_id = i.state_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
     " LEFT JOIN triage_marks m ON m.work_item_id = i.work_item_id"
     " WHERE i.planning_space_id IN (SELECT value FROM json_each(:spaces))"
     " AND s.category = 'triage'"
     " AND (i.parent_id IS NULL OR i.parent_id IN (SELECT id FROM accepted))"
-    " AND (:items IS NULL OR i.work_item_id IN (SELECT value FROM json_each(:items)))"
     " AND NOT EXISTS (SELECT 1 FROM work_item_requests r"
     f" WHERE r.work_item_id = i.work_item_id AND {questions.OWNER_QUESTION})"
 )
-_ORDERED = _WAITING + " ORDER BY since, p.key, i.number"
+_WAITING = _STACK.format(ancestors="", roots="work_items i", candidates="work_items i")
+_ORDER = " ORDER BY since, p.key, i.number"
+# A page or a single card supplies distinct ids. Start at those ids and their
+# ancestors instead of scanning a space to answer whether one item is waiting.
+_NAMED = _STACK.format(
+    ancestors=lineage.up("parents", "SELECT value FROM json_each(:items)") + ", ",  # noqa: S608 - fixed parent query
+    roots="parents a CROSS JOIN work_items i ON i.work_item_id = a.id",
+    candidates="json_each(:items) j CROSS JOIN work_items i ON i.work_item_id = j.value",
+)
 _UNSEEN = (
     "SELECT key, COUNT(*), MIN(since) FROM ("  # noqa: S608 - fixed stack query
     + _WAITING
@@ -138,7 +145,7 @@ def waiting(
         spaces = [
             str(row[0]) for row in conn.execute("SELECT planning_space_id FROM planning_spaces")
         ]
-    rows = _stack_rows(conn, _ORDERED, spaces, named)
+    rows = _stack_rows(conn, (_WAITING if named is None else _NAMED) + _ORDER, spaces, named)
     return [
         Waiting(str(row[0]), str(row[1]), int(row[2]), str(row[3]), row[4], row[5]) for row in rows
     ]

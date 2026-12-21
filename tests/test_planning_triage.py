@@ -146,6 +146,12 @@ class SelectionTests(Stack):
         listed = self.stack()
 
         self.assertEqual(sorted([f, t, deep]), sorted(listed))
+        chosen = [f, deep, u, q, ready]
+        selected = triage.waiting(self.conn, items=[self.identity(ref) for ref in chosen])
+        self.assertEqual(
+            [ref for ref in listed if ref in chosen],
+            [f"{entry.space_key}-{entry.number}" for entry in selected],
+        )
         for outside in (g, u, q, ready, self.goal, stage):
             self.assertNotIn(outside, listed)
         # The goal waits for the owner's answer to the question its proposal asked;
