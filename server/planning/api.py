@@ -2114,6 +2114,7 @@ def _refuse_unanswerable(applied: Mapping[str, Any]) -> None:
         )
 
 
+@read_model.intermediate_results()
 def _run_steps(
     conn: sqlite3.Connection, base: Mapping[str, object], steps: list[_Step]
 ) -> tuple[dict, dict[str, Any]]:
