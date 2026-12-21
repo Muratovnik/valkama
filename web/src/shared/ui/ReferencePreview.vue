@@ -99,6 +99,8 @@ let reading: AbortController | null = null
 let answered: (() => void) | null = null
 /** Where focus stood before a press on the card's text took it away. */
 let focusBefore: HTMLElement | null = null
+// The portal can still be mounting when a second Tab follows the one that opened it.
+let pendingTab: HTMLElement | null = null
 
 const cardElement = () => document.querySelector<HTMLElement>('.reference-preview')
 const inCard = (target: EventTarget | null) =>
@@ -165,6 +167,7 @@ function closed(anchor: HTMLElement | undefined) {
 }
 
 watch(mine, (now, before) => {
+  pendingTab = null
   if (!now) {
     closed(before?.anchor)
     return
@@ -178,9 +181,17 @@ watch(pointedPart, () => {
   if (answered && element && !pointerAway(element)) answered()
 })
 
+function enterMountedCard() {
+  const anchor = pendingTab
+  pendingTab = null
+  if (anchor && document.activeElement === anchor && drawn.value?.element === anchor)
+    placeFocus(cardElement()?.querySelector('button'))
+}
+
 /** From the reference into the card's controls, and out of them from the reference again. */
 function tabThroughCard(event: KeyboardEvent) {
   const anchor = mine.value?.anchor
+  pendingTab = null
   const controls = [...(cardElement()?.querySelectorAll<HTMLElement>('button') ?? [])]
   const at = controls.indexOf(document.activeElement as HTMLElement)
   const step = event.shiftKey ? -1 : 1
@@ -188,7 +199,8 @@ function tabThroughCard(event: KeyboardEvent) {
     if (focusBefore) giveFocusBack()
     else if (document.activeElement === anchor && !event.shiftKey && mine.value?.by === 'focus') {
       event.preventDefault()
-      placeFocus(controls[0])
+      if (controls[0]) placeFocus(controls[0])
+      else pendingTab = anchor
     }
     return
   }
@@ -297,7 +309,7 @@ watch([drawn, open], ([shown, isOpen], [before]) => {
         hide-when-detached
         @mousedown="pressInCard"
       >
-        <Drawn />
+        <Drawn @vue:mounted="enterMountedCard" />
       </HoverCardContent>
     </HoverCardPortal>
   </HoverCardRoot>
