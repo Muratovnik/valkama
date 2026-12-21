@@ -558,7 +558,11 @@ def _search_rows(
 def _search_briefs(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
     if not rows:
         return []
-    tree = item_tree.of_spaces(conn, {str(row["planning_space_id"]) for row in rows})
+    tree = item_tree.of_spaces(
+        conn,
+        {str(row["planning_space_id"]) for row in rows},
+        page=[str(row["work_item_id"]) for row in rows],
+    )
     return read_model.briefs(conn, rows, tree=tree, search=True)
 
 
