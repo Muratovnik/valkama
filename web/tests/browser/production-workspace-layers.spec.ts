@@ -81,6 +81,42 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   })
 }
 
+test('a section change keeps the name readable when only its last line remains', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 750 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const title =
+    'Review the choice of workspace for each pending question and the resulting notification'
+  await installBackend(page, { longRead: true, card: (read) => ({ ...read, title }) })
+  await page.goto(CARD)
+  const card = visibleCard(page)
+  const body = card.locator('[data-overlay-scroller]')
+  const heading = card.locator('.drawer-frame-name')
+  const pinned = card.locator('.drawer-frame-pinned-title')
+  const overview = card.getByRole('tab', { name: 'Overview' })
+  await expect(heading).toHaveText(title)
+  await card.getByRole('tab', { name: /History/u }).click()
+  await overview.focus()
+  const { height } = await box(heading)
+  const top = Math.floor(height / 2)
+  await body.evaluate((el, y) => el.scrollTo({ top: y }), top)
+  await expect(body).toHaveJSProperty('scrollTop', top)
+  const [frame, name] = await Promise.all([box(body), box(heading)])
+  const clipped = frame.y - name.y
+  expect(clipped).toBeGreaterThan(0)
+  expect(clipped).toBeLessThan(height)
+  await expect(pinned).toBeHidden()
+
+  await page.keyboard.press('Enter')
+  await expect(overview).toHaveAttribute('aria-selected', 'true')
+  await expect(body).toHaveJSProperty('scrollTop', top)
+  await expect(pinned).toBeVisible()
+  await expect(pinned).toHaveText(title)
+  await body.evaluate((el) => el.scrollTo({ top: 0 }))
+  await expect(pinned).toBeHidden()
+})
+
 test('card and analytics previews cover their headers and cancel without splitting', async ({
   page,
 }) => {

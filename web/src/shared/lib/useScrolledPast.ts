@@ -19,10 +19,9 @@ import { useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 export function useScrolledPast(
   target: MaybeRefOrGetter<HTMLElement | null | undefined>,
   scroller: MaybeRefOrGetter<HTMLElement | null | undefined>,
-  edge: 'start' | 'end' = 'end',
 ) {
-  const past = ref(false)
-  const fromStart = edge === 'start'
+  const start = ref(false)
+  const end = ref(false)
   let unplaced = false
   const { pause, resume } = useIntersectionObserver(
     target,
@@ -33,14 +32,15 @@ export function useScrolledPast(
       const box = entry.boundingClientRect
       unplaced = !root || root.height === 0 || (box.width === 0 && box.height === 0)
       if (unplaced || !root) return
-      past.value = fromStart ? box.top < root.top : !entry.isIntersecting && box.bottom <= root.top
+      start.value = box.top < root.top
+      end.value = !entry.isIntersecting && box.bottom <= root.top
     },
-    { root: scroller, threshold: fromStart ? 1 : 0 },
+    { root: scroller, threshold: [0, 1] },
   )
   useResizeObserver(target, () => {
     if (!unplaced) return
     pause()
     resume()
   })
-  return past
+  return { start, end }
 }

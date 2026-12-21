@@ -424,6 +424,12 @@ defineExpose({ restore, reveal, view })
   align-items: center;
 }
 
+@container drawer (width < 520px) {
+  .chain-graph {
+    --space-compact-button-inset: var(--space-2);
+  }
+}
+
 /* Three parts, the map, its figures and the list, stand further apart than the rows inside
    any one of them, or they read as one run of equal rows. */
 .chain-body {

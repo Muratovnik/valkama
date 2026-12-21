@@ -123,7 +123,7 @@ for (const words of languages) {
         const action = overview.getByRole('button', {
           name: new RegExp(`^${words.read}.*${label}$`, 'u'),
         })
-        await expect(action).toHaveText(label)
+        await expect(action.locator('.holder-id')).toHaveText(label)
         await expect(copies.nth(index)).toHaveAccessibleDescription(
           `6f1c2a8e-0000-4000-8000-00000000000${end}`,
         )
@@ -176,16 +176,20 @@ for (const words of languages) {
           name: words.read + [child.label, children[i], parents[i]].join(', '),
           exact: true,
         })
-        for (const [link, agent] of [
-          [parentLink, null],
-          [childLink, child.agent_id],
+        for (const [link, agent, title, path, message] of [
+          [parentLink, null, parents[i], [], 'Fictional message 12'],
+          [childLink, child.agent_id, child.label, [child.label], 'Fictional child response'],
         ] as const) {
           const before = calls.length
           await link.click()
-          await expect(reader).toContainText(
-            agent ? 'Fictional child response' : 'Fictional message 12',
+          await expect(reader).toContainText(message)
+          await expect(caption).toContainText(title)
+          await expect(reader.locator('.transcript-path [aria-current="page"]')).toHaveText([
+            ...path,
+          ])
+          await expect(reader.locator('.session-copy')).toHaveAccessibleDescription(
+            ['claude', id, agent].filter(Boolean).join(' · '),
           )
-          await expect(caption).toContainText(parents[i])
           const read = calls.slice(before).find((query) => !query.has('progress'))
           expect(read?.get('session_id')).toBe(id)
           expect(read?.get('agent_id')).toBe(agent)
@@ -262,7 +266,8 @@ for (const words of languages)
         name: `${words.read}claude, 6f1c2a8e…0001`,
         exact: true,
       })
-      await expect(id).toHaveText('6f1c2a8e…0001')
+      await expect(id.locator('.open-action-name')).toHaveText('claude')
+      await expect(id.locator('.holder-id')).toHaveText('6f1c2a8e…0001')
       await expect(holder.getByRole('img', { name: 'Claude Code' })).toBeVisible()
       const activity = holder.locator('[data-session-activity]')
       await expect(activity).toHaveCount(0)

@@ -300,6 +300,7 @@ test('a setting is named at the top of a stack and beside a single control', asy
     'Codex',
     'Other clients',
     'Events',
+    'What to show',
   ])
   expect(stacks.filter(({ fromFirstLine }) => Math.abs(fromFirstLine) > 3)).toEqual([])
   const single = rows.filter(({ stack }) => !stack)
