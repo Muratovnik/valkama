@@ -367,6 +367,14 @@ def _word(argument: str) -> str:
     return re.split(r"[\\/]", argument)[-1]
 
 
+def _program_name(command: str) -> str:
+    """Windows records can name the same tool as typos or C:/tools/typos.EXE."""
+    name = _word(command)
+    if os.name == "nt" or re.match(r"^[A-Za-z]:[\\/]", command):
+        return name.lower().removesuffix(".exe")
+    return name
+
+
 def _argv(entry: Mapping[str, object]) -> list[str]:
     found = entry.get("argv")
     return [str(word) for word in found] if isinstance(found, list) else []
@@ -1338,7 +1346,7 @@ def _judge(
             # For example, mypy and lint-imports both take no arguments here.
             # Keep the name independent of the worktree's installation directory.
             argv = _argv(entry)
-            program = os.path.normcase(_word(argv[0])) if argv else None
+            program = _program_name(argv[0]) if argv else None
             key = (placement.kind, program, *identity(entry, worktree))
             plain.append((link, entry, key, touched))
 
