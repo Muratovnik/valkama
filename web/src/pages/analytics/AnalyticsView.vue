@@ -782,6 +782,10 @@ defineExpose({ refresh })
     var(--size-page-gutter);
   overflow-y: auto;
   overscroll-behavior: contain;
+
+  /* A tick of the age in the bar can make the browser adjust this panel's scroll offset
+     even when its height is unchanged, moving the reading out from under the pointer. */
+  overflow-anchor: none;
   scrollbar-gutter: stable;
   container: analytics-panel / size;
 

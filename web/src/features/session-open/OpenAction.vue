@@ -305,6 +305,7 @@ watch(
       >
         <VIcon
           v-if="shortId"
+          class="open-action-launch"
           name="external-link"
           :size="14"
         />
@@ -446,6 +447,10 @@ watch(
   align-items: baseline;
   min-width: 0;
   padding-block: var(--space-1);
+
+  & > .open-action-launch {
+    align-self: center;
+  }
 }
 
 /* A host whose label stands beside the name can lift it off the button's quiet ink. */

@@ -13,7 +13,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { pageAt, record, serve } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
-import { backToOverview, openOverview, WORLD } from './overviewPage.ts'
+import { backToOverview, expectNameThroughTick, openOverview, WORLD } from './overviewPage.ts'
 import { MODELS } from './served/analyticsOverview.ts'
 import { LONG_TITLE, NOTHING_ON_A_SIDE } from './served/overviewPage.ts'
 import { test } from './test.ts'
@@ -465,8 +465,7 @@ for (const locale of ['en', 'ru'] as const)
     const hint = page.locator('.whole-text')
     await page.mouse.move(0, 0)
     await name.hover()
-    await expect(hint).toBeVisible()
-    await expect(hint).toHaveText(measured.text)
+    await expectNameThroughTick(panel, hint, measured.text)
 
     // A name the card holds whole has no hint: one shown already hands over at once, and goes.
     await whole.locator('.overview-changes-name').hover()

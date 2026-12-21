@@ -9,6 +9,25 @@ import type { Locator, Page } from '@playwright/test'
 import { pageAt } from './analyticsPage.ts'
 import { holdBack } from './heldWrite.ts'
 export { WORLD } from './served/overviewPage.ts'
+
+/** A name under the pointer must stay put when the age of the report updates. */
+export async function expectNameThroughTick(panel: Locator, hint: Locator, text: string) {
+  const offset = await panel.evaluate((node) => node.scrollTop)
+  expect(offset).toBeGreaterThan(0)
+  await expect(hint).toBeVisible()
+  await expect(hint).toHaveText(text)
+
+  // The age ticks while the pointer stays over this name. A scroll adjustment on each
+  // tick used to carry the next row under it and close the hint.
+  const age = panel.page().locator('.analytics-bar-fresh-shown')
+  await expect(age).toBeVisible()
+  await expect(age).toHaveText(/\S/u)
+  await expect(age).not.toHaveText((await age.textContent()) ?? '')
+  await expect(panel).toHaveJSProperty('scrollTop', offset)
+  await expect(hint).toBeVisible()
+  await expect(hint).toHaveText(text)
+}
+
 /** Opens the page at an address and waits until the overview's reads have all landed. */
 export async function openOverview(page: Page, width: number, height: number, address = pageAt()) {
   await page.setViewportSize({ width, height })

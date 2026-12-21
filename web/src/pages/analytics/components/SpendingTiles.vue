@@ -338,6 +338,18 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   column-gap: var(--space-4);
 }
 
+/* At desktop widths the three named token counts fit beside their comparison.
+   Keeping them together leaves the overview plot the extra line. */
+@container (width >= 80rem) {
+  .spending-tiles {
+    --segmented-tile-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .tile-details:has(.tile-token-kinds) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.25fr);
+  }
+}
+
 .tile-change,
 .tile-rate,
 .tile-note {

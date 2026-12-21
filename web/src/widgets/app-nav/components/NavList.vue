@@ -167,6 +167,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 <style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .nav-wait {
+  min-block-size: 1lh;
   padding-inline: var(--space-4);
   color: var(--color-text-muted);
   font: var(--font-detail);
