@@ -166,10 +166,17 @@ class ChainCase(test_run_record.TreeCase):
         logs.mkdir(parents=True, exist_ok=True)
         entries = []
         for name, argv, where, code, said in steps:
+            started = run_record.now("microseconds")
             log = logs / f"{name}.log"
             log.write_bytes(said.encode("utf-8"))
             cwd = tree / where if where else tree
             entry = run_record.step(name, argv, cwd, log, code)
+            if any(Path(word).name in {"unittest", "parallel.py", "affected.py"} for word in argv):
+                entry["unit_mode"] = unit_environment.mode({})
+            # The browser fixtures exercise legacy records as well as explicitly
+            # timed attempts. Other steps model the runner's sequential attempts.
+            if not any("test:browser" in word or "playwright" in word for word in argv):
+                entry.update(started=started, finished=run_record.now("microseconds"))
             if lists := run_record.named_lists(argv, cwd):
                 entry["lists"] = lists
             entries.append(entry)
@@ -638,6 +645,199 @@ class SuiteCase(ChainCase):
         return self.record(run, [TYPOS, SUBJECTS, step])
 
 
+class InterruptedBrowserTests(SuiteCase):
+    """No failing file list survived. Only a complete, later run can answer for the selection."""
+
+    header = "2 spec files; clipboard specs left out: none\nRunning 5 tests using 1 worker\n"
+    stopped: Step = ("stopped", BROWSER[1], "web", 1, header)
+    completed = header.replace("1 worker", "2 workers") + (
+        "Projects:\n  production: 5 tests in 2 files — 5 passed\n"
+        "Total: 5 tests in 2 files\nSpecs not passed (0): none\n"
+    )
+    success: Step = ("complete", BROWSER[1], "web", 0, completed)
+
+    def attempt(self, path: Path, start: int | None, end: int, tail: int) -> None:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        step = data["steps"][0]
+        if start is not None:
+            step["started"] = f"2026-03-02T03:04:{start:02d}+00:00"
+        else:
+            step.pop("started", None)
+        step["finished"] = f"2026-03-02T03:04:{end:02d}+00:00"
+        data["finished"] = f"2026-03-02T03:04:{tail:02d}+00:00"
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_only_a_later_step_can_replace_an_interruption_even_if_its_record_finished_first(
+        self,
+    ) -> None:
+        failed = self.record("stop", [self.stopped, TYPOS])
+        passed = self.record("pass", [self.success, SUBJECTS])
+        self.attempt(failed, 10, 20, 40)
+        for start, end, tail in ((1, 9, 45), (11, 25, 45), (20, 25, 45), (None, 25, 45)):
+            with self.subTest(start=start):
+                self.attempt(passed, start, end, tail)
+                code, said = self.judged(passed, failed)
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertIn("stopped exit=1", said)
+        for tail in (32, 45):
+            with self.subTest(tail=tail):
+                self.attempt(passed, 21, 30, tail)
+                code, said = self.judged(failed, passed)
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertIn("stopped exit=1", said)
+                self.assertIn("complete", said)
+
+    def test_a_partial_or_inconsistent_report_cannot_replace_the_original_selection(self) -> None:
+        failed = self.record("stop", [self.stopped, TYPOS])
+        self.attempt(failed, 1, 10, 12)
+        for case, report in {
+            "missing": "",
+            "truncated": self.header,
+            "short": self.completed.replace("5 tests in", "4 tests in"),
+            "fewer": self.completed.replace("2 files", "1 file"),
+            "partial project": self.completed.replace("2 files —", "1 file —"),
+            "empty project": self.completed.replace("2 files —", "0 files —"),
+            "excess project": self.completed.replace("2 files —", "3 files —"),
+            "unknown": self.completed.replace("(0): none", "not known"),
+            "skipped": self.completed.replace("5 passed", "4 passed, 1 skipped"),
+            "no outcomes": self.completed.replace(" — 5 passed", ""),
+            "mismatch": self.completed.replace("5 passed", "4 passed"),
+            "other header": self.completed.replace("2 spec files", "1 spec files"),
+            "different": self.completed,
+        }.items():
+            with self.subTest(case=case):
+                if case == "different":
+                    self.specs([ONE, THREE])
+                passed = self.record(case, [("complete", BROWSER[1], "web", 0, report), SUBJECTS])
+                self.attempt(passed, 15, 20, 30)
+                code, said = self.judged(passed, failed)
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertIn("stopped exit=1", said)
+
+    def test_a_reused_list_path_does_not_make_two_selections_the_same(self) -> None:
+        split = [*BROWSER[1][:-1], "--specs", "../tmp/specs.txt"]
+        failed = self.record("stop", [("stop", split, "web", 1, self.header), TYPOS])
+        self.attempt(failed, 1, 10, 15)
+        repeat: Step = ("complete", split, "web", 0, self.completed)
+        self.specs([ONE, THREE])
+        wrong = self.record("wrong", [repeat, SUBJECTS])
+        self.attempt(wrong, 15, 20, 25)
+        code, said = self.judged(wrong, failed)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.specs([TWO, ONE])
+        right = self.record("right", [self.success, SUBJECTS])
+        self.attempt(right, 15, 20, 25)
+        code, said = self.judged(right, failed)
+        self.assertEqual(run_record.PASSED, code, said)
+        for path in (wrong, failed):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["steps"][0].pop("lists", None)
+            path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(run_record.FAILED, self.judged(wrong, failed)[0])
+
+    def test_one_file_may_supply_cases_to_multiple_projects(self) -> None:
+        report = self.completed.replace(
+            "5 tests in 2 files — 5 passed",
+            "4 tests in 2 files — 4 passed\n  timed: 1 test in 1 file — 1 passed",
+        )
+        failed = self.record("stop", [self.stopped, TYPOS])
+        passed = self.record("pass", [("complete", BROWSER[1], "web", 0, report), SUBJECTS])
+        self.attempt(failed, 1, 10, 15)
+        self.attempt(passed, 12, 16, 20)
+        code, said = self.judged(passed, failed)
+        self.assertEqual(run_record.PASSED, code, said)
+
+    def test_append_order_is_independent_of_attempt_order_in_one_record(self) -> None:
+        for reverse in (False, True):
+            steps = [self.stopped, self.success]
+            if reverse:
+                steps.reverse()
+            path = self.record(f"combined-{reverse}", steps)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            for entry in data["steps"]:
+                start = 1 if entry["exit"] else 5
+                entry.update(
+                    started=f"2026-03-02T03:04:0{start}+00:00",
+                    finished=f"2026-03-02T03:04:0{start + 1}+00:00",
+                )
+            path.write_text(json.dumps(data), encoding="utf-8")
+            for out in (None, self.repo / "tmp" / "specs-out.txt"):
+                code, said = self.judged(path, specs_out=out)
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertIn("stopped exit=1 (full repeat complete passed)", said)
+            data["steps"][0].pop("started")
+            path.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(run_record.FAILED, self.judged(path)[0])
+
+    def test_a_newer_tree_is_not_proof_of_a_later_attempt(self) -> None:
+        self.git("-C", str(self.other), "merge", "-q", "main")
+        self.specs([ONE, TWO], self.other)
+        failed = self.record("stop", [self.stopped, TYPOS], self.other)
+        self.attempt(failed, 10, 20, 30)
+        self.change("docs/rules.md")
+        passed = self.record("success", [self.success, SUBJECTS, TYPOS])
+        self.attempt(passed, 1, 8, 35)
+        code, said = self.judged(passed, failed)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.attempt(passed, 21, 28, 29)
+        code, said = self.judged(passed, failed)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("stopped exit=1", said)
+
+    def test_full_replay_can_carry_an_untouched_neighbour_after_a_partial_change(self) -> None:
+        failed = self.record("stop", [self.stopped, TYPOS])
+        passed = self.record("full", [self.success, TYPOS])
+        self.attempt(failed, 1, 10, 40)
+        self.attempt(passed, 11, 20, 30)
+        base = self.change(f"web/tests/browser/{ONE}")
+        one = self.targeted("one", [ONE])
+        self.assertEqual(run_record.FAILED, self.judged(one, failed)[0])
+        code, said = self.judged(one, failed, passed)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("stopped exit=1 (full repeat complete passed)", said)
+        reached = self.record(
+            "reached",
+            [
+                NPM_TEST,
+                MYPY,
+                (
+                    "related",
+                    ["npx", "vitest", "related", "--run", f"tests/browser/{ONE}"],
+                    "web",
+                    0,
+                    "",
+                ),
+                (
+                    "affected",
+                    [sys.executable, "tests/affected.py", base + "..HEAD"],
+                    "",
+                    0,
+                    "0 test modules for 1 changed files\n",
+                ),
+            ],
+        )
+        for expected, paths in (
+            (run_record.FAILED, [one, failed]),
+            (run_record.PASSED, [one, failed, passed]),
+        ):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                code = run_record.main(
+                    [
+                        "check",
+                        str(reached),
+                        *map(str, paths),
+                        "--tree",
+                        str(self.repo),
+                        "--require",
+                        "typos",
+                        "--handoff",
+                        base,
+                    ]
+                )
+            self.assertEqual(expected, code, output.getvalue())
+            self.assertIn("stopped exit=1", output.getvalue())
+
+
 class SpecTests(SuiteCase):
     """A browser run is weighed spec by spec: a change of a spec or of a helper it imports is
     an input of the specs that reach it, and anything else the run reads of every spec."""
@@ -878,8 +1078,16 @@ class SpecTests(SuiteCase):
 
                 self.assertEqual(run_record.FAILED, code, said)
                 self.assertTrue(said.rstrip().endswith("failed: browser-suite"), said)
-                # The control: the whole suite again replaces the failed run.
+                # The control: the whole suite after the change replaces the failed run.
+                # Record the steps' times separately from the end of each record.
                 again = self.record(f"again-{case}", [TYPOS, SUBJECTS, WHOLE])
+                for path, second in ((full, 1), (again, 5)):
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                    record["steps"][-1].update(
+                        started=f"2026-03-02T03:04:0{second}+00:00",
+                        finished=f"2026-03-02T03:04:0{second + 1}+00:00",
+                    )
+                    path.write_text(json.dumps(record), encoding="utf-8")
                 self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
 
     def test_a_single_worker_repeat_counts_on_the_same_record_and_keeps_the_failure_visible(
@@ -1586,6 +1794,21 @@ class DesktopTests(ChainCase):
 
 
 class PlacementTests(ChainCase):
+    def test_another_program_with_the_same_arguments_cannot_repair_a_failure(self) -> None:
+        imports: Step = ("lint-imports", ["C:/env/lint-imports.exe"], "", 0, "")
+        for original, other in ((MYPY, imports), (imports, MYPY)):
+            with self.subTest(program=original[0]):
+                name, command, where, _, _ = original
+                failure: Step = (name, command, where, 1, "")
+                failed = self.record(f"{name}-failed", [failure])
+                unrelated = self.record(f"{name}-other", [other])
+                code, said = self.judged(unrelated, failed)
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertIn(f"failed: {name}", said)
+                repeat = self.record(f"{name}-repeat", [original])
+                code, said = self.judged(repeat, unrelated, failed)
+                self.assertEqual(run_record.PASSED, code, said)
+
     def test_a_path_no_rule_places_touches_every_step_of_the_earlier_record(self) -> None:
         full = self.record("full", [TYPOS, SUBJECTS, UNIT, LINT])
         self.write("requirements-dev.txt", "ruff==1.0\n")
@@ -2184,6 +2407,8 @@ class LinkedEnvironmentTests(ChainCase):
         gated: bool = False,
         external: bool = False,
         options: Sequence[str] = (),
+        optimize: str = "",
+        expected: int = 0,
     ) -> Path:
         python = release.environment_interpreter(tree / ".venv").executable
         argv = [str(python), *options, "-m", "unittest", "tests.test_app"]
@@ -2195,6 +2420,7 @@ class LinkedEnvironmentTests(ChainCase):
         }
         if external:
             environment["PYTHONPATH"] = str(self.root)
+        environment["PYTHONOPTIMIZE"] = optimize
         with contextlib.redirect_stdout(io.StringIO()) as output:
             if gated:
                 code = isolated.run_gates(
@@ -2207,10 +2433,32 @@ class LinkedEnvironmentTests(ChainCase):
                 code = run_record.run(
                     out, argv, cwd=tree, name=label, environment=environment, root=tree
                 )
-        self.assertEqual(0, code, output.getvalue())
+        self.assertEqual(expected, code, output.getvalue())
         record = out / run_record.NAME
         self.assertEqual(1, json.loads(record.read_text(encoding="utf-8"))["steps"][0]["tests"])
         return record
+
+    def test_inherited_optimization_can_remove_the_failing_assertion(self) -> None:
+        self.write(".gitignore", "/tmp/\n/.venv\n__pycache__/\n")
+        self.write("tests/__init__.py", "")
+        self.write(
+            "tests/test_app.py",
+            "import unittest\n"
+            "class Example(unittest.TestCase):\n"
+            "    def test_value(self):\n"
+            "        assert False, 'must run'\n",
+        )
+        self.commit("test: check assertions")
+        self.install_sample(self.repo / ".venv")
+        failed = self.run_app(self.repo, "unittest", gated=True, expected=1)
+        passed = self.run_app(self.repo, "optimized", optimize="1")
+        first, second = [json.loads(path.read_bytes())["steps"][0] for path in (failed, passed)]
+        self.assertIsNotNone(first["unit_environment"])
+        self.assertEqual(first["unit_environment"], second["unit_environment"])
+        self.assertEqual(first["argv"], second["argv"])
+        code, said = self.judged(passed, failed)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertIn("unittest exit=1", said)
 
     def test_a_gate_resolving_its_inner_python_on_path_cannot_clear_a_failure(self) -> None:
         command = [

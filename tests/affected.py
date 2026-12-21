@@ -354,14 +354,18 @@ def over_a_minute(chosen: Iterable[str], durations: Path) -> dict[str, float]:
     }
 
 
+def web_files(changed: Iterable[str], root: Path) -> list[str]:
+    return sorted(
+        path[len(WEB) :]
+        for path in changed
+        if path.startswith(WEB) and not path.startswith(WEB_BUILD) and (root / path).is_file()
+    )
+
+
 def web_command(changed: Iterable[str]) -> list[str]:
     """The web's own command for the changed web sources, run from `web/`; empty when none."""
 
-    files = sorted(
-        path[len(WEB) :]
-        for path in changed
-        if path.startswith(WEB) and not path.startswith(WEB_BUILD) and (ROOT / path).is_file()
-    )
+    files = web_files(changed, ROOT)
     return ["npx", "vitest", "related", "--run", "--maxWorkers=2", *files] if files else []
 
 

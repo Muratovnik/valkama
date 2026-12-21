@@ -1316,6 +1316,14 @@ class GatesRecordTests(unittest.TestCase):
         self.assertEqual(sys.version.split()[0], record["tools"]["python"])
         self.assertIn("ruff", record["tools"])
         self.assertNotIn("node", record["tools"], "no npm step ran")
+        # Both outcomes need their own ordered interval to establish a later retry.
+        prior = datetime.fromisoformat(record["started"])
+        for step in record["steps"]:
+            start = datetime.fromisoformat(step.pop("started"))
+            end = datetime.fromisoformat(step.pop("finished"))
+            self.assertLessEqual(prior, start)
+            self.assertLessEqual(start, end)
+            prior = end
         self.assertEqual(
             [
                 {

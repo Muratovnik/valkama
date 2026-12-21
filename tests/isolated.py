@@ -504,13 +504,17 @@ def run_gates(
                     run.resource, run.argv, want=parallel.default_jobs(), lock=lock, gate=gate
                 )
                 executed = run._replace(argv=argv)
+            started = run_record.now("microseconds")
             with unit_environment.observe(run.argv, run.cwd, environment) as evidence:
                 run_step = _scan if run.name == "semgrep" else _run_step
                 code = run_step(executed, log, environment)
+            finished = run_record.now("microseconds")
             if code != 0:
                 failed.append(run.name)
             report(f"{run.name:<14} exit={code}  {_tail(log)}")
-            steps.append({**run_record.step(run.name, run.argv, run.cwd, log, code), **evidence})
+            step = run_record.step(run.name, run.argv, run.cwd, log, code)
+            step.update(evidence, started=started, finished=finished)
+            steps.append(step)
         if not runs:
             report("no gate step ran")
         if failed:

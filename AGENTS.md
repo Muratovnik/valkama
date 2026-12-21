@@ -344,9 +344,14 @@ explicitly authorizes that hook mutation and its rollback:
   worktree": read it before the first commit in a worktree.
 - At `integration`, the integrator accepts a worker's branch only on the
   records its report cites, checked in that worktree with that worktree's `python tests/run_record.py
-  check DIR [DIR ...] --tree <the worktree> --require typos`, which refuses a record
-  with no `typos` step and a chain that leaves a touched step without a record
-  where it is untouched. After a merge, the branch's records count on the merged
+  check DIR [DIR ...] --tree <the worktree> --require typos --handoff BASE`.
+  Supply the task's last verified base independently. Require exit 0 for
+  the clean branch head. The check compares commands, working directories and
+  covered modules with the cumulative diff, including `mypy` for code and the
+  related Vitest files printed by `affected.py`. Keep its log even for an
+  empty selection. A touched step needs untouched coverage in the chain.
+  Exit 1 names failed steps. Exit 3 means the evidence is insufficient.
+  After a merge, the branch's records count on the merged
   head the same way, beside a record made there. On the integrated head the
   integrator runs, under `tests/run_record.py run`, each step that
   `python tests/run_record.py check --specs-out FILE` over that head's record
