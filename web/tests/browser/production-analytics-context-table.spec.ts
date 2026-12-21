@@ -115,11 +115,10 @@ async function sweep(page: Page) {
   for (let width = 1024; width >= 930; width -= 1) {
     await page.setViewportSize({ width, height: 800 })
     // Two frames: the table's step and its headings' give are measured before a paint.
-    const sideways = await table.evaluate(async (frame) => {
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-      if (!frame.isConnected) throw new Error('Table frame detached during resize')
-      return frame.scrollWidth - frame.clientWidth
-    })
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    const sideways = await table.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
     seen.push({ width, sideways })
   }
   return seen

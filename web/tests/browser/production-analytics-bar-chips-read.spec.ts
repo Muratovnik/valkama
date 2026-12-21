@@ -316,28 +316,36 @@ async function expectChipHint(
     await expect(surface, `${width}px: the whole chip's hint`).toHaveCount(0)
     return
   }
-  await expect(surface, `${width}px: the cut chip's hint`).toBeVisible()
-  await expect(surface).toHaveText(name)
+  await expect(surface.filter({ visible: true }), `${width}px: the cut chip's hint`).toHaveText(
+    name,
+  )
 }
 
 async function expectHintGone(page: Page) {
-  await expect(hint(page)).toBeHidden()
-  await expect(hint(page)).toHaveCount(0)
+  const surface = hint(page)
+  await Promise.all([expect(surface).toBeHidden(), expect(surface).toHaveCount(0)])
 }
 
 /**
  * At each width, the chip's hint while the pointer rests on it: its whole words where it is cut,
  * none where it is whole. Returns the widths it was cut at.
  */
-async function expectHints(page: Page, name: string, seen: Record<number, ChipState>) {
+async function expectHints(
+  page: Page,
+  name: string,
+  seen: Record<number, ChipState>,
+  { clear, lead }: { clear: string; lead: string },
+) {
   const cutAt: number[] = []
   const chip = page.locator('.analytics-bar [data-filter-chip]')
   for (const [at, state] of Object.entries(seen)) {
     const width = Number(at)
     await page.setViewportSize({ width, height: 900 })
     await frames(page)
-    expect(state.cut, `a single chip at ${width}px`).toHaveLength(1)
-    const cut = state.cut[0]
+    const current = await chipState(page, clear, lead)
+    expect(current.cut, `a single chip at ${width}px`).toHaveLength(1)
+    expect(current.cut, `the refreshed chip at ${width}px`).toEqual(state.cut)
+    const cut = current.cut[0]
     if (cut) cutAt.push(width)
     await expectChipHint(page, () => chip.hover(), width, cut ? name : null)
     await page.mouse.move(0, 0)
@@ -378,7 +386,7 @@ async function expectSessionHints(
 
   const wide = await acrossWidths(page, clear, lead, [WIDE])
   expect(wide[WIDE]?.cut, 'the session fits on a wide screen').toEqual([false])
-  await expectHints(page, name, wide)
+  await expectHints(page, name, wide, { clear, lead })
   await expectChipHint(page, focus, WIDE, null)
 }
 
@@ -427,7 +435,7 @@ for (const locale of ['ru', 'en'] as const)
 
         const states = { first, named, switching, settled, failed }
         const name = `${dimension}: ${value.named}`
-        const cutAt = await expectHints(page, name, failed)
+        const cutAt = await expectHints(page, name, failed, { clear: words.clear, lead })
         await expectSessionHints(page, kind, name, {
           clear: words.clear,
           remove: words.remove,
