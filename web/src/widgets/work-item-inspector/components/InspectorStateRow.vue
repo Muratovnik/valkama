@@ -331,11 +331,11 @@ defineExpose({ requestMove })
       <div
         v-if="onWord"
         data-hindrance="on-word"
-        class="deferral-detail"
+        class="deferral-detail on-word"
       >
         <VIcon
           name="withheld"
-          :size="16"
+          :size="14"
         />
         <span>{{ onWord }}</span>
       </div>
@@ -432,6 +432,13 @@ defineExpose({ requestMove })
   align-items: baseline;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The size and the inset of the waits listed under it (`InspectorHindrances`), so both read as
+   one list. */
+.on-word {
+  gap: var(--space-2);
+  font: var(--font-line);
 }
 
 .state-move-prompt {
