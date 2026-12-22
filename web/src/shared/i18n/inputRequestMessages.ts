@@ -211,7 +211,7 @@ export const inputRequestMessages = {
       discardChange: 'Отменить изменение',
       changedAt: 'изменено · {time}',
       previous: 'Прежние ответы ({count})',
-      reopenToChange: 'Откройте задачу, чтобы изменить ответ.',
+      reopenToChange: 'Верните задачу в работу, чтобы изменить ответ.',
       versionLimit: 'Этот ответ больше нельзя изменить: он менялся столько раз, сколько возможно.',
       answerDraft: 'ответ на вопрос',
       required: 'Обязательно',

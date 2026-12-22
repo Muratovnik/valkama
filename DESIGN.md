@@ -4073,7 +4073,8 @@ revision the form opened on. If another window changes that answer, keep the dra
 show the conflict and hold Save until «Check status» reads the latest decision.
 Only a separate Save can replace it. The line of the reply then says it was changed and
 when, and «Previous answers» opens what it replaced, newest first, as plain words with who said
-them. A closed task says to reopen it instead of offering the icon. An
+them. A closed task says to return it to work instead of offering the icon. An answer Valkama
+carried out, such as an accepted review, never changes, so nothing is said of a way to. An
 answer arriving from elsewhere folds it the same way. Keep any local words missing
 from the answer in view, marked as unsent. Show a person's confirmed choice once.
 If an agent picked the same option, the person's choice remains unsent.

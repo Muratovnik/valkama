@@ -20,7 +20,7 @@ import {
   InputRequestError,
 } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
-import { createAppI18n } from '@/shared/i18n/index.ts'
+import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 
 import {
   answered,
@@ -142,6 +142,18 @@ describe('changing an answer', () => {
     const declined = requestEntry()
     declined.request.status = 'declined'
     expect(offered(card(declined))).toBe(false)
+  })
+
+  // An accepted review closed the task itself, and its answer stays as given even if the task
+  // goes back to work: nothing to reopen the card for, which the reader has open already.
+  it('names a way to change an answer of a closed task only where there is one', () => {
+    const accepted = given({ purpose: 'review', answers: { route: 'keep' } })
+    const closed = card(accepted, { itemClosed: true })
+    expect(offered(closed)).toBe(false)
+    expect(closed.text()).toContain('You answered')
+    expect(closed.text()).not.toContain(messages.en.requests.reopenToChange)
+    // «Откройте задачу» reads as opening the card; the way is back to work.
+    expect(messages.ru.requests.reopenToChange).toContain('Верните задачу в работу')
   })
 
   it('keeps only words absent from the confirmed answer when reopening a draft', async () => {
