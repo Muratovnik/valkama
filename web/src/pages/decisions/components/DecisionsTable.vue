@@ -10,6 +10,10 @@
  * (`stack`): when and the point on its first line, the card under them, then the session and what
  * it decided.
  *
+ * What was decided is in the point's name already where an agent cancelled work or closed a goal,
+ * so the row says why instead, and that no reason was recorded where none was; a cancel made after
+ * the owner's answer says so under it. A condition changed without a reason says that too.
+ *
  * Over the table a line counts the decisions of the view, and while further pages are still being
  * read it says how many of how many are in (`reading`); where the view holds more than the page
  * reads, it says the newest are shown (`MOST`).
@@ -29,6 +33,8 @@ import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
+import { REASONED_POINTS } from '@/shared/api/planningDecisionPoints.ts'
+import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
@@ -71,6 +77,26 @@ const HEADINGS: Record<Column, string> = {
 
 const pointWords = (decision: Decision) => t(`decisionPoints.${decision.point}`)
 
+const reasoned = new Set<DecisionPoint>(REASONED_POINTS)
+/** What the row says of the decision: why, where its point already says what. */
+const said = (decision: Decision) =>
+  reasoned.has(decision.point) ? (decision.reason ?? '') : composed.what(decision)
+
+/** Whether the decision needed a reason and has none on record. */
+function unexplained(decision: Decision): boolean {
+  if (reasoned.has(decision.point)) return decision.reason === null
+  const message = decision.what_message
+  if (message?.key !== 'steps') return false
+  // A step whose wording was only made clearer needs no reason.
+  const { changes, reason } = message.values
+  return reason === null && changes.some(({ change }) => change !== 'clarified')
+}
+
+function byAnswer(decision: Decision): boolean {
+  const message = decision.what_message
+  return message?.key === 'cancelled' && message.values.question !== null
+}
+
 const { sort, sortBy, lines, marks } = useColumnSort({
   columns: () => COLUMNS.map((key) => ({ key, ascendingFirst: key !== 'at' })),
   first: () => 'at',
@@ -81,7 +107,7 @@ const { sort, sortBy, lines, marks } = useColumnSort({
     if (column === 'point') return pointWords(decision)
     if (column === 'item') return decision.item.reference
     if (column === 'session') return holderName(decision.session)
-    return composed.what(decision)
+    return said(decision)
   },
 })
 
@@ -116,7 +142,9 @@ const rows = computed(() =>
       point: pointWords(decision),
       session: holderName(decision.session),
       sessionId: decision.session_id ?? sessionStart(actorSession(decision.session)),
-      what: decisionText(parseRichInline(composed.what(decision)), link?.href),
+      what: decisionText(parseRichInline(said(decision)), link?.href),
+      unexplained: unexplained(decision),
+      byAnswer: byAnswer(decision),
       link,
       eventRoute,
       eventHref: eventRoute ? serializePlatformRoute(eventRoute) : null,
@@ -219,7 +247,21 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
             :visible-only="!row.decision.session_id"
           />
         </td>
-        <td class="chart-cell decisions-what"><RichInlines :nodes="row.what" /></td>
+        <td class="chart-cell decisions-what">
+          <RichInlines :nodes="row.what" />
+          <span
+            v-if="row.unexplained"
+            class="chart-detail"
+            data-part="no-reason"
+            >{{ ` ${t('decisions.table.noReason')}` }}</span
+          >
+          <span
+            v-if="row.byAnswer"
+            class="chart-detail"
+            data-part="by-answer"
+            >{{ ` ${t('decisions.table.byAnswer')}` }}</span
+          >
+        </td>
       </tr>
     </template>
   </SectionTable>

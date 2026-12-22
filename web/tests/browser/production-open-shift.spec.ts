@@ -1,11 +1,15 @@
 /**
  * Opening a section on slow answers: what is already drawn stays where it is. The workspace
  * box, the rail's lists and the board's bar each used to move once the context or the module
- * list answered, under a pointer already on its way to them.
+ * list answered, under a pointer already on its way to them. Agent decisions' table used to be
+ * laid out as columns first and as blocks after, its heading growing over the rows.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+
+import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { test } from './test.ts'
@@ -53,6 +57,15 @@ const shifts = (page: Page) =>
 
 const SECTIONS = [
   { name: 'the board', address: boardRoute({}), drawn: '.workspace-action' },
+  {
+    name: 'agent decisions',
+    address: serializePlatformRoute({
+      module_id: 'decisions',
+      scope: { kind: 'global' },
+      state: { period: 'weeks4' },
+    }),
+    drawn: '.decisions-table [data-event]',
+  },
   { name: 'settings', address: '/modules/settings/global', drawn: '.module-settings' },
 ]
 
@@ -60,7 +73,8 @@ for (const width of [1440, 390]) {
   for (const { name, address, drawn } of SECTIONS) {
     test(`at ${width}px ${name} opens without moving what is drawn`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
-      await installBackend(page)
+      const decisions = decisionsDouble(decisionsBack(100, new Date(Date.now() - 60_000)))
+      await installBackend(page, { decisions: (query) => decisions.read(query) })
       await recordShifts(page)
       await page.route('**/api/**', async (route) => {
         await new Promise((resolve) => setTimeout(resolve, LAG_MS))

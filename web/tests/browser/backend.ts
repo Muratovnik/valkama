@@ -14,6 +14,7 @@ import type { Page } from '@playwright/test'
 
 import { chainResponse, emptyChain } from '../fixtures/chain.ts'
 import { noSessionUsage, noUsage, usageAnswer } from '../fixtures/usage.ts'
+import { decisionsDouble } from '../support/decisionsDouble.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
@@ -231,7 +232,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         '/api/open-plan': () => fulfill(options.openPlan?.(url.searchParams) ?? {}),
         '/api/planning/decisions': () =>
           fulfill(
-            options.decisions?.(url.searchParams) ?? { items: [], total: 0, has_more: false },
+            options.decisions?.(url.searchParams) ?? decisionsDouble([]).read(url.searchParams),
           ),
         '/api/open-places': () =>
           fulfill({

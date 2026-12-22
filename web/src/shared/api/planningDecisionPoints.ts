@@ -16,5 +16,17 @@ export const DECISION_POINTS = [
   'assignment',
 ] as const
 
+/**
+ * The points of work the owner gave: taken up by assignment, or as a task of a goal the owner
+ * accepted. Every other point is a choice the agent made itself.
+ */
+export const COMMISSIONED_POINTS = ['task_in_goal', 'assignment'] as const
+
+/**
+ * The points whose line names only the card, so the server sends why beside it: `reason`, null
+ * where none was recorded.
+ */
+export const REASONED_POINTS = ['cancel_outside', 'cancel_shared', 'goal_close'] as const
+
 /** One of those points, whose words are `decisionPoints.<point>` wherever it is said. */
 export type DecisionPoint = (typeof DECISION_POINTS)[number]

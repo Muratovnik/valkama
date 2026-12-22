@@ -19,6 +19,7 @@
           "under": null
         }
       },
+      "reason": null,
       "event_id": 71
     },
     {
@@ -41,6 +42,7 @@
           "under": null
         }
       },
+      "reason": null,
       "event_id": 58
     },
     {
@@ -63,6 +65,7 @@
           "under": "MAIN-7"
         }
       },
+      "reason": null,
       "event_id": 32
     },
     {
@@ -85,6 +88,7 @@
           "under": null
         }
       },
+      "reason": null,
       "event_id": 20
     },
     {
@@ -107,9 +111,22 @@
           "under": null
         }
       },
+      "reason": null,
       "event_id": 13
     }
   ],
   "total": 5,
+  "counts": {
+    "finding": 0,
+    "proposed_goal": 0,
+    "task_in_goal": 0,
+    "decision": 0,
+    "cancel_outside": 0,
+    "cancel_shared": 0,
+    "condition": 0,
+    "goal_close": 0,
+    "goal_defer": 0,
+    "assignment": 5
+  },
   "has_more": false
 }

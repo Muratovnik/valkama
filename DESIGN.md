@@ -5167,36 +5167,52 @@ space has no report. A decision links to the event on its card in the same store
 The page has no choice of space or project of its own, so the scope
 is chosen once and a page never disagrees with the bar over it.
 
-Its own filters are the period and the point. The bar is the period strip Analytics stands on:
-today, this week, the past four weeks or days of the reader's own, chosen in the bar with the
-same fields and the same refusal of a last day before the first. Beside it «Participation
-point» narrows the table to one point, «All participation points» until one is chosen, and the refresh reads
-the view again as of now. The period, the point and the days are the page's address, so a
-reload or a link reads the same view; a choice rewrites the address in place, so Back leaves
+Its own filters are the period, the group of decisions and the point. The bar is the period strip
+Analytics stands on: today, this week, the past four weeks or days of the reader's own, chosen in
+the bar with the same fields and the same refusal of a last day before the first. Under it stand
+the groups, each with how many decisions it holds in the scope and the period, whatever is chosen:
+
+- «Worth checking», which the page opens on: every decision an agent made itself, such as a goal
+  closed, other work cancelled, a condition changed or a goal put off;
+- «Assigned»: work the owner gave, taken up by assignment or as a task of an accepted goal. Among
+  every decision of a week these are many times the others and hid them;
+- «All».
+
+The numbers are the server's and add up. Their room is kept before they arrive, so no group moves.
+Beside the period «Participation point» narrows the table to one point of the group, «All
+participation points» until one is chosen or another group is, and the refresh reads the view again
+as of now. The period, the group, the point and the days are the page's address, so a reload or a
+link reads the same view. A link that names a point and no group reads that point's decisions. A
+choice rewrites the address in place, so Back leaves
 the page instead of stepping through its choices. Choosing a custom period starts with the
 displayed first and last days, including the elapsed part of this week.
 
 The table uses the same layout as Analytics. It fills the space under the bar and scrolls
 inside its frame with a fixed heading. In a short pane the bar and table scroll together.
 Its columns are when, the point, the card — its reference over its
-title — the session that decided and what was decided, newest first; each heading sorts by its
-column, the moment newest first and words A to Z first. The page reads decisions
+title — the session that decided, and the decision and its reason, newest first; each heading
+sorts by its column, the moment newest first and words A to Z first. The point already says that
+work was cancelled or a goal closed, so those rows say why: the reason the agent gave with the
+move, or else what it wrote was done as the card closed, up to 300 characters. Where neither is on
+record the row says «No reason was recorded», as a condition removed or rewritten without one does,
+and never repeats the card's number in its place. A cancel that carries out the owner's answer says
+so under its reason. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
 the rest arrive only the progress count changes, so the columns keep their
 width. The table then shows all the fetched rows together. For more than 5000
 decisions it shows the newest 5000 and reports the total.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when and
 the point on its first line, the point breaking between its words beside the moment, the card
-under them, then the session and what was decided. The sort buttons over the blocks have a
-visible sorting label (Rows and tables).
+under them, then the session and the decision with its reason. The sort buttons over the blocks have a
+visible sorting label (Rows and tables). The table stands in the form that fits as it is first
+drawn: its heading never grows after the first paint.
 
 Keep the date on the row's hover and focus surface in both column and stacked
 layouts. Connect events with dots in either chronological order. Sorting by
 another column hides the line and its dots.
 
 Its states are the shared panel's. The first read waits in it and, failing, is its error with
-«Retry»; a period with no decision says «The agents decided nothing on their own in this
-period» and offers a longer period or another point, the bar above it being how it is left. A
+«Retry»; a view with no decision says «No decisions match these filters» and offers a longer period or another point, the bar above it being how it is left. A
 choice of another view dims the last one until its first page lands. A refresh
 keeps the previous table while reading. A failure after a successful batch
 keeps the partial result with a warning. A refresh that fails before its first

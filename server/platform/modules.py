@@ -209,7 +209,7 @@ _MODULES = (
         "understand",
         "platform.modules.decisions",
         "agent",
-        ["point", "period", "from", "to", "open", "history_event"],
+        ["group", "point", "period", "from", "to", "open", "history_event"],
         ["planning.decisions"],
         ["planning.decisions"],
         [],

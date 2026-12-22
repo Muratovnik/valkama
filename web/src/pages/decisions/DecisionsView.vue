@@ -4,15 +4,17 @@
  * and the work they took up by assignment: one table of a period's decisions, newest first.
  *
  * The space and the project are the context bar's, as Volumes and Participation take them: the
- * page has no choice of its own of either, so the scope is chosen once. Its own filters are the
- * period — today, this week, the past four weeks or days of the reader's own — and the point of
- * participation, every point until one is chosen, in a period bar over the table (`PeriodBar`),
- * which stays in place while the table scrolls in its own frame (`DecisionsTable`). The view is
- * the page's address: a reload or a pasted link reads the same view back.
+ * page has no choice of its own of either, so the scope is chosen once. Its own filters stand in a
+ * period bar over the table (`PeriodBar`), which stays in place while the table scrolls in its own
+ * frame (`DecisionsTable`): the period — today, this week, the past four weeks or days of the
+ * reader's own — the group of decisions, and one participation point of the group. The page opens
+ * on the decisions worth checking, those an agent made itself; the work the owner gave is a choice
+ * beside it, and each group says how many it holds in the scope and the period, by the server's
+ * counts. The view is the page's address: a reload or a pasted link reads the same view back.
  *
  * The read goes page after page (`useDecisionsRead`). Its first wait, its failure and an empty
- * view are the product's shared state panel under the bar: a view with no decision says «The
- * agents decided nothing on their own in this period», and the bar above it is how it is left.
+ * view are the product's shared state panel under the bar: a view with no decision says «No
+ * decisions match these filters», and the bar above it is how it is left.
  * A read of another view dims the last one until its first page lands; a refresh that fails keeps
  * what is shown and says so.
  *
@@ -23,19 +25,25 @@ import { useI18n } from 'vue-i18n'
 
 import DecisionsTable from '@/pages/decisions/components/DecisionsTable.vue'
 import { useDecisionsRead } from '@/pages/decisions/composables/useDecisionsRead.ts'
-import { periodBounds, readView, writeView } from '@/pages/decisions/utils/decisionsView.ts'
-import type { DecisionsView } from '@/pages/decisions/utils/decisionsView.ts'
+import {
+  DECISION_GROUPS,
+  GROUP_POINTS,
+  periodBounds,
+  readView,
+  writeView,
+} from '@/pages/decisions/utils/decisionsView.ts'
+import type { DecisionGroup, DecisionsView } from '@/pages/decisions/utils/decisionsView.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 import PeriodRefresh from '@/widgets/period-bar/components/PeriodRefresh.vue'
 import { useReportPeriod } from '@/widgets/period-bar/composables/useReportPeriod.ts'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
-import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -55,7 +63,7 @@ const emit = defineEmits<{
   state: [state: Record<string, string>]
 }>()
 
-const { t } = useI18n()
+const { n, t } = useI18n()
 
 const view = computed(() => readView(props.routeState))
 function change(next: Partial<DecisionsView>) {
@@ -71,10 +79,13 @@ const { barWords, choosePeriod, order, periods, readDate, today } = useReportPer
 const ALL = 'all'
 const points = computed(() => [
   { value: ALL, label: t('decisions.point.all') },
-  ...DECISION_POINTS.map((value) => ({ value, label: t(`decisionPoints.${value}`) })),
+  ...GROUP_POINTS[view.value.group].map((value) => ({
+    value,
+    label: t(`decisionPoints.${value}`),
+  })),
 ])
 function choosePoint(value: string) {
-  change({ point: DECISION_POINTS.find((point) => point === value) ?? null })
+  change({ point: GROUP_POINTS[view.value.group].find((point) => point === value) ?? null })
 }
 
 const read = useDecisionsRead({
@@ -82,14 +93,25 @@ const read = useDecisionsRead({
   query: () => {
     const bounds = periodBounds(view.value, readDate())
     if (!bounds) return null
+    const { group, point } = view.value
+    const points = group === 'all' ? [] : GROUP_POINTS[group]
     return {
       ...bounds,
-      points: view.value.point ? [view.value.point] : [],
+      points: point ? [point] : points,
       project: props.projectId,
       space: props.space,
     }
   },
 })
+
+const groups = computed(() =>
+  DECISION_GROUPS.map((value) => ({ value, label: t(`decisions.group.${value}`) })),
+)
+/** How many decisions a group holds in the scope and the period; empty until the server says. */
+function countOf(group: DecisionGroup): string {
+  const counts = read.counts.value
+  return counts ? n(GROUP_POINTS[group].reduce((sum, point) => sum + counts[point], 0)) : ''
+}
 
 const emptyDescription = computed(() => {
   const state = read.state.value
@@ -117,6 +139,7 @@ defineExpose({ refresh: read.refresh })
       :to="view.to"
       :today="today"
       :words="barWords"
+      under
       @days="(next) => change(next)"
       @period="choosePeriod"
     >
@@ -136,6 +159,26 @@ defineExpose({ refresh: read.refresh })
             @click="read.refresh"
           />
         </div>
+      </template>
+      <template #under>
+        <SegmentedControl
+          class="decisions-groups"
+          size="compact"
+          :label="t('decisions.group.label')"
+          :model-value="view.group"
+          :options="groups"
+          wrap
+          @update:model-value="(group) => change({ group, point: null })"
+        >
+          <template #option="{ option }">
+            {{ option.label }}
+            <span
+              class="decisions-group-count"
+              :data-group-count="option.value"
+              >{{ countOf(option.value) }}</span
+            >
+          </template>
+        </SegmentedControl>
       </template>
     </PeriodBar>
     <ReportRoom>
@@ -189,6 +232,20 @@ defineExpose({ refresh: read.refresh })
   min-width: 0;
 }
 
+.decisions-groups {
+  justify-self: start;
+  max-width: 100%;
+}
+
+/* The number's room is kept from the start, so its arrival moves no segment. */
+.decisions-group-count {
+  display: inline-block;
+  min-inline-size: 3ch;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
 .decisions-point {
   flex: 1 1 auto;
   min-width: 0;
@@ -204,6 +261,11 @@ defineExpose({ refresh: read.refresh })
 @container (width <= 30rem) {
   .decisions-actions {
     grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .decisions-groups {
+    grid-area: 3 / 1 / 4 / -1;
+    justify-self: stretch;
   }
 }
 </style>

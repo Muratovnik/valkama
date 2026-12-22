@@ -494,7 +494,12 @@ refused with `owner_only` (403, `the owner changes participation in Valkama`).
 Where the point says `agent`, the write is made at once, and an agent's decision
 is marked on the event that records it: `GET /api/planning/decisions` (`space`,
 `project`, repeated `point`, `from`, `to`, `limit` up to 200, `offset`) lists
-the marks newest first, and the full record's event carries its `point`. Where
+the marks newest first, and the full record's event carries its `point`. `counts`
+holds how many marks each point has in the scope and period, whatever `point`
+keeps, and `total` how many the read keeps. A mark's `reason`, up to 300
+characters, says why an agent cancelled an item or closed a goal: the reason sent
+with the move, or else what the item's closing summary says was done; it is `null`
+where neither is on record, and at the other points. Where
 it says `human`, nothing of the write is written. The item stays as it was, the
 owner is asked a question on it, and the answer of the write carries:
 
