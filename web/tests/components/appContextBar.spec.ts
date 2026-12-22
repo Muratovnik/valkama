@@ -1,4 +1,4 @@
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
@@ -6,6 +6,8 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import AppContextBar from '@/app/components/AppContextBar.vue'
+
+import { provideSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 
 import type { ShellSpace } from '@/shared/api/platformApiTypes.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
@@ -71,6 +73,25 @@ function choice(wrapper: VueWrapper, which: 'space' | 'project') {
   const props = select.props() as { modelValue: string; options: ChoiceOption[] }
   return { box, select, options: props.options, value: props.modelValue }
 }
+
+const openNothing = () => {}
+
+it.each([
+  ['a space of the main store', inMain, STORE, true],
+  ['a space this window cannot edit', inMain, 'another-store', false],
+  ['all spaces', { kind: 'global' } as const, STORE, false],
+])('offers the menu of a space only where it acts on one: %s', (_, scope, primary, shown) => {
+  const draw = () => h(AppContextBar, { scope, spaces: SPACES, title: 'Work' })
+  const wrapper = mount(
+    defineComponent(() => {
+      provideSpaceWindow(() => primary, openNothing)
+      return draw
+    }),
+    { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] } },
+  )
+  wrappers.push(wrapper)
+  expect(wrapper.find('[data-scope-choice="space-menu"]').exists()).toBe(shown)
+})
 
 describe('the scope choice in the context bar', () => {
   it('offers «All spaces» first and then every space by its key and name', () => {

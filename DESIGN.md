@@ -913,11 +913,13 @@ belong to the space, so narrowing it to a project keeps them. A space or a proje
 address names and this workstation lacks stands in its choice marked as missing, and
 cannot be chosen. An address in the retired form, which named a project alone, opens
 nothing: it says it is unavailable and offers «Choose a space», which opens the first
-choice, and it carries none of its state or open card over. After the choices stands the
-menu «Space actions». A writable space of the main store offers «Configure space…»
-and «Add project…». The latter focuses the search above the project list. Inside a
+choice, and it carries none of its state or open card over. After the choices, where a
+writable space of the main store is chosen, stands the menu «Space actions». It offers
+«Configure space…» and «Add project…». The latter focuses the search above the project list. Inside a
 folder draft, Enter adds the project to the draft. The outer save waits for that draft
-to be added or cancelled. «New space…» requires a writable main store. Where the workspace is 586px wide or
+to be added or cancelled. «New space…» stands last and requires a writable main store;
+with nothing else to offer, at all spaces for one, the bar has no menu, and a space is created
+from the overview, from the rail's «+» or from the board's choices. Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
 after it.
 
