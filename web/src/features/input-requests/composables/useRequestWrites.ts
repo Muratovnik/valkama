@@ -4,21 +4,16 @@ import { announceRequestWrite } from '@/features/input-requests/composables/useI
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useRequestDeadline } from '@/features/input-requests/composables/useRequestDeadline.ts'
 import {
+  alreadySaid,
   ANSWER_VERSION_LIMIT,
   differsFromAnswer,
-  personalAnswer,
-  unsentWords,
 } from '@/features/input-requests/utils/answerChange.ts'
 import {
   currentEnough,
   isCommentList,
   requestIdentity,
 } from '@/features/input-requests/utils/requestIdentity.ts'
-import {
-  checkAnswers,
-  EMPTY_DRAFT,
-  hasDraft,
-} from '@/features/input-requests/utils/validateAnswers.ts'
+import { checkAnswers, EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { noteKey, notesFor, sentNotes, withNotes } from '@/entities/work-item/utils/reviewNotes.ts'
@@ -181,7 +176,11 @@ export function useRequestWrites(host: {
       answerWarning.value = null
       forget()
     } else if (!currentEnough(local.value, entry)) return
-    else if (changing.value && entry.request.answer_version > request.value.answer_version) {
+    else if (
+      changing.value &&
+      entry.request.answer_version > request.value.answer_version &&
+      !alreadySaid(entry.request, host.draft())
+    ) {
       error.value = 'conflict'
       requiresRefresh.value = true
     }
@@ -191,15 +190,7 @@ export function useRequestWrites(host: {
   // A poll or Check status may be the first receipt for a lost response. Preserve
   // later edits and even words in fields the submitted choices had hidden.
   watch(request, (next) => {
-    const draft = host.draft()
-    if (
-      personalAnswer(next) &&
-      draft.changing === null &&
-      hasDraft(draft) &&
-      !differsFromAnswer(next, draft) &&
-      !unsentWords(next, draft)
-    )
-      host.write(EMPTY_DRAFT)
+    if (alreadySaid(next, host.draft())) host.write(EMPTY_DRAFT)
   })
   const supported = computed(() =>
     request.value.fields.every((field) => SUPPORTED_FIELDS.has(field.type)),
@@ -219,7 +210,10 @@ export function useRequestWrites(host: {
   watch(
     () => changing.value && host.draft().changing !== request.value.revision,
     (moved) => {
-      if (moved && !busyHere.value) {
+      if (!moved || busyHere.value) return
+      // One's own change, sent from a form that was gone before the answer came, is no conflict.
+      if (alreadySaid(request.value, host.draft())) host.write(EMPTY_DRAFT)
+      else {
         error.value = 'conflict'
         requiresRefresh.value = true
       }

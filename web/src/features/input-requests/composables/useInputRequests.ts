@@ -97,6 +97,8 @@ export function useInputRequests(
   const announced = ref(false)
   const answerReads = ref<Record<string, AnswerRead>>({})
   const settled = ref<Record<string, true>>({})
+  /** Held here outside the list, and waiting all the same, as the read of its own said. */
+  const waitingBeside = ref<Record<string, true>>({})
   /** Written here, with no read finished since: not to be put aside by the read the write began. */
   const fresh = new Set<string>()
   let controller: AbortController | undefined
@@ -148,10 +150,14 @@ export function useInputRequests(
 
   /**
    * Whether a question still waits, as the last read said. One held here after a read no
-   * longer brought it does not, whatever the copy kept of it says while it is asked again.
+   * longer brought it does not, whatever the copy kept of it says while it is asked again: only
+   * the read of its own can say that it waits outside the list.
    */
   function waits(entry: InputRequestEntry) {
-    return entry.request.status === 'pending' && !(requestIdentity(entry) in resolved.value)
+    const key = requestIdentity(entry)
+    return (
+      entry.request.status === 'pending' && (!(key in resolved.value) || key in waitingBeside.value)
+    )
   }
 
   /** Puts aside what stopped waiting, where the host says nothing moves from under the reader. */
@@ -274,6 +280,7 @@ export function useInputRequests(
           return
         }
         resolved.value[key] = latest
+        if (latest.request.status === 'pending') waitingBeside.value[key] = true
         delete answerReads.value[key]
       } catch {
         if (!signal.aborted && resolved.value[key]) answerReads.value[key] = 'failed'
@@ -318,11 +325,15 @@ export function useInputRequests(
     })
   }
 
-  /** A question no list brought, read by its address: it is held as one a read dropped is. */
-  function bring(entry: InputRequestEntry) {
+  /**
+   * A question no list brought, just read on its own: it is held as one a read dropped is. One
+   * that stopped waiting is put aside at once (`aside`) unless something is written in it.
+   */
+  function bring(entry: InputRequestEntry, aside: boolean) {
     const key = requestIdentity(entry)
     resolved.value[key] = entry
-    if (entry.request.status !== 'pending') settled.value[key] = true
+    if (entry.request.status === 'pending') waitingBeside.value[key] = true
+    else if (aside) settled.value[key] = true
   }
 
   /** The person is done with a question that no longer waits: it leaves the list. */
@@ -330,6 +341,7 @@ export function useInputRequests(
     delete answerReads.value[requestIdentity(entry)]
     delete resolved.value[requestIdentity(entry)]
     delete settled.value[requestIdentity(entry)]
+    delete waitingBeside.value[requestIdentity(entry)]
     fresh.delete(requestIdentity(entry))
   }
 
@@ -379,6 +391,7 @@ export function useInputRequests(
       announced.value = false
       answerReads.value = {}
       settled.value = {}
+      waitingBeside.value = {}
       fresh.clear()
       void refresh()
     },

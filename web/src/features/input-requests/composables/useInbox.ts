@@ -15,10 +15,9 @@ import {
 import type { RequestsPlace } from '@/features/input-requests/utils/requestsAddress.ts'
 import { hasDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
-import { fetchInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
+import { fetchInputRequest, isGone } from '@/shared/api/inputRequestApi.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
@@ -67,6 +66,8 @@ export function useInbox(host: {
   /** The section is on the screen. */
   open: () => boolean
   place: () => RequestsPlace
+  /** This window has somewhere to say what waits: a document in a window of its own has not. */
+  read: () => boolean
   scope: () => QuestionScope | null
 }) {
   const kept = host.kept ?? host.open
@@ -76,6 +77,11 @@ export function useInbox(host: {
   const kindTab = ref('all')
   const isChosen = (entry: InputRequestEntry) => host.place().question === questionAddress(entry)
 
+  /** Something is typed or chosen in the question, or the form of a change stands open in it. */
+  function written(entry: InputRequestEntry) {
+    const draft = drafts.value[requestIdentity(entry)]
+    return Boolean(draft && (draft.changing !== null || hasDraft(draft)))
+  }
   /** A question answered elsewhere stays while it is on show or holds something typed or chosen. */
   const holding = (entry: InputRequestEntry) =>
     isChosen(entry) ||
@@ -88,9 +94,7 @@ export function useInbox(host: {
    * would move from under them.
    */
   function settles(entry: InputRequestEntry) {
-    const draft = drafts.value[requestIdentity(entry)]
-    const written = Boolean(draft && (draft.changing !== null || hasDraft(draft)))
-    return !written && !isChosen(entry) && !(list.value?.holdsReader?.(entry) ?? false)
+    return !written(entry) && !isChosen(entry) && !(list.value?.holdsReader?.(entry) ?? false)
   }
   const inList = computed(() => tab.value === 'answer' || tab.value === 'accept')
   const seesAnswer = (entry: InputRequestEntry) =>
@@ -100,7 +104,7 @@ export function useInbox(host: {
     Boolean(list.value?.seesAnswer?.(entry))
   const everywhere = reactive(
     useInputRequests(
-      () => 'all',
+      () => (host.read() ? 'all' : null),
       holding,
       settles,
       (entry) => !host.scope() && seesAnswer(entry),
@@ -158,7 +162,12 @@ export function useInbox(host: {
 
   const all = computed(() => [...inPlace.value, ...answered.value])
   const chosen = computed(() => all.value.find((entry) => isChosen(entry)))
-  const { drafts, dirty } = useInboxDrafts(all, bring)
+  const { drafts, dirty, drop, lost } = useInboxDrafts({
+    bring: hold,
+    // A draft of another space's question is that space's, whatever the list is narrowed to.
+    known: () => [...all.value, ...everywhere.entries],
+    read: () => (everywhere.result ? [shown.value.result, everywhere.result] : null),
+  })
 
   /**
    * The section opens on what waits: on the results to accept when there is nothing to answer.
@@ -206,10 +215,8 @@ export function useInbox(host: {
   let sought: AbortController | undefined
   /** The question just taken off the list, until the address leaves it. */
   let removed = ''
-  async function bring(target: PlanningTarget, id: string, signal?: AbortSignal) {
-    const entry = await fetchInputRequest(target, id, signal)
-    if (!signal?.aborted) shown.value.bring(entry)
-    return entry
+  function hold(entry: InputRequestEntry) {
+    shown.value.bring(entry, !written(entry))
   }
   async function seek() {
     sought?.abort()
@@ -221,15 +228,16 @@ export function useInbox(host: {
     const { signal } = (sought = new AbortController())
     seeking.value = 'reading'
     try {
-      const address = questionAddress(await bring(named.target, named.id, signal))
+      const entry = await fetchInputRequest(named.target, named.id, signal)
       if (signal.aborted) return
+      hold(entry)
+      const address = questionAddress(entry)
       seeking.value = null
-      // Its task has moved to another space since the address was written.
+      // Its task was merged into another since the address was written.
       if (address !== question) host.move({ question: address, tab: beside }, 'replace')
     } catch (error) {
       if (signal.aborted) return
-      const gone = error instanceof InputRequestError && error.status === 404
-      seeking.value = gone ? 'missing' : 'failed'
+      seeking.value = isGone(error) ? 'missing' : 'failed'
     }
   }
   watch(
@@ -329,10 +337,12 @@ export function useInbox(host: {
     counts,
     dirty,
     drafts,
+    drop,
     inList,
     inPlace,
     kindTab,
     list,
+    lost,
     named: computed(() => host.place().question !== null),
     narrow: (scope: QuestionScope | null) => host.narrow(scope),
     refresh,

@@ -7,7 +7,7 @@
  * only the space’s own cards. Board filters also cover shared projects.
  *
  * Over the states stand the rows that ask for the owner, each only while its number is not zero:
- * what waits for an answer, which opens the questions window on the space (`requests`), the tasks
+ * what waits for an answer, which opens the questions section on the space (`requests`), the tasks
  * in review and the blocked ones. They stand first, so the constant rows stay level across cards.
  * Under the key the card says when its work last changed (`data-part="changed"`).
  *
@@ -49,7 +49,7 @@ const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
   'open-space': [space: PlanningSpaceRef]
-  /** Open the questions window on what waits for the owner on this space's board. */
+  /** Open the questions section on what waits for the owner on this space's board. */
   'requests': [scope: QuestionScope]
 }>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))

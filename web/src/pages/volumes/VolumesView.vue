@@ -18,10 +18,10 @@
  * On top one line answers whether the work is kept up with (`VolumesVerdict`), over the numbers
  * (`VolumesNumbers`); an open category's opens the board narrowed to it,
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
- * «Waiting for me» the questions window narrowed to the page's space, project, kinds and labels
+ * «Waiting for me» the questions section narrowed to the page's space, project, kinds and labels
  * (`requests`), so it lists the questions the number counts, and «Commits on no card» opens their
  * list over the report (`VolumesCommits`), where an attach reads the page again. Over them a
- * source the read could not reach is said as the questions window says it (`VolumesCoverage`).
+ * source the read could not reach is said as the questions section says it (`VolumesCoverage`).
  * Under them the goals' tree (`VolumesGoals`), the work outside goals (`VolumesOutside`), the flow
  * (`VolumesFlow`) and the estimates (`VolumesEstimates`), which count the main store alone and say
  * so while an attached store the numbers count holds work (`VolumesOwnStore`).
@@ -82,7 +82,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** The board or the list a number opens, in the page's scope. */
   go: [route: PlatformRoute]
-  /** «Waiting for me» pressed: the questions window opens on the page's scope and filter, or on every space's. */
+  /** «Waiting for me» pressed: the questions section opens on the page's scope and filter, or on every space's. */
   requests: [scope: QuestionScope | null]
   /** The view's new address, in place of the one in hand. */
   state: [state: Record<string, string>]

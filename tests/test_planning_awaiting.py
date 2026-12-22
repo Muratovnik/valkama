@@ -1,6 +1,6 @@
 """What waits for the owner, as the three places that show the number read it.
 
-The questions window's read, the top of Volumes and a space's card in the portfolio each
+The questions section's read, the top of Volumes and a space's card in the portfolio each
 answer for one scope, and must say one number. The expected numbers are counted by hand
 from the case below, never by one of the reads under test. The sessions reach the store
 through the client hooks a client sends and, for Codex, through the reader of its rollout.

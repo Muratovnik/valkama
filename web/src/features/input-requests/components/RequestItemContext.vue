@@ -28,11 +28,9 @@ const root = ref<HTMLElement | null>(null)
 provideDocumentLinks(() => ({
   space: planningSpaceEntity(props.entry.target.space_ref).resource_id,
 }))
-const { failed, item } = useQuestionItem(
-  () => props.entry,
-  () => props.kind !== 'review',
-  root,
-)
+/** One card can hold a question and the review of the same task, so it outlives a step between them. */
+const shows = () => props.kind !== 'review'
+const { failed, item } = useQuestionItem(() => props.entry, shows, root)
 const conditions = computed(() => props.kind !== 'goal' && Boolean(item.value?.checklist.length))
 </script>
 
@@ -43,13 +41,13 @@ const conditions = computed(() => props.kind !== 'goal' && Boolean(item.value?.c
     :aria-label="t('requests.hub.context', { reference: entry.request.reference })"
   >
     <p
-      v-if="failed"
+      v-if="failed && shows()"
       class="item-context-note"
       role="status"
     >
       {{ t('requests.hub.contextUnread') }}
     </p>
-    <template v-if="item">
+    <template v-if="item && shows()">
       <WorkItemOutcome
         v-if="item.summary"
         heading="h4"

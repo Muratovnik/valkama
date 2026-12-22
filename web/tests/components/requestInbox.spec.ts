@@ -21,6 +21,7 @@ import { fetchSpaceChanges, fetchTurnResults } from '@/shared/api/turnResultApi.
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { inboxTab } from '../support/inboxMenu.ts'
 import {
   answered,
@@ -32,7 +33,7 @@ import {
 } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer } from '../support/radioAnswers.ts'
-import { showRow } from '../support/requestsHost.ts'
+import { asksBeforeLeaving, showRow } from '../support/requestsHost.ts'
 import { RequestsShell } from '../support/requestsShell.ts'
 import { residentView } from '../support/residentView.ts'
 
@@ -73,6 +74,31 @@ const byAgent = () => {
   const entry = answered(result(), 'codex')
   entry.request = { ...entry.request, purpose: null, title: 'Settled by an agent' }
   return entry
+}
+/** Yesterday's answer after its own correction to No. */
+function corrected(entry: InputRequestEntry): InputRequestEntry {
+  const { revision } = entry.request
+  return {
+    ...entry,
+    request: {
+      ...entry.request,
+      answers: { proceed: false },
+      answer_version: 2,
+      revision: revision + 1,
+      history: [
+        {
+          version: 1,
+          answers: { proceed: true },
+          own: {},
+          field_notes: {},
+          note: null,
+          answered_by: 'user',
+          by_person: true,
+          answered_at: '2026-10-24T11:00:00Z',
+        },
+      ],
+    },
+  }
 }
 /** What the pending read brings; the day's answers are a read of their own. */
 function serve(
@@ -265,25 +291,7 @@ describe('the answers of the last day', () => {
     await showRow(wrapper, 'Pick a region')
     await press(wrapper, 'Change answer')
     await answer(wrapper, 'No')
-    const revised = structuredClone(entry)
-    revised.request = {
-      ...revised.request,
-      answers: { proceed: false },
-      answer_version: 2,
-      revision: revised.request.revision + 1,
-      history: [
-        {
-          version: 1,
-          answers: entry.request.answers ?? {},
-          own: {},
-          field_notes: {},
-          note: null,
-          answered_by: 'user',
-          by_person: true,
-          answered_at: '2026-10-24T11:00:00Z',
-        },
-      ],
-    }
+    const revised = corrected(entry)
     vi.mocked(changeInputRequestAnswer).mockResolvedValue(revised)
     vi.mocked(fetchInputRequest).mockResolvedValue(revised)
     serve([], [], [revised])
@@ -294,6 +302,33 @@ describe('the answers of the last day', () => {
     ])
     expect(rows(wrapper)).toEqual(['Pick a region'])
     expect(wrapper.get('.request-option.is-chosen').text()).toContain('No')
+  })
+
+  it('take one’s own correction for no conflict when it lands with the section out of sight', async () => {
+    const entry = yesterday()
+    const revised = corrected(entry)
+    serve([], [], [entry])
+    vi.mocked(fetchInputRequest).mockResolvedValue(entry)
+    const wrapper = await open()
+    await press(wrapper, 'Answered in the last day')
+    await showRow(wrapper, 'Pick a region')
+    await press(wrapper, 'Change answer')
+    await answer(wrapper, 'No')
+    const write = deferred<InputRequestEntry>()
+    vi.mocked(changeInputRequestAnswer).mockReturnValue(write.promise)
+    await press(wrapper, 'Save change')
+    await wrapper.setProps({ hidden: true })
+    await flushPromises()
+    serve([], [], [revised])
+    vi.mocked(fetchInputRequest).mockResolvedValue(revised)
+    write.resolve(revised)
+    await flushPromises()
+    await wrapper.setProps({ hidden: false })
+    await flushPromises()
+    const card = await showRow(wrapper, 'Pick a region')
+    expect(card.text()).not.toContain('Check status')
+    expect(card.get('.request-option.is-chosen').text()).toContain('No')
+    expect(asksBeforeLeaving()).toBe(false)
   })
 
   it('say when they could not be read', async () => {

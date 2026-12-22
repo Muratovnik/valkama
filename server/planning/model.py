@@ -343,6 +343,14 @@ class WorkItemEventNotFoundError(PlanningError):
     """A well-formed exact event selector matched no event on the item."""
 
 
+class RequestNotFoundError(PlanningError):
+    """The caller named a question by its id and the store holds none: its task was deleted.
+
+    The web section tells a question that is gone, whose draft it then offers to delete, from
+    a read that failed, which it tries again.
+    """
+
+
 class StoreSchemaError(PlanningError):
     """A store this build reads as it is cannot answer: it lacks what the read names.
 

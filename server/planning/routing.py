@@ -226,7 +226,7 @@ class PlanningRouting:
         """Every source a read across every space covers, once: each present space, then each
         space the registry binds a project to that no store here can answer for, by store and key.
 
-        This is the one list such a read names in its `coverage`: the questions window, the
+        This is the one list such a read names in its `coverage`: the questions section, the
         mapped search and the top of Volumes each say of every source whether they read it,
         and of one they could not, why (`unavailable_reason`). An attached store that does not
         open names no identity, so a space the registry binds there is all that can be said of

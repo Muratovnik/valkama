@@ -2896,7 +2896,7 @@ of another space that the space's items name keeps only the space's own.
 | `period` | the period asked for, with `from` and `to` each at its own offset and `utc_offset` at the start |
 | `filter` | the filter asked for, `{"kinds": [...], "labels": [...]}` with each in the order named and once, or `null` when the read names no `kind` and no `label` |
 | `measured_from` | the start of the first stretch of agent work counted to an item in this store, as the usage rows hold it, or `null` when none is: an item started before it may have spent more than its usage says (see [How much work an item took](#how-much-work-an-item-took)) |
-| `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions window says it skipped is skipped here too and counted in no number |
+| `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions section says it skipped is skipped here too and counted in no number |
 | `attached_work` | `true` when a `global` read counts a store attached beside the one this service writes that holds at least one work item: its work is in `counts.categories` and `counts.waiting_owner`, and not in the sections below them. `false` otherwise, and always for a `space` read |
 | `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages`, `oldest` and `unreviewed`: how many of the cards in `triage` wait in the triage stack with no review's mark, `null` for every other category; under a filter `goals` and `stages` are `null` |
 | `counts.task_labels` | sorted, distinct labels of the tasks counted in `categories`, including tasks under goals and stages. The same scope, period and filters apply. A goal or stage contributes no labels of its own. |
@@ -6290,6 +6290,11 @@ keys more, and its `answer` holds only what says more than a verdict does:
   `answered_at`.
 
 A question without a verdict field has neither key and reads as above.
+
+A `request_id` the store holds no question by, as after its item was deleted, is `not_found`
+(404) wherever a call names one, so a reader tells a question that is gone from a read that
+failed. A question asked on an item since merged into another is read under the survivor's
+`reference` and `work_item_id`.
 
 The whole form -- `get_work_item_request`, the list with `full: true`, an export and
 the interface's reads (`GET /api/modules/planning/request` and

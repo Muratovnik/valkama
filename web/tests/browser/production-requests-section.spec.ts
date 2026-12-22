@@ -24,6 +24,7 @@ import { requestedShot } from './keptShots.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { installQuestions, question, routeField, send } from './questionBackend.ts'
+import { ofPurpose } from './questionKindsPage.ts'
 import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 
@@ -113,6 +114,13 @@ for (const locale of ['en', 'ru'] as const) {
     await expect(card).toBeInViewport()
     await expect(reader).toBeInViewport()
     await requestedShot(page, `requests-section-document-${locale}`)
+    // The document took the room of the list, which the way back brings in the question's place.
+    await expect(list).toBeHidden()
+    await toList(section).click()
+    await expect(list).toBeVisible()
+    await expect(card).toBeHidden()
+    await expect(reader).toBeInViewport()
+    expect(await sideways(section)).toBe(0)
   })
 }
 
@@ -157,6 +165,31 @@ test('the address, Back, Forward and a refresh return to the same question', asy
   await elsewhere.close()
 })
 
+/** The address of one question of the fixture's task. */
+const addressOf = (request: string) =>
+  serializePlatformRoute({
+    module_id: 'requests',
+    scope: globalScope,
+    state: {
+      question: [spaceRef.data_scope_id, spaceRef.space_key, workItemRef.reference, request].join(
+        '/',
+      ),
+    },
+  })
+
+test('the address of a deleted question says so beside the list', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serve(page)
+  await page.goto(addressOf(id(9)))
+  const section = requestsSection(page)
+  await expect(section.locator('.request-reader').getByRole('status')).toHaveText(
+    'This question is not in Valkama any more.',
+  )
+  await expect(section.locator('.request-row')).toHaveCount(3)
+  await rowOf(section, 'Where do the drafts live?').click()
+  await expect(shownIn(section)).toHaveText('Where do the drafts live?')
+})
+
 test('a pasted address of a question answered since shows how it ended', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const requests = await serve(page)
@@ -167,18 +200,65 @@ test('a pasted address of a question answered since shows how it ended', async (
     by_person: true,
     resolved_at: '2026-10-20T10:05:00Z',
   })
-  const { data_scope_id, space_key } = spaceRef
-  await page.goto(
-    serializePlatformRoute({
-      module_id: 'requests',
-      scope: globalScope,
-      state: { question: [data_scope_id, space_key, workItemRef.reference, id(3)].join('/') },
-    }),
-  )
+  await page.goto(addressOf(id(3)))
   const section = requestsSection(page)
   await expect(shownIn(section)).toHaveText('Who reads the report?')
   await expect(section.locator('.request-state')).toContainText('You answered')
   await expect(section.locator('.request-index .request-row')).toHaveCount(2)
+})
+
+for (const [index, ends] of [
+  [3, 'answered since'],
+  [9, 'deleted'],
+] as const) {
+  test(`on a phone the way back from a question ${ends} takes focus to the list`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const requests = await serve(page)
+    requests.settle(id(3), { status: 'answered', answers: { route: 'move' }, by_person: true })
+    await page.goto(addressOf(id(index)))
+    const section = requestsSection(page)
+    await toList(section).press('Enter')
+    await expect(section.locator('.request-row').first()).toBeFocused()
+  })
+}
+
+test('Back after an answer goes past the question it answered', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serve(page)
+  await page.goto(BOARD)
+  const section = await firstOnShow(await openRequests(page))
+  await showQuestion(section, 'Where do the drafts live?')
+  await option(section, 'Move them').check()
+  await send(section).click()
+  await expect(shownIn(section)).toHaveText('Who reads the report?')
+  await page.goBack()
+  await expect(shownIn(section)).toContainText('docs/plan.md')
+  await page.goForward()
+  await expect(shownIn(section)).toHaveText('Who reads the report?')
+})
+
+test('the acceptance of a task says its outcome once after a question about it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const requests = await serve(page)
+  requests.entries.push(ofPurpose('review'))
+  await page.goto(ADDRESS)
+  const section = await firstOnShow(requestsSection(page))
+  const beside = section.locator('[data-context-part]')
+  await expect(beside).toHaveCount(2)
+  await inboxTab(section, 'accept').click()
+  const subject = section.locator('[data-kind-subject="review"]')
+  await expect(subject).toBeVisible()
+  // One step of the history puts the one straight in the place of the other.
+  await page.goBack()
+  await expect(beside).toHaveCount(2)
+  await page.goForward()
+  await expect(subject).toContainText(SUMMARY)
+  await expect(section.getByText(SUMMARY).filter({ visible: true })).toHaveCount(1)
+  await expect(beside).toHaveCount(0)
 })
 
 test('a draft outlives another question, another tab, a closed tab and a refresh', async ({

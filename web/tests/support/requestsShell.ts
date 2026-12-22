@@ -1,4 +1,4 @@
-import { defineComponent, h, ref, watch } from 'vue'
+import { computed, defineComponent, h, ref, watch } from 'vue'
 import type { PropType } from 'vue'
 
 import { useRequestsSection } from '@/app/composables/useRequestsSection.ts'
@@ -13,12 +13,17 @@ const KEY = 'requests'
 
 /**
  * The whole of «Needs my answer», with the news of the sessions, in its tab under a shell that
- * keeps the tab's address and nothing else. The address written is said as `address`.
+ * keeps the tab's address and nothing else. The address written is said as `address`, and `at` is
+ * the one the page is opened at. `hidden` leaves the tab standing behind another, and a window that
+ * shows a document alone has no section to read for (`read`).
  */
 export const RequestsShell = defineComponent({
   props: {
+    at: { type: Object as PropType<PlatformRoute | null>, default: null },
+    hidden: Boolean,
     open: Boolean,
     primaryScopeId: { type: String, default: undefined },
+    read: { type: Boolean, default: true },
     scope: { type: Object as PropType<QuestionScope | null>, default: null },
   },
   emits: ['address', 'count', 'open', 'select'],
@@ -29,8 +34,10 @@ export const RequestsShell = defineComponent({
       // The section reads nothing of its manifest here: the shell alone draws by it.
       tabs.value = [{ key: KEY, kind: 'module', route } as Entry]
     }
+    if (props.at) write(props.at)
     const section = useRequestsSection({
       active: ref(KEY),
+      read: () => props.read,
       ready: ref(true),
       resume: (route) => {
         if (!tabs.value.length) write(route)
@@ -39,14 +46,14 @@ export const RequestsShell = defineComponent({
       tabs,
       updateState: (_key, state) =>
         tabs.value[0] && write({ ...tabs.value[0].route, ...(state ? { state } : {}) }),
-      visible: ref([KEY]),
+      visible: computed(() => (props.hidden ? [] : [KEY])),
       write,
     })
     watch(
       () => [props.open, props.scope] as const,
       ([open, scope]) => {
-        if (open) section.open(scope)
-        else tabs.value = []
+        if (open && !props.at) section.open(scope)
+        else if (!open) tabs.value = []
       },
       { immediate: true },
     )

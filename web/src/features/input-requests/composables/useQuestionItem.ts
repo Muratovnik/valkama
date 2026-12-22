@@ -16,8 +16,11 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
  * It is read when the question first comes into view, and the question's answers wait for it
  * (`RequestKindSubject`). A visible review also reads again with a
  * refreshed queue entry, since other edits can invalidate its runs. A list of a hundred questions
- * reads the cards of those the person reaches and not every one at its opening. A read that fails
- * says so in the content; the question can still be answered from its own words.
+ * reads the cards of those the person reaches and not every one at its opening.
+ *
+ * `failed` says that no read of this card has brought it: the content says so, and the question can
+ * still be answered from its own words. It stands while the card is read again, so what waited for
+ * the first read is not taken away by the next, and a card already here outlives a failed one.
  */
 export function useQuestionItem(
   entry: () => InputRequestEntry,
@@ -29,27 +32,29 @@ export function useQuestionItem(
   const failed = shallowRef(false)
   const seen = useElementVisibility(element)
   let read = ''
-  let generation = 0
+  let started = 0
+  /** The latest read whose card stands here: one that began before it brings nothing newer. */
+  let landed = 0
   watch(
     [seen, entry, wanted],
     async ([visible, current, want]) => {
       const key = targetIdentity(current.target)
       if (key !== read) {
-        generation += 1
+        landed = started
         item.value = null
+        failed.value = false
       }
       if (!visible || !want || (key === read && !liveReview())) return
       read = key
-      const token = ++generation
-      failed.value = false
+      const token = ++started
       try {
         const found = await fetchWorkItem(current.request.reference, current.target.space_ref)
-        if (token === generation) item.value = found
+        if (token <= landed) return
+        landed = token
+        item.value = found
+        failed.value = false
       } catch {
-        if (token === generation) {
-          failed.value = true
-          item.value = null
-        }
+        if (token > landed && !item.value) failed.value = true
       }
     },
     { immediate: true },

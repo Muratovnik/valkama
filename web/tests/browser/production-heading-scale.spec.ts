@@ -190,7 +190,7 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
   ])
 })
 
-test("a question's groups stand under the card's discussion and in the questions' dialog", async ({
+test("a question's groups stand under the card's discussion and in the questions' section", async ({
   page,
 }) => {
   const { drawer, card } = await openQuestion(page, [
