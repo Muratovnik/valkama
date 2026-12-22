@@ -269,9 +269,8 @@ describe('one population above the stage', () => {
     expect(empty.emitted('create')).toHaveLength(1)
     empty.unmount()
     const hidden = workspace({ routeState: { query: 'no such title' } })
-    expect(hidden.text()).toContain(
-      messages.en.workBrief.hidden.replace('{count}', String(space.length)),
-    )
+    const count = String(space.length)
+    expect(hidden.text()).toContain(messages.en.workBrief.hidden.replace('{count}', count))
     await getButton(hidden, 'Search for “no such title” in all projects').trigger('click')
     expect(hidden.emitted('find')).toEqual([['no such title']])
     const reset = hidden
