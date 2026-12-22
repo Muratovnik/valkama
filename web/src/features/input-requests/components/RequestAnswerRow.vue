@@ -185,7 +185,8 @@ const boxes = computed(() =>
       blocked: Boolean(answer.blocked) || places.value !== null,
       controls: opens?.open ? opens.controls : undefined,
       expanded: opens?.open,
-      hint: told ? '' : answer.effect,
+      // One that waits says why alone, not what it would do.
+      hint: told || answer.blocked ? '' : answer.effect,
       why: answer.blocked ? props.blockedId : told,
       variant: answer.approves ? ('primary' as const) : ('secondary' as const),
       word: answer.label,
@@ -198,9 +199,11 @@ function roomAt(at: number) {
   const steps = props.answers.flatMap((answer, index) => {
     if (!answer.twoStep) return []
     const { back, confirm } = stepPlaces(index, shown.length)
-    return [...(back === at ? [t('requests.back')] : []), ...(confirm === at ? [answer.word] : [])]
+    const { word } = answer.widest ?? answer
+    return [...(back === at ? [t('requests.back')] : []), ...(confirm === at ? [word] : [])]
   })
-  return [shown[at]?.label ?? '', ...steps].join('\n')
+  const own = shown[at]
+  return [(own?.widest ?? own)?.label ?? '', ...steps].join('\n')
 }
 /** The answers past the row's, in its menu; one that asks is asked once the menu has gone. */
 const more = computed(() =>

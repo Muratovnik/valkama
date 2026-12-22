@@ -268,7 +268,8 @@ for (const [width, height] of cancelViewports) {
       index === 0 ? { status: 409, json: CHANGED_LIST } : {},
     )
     const menu = await openStateMenu(page, drawer)
-    await expect(menu.getByRole('option')).toHaveText(['In progress', 'Put off…', 'Cancel…'])
+    const moves = ['In progress', 'Start on my word', 'Put off…', 'Cancel…']
+    await expect(menu.getByRole('option')).toHaveText(moves)
     await page.getByRole('option', { name: 'Cancel…' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Cancel goal' })

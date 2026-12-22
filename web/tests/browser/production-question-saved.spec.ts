@@ -47,7 +47,7 @@ for (const [answer, decision, width] of [
     const { dialog, card, requests } = await openKinds(page, [entry], width)
     await page.setViewportSize({ width, height: 844 })
     const here = dialog.locator('.request-card')
-    const boxes = here.getByRole('checkbox')
+    const boxes = here.locator('[data-findings]').getByRole('checkbox')
     await expect(boxes).toHaveCount(4)
     await boxes.nth(1).uncheck()
     await boxes.nth(3).uncheck()

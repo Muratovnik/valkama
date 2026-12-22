@@ -88,7 +88,7 @@ const answered = (entry: InputRequestEntry, answers: InputRequestEntry['request'
 })
 
 /** The list as its host holds it: the drafts the list hands back, and nothing else. */
-function list(entry: InputRequestEntry) {
+function list(entry: InputRequestEntry, locale: 'en' | 'ru' = 'en') {
   const wrapper: Wrapper = mount(RequestList, {
     props: {
       answered: [],
@@ -105,7 +105,7 @@ function list(entry: InputRequestEntry) {
       },
     },
     attachTo: document.body,
-    global: { plugins: [createAppI18n('en')] },
+    global: { plugins: [createAppI18n(locale)] },
   })
   wrappers.push(wrapper)
   return wrapper
@@ -132,7 +132,7 @@ const button = (wrapper: Wrapper, name: string) =>
       .find((one) => one.text() === name),
     `button ${name}`,
   )
-/** What the foot's button is described by: the reason it is unavailable, and its own hint. */
+/** What the foot's button is described by: the reason it is unavailable, or its own hint. */
 const described = (wrapper: Wrapper, name: string) =>
   button(wrapper, name).attributes('aria-describedby')?.split(' ')
 async function untickAll(wrapper: Wrapper) {
@@ -161,6 +161,31 @@ describe('a group of findings', () => {
       ['main-29', true],
     ])
     expect(answers(wrapper)).toEqual(['Approve: do (2)', 'Put off…', 'Don’t do…'])
+  })
+
+  it('holds from the start the room of the count each button says once a finding is unticked', async () => {
+    const wrapper = list(group())
+    const rooms = () =>
+      wrapper.findAll('.request-held').map((box) => box.attributes('data-room')?.split('\n'))
+    const before = rooms()
+    expect(before.map((room) => room?.[0])).toEqual([
+      'Approve: do (2)',
+      'Put off…',
+      'Don’t do (2)…',
+    ])
+    // The box that confirms a drop, beside the one that says it, holds the drop's own count.
+    expect(before[1]).toContain('Don’t do (2)')
+    await present(boxes(wrapper)[0], 'the first finding').setValue(false)
+    expect(answers(wrapper)).toEqual(['Approve: do (1)', 'Put off…', 'Don’t do (1)…'])
+    expect(rooms()).toEqual(before)
+  })
+
+  it('ends the line of a far day with one full stop', () => {
+    vi.useFakeTimers({ now: new Date(2020, 0, 1, 12), toFake: ['Date'] })
+    const wrapper = list(putOffProposed(), 'ru')
+    expect(wrapper.get('[data-request-effect]').text()).toBe(
+      'Цель с отмеченными находками будет ждать до 2 января 2026.',
+    )
   })
 
   it('approves in one press the putting off an agent proposed, the day left to the server', async () => {
@@ -208,7 +233,7 @@ describe('a group of findings', () => {
     expect(reason.text()).toBe(UNTICKED)
     for (const name of ['Approve: do (0)', 'Put off…']) {
       expect(button(wrapper, name).attributes()).toHaveProperty('disabled')
-      expect(described(wrapper, name)).toContain(reason.attributes('id'))
+      expect(described(wrapper, name)).toEqual([reason.attributes('id')])
     }
     expect(button(wrapper, 'Don’t do (0)…').attributes()).not.toHaveProperty('disabled')
     expect(answerInputRequest).not.toHaveBeenCalled()
@@ -242,7 +267,7 @@ describe('a group of findings', () => {
     // Said under Put off alone: the line under the answers keeps only its room.
     expect(wrapper.find('.request-blocked').exists()).toBe(false)
     for (const name of ['Put off', 'Approve: do (0)'])
-      expect(described(wrapper, name)).toContain(reason.attributes('id'))
+      expect(described(wrapper, name)).toEqual([reason.attributes('id')])
     expect(answerInputRequest).not.toHaveBeenCalled()
   })
 

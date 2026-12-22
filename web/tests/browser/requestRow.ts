@@ -173,7 +173,7 @@ function expectOneLineWhereItFits(measured: Row, what: string) {
 /**
  * A question's row of answers stands inside its record, whole: the row is no wider than the
  * question's foot, every button stands inside the record's frame, and none cuts its words to keep
- * a line. Measured against the frame, not the row, since a row that cannot wrap widens itself
+ * a line; a button of a sign alone has none, and its press reaches past its box. Measured against the frame, not the row, since a row that cannot wrap widens itself
  * past the foot with what it holds: at 390px in Russian the four answers of a task an agent moves
  * into a goal ran 121px past the record, «Не делать» out of the window.
  */
@@ -189,7 +189,8 @@ export async function expectInside(row: Locator, what: string) {
     return {
       cut: shown
         .filter((button) => button.scrollWidth > button.clientWidth + 0.5)
-        .map((button) => (button.textContent ?? '').trim()),
+        .map((button) => (button.textContent ?? '').trim())
+        .filter((words) => words !== ''),
       foot: box(node.closest('.request-foot')),
       frame: box(node.closest('.request-card')),
       members: shown.map((button) => ({ ...box(button), name: (button.textContent ?? '').trim() })),

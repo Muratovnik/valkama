@@ -147,11 +147,18 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
   // Beside a proposal to put off, the same answer with a day of the person's own.
   const another = !approves && picksDay && proposal?.option === LATER
   const deed = another ? words.otherDay() : words.deed(option, day) || label
-  const said = n === null ? deed : words.counted(deed, n)
   const twoStep = ASKS_FIRST.has(option)
   // «…» says a press asks for more; the agent's proposal to drop work says only what it approves.
   const asksMore = picksDay || (twoStep && option !== CANCEL && !approves)
-  const shown = asksMore ? words.opens(said) : said
+  const saying = (count: number | null) => {
+    const said = count === null ? deed : words.counted(deed, count)
+    const shown = asksMore ? words.opens(said) : said
+    return {
+      label: approves ? words.approval(option, shown) : capital(shown),
+      word: capital(said),
+    }
+  }
+  const counts = ticks && countOf(option, { ...offer, ticking: 0 }, approves) !== null
   return {
     answer: { [ANSWER_FIELD]: option },
     deed: capital(deed),
@@ -160,8 +167,8 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
       listed: option === CANCEL && n !== null,
       onWord: starts.start?.onWord,
     }),
-    label: approves ? words.approval(option, shown) : capital(shown),
-    word: capital(said),
+    ...saying(n),
+    ...(counts ? { widest: saying(ticks.total) } : {}),
     ...(approves ? { approves: true as const } : {}),
     ...(cancels ? { cancels: { field: CANCELS_FIELD } } : {}),
     ...starts,

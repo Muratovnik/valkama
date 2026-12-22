@@ -7,6 +7,7 @@ const NEAREST = 364 * 24 * 60 * 60 * 1000
  * A moment work is put off until, as the owner reads it. A day comes back at its midnight in UTC,
  * so it is said as that day, wherever the reader is; a time is said as the reader's own clock has
  * it. A day a year away or more is said with its year: «until March 1» read as the nearest March.
+ * Russian ends such a day with «г.», which is left out: a sentence the day ended had two full stops.
  * A value that is no moment is said as it came.
  */
 export function usePutOffDay(): (value: string) => string {
@@ -22,6 +23,6 @@ export function usePutOffDay(): (value: string) => string {
       month: 'long',
       ...(far ? { year: 'numeric' } : {}),
       timeZone: 'UTC',
-    })
+    }).replace(/\sг\.$/u, '')
   }
 }

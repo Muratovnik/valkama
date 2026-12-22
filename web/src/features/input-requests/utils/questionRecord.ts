@@ -79,6 +79,8 @@ export interface KindAnswer {
   ticks?: Ticks
   /** Its first press writes nothing and asks in place, as Don't answer does. */
   twoStep?: true
+  /** Its words at their widest, with a group's whole count, where it can come to say one. */
+  widest?: { label: string; word: string }
 }
 
 /**

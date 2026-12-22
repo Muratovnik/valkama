@@ -3864,7 +3864,8 @@ drop. A question nobody proposes an answer to has no main button and nowhere say
 row holds three buttons, and an answer past them stands in the menu after them («More answers»):
 a fourth button went to a line of its own. A line over the buttons, ending where they do, says
 what comes of the proposal, or of the first answer, named, where there is none, and of putting
-off while its choice of a day stands open; every other button says what comes of it in its hint.
+off while its choice of a day stands open; every other button says what comes of it in its hint,
+and one that waits for a finding says only why.
 An answer that cancels work asks first, the approved one too, as Don't answer does: its own box
 says Back, the box beside it says the answer in the danger's ink, and the line over them names it
 with what comes of it: «Confirm “Don't do”: the goal and the ticked findings are cancelled». The
