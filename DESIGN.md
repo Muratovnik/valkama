@@ -4191,15 +4191,23 @@ it, stands what the decision needs of its task: the closing summary and the cond
 card shows them, read only. A review and a goal say theirs over their own answers, so they are not
 said twice. In a section under 752px wide, a phone's or a pane's, the list and the question stand in
 turn: the list first, since there nobody chooses for the reader, and over a question the way back
-«To the list» in the tabs' place.
+«To the list» in the tabs' place. It takes focus to the question's row, or, where the list has
+none for it, to the row at the list's Tab stop.
 
 Once an answer is in, the next question that waits comes on show with focus on it. The answered
 one stays instead where how it ended is to be read: a changed answer, one that carried nothing out
 or lost a part, one whose status was asked for, any answered one at a time, and the last. A reader
 who has gone elsewhere stays there. A question answered in another window stays on show and says so,
 with what was typed in it kept; an address of one that no longer waits brings it from its own read.
+One that still waits and is on show from outside the narrowing, by its address, stands in the list
+and counts in the tab's number and in «Question N of M» alike.
 Drafts live as long as those of a card: across another question, tab, section, a closed tab and a
-refresh. The section's tab carries the mark of unsent words, and a refresh asks before them.
+refresh. The section's tab carries the mark of unsent words, and a refresh asks before them. So
+unsent words are always somewhere to be read: a question answered elsewhere that holds some stands
+among those that wait, not under the fold of the day's answers, and says how it ended; one that is
+gone with its task leaves its words over the list, under «The question is gone, but your draft is
+still here:», with «Delete draft», the only thing that removes them. While its question cannot be
+read, a draft is kept and the question is asked for again at the next read of the list.
 
 Between the workspace's tabs and the first question stands the section's own row of tabs alone.
 Everything that changes how the questions are shown is in the one menu at its end: the list or one

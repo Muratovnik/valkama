@@ -42,6 +42,7 @@ export const RequestsHost = defineComponent({
       },
       open: () => props.open,
       place: () => place.value,
+      read: () => true,
       scope: () => props.scope,
     })
     watch(
@@ -74,6 +75,13 @@ export const RequestsHost = defineComponent({
 
 /** The rows of the list, each question in its place, whichever is on show. */
 export const requestRows = (wrapper: VueWrapper) => wrapper.findAll('.request-row')
+
+/** Whether the page would ask before it is left, as it does over a draft. */
+export function asksBeforeLeaving() {
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
 
 /** The titles the list holds, in its order. */
 export const rowTitles = (wrapper: VueWrapper) =>

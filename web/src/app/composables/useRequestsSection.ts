@@ -26,6 +26,7 @@ import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
  */
 export function useRequestsSection({
   active,
+  read,
   ready,
   resume,
   select,
@@ -39,6 +40,8 @@ export function useRequestsSection({
   /** The tabs without what this section adds to them: its unsent words mark its own (`dirty`). */
   tabs: Readonly<Ref<readonly Entry[]>>
   visible: Readonly<Ref<readonly string[]>>
+  /** The window has a rail and a title to count in: one that shows a document alone has not. */
+  read: () => boolean
   resume: (route: PlatformRoute) => void
   select: (key: string) => void
   updateState: (key: string, state: PlatformRoute['state'], mode: 'push' | 'replace') => void
@@ -84,6 +87,7 @@ export function useRequestsSection({
     },
     open: () => shown.value,
     place: () => address.value.place,
+    read,
     scope: () => scope.value,
   })
   provideInbox(inbox)

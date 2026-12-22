@@ -25,6 +25,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useElementSize } from '@vueuse/core'
 
+import RequestLostDrafts from '@/features/input-requests/components/RequestLostDrafts.vue'
 import RequestNavigator from '@/features/input-requests/components/RequestNavigator.vue'
 import RequestTriageDue from '@/features/input-requests/components/RequestTriageDue.vue'
 import type { Inbox, ShownList } from '@/features/input-requests/composables/useInbox.ts'
@@ -149,7 +150,7 @@ const kind = computed(() => {
     ? ''
     : (inbox.list?.kindOptions?.find(({ value }) => value === inbox.kindTab)?.label ?? '')
 })
-/** The chip or the entry pressed is gone with the narrowing: focus goes to the tab it is of. */
+/** The chip, the entry or the button pressed is gone with what it ended: focus goes to the tab. */
 async function keepFocus() {
   await nextTick()
   if (focusOnNothing())
@@ -157,6 +158,10 @@ async function keepFocus() {
 }
 function narrowTo(scope: QuestionScope | null) {
   inbox.narrow(scope)
+  void keepFocus()
+}
+function dropDraft(key: string) {
+  inbox.drop(key)
   void keepFocus()
 }
 function everyKind() {
@@ -271,6 +276,11 @@ const noFindings = computed(() =>
         @exit="everyKind"
       />
     </div>
+    <RequestLostDrafts
+      v-if="inbox.lost.length && inbox.inList && !inItsTurn"
+      :drafts="inbox.lost"
+      @drop="dropDraft"
+    />
     <TabPanel
       v-show="inbox.inList"
       class="inbox-questions"

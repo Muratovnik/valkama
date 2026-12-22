@@ -86,7 +86,9 @@ function walk(event: KeyboardEvent) {
 }
 /** The row of a question by its identity, while the list draws one. */
 const rowOf = (key: string) => buttons()[rows.value.findIndex((row) => row.key === key)] ?? null
-defineExpose({ rowOf })
+/** The row that Tab stops at. */
+const stopRow = () => rowOf(stop.value ?? '')
+defineExpose({ rowOf, stopRow })
 </script>
 
 <template>

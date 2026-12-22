@@ -16,6 +16,13 @@ const pending = strictObject({
 export const storedDraft = (draft: RequestDraft) =>
   pending.safeParse(draft).success ? JSON.stringify(draft) : null
 
+/** Every word of a draft whose question, with the names of its fields, is no longer there. */
+export function draftText({ answers, comments, note }: RequestDraft): string {
+  return [...Object.values(answers), ...Object.values(comments), note]
+    .flatMap((value) => (typeof value === 'string' && value.trim() ? [value.trim()] : []))
+    .join('\n\n')
+}
+
 export function readStoredDraft(source: string | undefined): RequestDraft | null {
   if (!source) return null
   try {

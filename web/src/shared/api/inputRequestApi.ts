@@ -46,6 +46,9 @@ export class InputRequestError extends Error {
   }
 }
 
+/** The question a read named is not in Valkama any more. */
+export const isGone = (error: unknown) => error instanceof InputRequestError && error.status === 404
+
 async function request(url: string, init?: RequestInit): Promise<unknown> {
   const { response, payload } = await readJsonResponse(url, init)
   if (!response.ok) {

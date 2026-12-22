@@ -261,9 +261,9 @@ const {
   write: writeRoute,
   translate: moduleName,
 })
-// What waits for an answer, in its own tab and counted in the navigation: see the composable.
 const requests = useRequestsSection({
   active,
+  read: () => documentPage.value === null,
   ready: workspaceReady,
   resume,
   select,

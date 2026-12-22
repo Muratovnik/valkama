@@ -3,9 +3,9 @@
  * the sessions waiting in their client, what is new, the list of questions and the way through
  * them: which of those that wait is on show and how many they are, the steps to the one before
  * and after, the way back to the list, what the question's task has come to, how the reading of
- * one its address names went, what was put aside, and the
- * line of a space whose stack waits for a triage review past its thresholds, with the way to
- * that space's board narrowed to the stack's cards no review has marked.
+ * one its address names went, a draft whose question is gone, what was put aside, and the line
+ * of a space whose stack waits for a triage review past its thresholds, with the way to that
+ * space's board narrowed to the stack's cards no review has marked.
  */
 export const requestHubMessages = {
   en: {
@@ -18,6 +18,8 @@ export const requestHubMessages = {
       toList: 'To the list',
       questions: 'Questions',
       draft: 'Draft',
+      lostDraft: 'The question is gone, but your draft is still here:',
+      dropDraft: 'Delete draft',
       context: 'What {reference} has come to',
       contextUnread: 'The outcome and the conditions of the task could not be read.',
       question: {
@@ -94,6 +96,8 @@ export const requestHubMessages = {
       toList: 'К списку',
       questions: 'Вопросы',
       draft: 'Черновик',
+      lostDraft: 'Вопроса больше нет, а черновик остался:',
+      dropDraft: 'Удалить черновик',
       context: 'Что сделано по {reference}',
       contextUnread: 'Не удалось прочитать итог и условия задачи.',
       question: {

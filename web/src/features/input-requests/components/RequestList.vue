@@ -228,7 +228,13 @@ const reader = ref<HTMLElement | null>(null)
 const index = ref<HTMLElement | null>(null)
 const rows = ref<InstanceType<typeof RequestIndex> | null>(null)
 const answeredRows = ref<InstanceType<typeof RequestIndex> | null>(null)
+const answeredFold = ref<InstanceType<typeof VDisclosure> | null>(null)
 const rowOf = (key: string) => rows.value?.rowOf(key) ?? answeredRows.value?.rowOf(key)
+/** Where the list takes the keyboard back: at this question, else at its Tab stop, else its end. */
+const wayIn = (key: string) =>
+  rowOf(key) ??
+  rows.value?.stopRow() ??
+  (answeredFold.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>('button')
 
 /** The list and the question stand in turn, and which of the two stands now. */
 const inTurn = computed(() => props.narrow && !sequenceActive.value)
@@ -276,14 +282,17 @@ function showNext(entry: InputRequestEntry, right: FocusRight, mode: 'push' | 'r
   else emit('choose', entry, mode)
 }
 watch(
-  chosenKey,
-  async (key, before) => {
-    if (before && reader.value) reader.value.scrollTop = 0
-    arrive()
-    if (key || !before || !inTurn.value) return
-    // Back in the list: what held focus went with the question, so its row takes it.
+  [chosenKey, onQuestion],
+  async ([key, on], [before, wasOn]) => {
+    if (key !== before) {
+      if (before && reader.value) reader.value.scrollTop = 0
+      arrive()
+    }
+    if (on || !wasOn || !inTurn.value) return
+    // Back in the list: what held focus went with the question, so its row takes it. One that is
+    // gone, or stands under the closed fold of the day's answers, has no row to give.
     await nextTick()
-    NO_FOCUS_RIGHT.take(() => moveFocus(rowOf(before)))
+    NO_FOCUS_RIGHT.take(() => moveFocus(wayIn(before)))
   },
   { flush: 'post' },
 )
@@ -553,6 +562,7 @@ defineExpose({
           />
           <VDisclosure
             v-if="result"
+            ref="answeredFold"
             v-model:open="answeredOpen"
           >
             <template #summary>{{ answeredLabel }}</template>
