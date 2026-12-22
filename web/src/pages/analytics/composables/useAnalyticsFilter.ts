@@ -18,8 +18,9 @@
  * has lasted, and said once for the page (`useReadWaitReport`); a read that failed says so there.
  *
  * A chip names its value as the menu names it, from one list, in the dimensions' order. A goal's
- * or a stage's says that its subtasks are counted, «Goal MAIN-1 with subtasks: Launch», and is
- * named by the page's answer (`namedItems`) where it spent nothing itself in the period.
+ * or a stage's says that its subtasks are counted, cancelled ones too, «Goal MAIN-1 with subtasks,
+ * including cancelled: Launch», and is named by the page's answer (`namedItems`) where it spent
+ * nothing itself in the period.
  */
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

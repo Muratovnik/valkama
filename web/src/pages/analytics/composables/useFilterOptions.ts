@@ -58,7 +58,7 @@ export function useFilterOptions(words: ReturnType<typeof useSpendingWords>) {
 
   /**
    * What a chip calls a goal or a stage, whose filter reads its whole tree, in its two parts:
-   * «Goal » and «MAIN-1 with subtasks»; null for any other value.
+   * «Goal » and «MAIN-1 with subtasks, including cancelled»; null for any other value.
    */
   function treeName(value: UsageGroupValue) {
     if ((value.kind !== 'goal' && value.kind !== 'stage') || !value.reference) return null

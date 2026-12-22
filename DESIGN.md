@@ -4505,8 +4505,9 @@ filters all apply. «Add to filter» in a value's panel adds to the same filter,
 reads as it did. A goal or a stage admits the work on everything under it now, cancelled items
 too, by the one tree its card and the Volumes column «Including cancelled» add up, so the three give one sum over
 one period; a stretch of work is on one item, so a session that worked on two of them counts to
-each what it spent there. The menu says «With subtasks» under such a value, and its chip says it
-in place of the dimension, «Goal MAIN-1 with subtasks: Launch» («Цель MAIN-1 с подзадачами:
+each what it spent there. The menu says «With subtasks, including cancelled» under such a value,
+in the Volumes column's own word, and its chip says it in place of the dimension, «Goal MAIN-1
+with subtasks, including cancelled: Launch» («Цель MAIN-1 с подзадачами, с отменёнными:
 Launch»), named by the page's answer where the goal spent nothing itself in the period; with no
 room whole it drops the word «Goal» and the end of its title first. A row of the breakdown and the side panel
 opened from it stay the item's own work, and the panel gives the tree's figures of all time
