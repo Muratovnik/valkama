@@ -63,7 +63,7 @@ export interface RailTileModel {
     used: number
   } | null
   /** What the tile's figures do not cover, said under them, and in its hint in full. */
-  note?: { detail: string; text: string; }
+  note?: { detail: string; text: string }
   /** The note last said, whose room the tile keeps while it cannot say one. */
   noteRoom?: string
 }

@@ -97,7 +97,9 @@ export function useQuotaTiles(options: {
     const accounts = quota.accounts.filter((account) => account.no_source)
     if (!accounts.length) return undefined
     const left = t(`analytics.quota.tile.${named ? 'moreUnread' : 'unread'}`, accounts.length)
-    const shares = accounts.map((account) => account.unread_time_share).filter((share) => share !== null)
+    const shares = accounts
+      .map((account) => account.unread_time_share)
+      .filter((share) => share !== null)
     if (!shares.length) return { text: left, detail: t('analytics.quota.panel.noSource') }
     // Every share is of the same time, so they add up; rounding may carry the sum past the whole.
     const whole = Math.min(

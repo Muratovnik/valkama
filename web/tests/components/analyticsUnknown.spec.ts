@@ -138,8 +138,7 @@ const absent = (page: VueWrapper) =>
   spendOf(page)
     .findAll('.donut-chart [data-absent]')
     .map((one) => one.findAll('span').map((part) => plain(part.text())))
-const legend = (page: VueWrapper) =>
-  seriesEntries(spendOf(page)).map((one) => plain(one.text()))
+const legend = (page: VueWrapper) => seriesEntries(spendOf(page)).map((one) => plain(one.text()))
 const PRICED = ['m-a≈ $10.00 · 77%', 'm-b≈ $3.00 · 23%']
 
 it('names each model with no price under the ring with its tokens, the most first, and in no share', async () => {

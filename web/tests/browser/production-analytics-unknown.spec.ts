@@ -78,7 +78,9 @@ test('with every account read and every model priced neither line stands', async
     accounts: quota.accounts.filter((account) => !account.no_source),
   })
   await openModels(page, 'en')
-  await expect(page.locator('.analytics-rail [data-section="quota_week"]')).toContainText('88% used')
+  await expect(page.locator('.analytics-rail [data-section="quota_week"]')).toContainText(
+    '88% used',
+  )
   await expect(weekNote(page)).toHaveCount(0)
   await expect(absent(page)).toHaveCount(0)
 })
