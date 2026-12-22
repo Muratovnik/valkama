@@ -4351,9 +4351,17 @@ The Timeline draws recorded state and call tracks for sessions, work items and
 goals. Subagents keep their own tracks. The work-item strip shows workflow states
 and time held without activity by the holder. A short coverage summary says when
 some runs have no stored timeline. The session id has a separate copy action.
-The Waits section groups measured holding time and running
-time separately. Selecting a longest example opens its exact moment on the
-Timeline within the current Analytics view.
+The Waits section opens on the waits by task and session, what waited for a person first: a row
+names its task, a link to its card, over its session, and says apart how long the session stood
+until a person answered it, until a person wrote after its turn, and on anything else. The order
+is by whole minutes of the first, then by the second, then by all of it. The longest wait of a row
+says what it was, a question or a permission, and opens its exact moment on the Timeline within
+the current Analytics view. The table opens on twenty rows and «Show all N» opens the rest. A
+notice that comes while the only open call is a question to the person is that question, not a
+permission. The other groupings, by state, tool, command, program and hook, keep holding time and
+running time in columns of their own. The «ⓘ» says that a wait is in the report once it has ended:
+what waits now stands in the queue. Ranked by state alone, the section said how long work waited
+and never which.
 
 Each column has one scroll: the rail scrolls, the panel scrolls, and inside the panel only a
 dimension's table scrolls up and down, in its own frame about the window's height. Only a row

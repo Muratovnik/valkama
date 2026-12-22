@@ -5,11 +5,25 @@ export const analyticsWaitsMessages = {
     apply: 'Show waits',
     group: 'Group by',
     groups: {
+      work: 'Task and session',
       state: 'State',
       tool: 'Tool',
       class: 'Command type',
       program: 'Program',
       hook: 'Hook',
+    },
+    about: {
+      ended:
+        'A wait is in the report once it has ended. What waits for you now stands in the queue on the left.',
+      person:
+        'An answer is waited for by a question, a permission or a notice in the middle of a turn; a message, by a session whose turn ended.',
+    },
+    byWork: {
+      work: 'Task and session',
+      answer: 'Waited for an answer',
+      message: 'Waited for a message',
+      other: 'Other waits',
+      all: 'Show all {count}',
     },
     coverage: 'Measured runs in scope: {current} of {total}, before filtering time and calls.',
     states: 'Time by state',
@@ -39,11 +53,25 @@ export const analyticsWaitsMessages = {
     apply: 'Показать ожидания',
     group: 'Группировать по',
     groups: {
+      work: 'Задача и сессия',
       state: 'Состояние',
       tool: 'Инструмент',
       class: 'Тип команды',
       program: 'Программа',
       hook: 'Хук',
+    },
+    about: {
+      ended:
+        'Ожидание попадает в отчёт, когда закончилось. Что ждёт вас сейчас, видно в очереди слева.',
+      person:
+        'Ответа ждут вопрос, запрос разрешения или уведомление посреди хода; сообщения — сессия, которая закончила ход.',
+    },
+    byWork: {
+      work: 'Задача и сессия',
+      answer: 'Ждала ответа',
+      message: 'Ждала сообщения',
+      other: 'Другие ожидания',
+      all: 'Показать все {count}',
     },
     coverage: 'Измерено прогонов в охвате: {current} из {total}, до фильтрации времени и вызовов.',
     states: 'Время по состояниям',

@@ -1220,6 +1220,26 @@ def _labels(
     return {}
 
 
+def _named(dimension: str, value: Value, labels: Mapping[str, dict]) -> dict:
+    return {
+        # Work on no item, a session's own launch class, an item naming no project
+        # and one naming several are groups of their own.
+        **item_usage.value(value, unknown=dimension not in _NONE_IS_A_VALUE),
+        **_UNNAMED.get(dimension, {}),
+        **(labels.get(value, {}) if isinstance(value, str) else {}),
+    }
+
+
+def named_values(
+    conn: sqlite3.Connection, dimension: str, values: Iterable[str | None]
+) -> dict[str | None, dict]:
+    """Items or sessions as the usage read names them, for another read that groups by them."""
+
+    found = set(values)
+    labels = _labels(conn, dimension, {value for value in found if value is not None}, (), {})
+    return {value: _named(dimension, value, labels) for value in found}
+
+
 class _Namer:
     """Turns a group's raw values into the objects the answer carries."""
 
@@ -1256,13 +1276,8 @@ class _Namer:
                 "class": klass,
                 "subject": subject,
             }
-        named = value if isinstance(value, str) else None
         return {
-            # Work on no item, a session's own launch class, an item naming no project
-            # and one naming several are groups of their own.
-            **item_usage.value(value, unknown=dimension not in _NONE_IS_A_VALUE),
-            **_UNNAMED.get(dimension, {}),
-            **(self.labels[index].get(named, {}) if named is not None else {}),
+            **_named(dimension, value, self.labels[index]),
             **(self._combinations(index, sets) if value is item_usage.SEVERAL else {}),
         }
 

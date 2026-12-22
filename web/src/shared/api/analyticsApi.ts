@@ -94,7 +94,7 @@ const combinedProjectSchema = strictObject({
  * several (`unknown` false) and for a value the store does not hold (`unknown` true); the names
  * beside it are the ones a card shows.
  */
-const groupValueSchema = strictObject({
+export const groupValueSchema = strictObject({
   id: boundedText(VALUE, 512).nullable(),
   unknown: z.boolean(),
   reference: boundedText(WORK_ITEM_REFERENCE, 20).nullable().optional(),

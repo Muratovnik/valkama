@@ -3181,12 +3181,24 @@ have no current timeline. `client_limits` names unavailable client measurements.
 `GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
 reference parameters, or reads across the period when the scope is omitted.
 It accepts the usage filters, a goal's or a stage's with everything under it, `client`, `by` (`state` by default, `tool`,
-`class`, `program`, or `hook`) and `limit` (10 longest cases per group by
+`class`, `program`, `hook`, or `work`) and `limit` (10 longest cases per group by
 default). The `waits` member gives coverage, state totals and the measured
 holding and running time of each group. A group's `median` and `p90` use the
 `holding_measured` cases. `longest` supplies the run and moment for each case.
 
 Both GETs read saved history and return the normal Analytics interface version.
+`by=work` groups the waits by task and session. `subject` names both as the usage
+read's `work_item` and `executor` groups do. `person` holds the seconds the agent
+stood until a person answered it (`answer`: a question, a permission or a notice)
+and until a person wrote after its turn ended (`message`). The groups with the
+longest `answer` in whole minutes come first, then those with the longest
+`message`. `longest` keeps to the same order and names each case's `state`. With
+any other `by` these fields are `null`. A wait is in the report once it has ended.
+
+Claude Code sends a `permission_prompt` notice for its own question to the person
+as well. The wait counts as `human.question` when that question is the only call
+open, and as `human.permission` otherwise.
+
 Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
 
 ### MCP activity and journal coverage

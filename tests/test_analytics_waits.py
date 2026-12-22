@@ -8,7 +8,17 @@ import unittest
 from server import cli
 from server.analytics import api, usage, waits
 from server.analytics.waits import Example, Sample, summarize
-from server.telemetry.usage_states import BACKGROUND, CALL, HOOK, TOOL
+from server.telemetry.usage_states import (
+    BACKGROUND,
+    CALL,
+    GAP,
+    HOOK,
+    HUMAN_PERMISSION,
+    HUMAN_PROMPT,
+    HUMAN_QUESTION,
+    MODEL,
+    TOOL,
+)
 from server.telemetry.usage_store import READING
 from tests.analytics_fixtures import UsageStore, stamp
 
@@ -110,7 +120,7 @@ class StoredWaitsTests(UsageStore):
                 finally:
                     self.conn.set_trace_callback(None)
                 self.assertEqual(report["seconds_by_state"], {TOOL: 192})
-                if by == "hook":
+                if by in ("hook", "work"):
                     self.assertEqual(report["groups"], [])
                 elif by == "state":
                     self.assertEqual(report["groups"][0]["count"], 24)
@@ -136,6 +146,47 @@ class StoredWaitsTests(UsageStore):
                 (run, at, state, stamp(start), stamp(end), end - start, item)
                 for at, (state, start, end, item) in enumerate(rows)
             ],
+        )
+
+    def test_by_work_the_tasks_that_waited_for_a_person_come_first(self) -> None:
+        asked_reference, asked = self.item("Asked")
+        _, left = self.item("Left after its turn")
+        _, machine = self.item("Ran in the background")
+        self.states(
+            "one",
+            (HUMAN_QUESTION, 0, 200, asked),
+            (TOOL, 200, 4000, asked),
+            (BACKGROUND, 4000, 4900, asked),
+            (HUMAN_PERMISSION, 4900, 5000, asked),
+        )
+        # An answer in seconds puts no task before one a person kept waiting longer.
+        self.states("two", (HUMAN_PROMPT, 0, 3000, left), (GAP, 3000, 8000, left))
+        self.states("three", (HUMAN_QUESTION, 0, 5, machine), (BACKGROUND, 5, 8000, machine))
+        self.states("four", (HUMAN_PROMPT, 0, 600, None), (MODEL, 600, 700, None))
+        period = usage.query(start=stamp(0), end=stamp(9000))
+        groups = waits.read(self.conn, waits.query(period, by="work"))["groups"]
+        self.assertEqual(
+            [
+                (asked, "one", {"answer": 300, "message": 0}, 1200),
+                (left, "two", {"answer": 0, "message": 3000}, 3000),
+                (None, "four", {"answer": 0, "message": 600}, 600),
+                (machine, "three", {"answer": 5, "message": 0}, 8000),
+            ],
+            [
+                (
+                    group["subject"]["work_item"]["id"],
+                    group["subject"]["executor"]["id"],
+                    group["person"],
+                    group["held"],
+                )
+                for group in groups
+            ],
+        )
+        self.assertEqual(asked_reference, groups[0]["subject"]["work_item"]["reference"])
+        # The longest wait of the first task is its background command, and a person's leads.
+        self.assertEqual(
+            [HUMAN_QUESTION, HUMAN_PERMISSION, BACKGROUND],
+            [case["state"] for case in groups[0]["longest"]],
         )
 
     def test_a_run_whose_transcript_was_never_found_is_in_no_period(self) -> None:
