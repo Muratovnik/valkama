@@ -135,7 +135,7 @@ export function goalRow(input: GoalRowInput): GoalRow {
 }
 
 /** A category's line of the numbers: its tasks, goals and stages, and its oldest card. */
-function categoryLine(category: Category, tasks: number, filtered: boolean) {
+function categoryLine(category: Category, tasks: number, filtered: boolean, fresh = 0) {
   const open = category !== 'completed' && category !== 'cancelled'
   return {
     category,
@@ -150,6 +150,7 @@ function categoryLine(category: Category, tasks: number, filtered: boolean) {
             since: SINCE,
           }
         : null,
+    unreviewed: category === 'triage' ? fresh : null,
   }
 }
 
@@ -180,6 +181,8 @@ export interface VolumesInput {
   taskLabels?: string[]
   /** Commits on no card; null where their list cannot be read. */
   unattached?: number | null
+  /** The cards in triage no review has marked; none by default. */
+  unreviewed?: number
   /** Questions waiting for the owner. */
   waiting?: number
 }
@@ -225,12 +228,13 @@ export function volumesAnswer(input: VolumesInput = {}) {
       attached_work: input.attachedWork ?? false,
       counts: {
         categories: CATEGORIES.map((category) =>
-          categoryLine(category, input.categories?.[category] ?? 0, filtered),
+          categoryLine(category, input.categories?.[category] ?? 0, filtered, input.unreviewed),
         ),
         task_labels:
           input.taskLabels ?? (input.outside?.byLabel ?? []).flatMap((row) => row.label ?? []),
         waiting_owner: {
           count: input.waiting ?? 0,
+          sessions: 0,
           oldest: input.waiting ? { request_id: uuid(2), reference: 'MAIN-1', since: SINCE } : null,
         },
         unattached_commits: input.unattached === undefined ? 0 : input.unattached,

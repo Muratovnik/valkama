@@ -49,6 +49,7 @@ from . import (
     request_model,
     service,
     split,
+    start_word,
     states,
     triage,
 )
@@ -494,7 +495,8 @@ def carry_out(
     2. A ticked task that no longer lies under the goal in triage takes no part and
        stays as it is.
     3. `do` with a ticked task left accepts the goal, and by the cascade the ticked
-       tasks under it in triage; `later` puts the goal off until the answer's `until`,
+       tasks under it in triage, and holds it when the answer says to start on the
+       owner's word (`start_word`); `later` puts the goal off until the answer's `until`,
        or else the agent's, as `owner: later`, the tasks lying under it. `do` or `later`
        with none left no longer applies, and the action ends `dropped`, the goal
        staying in triage. `drop` cancels each ticked task under the goal in triage as
@@ -541,9 +543,11 @@ def carry_out(
         return done
     outcome = pending.CARRIED_OUT if answer == action.params.get("answer") else pending.DECLINED
     pending.end(conn, action, outcome, author=author)
-    # The owner makes the write; its events say who asked for it, as the question does.
-    with service.asked_by(pending.asker(conn, action, str(row["author"]))):
+    # The owner makes the write; its events say who asked for it, where it is what was asked.
+    with service.asked_by(pending.asker_as_proposed(conn, action, str(row["author"]), answers)):
         _answer(conn, action, goal, kept, answers, note, author)
+        if answer == request_model.RETURN_DO:
+            start_word.follow_answer(conn, action.work_item_id, answers, str(row["author"]))
     return done
 
 

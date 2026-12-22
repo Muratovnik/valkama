@@ -163,6 +163,23 @@ class SpoolLineTests(unittest.TestCase):
         notice = event("notification", Uids()(), minute(0), notification_type="permission_prompt")
         self.assertIsNone(self.back(notice, reason="Claude needs your permission"))
 
+    def test_a_question_comes_back_as_one_and_no_other_notice_can(self) -> None:
+        for sent, kept in (("permission_prompt", turns.QUESTION), ("elicitation_dialog", None)):
+            with self.subTest(sent):
+                notice = normalize.lifecycle_event(
+                    "claude",
+                    "notification",
+                    {"session_id": SESSION, "notification_type": sent},
+                    event_uid="00000000-0000-4000-8000-000000000001",
+                    occurred_at=minute(0),
+                    question=True,
+                )
+                assert notice is not None
+                self.assertEqual(kept, notice.source)
+                self.assertEqual((notice, "2026-10-31T11:00:00.000Z"), self.back(notice))
+                self.assertIsNone(self.back(notice, source="AskUserQuestion"))
+                self.assertIsNone(self.back(notice, source=turns.QUESTION, reason="idle_prompt"))
+
     def test_a_resume_under_a_hook_that_cannot_record_one_is_set_aside(self) -> None:
         resumed = normalize.resume_event(
             "post-tool-use",

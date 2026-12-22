@@ -20,7 +20,7 @@
  * lanes — carries `data-column-track` with the state's id. The root that owns
  * the track animation carries `data-board-columns`.
  */
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { usePreferredReducedMotion } from '@vueuse/core'
@@ -41,6 +41,8 @@ import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardGrouping } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import { newestClosedFirst } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
+import { visitLanding } from '@/widgets/work-item-views/utils/listVisit.ts'
+import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
 import { orderedWork, QUEUE_ORDER } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
@@ -218,13 +220,15 @@ const { columnWidth, measured } = useColumnFit(flatRoot, flatRoot, () => columns
 let openedSpace: string | undefined
 watch(
   [flatRoot, () => props.spaceId, measured],
-  ([board, space, { width }]) => {
+  async ([board, space, { width }]) => {
     if (!board || width === null || openedSpace === space) return
     openedSpace = space
     if (props.filtered || board.scrollLeft || board.contains(document.activeElement)) return
 
     const first = firstColumn.value
     if (!first || first === columns.value[0]) return
+    // The width can be known in the flush that mounts the board, before the columns take it.
+    await nextTick()
     const target = board.querySelector(`[data-column-track="${first.state.state_id}"]`)
     if (target) showAcross(target)
   },
@@ -416,7 +420,33 @@ watch(
   },
   { flush: 'post' },
 )
-defineExpose({ revealTarget, revealFirst })
+
+const columnViews = useTemplateRef<InstanceType<typeof WorkItemColumn>[]>('columnViews')
+/** The cards the board shows as it is read: down each open column, or lane by lane. */
+const visitReferences = computed(() =>
+  grouped.value
+    ? (laneView.value?.readingOrder ?? [])
+    : columns.value
+        .filter((column) => !isFolded(column.state))
+        .flatMap((column) => column.items.map((item) => item.reference)),
+)
+const captureVisit = (reference: string): ListVisit => ({
+  reference,
+  references: visitReferences.value,
+})
+/** Puts the reader back on the card a visit went on to, or on the nearest one still here. */
+async function restoreVisit(visit: ListVisit) {
+  const reference = visitLanding(visit, visitReferences.value)
+  if (!reference) return
+  laneView.value?.drawTo(reference)
+  for (const column of columnViews.value ?? []) column.drawTo(reference)
+  await nextTick()
+  const tile = root.value?.querySelector(`[data-board-tile="${CSS.escape(reference)}"]`)
+  if (!tile) return
+  placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
+  if (grouped.value) clearOfHeading(tile)
+}
+defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitReferences })
 </script>
 
 <template>
@@ -472,6 +502,7 @@ defineExpose({ revealTarget, revealFirst })
         />
         <WorkItemColumn
           v-else
+          ref="columnViews"
           :state="column.state"
           :items="column.items"
           :selected-id="props.selectedId"

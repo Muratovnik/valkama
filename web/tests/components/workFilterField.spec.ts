@@ -55,6 +55,7 @@ const everywhere = (text: string) => `Search for “${text}” in all projects`
 const CONDITIONS_AFTER = [
   'Waiting for my answer',
   'Awaiting triage',
+  'Has an outcome',
   'From another space',
   'Closed in a period',
 ]
@@ -178,8 +179,8 @@ describe('the Work filter field', () => {
     element.focus()
     await input(wrapper).trigger('keydown', { key: 'ArrowDown' })
     expect(highlighted(wrapper)).toBe('Workable')
-    // Past the other five conditions and «State».
-    for (let step = 0; step < 7; step += 1)
+    // Past the other six conditions and «State».
+    for (let step = 0; step < 8; step += 1)
       await input(wrapper).trigger('keydown', { key: 'ArrowDown' })
     expect(highlighted(wrapper)).toBe('Kind')
     await input(wrapper).trigger('keydown', { key: 'Enter' })

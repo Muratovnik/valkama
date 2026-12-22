@@ -9,9 +9,8 @@
  * Long waits show their status and duration beside the task context. The node and its fold stand on the root, which is how Escape
  * finds it around focus, and the device keeps whether it is open, each fold on its own.
  *
- * It stands on the grid of the rows it folds: its arrow in their lead's column and its
- * words where their numbers start, from the lead the list declares (`--nav-tree-lead`,
- * `--nav-tree-arrow-end`).
+ * It stands on the grid of the rows it folds: its arrow in their lead's column and its words
+ * where their titles start (`--space-nav-lead`).
  */
 import { computed } from 'vue'
 
@@ -88,17 +87,16 @@ const lines = computed(() => (props.node.startsWith('long:') ? 2 : 1))
   gap: var(--space-half);
 }
 
-/* A row's box, one step in from the space as a row is (`NavWorkRow`). It is a fold and
-   not a place, so its words are quieter than a row's title. */
+/* A row's box (`NavWorkRow`). It is a fold and not a place, so its words are quieter than a
+   row's title. */
 .nav-fold-toggle {
   display: grid;
-  grid-template-columns: var(--nav-tree-lead, 24px) minmax(0, 1fr);
-  gap: var(--space-1);
+  grid-template-columns: var(--space-nav-lead) minmax(0, 1fr);
   align-items: center;
   width: 100%;
-  min-height: var(--size-control-inline);
+  min-height: var(--space-6);
   padding-block: 0;
-  padding-inline: calc(var(--space-3) + var(--space-1)) var(--space-1);
+  padding-inline: 0 var(--space-1);
   border: 0;
   color: var(--color-navigation-text-muted);
   font: var(--font-detail);
@@ -125,7 +123,7 @@ const lines = computed(() => (props.node.startsWith('long:') ? 2 : 1))
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  padding-inline-end: calc(var(--nav-tree-arrow-end, 0px));
+  padding-inline: var(--space-nav-inset) var(--space-nav-gap);
 }
 
 .nav-fold-words {

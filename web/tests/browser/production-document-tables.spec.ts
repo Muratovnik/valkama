@@ -45,6 +45,22 @@ test('columns take the width their words ask for, and the rows no more height th
   const row = await heightOf(frame.locator('tbody tr').first())
   // The sentence of the first row on two lines at most, with its cell's room.
   expect(row).toBeLessThan(3 * line)
+  // The table has no room for its columns, so a sentence gives way down to the measure of prose.
+  const { width, measure } = await frame
+    .locator('td', { hasText: 'Nothing at all' })
+    .locator('.rich-cell-words')
+    .evaluate((node) => {
+      const probe = document.createElement('span')
+      probe.style.cssText = 'position: absolute; width: min(32ch, 60cqi)'
+      node.append(probe)
+      const result = {
+        width: node.getBoundingClientRect().width,
+        measure: probe.getBoundingClientRect().width,
+      }
+      probe.remove()
+      return result
+    })
+  expect(Math.abs(width - measure)).toBeLessThanOrEqual(1)
 })
 
 test('the frame is a named region, draws its edge where more is hidden, and follows the reader', async ({

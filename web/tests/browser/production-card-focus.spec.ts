@@ -30,13 +30,14 @@ const ringedControls = (page: Page) => page.locator('.drawer :is(button, a[href]
 const ringed = (control: Locator) => control.evaluate((node) => node.matches(':focus-visible'))
 
 /**
- * Where a Tab into the card goes first: its first control, the first of Back and «…»
- * that its bar holds, in that order (DESIGN.md, the card's bar). Which of them stand there
- * depends on the card: Back only after a link, «…» only once the item is read and offers
+ * Where a Tab into the card goes first: its first control that can be pressed, of the arrows to
+ * the view's neighbours, Back and «…», in that order (DESIGN.md, the card's bar). Which of them
+ * stand there depends on the card: the arrows on one opened from a board or a list, an arrow with
+ * no neighbour disabled, Back only after a link, «…» only once the item is read and offers
  * something.
  */
 const firstControl = (drawer: Locator) =>
-  drawer.locator('[data-drawer-controls]').getByRole('button').first()
+  drawer.locator('[data-drawer-controls]').getByRole('button', { disabled: false }).first()
 
 /** A page that hears routes from outside as the desktop app hands them over, from no input. */
 async function canBeHandedRoutes(page: Page) {

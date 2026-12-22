@@ -196,7 +196,7 @@ describe('where a window went', () => {
     expect(tips).toHaveLength(1)
     expect(tips[0]?.textContent).toContain(basis)
     expect(block.get('.ranked-bars').attributes('aria-label')).toBe(
-      'Breakdown of Five hours of Work by task, by API price estimate',
+      'Breakdown of Five-hour quota of Work by task, by API price estimate',
     )
   })
 

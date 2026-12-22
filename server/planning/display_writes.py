@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 
 from ..hooks import notify, turns
 from ..reference_sql import format_reference
+from . import questions
 from .acknowledgements import work_item_url
 
 #: Sessions whose place is kept; past this the oldest goes, so a session that ended
@@ -149,10 +150,12 @@ _ITEMS = (
     " JOIN workflow_states s ON s.state_id = w.state_id"
     " WHERE w.work_item_id IN (SELECT value FROM json_each(?))"
 )
-#: A question asked through a comment's list is the comment's, not one to the owner.
+#: A question asked through a comment's list is the comment's, not one to the owner, and
+#: the hold of a goal that starts on the owner's word asks them nothing now.
 #: The move a claim makes, starting the item, records the claim as its reason.
 _EVENTS = (
-    "SELECT e.work_item_id, e.action, r.comment_id IS NULL, e.call_id,"
+    "SELECT e.work_item_id, e.action,"  # noqa: S608 - constant predicate
+    f" r.comment_id IS NULL AND NOT ({questions.START_HOLD}), e.call_id,"
     " e.action = 'transitioned' AND e.detail LIKE '%: claimed' FROM work_item_events e"
     " LEFT JOIN work_item_requests r ON e.action = 'request_created' AND r.request_id = e.detail"
     " WHERE e.work_item_id IN (SELECT value FROM json_each(?))"

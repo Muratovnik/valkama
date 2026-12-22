@@ -16,6 +16,7 @@ import { volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { boardSpace } from './boardFixtures.ts'
 import { addressState, chips, serveSpace, shownTiles } from './filterPage.ts'
+import { inboxTab } from './inboxPage.ts'
 import { globalScope, spaceRef, spaceScope } from './planningFixtures.ts'
 import { installQuestions } from './questionBackend.ts'
 import { WORDS as ANSWERS } from './questionGroupsPage.ts'
@@ -50,9 +51,6 @@ const WORDS = {
   ],
 } as const
 /** What the line's action and the condition it opens the board with are called. */
-const QUESTIONS = { en: 'Questions', ru: 'Вопросы' } as const
-const KINDS = { en: 'Kinds of question', ru: 'Виды вопросов' } as const
-const FINDINGS = { en: /^Findings \(/u, ru: /^Находки \(/u } as const
 const SHOW = { en: 'Show findings', ru: 'Показать находки' } as const
 const AWAITING = { en: 'Awaiting triage', ru: 'Ждёт разбора' } as const
 /** Where the line's action stands: beside its words, or, at a phone's width, under them. */
@@ -112,27 +110,18 @@ for (const { width, locale, under } of CASES) {
     const records = dialog.locator('[data-request-waiting]')
     await expect(records).toHaveCount(2)
     await expect(dialog).toHaveCSS('transform', 'none')
-    const questions = dialog.getByRole('tab', {
-      name: QUESTIONS[locale],
-      exact: true,
-    })
+    const questions = inboxTab(dialog, 'answer')
     const first = await box(records.first())
-    const toolbar = await box(dialog.locator('.request-toolbar'))
-    const filters = await box(
-      dialog.getByRole('tablist', {
-        name: KINDS[locale],
-      }),
-    )
-    const gaps = [filters.y - toolbar.y - toolbar.height, first.y - filters.y - filters.height]
-    for (const gap of gaps) {
-      expect(gap).toBeGreaterThanOrEqual(8)
-      expect(gap).toBeLessThanOrEqual(20)
-    }
-    expect(Math.max(...gaps) - Math.min(...gaps), `gaps: ${gaps.join(', ')}`).toBeLessThanOrEqual(4)
+    // The first question stands right under the row of tabs.
+    const bar = await box(dialog.getByRole('tablist'))
+    expect(first.y - bar.y - bar.height).toBeGreaterThanOrEqual(8)
+    expect(first.y - bar.y - bar.height).toBeLessThanOrEqual(20)
     const column = await box(dialog)
-    const findings = dialog.getByRole('tab', { name: FINDINGS[locale] })
+    const findings = inboxTab(dialog, 'findings')
     const tab = await box(findings)
-    const panel = await box(dialog.getByRole('tabpanel', { name: QUESTIONS[locale], exact: true }))
+    const panel = await box(
+      dialog.getByRole('tabpanel').filter({ has: page.locator('[data-request-waiting]') }),
+    )
     expect(tab.y + tab.height).toBeLessThanOrEqual(panel.y)
     const lines = dialog.locator('[data-triage-due]')
     await expect(lines.first()).toBeHidden()
@@ -165,8 +154,8 @@ for (const { width, locale, under } of CASES) {
     await expect(records.first()).toBeVisible()
     // When returning to the list, keyboard focus must expose
     // the whole action, including when a sticky question title has several lines.
-    const { do: take, later, drop } = ANSWERS[locale]
-    for (const name of [take, later, drop]) {
+    const { approve, later, drop } = ANSWERS[locale]
+    for (const name of [approve(3), later, drop]) {
       const answer = dialog.getByRole('button', { name, exact: true })
       await answer.focus()
       await expect(answer).toBeFocused()
@@ -237,13 +226,13 @@ test('a filtered report offers the whole stack and opens exactly those cards', a
   const dialog = page.getByRole('dialog', { name: 'Ждут моего ответа', exact: true })
   const chip = dialog.locator('[data-part="scope"]')
   await expect(chip).toHaveText('Main · Дефект · ui')
-  await dialog.getByRole('tab', { name: /^Итоги ходов/u }).click()
+  await inboxTab(dialog, 'news').click()
   await expect(chip).toHaveText('Main · Дефект · ui')
-  await expect(dialog).toContainText('Итоги ходов из основного хранилища.')
-  await dialog.getByRole('tab', { name: 'Находки (2)' }).click()
-  await expect(chip).toHaveText('Main')
-  await expect(dialog).toContainText('Находки во всём пространстве Main.')
-  await expect(dialog).not.toContainText('только на задачах вида')
+  await expect(inboxTab(dialog, 'findings')).toHaveText('Разобрать 2')
+  await inboxTab(dialog, 'findings').click()
+  await expect(dialog).toContainText(
+    'Находки всего пространства: фильтры по проекту, виду и меткам здесь не действуют.',
+  )
   await dialog.screenshot({ path: info.outputPath('findings-from-filtered-volumes-390.png') })
   await dialog.getByRole('button', { name: /Показать находки пространства Main/u }).click()
   await expect.poll(() => addressState(page)).toEqual({ triage: true })
@@ -273,7 +262,7 @@ for (const { width, locale } of [
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
     await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
     const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
-    await dialog.getByRole('tab', { name: FINDINGS[locale] }).click()
+    await inboxTab(dialog, 'findings').click()
     const main = dialog.locator('[data-triage-due="MAIN"]')
     await expect(main.getByRole('button')).toHaveText(SHOW[locale])
     await dialog.screenshot({ path: testInfo.outputPath(`triage-show-${width}-${locale}.png`) })

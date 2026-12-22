@@ -3,6 +3,9 @@
  * The current inventory and the work closed in the selected period have separate headings.
  * The snapshot heading explains the short ages present below it, once for each kind of wait.
  *
+ * «Не разобрано» says under its figure how many of its cards are new, those no triage review has
+ * marked, and its hint what the word means, in the words of the Work bar (`useWorkBarLine`).
+ *
  * A category's number counts its tasks, goals and stages, which the board's filter by category
  * shows together; under a filter only tasks match, and the number counts them alone. A number
  * opens the place that shows exactly what it counts (`volumesTargets`): an open category the board
@@ -89,12 +92,20 @@ const counted = computed<VolumesNumber[]>(() => {
             stages: n(row.stages),
           })
     const age = row.oldest ? words.age(row.oldest.since, props.now) : ''
+    const fresh = row.unreviewed
+      ? t('volumes.numbers.new', { count: n(row.unreviewed) }, row.unreviewed)
+      : ''
     return {
       key: row.category,
       label: t(`workItem.category.${row.category}`),
       figure: n(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
-      under: age,
-      hint: [parts, age && t('volumes.numbers.oldestCard', { age }), opensWords(target)]
+      under: [fresh, age].filter(Boolean).join(' · '),
+      hint: [
+        parts,
+        fresh && t('volumes.numbers.newMeans'),
+        age && t('volumes.numbers.oldestCard', { age }),
+        opensWords(target),
+      ]
         .filter(Boolean)
         .join(' · '),
       target,
@@ -112,6 +123,7 @@ const counted = computed<VolumesNumber[]>(() => {
       figure: n(waiting.count),
       under: waitingAge,
       hint: [
+        waiting.sessions > 0 && t('volumes.numbers.waitingSessions', { n: n(waiting.sessions) }),
         waitingAge && t('volumes.numbers.oldestQuestion', { age: waitingAge }),
         opensWords(WAITING_TARGET),
       ]

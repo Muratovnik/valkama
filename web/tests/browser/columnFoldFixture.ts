@@ -67,6 +67,8 @@ const accepted = { ...container, state: null, acceptance: { basis: 'owner', at: 
 const under = (parent: number) => ({ parent_id: identity(parent) })
 const ready = (withheld: string[]) => ({ workable: withheld.length === 0, withheld })
 
+const SUMMARIZED = { left_with_summary: true }
+
 export const GOAL = 'Carry the queue into the board'
 export const STAGE = 'Mute what the queue holds back'
 
@@ -87,6 +89,11 @@ const space = [
   brief(609, 'Work a blocker holds', 'ready', { ...ready(['waits']), waits_for: ['MAIN-610'] }),
   brief(610, 'The blocker, at work', 'dev', { ...under(604), withheld: ['not_ready', 'held'] }),
   brief(611, 'Work put off', 'deferred', {}),
+  brief(612, 'Work left with its outcome written', 'ready', { ...ready([]), ...SUMMARIZED }),
+  brief(613, 'Work left so that also waits for an answer', 'ready', {
+    ...ready(['question']),
+    ...SUMMARIZED,
+  }),
 ]
 const links = [{ from: identity(610), to: identity(609), kind: 'blocks' }]
 
@@ -98,6 +105,9 @@ export const WORDS = {
     fold: 'Fold Deferred',
     question: 'awaits answer',
     byHand: 'by hand',
+    summarized: 'Has an outcome',
+    summarizedWhole:
+      'The task is open, but its outcome is already written: the work may be done. Read “Task outcome” on its card first',
     questionWhole: 'The queue does not give it: it waits for the owner’s answer',
     byHandWhole: 'The queue does not give it: the owner hands out work in this space by hand',
   },
@@ -107,6 +117,9 @@ export const WORDS = {
     fold: 'Свернуть «Отложено»',
     question: 'ждёт ответа',
     byHand: 'вручную',
+    summarized: 'Есть итог',
+    summarizedWhole:
+      'Задача открыта, но итог уже записан: возможно, работа сделана. Сначала прочитайте «Итог задачи» в карточке',
     questionWhole: 'Очередь её не выдаёт: она ждёт ответа владельца',
     byHandWhole: 'Очередь её не выдаёт: владелец раздаёт работу в этом пространстве вручную',
   },

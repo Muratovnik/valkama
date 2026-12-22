@@ -1,23 +1,41 @@
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 
 import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 
-import { fetchWorkItem, updateReviewedField } from '@/shared/api/planningApi.ts'
+import { fetchWorkItem, updateReviewedFields } from '@/shared/api/planningApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 import { deferred, getButton, workItemFixture } from '../fixtures/workItem.ts'
+import { labelField, typeLabel } from '../support/bulkLabels.ts'
 
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
-  updateReviewedField: vi.fn(),
+  updateReviewedFields: vi.fn(),
   fetchWorkItem: vi.fn(),
 }))
+
+beforeEach(() => localStorage.clear())
+
+function mountList(items: InstanceType<typeof PlanningBulkEdit>['$props']['items']) {
+  return mount(PlanningBulkEdit, {
+    props: {
+      space: { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' },
+      items,
+    },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      stubs: { teleport: true },
+    },
+    attachTo: document.body,
+  })
+}
 
 it('uses the filtered board selection, preserves reviewed revisions and clears on a new filter', async () => {
   const first = workItemFixture('Select this task', 2)
@@ -41,11 +59,11 @@ it('uses the filtered board selection, preserves reviewed revisions and clears o
     },
     attachTo: document.body,
   })
-  vi.mocked(updateReviewedField).mockClear().mockRejectedValueOnce(new Error('Conflict'))
+  vi.mocked(updateReviewedFields).mockClear().mockRejectedValueOnce(new Error('Conflict'))
   const click = (name: string) => getButton(wrapper, name).trigger('click')
   try {
     expect(wrapper.text()).toContain('Editable: 2 of 3')
-    await click('All matches (2)')
+    await click('Open matches (2)')
     expect(wrapper.text()).toContain('Selected: 2')
     await wrapper.setProps({
       boardFilter: { ...EMPTY_WORK_FILTER, text: 'Select' },
@@ -53,14 +71,13 @@ it('uses the filtered board selection, preserves reviewed revisions and clears o
       matches: 1,
     })
     expect(wrapper.text()).toContain('Selection cleared')
-    expect(getButton(wrapper, 'Add label').attributes('disabled')).toBeDefined()
+    expect(getButton(wrapper, 'Choose action (0)').attributes('disabled')).toBeDefined()
     await wrapper.setProps({ boardFilter: EMPTY_WORK_FILTER, items: [first, same], matches: 2 })
     expect(wrapper.text()).toContain('Selected: 0')
-    await click('All matches (2)')
+    await click('Open matches (2)')
     await wrapper.setProps({ items: [first, { ...same, revision: 5, labels: [] }] })
-    await click('Add label')
-    expect(wrapper.findAllComponents(VTextInput)).toHaveLength(1)
-    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await click('Choose action (2)')
+    await typeLabel(wrapper, 'review')
     await click('Preview (2)')
     expect(wrapper.get('[role=dialog]').text()).toContain('Selected: 2')
     expect(wrapper.text()).toContain('The task changed.')
@@ -75,19 +92,16 @@ it('uses the filtered board selection, preserves reviewed revisions and clears o
     await click('Read current version')
     await flushPromises()
     expect(wrapper.text()).toContain('Already set')
-    expect(updateReviewedField).not.toHaveBeenCalled()
+    expect(updateReviewedFields).not.toHaveBeenCalled()
     await click('Apply (1)')
     await flushPromises()
-    expect(updateReviewedField).toHaveBeenCalledExactlyOnceWith(
-      first.work_item_id,
-      2,
-      'add_label',
-      'review',
-    )
+    expect(updateReviewedFields).toHaveBeenCalledExactlyOnceWith(first.work_item_id, 2, {
+      labels_add: ['review'],
+    })
     expect(getButton(wrapper, 'Read current version').exists()).toBe(true)
   } finally {
     wrapper.unmount()
-    vi.mocked(updateReviewedField).mockReset()
+    vi.mocked(updateReviewedFields).mockReset()
   }
 })
 
@@ -107,14 +121,7 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
     work_item_id: '00000000-0000-4000-8000-000000000001',
   }
   const space = { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' }
-  const wrapper = mount(PlanningBulkEdit, {
-    props: { space, items: [first, second, foreign] },
-    global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
-      stubs: { teleport: true },
-    },
-    attachTo: document.body,
-  })
+  const wrapper = mountList([first, second, foreign])
   try {
     expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(2)
     const boxes = wrapper.findAll<HTMLInputElement>('input[type=checkbox]')
@@ -127,133 +134,127 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
     await clear.trigger('click')
     await boxes[1]?.trigger('click', { shiftKey: true })
     expect(boxes.map((box) => box.element.checked)).toEqual([false, true])
-    await getButton(wrapper, 'Replace with all matches (2)').trigger('click')
+    await getButton(wrapper, 'Replace with open matches (2)').trigger('click')
     await getButton(wrapper, 'Choose action (2)').trigger('click')
-    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await typeLabel(wrapper, 'review')
     await getButton(wrapper, 'Preview (2)').trigger('click')
     expect(wrapper.findAll('.bulk-preview')).toHaveLength(2)
     expect(wrapper.text()).not.toContain('ABC-1')
-    expect(updateReviewedField).not.toHaveBeenCalled()
-    vi.mocked(updateReviewedField)
+    expect(updateReviewedFields).not.toHaveBeenCalled()
+    vi.mocked(updateReviewedFields)
       .mockResolvedValueOnce({ ...first, revision: 3, labels: ['review'] })
       .mockRejectedValueOnce(new Error('Conflict'))
     await getButton(wrapper, 'Apply (2)').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Saved')
-    expect(wrapper.text().match(/Restore previous labels/gu)).toHaveLength(1)
-    expect(updateReviewedField).toHaveBeenNthCalledWith(
-      2,
-      second.work_item_id,
-      2,
-      'add_label',
-      'review',
-    )
+    const undos = () => wrapper.findAll('button').filter((button) => button.text() === 'Undo')
+    expect(undos()).toHaveLength(1)
+    expect(updateReviewedFields).toHaveBeenNthCalledWith(2, second.work_item_id, 2, {
+      labels_add: ['review'],
+    })
     vi.mocked(fetchWorkItem).mockResolvedValue({ ...second, revision: 4, labels: ['agent-label'] })
     await getButton(wrapper, 'Read current version').trigger('click')
     await flushPromises()
     expect(fetchWorkItem).toHaveBeenCalledWith(second.reference, space)
-    expect(wrapper.text()).toContain('"agent-label" → "agent-label", "review"')
-    expect(updateReviewedField).toHaveBeenCalledTimes(2)
-    vi.mocked(updateReviewedField).mockResolvedValueOnce({
+    expect(wrapper.text()).toContain('Labels: "agent-label" → "agent-label", "review"')
+    expect(updateReviewedFields).toHaveBeenCalledTimes(2)
+    vi.mocked(updateReviewedFields).mockResolvedValueOnce({
       ...second,
       revision: 5,
       labels: ['agent-label', 'review'],
     })
     await getButton(wrapper, 'Apply to this task').trigger('click')
     await flushPromises()
-    expect(updateReviewedField).toHaveBeenNthCalledWith(
-      3,
-      second.work_item_id,
-      4,
-      'add_label',
-      'review',
-    )
+    expect(updateReviewedFields).toHaveBeenNthCalledWith(3, second.work_item_id, 4, {
+      labels_add: ['review'],
+    })
     expect(wrapper.get('.bulk-rows').text().match(/Saved/gu)).toHaveLength(2)
     const pending = deferred<typeof first>()
-    vi.mocked(updateReviewedField).mockReturnValueOnce(pending.promise)
-    const restore = getButton(wrapper, 'Restore previous labels')
+    vi.mocked(fetchWorkItem).mockResolvedValueOnce({ ...first, revision: 3, labels: ['review'] })
+    vi.mocked(updateReviewedFields).mockReturnValueOnce(pending.promise)
+    const restore = getButton(wrapper, 'Undo')
     await Promise.all([restore.trigger('click'), restore.trigger('click')])
-    expect(updateReviewedField).toHaveBeenCalledTimes(4)
-    expect(updateReviewedField).toHaveBeenLastCalledWith(
-      first.work_item_id,
-      3,
-      'remove_label',
-      'review',
-    )
+    await flushPromises()
+    expect(updateReviewedFields).toHaveBeenCalledTimes(4)
+    expect(updateReviewedFields).toHaveBeenLastCalledWith(first.work_item_id, 3, {
+      labels_remove: ['review'],
+    })
     pending.resolve({ ...first, revision: 4 })
     await flushPromises()
-    expect(wrapper.text()).toContain('Restored to No labels')
-    vi.mocked(updateReviewedField).mockRejectedValueOnce(new Error('Lost response'))
-    await getButton(wrapper, 'Restore previous labels').trigger('click')
+    expect(undos()).toHaveLength(1)
+    // The answer is lost: the row offers the same return again, and a later label stays.
+    const later = { ...second, revision: 6, labels: ['agent-label', 'later', 'review'] }
+    vi.mocked(fetchWorkItem).mockResolvedValue(later)
+    vi.mocked(updateReviewedFields).mockRejectedValueOnce(new Error('Lost response'))
+    await getButton(wrapper, 'Undo').trigger('click')
     await flushPromises()
-    expect(updateReviewedField).toHaveBeenLastCalledWith(
-      second.work_item_id,
-      5,
-      'remove_label',
-      'review',
-    )
-    expect(wrapper.text()).toContain('Could not confirm the restore')
-    vi.mocked(fetchWorkItem).mockResolvedValueOnce({
-      ...second,
-      revision: 6,
-      labels: ['later', 'review'],
+    expect(wrapper.text()).toContain('Could not confirm the undo')
+    vi.mocked(updateReviewedFields).mockResolvedValueOnce({
+      ...later,
+      revision: 7,
+      labels: ['agent-label', 'later'],
     })
-    await getButton(wrapper, 'Read current version').trigger('click')
+    await getButton(wrapper, 'Undo').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('Current value: "later", "review"')
-    expect(wrapper.text()).not.toContain('Restore previous labels')
+    expect(updateReviewedFields).toHaveBeenLastCalledWith(second.work_item_id, 6, {
+      labels_remove: ['review'],
+    })
+    expect(undos()).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Apply to this task')
-    expect(updateReviewedField).toHaveBeenCalledTimes(5)
   } finally {
     wrapper.unmount()
   }
 })
 
-it.each([
-  ['Set priority', 'Restore previous priority', 'priority', 'high'],
-  ['Remove label', 'Restore previous labels', 'add_label', 'review'],
-])('restores only the changed row after %s', async (operation, restore, inverse, value) => {
+it('writes the labels and the priority of a task at once and takes both back alone', async () => {
   const first = { ...workItemFixture('Task', 7), labels: ['review', 'keep'] }
-  const after = {
-    ...first,
-    revision: 8,
-    ...(inverse === 'priority' ? { priority: 'medium' as const } : { labels: ['keep'] }),
-  }
+  const after = { ...first, revision: 8, priority: 'low' as const, labels: ['keep', 'ready'] }
   const same = {
     ...after,
     reference: 'QA-321',
     work_item_id: '00000000-0000-4000-8000-000000000321',
   }
-  vi.mocked(updateReviewedField)
-    .mockClear()
-    .mockResolvedValueOnce(after)
-    .mockResolvedValueOnce({ ...first, revision: 9 })
-  const wrapper = mount(PlanningBulkEdit, {
-    props: {
-      space: { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' },
-      items: [first, same],
-    },
-    global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
-      stubs: { teleport: true },
-    },
-    attachTo: document.body,
-  })
+  vi.mocked(updateReviewedFields).mockReset().mockResolvedValueOnce(after)
+  const wrapper = mountList([first, same])
   try {
-    await getButton(wrapper, 'Replace with all matches (2)').trigger('click')
+    await getButton(wrapper, 'Replace with open matches (2)').trigger('click')
     await getButton(wrapper, 'Choose action (2)').trigger('click')
-    await wrapper.getComponent(VTextInput).get('input').setValue('review')
-    await getButton(wrapper, operation).trigger('click')
+    await flushPromises()
+    // The words typed as the step opens are a label: its first field has the focus.
+    expect(document.activeElement).toBe(labelField(wrapper, 'Add labels').element)
+    expect(getButton(wrapper, 'Preview (2)').attributes('disabled')).toBeDefined()
+    await typeLabel(wrapper, 'ready')
+    // Only a label the tasks carry can come off them, so other words choose nothing.
+    await typeLabel(wrapper, 'unknown', 'Remove labels')
+    await typeLabel(wrapper, 'review', 'Remove labels')
+    wrapper.getComponent(ChoiceSelect).vm.$emit('update:modelValue', 'low')
     await getButton(wrapper, 'Preview (2)').trigger('click')
-    expect(wrapper.text()).toContain('Already set')
+    await flushPromises()
+    expect(wrapper.findAll('[data-bulk-plan] p').map((line) => line.text())).toEqual([
+      'Add the label “ready”: 1 task',
+      'Remove the label “review”: 1 task',
+      'Priority “Low”: 1 task',
+      'Already set: 1 task',
+    ])
     await getButton(wrapper, 'Apply (1)').trigger('click')
     await flushPromises()
-    await getButton(wrapper, restore).trigger('click')
+    expect(updateReviewedFields).toHaveBeenCalledExactlyOnceWith(first.work_item_id, 7, {
+      labels_add: ['ready'],
+      labels_remove: ['review'],
+      priority: 'low',
+    })
+    expect(getButton(wrapper, 'Undo all (1)').exists()).toBe(true)
+    vi.mocked(fetchWorkItem).mockResolvedValueOnce(after)
+    vi.mocked(updateReviewedFields).mockResolvedValueOnce({ ...first, revision: 9 })
+    await getButton(wrapper, 'Undo').trigger('click')
     await flushPromises()
-    expect(updateReviewedField).toHaveBeenCalledTimes(2)
-    expect(updateReviewedField).toHaveBeenLastCalledWith(first.work_item_id, 8, inverse, value)
-    expect(wrapper.text()).toContain('Restored to')
-    expect(wrapper.text()).not.toContain(restore)
+    expect(updateReviewedFields).toHaveBeenLastCalledWith(first.work_item_id, 8, {
+      labels_add: ['review'],
+      labels_remove: ['ready'],
+      priority: first.priority,
+    })
+    expect(wrapper.text()).toContain('Undone')
+    expect(wrapper.findAll('button').map((button) => button.text())).not.toContain('Undo')
   } finally {
     wrapper.unmount()
   }
@@ -267,9 +268,10 @@ it.each([
     selected: 'Selected: 51',
     more: 'Show more (1)',
     action: 'Choose action (51)',
-    select: 'Replace with all matches (51)',
+    select: 'Replace with open matches (51)',
     preview: 'Preview (51)',
     back: 'Edit selection',
+    label: 'Add labels',
   },
   {
     locale: 'ru',
@@ -278,12 +280,13 @@ it.each([
     selected: 'Выбрано: 51',
     more: 'Показать ещё (1)',
     action: 'К действию (51)',
-    select: 'Заменить на все по фильтру (51)',
+    select: 'Заменить на открытые по фильтру (51)',
     preview: 'Предпросмотр (51)',
     back: 'Изменить выбор',
+    label: 'Добавить метки',
   },
 ])('names the full selection and previews the hidden match in $locale', async (words) => {
-  vi.mocked(updateReviewedField).mockClear()
+  vi.mocked(updateReviewedFields).mockClear()
   const first = workItemFixture('Task', 2)
   const items = Array.from({ length: 51 }, (_, index) => {
     const number = 321 + index
@@ -315,12 +318,12 @@ it.each([
     await getButton(wrapper, words.select).trigger('click')
     expect(wrapper.get('[role=status]').text()).toContain(words.selected)
     await getButton(wrapper, words.action).trigger('click')
-    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await typeLabel(wrapper, 'review', words.label)
     await getButton(wrapper, words.preview).trigger('click')
     expect(wrapper.findAll('.bulk-preview')).toHaveLength(51)
     expect(wrapper.get('.bulk-rows').text()).toContain('QA-371')
     expect(wrapper.get('.bulk-rows').text()).not.toContain('OTHER-1')
-    expect(updateReviewedField).not.toHaveBeenCalled()
+    expect(updateReviewedFields).not.toHaveBeenCalled()
 
     await getButton(wrapper, words.back).trigger('click')
     await getButton(wrapper, words.more).trigger('click')
@@ -339,57 +342,47 @@ it('replaces hidden selections without following later matches or writing unchan
     labels: index === 52 ? ['review'] : [],
     work_item_id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
   }))
-  vi.mocked(updateReviewedField).mockClear()
-  const wrapper = mount(PlanningBulkEdit, {
-    props: {
-      items,
-      space: { space_key: 'QA', data_scope_id: '11111111-1111-4111-8111-111111111111' },
-    },
-    global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
-      stubs: { teleport: true },
-    },
-    attachTo: document.body,
-  })
+  vi.mocked(updateReviewedFields).mockClear()
+  const wrapper = mountList(items)
   try {
     const click = (name: string) => getButton(wrapper, name).trigger('click')
     const search = wrapper.getComponent(VTextInput).get('input')
-    await click('Replace with all matches (53)')
+    await click('Replace with open matches (53)')
     expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 3')
     await click('Deselect hidden (3)')
     expect(wrapper.get('[role=status]').text()).toContain('Selected: 50')
-    await click('Replace with all matches (53)')
-    await click('Select only shown (50)')
+    await click('Replace with open matches (53)')
+    await click('Select only open shown (50)')
     expect(wrapper.get('[role=status]').text()).toContain('Selected: 50')
     await click('Show more (3)')
     await search.setValue('no such task')
-    expect(getButton(wrapper, 'Replace with all matches (0)').attributes('disabled')).toBeDefined()
+    expect(getButton(wrapper, 'Replace with open matches (0)').attributes('disabled')).toBeDefined()
     await search.setValue('Target')
     expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 50')
-    await click('Replace with all matches (3)')
+    await click('Replace with open matches (3)')
     await wrapper.setProps({ items: [{ ...items[0], title: 'Target' }, ...items.slice(1)] })
     expect(wrapper.get('[role=status]').text()).toContain('Showing 4 of 4')
     expect(wrapper.get('[role=status]').text()).toContain('Selected: 3')
     await search.setValue('')
     expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 3')
     await click('Choose action (3)')
-    await wrapper.getComponent(VTextInput).get('input').setValue('review')
+    await typeLabel(wrapper, 'review')
     await click('Preview (3)')
     expect(wrapper.findAll('.bulk-preview strong').map((ref) => ref.text())).toEqual([
       'QA-51',
       'QA-52',
       'QA-53',
     ])
-    expect(updateReviewedField).not.toHaveBeenCalled()
+    expect(updateReviewedFields).not.toHaveBeenCalled()
     const pending = deferred<typeof first>()
-    vi.mocked(updateReviewedField)
+    vi.mocked(updateReviewedFields)
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValueOnce({ ...items[51], revision: 3, labels: ['review'] })
     await click('Apply (2)')
     await click('Pause after this task')
     pending.reject(new Error('Lost response'))
     await flushPromises()
-    expect(updateReviewedField).toHaveBeenCalledTimes(1)
+    expect(updateReviewedFields).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('Could not confirm the change.')
     expect(wrapper.text()).toContain('Ready to apply')
     expect(wrapper.text()).toContain('Already set')
@@ -400,7 +393,7 @@ it('replaces hidden selections without following later matches or writing unchan
     await click('Continue (1)')
     await flushPromises()
     expect(wrapper.text()).toContain('Saved')
-    expect(vi.mocked(updateReviewedField).mock.calls.map(([id]) => id)).toEqual([
+    expect(vi.mocked(updateReviewedFields).mock.calls.map(([id]) => id)).toEqual([
       items[50].work_item_id,
       items[51].work_item_id,
     ])

@@ -143,8 +143,20 @@ says what it is:
   `cancelled_blockers`, only when there are any, the cancelled items still linked
   to block it,
   `workable` whether its space's queue may give it now, and `withheld` why not,
-  as codes such as `not_ready`, `held`, `waits`, `question` or
-  `ancestor_triage`: empty exactly when it is `workable`.
+  as codes such as `not_ready`, `held`, `waits`, `question`,
+  `ancestor_triage` or `ancestor_start_on_word`: empty exactly when it is `workable`.
+- `start_on_word`, on a goal or stage, says since when it
+  [waits for the owner's word to start](work-model.md#a-goal-that-waits-for-the-owners-word),
+  `null` when it does not.
+- `left_with_summary: true`, on a card and a list row, marks an open task nobody
+  holds that already has a closing summary: its work may be done. Read `summary`
+  before taking it; the queue still gives it in its usual place.
+- `returned_from_review`, on a card, is what the owner said to fix when they last
+  returned the work: `reason` (`cut: true` past 1500 characters), `line_remarks`
+  (how many remarks on lines came with it), `at` and `request_id`. The ticks and
+  the summary are from before the return, so do what it asks first. Read cut words
+  and line remarks with `get_work_item_request`. It goes once the work enters
+  review again.
 - `lapsed_claim` (`holder`, `reason`, `at`) names whose claim the sweep released,
   why and when, until the next claim; a step marked `by_previous_holder` was
   ticked by that holder and waits for a tick that confirms it (see Claims).
@@ -178,8 +190,8 @@ await confirmation: check each and complete it, as the skill's Close section say
 | Tool | Also answers |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `applied` when it took `claim`, `checklist`, `links` or `group`; `started`; `split_from` and `moved_steps`, the ids of the steps it took, for a part split off a task, and `overridden` when `force` split it off another session's task; `waits_for_owner` (`action`, `point`, `question`, `what`) when the owner decides on it and it waits in `triage` for their answer |
-| `claim_work_item` | `started` when the claim moved the item to its active state; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `overridden` when `force` carried another holder's claim through |
+| `claim_work_item` | `started` (`from`, `to`) when the claim moved the item to its active state, with `left_with_summary: true` when the task already had a closing summary, to read before doing the work again; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `started`, `requeued` and `warnings` as `claim_work_item` gives them; `overridden` when `force` carried another holder's claim through |
 | `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
 | `merge_work_items` | `merged`: for each item, its `reference`, `state` and what it `moved` (`steps`, `comments`, `refs`, `commits`, `links`, `projects`) |
 
@@ -241,14 +253,19 @@ task's registered roots. `file_overlaps_omitted` counts overlaps past the first 
 
 ## Verification evidence
 
-After a foreground check while holding the item, read its card's `verification.runs`.
-Attach the matching run to the condition with `checklist_ticks: [{"item_id":"…","evidence":{"receipt":12}}]`.
+Run a check that proves a condition while you hold the item, in the foreground and alone on
+its line: `cd <root> && python -m unittest tests.test_x > tmp/x.log 2>&1`, and read the log in
+the next call. After a pipe (`| tail`), `; echo $?` or `|| true` the exit status is no longer
+the check's, and nothing is recorded. The hook then answers `receipt 12, passed`; the card's
+`verification.runs` lists the receipts too. Attach it to the condition with
+`checklist_ticks: [{"item_id":"…","evidence":{"receipt":12}}]`.
 Before review, repeat a stale or failed check and attach the new receipt.
 If the project's registered location changes or its worktree is removed, check the
 current checkout and attach the new receipt there. If a check cannot
 run or its client supplied no result, record the reason with `"evidence":{"skip":"…"}`.
-Name changed paths in the outcome when they belong to the work. A check may report changes
-from somebody else in the same working tree.
+Name changed paths in the outcome when they belong to the work. Once a summary is written,
+`verification.unmentioned_paths` lists the changed paths it does not name; before that it is
+empty. A check may report changes from somebody else in the same working tree.
 
 ## Writes that wait for the owner
 
@@ -272,9 +289,15 @@ write as the summary would. The same write sent again while it waits answers the
 same and writes nothing; another write of that point on the item is refused with
 `[participation]` until its question is withdrawn. Your session follows the item
 from then on, unless it holds it. The owner's answer makes the write, as the
-owner's, if it still applies: the events that record it end with `as asked by`
-and your holder label, and the action ends `carried_out`, or `declined` on an
-answer that keeps things as they are. One that no longer applies ends `dropped`,
+owner's, if it still applies: where the answer is what you asked for, the events
+that record it end with `as asked by` and your holder label; another choice, or
+another date, is the owner's own. The action ends `carried_out`, or `declined` on
+another choice. The notice of the answer says which: `The owner approved the
+proposal: …`, `The owner approved the proposal with a change: …` (another date, items
+of a group left out) or `The owner decided otherwise: the proposal was to …, the
+owner chose to …`. `do` about a goal you put off is the last: it keeps the goal
+accepted. Do not ask an approved proposal again; carry another decision out as given
+and never reverse it on your own. One that no longer applies ends `dropped`,
 with an `action_dropped` event `<point>: <why>`, and so does one whose item closes
 or merges, or that a person claims or moves meanwhile. Expiring the question,
 which only your session can do, takes the write back (`withdrawn`). A question
@@ -288,7 +311,8 @@ and `confirm` (`confirm`, `leave`); the option you asked for is recommended. Rea
 whole, the question carries `action`: `id`, `point`, `asked_by`, `asked_at`,
 `reason`, `proposed` (the `until`, the steps `removed` and `rewritten`, or the
 `summary`), `outcome`, and for `goal` and `cancel` the `cancel_list` as it stands,
-with its `list_token`; the compact form carries `purpose` and `action.point`. A
+with its `list_token`; the compact form carries `purpose` and `action.point`.
+Answered, both forms say what became of your proposal in `decided`. A
 `cancel` or a `drop` over a list that changed since you asked is refused with
 `cancel_list` and the new list, for the owner to confirm.
 
@@ -426,6 +450,7 @@ adds comments and replies, records its summary and moves its state.
 | `watch_cancel` | `{"watch_id": "…"}`, or the id alone | cancels a waiting watch your session set |
 | `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal |
 | `move_out` | `{"reason": "…", "force": false}`, not with `transition`, `defer` or `convert` | takes the item out of its goal or stage, to triage |
+| `start` | `{"when": "word", "words": "…"}`, `when` being `word` or `now`; `words` quotes the owner | on an accepted open goal or stage, makes it [wait for the owner's word to start](work-model.md#a-goal-that-waits-for-the-owners-word), or lifts that once they said so |
 
 A list group holds at most 100 entries. `checklist_ticks` can name only steps
 the item already had and a `checklist` in the same call kept; send a new step
@@ -549,8 +574,11 @@ outside 1 to 1000.
 **The card** is what a write with `verbose: true` and `claim_ready_work_item`
 answer with too: `reference`, `title`, `kind`, `priority`, `state` (`key`,
 `name`, `category`; null for an accepted open goal or stage), `open`,
-`container_state`, `acceptance`, `started_at`, `waits_for`, `cancelled_blockers`
-(only when there are any), `workable`, `withheld`, `projects` (the projects the item changes, each with its `project_id`, the
+`container_state`, `start_on_word` (a goal's or stage's only), `acceptance`,
+`started_at`, `waits_for`, `cancelled_blockers` (only when there are any),
+`workable`, `withheld`, `left_with_summary` (only when it holds),
+`returned_from_review` (only until the next review), `projects` (the
+projects the item changes, each with its `project_id`, the
 registry's `display_name`, null while the registry does not record it, and its
 `source`: `named`, `commits` or `migrated`; a goal's or stage's are those of
 every task under it), `claim_ref`, `claim_state`, `last_claim_ref`,
@@ -659,6 +687,7 @@ nothing is written.
 | ready, active, review, blocked or completed, for an item with no basis | a basis of acceptance (`acceptance`), which `force` does not carry |
 | a deferred state | refused: put work off with `defer` |
 | anything but a cancelled state, for an agent, out of triage or deferred, while the owner is asked whether to do the item or take it up again, on it or over an item with no basis | refused with `acceptance_question`, which `force` does not carry |
+| an active state, for an agent that does not hold the item, under a goal or stage that waits for the owner's word to start | refused with `start_on_word`, which `force` does not carry |
 | active, review or blocked, for a goal or stage | refused: a goal or stage is accepted (ready), completed or cancelled |
 | a triage state, for an accepted open goal or stage | refused: an accepted goal or stage is completed or cancelled |
 | a completed state, for a goal or stage never accepted, from triage or deferred | refused: a goal or stage that was not accepted is not done; not doing it is a cancellation |
@@ -679,7 +708,10 @@ An agent's move to a completed or cancelled state is also refused with
 neither its own last write on the item nor a notice from its Valkama hook, read
 while it held the item, came after the act. Without the hook, any agent's write
 counts. The refusal names what they did. The answer a cancel's
-`transition.following` names is left out; any other act still refuses it. A
+`transition.following` names is left out. So is, when you complete the item, what the
+owner's answer to a question on another item did here, such as accepting the tasks of a
+group, if your session asked that question and you were told of the answer; a cancel or
+a merge of such an item, and any other act, still refuse. A
 `comment` sent in the same `apply_work_item_changes` call does not lift it: write
 the comment in a call of its own, then close in the next. An agent's move that completes an
 item or takes it out of review is refused with `question` while a question to the
@@ -738,6 +770,7 @@ match is weak, and an item with no attached commit cannot show.
 | `[consent]` | Answer `agree`, `object` with a `reason`, or `moved_out` once `move_out` took your task out of what the cancel closes. |
 | `queue_off` | The refusal says `the owner hands out work in MAIN by hand: take the item they named with claim_work_item`: do that. |
 | `workflow_guard` or a claim refused with `[acceptance_question]` | Wait for the owner's answer, then take it. |
+| `workflow_guard` with `[start_on_word]` | The goal waits for the owner's word: do not start its work. Once the owner said to start, lift it with `start` and their words; never answer, decline or withdraw its question. |
 | `[deferral]` | Send `until` and `reason`; `until` is a day, a time with its zone, a count of 1 to 999 new comments (`3 comments`), one count and one day or time joined by `or` (`2026-12-01 or 3 comments`, never with an item), or an open item other than this one and the goals and stages over it. |
 | `[move_out]` | Give the reason the item leaves its goal or stage; an item under none, or closed, has nothing to move out of. |
 | `[parent]` | Clear a parent with `move_out`, not an edit; accept the goal or stage first, or move the item out, before accepted work goes under it. |
@@ -957,7 +990,7 @@ is true; a changed answer comes again. Both give a compact form
 unless `full` is true:
 
 ```json
-{"id": "…", "status": "answered", "question": "Which way?",
+{"id": "…", "reference": "MAIN-12", "status": "answered", "question": "Which way?",
  "answer": [{"field": "path", "value": "keep", "label": "Keep it",
              "note": "It is cheap"},
             {"field": "areas", "value": ["api"], "label": "The API",

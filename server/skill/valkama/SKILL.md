@@ -72,6 +72,8 @@ splitting one or a part off it, or handing items to other agents.
    atomic and refuses naming the holder when someone else has the item. It also
    starts the work, moving a triage, deferred or ready task to the first active
    state (the acknowledgement's `started` says so): send no transition to start.
+   `started.left_with_summary` means it already had a closing summary: read it and
+   check what is left before doing the work again.
    Read each `project_roots` directory's instructions before editing. Coordinate `file_overlaps`
    with their holders. A goal or stage is never claimed: claim a task under it.
 
@@ -421,6 +423,11 @@ or one whole with `get_work_item_request`; their forms are in
 `undecided`, and a list's `undecided: ["items"]`, is not decided: never read it
 as accepted, or as every option refused.
 
+A plan or a goal you put before the owner asks when to start in a field of its own: at
+once, or on their word. On "on my word", or when they say not to start yet, hold the
+goal with `start: {"when": "word", "words": "<what they said>"}`. Never work around the
+refusal `start_on_word`: only the owner's word [lifts it](references/work-model.md#a-goal-that-waits-for-the-owners-word).
+
 A request suits a question the work can go on without. No session waits for it:
 the answer arrives with the next read of the item, so go on with what does not
 depend on it. A question the work cannot go on without belongs in the client,
@@ -436,8 +443,10 @@ rules on where to ask come first.
 Some writes are the owner's to make, by a setting in Valkama that only the server
 reads. Act the same at any setting; the answer says what happened. A write that
 waits answers `waits_for_owner` with its `question`: nothing of it is written,
-and the server makes it when the owner answers, if it still applies. You hear the
-answer on the item, and `action_dropped` when it no longer applied. Go on with
+and the server makes it when the owner answers, if it still applies. You hear
+whether the owner approved your proposal, which you do not ask again, or decided
+otherwise, which you carry out as given and never reverse on your own; and
+`action_dropped` when it no longer applied. Go on with
 what does not depend on it; expiring the question takes the write back. A cancel
 of work other sessions hold may answer `waits_for_sessions`: each is asked to
 agree, and a day of silence passes it to the owner. Asked yourself, answer

@@ -1,10 +1,10 @@
 /**
  * The words of the questions Valkama asks, in «Needs my answer» and on the card, at a phone's,
  * a narrow and a desktop width, in both languages (DESIGN.md, the kinds of question): a cancel
- * and a return name their answers in the words of what answers them, the buttons in the list
- * and on the card, and say neither the number nor the title that the head
- * over them shows. However long the card's title and the agent's reason, the ask stands in sight
- * without «Show all».
+ * says that an agent asks for it and a return that its time has come, their answers are named by
+ * what each does, in the list and on the card, and they say neither the number nor the title that
+ * the head over them shows. However long the card's title and the agent's reason, what is asked
+ * stands in sight without «Show all».
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -58,15 +58,27 @@ const QUESTIONS = {
     }),
 } satisfies Record<string, () => InputRequestEntry>
 
-/** The answers of each question in the words of its buttons, and its ask that names them. */
+/** The answers of each question in the words of its buttons, and what it asks. */
 const WORDS: Record<Locale, Record<keyof typeof QUESTIONS, { answers: string[]; ask: string }>> = {
   ru: {
-    cancel: { answers: ['Отменить', 'Оставить'], ask: 'Отменить или оставить?' },
-    return: { answers: ['Делать', 'Позже…', 'Не делать'], ask: 'Делать, позже или не делать?' },
+    cancel: {
+      answers: ['Одобрить: отменить (2)…', 'Не отменять'],
+      ask: 'Агент просит отменить эту работу, заведённую вне его собственной.',
+    },
+    return: {
+      answers: ['Взять в работу', 'Отложить снова…', 'Не делать…'],
+      ask: 'Отложено до 3 новых комментариев, и они появились. Что делать дальше?',
+    },
   },
   en: {
-    cancel: { answers: ['Cancel', 'Keep'], ask: 'Cancel it, or keep it?' },
-    return: { answers: ['Do', 'Later…', 'Don’t do'], ask: 'Do it, later, or don’t do it?' },
+    cancel: {
+      answers: ['Approve: cancel (2)…', 'Don’t cancel'],
+      ask: 'An agent asks to cancel this work, filed outside its own.',
+    },
+    return: {
+      answers: ['Take it on', 'Put off again…', 'Don’t do…'],
+      ask: 'Put off until 3 new comments, and they have come. What next?',
+    },
   },
 }
 const SHOW_ALL = /^(?:Show all|Показать полностью)$/u

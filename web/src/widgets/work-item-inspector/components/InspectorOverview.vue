@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorDescription from '@/widgets/work-item-inspector/components/InspectorDescription.vue'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
-import InspectorSummary from '@/widgets/work-item-inspector/components/InspectorSummary.vue'
 import InspectorWatches from '@/widgets/work-item-inspector/components/InspectorWatches.vue'
 import { provideCardSteps } from '@/widgets/work-item-inspector/utils/entrySteps.ts'
 import { checklistProgress } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
@@ -16,6 +15,8 @@ import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
 import StepMark from '@/entities/work-item/components/StepMark.vue'
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
+import WorkItemOutcome from '@/entities/work-item/components/WorkItemOutcome.vue'
+import { evidenceOf } from '@/entities/work-item/utils/conditionEvidence.ts'
 
 import { uploadImage } from '@/shared/api/imageApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
@@ -70,6 +71,44 @@ const questionEntries = questions.entries
 const answerReads = questions.answerReads
 const questionsUnread = questions.unread
 const questionsCut = questions.cut
+/**
+ * The question of the task's review, which heads the card: what to check, what came of the work,
+ * what stands behind its conditions and the answers. Once it waited here it keeps its place after
+ * the answer too, or it would go from under the person who has just answered it.
+ */
+const review = shallowRef<string | null>(null)
+watch(
+  [() => props.item.work_item_id, questions.entries] as const,
+  ([identity, now], before) => {
+    if (before && identity !== before[0]) review.value = null
+    const waits = now.find(
+      ({ request }) => request.purpose === 'review' && request.status === 'pending',
+    )
+    if (waits) review.value = waits.request.request_id
+  },
+  { immediate: true },
+)
+const reviewPlace = ref<HTMLElement | null>(null)
+const lead = computed(() =>
+  review.value && reviewPlace.value ? { id: review.value, place: reviewPlace.value } : null,
+)
+/** While it waits, the outcome and the evidence stand in it, and once is enough for a card. */
+const inReview = computed(() =>
+  questions.entries.value.some(
+    ({ request }) => request.request_id === review.value && request.status === 'pending',
+  ),
+)
+/** The conditions' evidence once there is any: work not begun has nothing to vouch for. */
+const vouched = computed(
+  () =>
+    !inReview.value &&
+    (props.item.verification !== undefined || props.item.checklist.some((step) => step.done)),
+)
+/** The mark of a done step; who ticked it, and that a tick waits for another, are said beside it. */
+function stepEvidence(step: WorkItem['checklist'][number]) {
+  const evidence = evidenceOf(props.item, step)
+  return ['confirm', 'open', 'person'].includes(evidence) ? '' : evidence
+}
 /** The Refresh pressed goes with the failure it answers. */
 function readQuestions() {
   emit('hold-focus')
@@ -166,6 +205,11 @@ defineExpose({
 
 <template>
   <div class="overview">
+    <div
+      v-if="review"
+      ref="reviewPlace"
+      data-review-lead
+    />
     <!-- A line and the step's words, with no heading of its own: it answers the question
          the card is opened with, and a heading stood over one sentence. -->
     <div
@@ -211,10 +255,6 @@ defineExpose({
 
     <!-- Absent while there is no step: no action here adds one, so a heading and a
          sentence saying so held the first screen for nothing. -->
-    <WorkItemChecks
-      v-if="item.verification"
-      :item="item"
-    />
     <section
       v-if="item.checklist.length"
       ref="checklistSection"
@@ -287,18 +327,28 @@ defineExpose({
               :size="16"
             />
           </VButton>
-          <span
-            v-if="stepHolder(step)"
-            class="step-holder"
-            >{{ t(stepHolderKey(step))
-            }}<span
-              class="step-holder-dot"
-              aria-hidden="true"
-              >·</span
-            ><ExecutorLink
-              :holder="stepHolder(step)"
-              :executor="step.executor"
-          /></span>
+          <div
+            v-if="stepHolder(step) || stepEvidence(step)"
+            class="step-said"
+          >
+            <span
+              v-if="stepHolder(step)"
+              class="step-holder"
+              >{{ t(stepHolderKey(step))
+              }}<span
+                class="step-holder-dot"
+                aria-hidden="true"
+                >·</span
+              ><ExecutorLink
+                :holder="stepHolder(step)"
+                :executor="step.executor"
+            /></span>
+            <span
+              v-if="stepEvidence(step)"
+              :data-evidence="stepEvidence(step)"
+              >{{ t(`workItem.evidence.mark.${stepEvidence(step)}`) }}</span
+            >
+          </div>
           <!-- The mark and its confirmation each on a line of their own under the holder: in the
                holder's line, which never wraps, they pushed its name to a letter a line on a
                phone. -->
@@ -322,15 +372,26 @@ defineExpose({
       </ul>
     </section>
 
+    <WorkItemChecks
+      v-if="vouched"
+      class="overview-evidence"
+      :item="item"
+    />
     <InspectorWatches
       :item="item"
       :writable="writable"
       @cancel="(watchId) => emit('cancel-watch', watchId)"
     />
-    <InspectorSummary :item="item" />
+    <WorkItemOutcome
+      v-if="!inReview"
+      class="overview-outcome"
+      :item="item"
+      linked
+    />
     <InspectorDiscussion
       ref="discussion"
       :item="item"
+      :lead="lead"
       :questions="questionEntries"
       :answer-reads="answerReads"
       :questions-cut="questionsCut"

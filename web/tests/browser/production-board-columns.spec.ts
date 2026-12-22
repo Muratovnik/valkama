@@ -389,7 +389,7 @@ test('every column folds to its count and reopens from the keyboard', async ({ p
   await expect(controls).toHaveText([
     'Triage1',
     'Deferred2',
-    'Ready4',
+    'Ready6',
     'In progress1',
     'Review0',
     'Blocked0',
@@ -400,7 +400,7 @@ test('every column folds to its count and reopens from the keyboard', async ({ p
   await page.keyboard.press('Enter')
   await expect(toggle(page, 'Fold Cancelled')).toBeFocused()
   await toggle(page, 'Unfold Ready').click()
-  await expect(cell(board(page), 'ready').locator('li[data-reference]')).toHaveCount(4)
+  await expect(cell(board(page), 'ready').locator('li[data-reference]')).toHaveCount(6)
   expect(moves).toEqual([])
 })
 

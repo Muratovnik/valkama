@@ -1,7 +1,9 @@
 """What a question to the owner is, when a request has lapsed, and the two writes of one.
 
 A request asks either the owner or an agent session (its `addressee`). A list on a
-comment asks nobody: nobody waits for it. Only a question to the owner raises the
+comment asks nobody: nobody waits for it. Nor is the hold of a goal that starts on the
+owner's word (`START_HOLD`, `start_word`) a question they have left unanswered: it stands
+until they say to start. Only a question to the owner raises the
 owner's alert, holds an item up in the take-next queue, stops the count of a
 lease's silence and stands in an item's `withheld`; a request asked of a session
 waits for that session alone, and the session hears it. Every reader must agree,
@@ -39,9 +41,12 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from . import calls, composed, lineage, model, request_model, store
 
+#: A request row `r` that is the hold of a goal or stage starting on the owner's word
+#: (`start_word`): only the server writes a field of that id, and it is the only field.
+START_HOLD = f"json_extract(r.fields_json, '$[0].id') IS '{request_model.START_ON_WORD}'"
 #: A request row `r` that asks the owner, open or closed: neither a list on a
-#: comment nor a request asked of an agent session.
-OWNER_ASKED = "r.comment_id IS NULL AND r.addressee IS NULL"
+#: comment, nor a request asked of an agent session, nor a hold.
+OWNER_ASKED = f"r.comment_id IS NULL AND r.addressee IS NULL AND NOT ({START_HOLD})"
 #: A request row `r` that is a question to the owner while nobody has answered it.
 #: A row can still have lapsed although nothing wrote that down (`lapse`).
 OWNER_QUESTION = "r.status = 'pending' AND " + OWNER_ASKED
@@ -65,10 +70,13 @@ _ONE = _FACTS + " WHERE r.request_id = ?"
 #: The questions to the owner still pending, as far as a row says.
 _PENDING = _FACTS + " WHERE " + OWNER_QUESTION
 #: Those of the spaces named and of the items named, each as one JSON array.
-_ASKED = (
-    _PENDING + " AND (i.planning_space_id IN (SELECT value FROM json_each(?))"  # noqa: S608 - constant text
+_OF_THESE = (
+    " AND (i.planning_space_id IN (SELECT value FROM json_each(?))"
     " OR r.work_item_id IN (SELECT value FROM json_each(?)))"
 )
+_ASKED = _PENDING + _OF_THESE
+#: The open holds of the same.
+_HOLDS = _FACTS + " WHERE r.status = 'pending' AND " + START_HOLD + _OF_THESE
 _BY_ITEM = " AND r.work_item_id IN (SELECT value FROM json_each(?))"
 _HISTORY = _FACTS + " WHERE " + OWNER_ASKED + _BY_ITEM
 _LIVE_EXECUTION = frozenset({"starting", "running"})
@@ -175,6 +183,17 @@ def asked(
     at = request_model.now() if at is None else at
     rows = _read(conn, _ASKED, (json.dumps(sorted(set(spaces))), json.dumps(sorted(set(items)))))
     return frozenset(str(row["work_item_id"]) for row in rows if lapse(row, at) is None)
+
+
+def start_holds(
+    conn: sqlite3.Connection, *, spaces: Iterable[str] = (), items: Iterable[str] = ()
+) -> list[sqlite3.Row]:
+    """The open holds of these spaces and these items (`START_HOLD`), in one read.
+
+    A hold names no deadline and no execution, so none lapses.
+    """
+
+    return _read(conn, _HOLDS, (json.dumps(sorted(set(spaces))), json.dumps(sorted(set(items)))))
 
 
 #: A question to the owner, by its id, answered, with the source of the call that gave
@@ -440,9 +459,10 @@ def end(
     *,
     purpose: str | None = None,
     action_id: str | None = None,
+    request_id: str | None = None,
 ) -> list[str]:
-    """End every request still pending on an item, or those of one `purpose` or of one
-    action waiting for the owner (`action_id`), unanswered.
+    """End every request still pending on an item, or those of one `purpose`, of one
+    action waiting for the owner (`action_id`) or of the one id `request_id`, unanswered.
 
     One still waiting becomes `expired` with `reason`, one of
     `request_model.EXPIRED_REASONS`, and gets its `request_expired`, whoever it
@@ -463,6 +483,9 @@ def end(
     if action_id is not None:
         query += " AND r.action_id = ?"
         parameters += (action_id,)
+    if request_id is not None:
+        query += " AND r.request_id = ?"
+        parameters += (request_id,)
     rows = _read(conn, query + " ORDER BY r.created_at, r.request_id", parameters)
     at = request_model.now()
     ended = []

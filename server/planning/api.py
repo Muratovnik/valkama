@@ -684,10 +684,11 @@ def _goal_volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]])
     }
 
 
+TURN_RESULTS = "/api/planning/turn-results"
 #: The reads under `/api/planning/` that name their scope exactly, by `data_scope_id` and
 #: `space_key`, and answer for the store this service writes. Every other read here
 #: takes no data scope.
-_OWNER_READS = frozenset({"/api/planning/turn-results", "/api/planning/space-changes"})
+_OWNER_READS = frozenset({TURN_RESULTS, "/api/planning/space-changes"})
 SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
 
 #: The item's usage read, the one read that takes a reader of the quota.
@@ -712,7 +713,7 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
     "/api/planning/requests": _requests,
     "/api/planning/request": _request,
     "/api/planning/held": _held,
-    "/api/planning/turn-results": owner_results.listing,
+    TURN_RESULTS: owner_results.listing,
     "/api/planning/space-changes": owner_results.changes,
     "/api/planning/participation": _participation,
     "/api/planning/decisions": _decisions,
@@ -727,7 +728,7 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
 
 # -- writes ------------------------------------------------------------------
 
-_TURN_OPENED = "/api/planning/turn-results/opened"
+_TURN_OPENED = f"{TURN_RESULTS}/opened"
 
 
 _INTENT_FIELDS = {
@@ -741,6 +742,7 @@ _INTENT_FIELDS = {
         "parent",
         "projects",
         "state",
+        "checklist",
     },
     "/api/planning/work-item/comment": {
         "id",
@@ -758,8 +760,8 @@ def _prior_write(
 ) -> dict | None:
     """Read back a new work item or message after an interrupted response.
 
-    Only plain creations and comments use this contract. A composite write can
-    have other results which cannot be reconstructed from the item alone.
+    Only creations, with their conditions, and comments use this contract. Any other
+    composite write can have results which cannot be reconstructed from the item alone.
     """
 
     allowed = _INTENT_FIELDS.get(path)
@@ -946,37 +948,35 @@ def _update(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
 
 
 def _reviewed_field(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
-    """Apply one previewed field edit without accepting work as a side effect of a label."""
-    actions = {"priority", "add_label", "remove_label"} & payload.keys()
+    """Apply one task's previewed edit of its priority and labels, as one revision,
+    without accepting work as a side effect of a label."""
+    actions = {"priority", "labels_add", "labels_remove"} & payload.keys()
     revision = _optional_int(payload, "expected_revision")
     extra = payload.keys() - actions - {"id", "expected_revision", "author"}
-    if len(actions) != 1 or revision is None or extra:
-        raise PlanningHttpError(400, "invalid_request", "expected one field and its revision")
-    field = actions.pop()
-    value = _text(payload, field)
+    if not actions or revision is None or extra:
+        raise PlanningHttpError(
+            400, "invalid_request", "expected priority or labels and the revision they were read at"
+        )
+    priority = model.priority(_text(payload, "priority")) if "priority" in actions else None
     with atomic_write(conn):
         row = read_model.item_row(conn, _text(payload, "id"))
         actual = int(row["revision"])
         if actual != revision:
             raise model.RevisionConflictError(revision, actual)
-        edits: dict[str, Any]
-        if field == "priority":
-            priority = model.priority(value)
-            same = row["priority"] == priority
-            edits = {"priority": priority}
-        else:
-            label = model.labels([value])[0]
-            adding = field == "add_label"
-            same = (label in json.loads(row["labels"])) == adding
-            edits = {"labels_add" if adding else "labels_remove": [label]}
-        if same:
+        current = model.labels(json.loads(row["labels"]))
+        after_edit = model.edited_labels(
+            current, None, payload.get("labels_add"), payload.get("labels_remove")
+        )
+        if priority in (None, row["priority"]) and after_edit in (None, current):
             return read_model.present(conn, row, full=True)
         answer = service.update_work_item(
             conn,
             str(row["work_item_id"]),
+            priority=priority,
+            labels_add=payload.get("labels_add"),
+            labels_remove=payload.get("labels_remove"),
             expected_revision=revision,
             author=_author(payload),
-            **edits,
         )
         after = read_model.item_by_id(conn, str(row["work_item_id"]))
         if (row["state_id"], row["acceptance"]) != (after["state_id"], after["acceptance"]):
@@ -1021,23 +1021,26 @@ def _transition(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict
 
     _refuse_retired_fields(payload)
     reference, author = _text(payload, "id"), _author(payload)
+    state, reason = _text(payload, "state"), str(payload.get("reason") or "")
     before = commits.before_transition(conn, reference)
-    answer = service.transition_work_item(
-        conn,
-        reference,
-        _text(payload, "state"),
-        reason=str(payload.get("reason") or ""),
-        force=_flag(payload, "force"),
-        expected_refusal=_optional_text(payload, "expected_refusal"),
-        expected_revision=_optional_int(payload, "expected_revision"),
-        author=author,
-        acceptance=payload.get("acceptance"),
-        to_check=payload.get("to_check"),
-        cancels=payload.get("cancels"),
-        following=payload.get("following"),
-        # The caller's own move: the owner's setting may keep it for their answer.
-        gated=True,
-    )
+    with atomic_write(conn):
+        requests.returned_by_move(conn, reference, state, reason, author)
+        answer = service.transition_work_item(
+            conn,
+            reference,
+            state,
+            reason=reason,
+            force=_flag(payload, "force"),
+            expected_refusal=_optional_text(payload, "expected_refusal"),
+            expected_revision=_optional_int(payload, "expected_revision"),
+            author=author,
+            acceptance=payload.get("acceptance"),
+            to_check=payload.get("to_check"),
+            cancels=payload.get("cancels"),
+            following=payload.get("following"),
+            # The caller's own move: the owner's setting may keep it for their answer.
+            gated=True,
+        )
     commits.after_transition(before, answer)
     return answer
 
@@ -1637,6 +1640,8 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ),
     ("defer", frozenset({"until", "reason", "force"})),
     ("move_out", frozenset({"reason", "force"})),
+    # Last: a goal accepted by this call's transition may be held by it as well.
+    ("start", frozenset({"when", "words"})),
 )
 #: The groups that each change the state: a batch names at most one of them. Converting
 #: changes what the item is, and where it stands with it.
@@ -1920,6 +1925,8 @@ def _apply_step(
         return {}, marked
     if group == "move_out":
         return _moved_out(conn, {**entry, **base})
+    if group == "start":
+        return {}, requests.set_start(conn, _text(base, "id"), entry, author=_author(base))
     if group == "convert":
         return _converted(conn, {**entry, **base})
     if group == "defer":

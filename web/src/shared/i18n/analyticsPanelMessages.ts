@@ -52,7 +52,7 @@ export const analyticsPanelMessages = {
           account: '{count} organization | {count} organizations',
           project: '{count} project | {count} projects',
           work_item: '{count} task | {count} tasks',
-          executor: '{count} executor | {count} executors',
+          executor: '{count} session | {count} sessions',
           role: '{count} role | {count} roles',
           launch_class: '{count} launch class | {count} launch classes',
           model: '{count} model | {count} models',
@@ -127,7 +127,7 @@ export const analyticsPanelMessages = {
           account: '{count} организация | {count} организации | {count} организаций',
           project: '{count} проект | {count} проекта | {count} проектов',
           work_item: '{count} задача | {count} задачи | {count} задач',
-          executor: '{count} исполнитель | {count} исполнителя | {count} исполнителей',
+          executor: '{count} сессия | {count} сессии | {count} сессий',
           role: '{count} роль | {count} роли | {count} ролей',
           launch_class:
             '{count} способ запуска | {count} способа запуска | {count} способов запуска',

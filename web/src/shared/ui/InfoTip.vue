@@ -10,6 +10,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -105,6 +106,20 @@ function closeWhenFocusLeaves(event: FocusEvent) {
   close()
 }
 
+/**
+ * Tab past the last control of the panel goes on from the control that opened it, since the
+ * panel itself stands at the page's end; Shift+Tab from the first goes back to that control.
+ */
+function leavePanel(event: KeyboardEvent) {
+  const stops = [
+    ...(panel.value?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], [tabindex="0"]',
+    ) ?? []),
+  ]
+  if (stops.length && document.activeElement !== stops.at(event.shiftKey ? 0 : -1)) return
+  if (leaveByTab(event, anchor.value, close) && event.shiftKey) event.preventDefault()
+}
+
 /** The panel's distance from its control, and the margin it keeps from the viewport's edges. */
 const GAP = 8
 const GUTTER = 12
@@ -185,6 +200,7 @@ defineExpose({ close })
         data-popup-surface
         @focusout="closeWhenFocusLeaves"
         @keydown.esc="dismiss"
+        @keydown.tab="leavePanel"
       >
         <slot />
       </div>

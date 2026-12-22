@@ -58,6 +58,7 @@
  */
 import { computed, ref } from 'vue'
 
+import SemanticState from '@/shared/ui/SemanticState.vue'
 import type { TabIds } from '@/shared/ui/tabIds.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useSegmentColumns } from '@/shared/ui/useSegmentColumns.ts'
@@ -77,6 +78,10 @@ const props = withDefaults(
       disabled?: boolean
       /** Draw this icon in place of the label. The label remains its name and hint. */
       icon?: string
+      /** A document tab that stays at the row's start while the others scroll under it. */
+      pinned?: boolean
+      /** Something new behind the segment, in words: a dot marks it and its hint says them. */
+      signal?: string
     }[]
     /** Whether the arrows show a tab's panel as they reach it, or Enter does. */
     activation?: 'automatic' | 'manual'
@@ -104,9 +109,12 @@ const slots = defineSlots<{
   }) => unknown
 }>()
 
-/** The words a cut segment shows whole: its label where it draws it; a host's drawing keeps its own. */
-function wholeWords(option: { label: string }) {
-  return slots.option ? null : option.label
+/**
+ * What a segment's hint says: its signal, and its label whole while that is cut. A host's
+ * drawing keeps its own words.
+ */
+function segmentHint(option: { label: string; signal?: string }) {
+  return { text: option.signal, words: slots.option ? null : option.label }
 }
 
 /** The segment the model is currently on, which the marks, the Tab stop and the keys ask about. */
@@ -204,10 +212,18 @@ function move(event: KeyboardEvent) {
 }
 
 /** Text and icon choices use the same keyboard model. Only their hint and drawing differ. */
-function segmentAttrs(option: (typeof props.options)[number]) {
+function segmentAttrs(option: (typeof props.options)[number], index: number) {
   return {
     ...segmentRole(option),
-    'class': ['segmented-option', { active: isCurrent(option) }],
+    'class': [
+      'segmented-option',
+      { active: isCurrent(option), pinned: option.pinned, signalled: option.signal },
+    ],
+    // A tab can only stick within its own cell, so a pinned one is given the rest of the row.
+    'style':
+      props.size === 'document'
+        ? { gridColumn: option.pinned ? `${index + 1} / -1` : index + 1 }
+        : undefined,
     'tabindex': tabStop(option),
     'disabled': option.disabled,
     'aria-describedby': option.describedBy,
@@ -236,7 +252,7 @@ defineExpose({ columnsAt })
       <button
         v-if="option.icon && !slots.option"
         v-tooltip.name="option.label"
-        v-bind="segmentAttrs(option)"
+        v-bind="segmentAttrs(option, index)"
         type="button"
         class="segmented-icon"
       >
@@ -250,8 +266,8 @@ defineExpose({ columnsAt })
       </button>
       <button
         v-else
-        v-tooltip.clipped="wholeWords(option)"
-        v-bind="segmentAttrs(option)"
+        v-tooltip.detail="segmentHint(option)"
+        v-bind="segmentAttrs(option, index)"
         type="button"
       >
         <slot
@@ -262,6 +278,15 @@ defineExpose({ columnsAt })
         >
           <span class="segmented-words one-line">{{ option.label }}</span>
         </slot>
+        <SemanticState
+          v-if="option.signal"
+          class="segmented-signal"
+          dimension="integration-health"
+          state="degraded"
+          variant="dot"
+          label=""
+          aria-hidden="true"
+        />
       </button>
     </template>
   </div>
@@ -301,6 +326,18 @@ defineExpose({ columnsAt })
     outline: 1px solid ButtonText;
     outline-offset: -1px;
   }
+}
+
+/* In the segment's own padding, so the row is measured and laid out by its words alone. */
+.segmented-option.signalled {
+  position: relative;
+}
+
+.segmented .segmented-signal {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(var(--space-2) - var(--space-half));
+  min-height: 0;
 }
 
 /* `compact` is for a control that rides a chart header, where the surrounding
@@ -474,6 +511,19 @@ defineExpose({ columnsAt })
     font-size: var(--font-size-dense);
     text-align: start;
     border-radius: var(--radius-control) var(--radius-control) 0 0;
+
+    &.pinned {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      justify-self: start;
+      inline-size: max-content;
+      max-inline-size: var(--size-pinned-tab);
+
+      &:not(.active, :hover) {
+        background: var(--color-navigation);
+      }
+    }
 
     &.active {
       background: var(--color-canvas);

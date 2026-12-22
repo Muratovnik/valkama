@@ -118,6 +118,7 @@ from functools import lru_cache
 from typing import NamedTuple, cast
 
 from .. import utc
+from ..executions.drivers.claude_transcript import ENDS_TURN
 from ..hooks import place
 from ..hooks.normalize import AGENT_TOOLS
 from . import usage_commands
@@ -169,7 +170,6 @@ AGENT = "agent"
 
 _ASKING_TOOLS = frozenset({"AskUserQuestion", "ExitPlanMode", "request_user_input"})
 _AGENT_TOOLS = AGENT_TOOLS | {"wait_agent"}
-_ENDS_TURN = frozenset({"end_turn", "stop_sequence", "max_tokens", "refusal"})
 #: A Codex turn started by a person, typed now or queued before.
 _CONTINUE = "resume_interrupted_task"
 _PERSON_TRIGGERS = frozenset({None, "composer", "queue", _CONTINUE})
@@ -932,7 +932,7 @@ def _claude_record(at: float, kind: str, row: Mapping[str, object]) -> Step | No
         if isinstance(usage, Mapping) and not synthetic
         else [],
         calls=calls,
-        ends_turn=message.get("stop_reason") in _ENDS_TURN and not calls,
+        ends_turn=message.get("stop_reason") in ENDS_TURN and not calls,
         synthetic=synthetic,
         tools=tuple(tools),
     )

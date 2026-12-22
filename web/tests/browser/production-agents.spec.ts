@@ -53,7 +53,7 @@ for (const width of [1440, 390]) {
     const agents = Array.from({ length: 94 }, (_, index) => agent(index))
     await installBackend(page, { agents: () => agents })
     await page.goto(CARD)
-    await expect(tabs(page).nth(1)).toHaveText('Agents 94')
+    await expect(tabs(page).last()).toHaveText('Agents 94')
 
     const section = await openAgents(page)
     // Every row at once, in the order the read gives them, with no fold and no toggle.
@@ -106,7 +106,7 @@ for (const width of [1440, 390]) {
       await expect(drawer.locator('.overview')).toBeVisible()
       await expect(drawer.locator('.agents')).toHaveCount(0)
       await expect(drawer.locator('.overview')).not.toContainText(LONG_LABEL)
-      await expect(tabs(page).nth(1)).toHaveText('Agents 27')
+      await expect(tabs(page).last()).toHaveText('Agents 27')
       const section = await openAgents(page)
       await expect(section.locator('.agent')).toHaveCount(27)
     })
@@ -192,18 +192,11 @@ test('with no agents the card offers no tab', async ({ page }) => {
   await expect(tabs(page)).toHaveText(WITHOUT_AGENTS)
 })
 
-test('with agents the tab stands after Overview and the arrows reach it with no gap', async ({
-  page,
-}) => {
+test('with agents the tab stands last and the arrows reach it with no gap', async ({ page }) => {
   const agents = [agent(0)]
   await installBackend(page, { agents: () => agents })
   await page.goto(CARD)
-  await expect(tabs(page)).toHaveText([
-    'Overview',
-    'Agents 1',
-    'Analytics',
-    ...WITHOUT_AGENTS.slice(1),
-  ])
+  await expect(tabs(page)).toHaveText([...WITHOUT_AGENTS, 'Analytics', 'Agents 1'])
   // A screen reader hears the name and the number as one phrase.
   await expect(page.getByRole('tab', { name: 'Agents 1', exact: true })).toBeVisible()
   const panel = page.locator('.drawer .inspector-panel')
@@ -219,7 +212,7 @@ test('with agents the tab stands after Overview and the arrows reach it with no 
   }
   await page.keyboard.press('ArrowRight')
   await expect(tabs(page).first()).toBeFocused()
-  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
   await expect(page.locator('.drawer .agents .agent')).toHaveCount(1)
 })
 
@@ -275,8 +268,8 @@ test('Closing a linked card returns to the Agents tab the source was left on', a
   const { drawer } = await leftFromTheTab(page, { agentsOnReturn: 1 })
   await page.keyboard.press('Escape')
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
-  await expect(tabs(page).nth(1)).toHaveText('Agents 1')
-  await expect(tabs(page).nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs(page).last()).toHaveText('Agents 1')
+  await expect(tabs(page).last()).toHaveAttribute('aria-selected', 'true')
   await expect(drawer.locator('.agents .agent')).toHaveCount(1)
 })
 
@@ -316,7 +309,7 @@ test('news of an agent reaches an open card, with no frame of the model and no p
   agents.unshift(agent(1, { label: 'Started just now' }))
   await stream.signal('agents')
   await expect(section.locator('.agent').first()).toContainText('Started just now')
-  await expect(tabs(page).nth(1)).toHaveText('Agents 2')
+  await expect(tabs(page).last()).toHaveText('Agents 2')
   // The record, and whatever the numbers of the work read: the chain and the space stay as they are.
   expect(reads.filter((path) => !path.endsWith('/usage'))).toEqual([
     '/api/modules/planning/work-item',

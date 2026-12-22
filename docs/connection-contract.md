@@ -115,7 +115,7 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
 | `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `started`, `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `overridden` when `force` carried another holder's claim through |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `overridden` when `force` carried another holder's claim through |
 | `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
@@ -373,21 +373,23 @@ model; the card's `state` has no `is_terminal`:
 | `state` | `key`, `name`, `category` and `is_terminal` of its workflow state; `null` exactly for an accepted open goal or stage |
 | `open` | whether its work is still open: false in a `completed` or `cancelled` state. A reader decides openness by it, since an accepted open goal or stage has no `state` to read `is_terminal` from |
 | `container_state` | for an accepted open goal or stage, `not_started`, `in_progress` or `awaiting_confirmation`; `null` for every other item, a goal or stage in `triage`, `deferred`, `completed` or `cancelled` included, whose `state` says where it stands |
+| `start_on_word` | on a goal or stage, in its full record and its card: `{request_id, revision, since}` while it [waits for the owner's word to start](#a-goal-that-waits-for-the-owners-word), `null` otherwise. Absent from every other item and from the rows of a list |
 | `acceptance` | `{basis, at}`: why and when the work was accepted, the basis being `owner`, `assignment`, `inherited`, `label_rule`, `agent` (an agent's own decision where the owner's participation setting leaves it to the agent) or `migrated`; `null` while it is not, in `triage`, `deferred`, or cancelled before it was |
 | `triage_stack` | `{seen_at, seen_by}`, only on an item that waits for a triage review: in a `triage` state, under no goal or stage or under goals and stages all accepted and open, and with no question to the owner open on it. When a review marked it seen and who; both `null` while no review did. Absent from every other item |
 | `started_at` | when work on it began: its first claim or its first entry into `active`, `review` or `completed`. A goal's or stage's is the earliest of the work under it |
 | `waits_for` | the open items that block it |
 | `cancelled_blockers` | the cancelled items still linked `blocks` to it, by reference, which `waits_for` no longer names: the work it waited for will not be done. Only on open work and only when there is one; it lasts while the link stands |
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
-| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other code is `question`, beside it while a question to the owner on it is open; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
+| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
+| `left_with_summary` | `true`, only on an open task that already has a closing summary while nobody holds it or a step of it, in a `triage`, `deferred` or `ready` state: its work may be done already, so read the summary before taking it. A reopened task keeps its summary and carries the field too; work under way, blocked, in review or closed never does, and neither does a goal or stage. It says nothing to the queue, which gives such a task in its usual place |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
 
 Four other answers carry only some of these fields:
 
 - an MCP list row (`list_work_items`, unless `verbose`) carries `state`, as its
   key (`null` for an accepted open goal or stage), `container_state` where the
-  item has one, `queue_order` where the queue gives it and `withheld` where it
-  does not; none of `open`, `acceptance`, `triage_stack`, `started_at`, `waits_for`
+  item has one, `queue_order` where the queue gives it, `withheld` where it
+  does not and `left_with_summary` where it holds; none of `open`, `acceptance`, `triage_stack`, `started_at`, `waits_for`
   or `workable`;
 - an HTTP chain member of `GET /api/planning/work-item/chain` carries `state`,
   `open`, `container_state` and `workable`; none of `acceptance`, `started_at` or
@@ -492,7 +494,12 @@ refused with `owner_only` (403, `the owner changes participation in Valkama`).
 Where the point says `agent`, the write is made at once, and an agent's decision
 is marked on the event that records it: `GET /api/planning/decisions` (`space`,
 `project`, repeated `point`, `from`, `to`, `limit` up to 200, `offset`) lists
-the marks newest first, and the full record's event carries its `point`. Where
+the marks newest first, and the full record's event carries its `point`. `counts`
+holds how many marks each point has in the scope and period, whatever `point`
+keeps, and `total` how many the read keeps. A mark's `reason`, up to 300
+characters, says why an agent cancelled an item or closed a goal: the reason sent
+with the move, or else what the item's closing summary says was done; it is `null`
+where neither is on record, and at the other points. Where
 it says `human`, nothing of the write is written. The item stays as it was, the
 owner is asked a question on it, and the answer of the write carries:
 
@@ -516,7 +523,9 @@ with the text `cancels`, a cancel list's token), `task` (`do`, `later` with
 (`allow`, `keep`) and, for `goal_close`, the `confirm` of the goal's period of
 waiting, or the agent's own for a goal with nothing under it (`confirm`, `leave`,
 labelled `Leave it open`: no period of waiting stands behind it, so the goal stays
-open and no session is handed it).
+open and no session is handed it). A question that takes on a goal or stage also
+asks [when to start](#a-goal-that-waits-for-the-owners-word), in the optional
+`start`.
 Only a person answers it, in Valkama (`owner_only`), and its answer is never
 declined or changed (`[purpose]`); only the session that asked withdraws it
 (`not_asker`). Read whole, it carries the `action`:
@@ -538,10 +547,27 @@ the `until` of a put-off, the steps `removed` (`id`, `text`) and `rewritten`
 `cancel_list`, read as it stands, comes with `goal`, `cancel` and `triage`, and
 `consent` with `cancel_shared`. The compact form carries `purpose` and `action.point`.
 
+Once the owner answered, an agent's read of a question with an agent's proposal, whole
+from `get_work_item_request` or compact, adds `decided`, and the `question_answered`
+event an agent is told quotes it in place of the fields, followed by the owner's own
+variants, comments and note:
+
+- `The owner approved the proposal: put it off until 2027-02-01.`
+- `The owner approved the proposal: take the goal on, to start only on the owner's word.`
+- `The owner approved the proposal with a change: put off 2 of 3 items until 2027-03-01,
+  not until 2027-02-01; left out, back to triage: MAIN-14.`
+- `The owner decided otherwise: the proposal was to put it off until 2027-02-01, the owner
+  chose to keep it accepted, not put off.`
+
+An answer to an action that ended `dropped` adds that it was not carried out. A question
+Valkama asked itself proposes nothing: it has no `decided`, and its answer is quoted by
+its fields. The HTTP reads the interface uses do not carry `decided`.
+
 The owner's answer makes the write, if it still applies, as the owner's: the
-basis it gives is `owner`, and the `accepted`, `opened`, `transitioned` and
-`checklist_replaced` events that record it end with `as asked by <asker>`, after
-`: ` behind a state key or a count alone and after `; ` behind a reason. The
+basis it gives is `owner`. Where the answer is what was proposed, the `accepted`,
+`opened`, `transitioned` and `checklist_replaced` events that record it end with `as
+asked by <asker>`, after `: ` behind a state key or a count alone and after `; ` behind
+a reason; another choice, or a put-off until another date, names nobody. The
 action ends `carried_out`, or `declined` for an answer that leaves the item as it
 was. One that no longer applies (the item moved, a step it changes was changed,
 the goal is no longer in `triage`) ends `dropped` and leaves an `action_dropped`
@@ -589,6 +615,76 @@ carry it.
 | `owner_only` | 403 | an agent's answer to a question with a purpose but `consent`, or to one a waiting write carries; an agent's write of the setting |
 | `not_asker` | 403 | a withdrawal by another session than the one that asked, or of a question Valkama asked |
 
+#### A goal that waits for the owner's word
+
+The owner may take a goal on and not want it begun yet. An accepted open goal or
+stage then waits for their word to start, and until it comes no agent starts work
+under it, at any depth.
+
+It is set in two ways:
+
+- **By the owner's answer.** The question about a goal in `triage` (purpose
+  `goal`, at the point `proposed_goal`), about a group of findings (`triage`) and
+  about a goal or stage that came back from being put off (`return`) has one more
+  field, optional, under the answer `do`. With `start` `word` the answer takes the
+  goal on and makes it wait, in the same write. With `now`, or without `start`, the
+  work may start at once. A question asked before this field existed has none, and
+  neither has a question about a task or about putting an accepted goal off.
+
+  ```json
+  {"id": "start", "label": "When to start", "type": "choice", "required": false,
+   "options": [{"id": "now", "label": "At once"}, {"id": "word", "label": "On my word"}],
+   "under": {"field": "answer", "option": "do"}}
+  ```
+
+- **By the group `start`** of `apply_work_item_changes`, on an accepted open goal or
+  stage: `{"when": "word", "words": "…"}`. It comes last, so a call that accepts a
+  goal can make it wait as well. `words` quotes what the owner said, up to 2000
+  characters, and an agent's call needs it; a person's does not. `applied.start` is
+  `{"when": "word", "request_id": "9a41…"}`. On a goal that waits already it changes
+  nothing and names the question that stands.
+
+The wait is one open question on the goal, of no purpose, with one required choice
+`start_on_word` whose one option is `start`. The item's own list of requests holds
+it. It is no question waiting for the owner: it raises no alert, stands in no count
+of open questions, in no list of a space's open questions and in no `question` of
+`withheld`, stops no lease and keeps no goal from closing. Only the server writes a
+field of that id: a request that names one is refused. The goal's record names the
+question in `start_on_word`.
+
+While it stands:
+
+- the queue gives nothing under the goal: a task there says `ancestor_start_on_word`
+  in `withheld`, and the goal itself `start_on_word`;
+- an agent's claim of a task or of a step, its creation of a task with `claim`, and
+  its move of a task into an `active` state are refused with `workflow_guard` (409),
+  which `force` does not carry: `[start_on_word] MAIN-3 waits for the owner's word to
+  start: do not start MAIN-12. Once the owner says to start, lift it on MAIN-3 with
+  start {when: now, words: what the owner said} in apply_work_item_changes`;
+- work a session already holds, by its claim or by a step, stays with it and goes on;
+- a person's claim, launch or move goes through, and the goal keeps waiting. While the
+  launched client runs, its session takes steps there whatever id it names itself by;
+- a stage under it says `ancestor_start_on_word` too, and an open question with a purpose,
+  about work it holds back, names the goal in `waits_on`: `{"waits_on": "MAIN-3"}`.
+
+It is lifted by the owner's answer `start` to its question, through the route that
+answers any question, or by an agent's `start` with `when` `now` and the owner's
+`words`. The question then reads answered with `start`, the words in its `note` and
+`by_person` false. An answer that lifted it is not changed afterwards: hold the goal
+again instead. An agent's answer to it, and anybody's decline or withdrawal of
+it, is refused with `[start_on_word]`, and an own variant with `[purpose]`. So is
+`start` with `now` on a goal that does not wait, naming the one over it that does, and
+with either on one not accepted or closed. Lifted on a stage under a goal that waits as
+well, `applied.start` names that goal in `waits_on`: the work goes on waiting for it.
+
+It ends unanswered when the goal is closed, deleted, put off or moved out to
+`triage`. An agent that takes such a goal back up finds it waiting again, with the
+owner's words it was set by, and the answer's `warnings` says so; a person's own move
+and the owner's answer that takes it on do not. A goal that waits is not converted into
+a task. Merged into an accepted
+open goal, it makes that goal wait, which keeps one question when it waited already;
+a merge into a goal that is not accepted is refused.
+
 #### Texts the service composes
 
 Some texts a person reads are written by Valkama, not by an agent: the prompt of the
@@ -623,7 +719,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `put_off_came` | `reference`, and what came: the moment `until`, the count `comments` or the item `item`, the other two `null` |
 | `cancel_asked` | `reference`, `point` (`cancel_outside` or `cancel_shared`), `title`, `reason` or `null`, `sessions_asked`, `objections` (`[{session, reason}]`), `unanswered` (sessions) |
 | `cancel_consent` | `reference`, `title`, `reason` or `null`: asked of a session at work |
-| `confirm_asked`, `confirm_agent`, `confirm_agent_empty` | `reference`, `cancelled` and `moved_out` (`[{reference, reason}]`), `steps`, `hidden` (lines that did not fit); the agent's two add `summary` or `null` |
+| `confirm_asked`, `confirm_agent`, `confirm_agent_empty` | `reference`, `kind` (`goal` or `stage`, added when the question is read and never stored), `cancelled` and `moved_out` (`[{reference, reason}]`), `steps`, `hidden` (lines that did not fit); the agent's two add `summary` or `null` |
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
@@ -765,8 +861,9 @@ stays in `triage` with its tasks under it, `waits_for_owner` names the point
 (`Group of 1 item` for one),
 offers `answer` (`do`, `later`, `drop`, the agent's recommended with its
 `why`), `items` (a `multi_choice`, one option per task with its lowercase
-reference as id and `MAIN-41 · <title>` as label, all recommended), `until` and
-`cancels`. Its `action.proposed` holds the goal's `conditions` when asked, the
+reference as id and `MAIN-41 · <title>` as label, all recommended), `until`,
+`cancels` and [`start`](#a-goal-that-waits-for-the-owners-word). Its
+`action.proposed` holds the goal's `conditions` when asked, the
 `items` (`reference`, `title`), `answer`, `until` with `later`, and `why`. While
 it waits, no agent claims or moves a task of the group (`acceptance_question`),
 and no rule of a label accepts one.
@@ -1090,6 +1187,9 @@ to do (a question of purpose `goal`, `task` or `triage`) or to take up again
 refused with `acceptance_question`, as is its move of that item anywhere but a
 cancelled state, and `force` does not carry it. A person's claim or move takes
 the item and ends the question `withdrawn` and the write waiting on it `dropped`.
+Nothing under a goal or stage that
+[waits for the owner's word to start](#a-goal-that-waits-for-the-owners-word) is
+given either, and an agent's claim there is refused with `start_on_word`.
 
 Every read of many items stands on one total order: the state's place in its
 workflow, the key of work, the space's key, the number. `list_work_items` and its
@@ -1133,11 +1233,13 @@ call row's `reason` names `labels` only when the set changed.
 
 A board or list preview submits one row at a time to
 `POST /api/planning/work-item/reviewed-field`. Each row names `id`,
-`expected_revision` and exactly one of `priority`, `add_label` and `remove_label`.
-The response is the full work item. A matching value keeps its revision. A stale
+`expected_revision` and at least one of `priority`, `labels_add` and `labels_remove`,
+which are written together as one revision. The response is the full work item. A row
+whose values all stand already keeps its revision. A stale
 revision returns `409 revision_conflict` even for a value already present. A
 label that would accept a task returns `409 field_changes_state` and rolls back
-that row, including its history. Each successful row is a normal field edit.
+that row, its priority and its history included. Each successful row is a normal
+field edit.
 
 A change of the label set is the one edit the history records. Whichever of the
 three fields made it, and through whichever write (the `update` group of
@@ -1229,7 +1331,8 @@ it. It carries, in this order:
 | --- | --- |
 | `reference`, `title`, `kind`, `priority` | as [The work model](#the-work-model) names them |
 | `state` | `key`, `name` and `category`; `null` for an accepted open goal or stage. `open` says whether the work is over |
-| `open`, `container_state`, `acceptance`, `started_at`, `waits_for`, `workable`, `withheld` | as [The work model](#the-work-model) says |
+| `open`, `container_state`, `acceptance`, `started_at`, `waits_for`, `workable`, `withheld`, `left_with_summary` | as [The work model](#the-work-model) says |
+| `returned_from_review` | only on work the owner returned from review, until it enters review again or closes: `request_id`, `at`, `reason` (the owner's words, `cut: true` past 1500 characters) and `line_remarks` (how many remarks on lines came with it, only when there are any). The steps and the summary are from before the return |
 | `projects` | the projects the item changes, each with its `project_id`, `display_name` and `source`, as [The projects an item changes](#the-projects-an-item-changes) says |
 | `claim_ref`, `claim_state`, `last_claim_ref`, `lapsed_claim`, `closed_at` | who holds it and how the lease stands; who held it last; whose claim the sweep released, as [Claims are leases](#claims-are-leases) says; and when it closed, when it last entered its finished state as [A close ends the claims](#a-close-ends-the-claims) says, `null` while it is open |
 | `labels`, `source`, `revision`, `created_at`, `updated_at` | as in the full record |
@@ -1868,8 +1971,34 @@ board holds it, and not with `reference`. A kind that is no task's, an empty val
 carries keeps nothing and is not refused, since a read of every source reads several
 stores, while the Volumes read refuses a label no store it counts holds.
 
-The MCP tool `list_work_item_requests` takes none of these four parameters: its
-`space` reads the space's own cards.
+`answered_after`, an ISO 8601 time with an offset, goes with `status=answered` alone and
+keeps the questions whose answer in force was given after it, whenever they were asked;
+the MCP tool's parameter of that name reads the same. With any other `status`, or as
+anything but such a time, it is refused with `invalid_request` (400).
+
+The MCP tool `list_work_item_requests` takes none of the four parameters that read a
+space's board or filter by task: its `space` reads the space's own cards.
+
+The first page of a read of what waits, `status=pending` without `reference`, carries
+`waiting`: everything that waits for the owner in the scope read, by the one rule
+`counts.waiting_owner` of the Volumes read and `numbers.waiting_owner` of the directory of
+spaces count by. It is `null` on every other page and read.
+
+| Field of `waiting` | What it holds |
+| --- | --- |
+| `count` | `answer` and `accept` together, the number the side panel shows |
+| `answer` | the questions to the owner but those of purpose `review`, and the sessions |
+| `accept` | the questions of purpose `review`: results to accept or return |
+| `sessions` | the agent sessions stopped in the middle of a turn until a person answers them in their client, the longest wait first; `null` when they could not be read, and the numbers are then of the questions alone |
+
+A session has `session`, `client`, `title` and `folder` (as a turn result names it),
+`reason` (`question`, `permission`, `quota` or `unknown`, the `wait_reason` of the
+[live-work frame](#the-live-work-frame)), `since`, and `reference`, `task` and `space_ref` of the
+open item it works on, the one changed last where there are several; all three are `null`
+for a session on none. A read of one space holds the sessions whose item is on its board,
+or whose folder is of one of its projects when they work on no item; `task_kind` and
+`task_label` keep those whose item matches. The answer is given in the client: nothing in
+this read answers a session.
 
 Beside the questions, every answer of that read carries `triage_due`: one line
 for each space read whose work waiting for a triage review has grown past the
@@ -2344,7 +2473,8 @@ leaves the read intact. An older server may finish the calculation either way.
 | `step` | `day` (the default), `hour` or `minute` |
 | `utc_offset` | the caller's offset from UTC in minutes, from `-840` to `840`; `0` by default. A day, an hour or a minute of the series starts at the caller's midnight, full hour or full minute. The server has no time-zone database: a period across a change of daylight saving time is cut at one offset, so a caller that minds asks for it in two |
 | `group_by` | none, one or two dimensions, separated by a comma: `account`, `project`, `work_item`, `executor`, `role`, `launch_class`, `model`, `effort`, `environment`, `seat`, `context`, `context_source`; at most one of the last two |
-| a dimension's name | a filter: the values admitted, separated by a comma, up to 100 of 1 to 512 characters; `role` takes only `main`, `subagent` and `advisor`, and `context` and `context_source` take no filter. A work item is named by its `work_item_id`, an executor by its session id, a project by its `project_id`, a seat by its `id` |
+| a dimension's name | a filter: the values admitted, separated by a comma, up to 100 of 1 to 512 characters; `role` takes only `main`, `subagent` and `advisor`, and `context` and `context_source` take no filter. A work item is named by its `work_item_id`, an executor by its session id, a project by its `project_id`, a seat by its `id`. A goal or a stage stands for everything under it now, at any depth, cancelled items too: the tree its card and `spent_with_cancelled` of `goal-volumes` add up, so the three agree over one period |
+| `work_item_scope` | `tree` (the default) reads each item a `work_item` filter names with everything under it, `item` each alone. A stretch of work is on one item, so a session that worked on two items of a goal counts once to each for what it spent there |
 | `none` | the dimensions, separated by a comma, whose missing value a filter admits: work on no item for `work_item`, a session's own run for `launch_class`, work on an item that names no project for `project`, an unknown value for the rest; neither `context` nor `context_source`. `none=launch_class` does not admit a subagent's run whose launch class is unknown, `none=project` does not admit work whose project is unknown, and `none=role` admits nothing, since every stretch has a role. Alone it keeps only the work with no value there |
 | `environment_detail` | `client` groups `environment` by recorded run client and segment surface. Requires `environment` in `group_by`. Omit it to group by surface alone |
 | `compare` | `true` adds the preceding period of the same length; `false` by default |
@@ -2417,6 +2547,8 @@ that name it in every space.
 | `skill_windows` | grouped by `context` or `context_source`, what the requests made while each skill ran spent, one line per skill, the most tokens first; in no other figure (see below). Absent grouped by neither |
 | `reading` | grouped by `context` or `context_source`, how far reading the runs again has come, over the whole store as `valkama doctor` counts it: `runs_current`, the runs the current reading wrote, and `runs_waiting`, the runs waiting to be read again, whose stretches stand as `unattributed` `not_reread` until they are. A run that cannot be read again is in neither. Absent grouped by neither |
 | `listing` | With `listing=true`, each skill's share of the skill listing's part, `context_source` `skill/*`, the most tokens first. Each line gives `skill` (the name as the client wrote it, or `null` if no shares were kept), `share` (its fraction of the listing's tokens to four places, or `null` for no tokens) and a context group's measures. The [listing split](#what-agent-works-context-held) uses the length of each skill's lines and keeps a valid reasoning count within the allocated output. The shares add up to the listing's row exactly and appear in no row, `total`, point or `comparison`. Absent otherwise. |
+| `filter_items` | each item the `work_item` filter names, in order of id, as a `work_item` group is written: `id`, `unknown`, `reference`, `title` and `kind`, the last three `null` for one the store no longer holds. A goal rarely has work of its own and so no row to name it. Absent when the filter names no item |
+| `trees` | with `group_by=work_item` alone: the goals and stages that have no row of their own and hold, at any depth, an item that has one. Each is `item`, written as a `work_item` group is, and `agent_seconds`, the time of the rows under it, the most first |
 | `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows`, `unplaced`, and `skill_windows` when the answer has it, of the preceding period of the same length; otherwise `null` |
 
 The measures are the reads' above: `agent_seconds`, `estimated_seconds`, `quality`
@@ -2538,8 +2670,8 @@ The answer carries ids, the names and numbers a card already shows, times and co
 It holds no path and no folder. The one text from a transcript is an executor's
 `title`: Claude Code writes the name it shows for a session into the session's
 transcript, a name a person gave winning over the one it made, and the server reads it
-from the file's tail, where the live work reads it, and keeps it nowhere. Another
-client's transcript is not read, so a Codex session's `title` is `null`. A transcript is
+from the file's tail, where the live work reads it, and keeps it nowhere. A Codex session's
+comes from the index of thread names beside its rollouts. A transcript is
 read once per answer and again only after it changed, so a period of many sessions
 costs the status of their files once each has been read. Because a person can rename a
 session, the `title` is one of two values in the answer that two reads of the same rows may
@@ -2716,8 +2848,10 @@ of another space that the space's items name keeps only the space's own.
      "categories": [
        {"category": "triage", "tasks": 40, "goals": 1, "stages": 1,
         "oldest": {"work_item_id": "6f1c2a8e-0000-4000-8000-000000000012",
-                   "reference": "MAIN-12", "since": "2030-01-03T10:00:00Z"}},
-       {"category": "completed", "tasks": 31, "goals": 1, "stages": 0, "oldest": null},
+                   "reference": "MAIN-12", "since": "2030-01-03T10:00:00Z"},
+        "unreviewed": 9},
+       {"category": "completed", "tasks": 31, "goals": 1, "stages": 0, "oldest": null,
+        "unreviewed": null},
        {"…": "the other six categories"}],
      "task_labels": ["docs", "ui"],
      "waiting_owner": {"count": 12,
@@ -2763,9 +2897,9 @@ of another space that the space's items name keeps only the space's own.
 | `measured_from` | the start of the first stretch of agent work counted to an item in this store, as the usage rows hold it, or `null` when none is: an item started before it may have spent more than its usage says (see [How much work an item took](#how-much-work-an-item-took)) |
 | `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions window says it skipped is skipped here too and counted in no number |
 | `attached_work` | `true` when a `global` read counts a store attached beside the one this service writes that holds at least one work item: its work is in `counts.categories` and `counts.waiting_owner`, and not in the sections below them. `false` otherwise, and always for a `space` read |
-| `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages` and `oldest`; under a filter `goals` and `stages` are `null` |
+| `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages`, `oldest` and `unreviewed`: how many of the cards in `triage` wait in the triage stack with no review's mark, `null` for every other category; under a filter `goals` and `stages` are `null` |
 | `counts.task_labels` | sorted, distinct labels of the tasks counted in `categories`, including tasks under goals and stages. The same scope, period and filters apply. A goal or stage contributes no labels of its own. |
-| `counts.waiting_owner` | the questions to the owner still open on the scope's items: `count`, and `oldest`, the one asked first, with `request_id`, the `reference` of its item and its `created_at` as `since`, or `null` when none waits |
+| `counts.waiting_owner` | what waits for the owner in the scope, as `waiting` of [the read of the questions](#reading-a-question) adds it up: `count`, the questions still open on the scope's items and the sessions waiting in their client; `sessions`, how many of them are sessions; and `oldest`, the question asked first, with `request_id`, the `reference` of its item and its `created_at` as `since`, or `null` when no question waits |
 | `counts.unattached_commits` | how many commits stand on no card: the `total` of [Commits on no card](#commits-on-no-card) read by the project, by the space, or, for `global`, of the whole store; `null` when that list refuses the scope, a project only items name or a space or project read while the projects registry cannot be read, and the rest of the answer stands |
 | `goals` | the scope's open goals and the goals that came to be completed or cancelled inside the period, by space key and number, each a [goal's row](#a-goals-row) |
 | `outside` | the scope's tasks under no goal: `tasks`, how many, and the rows `by_project` and `by_label` (see below) |
@@ -3032,7 +3166,7 @@ tasks, without the work of its goals and stages, and carries no count at accepta
 | Part | Under a filter |
 | --- | --- |
 | `counts.categories` | `tasks` counts the tasks that match and `oldest` is the one of them that came to stand there first; `goals` and `stages` are `null`, not `0` |
-| `counts.waiting_owner` | the questions to the owner on the tasks that match |
+| `counts.waiting_owner` | the questions to the owner on the tasks that match, and the sessions waiting at work on them |
 | `counts.unattached_commits` | as without a filter: a commit on no card has no task whose kind and labels could match, and the number opens the list a commit is attached from |
 | `goals` | the goals, and in `children` the stages, with a task that matches under them; the others have no row. A row is the rows of its stages and its tasks that match: `spent`, `spent_with_cancelled`, `sessions`, `commits`, `tasks` and `remaining` count those tasks alone, never the work of a goal or stage itself. `baseline` is `null` with `baseline_absent` `filtered`: the count was taken of every task, and how many of them were of a kind or carried a label then is not known. What each task has left is what it has left without a filter, since the groups it is judged by are read across the store; the filter only chooses whose estimates add up |
 | `outside` | the tasks that match with no parent; with a `label` named, `by_label` holds the rows of the labels named alone, since a row of another label would only show where it meets the filter |
@@ -3042,19 +3176,19 @@ tasks, without the work of its goals and stages, and carries no count at accepta
 #### A space's card in the portfolio
 
 The directory of spaces, `GET /api/platform/planning` at global scope, which «All
-spaces» reads with `directory_only=true`, lists each space with `numbers`: the four
-numbers of its card. The three category counts open the corresponding board filters.
+spaces» reads with `directory_only=true`, lists each space with `numbers`, those of its
+card, and `changed_at`. The category counts open the corresponding board filters.
 Like the unfiltered Volumes read, they include cards from other spaces that name a
 project bound to this space. The categories cover only part of the board, so their
-sum can be above or below `work_item_count`. The question count opens only questions
-on the space's own cards. The directory also counts spaces in attached stores because
-none of the four numbers needs usage data.
+sum can be above or below `work_item_count`. The count of what waits for the owner is of the
+same scope, so it opens the questions window narrowed to the space's board. The directory also counts spaces in attached stores because
+none of the numbers needs usage data.
 
 ```json
 {"space_ref": {"data_scope_id": "6f1c2a8e-0000-4000-8000-000000000001", "space_key": "MAIN"},
  "title": "Main work", "work_item_count": 412,
- "numbers": {"triage": 41, "ready": 20, "active": 5, "waiting_owner": 12},
- "numbers_absent": null,
+ "numbers": {"triage": 41, "ready": 20, "active": 5, "review": 2, "blocked": 3, "waiting_owner": 12},
+ "numbers_absent": null, "changed_at": "2030-03-05T12:00:00Z",
  "default_project": "app", "projects": [{"project_id": "app", "display_name": "App"}]}
 ```
 
@@ -3062,9 +3196,10 @@ none of the four numbers needs usage data.
 | --- | --- |
 | `work_item_count` | all of the space's own tasks, goals and stages, including closed cards. The value is `null` when its store could not be read |
 | `numbers.triage` | every card of the space's scope in triage: its tasks, goals and stages |
-| `numbers.ready`, `numbers.active` | the scope's tasks in `ready` and in `active` |
-| `numbers.waiting_owner` | open questions for the owner on the space's own cards, as in the questions read for the space without `other_spaces=true` |
+| `numbers.ready`, `numbers.active`, `numbers.review`, `numbers.blocked` | the scope's tasks in each of these categories |
+| `numbers.waiting_owner` | what waits for the owner in the space's scope: `waiting.count` of the questions read for the space with `other_spaces=true`, and `counts.waiting_owner.count` of its Volumes read |
 | `numbers_absent` | why `numbers` is `null`, or `null` when they are given |
+| `changed_at` | when a card of the space's scope last changed, its latest `updated_at`; `null` for a scope with no card and where `numbers` is `null` |
 
 | `numbers_absent` | When |
 | --- | --- |
@@ -3083,11 +3218,24 @@ have no current timeline. `client_limits` names unavailable client measurements.
 
 `GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
 reference parameters, or reads across the period when the scope is omitted.
-It accepts the usage filters, `client`, `by` (`state` by default, `tool`,
-`class`, `program`, or `hook`) and `limit` (10 longest cases per group by
+It accepts the usage filters, a goal's or a stage's with everything under it, `client`, `by` (`state` by default, `tool`,
+`class`, `program`, `hook`, or `work`) and `limit` (10 longest cases per group by
 default). The `waits` member gives coverage, state totals and the measured
 holding and running time of each group. A group's `median` and `p90` use the
 `holding_measured` cases. `longest` supplies the run and moment for each case.
+
+`by=work` groups the waits by task and session. `subject` names both as the usage
+read's `work_item` and `executor` groups do. `person` holds the seconds the agent
+stood until a person answered it (`answer`: a question, a permission or a notice)
+and until a person wrote after its turn ended (`message`). The groups with the
+longest `answer` in whole minutes come first, then those with the longest
+`message`. `longest` puts the waits a person ended first, the longest of both kinds
+leading, then the rest, and names each case's `state`. With any other `by` these
+fields are `null`. A wait is in the report once it has ended.
+
+Claude Code sends a `permission_prompt` notice for its own question to the person
+as well. The wait counts as `human.question` when that question is the only call
+open, and as `human.permission` otherwise.
 
 Both GETs read saved history and return the normal Analytics interface version.
 Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
@@ -3098,7 +3246,8 @@ A session can change work over an MCP bridge without leaving a local transcript.
 `GET /api/analytics/mcp-activity?from=2030-03-01&to=2030-03-08` reads the saved
 Planning calls in the service's own store. It accepts the usage read's `from`
 (inclusive), `to` (exclusive), `utc_offset`, `space`, `project`, `work_item`,
-`executor` and `none`. It rejects other dimensions. A filter on a model or account
+`executor` and `none`; a goal or a stage stands for everything under it, as in the
+usage read. It rejects other dimensions. A filter on a model or account
 would require a measurement that the caller may lack.
 
 The response holds `interface_version` `valkama-analytics-api` and `activity`.
@@ -3432,6 +3581,7 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
      {"account": "org-a/acct-a", "organization": "org-a", "account_uuid": "acct-a",
       "weekly_reset": "5T09:00Z", "shared": false, "plan": "Max",
       "name": null, "organization_name": "Work", "no_source": false,
+      "unread_time_share": null,
       "windows": [
         {"kind": "five_hour", "model": null, "state": "fresh",
          "resets_at": "2030-03-06T16:00:00.000+03:00",
@@ -3454,10 +3604,12 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
          "forecast": {"low_percent": 56.93, "high_percent": 61.2}}]},
      {"account": "org-b/", "organization": "org-b", "account_uuid": null,
       "weekly_reset": null, "shared": false, "plan": null,
-      "name": null, "organization_name": null, "no_source": true, "windows": []},
+      "name": null, "organization_name": null, "no_source": true,
+      "unread_time_share": 0.25, "windows": []},
      {"account": "org-c/weekly:5T09:00Z", "organization": "org-c", "account_uuid": null,
       "weekly_reset": "5T09:00Z", "shared": false, "plan": null,
       "name": null, "organization_name": null, "no_source": false,
+      "unread_time_share": null,
       "windows": [
         {"kind": "spend_limit", "model": null, "state": "silent", "resets_at": null,
          "latest": {"at": "2030-03-06T12:00:00.000+03:00", "source": "statusline"}}]}]}}
@@ -3478,6 +3630,7 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
 | `name` | the name the owner gave the account itself, as the next section says: by its key, or for an account known by its UUID by its weekly-reset key; `null` when none is set and for an organization with no sample |
 | `organization_name` | the name the owner gave the account's organization, or `null`. Every entry of one organization has it |
 | `no_source` | `true` for an organization whose work no quota source has read in the seven days; its `windows` are empty. An account with samples is `false` |
+| `unread_time_share` | how much of all agents' time of the seven days, from 0 to 1, the organization's work took, where `no_source` is `true`: a stretch that began before them counts by its part inside, and work of no known organization is in the whole. `null` where no work of the seven days has any time, and for an account with samples |
 | `windows` | the account's windows, in the kinds' order above, a model's week by model: one per `kind` and `model` its samples have |
 
 A window that is a share of a limit, `five_hour`, `week` or `week_model`, holds:
@@ -3750,10 +3903,10 @@ transcript or falling silent, and with a session's title. Attached stores are no
 | `reference`, `title`, `kind` | the item |
 | `parent` | the reference of the item's parent, which is then a row of the same space, or `null` |
 | `state` | the live state: `working`, `held`, `waiting`, `quiet`, or `null` for a row with no live work |
-| `agents` | the live subagents placed on this item, by the order usage counts by (see [How much work an item took](#how-much-work-an-item-took)), each on one item; a session's own run is not counted, since `state` already says it |
+| `agents` | the live subagents placed on this item, by the order usage counts by (see [How much work an item took](#how-much-work-an-item-took)), each on one item; a number in a label or a packet counts here only for an item in work or held by the same session; a session's own run is not counted, since `state` already says it |
 | `long` | for a `waiting` row, whether its session has been silent for more than 4 hours; `false` for any other row. It turns once and is no time |
 | `asks` | whether a client notice in an open turn is still waiting for the person |
-| `wait_reason` | only while `asks`: `permission` for a permission prompt, `question` for a client elicitation, `quota` when continuation after a usage limit needs confirmation, or `unknown` when the notice supplied no type. `since` dates that notice. The planning read model carries the same reason in `live_work` and dates it with `asked_at`. |
+| `wait_reason` | only while `asks`: `permission` for a permission prompt, `question` for a question the client asks or a client elicitation, `quota` when continuation after a usage limit needs confirmation, or `unknown` when the notice supplied no type. `since` dates that notice. The planning read model carries the same reason in `live_work` and dates it with `asked_at`. |
 | `since` | for a `waiting` or a `working` row a session stands behind, when that session began what it is doing now: its last prompt or notice while its turn is open, or the end of its last turn. Only the session's own lifecycle events move it. `null` for any other row |
 | `quiet_since` | for a `quiet` row, when its session last gave a sign of life; `null` otherwise. It does not move while the row stays quiet |
 | `executor` | the session the row's state comes from, as a holder is read (see [Who holds a claim or a step](#who-holds-a-claim-or-a-step)), so a client can open that session from the row; `null` for a row with no live work and for one only an attempt Valkama runs moves |
@@ -3796,8 +3949,11 @@ ended or fell silent for more than a day leaves the frame.
 session's transcript, and the frame reads it from the end of that file: the name a
 person gave, or else the one the client made. It may say what the person asked for,
 so it is computed for the frame and kept nowhere: it never enters the store, a log
-or a diagnostic. Nothing else of a transcript's content is read for the frame, and
-another client's transcript is not read at all, so its sessions have `title: null`.
+or a diagnostic. Nothing else of a transcript's content is read for the frame. Codex keeps
+its thread names in an index beside its rollouts, which is read the same way; another client's
+files are not read. A session with no such name goes by the label the store has for it, else
+has `title: null`. Turn results, a question's `author_session` and an open transcript name a
+session from the same place.
 
 **Order.** Spaces by key. In a space, a row that is another row's parent is a
 group: the groups come first, by the place of their state in its workflow and
@@ -4040,8 +4196,8 @@ fresh lowercase UUIDv4 for each deliberate submission. Keep the same ID and
 the same request fields if a response is lost.
 
 - `POST /api/planning/work-items` takes it with `space` and `title`. Keep the
-  original `kind`, `priority`, `description`, `labels`, `parent`, `projects` and
-  `state` when present. Claims, checklist entries and links need separate writes
+  original `kind`, `priority`, `description`, `labels`, `parent`, `projects`,
+  `state` and `checklist` when present. Claims and links need separate writes
   when using a submission ID.
 - `POST /api/planning/work-item/comment` takes it with `id` and `body`. Keep
   the original `checklist_item_id`, `reply_to` or `reply_to_request` and
@@ -4110,6 +4266,7 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | `transition` | `{state, reason?, force?, acceptance?, to_check?, cancels?}` | `/transition` |
 | `defer` | `{until, reason, force?}`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
 | `move_out` | `{reason, force?}`; not with `transition`, `defer` or `convert` | `/move-out`, see [Moving work out of a goal or stage](#moving-work-out-of-a-goal-or-stage) |
+| `start` | `{when, words}`: `when` is `word` or `now`; on an accepted open goal or stage only | only here, see [A goal that waits for the owner's word](#a-goal-that-waits-for-the-owners-word) |
 
 Each path in the last column is under `POST /api/planning/work-item`.
 
@@ -4545,25 +4702,32 @@ claims stay live. A `failed` session stays failed until a session start.
 
 `GET /api/planning/turn-results` lists the last completed top-level turn of each
 local session whose result has yet to be opened. `items` contains at most 25 rows,
-newest first, with `session`, `event_id`, `at`, `client` and nullable task `reference`
-and `title`. `has_more` indicates a further page after these results are opened. The
+newest first, with `session`, `event_id`, `at`, `client`, the nullable `reference` and
+title (`task`) of its one task, the session's own nullable `title`, its `folder` and
+`message`. The title and the folder are those of the live-work frame. `message` is how the
+answer that ended the turn begins, at most 600 characters of its markdown and «…» where it is
+cut, or `null` with no journal to read. `has_more` indicates a further page after these results are opened. The
 optional `data_scope_id` and `space_key` identify a space together. `project_id`,
 repeated `task_kind` and `task_label` narrow the list as they narrow its questions.
 A session without an unambiguous work item appears only in the unfiltered list.
-No transcript or local folder is read or returned by the result endpoints.
+The message is read from the end of the session's transcript at each change of the file and kept
+nowhere, so the list answers only a same-origin fetch of the web client, as a transcript does
+(403 otherwise). The folder is its last part alone, never a path.
 
 After an opening through Valkama, `POST /api/planning/turn-results/opened` takes the
 exact `{session, event_id}` and returns `{event_id}`. Repeating it has no effect on a
 newer result. Opening the list, copying a command or declining a session launch leaves
 the result in the list. Pending questions and review decisions retain their own lifecycle.
 
-### Changes in one planning space
+### Changes in the planning spaces
 
-`GET /api/planning/space-changes` requires the primary store's `data_scope_id`
-and `space_key`. Optional `project_id`, `task_kind` and `task_label` narrow the
+`GET /api/planning/space-changes` reads every space of the primary store, or one
+with that store's `data_scope_id` and `space_key`, which go together. Optional
+`project_id`, of a space, `task_kind` and `task_label` narrow the
 feed. It includes changes to requests addressed to the owner and newly attached
 commits. A first request without `after` returns an empty page at the current
-position. Use `after=0` to read from the beginning. Each page contains up to
+position; `recent=1` starts it a day back instead, and is refused beside `after`.
+Use `after=0` to read from the beginning. Each page contains up to
 25 items in increasing event ID order. While `has_more` is true, fetch the next
 page with the returned `cursor` as `after`.
 
@@ -4867,7 +5031,9 @@ detail is the new key and the reason (`dev: claimed`, `ready: released`,
 `ready: session-ended`, `dev: launched` for a launch), it bumps the revision once
 more, and the item goes last in its new state. A claim's move needs no further
 executor, because the claim is it. Its answer, full or acknowledged, adds
-`started: {"from": "triage", "to": "dev"}`; a release's adds
+`started: {"from": "triage", "to": "dev"}`, with `"left_with_summary": true` when the
+task already had a closing summary before the claim, to be read before the work is
+done again; a release's adds
 `requeued: {"from": "dev", "to": "ready"}`; and the move's warnings, such as a
 claim no session confirmed, arrive in `warnings`.
 
@@ -5291,7 +5457,9 @@ more comments, asks nothing more. A delete of that item, before
 or after its close, leaves `until` at the moment the condition came and
 `until_item` `null`. Its one required choice, `answer`,
 takes `do`, `later` with the text `until`, or `drop` with the optional text
-`cancels`, a cancel list's token. As with [review](#review-asks-the-owner), only a
+`cancels`, a cancel list's token; a goal or stage is also asked
+[when to start](#a-goal-that-waits-for-the-owners-word). As with
+[review](#review-asks-the-owner), only a
 person answers it, and the answer is carried out in the same write: `do` moves the
 item to its first `ready` state (`carried_out: ready`), `later` puts it off until
 the new condition (`deferred`), whose count of new comments starts with the answer, `drop` cancels it with a summary saying the owner
@@ -5357,9 +5525,14 @@ survivor, in review or elsewhere; its answer or withdrawal is recorded, moves
 nothing, and its record carries no `carried_out` but `warnings`, one line starting
 `this review question no longer applies`.
 
+A person's move from review to a `triage`, `ready` or `active` state is a return
+too: it answers the live question as `return`, with the move's `reason` as the
+note, and is refused with `invalid_request` without one, the message starting
+`[purpose]`. The item goes to the state the move names.
+
 Leaving review by any other move ends the question: a close as
-[a close ends the claims](#a-close-ends-the-claims) says, and a move to an open
-state as `expired` with `expired_reason: withdrawn`.
+[a close ends the claims](#a-close-ends-the-claims) says, and a move to another
+open state as `expired` with `expired_reason: withdrawn`.
 
 An agent waits for the owner's answer. An agent's move that completes an item, or
 that takes it out of `review` to anything but a `cancelled` state, is refused with
@@ -5528,6 +5701,16 @@ close through as it does every guard and records `overridden` with
 `transition.following` names an answered question leaves out that question's
 `question_answered` event: the guard reads the rest, so any other act of a person
 still refuses.
+
+What the owner's answer to a question on another item did on this one, such as
+accepting the tasks of a group with its goal, is left out of a completion by an agent
+whose session asked that question and which was told of the answer: its own last write
+on the question's item, or its hook's place there, is that answer's call or a later
+one. A cancel or a merge undoes what the answer did, so there it still refuses. The
+call that carried the answer decides this: whatever it wrote here is left out, and a
+write of any other call of a person still refuses. For the agent that asked, and the
+orchestrator of its session, the hook's place on the question's item counts even where
+the agent does not hold that item, because the answer is addressed to them.
 
 **What the agent has been told.** When the closing call proves its session and
 the client hook keeps a marks file for that session and agent (see
@@ -6021,7 +6204,7 @@ An agent reads a question three ways:
 The compact form carries no options and no descriptions:
 
 ```json
-{"id": "…", "status": "answered", "question": "Which way?",
+{"id": "…", "reference": "MAIN-12", "status": "answered", "question": "Which way?",
  "answer": [{"field": "path", "value": "keep", "label": "Keep it"},
             {"field": "areas", "value": ["api", "web"], "label": "The API, The web"},
             {"field": "sure", "value": false, "label": null}],
@@ -6029,6 +6212,7 @@ The compact form carries no options and no descriptions:
  "answered_at": "2026-11-02T09:00:00.000000Z"}
 ```
 
+`reference` is the work item the question was asked on.
 `question` is the first 160 characters of the prompt, with `…` when it was cut.
 `status` is the effective one. `field` is the field's id and `value` the answer as
 stored; `label` is what was chosen in a `choice` or `multi_choice` and null for a
@@ -6051,7 +6235,7 @@ its thread has) and `last_reply` (as a thread root carries it, or `null`), and f
 version 2 on `previous`, the version the answer in force replaced:
 
 ```json
-{"id": "…", "status": "answered", "question": "Which way?",
+{"id": "…", "reference": "MAIN-12", "status": "answered", "question": "Which way?",
  "answer": [{"field": "route", "value": "threads", "label": "Threads",
              "note": "Threads serve the digest too"},
             {"field": "release", "value": null, "label": null,
@@ -6072,7 +6256,7 @@ characters, before any label, and its loss is marked with `clipped` as any other
 keys more, and its `answer` holds only what says more than a verdict does:
 
 ```json
-{"id": "…", "status": "answered", "question": "Decisions on the review of the checks",
+{"id": "…", "reference": "MAIN-14", "status": "answered", "question": "Decisions on the review of the checks",
  "verdicts": {"accept": ["p1", "p4", "p13"], "later": ["p12"], "reject": ["p15"]},
  "undecided": ["p17"],
  "answer": [{"field": "p4-steps", "under": "p4", "of": 3, "value": ["p4a", "p4c"], "label": null},

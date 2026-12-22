@@ -8,7 +8,8 @@ import { openBoard, openList } from './boardPage.ts'
 import { contrastOf, painted } from './kindColorsPage.ts'
 import { brief, identity, serveSpace, stateOf } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { globalScope, workItem } from './planningFixtures.ts'
+import { globalScope, spaceRef, spaceScope, workItem } from './planningFixtures.ts'
+import { itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
 
 const CASES = [
@@ -27,19 +28,21 @@ const CASES = [
     dialog: 'Bulk edit tasks',
     find: 'Find in the list',
     guide: 'Keyboard shortcuts',
-    label: 'Label',
+    // One tab, and the navigation at the side with an edge to move.
+    keysAway: ['Ctrl+K / ⌘K', 'Alt+Shift+↑ / Alt+Shift+↓', '← / →', 'Enter'],
+    label: 'Add labels',
+    removeLabel: 'Remove label',
     locale: 'en',
     more: 'Show more (1)',
     next: 'Next match',
     previous: 'Previous match',
     preview: 'Preview (51)',
     saved: 'Saved',
-    restore: 'Restore previous labels',
-    restored: 'Restored to No labels',
-    conflict: 'The later edit was kept.',
+    undo: 'Undo',
+    undone: 'Undone',
     search: 'Find a command or shortcut',
     action: 'Choose action (51)',
-    select: 'Replace with all matches (51)',
+    select: 'Replace with open matches (51)',
     selected: 'Selected: 51',
     showing: 'Showing 50 of 51',
     width: 1440,
@@ -59,19 +62,21 @@ const CASES = [
     dialog: 'Массовое редактирование задач',
     find: 'Поиск по списку',
     guide: 'Сочетания клавиш',
-    label: 'Метка',
+    // On a phone the navigation is a bar on top: it has no edge.
+    keysAway: ['Ctrl+K / ⌘K', 'Alt+Shift+↑ / Alt+Shift+↓'],
+    label: 'Добавить метки',
+    removeLabel: 'Убрать метку',
     locale: 'ru',
     more: 'Показать ещё (1)',
     next: 'Следующее совпадение',
     previous: 'Предыдущее совпадение',
     preview: 'Предпросмотр (51)',
     saved: 'Сохранено',
-    restore: 'Вернуть прежние метки',
-    restored: 'Восстановлено прежнее значение: Без меток',
-    conflict: 'Более поздняя правка сохранена.',
+    undo: 'Вернуть',
+    undone: 'Возвращено',
     search: 'Найти команду или сочетание клавиш',
     action: 'К действию (51)',
-    select: 'Заменить на все по фильтру (51)',
+    select: 'Заменить на открытые по фильтру (51)',
     selected: 'Выбрано: 51',
     showing: 'Показано 50 из 51',
     width: 390,
@@ -82,7 +87,7 @@ const EDIT_ROUTE = '**/api/planning/work-item/reviewed-field'
 const LABEL = `fixture-${'w'.repeat(55)}🍵`
 const LAST = 'MAIN-151'
 
-type Edit = { add_label: string; expected_revision: number; id: string }
+type Edit = { expected_revision: number; id: string; labels_add: string[] }
 
 const commands = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -138,26 +143,31 @@ test('board actions distinguish on-screen marks from all matches and drop a prio
   await commands(page, 'Bulk edit tasks…').click()
   const actions = page.getByRole('region', { name: 'Bulk edit tasks' })
   const marks = page.getByRole('checkbox', { name: /^Select MAIN-/u })
-  const shown = actions.getByRole('button', { name: /^On screen/u })
+  const shown = actions.getByRole('button', { name: /^Open on screen/u })
   await expect(shown).toBeEnabled()
   await shown.click()
   const selected = page.getByRole('checkbox', { name: /^Select MAIN-/u, checked: true })
   const count = await selected.count()
   expect(count).toBeGreaterThan(0)
   expect(count).toBeLessThan(40)
-  await expect(shown).toHaveText(`On screen (${count})`)
+  await expect(shown).toHaveText(`Open on screen (${count})`)
   for (const mark of await selected.all()) await expect(mark).toBeInViewport({ ratio: 0.99 })
-  await commands(page, 'All matches (40)').click()
+  await commands(page, 'Open matches (40)').click()
   await expect(actions.getByRole('status')).toContainText('Selected: 40')
   await page.getByRole('combobox', { name: 'Filter work' }).fill('Priority review')
   await expect(marks).toHaveCount(2)
   await expect(actions.getByRole('status')).toContainText('Selection cleared')
   await expect(selected).toHaveCount(0)
-  await commands(page, 'All matches (2)').click()
-  await commands(page, 'Add label').click()
+  await commands(page, 'Open matches (2)').click()
+  await commands(page, 'Choose action (2)').click()
   const dialog = page.getByRole('dialog', { name: 'Bulk edit tasks' })
-  await expect(dialog.getByRole('textbox')).toHaveCount(1)
-  await dialog.getByRole('textbox', { name: 'Label', exact: true }).fill('delivery')
+  // The label the space already has is offered, and choosing it needs no typing of the whole.
+  await page.keyboard.type('deliv')
+  await page
+    .getByRole('listbox', { name: 'Add labels' })
+    .getByRole('option', { name: 'delivery', exact: true })
+    .click()
+  await expect(dialog.getByRole('button', { name: 'Remove label delivery' })).toBeVisible()
   await commands(page, 'Preview (2)').click()
   await expect(dialog.getByRole('listitem')).toHaveCount(2)
   await expect(dialog.getByRole('listitem').filter({ hasText: 'MAIN-102' })).toContainText(
@@ -167,7 +177,7 @@ test('board actions distinguish on-screen marks from all matches and drop a prio
   await commands(page, 'Apply (1)').click()
   await expect(dialog.getByRole('listitem').filter({ hasText: 'MAIN-101' })).toContainText('Saved')
   expect(writes).toEqual([
-    expect.objectContaining({ id: identity(101), expected_revision: 3, add_label: 'delivery' }),
+    expect.objectContaining({ id: identity(101), expected_revision: 3, labels_add: ['delivery'] }),
   ])
 })
 
@@ -179,7 +189,7 @@ for (const words of CASES) {
     const launcher = await helpButton(page, words)
     await launcher.click()
     const help = page.getByRole('dialog', { name: words.guide, exact: true })
-    await expect(help.locator('dd')).toHaveText(['Ctrl+K / ⌘K'])
+    await expect(help.locator('dd')).toHaveText([...words.keysAway])
     await expect(help.getByRole('textbox')).toHaveCount(0)
   })
 
@@ -295,14 +305,14 @@ for (const words of CASES)
       revision,
     })
     await page.route(EDIT_ROUTE, async (route) => {
-      const { add_label, expected_revision, id } = route.request().postDataJSON() as Edit
-      writes.push({ add_label, expected_revision, id })
+      const { labels_add, expected_revision, id } = route.request().postDataJSON() as Edit
+      writes.push({ labels_add, expected_revision, id })
       const item = items.find((one) => one.work_item_id === id)
       if (!item) {
         await route.fulfill({ status: 404 })
         return
       }
-      await route.fulfill({ json: savedItem(item, [add_label], item.revision + 1) })
+      await route.fulfill({ json: savedItem(item, labels_add, item.revision + 1) })
     })
 
     await openList(page, { sort: 'reference' })
@@ -351,7 +361,7 @@ for (const words of CASES)
     await bulk.getByRole('button', { name: words.select, exact: true }).click()
     await expect(count).toContainText(words.selected)
     await bulk.getByRole('button', { name: words.action, exact: true }).press('Enter')
-    const label = bulk.getByRole('textbox', { name: words.label, exact: true })
+    const label = bulk.getByRole('combobox', { name: words.label, exact: true })
     await label.fill(`${LABEL}!`)
     await expect(label).toHaveValue(`${LABEL}!`)
     await expect(label).toHaveAttribute('aria-invalid', 'true')
@@ -361,6 +371,8 @@ for (const words of CASES)
     await expect(label).toHaveValue(`${LABEL}!`)
     await label.press('Backspace')
     expect(writes).toEqual([])
+    // A label at the limit is as wide as a phone's field, and leaving the field makes it a chip:
+    // the press that leaves it still lands on the button.
     await bulk.getByRole('button', { name: words.preview, exact: true }).click()
     const review = bulk.getByRole('listitem')
     await expect(review).toHaveCount(51)
@@ -372,7 +384,7 @@ for (const words of CASES)
     await expect(bulk.getByRole('status').filter({ hasText: words.saved })).toHaveCount(51)
     expect(writes).toEqual(
       items.map((item) => ({
-        add_label: LABEL,
+        labels_add: [LABEL],
         expected_revision: item.revision,
         id: item.work_item_id,
       })),
@@ -381,30 +393,28 @@ for (const words of CASES)
       body: JSON.stringify({ countContrast, shown, writes: writes.length }),
       contentType: 'application/json',
     })
-    const restores: unknown[] = []
+    const undos: unknown[] = []
     await page.route(EDIT_ROUTE, async (route) => {
-      restores.push(route.request().postDataJSON())
-      if (restores.length === 1) {
-        await route.fulfill({
-          status: 409,
-          json: { error: { code: 'revision_conflict', message: 'A later edit' } },
-        })
-        return
-      }
+      undos.push(route.request().postDataJSON())
       await route.fulfill({ json: savedItem(items[0], [], 3) })
     })
-    const last = review.filter({ hasText: LAST })
+    await page.route('**/api/modules/planning/work-item?*', (route) => {
+      const reference = new URL(route.request().url()).searchParams.get('reference') ?? ''
+      const item = items.find((one) => one.reference === reference)
+      if (!item) return route.fulfill({ status: 404, json: {} })
+      const record = savedItem(item, [LABEL], item.revision + 1)
+      return route.fulfill({
+        json: itemAnswer(spaceScope, { reference, space_ref: spaceRef }, record),
+      })
+    })
     const first = review.filter({ hasText: 'MAIN-101' })
-    const restore = { name: words.restore, exact: true }
-    await last.getByRole('button', restore).click()
-    await expect(last.getByRole('status')).toContainText(words.conflict)
-    await expect(last.getByRole('button', restore)).toHaveCount(0)
-    await first.getByRole('button', restore).click()
-    await expect(first.getByRole('status')).toHaveText(words.restored)
-    await expect(first.getByRole('button', restore)).toHaveCount(0)
-    expect(restores).toEqual([
-      expect.objectContaining({ id: identity(151), expected_revision: 52, remove_label: LABEL }),
-      expect.objectContaining({ id: identity(101), expected_revision: 2, remove_label: LABEL }),
+    const undo = { name: words.undo, exact: true }
+    await first.getByRole('button', undo).click()
+    await expect(first.getByRole('status')).toHaveText(words.undone)
+    await expect(first.getByRole('button', undo)).toHaveCount(0)
+    await expect(review.getByRole('button', undo)).toHaveCount(50)
+    expect(undos).toEqual([
+      expect.objectContaining({ id: identity(101), expected_revision: 2, labels_remove: [LABEL] }),
     ])
     await expectNoSilentClipping(page, 'bulk restore results', '[role="dialog"]')
   })

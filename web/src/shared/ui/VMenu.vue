@@ -6,7 +6,8 @@
  * Enter, Space and ArrowDown open it on its first entry, a press opens it too. Inside, the
  * arrows walk the entries and wrap, Home and End go to the ends, a typed letter goes to the
  * entry it starts, Enter and Space choose. Escape, a choice, a press outside or Tab close it,
- * and focus goes back to the trigger, except where Tab or a press took it elsewhere; an entry
+ * and focus goes back to the trigger, except where a press took it elsewhere; Tab goes on from
+ * the trigger to what stands after it, and Shift+Tab to what stands before it. An entry
  * that opens a dialog hands it on from there, and the dialog gives it back on close. Reka's
  * dropdown menu does all of that; this owns how it looks and what it holds (`menuEntries`).
  *
@@ -46,6 +47,7 @@ import {
 
 import { pressedLast } from '@/shared/lib/pressFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
@@ -129,23 +131,26 @@ watch(list, stopStrayPresses, { flush: 'post' })
  * elsewhere or the host keeps focus in a drawer.
  */
 let interactedOutside = false
+const triggerControl = () => trigger.value?.querySelector<HTMLElement>('[aria-haspopup]')
 function closed(event: Event) {
   event.preventDefault()
   const run = opening
   opening = null
   const restore = !props.keepFocus && !interactedOutside
   interactedOutside = false
-  if (restore) placeFocus(trigger.value?.querySelector<HTMLElement>('[aria-haspopup]'))
+  if (restore) placeFocus(triggerControl())
   run?.()
 }
 
-dismissOnSuspension(
-  () => open.value,
-  () => {
-    interactedOutside = true
-    open.value = false
-  },
-)
+/** Closes the menu and leaves focus where it is going, rather than back on the trigger. */
+function closeAway() {
+  interactedOutside = true
+  open.value = false
+}
+
+dismissOnSuspension(() => open.value, closeAway)
+
+const leave = (event: KeyboardEvent) => leaveByTab(event, triggerControl(), closeAway)
 
 function keepOnPress(event: Event) {
   if (props.keepFocus) event.preventDefault()
@@ -213,6 +218,7 @@ function keepOnMove(event: PointerEvent) {
         @open-auto-focus="focusOnOpen"
         @interact-outside="interactedOutside = true"
         @close-auto-focus="closed"
+        @keydown.capture="leave"
         @mousedown.capture="keepOnPress"
         @pointermove.capture="keepOnMove"
       >

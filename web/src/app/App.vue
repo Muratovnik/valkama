@@ -13,7 +13,7 @@ import AppTranscriptReader from '@/app/components/AppTranscriptReader.vue'
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
 import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
 import TranscriptLinkView from '@/app/components/TranscriptLinkView.vue'
-import { requestWindowTitle, useWindowTitle } from '@/app/composables/requestWindowTitle.ts'
+import { conversationWindowTitle, useWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
 import { useAppReferenceLinks } from '@/app/composables/useAppReferenceLinks.ts'
@@ -28,10 +28,12 @@ import { usePlatformLiveFeed } from '@/app/composables/usePlatformLiveFeed.ts'
 import { DEFAULT_ROUTE, usePlatformNavigation } from '@/app/composables/usePlatformNavigation.ts'
 import { usePlatformReadModels } from '@/app/composables/usePlatformReadModels.ts'
 import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
+import { useShellKeys } from '@/app/composables/useShellKeys.ts'
 import { useShellNotice } from '@/app/composables/useShellNotice.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
 import { useWorkspaceEscape } from '@/app/composables/useWorkspaceEscape.ts'
+import { useWorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
 import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
 import {
@@ -64,6 +66,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
+import { stateForEntity } from '@/shared/lib/routeState.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
@@ -92,7 +95,7 @@ const {
   moveRoute,
   inScope,
   openLinkedCard,
-  stayOnRoute,
+  repeatRoute,
   operatingScope,
   pendingSession,
   questionsAsked,
@@ -132,7 +135,11 @@ const {
   openTarget,
 } = useGlobalWorkActions(writeRoute, questionsAsked, cardQuestionAsked, {
   inPlace: (target) =>
-    cardInPlace(activeManifest.value, { ...route.value, state: stateForEntity() }, target),
+    cardInPlace(
+      activeManifest.value,
+      { ...route.value, state: stateForEntity(route.value) },
+      target,
+    ),
   canFind: () => documentPage.value === null,
 })
 const mainContent = ref<HTMLElement | null>(null)
@@ -230,6 +237,7 @@ const {
   keepFocusedTab,
   layout,
   followReader,
+  nameConversation,
   navigateLink,
   openCard,
   openConversation,
@@ -239,9 +247,11 @@ const {
   registerCard,
   remove,
   reorder,
+  rescope,
   resume,
   select,
   tabs,
+  turnCard,
   visibleKeys,
   updateState,
 } = useWorkspaceTabs({
@@ -249,7 +259,8 @@ const {
   route,
   manifest: activeManifest,
   ready: workspaceReady,
-  onLocalSelection: stayOnRoute,
+  manifests: () => modules.value,
+  history: useWorkspaceHistory(repeatRoute),
   moduleHoldsDialog: (key) => moduleViews.get(key)?.suspendedDialog ?? false,
   write: writeRoute,
   translate: moduleName,
@@ -261,7 +272,7 @@ const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
 const keyView = computed(() =>
   workspaceReady.value && current.value?.kind === 'module' ? moduleStage.value?.keyView : undefined,
 )
-const multiplePanes = computed(() => workspaceReady.value && visibleKeys.value.length > 1)
+const shellKeys = useShellKeys({ compact, current, layout, ready: workspaceReady, tabs })
 const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
@@ -292,10 +303,8 @@ function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
 }
 const navigateModule = (module_id: ModuleId) =>
   module_id === 'planning' ? goHome() : resume({ module_id, scope: operatingScope.value })
-function openFromRail(next: PlatformRoute) {
-  if (next.entity) writeRoute(next)
-  else resume(next, resumeScope)
-}
+const openFromRail = (next: PlatformRoute) =>
+  next.entity ? writeRoute(next) : resume(next, resumeScope)
 function readSession(target: TranscriptTarget, title: string, space: string) {
   if (target.client === 'other') void openSession(target.session_id)
   else openConversation(target, title, space)
@@ -342,10 +351,10 @@ const contextTitle = computed(() => {
 })
 // A late card close can overlap a new route. Only use an item in the new route's space.
 const selectedItem = computed(() => (openCardId.value ? addressedItem.value : null))
-useWindowTitle(() => {
+useWindowTitle(pendingRequestCount, () => {
   if (documentPage.value !== null) return null
-  const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
-  return requestWindowTitle(pendingRequestCount.value, cardNaming(selectedItem.value) ?? title)
+  const title = conversationWindowTitle(current.value, t('transcript.title')) ?? contextTitle.value
+  return cardNaming(selectedItem.value) ?? title
 })
 
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
@@ -396,24 +405,15 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   switchScope,
 })
 
-/** Ordinary card navigation keeps the report filters and leaves an exact event address behind. */
-function stateForEntity(source = route.value) {
-  const state = source.state
-  if (state?.history_event === undefined) return state
-  const next = { ...state }
-  delete next.history_event
-  return next
-}
-
+const withEntity = (source: PlatformRoute, entity?: EntityRef): PlatformRoute => ({
+  module_id: source.module_id,
+  scope: source.scope,
+  ...(entity ? { entity } : {}),
+  state: stateForEntity(source),
+})
 function openEntity(source: PlatformRoute, entity?: EntityRef, origin?: string) {
-  const next = {
-    module_id: source.module_id,
-    scope: source.scope,
-    ...(entity ? { entity } : {}),
-    state: stateForEntity(source),
-  }
-  if (origin) openFromWorkspace(origin, next)
-  else writeRoute(next)
+  if (origin) openFromWorkspace(origin, withEntity(source, entity))
+  else writeRoute(withEntity(source, entity))
 }
 
 const { openSession, sessionContext, sessionActor, detailsOnly, sessionTranscriptAllowed } =
@@ -554,11 +554,11 @@ const { resumeScope } = usePlatformEntryRestore({
       @home="goHome"
       @refresh="refreshAll"
     >
-      <template #help="{ open, close: closeHelp }">
+      <template #help="{ open, rail, close: closeHelp }">
         <PlanningKeyHelp
           :open="open"
           :view="keyView"
-          :paired="multiplePanes"
+          :shell="{ ...shellKeys, rail }"
           :writable="Boolean(moduleStage?.createPlace)"
           @close="closeHelp"
         />
@@ -567,24 +567,26 @@ const { resumeScope } = usePlatformEntryRestore({
 
     <div class="app-main">
       <AppBuildNotice />
-      <AppContextBar
-        v-if="!workspaceReady"
-        ref="contextBar"
-        :class="{ 'awaiting-workspace': workspacePending }"
-        :title="contextTitle"
-        :scope="barScope"
-        :hide-scopes="hidesScopes(route)"
-        :hide-projects="hidesProjects(route)"
-        :primary-only="primaryReport(route.module_id, contextReady)"
-        :spaces="barSpaces"
-        @scope="switchScope"
-      />
       <div
         id="main-content"
         ref="mainContent"
         class="workspace-main"
         tabindex="-1"
       >
+        <!-- Inside the workspace box, where the bar of an open tab stands: outside, the box would
+             start under this bar and jump up once the tab brings its own. -->
+        <AppContextBar
+          v-if="!workspaceReady"
+          ref="contextBar"
+          :class="{ 'awaiting-workspace': workspacePending }"
+          :title="contextTitle"
+          :scope="barScope"
+          :hide-scopes="hidesScopes(route)"
+          :hide-projects="hidesProjects(route)"
+          :primary-only="primaryReport(route.module_id, contextReady)"
+          :spaces="barSpaces"
+          @scope="switchScope"
+        />
         <div
           v-if="!workspaceReady"
           class="module-stage"
@@ -621,7 +623,8 @@ const { resumeScope } = usePlatformEntryRestore({
           @compact="compact = $event"
         >
           <template #default="{ tab, visible }">
-            <template v-if="tab.kind === 'module'">
+            <template v-if="tab.asleep" />
+            <template v-else-if="tab.kind === 'module'">
               <h1
                 v-if="overview(tab.route)"
                 class="visually-hidden"
@@ -640,7 +643,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"
                 @scope="
-                  (scope) => resume(inScope(tab.route.module_id, scope, tab.route), resumeScope)
+                  (scope) => rescope(inScope(tab.route.module_id, scope, tab.route), resumeScope)
                 "
               />
               <div
@@ -709,6 +712,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 @go="(next) => writeRoute(next)"
                 @notice="(message) => say(message, 'refused')"
                 @question-taken="cardQuestionTaken"
+                @turn="(entity) => turnCard(tab.key, entity && withEntity(tab.route, entity))"
               />
               <AppWorkspaceConversation
                 v-else-if="tab.kind === 'conversation'"
@@ -716,6 +720,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 :target="tab.target"
                 :return-to-questions="fromQuestions(tab.key)"
                 :openings="tab.openings"
+                @named="(name) => nameConversation(tab.key, name)"
                 @questions="requestsReader = ''"
                 @details="
                   openSession(tab.target.session_id, { actor: tab.target, mode: 'details' })
@@ -778,7 +783,6 @@ const { resumeScope } = usePlatformEntryRestore({
     :suspended="Boolean(requestsReader)"
     :primary-scope-id="contextReady?.primary.data_scope_id"
     :scope="requestsScope"
-    @all="requestsScope = null"
     @narrow="requestsScope = $event"
     @close="requestsOpen = false"
     @select="openTarget"

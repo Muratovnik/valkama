@@ -20,13 +20,13 @@
 export const analyticsQuotaMessages = {
   en: {
     sections: {
-      quota_five_hour: 'Five hours',
-      quota_week: 'Week',
+      quota_five_hour: 'Five-hour quota',
+      quota_week: 'Weekly quota',
     },
     windows: {
-      five_hour: 'Five hours',
-      week: 'Week',
-      week_model: 'Week, {model}',
+      five_hour: 'Five-hour quota',
+      week: 'Weekly quota',
+      week_model: 'Weekly quota, {model}',
       extra_usage: 'Usage credits',
       spend_limit: 'Spend limit',
     },
@@ -59,6 +59,11 @@ export const analyticsQuotaMessages = {
       used: '{share} used',
       runsOut: 'runs out {at}',
       noFiveHours: 'no window',
+      unread: '{n} account without data | {n} accounts without data',
+      moreUnread: '{n} more account without data | {n} more accounts without data',
+      unreadTime: '{accounts} ({share} of agent time)',
+      unreadDetail:
+        'No source read their quota in the past 7 days, in which they took {share} of all agent time',
     },
     lead: '{share} used · {state}',
     silentFor: 'reading {for}\u{A0}ago',
@@ -117,7 +122,7 @@ export const analyticsQuotaMessages = {
       },
       shared: 'May be two accounts: their readings run under one weekly reset',
       noFiveHours:
-        'The current account, {account}, has no five-hour window: this week it sends week readings only.',
+        'The current account, {account}, has no five-hour window: until its weekly quota resets it sends weekly readings only.',
       signedIn: 'Signed in to this organization as {email}',
       plan: 'Plan: {plan}',
       none: 'No account data in the past 7 days.',
@@ -205,13 +210,13 @@ export const analyticsQuotaMessages = {
   },
   ru: {
     sections: {
-      quota_five_hour: 'Пять часов',
-      quota_week: 'Неделя',
+      quota_five_hour: 'Квота за 5\u{A0}часов',
+      quota_week: 'Квота за неделю',
     },
     windows: {
-      five_hour: 'Пять часов',
-      week: 'Неделя',
-      week_model: 'Неделя, {model}',
+      five_hour: 'Квота за 5\u{A0}часов',
+      week: 'Квота за неделю',
+      week_model: 'Квота за неделю, {model}',
       extra_usage: 'Кредиты сверх лимита',
       spend_limit: 'Лимит расходов',
     },
@@ -244,6 +249,13 @@ export const analyticsQuotaMessages = {
       used: 'Расход {share}',
       runsOut: 'закончится {at}',
       noFiveHours: 'нет окна',
+      unread:
+        '{n}\u{A0}аккаунт без данных | {n}\u{A0}аккаунта без данных | {n}\u{A0}аккаунтов без данных',
+      moreUnread:
+        'ещё {n}\u{A0}аккаунт без данных | ещё {n}\u{A0}аккаунта без данных | ещё {n}\u{A0}аккаунтов без данных',
+      unreadTime: '{accounts} ({share} времени агентов)',
+      unreadDetail:
+        'За 7 дней их квоту не прочитал ни один источник, а на них пришлось {share} всего времени агентов',
     },
     lead: '{share} израсходовано · {state}',
     silentFor: 'показание {for}\u{A0}назад',
@@ -302,7 +314,7 @@ export const analyticsQuotaMessages = {
       },
       shared: 'Возможно, два аккаунта: их показания идут под одним недельным сбросом',
       noFiveHours:
-        'У текущего аккаунта, {account}, нет пятичасового окна: на этой неделе от него приходят только недельные показания.',
+        'У текущего аккаунта, {account}, нет пятичасового окна: до сброса недельной квоты от него приходят только недельные показания.',
       signedIn: 'Сейчас в этой организации выполнен вход как {email}',
       plan: 'План: {plan}',
       none: 'Нет данных ни по одному аккаунту за 7 дней.',

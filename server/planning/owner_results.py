@@ -3,6 +3,10 @@
 Only the latest completed top-level turn per local session is offered. A receipt
 in the session's stream identifies the precise execution event the person opened.
 Neither reading the list nor opening a session elsewhere answers a question.
+
+A row is called what the live list calls the session (`live_sessions.names`), and says how the
+agent's last message begins, which is read from the end of the session's journal and stored
+nowhere.
 """
 
 from __future__ import annotations
@@ -13,10 +17,11 @@ import re
 import sqlite3
 from collections.abc import Mapping
 
+from .. import utc_time
 from ..reference_sql import human_id_sql
 from ..sqlite_snapshot import read_snapshot
 from ..store_identity.metadata import read_store_metadata
-from . import item_projects, model, read_model, task_filter
+from . import item_projects, live_sessions, model, questions, read_model, task_filter
 
 LIMIT = 25
 _OPENED = "owner_result_opened"
@@ -26,7 +31,7 @@ _OWN_END = "e.kind = 'turn_end' AND COALESCE(e.agent_id, '') = ''"
 # client and this machine need not have identical clocks.
 _LATEST = (
     "WITH latest AS MATERIALIZED ("  # noqa: S608 - the event predicate is constant
-    " SELECT s.id AS session, s.work_item_id, s.client, s.label,"
+    " SELECT s.id AS session, s.work_item_id, s.client,"
     " (SELECT e.id FROM execution_events e WHERE e.session_id = s.id"
     f" AND e.session_id IS NOT NULL AND {_OWN_END}"
     " ORDER BY julianday(coalesce(e.occurred_at, e.received_at)) DESC, e.id DESC LIMIT 1)"
@@ -110,7 +115,7 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
     query = (
         f"{_LATEST} SELECT r.session, e.id AS event_id,"  # noqa: S608 - fixed SQL and bound filters
         " COALESCE(e.occurred_at, e.received_at) AS at,"
-        " r.client, COALESCE(i.title, NULLIF(trim(r.label), '')) AS title,"
+        " r.client, i.title AS task,"
         f" CASE WHEN i.number IS NOT NULL THEN {human_id_sql('p.key', 'i.number')} END"
         " AS reference FROM latest r JOIN execution_events e ON e.id = r.event_id"
         f" LEFT JOIN work_items i ON i.work_item_id = COALESCE(r.work_item_id, ({_ITEM_IN_TURN}))"
@@ -121,14 +126,41 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
         + " ORDER BY julianday(at) DESC, event_id DESC LIMIT ?"
     )
     rows = conn.execute(query, (_OPENED, *args, LIMIT + 1)).fetchall()
-    return {"items": [dict(row) for row in rows[:LIMIT]], "has_more": len(rows) > LIMIT}
+    return {"items": _named(conn, rows[:LIMIT]), "has_more": len(rows) > LIMIT}
+
+
+def _named(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
+    # The journal's reader stands on this package, so it cannot be imported with it.
+    from .. import session_transcript
+
+    names = live_sessions.names(conn, (row["session"] for row in rows))
+    return [
+        {
+            **dict(row),
+            "title": names[row["session"]].title,
+            "folder": names[row["session"]].folder,
+            "message": session_transcript.last_message(conn, row["session"]),
+        }
+        for row in rows
+    ]
 
 
 def changes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
-    """One page from the planning journal. A first read establishes the baseline."""
+    """One page from the planning journal, of one space or of every space of this store.
+
+    A first read, with no position to go on from, establishes the baseline and lists
+    nothing; with `recent` it starts a day back instead, so there is something to read.
+    """
 
     with read_snapshot(conn):
         return _page(conn, parameters)
+
+
+#: The newest event older than a day: where a first read of what is new starts from.
+_BEFORE_RECENT = (
+    "SELECT COALESCE(MAX(id), 0) FROM work_item_events"  # noqa: S608 - constant text
+    f" WHERE created_at < strftime('{utc_time.SQL_MILLISECONDS}', 'now', '-1 day')"
+)
 
 
 def _anchor(conn: sqlite3.Connection, scope: str, cursor: int) -> str | None:
@@ -144,7 +176,7 @@ def _anchor(conn: sqlite3.Connection, scope: str, cursor: int) -> str | None:
 
 
 def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
-    _validate(parameters, "after", "anchor", "anchored")
+    _validate(parameters, "after", "anchor", "anchored", "recent")
     raw = parameters.get("after", [""])[0]
     if raw and (not raw.isascii() or not raw.isdecimal() or len(raw) > 16 or int(raw) > 2**53 - 1):
         raise model.PlanningError("invalid activity position")
@@ -154,13 +186,16 @@ def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict
     if parameters.get("anchored", ["1"]) != ["1"]:
         raise model.PlanningError("invalid activity mode")
     anchored = "anchored" in parameters or bool(anchor)
+    recent = "recent" in parameters
+    if recent and (raw or parameters["recent"] != ["1"]):
+        raise model.PlanningError("a recent read starts with no position")
     scope_id = read_store_metadata(conn)["data_scope_id"]
     scope = parameters.get("data_scope_id", [""])[0]
     key = parameters.get("space_key", [""])[0]
     project = parameters.get("project_id", [""])[0]
-    if scope != scope_id or not key:
+    if (scope or key or project) and (scope != scope_id or not key):
         raise model.PlanningError("activity needs the exact primary space")
-    space = read_model.space_by_key(conn, key)
+    space = read_model.space_by_key(conn, key) if key else None
     conditions, args = item_projects.space_read(conn, space, project or None)
     filters = task_filter.named(parameters.get("task_kind", []), parameters.get("task_label", []))
     if filters:
@@ -177,22 +212,28 @@ def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict
             result.update(anchor=_anchor(conn, scope_id, cursor), reset=reset)
         return result
 
-    if not raw:
+    if recent:
+        cursor = int(conn.execute(_BEFORE_RECENT).fetchone()[0])
+    elif not raw:
         return page(end, [])
-    cursor = int(raw)
-    if anchored and (cursor or anchor) and anchor != _anchor(conn, scope_id, cursor):
+    else:
+        cursor = int(raw)
+    if raw and anchored and (cursor or anchor) and anchor != _anchor(conn, scope_id, cursor):
         return page(0, [], reset=True)
     check = "".join(f" AND ({condition})" for condition in conditions)
     query = (
-        "SELECT e.id AS event_id, e.action, e.created_at AS at, i.number"  # noqa: S608 - bound filters
+        "SELECT e.id AS event_id, e.action, e.created_at AS at,"  # noqa: S608 - bound filters
+        f" {human_id_sql('p.key', 'i.number')} AS reference"
         " FROM work_item_events e JOIN work_items i ON i.work_item_id = e.work_item_id"
+        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
         " WHERE e.action IN ('request_created','request_answered','request_changed',"
-        " 'request_declined','commit_attached') AND i.planning_space_id = ?"
+        " 'request_declined','commit_attached') AND (? IS NULL OR i.planning_space_id = ?)"
         " AND (e.action = 'commit_attached' OR EXISTS (SELECT 1 FROM work_item_requests r"
-        " WHERE r.request_id = e.detail AND r.work_item_id = i.work_item_id AND r.addressee IS NULL))"
-        + check
+        " WHERE r.request_id = e.detail AND r.work_item_id = i.work_item_id AND r.addressee IS NULL"
+        f" AND NOT (e.action = 'request_created' AND {questions.START_HOLD})))" + check
     )
-    bound = (space["planning_space_id"], *args)
+    own = None if space is None else space["planning_space_id"]
+    bound = (own, own, *args)
     rows = conn.execute(
         query + " AND e.id > ? AND e.id <= ? ORDER BY e.id LIMIT ?",
         (*bound, cursor, end, LIMIT + 1),
@@ -202,7 +243,7 @@ def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict
             "event_id": row["event_id"],
             "action": row["action"],
             "at": row["at"],
-            "reference": model.human_id(space["key"], row["number"]),
+            "reference": row["reference"],
         }
         for row in rows[:LIMIT]
     ]

@@ -23,6 +23,7 @@ export const prompt = (message: PromptMessage, locale: Locale) =>
 
 const confirmation = {
   reference: 'MAIN-3',
+  kind: 'goal' as const,
   cancelled: [{ reference: 'MAIN-4', reason: 'not needed' }],
   moved_out: [{ reference: 'MAIN-5', reason: null }],
   steps: ['The export writes every field'],
@@ -37,31 +38,31 @@ const underRu =
 export const QUESTIONS: [PromptMessage, string, string][] = [
   [
     { key: 'task_filed', values: { reference: 'MAIN-12', goal: 'MAIN-3', title: 'Export it' } },
-    'An agent files this task in MAIN-3. Do it, later, move out of the goal, or don’t do it?',
-    'Агент добавляет эту задачу в MAIN-3. Делать, позже, вынести из цели или не делать?',
+    'An agent proposes adding this task to MAIN-3.',
+    'Агент предлагает добавить эту задачу в MAIN-3.',
   ],
   [
     { key: 'task_moved_in', values: { reference: 'MAIN-12', goal: 'MAIN-3', title: 'Export it?' } },
-    'An agent moves this task into MAIN-3. Do it, later, leave it where it was, or don’t do it?',
-    'Агент переносит эту задачу в MAIN-3. Делать, позже, оставить, где была, или не делать?',
+    'An agent proposes moving this task into MAIN-3.',
+    'Агент предлагает перенести эту задачу в MAIN-3.',
   ],
   [
     {
       key: 'task_moved_to',
       values: { reference: 'MAIN-12', goal: 'MAIN-3', state: 'review', title: 'Export it' },
     },
-    'An agent moves this task, lying in MAIN-3, to Review. Do it and move it there, later, move out of the goal, or don’t do it?',
-    'Агент переводит эту задачу из MAIN-3 в состояние «Review». Делать и перевести, позже, вынести из цели или не делать?',
+    'An agent proposes moving this task to “Review”. It stands in MAIN-3.',
+    'Агент предлагает перевести эту задачу в «Review». Она стоит в MAIN-3.',
   ],
   [
     { key: 'goal_proposed', values: { reference: 'MAIN-3', title: 'Exports' } },
-    'An agent proposes this goal. Do it, later, or don’t do it?',
-    'Агент предлагает эту цель. Делать, позже или не делать?',
+    'An agent proposes this goal.',
+    'Агент предлагает эту цель.',
   ],
   [
     { key: 'goal_came_back', values: { reference: 'MAIN-3', title: 'Exports' } },
-    'This goal came back from being put off. Do it, later, or don’t do it?',
-    'Цель вернулась после того, как её отложили. Делать, позже или не делать?',
+    'This goal was put off, and its time has come. What next?',
+    'Цель была отложена, и её срок настал. Что с ней делать?',
   ],
   [
     {
@@ -75,8 +76,8 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         reason: 'after the release',
       },
     },
-    'An agent puts off this accepted stage until 2026-12-01. Do it, later, or don’t do it? Its reason: after the release.',
-    'Агент откладывает этот принятый этап до 2026-12-01. Делать, позже или не делать? Причина: after the release.',
+    'An agent proposes putting off this accepted stage until 2026-12-01. Its reason: after the release.',
+    'Агент предлагает отложить этот принятый этап до 2026-12-01. Причина: after the release.',
   ],
   [
     {
@@ -90,8 +91,8 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         reason: 'waits for word',
       },
     },
-    'An agent puts off this accepted goal until 1 new comment. Do it, later, or don’t do it? Its reason: waits for word.',
-    'Агент откладывает эту принятую цель до 1 нового комментария. Делать, позже или не делать? Причина: waits for word.',
+    'An agent proposes putting off this accepted goal until 1 new comment. Its reason: waits for word.',
+    'Агент предлагает отложить эту принятую цель до 1 нового комментария. Причина: waits for word.',
   ],
   [
     {
@@ -105,40 +106,40 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         reason: 'waits for word',
       },
     },
-    'An agent puts off this accepted stage until 2026-12-01 or 3 new comments, whichever comes first. Do it, later, or don’t do it? Its reason: waits for word.',
-    'Агент откладывает этот принятый этап до 2026-12-01 или 3 новых комментариев — что наступит раньше. Делать, позже или не делать? Причина: waits for word.',
+    'An agent proposes putting off this accepted stage until 2026-12-01 or 3 new comments, whichever comes first. Its reason: waits for word.',
+    'Агент предлагает отложить этот принятый этап до 2026-12-01 или 3 новых комментариев — что наступит раньше. Причина: waits for word.',
   ],
   [
     {
       key: 'put_off_came',
       values: { reference: 'MAIN-3', until: '1 December', item: null, comments: null },
     },
-    'Put off until 1 December; that has come. Do it, later, or don’t do it?',
-    'Отложено до 1 December, и этот срок настал. Делать, позже или не делать?',
+    'Put off until 1 December, and that has come. What next?',
+    'Отложено до 1 December, и этот срок настал. Что делать дальше?',
   ],
   [
     {
       key: 'put_off_came',
       values: { reference: 'MAIN-3', until: null, item: 'MAIN-2', comments: null },
     },
-    'Put off until MAIN-2 closed; that has come. Do it, later, or don’t do it?',
-    'Отложено до закрытия MAIN-2, и это время настало. Делать, позже или не делать?',
+    'Put off until MAIN-2 closed, and it has. What next?',
+    'Отложено до закрытия MAIN-2, и она закрыта. Что делать дальше?',
   ],
   [
     {
       key: 'put_off_came',
       values: { reference: 'MAIN-3', until: null, item: null, comments: 2 },
     },
-    'Put off until 2 new comments; that has come. Do it, later, or don’t do it?',
-    'Отложено до 2 новых комментариев, и это условие выполнено. Делать, позже или не делать?',
+    'Put off until 2 new comments, and they have come. What next?',
+    'Отложено до 2 новых комментариев, и они появились. Что делать дальше?',
   ],
   [
     {
       key: 'put_off_came',
       values: { reference: 'MAIN-3', until: null, item: null, comments: 21 },
     },
-    'Put off until 21 new comments; that has come. Do it, later, or don’t do it?',
-    'Отложено до 21 нового комментария, и это условие выполнено. Делать, позже или не делать?',
+    'Put off until 21 new comments, and they have come. What next?',
+    'Отложено до 21 нового комментария, и они появились. Что делать дальше?',
   ],
   [
     {
@@ -153,8 +154,8 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         unanswered: ['ALPHA session'],
       },
     },
-    'An agent cancels this, which other sessions work on. Cancel it, or keep it? Its reason: done elsewhere. BETA session objects: still in use. Not every session answered within a day: ALPHA session did not.',
-    'Агент отменяет эту работу, а над ней работают и другие сессии. Отменить или оставить? Причина: done elsewhere. BETA session возражает: still in use. Не все сессии ответили за сутки; не ответили: ALPHA session.',
+    'An agent asks to cancel this work, which other sessions work on. Its reason: done elsewhere. BETA session objects: still in use. Not every session answered within a day: ALPHA session did not.',
+    'Агент просит отменить эту работу, а над ней работают и другие сессии. Причина: done elsewhere. BETA session возражает: still in use. Не все сессии ответили за сутки; не ответили: ALPHA session.',
   ],
   [
     {
@@ -169,29 +170,30 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         unanswered: [],
       },
     },
-    'An agent cancels this, filed outside its own work. Cancel it, or keep it? The sessions are asked as well, and their answers show here.',
-    'Агент отменяет эту работу, заведённую вне его собственной. Отменить или оставить? Сессии тоже спрошены, их ответы появятся здесь.',
+    'An agent asks to cancel this work, filed outside its own. The sessions are asked as well, and their answers show here.',
+    'Агент просит отменить эту работу, заведённую вне его собственной. Сессии тоже спрошены, их ответы появятся здесь.',
   ],
   [
     { key: 'cancel_consent', values: { reference: 'MAIN-12', title: 'Export it', reason: null } },
-    "Another session's agent cancels this, work you take part in. Answer agree, object with a reason, or move your work out of it with move_out and answer moved_out.",
-    'Агент другой сессии отменяет эту работу, в которой вы участвуете. Ответьте agree, возразите с причиной или вынесите свою работу через move_out и ответьте moved_out.',
+    "Another session's agent asks to cancel this, work you take part in. Answer agree, object with a reason, or move your work out of it with move_out and answer moved_out.",
+    'Агент другой сессии просит отменить эту работу, в которой вы участвуете. Ответьте agree, возразите с причиной или вынесите свою работу через move_out и ответьте moved_out.',
   ],
   [
     { key: 'confirm_asked', values: confirmation },
-    `All work under it is closed: confirm it, or leave it to the next session that takes work in this space.\n\n${under}`,
-    `Вся работа внутри закрыта: подтвердить или оставить следующей сессии, которая возьмёт работу в этом пространстве?\n\n${underRu}`,
+    `All work under it is closed. Can it be closed too?\n\n${under}`,
+    `Вся работа внутри закрыта. Закрыть и саму карточку?\n\n${underRu}`,
   ],
   [
     { key: 'confirm_agent', values: { ...confirmation, summary: 'All exported' } },
-    `An agent confirms it: all work under it is closed, and its summary says: All exported. Confirm it, or leave it to the next session that takes work in this space.\n\n${under}`,
-    `Агент подтверждает: вся работа внутри закрыта, итог агента: All exported. Подтвердить или оставить следующей сессии, которая возьмёт работу в этом пространстве?\n\n${underRu}`,
+    `An agent proposes closing it: all work under it is closed, and its summary says: All exported.\n\n${under}`,
+    `Агент предлагает закрыть: вся работа внутри закрыта, итог агента: All exported.\n\n${underRu}`,
   ],
   [
     {
       key: 'confirm_agent_empty',
       values: {
         reference: 'MAIN-3',
+        kind: 'goal',
         cancelled: [],
         moved_out: [],
         steps: [],
@@ -199,13 +201,13 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         summary: null,
       },
     },
-    'An agent closes it, though it has nothing under it. Confirm it, or leave it open.\n\nIt has no conditions: check what was done against its description.',
-    'Агент закрывает, хотя внутри нет работы. Подтвердить или оставить открытой?\n\nУсловий нет: сверьте сделанное с описанием.',
+    'An agent proposes closing it, though it has nothing under it.\n\nIt has no conditions: check what was done against its description.',
+    'Агент предлагает закрыть, хотя внутри нет работы.\n\nУсловий нет: сверьте сделанное с описанием.',
   ],
   [
     { key: 'confirm_asked', values: { ...confirmation, moved_out: [], steps: [], hidden: 3 } },
-    'All work under it is closed: confirm it, or leave it to the next session that takes work in this space.\n\nCancelled:\n- MAIN-4: not needed\n(3 more lines not shown: see the card)',
-    'Вся работа внутри закрыта: подтвердить или оставить следующей сессии, которая возьмёт работу в этом пространстве?\n\nОтменено:\n- MAIN-4: not needed\n(не показаны ещё 3 строки: см. карточку)',
+    'All work under it is closed. Can it be closed too?\n\nCancelled:\n- MAIN-4: not needed\n(3 more lines not shown: see the card)',
+    'Вся работа внутри закрыта. Закрыть и саму карточку?\n\nОтменено:\n- MAIN-4: not needed\n(не показаны ещё 3 строки: см. карточку)',
   ],
   [
     {
@@ -219,8 +221,8 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         reason: 'the export changed',
       },
     },
-    'An agent changes the conditions of this goal. Allow it, or keep the conditions as they are?\n- remove «Old step»\n- «Write it» → «Write every field»\nIts reason: the export changed.',
-    'Агент меняет условия этой цели. Разрешить или оставить условия как есть?\n- снять «Old step»\n- «Write it» → «Write every field»\nПричина: the export changed.',
+    'An agent proposes changing the conditions of this goal.\n- remove «Old step»\n- «Write it» → «Write every field»\n\nIts reason: the export changed.',
+    'Агент предлагает изменить условия этой цели.\n- снять «Old step»\n- «Write it» → «Write every field»\n\nПричина: the export changed.',
   ],
   [
     { key: 'group_asked', values: { count: 2, title: 'Export findings' } },

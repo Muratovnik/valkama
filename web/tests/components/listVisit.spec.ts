@@ -31,7 +31,7 @@ describe('return from a list visit', () => {
   it('restores focus on a replacement DOM row and uses the next survivor when it has gone', async () => {
     const box = document.createElement('div')
     document.body.append(box)
-    const visit = { reference: 'QA-2', references: refs, top: 88, left: 5 }
+    const visit = { reference: 'QA-2', references: refs, scroll: { top: 88, left: 5 } }
     const reveal = (reference: string) => {
       const node = document.createElement('button')
       node.className = 'list-open'

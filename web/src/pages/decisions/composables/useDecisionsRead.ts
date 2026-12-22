@@ -11,6 +11,9 @@
  * could not refresh; a first read that fails is the shared error panel with its retry. A newer
  * read stops an older one still under way.
  *
+ * How many decisions each point has in the scope and the period (`counts`) stands apart from the
+ * state, since a view with none of its own still says how many the others hold.
+ *
  * Reading stops at `MOST` decisions, the newest, and the table says how many there are in all.
  */
 import { computed, ref, shallowRef } from 'vue'
@@ -18,7 +21,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { usePeriodRead } from '@/widgets/period-bar/composables/usePeriodRead.ts'
 
 import { readDecisions } from '@/shared/api/decisionsApi.ts'
-import type { Decision, DecisionsQuery } from '@/shared/api/decisionsApi.ts'
+import type { Decision, DecisionCounts, DecisionsQuery } from '@/shared/api/decisionsApi.ts'
 import { uiDegraded, uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 
@@ -57,6 +60,8 @@ export function useDecisionsRead(options: {
   const state = shallowRef<PlatformUiState<DecisionsShown>>(uiLoading())
   /** The last view is drawn, dimmed, while another view's first page is on its way. */
   const pending = ref(false)
+  /** The last answer's counts; null while the view shown has none. */
+  const counts = shallowRef<DecisionCounts | null>(null)
   let observedAt: string | null = null
   let shownKey: string | null = null
 
@@ -70,6 +75,7 @@ export function useDecisionsRead(options: {
     if (wanted === null) {
       pending.value = false
       shownKey = null
+      counts.value = null
       state.value = uiEmpty('decisions.incomplete')
       return null
     }
@@ -78,8 +84,13 @@ export function useDecisionsRead(options: {
     pending.value = !again && drawn() !== null
     if (drawn() === null) state.value = uiLoading()
     let partial: DecisionsShown | null = null
-    const show = ({ items, total }: { items: Decision[]; total: number }, offset: number) => {
+    const show = (
+      page: { counts: DecisionCounts; items: Decision[]; total: number },
+      offset: number,
+    ) => {
       if (signal.aborted) return
+      const { items, total } = page
+      counts.value = page.counts
       const received = offset + items.length
       const reading = hasMore(received, total)
       // Validate each fresh page once. Keep the table on the same first page until the
@@ -114,6 +125,7 @@ export function useDecisionsRead(options: {
       if (signal.aborted) return null
       pending.value = false
       const kept = partial ?? (key === shownKey ? drawn() : null)
+      if (!kept) counts.value = null
       state.value = failedRead(kept, observedAt)
       return false
     }
@@ -121,6 +133,7 @@ export function useDecisionsRead(options: {
 
   return {
     ...usePeriodRead(options.view, read),
+    counts: computed(() => counts.value),
     pending: computed(() => pending.value),
     state: computed(() => state.value),
   }

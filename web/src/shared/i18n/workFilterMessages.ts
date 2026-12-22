@@ -106,6 +106,8 @@ export const workFilterMessages = {
       remove: 'Remove from filter: {name}',
       open: '{open} open of {total}',
       matched: '{matched} of {open} open',
+      triaged: '{matched} in triage, {fresh} of them new',
+      triagedNew: '{fresh} new of {total} in triage',
       closedToo: '{closed} closed',
       elsewhere: 'and {count} from other spaces',
       reset: 'Reset',
@@ -207,6 +209,10 @@ export const workFilterMessages = {
       open: '{open}\u{A0}открытая из {total} | {open}\u{A0}открытые из {total} | {open}\u{A0}открытых из {total}',
       matched:
         '{matched} из {open}\u{A0}открытой | {matched} из {open}\u{A0}открытых | {matched} из {open}\u{A0}открытых',
+      triaged:
+        '{matched} не разобрано, из них {fresh}\u{A0}новая | {matched} не разобрано, из них {fresh}\u{A0}новые | {matched} не разобрано, из них {fresh}\u{A0}новых',
+      triagedNew:
+        '{fresh}\u{A0}новая из {total} не разобранных | {fresh}\u{A0}новые из {total} не разобранных | {fresh}\u{A0}новых из {total} не разобранных',
       closedToo: '{closed}\u{A0}закрытая | {closed}\u{A0}закрытые | {closed}\u{A0}закрытых',
       elsewhere: 'и {count} из других пространств',
       reset: 'Сбросить',

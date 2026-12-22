@@ -29,7 +29,7 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { ColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
-import { beforeStepsQuery } from '@/pages/analytics/composables/usePeriodBefore.ts'
+import { BEFORE_BY, beforeStepsQuery } from '@/pages/analytics/composables/usePeriodBefore.ts'
 import {
   providePanelParts,
   providePanelStanding,
@@ -39,6 +39,7 @@ import type { SharedUsage, UsageScope } from '@/pages/analytics/composables/useS
 import { periodBounds, stepOf } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import { comparedBounds, comparedPeriod } from '@/pages/analytics/utils/comparedPeriod.ts'
+import { offeredRows } from '@/pages/analytics/utils/usageValues.ts'
 
 import { breakdownOf, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -47,6 +48,7 @@ import type {
   Usage,
   UsageDimension,
   UsageFilters,
+  UsageGroupValue,
   UsageQuery,
   UsageRow,
 } from '@/shared/api/analyticsApi.ts'
@@ -91,7 +93,7 @@ const refreshing = (payload: Usage): PlatformUiState<Usage> => ({
   observed_at: new Date().toISOString(),
 })
 
-/** What a filter offers for one dimension: the values that spent anything in the period. */
+/** What a filter offers for one dimension: the values it finds work of in the period (`offeredRows`). */
 export type FilterValues = Pick<UsageRow, 'group'>[] | 'loading' | 'failed'
 
 /**
@@ -166,6 +168,8 @@ export function useUsageRead(options: {
   const accounts = shallowRef<AccountsRead>('loading')
   /** The filters the shown answer was read with, its scope's project among them. */
   const readWith = shallowRef<UsageFilters>({})
+  /** The items the last answer's filter names, an empty period's too, for the filter's chips. */
+  const filterItems = shallowRef<readonly UsageGroupValue[]>([])
   /**
    * The period the shown answer's figures are compared with (`comparedBounds`), for whatever else
    * stands for the period before; null when it was not read.
@@ -349,6 +353,7 @@ export function useUsageRead(options: {
   function show(usage: Usage, byAccount: AccountsRead, answer: ShownAnswer) {
     accounts.value = byAccount
     readWith.value = answer.filters
+    filterItems.value = usage.filter_items ?? []
     comparedWith.value = answer.compared
     shownFor = answer.key
     bounds.value = answer.period
@@ -362,13 +367,18 @@ export function useUsageRead(options: {
   }
 
   /**
-   * The steps of the period before an overview's answer, asked through the shared reads for the
-   * part that draws them to take: whether they were read, or none were asked.
+   * The period before an overview's answer, by each dimension the overview reads it by, asked
+   * through the shared reads for the parts that draw it to take. Whether the outline's was read,
+   * or none was asked: another dimension's failure is said in its own column of what changed, and
+   * holds back nothing.
    */
   function stepsRead(usage: Usage, answer: ShownAnswer, { overview, signal }: ShowingWith) {
     if (!overview || !answer.compared) return Promise.resolve(true)
-    const steps = beforeStepsQuery(answer.compared, answer.filters, usage.period.step)
-    return orNull(ask(steps, signal)).then(Boolean)
+    const { compared: before, filters: askedWith } = answer
+    const reads = BEFORE_BY.map((by) =>
+      orNull(ask(beforeStepsQuery(before, askedWith, usage.period.step, [by]), signal)),
+    )
+    return Promise.all(reads).then(([outline]) => Boolean(outline))
   }
 
   /**
@@ -449,7 +459,7 @@ export function useUsageRead(options: {
             signal,
           )
           if (signal.aborted) return null
-          filterValues.value[dimension] = usage.rows
+          filterValues.value[dimension] = offeredRows(usage)
           offersFailed.value.delete(dimension)
           options.places.take([dimension], usage, scopeForOffer)
           return true
@@ -496,6 +506,7 @@ export function useUsageRead(options: {
     askedAt,
     bounds,
     comparedWith,
+    filterItems,
     filterValues,
     lastEventAt,
     offer,

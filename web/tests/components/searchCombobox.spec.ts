@@ -234,4 +234,40 @@ describe('SearchCombobox with several values', () => {
     const frontend = options().find((option) => option.textContent?.includes('frontend'))
     expect(frontend?.hasAttribute('data-disabled')).toBe(true)
   })
+
+  it('keeps the words of a form field as focus leaves it, and tells which value they are', async () => {
+    const heard: string[] = []
+    const { input, value } = host<string[]>(['backend'], {
+      ...create,
+      keepTyped: true,
+      createError: (text: string) => (text.includes(' ') ? 'No spaces' : ''),
+      onTyped: (label: string) => heard.push(label),
+    })
+    const leave = async (text: string) => {
+      await type(input, text)
+      input.element.blur()
+      await flushPromises()
+      return [...value.value]
+    }
+    expect(await leave('DOCS')).toEqual(['backend', 'docs'])
+    expect(await leave('release')).toEqual(['backend', 'docs', 'release'])
+    // Words already chosen, whatever their case, and words that make no value choose nothing.
+    expect(await leave('Release')).toHaveLength(3)
+    expect(await leave('two words')).toHaveLength(3)
+    expect(heard).toEqual(['docs', '', 'release', ''])
+
+    await type(input, 'taken-back')
+    await press(input, 'Escape')
+    input.element.blur()
+    await flushPromises()
+    expect(value.value).toEqual(['backend', 'docs', 'release'])
+  })
+
+  it('forgets words left in a field that only searches', async () => {
+    const { input, value } = host<string[]>([], create)
+    await type(input, 'release')
+    input.element.blur()
+    await flushPromises()
+    expect(value.value).toEqual([])
+  })
 })

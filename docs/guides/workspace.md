@@ -18,8 +18,10 @@ worked is in [Kanban planning](planning.md).
 
 Select **Spaces** or the Valkama logo to open the overview. Spaces with questions come first.
 Spaces with work in progress come next. Open **Needs my answer** and
-select a space to see questions on its own cards. Choose the board option
-to include questions from shared projects.
+select a space in its menu to see what waits on that space's board, with
+questions from shared projects. **Awaiting answer** on a space's card opens the
+same list. To leave out cards of other spaces, choose **Only this space's own
+cards** in the menu.
 
 Choose **Open space** to resume an open board with its filter or open that
 space's board. Select a project to see its tasks. For longer lists, open
@@ -29,8 +31,8 @@ main store is writable.
 Expand **Space contents** to see how many cards belong to the space,
 including closed tasks, goals and stages. The board can also include cards
 from other spaces on shared projects. Choose a state to open its board
-filter. **Triage** counts tasks, goals and stages. **Ready** and **In progress**
-count tasks only.
+filter. **Triage** counts tasks, goals and stages. The other states count tasks
+only. **Review** and **Blocked** appear only while they hold a task.
 
 On a board, select **Space and project** beside the filter. In a narrow pane
 look for the space key and arrow. Choose a project to narrow the board and
@@ -54,6 +56,10 @@ Select **Needs my answer**, then **Turn results** to
    widening it restores the pair. Navigation moves to the top when the two
    panes need the full width. The side bar returns at the width you chose
    when it fits again or you switch to one pane.
+
+**Back** in the browser returns to the tab, filter and scroll position you left,
+and opens a conversation again if you closed it. Refreshing the page keeps this
+window's tabs. Another window has tabs of its own.
 
 ## Arranging tab groups
 
@@ -127,7 +133,7 @@ projects remain, choose another default in that space first.
 - In **Analytics**, drag a section by its handle. You can also select the
   handle with a click, a tap or Enter, then move the section up or down
   or restore the original order. Valkama remembers the order on this device.
-  In **Pauses**, compare request counts in the chart and switch to the
+  In **Pauses and lost cache**, compare request counts in the chart and switch to the
   table for the cache figures.
 
 ## Task finder
@@ -164,7 +170,7 @@ running, or if it fails to load, the last accepted report stays visible.
 ## Names for accounts
 
 Work is billed to an organization and spent on one of its subscription accounts, which
-Valkama reads from the quota's readings. Under Settings → General → Accounts, each
+Valkama reads from the quota's readings. Under Settings → Accounts and quota, each
 organization the past year saw is listed with its id and its share of agent time, and under
 it each of its accounts: its UUID, or, where no reading names one, when its week resets.
 You can give an organization or an account a name or clear one. Analytics then labels the

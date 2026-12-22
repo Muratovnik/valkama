@@ -287,6 +287,19 @@ describe('WorkItemComposer goal and labels', () => {
     )
   })
 
+  it('sends a label typed and not chosen, as the press on Create leaves its field', async () => {
+    const wrapper = open()
+    await wrapper.get('input').setValue('Ship it')
+    const [labels] = wrapper.findAll<HTMLInputElement>('input[role="combobox"]')
+    labels?.element.focus()
+    await labels?.setValue('release')
+    labels?.element.blur()
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(createWorkItem).mock.calls[0]?.[0].labels).toEqual(['release'])
+  })
+
   it('sends no goal and no labels when none is chosen', async () => {
     const wrapper = open()
     await wrapper.get('input').setValue('Ship it')
@@ -295,6 +308,45 @@ describe('WorkItemComposer goal and labels', () => {
     const sent = vi.mocked(createWorkItem).mock.calls[0]?.[0]
     expect(sent?.labels).toEqual([])
     expect(sent).not.toHaveProperty('parent')
+    expect(sent).not.toHaveProperty('checklist')
+  })
+})
+
+describe('WorkItemComposer conditions', () => {
+  beforeEach(() => {
+    vi.mocked(createWorkItem).mockReset().mockResolvedValue(validateWorkItemRecord(workItem))
+  })
+
+  it('writes a line a condition with the item, without the marks of a pasted list', async () => {
+    const wrapper = mountComposer()
+    await wrapper.get('input').setValue('Ship it')
+    const field = wrapper.get('textarea[aria-label="Conditions"]')
+    await field.setValue('- [ ] It opens\n\n- It closes\n')
+    expect(wrapper.text()).toContain('Will add 2 conditions.')
+    await field.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await flushPromises()
+    expect(createWorkItem).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'Ship it', checklist: ['It opens', 'It closes'] }),
+    )
+  })
+
+  it('says a limit of the server before the send and keeps the text', async () => {
+    const wrapper = mountComposer('ru')
+    await wrapper.get('input').setValue('Выпуск')
+    const field = wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Условия"]')
+    const text = `первая\n${'я'.repeat(1003)}`
+    await field.setValue(text)
+    expect(wrapper.text()).toContain('Строка 2 в условиях длиннее 1000 знаков: сократите на 3.')
+    expect(field.attributes('aria-invalid')).toBe('true')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(createWorkItem).not.toHaveBeenCalled()
+    expect(field.element.value).toBe(text)
+    await field.setValue('первая')
+    expect(field.attributes('aria-invalid')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(createWorkItem).toHaveBeenCalledOnce()
   })
 })
 
@@ -310,17 +362,25 @@ const fieldNames = () =>
   )
 
 describe('WorkItemComposer field order', () => {
-  it('asks for the facts in the card’s order and for the description last', () => {
+  it('asks for the facts in the card’s order and for the description and the conditions last', () => {
     const wrapper = mountComposer()
     // The decision: the title, the kind and the priority, the labels and the parent, then the
     // description; the dialog asked for the description between the two pairs.
-    expect(fieldNames()).toEqual(['Title', 'Kind', 'Priority', 'Labels', 'Parent', 'Description'])
+    expect(fieldNames()).toEqual([
+      'Title',
+      'Kind',
+      'Priority',
+      'Labels',
+      'Parent',
+      'Description',
+      'Conditions',
+    ])
     // And that order is the registry's, in which every surface reads an item's facets.
     const facetField = { kind: 'Kind', priority: 'Priority', labels: 'Labels', parent: 'Parent' }
     const asked = FACET_ORDER.filter((facet) => facet in facetField).map(
       (facet) => facetField[facet as keyof typeof facetField],
     )
-    expect(fieldNames().slice(1, -1)).toEqual(asked)
+    expect(fieldNames().slice(1, -2)).toEqual(asked)
     wrapper.unmount()
   })
 })

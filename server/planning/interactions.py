@@ -23,11 +23,13 @@ from ..store_identity.refs import (
 from . import (
     api,
     author_sessions,
+    awaiting,
     item_projects,
     model,
     participation,
     questions,
     read_model,
+    request_model,
     requests,
     service,
     task_filter,
@@ -390,6 +392,14 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
     a whole, not to a page: only the first page reads it, and a read of answered or
     closed questions, or of one item's, has none. It is the source's stack whole, which
     holds the space's own cards alone, however the questions beside it are narrowed.
+
+    `waiting` is what waits for the owner in all the read covers, on the same reads as
+    `triage_due` and null on any other: the numbers `awaiting` adds up and, in `sessions`, the agent sessions waiting in their client, which are no question
+    and so in no `total`. `sessions` is null when they could not be read; the questions
+    still come, and the numbers are then of the questions alone.
+
+    `answered_after` with `status=answered` keeps the answers in force given after that
+    moment, whichever day their question was asked.
     """
 
     limit = _limit(parameters, 100, requests.PAGE)
@@ -399,8 +409,11 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
         model.enum_field(
             status, frozenset({"pending", "answered", "declined", "expired"}), "status"
         )
+    answered_after = _answered_after(parameters, status)
     scoped = {
-        key: value for key, value in parameters.items() if key not in {"limit", "offset", "status"}
+        key: value
+        for key, value in parameters.items()
+        if key not in {"limit", "offset", "status", "answered_after"}
     }
     scope_kind = _one(scoped, "scope_kind")
     reference = None
@@ -445,7 +458,7 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
                     found = inbox.by_space[key]
                 else:
                     own, within = _narrowed(conn, key, held, tasks, routing)
-                    found = _every_request(conn, own, status, reference, within)
+                    found = _every_request(conn, own, status, reference, within, answered_after)
                 for record in found:
                     identity = (space_ref["data_scope_id"], record["request_id"])
                     if identity not in seen:
@@ -488,7 +501,69 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
         "total": len(items),
         "has_more": offset + limit < len(items),
         "triage_due": due,
+        "waiting": _waiting(routing, scoped, held, tasks, items) if reminds else None,
     }
+
+
+def _waiting(
+    routing: PlanningRouting,
+    scoped: Mapping[str, list[str]],
+    held: _Held | None,
+    tasks: task_filter.WorkFilter | None,
+    items: Sequence[dict],
+) -> dict:
+    """What waits for the owner in the read: its open questions and the sessions waiting in
+    their client, those of the main store that the read's scope keeps."""
+
+    found: list[awaiting.Session] | None = None
+    rows: list[dict] | None = None
+    try:
+        with read_snapshot(routing.conn):
+            found = _waiting_sessions(routing, scoped, held, tasks)
+            rows = awaiting.rows(routing.conn, found)
+    except _SOURCE_ERRORS:
+        found = rows = None
+    purposes = [
+        item["request"]["purpose"] for item in items if item["request"]["status"] == "pending"
+    ]
+    return {**awaiting.tally(purposes, len(found or ())), "sessions": rows}
+
+
+def _waiting_sessions(
+    routing: PlanningRouting,
+    scoped: Mapping[str, list[str]],
+    held: _Held | None,
+    tasks: task_filter.WorkFilter | None,
+) -> list[awaiting.Session]:
+    clauses: list[str] = []
+    values: list[object] = []
+    key = None
+    if _one(scoped, "scope_kind") == "space":
+        if _one(scoped, "data_scope_id") != routing.metadata["data_scope_id"]:
+            return []
+        key = _one(scoped, "space_key")
+        clauses, values = _board_held(routing.conn, key, held or _Held(False, None), routing)
+    if tasks is not None:
+        kept, parameters = tasks.condition()
+        clauses, values = [*clauses, *kept], [*values, *parameters]
+    scope = awaiting.Scope(
+        clauses, values, key, held.project if held is not None else None, tasks is not None
+    )
+    waiting = awaiting.sessions(routing.conn, routing.projects_result)
+    return awaiting.within(routing.conn, waiting, scope)
+
+
+def _answered_after(parameters: Mapping[str, list[str]], status: str | None) -> str | None:
+    """The moment a read of answered questions starts after, or a refusal."""
+
+    if "answered_after" not in parameters:
+        return None
+    if status != "answered":
+        raise api.PlanningHttpError(400, "invalid_request", "answered_after needs status=answered")
+    try:
+        return request_model.timestamp(_one(parameters, "answered_after"), "answered_after")
+    except model.PlanningError as error:
+        raise api.PlanningHttpError(400, "invalid_request", str(error)) from error
 
 
 #: The keys that read a space as its board holds it.
@@ -596,6 +671,7 @@ def _every_request(
     status: str | None,
     reference: str | None,
     within: tuple[Sequence[str], Sequence[object]] | None = None,
+    answered_after: str | None = None,
 ) -> list[dict]:
     """Every request of one space the filters keep, read in a single pass.
 
@@ -612,6 +688,7 @@ def _every_request(
             within=within,
             status=status,
             reference=reference,
+            answered_after=answered_after,
             lists=reference is not None,
             limit=None,
         )["requests"]

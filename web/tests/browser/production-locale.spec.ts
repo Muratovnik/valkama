@@ -35,7 +35,13 @@ test('Russian production shell localizes Settings without runtime failures', asy
     ).toBeVisible()
     await expectNoSilentClipping(page, `Russian Settings General at ${width}px`)
 
-    await expect(sections.getByRole('tab')).toHaveText(['Общие', 'Участие', 'Диагностика'])
+    await expect(sections.getByRole('tab')).toHaveText([
+      'Общие',
+      'Оповещения',
+      'Аккаунты и квота',
+      'Участие',
+      'Диагностика',
+    ])
     await expect(page.getByRole('heading', { name: 'Интеграции', exact: true })).toHaveCount(0)
 
     await sections.getByRole('tab', { name: 'Диагностика' }).click()
@@ -220,6 +226,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     /^Есть исполнитель/u,
     'Ждёт моего ответа',
     'Ждёт разбора',
+    'Есть итог',
     'Из другого пространства',
     'Закрыто за период',
   ])

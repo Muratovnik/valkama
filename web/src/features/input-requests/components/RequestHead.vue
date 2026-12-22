@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 
 import RequestHeader from '@/features/input-requests/components/RequestHeader.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
+import { askerName } from '@/features/input-requests/utils/askerName.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
@@ -53,10 +54,8 @@ const request = computed(() => props.entry.request)
 const saved = computed(() => request.value.status === 'answered' && !props.changing)
 const asked = computed(() => d(new Date(request.value.created_at), 'activity'))
 /** An agent asks, whatever name it signs with: this interface asks nothing. */
-const authorName = computed(
-  () =>
-    (props.entry.target.writable && request.value.author_session?.title) ||
-    actorName(request.value.author),
+const authorName = computed(() =>
+  props.entry.target.writable ? askerName(request.value) : actorName(request.value.author),
 )
 const authorSession = computed(() => actorSession(request.value.author))
 const authorIdentity = computed(() =>

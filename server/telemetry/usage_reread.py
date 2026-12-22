@@ -1,8 +1,8 @@
 """The background reader: what is new first, then the stale runs, while the pass has time.
 
 A run is stale when an older reading wrote its rows (`usage_store.READING`), when a
-request it counted moved to another run, or when a price arrived for tokens it holds
-without a cost. `Reader.run_pass` reads what is new (`Collector.run_pass`) and only when
+request it counted moved to another run, when a price arrived for tokens it holds
+without a cost, or when it holds a question to the person as a permission. `Reader.run_pass` reads what is new (`Collector.run_pass`) and only when
 nothing new is left reads stale runs again, one run per transaction, through the rebuild
 (`usage_rebuild.rebuild_run`). It starts none after the pass's deadline, so live reading
 never waits for history, and it says there is more to do while any run waits, so the
@@ -18,6 +18,11 @@ next pass comes as soon as one after a backlog does.
   none.
 - At its first pass a reader makes stale, once per price table, every run holding tokens
   without a cost of a model this table prices (`mark_priced`).
+- At its first pass a reader also makes stale the runs whose timeline calls a question to
+  the person a permission, as a reader before `usage_timeline` told them apart wrote it
+  (`mark_questions`). `READING` stays: every other run's rows are right, and raising it
+  would read the whole history again and hide the timeline of each run whose transcript
+  is gone.
 - A run that cannot be read again (its transcript is gone, shorter, changed, unreadable,
   unknown, or the rebuild failed) is tried once per staleness: the refusal is kept with
   the run, for the reading it was refused for, and the run waits until it is stale anew.
@@ -47,11 +52,13 @@ from collections.abc import Callable
 from typing import Any
 
 from .. import store, transcript_roots
+from ..hooks.asked import QUESTION_TOOL
 from ..hooks.light import UnwritableError, open_light
 from ..sqlite_snapshot import write_transaction
 from . import liveness, usage_prices, usage_rebuild
 from .usage_collect import PASS_SECONDS, Collector, Rereading
 from .usage_prices import PRICE_BOOK
+from .usage_states import CALL, HUMAN_PERMISSION
 from .usage_store import READING, UNPRICED_RUNS
 from .usage_targets import Target
 
@@ -104,6 +111,48 @@ def mark_priced(conn: sqlite3.Connection) -> int:
                 (PRICE_BOOK, run_id, PRICE_BOOK),
             ).rowcount
     return marked
+
+
+#: The runs whose timeline holds a permission wait with no call open in it but a question,
+#: which the reader gives as `human.question`: a run read again has none left.
+_MISNAMED_QUESTIONS = f"""
+SELECT DISTINCT run.id, run.path, run.read_offset FROM usage_runs AS run
+JOIN usage_run_states AS wait ON wait.run_id = run.id AND wait.state = '{HUMAN_PERMISSION}'
+WHERE run.reading >= ? AND run.status = 'reading' AND (
+    SELECT COUNT(*) > 0 AND SUM(call.tool IS NOT '{QUESTION_TOOL}') = 0
+    FROM usage_run_calls AS call
+    WHERE call.run_id = run.id AND call.kind = '{CALL}' AND call.started_at < wait.ended_at
+    AND (call.ended_at IS NULL OR call.ended_at > wait.started_at)
+)"""  # noqa: S608 - fixed words
+
+
+def mark_questions(conn: sqlite3.Connection) -> int:
+    """Make stale every run whose timeline calls a question to the person a permission.
+
+    Only a run whose transcript still holds what was read: a refused one would lose the
+    timeline it has over one word. How many runs it marked.
+    """
+
+    runs = [
+        (int(run_id),)
+        for run_id, path, offset in conn.execute(_MISNAMED_QUESTIONS, (READING,))
+        if _holds(str(path), int(offset))
+    ]
+    if runs:
+        with write_transaction(conn):
+            conn.executemany(
+                "UPDATE usage_runs SET reading = 0, reread_refused = NULL,"
+                " refused_reading = NULL WHERE id = ?",
+                runs,
+            )
+    return len(runs)
+
+
+def _holds(path: str, offset: int) -> bool:
+    try:
+        return transcript_roots.readable(path) and os.path.getsize(path) >= offset
+    except OSError:
+        return False
 
 
 #: The usage runs by where their reading stands: current, waiting to be read again, or
@@ -171,6 +220,7 @@ class Reader:
         self.conn = conn
         self.store_path = store_path
         self._priced = False
+        self._questions = False
         self._prepared: _Prepared | None = None
         self._roots: tuple[str, ...] = ()
         #: A run read in part, the collector reading it and how far it got: resumed first.
@@ -188,6 +238,9 @@ class Reader:
         if not self._priced:
             mark_priced(self.conn)
             self._priced = True
+        if not self._questions and os.path.isfile(liveness.path_for(self.store_path)):
+            mark_questions(self.conn)
+            self._questions = True
         remaining = deadline - time.monotonic()
         if remaining <= 0 or self.collector.run_pass(report, remaining):
             self._prepared = None

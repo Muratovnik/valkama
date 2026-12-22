@@ -20,9 +20,9 @@
  *   heavier weight, and a mark inside the box on its start side, in the accent. Under the pointer
  *   it stays chosen. A row that is chosen keeps the room of its heavier words itself; a table
  *   row keeps the weight of its words instead.
- * - Focus: the keyboard's ring inside the box's edge, which moves nothing. A table row draws the
- *   ring of the one control it holds, round the whole row, in place of that control's own; a row
- *   of several controls (`.cells`) draws it round the cell of the one focused, inside that cell.
+ * - Focus: the keyboard's ring inside the box's edge, which moves nothing. A table row draws
+ *   its own ring round the whole row, and the ring of the one control it holds in place of that
+ *   control's; a row of several controls (`.cells`) draws a control's round its cell, inside it.
  */
 .row-state {
   position: relative;
@@ -99,34 +99,37 @@
     border-end-end-radius: var(--radius-control);
   }
 
-  /* The ring of the control it holds, drawn inside the row's cells: a table row cannot draw an
-     outline of its own past the cell that stays at the frame's start. A row of several controls
-     (`.cells`) rings the cell of the one focused instead, inside that cell, so the ring says
-     which of them a key presses and covers no neighbour. A forced palette drops every shadow, so
-     there the control keeps its own ring. */
+  /* The ring of the row, or of the one control it holds, drawn inside the row's cells: an outline
+     of the row's own is laid under the cell that stays at the frame's start. A row of several
+     controls (`.cells`) rings the cell of the one focused instead, inside that cell, so the ring
+     says which of them a key presses and covers no neighbour. A forced palette drops every shadow,
+     so there each keeps its own ring; so does a row whose cells flow on lines (`data-fit`). */
   @media (forced-colors: none) {
     &.cells > :is(:focus-visible, :has(:focus-visible)) {
       box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-focus-ring);
     }
 
-    &:not(.cells):has(:focus-visible) > * {
-      box-shadow:
-        inset 0 var(--size-focus-ring) var(--color-focus-ring),
-        inset 0 calc(-1 * var(--size-focus-ring)) var(--color-focus-ring);
-    }
+    &:is(:focus-visible:not([data-fit='stack'] *), :not(.cells):has(:focus-visible)) {
+      --row-ring-start: 0 0;
+      --row-ring-end: 0 0;
 
-    &:not(.cells):has(:focus-visible) > :first-child {
-      box-shadow:
-        inset var(--size-focus-ring) 0 var(--color-focus-ring),
-        inset 0 var(--size-focus-ring) var(--color-focus-ring),
-        inset 0 calc(-1 * var(--size-focus-ring)) var(--color-focus-ring);
-    }
+      outline: none;
 
-    &:not(.cells):has(:focus-visible) > :last-child {
-      box-shadow:
-        inset calc(-1 * var(--size-focus-ring)) 0 var(--color-focus-ring),
-        inset 0 var(--size-focus-ring) var(--color-focus-ring),
-        inset 0 calc(-1 * var(--size-focus-ring)) var(--color-focus-ring);
+      & > * {
+        box-shadow:
+          inset var(--row-ring-start) var(--color-focus-ring),
+          inset var(--row-ring-end) var(--color-focus-ring),
+          inset 0 var(--size-focus-ring) var(--color-focus-ring),
+          inset 0 calc(-1 * var(--size-focus-ring)) var(--color-focus-ring);
+      }
+
+      & > :first-child {
+        --row-ring-start: var(--size-focus-ring) 0;
+      }
+
+      & > :last-child {
+        --row-ring-end: calc(-1 * var(--size-focus-ring)) 0;
+      }
     }
 
     & :focus-visible {

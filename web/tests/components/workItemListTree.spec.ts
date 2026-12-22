@@ -96,7 +96,7 @@ describe('the tree under a filter', () => {
     ])
     // Each path row counts the one match under it; the match counts nothing.
     for (const reference of references.slice(0, -1))
-      expect(rowOf(reference)?.textContent).toContain('1 match')
+      expect(rowOf(reference)?.textContent).toMatch(/\S 1 match/u)
     expect(rowOf('MAIN-5')?.textContent).not.toContain('match')
   })
 

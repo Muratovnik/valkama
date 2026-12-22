@@ -14,6 +14,7 @@ import {
   still,
   wordsUnderFade,
 } from './cardTabsRow.ts'
+import { inboxTab } from './inboxPage.ts'
 import { requestedShot } from './keptShots.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
@@ -27,27 +28,15 @@ const NAMES = {
 test.use({ launchOptions: { args: ['--hide-scrollbars'] } })
 
 /** A wide screen still caps the dialog. Four kinds fit there, six need another scroll. */
-async function openQueue(page: Page, locale: keyof typeof NAMES, long = false) {
+async function openQueue(page: Page, locale: keyof typeof NAMES) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const { dialog } = await openKinds(
-    page,
-    [
-      ofPurpose(null),
-      ofPurpose('task'),
-      ofPurpose('condition'),
-      ofPurpose('cancel'),
-      ...(long ? [ofPurpose('confirm'), ofPurpose('return')] : []),
-    ],
-    390,
-  )
-  const panel = dialog.getByRole('tabpanel', {
-    name: locale === 'ru' ? 'Вопросы' : 'Questions',
-    exact: true,
-  })
+  const { dialog } = await openKinds(page, [ofPurpose(null)], 320)
+  // The numbers come with the reads and widen the tabs.
+  await expect(inboxTab(dialog, 'news')).toHaveText(/ 0$/u)
   return {
-    strip: panel.locator('[data-choice-strip]'),
-    frame: panel.locator('[data-choice-strip-frame]'),
+    strip: dialog.locator('[data-choice-strip]'),
+    frame: dialog.locator('[data-choice-strip-frame]'),
   }
 }
 
@@ -95,49 +84,10 @@ const surfaces = [
     }),
     count: 5,
   },
-  { surface: 'queue', open: openQueue, count: 5, wide: 1280 },
+  { surface: 'queue', open: openQueue, count: 4, wide: 1280 },
 ]
 
 for (const locale of ['en', 'ru'] as const) {
-  test(`all seven queue tabs in ${locale} stay reachable in a capped dialog after resize`, async ({
-    page,
-  }) => {
-    const { strip, frame } = await openQueue(page, locale, true)
-    const tabs = strip.getByRole('tab')
-    const dialog = page.getByRole('dialog')
-    const mode = dialog.locator('.request-toolbar').getByRole('radiogroup')
-    await expect(mode).toBeVisible()
-    const before = frame.getByRole('button', { name: NAMES[locale].before, exact: true })
-    const after = frame.getByRole('button', { name: NAMES[locale].after, exact: true })
-    await expect(tabs).toHaveCount(7)
-    const phone = await bounds(strip)
-    await scrollToEnd(after, strip, 'after', 7)
-    await tabs.last().click()
-    await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
-    await expect(dialog.locator('.request-card')).toHaveCount(1)
-    await expect(dialog.locator('.request-navigator')).toHaveCount(0)
-    await expect(mode).toHaveCount(0)
-    const total = dialog.locator('.request-status')
-    await expect(total).toHaveText(
-      locale === 'ru' ? 'Всего в очереди · 6' : 'In the whole queue: 6',
-    )
-    await expect(total).toHaveCSS('clip-path', 'none')
-    await expect(dialog.locator('.request-toolbar [aria-haspopup="menu"]')).toHaveCount(0)
-    await scrollToEnd(before, strip, 'before', 7)
-    await page.setViewportSize({ width: 1280, height: 900 })
-    await expect
-      .poll(() => strip.evaluate((node) => node.getBoundingClientRect().width))
-      .toBeGreaterThan(phone.width)
-    await expect(before).toBeVisible()
-    await expect(after).toHaveCount(0)
-    expect(await overrun(strip)).toBeGreaterThan(0)
-    await expectFadeOnCut(strip, 'wider dialog with more to the left')
-    expect(await wordsUnderFade(strip, tabs.last())).toEqual([])
-    await scrollToEnd(before, strip, 'before', 7)
-    await scrollToEnd(after, strip, 'after', 7)
-    await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
-  })
-
   for (const { surface, open, count, wide } of surfaces) {
     test(`${surface} tabs in ${locale} show and scroll past a cut end with the scrollbar hidden`, async ({
       page,

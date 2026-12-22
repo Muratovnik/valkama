@@ -11,7 +11,7 @@ import { messages } from '@/shared/i18n/index.ts'
 import { deferred, stateOf, workItemFixture } from '../fixtures/workItem.ts'
 import { requestBody, requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
-function decision(queue: string[] = ['QA-320', 'QA-321', 'QA-322']) {
+function decision(place = { position: 1, total: 3 }) {
   const item = workItemFixture('Needs a decision', 7)
   item.triage_stack = { seen_at: null, seen_by: null }
   item.state = { ...stateOf(item), category: 'triage', key: 'triage', name: 'Triage' }
@@ -27,7 +27,7 @@ function decision(queue: string[] = ['QA-320', 'QA-321', 'QA-322']) {
   )
   const card = mount(InspectorTriageDecision, {
     attachTo: document.body,
-    props: { item, queue, busy: false, takeFocus: true },
+    props: { item, place, busy: false, takeFocus: true },
     global: { plugins: [createPinia(), createI18n({ legacy: false, locale: 'ru', messages })] },
   })
   return { card, item, answer, writes }
@@ -42,7 +42,7 @@ const marked = (id: string) =>
 afterEach(() => vi.unstubAllGlobals())
 
 describe('triage review in the filtered queue', () => {
-  it('opening writes nothing; one confirmed decision advances to a still eligible neighbour', async () => {
+  it('opening writes nothing; one confirmed decision is told once, when the store has it', async () => {
     const { card, item, writes, answer } = decision()
     await flushPromises()
     expect(writes).toEqual([])
@@ -55,11 +55,10 @@ describe('triage review in the filtered queue', () => {
     expect(writes).toEqual([
       expect.objectContaining({ id: item.work_item_id, expected_revision: 7, triage_seen: true }),
     ])
-    expect(card.emitted('next')).toBeUndefined()
-    await card.setProps({ queue: ['QA-320', 'QA-322'] })
+    expect(card.emitted('decided')).toBeUndefined()
     answer.resolve(marked(item.work_item_id))
     await flushPromises()
-    expect(card.emitted('next')).toEqual([['QA-322']])
+    expect(card.emitted('decided')).toHaveLength(1)
     expect(card.emitted('changed')).toHaveLength(1)
     card.unmount()
   })
@@ -78,7 +77,7 @@ describe('triage review in the filtered queue', () => {
     await flushPromises()
     expect(card.get('[role=alert]').text()).toContain('revision 7')
     expect(document.activeElement).toBe(action.element)
-    expect(card.emitted('next')).toBeUndefined()
+    expect(card.emitted('decided')).toBeUndefined()
     card.unmount()
   })
 
@@ -104,23 +103,29 @@ describe('triage review in the filtered queue', () => {
       await flushPromises()
       expect(card.text()).toContain('QA-321')
       expect(card.find('[role=alert]').exists()).toBe(false)
-      expect(card.emitted('next')).toBeUndefined()
+      expect(card.emitted('decided')).toBeUndefined()
     } finally {
       card.unmount()
     }
   })
 
-  it.each(['wrong card', 'missing receipt', 'last card'])('%s', async (scenario) => {
-    const { card, item, answer } = decision(['QA-320'])
+  it.each(['wrong card', 'missing receipt'])('%s', async (scenario) => {
+    const { card, answer } = decision()
     await card.get('button').trigger('click')
-    const id = scenario === 'last card' ? item.work_item_id : 'elsewhere'
-    answer.resolve(scenario === 'missing receipt' ? Response.json({}) : marked(id))
+    answer.resolve(scenario === 'missing receipt' ? Response.json({}) : marked('elsewhere'))
     await flushPromises()
-    if (scenario === 'last card') expect(card.emitted('next')).toEqual([[null]])
-    else {
-      expect(card.emitted('next')).toBeUndefined()
-      expect(card.get('[role=alert]').text()).toBeTruthy()
-    }
+    expect(card.emitted('decided')).toBeUndefined()
+    expect(card.get('[role=alert]').text()).toBeTruthy()
+    card.unmount()
+  })
+
+  it('offers to leave again a card an earlier review left, and nothing outside the stack', async () => {
+    const { card, item } = decision()
+    const seen = { seen_at: '2026-12-01T09:00:00Z', seen_by: 'user' }
+    await card.setProps({ item: { ...item, triage_stack: seen } })
+    expect(card.findAll('button')).toHaveLength(1)
+    await card.setProps({ item: { ...item, triage_stack: undefined } })
+    expect(card.findAll('button')).toHaveLength(0)
     card.unmount()
   })
 })

@@ -12,7 +12,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
+import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { boardItem } from '../fixtures/board.ts'
@@ -33,6 +35,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
+
+/** The Analytics view a card's link opens, as the page reads its own address. */
+const addressed = (href = '') =>
+  readAddress(parsePlatformRoute(new URL(href, 'http://localhost')).state)
 
 /** A goal that spent two hours and 30K tokens, four with what was cancelled under it. */
 const goal = goalRow({
@@ -114,13 +120,16 @@ describe('a goal’s row of the Work list', () => {
       spent: figure(page, 'MAIN-1', 'spent').text(),
       all: figure(page, 'MAIN-1', 'spent-all').text(),
     }
-    expect(onPage).toEqual({ spent: '2\u{A0}h · 30K tokens', all: '4\u{A0}h · 50K tokens' })
+    // The page says the cost after the time and the tokens, which the list leaves to the card.
+    const cost = { spent: ' · ≈\u{A0}$0.03', all: ' · ≈\u{A0}$0.05' }
+    const said = { spent: '2\u{A0}h · 30K tokens', all: '4\u{A0}h · 50K tokens' }
+    expect(onPage).toEqual({ spent: said.spent + cost.spent, all: said.all + cost.all })
 
     await list()
     expect(spendOfRows()).toEqual({
       'MAIN-1': [
-        ['spent', `Spent ${onPage.spent}`],
-        ['spent-all', `Including cancelled ${onPage.all}`],
+        ['spent', `Spent ${said.spent}`],
+        ['spent-all', `Including cancelled ${said.all}`],
       ],
       'MAIN-2': [['spent', 'Spent —']],
       'MAIN-3': [],
@@ -165,8 +174,12 @@ describe('a goal’s row of the Work list', () => {
     }
     const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [close] })))
     await flushPromises()
-    expect(figure(page, 'MAIN-1', 'spent').text()).toBe('2\u{A0}h · 10,200,000 tokens')
-    expect(figure(page, 'MAIN-1', 'spent-all').text()).toBe('2\u{A0}h · 10,201,000 tokens')
+    expect(figure(page, 'MAIN-1', 'spent').text()).toBe(
+      '2\u{A0}h · 10,200,000 tokens · ≈\u{A0}$10.20',
+    )
+    expect(figure(page, 'MAIN-1', 'spent-all').text()).toBe(
+      '2\u{A0}h · 10,201,000 tokens · ≈\u{A0}$10.20',
+    )
     page.unmount()
     serveGoalVolumes([close])
     await list('ru')
@@ -259,12 +272,26 @@ describe('a goal’s card', () => {
   it('keeps only the primary figures when cancelled work changes nothing', async () => {
     const all = spentOf(7200, 30_000)
     serveGoalVolumes([{ ...goal, spent_with_cancelled: all }])
-    const card = mountSummary(tree(all), { container: true, part: InspectorCardUsage })
+    const usage = tree(all)
+    const card = mountSummary(usage, { container: true, part: InspectorCardUsage })
     await flushPromises()
     expect(card.get('.usage-line').text()).toContain('Agent time')
     expect(card.get('.usage-line').text()).toContain('30K')
     expect(figures()).toEqual([])
-    expect(card.get('a').text()).toBe('Open in Analytics')
+    // The goal's spending, then its timeline, each on its own section of the page.
+    const [spending, timeline] = card
+      .findAll('a')
+      .map((link) => ({ text: link.text(), view: addressed(link.attributes('href')) }))
+    expect([spending.text, timeline.text]).toEqual(['Usage', 'Timeline'])
+    expect(spending.view).toMatchObject({
+      by: 'work_item',
+      open: true,
+      filters: { work_item: [usage.work_item_id] },
+    })
+    expect(timeline.view).toMatchObject({
+      by: 'timeline',
+      timeline: { scope: 'goal', references: [usage.reference] },
+    })
   })
 
   it('does not pair a stale breakdown with a different tree total', async () => {

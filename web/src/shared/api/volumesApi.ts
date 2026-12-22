@@ -65,8 +65,8 @@ const oldestSchema = strictObject({
 /**
  * One category: its tasks and its goals and stages. An open category counts what stands in
  * it now and names its oldest card; completed and cancelled count what came to stand there
- * inside the period, and name none. Under a filter only tasks match, and the goals and stages
- * are null.
+ * inside the period, and name none. Triage says how many of its cards no review has marked, the
+ * others null. Under a filter only tasks match, and the goals and stages are null.
  */
 const categorySchema = strictObject({
   category: enumField(STATE_CATEGORIES),
@@ -74,17 +74,25 @@ const categorySchema = strictObject({
   goals: count().nullable(),
   stages: count().nullable(),
   oldest: oldestSchema.nullable(),
+  unreviewed: count().nullable(),
+}).refine((row) => (row.unreviewed === null) === (row.category !== 'triage'), {
+  message: 'expected the unreviewed cards of triage alone',
 })
 
-/** The questions waiting for the owner on the scope's items, and the one asked first. */
+/**
+ * What waits for the owner in the scope, as the questions window counts it: the questions, and
+ * the sessions waiting in their client, `sessions` of `count`. `oldest` is the question asked
+ * first.
+ */
 const waitingOwnerSchema = strictObject({
   count: count(),
+  sessions: count(),
   oldest: strictObject({
     request_id: boundedText(UUID, 36),
     reference: reference(),
     since: boundedText(ISO, 96),
   }).nullable(),
-}).refine((waiting) => (waiting.count === 0) === (waiting.oldest === null), {
+}).refine((waiting) => (waiting.count === waiting.sessions) === (waiting.oldest === null), {
   message: 'expected the first question exactly when one waits',
 })
 

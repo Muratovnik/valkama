@@ -17,6 +17,11 @@ class ReviewLineDeliveryTests(RewriteCase):
     def test_reports_individual_paths_and_limits_the_list(self) -> None:
         card = self.task("Describe changed paths", PROJECT)
         self.claim(card)
+        self.tool(
+            "apply_work_item_changes",
+            id=card,
+            summary={"done": "Started", "next": "Name the paths"},
+        )
         seen = []
         mentioned: list[str] = []
         for size in (1, 2, 128, 129):
@@ -76,6 +81,27 @@ class ReviewLineDeliveryTests(RewriteCase):
                     commit_diff.read_changes(self.conn, PROJECT, head, entry.name, item_id)
                 patch = commit_diff.read_changes(self.conn, PROJECT, head, normal.name, item_id)
                 self.assertIn("+present ", patch["patch"])
+
+    def test_a_changed_password_and_a_binary_file_give_no_content(self) -> None:
+        card = self.task("Read only what may be shown", PROJECT)
+        self.claim(card)
+        item_id = self.identity(card)
+        (self.repository / "settings.txt").write_text("password = not-a-real-one\n")
+        (self.repository / "notes.txt").write_text("the password is asked for on start\n")
+        (self.repository / "picture.bin").write_bytes(b"\0private fixture")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "add settings, notes and a picture")
+        self.taken()
+        head = self.place.head()
+
+        def read(name: str) -> dict:
+            return commit_diff.read_changes(self.conn, PROJECT, head, name, item_id)
+
+        with self.assertRaises(ValueError) as refused:
+            read("settings.txt")
+        self.assertNotIn("not-a-real-one", str(refused.exception))
+        self.assertEqual({"patch": "", "binary": True, "truncated": False}, read("picture.bin"))
+        self.assertIn("+the password is asked for on start", read("notes.txt")["patch"])
 
     def test_return_two_notes_shift_and_rewrite_the_checked_lines(self) -> None:
         card = self.task("Check the two return paths", PROJECT)

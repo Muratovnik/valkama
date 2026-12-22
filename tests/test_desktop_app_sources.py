@@ -279,6 +279,12 @@ class WhereTheOwnerSeesItTests(unittest.TestCase):
             "desktop-app-unreadable": ("{revision}",),
             "desktop-app-no-release": (),
         }
+        # The page draws the command under the words, the same in both languages.
+        commands = ROOT / "web/src/pages/settings/utils/doctorCommands.ts"
+        self.assertIn(
+            "'desktop-app-differs': './windows/install-desktop.ps1 -Build'",
+            commands.read_text(encoding="utf-8"),
+        )
         i18n = ROOT / "web/src/shared/i18n"
         source = (i18n / "doctorDesktopMessages.ts").read_text(encoding="utf-8")
         english, _ru, russian = source.partition("\n  ru: {\n")
@@ -292,8 +298,6 @@ class WhereTheOwnerSeesItTests(unittest.TestCase):
                     assert found is not None, code
                     for parameter in parameters:
                         self.assertIn(parameter, found.group(1))
-                    if code == "desktop-app-differs":
-                        self.assertIn("windows/install-desktop.ps1 -Build", found.group(1))
 
 
 if __name__ == "__main__":

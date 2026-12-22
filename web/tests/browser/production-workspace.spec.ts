@@ -10,7 +10,7 @@ import { boardRoute, cell, drag, shot } from './boardPage.ts'
 import { conversations, openFirstConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { box } from './editorPage.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, identity, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
@@ -57,6 +57,7 @@ async function start(page: Page, previous = 0) {
   await streams.live(
     liveFrame([liveSpace(spaceRef.space_key, [], { sessions: [liveSession(session, { title })] })]),
   )
+  await unfoldConversations(page, spaceRef.space_key)
   return page.locator(`[data-nav-session="${session}"]`)
 }
 

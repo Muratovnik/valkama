@@ -105,6 +105,7 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
       name: 'Work',
       organization_name: null,
       no_source: false,
+      unread_time_share: null,
       windows: [
         window({
           kind: 'five_hour',
@@ -160,6 +161,7 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
       name: null,
       organization_name: null,
       no_source: false,
+      unread_time_share: null,
       windows: [
         window({
           kind: 'five_hour',
@@ -191,6 +193,7 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
       name: null,
       organization_name: null,
       no_source: true,
+      unread_time_share: 0.99,
       windows: [],
     },
     {
@@ -203,6 +206,7 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
       name: null,
       organization_name: null,
       no_source: false,
+      unread_time_share: null,
       windows: [
         window({
           kind: 'five_hour',
@@ -259,7 +263,7 @@ export function resetAt(utc: string, locale: 'en' | 'ru' = 'en') {
 }
 
 export function withReset(name: string, utc: string, locale: 'en' | 'ru') {
-  const resets = locale === 'ru' ? 'сброс недели' : 'weekly reset'
+  const resets = locale === 'ru' ? 'недельный сброс' : 'weekly reset'
   return `${name} · ${resets} ${resetAt(utc, locale)}`
 }
 
@@ -344,6 +348,7 @@ export function quotaOfEdges(
     organization_name: null,
     plan: 'Max',
     no_source: false,
+    unread_time_share: null,
     windows: [
       window({
         kind: 'five_hour',

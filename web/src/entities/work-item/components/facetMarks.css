@@ -151,6 +151,14 @@
     max-block-size: 1lh;
     overflow: hidden;
   }
+
+  /* Before what stops the work, an outcome already written gives its word way first, down
+     to its glyph: both words rarely fit a desktop tile, and shrinking alike folded both. The factor is that
+     large because a word wraps for the smallest part of a pixel its mark gives up. */
+  .facet-mark[data-facet='outcome'] {
+    flex-shrink: 99999;
+    min-inline-size: 14px;
+  }
 }
 
 /* The glyph's line: a box that is a line of the mark's text, holding a zero-width

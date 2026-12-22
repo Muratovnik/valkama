@@ -282,6 +282,8 @@ for (const width of [1440, 1024, 390])
     await serveWithQuota(page, quotaOfEdges(NOW), LOWER)
     const days = await openDays(page, width)
     const dayKeys = days.locator(`${LEGEND} :is([data-series], [data-mark])`)
+    // In view first: a press that had to scroll to the key would move every box by the scroll.
+    await days.locator(OUTLINE_KEY).scrollIntoViewIfNeeded()
     const dayOn = await keyBoxes(dayKeys)
     await days.locator(OUTLINE_KEY).click()
     const dayOff = await keyBoxes(dayKeys)

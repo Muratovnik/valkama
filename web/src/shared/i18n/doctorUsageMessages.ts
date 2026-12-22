@@ -50,7 +50,7 @@ export const doctorUsageMessages = {
     'usage-context-uneven': {
       title: 'Context breakdown — Totals differ',
       detail: 'The token counts or costs of the parts do not add up to the total.',
-      fix: 'Run valkama usage rebuild --session ID with the affected session ID to recalculate usage.',
+      fix: 'Recalculate usage with the command below. Replace ID with the ID of the affected session.',
     },
     'usage-context-unreadable': {
       title: 'Context breakdown — Not checked',
@@ -63,7 +63,7 @@ export const doctorUsageMessages = {
     'usage-reading-failed': {
       title: 'Usage recalculation — Errors',
       detail: 'Some runs still show the previous calculation.',
-      fix: 'Run valkama usage rebuild --session ID with the affected session ID to see why the calculation failed.',
+      fix: 'Repeat the calculation with the command below to see why it failed. Replace ID with the ID of the affected session.',
     },
     'usage-reading-unreadable': {
       title: 'Usage recalculation — Status unknown',
@@ -118,7 +118,7 @@ export const doctorUsageMessages = {
     'usage-context-uneven': {
       title: 'Состав контекста — Суммы расходятся',
       detail: 'Сумма по частям контекста отличается от общего числа токенов или стоимости.',
-      fix: 'Для нужной сессии пересчитайте расход командой valkama usage rebuild --session ID. Вместо ID укажите номер сессии.',
+      fix: 'Пересчитайте расход командой ниже. Вместо ID укажите номер нужной сессии.',
     },
     'usage-context-unreadable': {
       title: 'Состав контекста — Не проверен',
@@ -131,7 +131,7 @@ export const doctorUsageMessages = {
     'usage-reading-failed': {
       title: 'Пересчёт расхода — Есть ошибки',
       detail: 'Для части запусков остались данные предыдущего расчёта.',
-      fix: 'Повторите пересчёт для нужной сессии командой valkama usage rebuild --session ID. В ответе будет причина ошибки.',
+      fix: 'Повторите пересчёт командой ниже, в ответе будет причина ошибки. Вместо ID укажите номер нужной сессии.',
     },
     'usage-reading-unreadable': {
       title: 'Пересчёт расхода — Состояние неизвестно',

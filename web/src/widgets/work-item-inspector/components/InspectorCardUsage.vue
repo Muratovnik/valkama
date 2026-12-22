@@ -9,7 +9,10 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorUsageLine from '@/widgets/work-item-inspector/components/InspectorUsageLine.vue'
-import { itemTimelineLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
+import {
+  itemAnalyticsLink,
+  itemTimelineLink,
+} from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { ESTIMATE, isEstimated } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
@@ -34,13 +37,20 @@ const { rows } = useGoalVolumes({
 const row = computed(() =>
   usage?.isContainer.value ? rows.value.get(usage.reference()) : undefined,
 )
-const timeline = computed(() => {
-  if (!usage || !(row.value || usage.read.usage.value)) return null
-  const goal = usage.isContainer.value
-  return {
-    href: itemTimelineLink(usage.reference(), goal ? 'goal' : 'item', usage.read.usage.value),
-    label: t(goal ? 'workItem.usage.goalTimeline' : 'workItem.usage.taskTimeline'),
-  }
+/** The same work on the Analytics page: what it spent, then when it went. */
+const links = computed(() => {
+  const read = usage?.read.usage.value
+  const identity = read?.work_item_id ?? row.value?.work_item_id
+  if (!usage || !identity) return []
+  const scope = usage.isContainer.value ? 'goal' : 'item'
+  return [
+    { key: 'report', href: itemAnalyticsLink(identity, read), label: t('workItem.usage.spending') },
+    {
+      key: 'timeline',
+      href: itemTimelineLink(usage.reference(), scope, read),
+      label: t('workItem.usage.timeline'),
+    },
+  ]
 })
 const tree = computed(() => {
   const read = usage?.read.usage.value
@@ -121,13 +131,15 @@ const figures = computed(() => {
     </dl>
   </div>
   <div
-    v-if="timeline"
+    v-if="links.length"
     class="usage-links"
   >
     <ScreenLink
-      data-card-analytics="timeline"
-      :href="timeline.href"
-      >{{ timeline.label }}</ScreenLink
+      v-for="link in links"
+      :key="link.key"
+      :data-card-analytics="link.key"
+      :href="link.href"
+      >{{ link.label }}</ScreenLink
     >
     <slot />
   </div>

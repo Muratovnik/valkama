@@ -73,7 +73,7 @@ for (const locale of ['ru', 'en'] as const)
     await openOverview(page, 1440, 900)
     const usual = await plotAndRoom(page)
     await record(info, `usual ${locale}`, usual)
-    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setViewportSize({ width: 1920, height: 1320 })
     await expect.poll(async () => fieldHeight(page)).toBeGreaterThanOrEqual(280)
     // The field can grow before the resize observer gives back the short window's end inset.
     await expect
@@ -431,7 +431,8 @@ test('a chart drawn again after its table, in a window grown meanwhile, stands a
 function keyRead(url: string) {
   const query = new URL(url).searchParams
   const by = query.get('group_by')
-  return by === 'seat' || (!by && query.get('compare') !== 'true')
+  // The week before is asked from a moment, this week from its Monday.
+  return by === 'seat' || (by === 'project' && (query.get('from')?.includes('T') ?? false))
 }
 
 /** The height of the overview chart's legend and the top of its field. */

@@ -2,6 +2,7 @@ import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 import { linkLabel } from '@/app/composables/useTranscriptPanes.ts'
 
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
+import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import { sameScope } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
@@ -13,7 +14,7 @@ type Space = Pick<SpaceName, 'space_key' | 'data_scope_id'>
 
 export type Content =
   | { kind: 'module'; manifest: ModuleManifest }
-  | { kind: 'card'; reference: string; openings?: number }
+  | { kind: 'card'; reference: string; openings?: number; title?: string }
   | {
       kind: 'conversation'
       openings: number
@@ -24,15 +25,73 @@ export type Content =
   | { kind: 'link'; link: TranscriptLink; openings: number }
 export type Entry = { key: string; route: PlatformRoute } & Content
 
+/**
+ * Each space's board is a tab of its own, since a reader works on several at once. Any other
+ * section is one tab, whose scope changes inside it.
+ */
 export function identifies(tab: Entry, route: PlatformRoute) {
-  if (!sameScope(tab.route.scope, route.scope)) return false
+  const inScope = sameScope(tab.route.scope, route.scope)
   return tab.kind === 'card'
-    ? tab.route.entity?.kind === 'work-item' &&
+    ? inScope &&
+        tab.route.entity?.kind === 'work-item' &&
         route.entity?.kind === 'work-item' &&
         tab.route.entity.resource_id === route.entity.resource_id
     : tab.kind === 'module' &&
         route.entity?.kind !== 'work-item' &&
-        tab.route.module_id === route.module_id
+        tab.route.module_id === route.module_id &&
+        (inScope || route.module_id !== 'planning')
+}
+
+/** The conversation a tab reads, by its session, or null. */
+export const sessionOf = (tab?: Entry) =>
+  tab?.kind === 'conversation' ? tab.target.session_id : null
+
+/** The task an address opens, or null. */
+export function itemOf({ entity, module_id, scope }: PlatformRoute) {
+  const space = module_id === 'planning' && scope.kind === 'space' ? scope.space_ref : undefined
+  const result = resolvePlanningRouteSelection(entity, space)
+  return result.status === 'ready' ? (result.work_item_ref ?? null) : null
+}
+
+/** The tabs with one moved to `index`; the same list for a move that leads nowhere. */
+export function reordered(entries: Entry[], key: string, index: number) {
+  const from = entries.findIndex((tab) => tab.key === key)
+  if (from < 0 || from === index || index < 0 || index >= entries.length) return entries
+  const order = entries.slice()
+  const [row] = order.splice(from, 1)
+  if (row) order.splice(index, 0, row)
+  return order
+}
+
+/** The card on show beside its visible board, the active one first. */
+export function cardBeside(
+  tabs: readonly (Entry & { boardKey?: string })[],
+  source: string,
+  { active, visible }: { active: string; visible: readonly string[] },
+) {
+  const matches = tabs.filter((tab) => tab.boardKey === source && visible.includes(tab.key))
+  const row = matches.find((tab) => tab.key === active) ?? matches[0]
+  return row?.kind === 'card' && visible.includes(source) ? row.reference : undefined
+}
+
+/** A card's tab goes on to another card of its scope, and keeps its place in the strip. */
+export function turnTo(tab: Entry | undefined, route: PlatformRoute, reference?: string) {
+  if (tab?.kind !== 'card' || !reference || !sameScope(tab.route.scope, route.scope))
+    return undefined
+  tab.reference = reference
+  tab.title = undefined
+  return tab
+}
+
+/** A conversation's tab reads this one. A client is compared only where both name it. */
+export function reads(tab: Entry, { session_id, agent_id, via, client }: TranscriptTarget) {
+  return (
+    tab.kind === 'conversation' &&
+    tab.target.session_id === session_id &&
+    tab.target.agent_id === agent_id &&
+    tab.target.via === via &&
+    (!tab.target.client || !client || tab.target.client === client)
+  )
 }
 
 function workspaceLabel(
@@ -43,11 +102,11 @@ function workspaceLabel(
 ) {
   if (row.kind === 'card') {
     const { scope } = row.route
-    return scope.kind === 'space'
-      ? [spaceKeyLabel(spaces, scope.space_ref, row.reference), scope.project_ref?.project_id]
-          .filter(Boolean)
-          .join(' · ')
-      : row.reference
+    const number =
+      scope.kind === 'space'
+        ? [spaceKeyLabel(spaces, scope.space_ref, row.reference), scope.project_ref?.project_id]
+        : [row.reference]
+    return [...number, row.title].filter(Boolean).join(' · ')
   }
   if (row.kind === 'conversation') {
     // A retained conversation can outlive its row in the live directory.
@@ -118,6 +177,9 @@ function workspaceIcon(row: Entry) {
   return row.link.kind === 'document' ? 'document' : 'link'
 }
 
+const isBoard = (row: Entry) =>
+  row.kind === 'module' && row.route.module_id === 'planning' && row.route.scope.kind === 'space'
+
 export function boardKey(row: Entry, entries: readonly Entry[]) {
   return row.kind === 'card' && row.route.module_id === 'planning'
     ? entries.find(
@@ -131,7 +193,6 @@ export function boardKey(row: Entry, entries: readonly Entry[]) {
 export function workspaceTabs(
   entries: readonly Entry[],
   translate: (manifest: ModuleManifest, board?: boolean) => string,
-  dirty: (key: string) => boolean,
   directory: readonly Space[] = [],
 ) {
   const spaces = [...directory]
@@ -148,19 +209,16 @@ export function workspaceTabs(
   return entries.map((row, index) => {
     const title = labels[index] ?? label(row)
     const duplicate = labels.indexOf(title) !== labels.lastIndexOf(title)
-    const board =
-      row.kind === 'module' &&
-      row.route.module_id === 'planning' &&
-      row.route.scope.kind === 'space'
+    const board = isBoard(row)
     return {
       ...row,
       label: duplicate ? `#${row.key} · ${title}` : title,
-      typeName: board ? translate(row.manifest, true) : '',
+      typeName: board && row.kind === 'module' ? translate(row.manifest, true) : '',
+      board,
       icon: workspaceIcon(row),
       boardKey: boardKey(row, entries),
       cardKey: row.kind === 'card' ? row.key : undefined,
       linkKey: row.kind === 'link' ? row.key : undefined,
-      dirty: dirty(row.key),
     }
   })
 }

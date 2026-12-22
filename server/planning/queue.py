@@ -3,7 +3,8 @@
 A task is given when it is in a ready state, nobody holds it or any step of it,
 nothing unfinished blocks it, no question to the owner waits on it, its workflow
 leads from where it stands into work, and no goal or stage over it is in triage
-or deferred, waiting to be cancelled, closed, or waiting on a blocker, and the owner of its space has
+or deferred, waiting to be cancelled, closed, waiting for the owner's word to start or
+waiting on a blocker, and the owner of its space has
 not switched the queue off to hand out work by hand. `withheld` says which of those fail,
 as codes in one fixed order, and an item is `workable` exactly when it names none.
 A read of one space that holds another space's item, for a project of the space
@@ -47,7 +48,8 @@ _CANDIDATES = (
 
 #: Why the queue does not give an item, in the order `withheld` names them.
 CODES = (
-    #: It is a goal or a stage: nobody works one, and its only other code is `question`.
+    #: It is a goal or a stage: nobody works one, and its only other codes are `question`,
+    #: `start_on_word` and `ancestor_start_on_word`.
     "goal_or_stage",
     #: It does not stand in a ready state.
     "not_ready",
@@ -57,12 +59,16 @@ CODES = (
     "waits",
     #: A question to the owner on it is open.
     "question",
+    #: It is a goal or a stage accepted to start only on the owner's word (`start_word`).
+    "start_on_word",
     #: It is ready, and its workflow leads nowhere into work from its state.
     "no_start",
     #: A goal or stage over it is in triage, not yet accepted.
     "ancestor_triage",
     #: A goal or stage over it is deferred.
     "ancestor_deferred",
+    #: A goal or stage over it starts only on the owner's word, which has not come.
+    "ancestor_start_on_word",
     #: A cancel of a goal or stage over it waits for the owner, or for the sessions it
     #: asked: work there is likely to be cancelled.
     "ancestor_cancelling",
@@ -93,7 +99,9 @@ def withheld(
     `row` is the item's own, and `tree` holds its facts and those of every item
     over it. A goal or stage is never given and says that first, then `question`
     while a question to the owner on it is open, as a task does: what waits on the
-    owner's answer is found by that code whatever its kind. Every other reason
+    owner's answer is found by that code whatever its kind. `start_on_word` follows while
+    it waits for the owner's word to start, and `ancestor_start_on_word` while one over it
+    does. Every other reason
     that holds is named. A task in a ready state is asked last whether its
     workflow can start it, and only that one: in any other state `not_ready`
     already says it is not given, and coming back to work from review or
@@ -116,7 +124,12 @@ def withheld(
     if node is None:
         raise model.PlanningError("work item disappeared mid-write")
     if node.container:
-        return ["goal_or_stage", *(["question"] if tree.question(identity) else [])]
+        return [
+            "goal_or_stage",
+            *(["question"] if tree.question(identity) else []),
+            *(["start_on_word"] if tree.hold(identity) else []),
+            *(["ancestor_start_on_word"] if any(map(tree.hold, tree.ancestors(identity))) else []),
+        ]
     found: list[str] = []
     ready = node.category in model.WORKABLE_CATEGORIES
     if not ready:
@@ -137,6 +150,8 @@ def withheld(
         found.append("ancestor_triage")
     if any(ancestor.category == "deferred" for ancestor in over):
         found.append("ancestor_deferred")
+    if any(tree.hold(ancestor) for ancestor in ancestors):
+        found.append("ancestor_start_on_word")
     if any(tree.cancel_waits(ancestor) for ancestor in ancestors):
         found.append("ancestor_cancelling")
     if any(tree.waits_for(ancestor) for ancestor in ancestors):
@@ -149,6 +164,24 @@ def withheld(
     if read_space is not None and str(row["planning_space_id"]) != read_space:
         found.append("outside_space")
     return found
+
+
+def left_with_summary(row: sqlite3.Row, category: str, *, held: bool) -> bool:
+    """Whether a task nobody is at already has a closing summary: its work may be done.
+
+    `category` is its state's, and `held` whether somebody holds it or a step of it. Only
+    a task a claim would start is asked (`states.STARTABLE`): a summary on work under way
+    or in review is the ordinary way to close it. The queue gives such a task all the
+    same and in the same place; the mark is for whoever chooses work to read the summary
+    first. A reopened task keeps its summary, so it is marked too.
+    """
+
+    return (
+        row["kind"] != model.CONTAINER_KIND
+        and category in states.STARTABLE
+        and not held
+        and bool(row["summary"])
+    )
 
 
 def _startable(conn: sqlite3.Connection, row: sqlite3.Row, loaded: bool | None) -> bool:

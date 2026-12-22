@@ -171,7 +171,11 @@ const visitReferences = computed(() => [
 function captureVisit(reference: string): ListVisit | null {
   const box = root.value
   return box
-    ? { reference, references: visitReferences.value, top: box.scrollTop, left: box.scrollLeft }
+    ? {
+        reference,
+        references: visitReferences.value,
+        scroll: { top: box.scrollTop, left: box.scrollLeft },
+      }
     : null
 }
 function restoreVisit(visit: ListVisit) {

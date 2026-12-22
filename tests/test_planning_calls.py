@@ -266,6 +266,7 @@ class BrowserWriteTests(unittest.TestCase):
                         "description": "Reproduce once",
                         "labels": ["import"],
                         "projects": [],
+                        "checklist": ["It imports", "It says what it skipped"],
                     },
                     "work_item_id",
                 ),
@@ -284,6 +285,13 @@ class BrowserWriteTests(unittest.TestCase):
                     self.assertEqual(written[field], checked[field])
                     self.assertEqual(before + 1, len(self.rows()))
 
+        for row in self.conn.execute(
+            "SELECT checklist FROM work_items WHERE title = 'From the form'"
+        ):
+            self.assertEqual(
+                ["It imports", "It says what it skipped"],
+                [step["text"] for step in model.checklist(row["checklist"])],
+            )
         # Another press with the same words, after success, is a new intent.
         item = service.get_work_item(self.conn, self.reference)
         self.assertEqual(["Hello", "Hello"], [entry["body"] for entry in item["comments"]])

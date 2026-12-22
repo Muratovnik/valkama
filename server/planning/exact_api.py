@@ -1,7 +1,7 @@
 """Planning's answers on the exact-scope routes the web shell reads.
 
 `/api/platform/planning` is the portfolio: every space with its projects, how
-full each one is and the four numbers of its card (`volumes.portfolio_numbers`),
+full each one is and the numbers of its card (`volumes.portfolio_numbers`),
 or every item of one exactly named space.
 `/api/modules/planning/work-item` is one work item for the inspector. Search and
 human requests answer through `interactions` on the same routing.
@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 from ..projects import project_registry, scopes
 from ..store_identity.metadata import ScopeError
 from ..store_identity.refs import validate_work_item_ref
 from ..ui_state import PlatformHttpError, envelope
-from . import interactions, item_tree, model, queue, read_model, service, states, volumes
+from . import awaiting, interactions, item_tree, model, queue, read_model, service, states, volumes
 from .routing import PlanningRouting, one, scope_parameters
 
 PLANNING_INTERFACE = "valkama-planning"
@@ -61,12 +61,13 @@ def planning_payload(routing: PlanningRouting, parameters: Mapping[str, list[str
         }
     if scope["kind"] == "global":
         listed = routing.present_spaces()
+        waiting = _waiting(routing)
         spaces = [] if directory_only else [_space_view(routing, ref) for ref in listed]
         state = (
             envelope(
                 "ready",
                 payload={
-                    "spaces": [_planning_space(routing, ref) for ref in listed],
+                    "spaces": [_planning_space(routing, ref, waiting) for ref in listed],
                     "planning_spaces": spaces,
                 },
             )
@@ -81,7 +82,7 @@ def planning_payload(routing: PlanningRouting, parameters: Mapping[str, list[str
         envelope(
             "ready",
             payload={
-                "spaces": [_planning_space(routing, space_ref)],
+                "spaces": [_planning_space(routing, space_ref, _waiting(routing))],
                 "planning_spaces": [space],
             },
         )
@@ -91,9 +92,17 @@ def planning_payload(routing: PlanningRouting, parameters: Mapping[str, list[str
     return {"interface_version": PLANNING_INTERFACE, "scope": scope, "state": state}
 
 
-def _planning_space(routing: PlanningRouting, space_ref: dict) -> dict:
-    """One space as the directory lists it: its name, its projects, how many items, and the
-    four numbers of its card.
+def _waiting(routing: PlanningRouting) -> list[awaiting.Session]:
+    """The sessions waiting for the owner, read once for every space of one answer."""
+
+    return awaiting.sessions(routing.conn, routing.projects_result)
+
+
+def _planning_space(
+    routing: PlanningRouting, space_ref: dict, waiting: Sequence[awaiting.Session]
+) -> dict:
+    """One space as the directory lists it: its name, its projects, how many items, and what its
+    card says of the work: the numbers and when that work last changed.
 
     A store that no longer opens, or does not answer, costs its own spaces alone: each is
     listed by what is known without the store, its key for a name and no count, and the
@@ -110,11 +119,14 @@ def _planning_space(routing: PlanningRouting, space_ref: dict) -> dict:
                 " WHERE p.key = ? GROUP BY p.planning_space_id",
                 (space_ref["space_key"],),
             ).fetchone()
-            numbers = (
-                None
-                if row is None
-                else volumes.portfolio_numbers(store, row, listing=routing.projects_result)
-            )
+            numbers = changed_at = None
+            if row is not None:
+                listing = routing.projects_result
+                numbers = volumes.portfolio_numbers(
+                    store, row, listing=listing, waiting=waiting if store is routing.conn else ()
+                )
+                if numbers is not None:
+                    changed_at = volumes.changed_at(store, row, listing=listing)
     except _UNREADABLE:
         row = None
     if row is None:
@@ -124,6 +136,7 @@ def _planning_space(routing: PlanningRouting, space_ref: dict) -> dict:
             "work_item_count": None,
             "numbers": None,
             "numbers_absent": "unreadable",
+            "changed_at": None,
             **projects,
         }
     return {
@@ -134,6 +147,7 @@ def _planning_space(routing: PlanningRouting, space_ref: dict) -> dict:
         "work_item_count": int(row["held"]),
         "numbers": numbers,
         "numbers_absent": "old_store" if numbers is None else None,
+        "changed_at": changed_at,
         **projects,
     }
 

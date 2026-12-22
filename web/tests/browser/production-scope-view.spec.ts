@@ -12,6 +12,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { participationDouble } from '../support/participationDouble.ts'
+import { installBackend } from './backend.ts'
 import { dataScopeId, globalScope, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import {
@@ -245,3 +246,16 @@ for (const { locale, tab, shared, space } of [
     })
   }
 }
+
+// With no space chosen the menu would hold «New space…» alone, which a report is no place for.
+for (const module_id of ['analytics', 'decisions', 'volumes'] as const)
+  test(`the bar of ${module_id} has a menu only for a space it acts on`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await installBackend(page)
+    const menu = page.locator('[data-scope-choice="space-menu"]')
+    await page.goto(serializePlatformRoute({ module_id, scope: spaceScope }))
+    await expect(menu).toBeVisible()
+    await page.goto(serializePlatformRoute({ module_id, scope: globalScope }))
+    await expect(page.locator('[data-scope-choice="space"]')).toBeVisible()
+    await expect(menu).toHaveCount(0)
+  })

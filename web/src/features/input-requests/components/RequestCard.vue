@@ -38,7 +38,8 @@
  * answered by its kind's row of buttons in the foot: one press
  * writes, through the same write as Send, what that answer says over what the form holds; an
  * answer that cannot be taken back asks first, as Don't answer does, and the answer that puts
- * the question off opens the choice of a day in place (`RequestLater`). One the server refuses
+ * the question off opens the choice of a day in place (`RequestLater`), and the one that returns
+ * work the field for what to fix (`RequestReturn`). One the server refuses
  * with the list of open work it would cancel shows that list in the foot and asks again, and
  * its confirmed retry confirms that list (`useKindAnswers`). Its history, a change of
  * its answer, its fold and what it left unsent are this frame's, whatever its kind. Where the
@@ -58,6 +59,7 @@ import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
 import RequestHead from '@/features/input-requests/components/RequestHead.vue'
 import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import { useAnswerChange } from '@/features/input-requests/composables/useAnswerChange.ts'
+import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
 import { useBlockNote } from '@/features/input-requests/composables/useBlockNote.ts'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useKindAnswers } from '@/features/input-requests/composables/useKindAnswers.ts'
@@ -67,9 +69,11 @@ import { useUncoveredFocus } from '@/features/input-requests/composables/useUnco
 import { ANSWER_VERSION_LIMIT, unsentWords } from '@/features/input-requests/utils/answerChange.ts'
 import { unsentChoices, versionLines } from '@/features/input-requests/utils/answerDisplay.ts'
 import { crowdedOptions } from '@/features/input-requests/utils/optionDescriptions.ts'
+import { promptBeside } from '@/features/input-requests/utils/promptBeside.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
+import { withStartOnWord } from '@/features/input-requests/utils/startOnWord.ts'
 import { hasDraft, stillRefused } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -130,7 +134,8 @@ provide(
   editorSubmitAllowed,
   computed(() => !props.sequence),
 )
-const { t, te, d } = useI18n()
+const { t, d } = useI18n()
+const wordsOf = useAnswerWords()
 const uploading = provideEditorUploads()
 const promptId = useId()
 const metaId = useId()
@@ -138,7 +143,7 @@ const titleId = useId()
 const deadlineId = useId()
 const outcomeId = useId()
 const warningId = useId()
-const laterId = useId()
+const partId = useId()
 // A path in a question belongs to that question's task, whichever task is open.
 provideDocumentLinks(() => ({
   space: planningSpaceEntity(props.entry.target.space_ref).resource_id,
@@ -209,11 +214,12 @@ const {
 
 const waiting = computed(() => request.value.status === 'pending')
 const inForm = computed(() => waiting.value || changing.value)
-/** The prompt in the reader's language where the service composed it, else as written. */
+/** The prompt in the reader's language where the service composed it, else as written, without
+    what its kind's content says under it. */
 const composed = useComposedText()
-const prompt = computed(() => composed.prompt(request.value))
+const prompt = computed(() => composed.prompt(promptBeside(request.value)))
 /** What the form offers, a purpose's answer named as its buttons name it, which its prompt names. */
-const fields = computed(() => answeredFields(request.value, t, te))
+const fields = computed(() => answeredFields(request.value, t, wordsOf(request.value)))
 /** The decision the draft would replace, also after a conflict was checked. */
 const currentAnswer = computed(() =>
   versionLines(
@@ -239,16 +245,16 @@ const kind = useKindAnswers({
   answers: () => props.answers,
   entry: () => props.entry,
   draft: () => props.draft,
-  focusDay: () => foot.value?.focusDay(),
+  focusPart: () => foot.value?.focusPart(),
   kind: () => props.kind,
-  laterId,
+  partId,
   question: card,
   waiting,
   write: (draft) => emit('update:draft', draft),
   writes: { busy, declining, listed, requiresRefresh, resolve, sendDisabled, stepBack, writable },
 })
-const { asking, byAnswers, chooseDay, laterControl, offered, putOff } = kind
-const { press: pressAnswer, stepStands } = kind
+const { asking, byAnswers, chooseDay, fixControl, laterControl, offered, sendPart } = kind
+const { press: pressAnswer, stepStands, writeToFix } = kind
 /** Writes what another place filled, for several questions at once, and says how it ended. */
 const send = (draft: RequestDraft, right: FocusRight) => resolve('answer', { draft, right })
 /**
@@ -279,9 +285,18 @@ const labelledBy = computed(() => (props.standalone ? titleId : metaId))
  * to say.
  */
 const describedBy = computed(() => {
-  if (!inForm.value) return warned.value ? `${outcomeId} ${warningId}` : outcomeId
+  if (!inForm.value) return movedNothing.value ? `${outcomeId} ${warningId}` : outcomeId
   return pastDue.value && request.value.expires_at ? deadlineId : undefined
 })
+/**
+ * The answer was recorded and carried nothing out: as the write's own answer said, or as the write
+ * that waited for it ended, since what it was about had changed before the answer came.
+ */
+const movedNothing = computed(
+  () =>
+    warned.value ||
+    (request.value.status === 'answered' && request.value.action?.outcome === 'dropped'),
+)
 const hasFoot = computed(() =>
   [inForm.value, canRefresh.value, props.standalone, error.value].some(Boolean),
 )
@@ -291,9 +306,13 @@ const { noteToggle, pressNote } = useBlockNote({
   request,
   shown: () => inForm.value && supported.value && !byAnswers.value,
 })
-/** Why an answered question offers no change, where that is something to know. */
+/**
+ * Why an answered question offers no change, where that is something to know. An answer Valkama
+ * carried out stays as given in any state of its task, so nothing is said of a way to change it.
+ */
 const changeFact = computed(() => {
   if (request.value.status !== 'answered' || !props.entry.target.writable) return ''
+  if (!declinable.value) return ''
   if (props.itemClosed) return t('requests.reopenToChange')
   return request.value.answer_version >= ANSWER_VERSION_LIMIT ? t('requests.versionLimit') : ''
 })
@@ -309,7 +328,7 @@ const errorText = computed(() => {
 /** What the form still held when the question closed some other way: words, and what was chosen. */
 const unsent = computed(() => (inForm.value ? '' : unsentWords(request.value, props.draft)))
 const unsentChosen = computed(() =>
-  inForm.value ? [] : unsentChoices(request.value, props.draft, t, te),
+  inForm.value ? [] : unsentChoices(request.value, fields.value, props.draft, t),
 )
 const change = useAnswerChange({
   busy,
@@ -508,7 +527,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
       :request="request"
       :unsent="unsent"
       :unsent-chosen="unsentChosen"
-      :warned="warned"
+      :warned="movedNothing"
       :warnings="warnings"
       :warning-id="warningId"
     />
@@ -541,12 +560,15 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
       :refreshable="canRefresh"
       :stuck="answerFields?.structured ?? false"
       :undecided="answerFields?.undecided ?? 0"
+      :fix="fixControl"
       :later="laterControl"
       :listed="listed"
       :waiting="waiting"
       @answer="pressAnswer"
       @day="chooseDay"
-      @put-off="putOff"
+      @fix="writeToFix"
+      @send-part="sendPart"
+      @start="emit('update:draft', withStartOnWord(draft, $event))"
       @discard="change.end"
       @dismiss="emit('dismiss', entry)"
       @keep="change.keep"

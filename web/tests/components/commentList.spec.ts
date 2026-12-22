@@ -139,7 +139,7 @@ async function asking(entries: InputRequestEntry[]) {
     props: { reread, item, target, writable: true },
     global: {
       plugins: [createAppI18n('en')],
-      stubs: { InspectorDescription: true, InspectorSummary: true },
+      stubs: { InspectorDescription: true, WorkItemOutcome: true },
     },
     attachTo: document.body,
   })
@@ -268,7 +268,7 @@ describe('a list under a comment', () => {
     expect(answered).toMatch(/Вы отметили 2 из 3 · /u)
     expect(answered).toContain('Изменить')
     expect(russian(closed(card([root(1)])), [list()])).toContain(
-      'Задача закрыта: отметки не дошли бы ни до кого. Откройте задачу, чтобы отметить.',
+      'Задача закрыта: отметки не дошли бы ни до кого. Верните задачу в работу, чтобы отметить.',
     )
   })
 

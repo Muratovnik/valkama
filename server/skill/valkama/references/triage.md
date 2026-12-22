@@ -49,9 +49,13 @@ again.
    a finding of priority high or urgent that none shares a topic with is a
    group of one. A finding of another kind, such as an improvement, joins a
    group only when the goal's outcome needs it; otherwise mark it as step 7
-   says. File the goal with `create_work_item`: `kind: "goal"`, a title
-   and a description of what the group achieves, its conditions as `checklist`,
-   and `group` with `items`, your `answer` and `why`. Answer `do`, `later` with
+   says. File the goal with `create_work_item`: `kind: "goal"`, a title that
+   names the subject and not what to do with it (`Findings on the old fork`, not
+   `Drop the findings on the old fork`), a description of what the group
+   achieves, its conditions as `checklist`, and `group` with `items`, your
+   `answer` and `why`. The owner reads the title beside the button that approves
+   your answer, and a title that is itself an order leaves it unclear which of
+   the two the button carries out. Answer `do`, `later` with
    `until`, or `drop` for work that is no longer needed. The tasks move under
    the goal at once; the answer is carried out, or waits for the owner as one
    question, as `waits_for_owner` says.
@@ -146,6 +150,23 @@ accepted work's `comments` and `links` parts hold what to count.
   `decision` on the accepted work.
 
 ## What the owner's answer does
+
+The notice of the answer, and `decided` on the question when you read it, say what
+became of your proposal:
+
+- `The owner approved the proposal: cancel 6 items as not to be done.` It is done.
+  Do not ask again what it means or whether to go on; do what follows from it.
+- `The owner approved the proposal with a change: put off 2 of 3 items until
+  2027-03-01, not until 2027-02-01; left out, back to triage: MAIN-14.` The same, with
+  the owner's date and without the items left out.
+- `The owner decided otherwise: the proposal was to put off 3 items until 2027-02-01,
+  the owner chose to take on 3 items.` Carry the owner's choice out as given. Never
+  put off, cancel or move the items back on your own because you proposed it; when
+  new facts speak against the choice, ask with those facts.
+
+Told of the answer, you complete a task it moved without a comment first. To cancel
+or merge one, first write why as a comment on it; anything else the owner does on the
+task stops the close too.
 
 `do` accepts the goal and every task left ticked. `later` puts the goal off with
 the tasks under it until the date or the item. `drop` cancels the ticked tasks

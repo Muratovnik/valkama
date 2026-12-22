@@ -19,7 +19,7 @@ export async function expectPriceNote(line: Locator, text: string) {
 const starts = (head: Element) =>
   [
     '[data-fact="time"]',
-    '[data-card-analytics="timeline"]',
+    '[data-card-analytics="report"]',
     '.work-usage-note',
     '.work-usage-caption',
     '.work-usage-name',
@@ -41,11 +41,11 @@ export async function expectUsageAlignment(head: Locator, count: number) {
 export async function expectReportAlignment(section: Locator, left: number) {
   const timeline = await box(section.locator('[data-card-analytics="timeline"]'))
   const report = await box(section.locator('[data-card-analytics="report"]'))
-  expect(Math.abs(timeline.x - left)).toBeLessThanOrEqual(1)
-  if (report.y >= timeline.y + timeline.height) {
-    expect(Math.abs(report.x - left)).toBeLessThanOrEqual(1)
+  expect(Math.abs(report.x - left)).toBeLessThanOrEqual(1)
+  if (timeline.y >= report.y + report.height) {
+    expect(Math.abs(timeline.x - left)).toBeLessThanOrEqual(1)
   } else {
     expect(Math.abs(report.y - timeline.y)).toBeLessThanOrEqual(1)
-    expect(report.x - timeline.x - timeline.width).toBeGreaterThanOrEqual(16)
+    expect(timeline.x - report.x - report.width).toBeGreaterThanOrEqual(16)
   }
 }

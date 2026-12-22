@@ -43,7 +43,17 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from . import calls, closing, composed, leases, model, questions, request_model, subscriptions
+from . import (
+    calls,
+    closing,
+    composed,
+    leases,
+    model,
+    proposals,
+    questions,
+    request_model,
+    subscriptions,
+)
 from . import store as planning_store
 
 #: The points an action waits at, and how one ends.
@@ -662,6 +672,18 @@ def asker(conn: sqlite3.Connection, action: Action, author: str) -> str:
     session = _proved(row)
     held = None if session is None else calls.channel_holder(str(row["identity_source"]), session)
     return held if held is not None else author
+
+
+def asker_as_proposed(
+    conn: sqlite3.Connection, action: Action, author: str, answers: Mapping[str, object]
+) -> str | None:
+    """Who the events of the owner's answer name as having asked for the write they record:
+    the asker where the answer is what it proposed, and nobody where the owner chose
+    otherwise, a put-off until another date among it."""
+
+    if not proposals.as_proposed(action.point, action.proposed, answers):
+        return None
+    return asker(conn, action, author)
 
 
 def _proved(row: sqlite3.Row | None) -> str | None:

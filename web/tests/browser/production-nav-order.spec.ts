@@ -6,7 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { centre } from './boardPage.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { globalScope, identity, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { serveTwoSpaces } from './twoSpaces.ts'
@@ -37,10 +37,11 @@ async function open(page: Page, route = settings) {
   async function publish() {
     await expect.poll(() => streams.open()).not.toHaveLength(0)
     await streams.live(frame)
-    await expect(button(page, 'Move First')).toBeVisible()
+    await expect(main(page).locator('[data-nav-session]')).toHaveCount(3)
   }
   await page.goto(route)
   await publish()
+  await unfoldConversations(page, 'MAIN')
   return publish
 }
 
@@ -125,7 +126,7 @@ test('sections, spaces and recent conversations each keep and reset their own or
   const publish = await open(page)
   await page.setViewportSize({ width: 1458, height: 1000 })
   const queue = button(page, 'Move Live queue')
-  const spaces = button(page, 'Move spaces and conversations')
+  const spaces = button(page, 'Move Chats')
   const space = button(page, 'Space actions · MAIN')
   const chat = button(page, 'Move First')
   const chats = main(page).locator('[data-nav-session]')
@@ -147,6 +148,15 @@ test('sections, spaces and recent conversations each keep and reset their own or
   await expect.poll(above).toBe(false)
   await expect(groups.first()).toHaveAttribute('data-nav-space', 'NEXT')
   await expect(chats).toHaveText(['Second', 'Third', 'First'])
+  // The space the reader unfolded stands unfolded after the reload too, and a search starts from it.
+  await expect(chats.first()).toBeVisible()
+  await button(page, 'Find a conversation').click()
+  const search = page.getByRole('searchbox', { name: 'Find a conversation' })
+  await search.fill('third')
+  await expect(chats).toHaveText(['Third'])
+  await search.press('Escape')
+  await expect(chats).toHaveText(['Second', 'Third', 'First'])
+  await search.press('Escape')
   await reset(page, queue)
   await expect.poll(above).toBe(true)
   await reset(page, space)
@@ -155,22 +165,22 @@ test('sections, spaces and recent conversations each keep and reset their own or
   await expect(chats).toHaveText(['First', 'Second', 'Third'])
 })
 
-test('the arrow folds recent conversations while the heading opens the overview', async ({
+test('the heading folds the conversations, and a space opens its board from its name', async ({
   page,
 }) => {
   await open(page, task)
   await expect(visibleCard(page)).toBeVisible()
   await expect(next(page).getByRole('button', { name: /Conversations in/ })).toHaveCount(0)
-  await button(page, 'Hide spaces and conversations').press('Enter')
+  const chats = button(page, 'Chats')
+  await expect(chats).toHaveAccessibleDescription('Hide spaces and conversations')
+  await chats.press('Enter')
   await expect(main(page)).toBeHidden()
   await expect(visibleCard(page)).toBeVisible()
-  await button(page, 'Show spaces and conversations').press('Enter')
+  await expect(chats).toHaveAccessibleDescription('Show spaces and conversations')
+  await chats.press('Enter')
   await next(page).getByRole('link').click()
   await expect(page).toHaveURL(/\/NEXT(?:\?|$)/u)
-  await page
-    .getByRole('region', { name: 'Spaces', exact: true })
-    .getByRole('button', { name: /^Go to / })
-    .click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Spaces', exact: true }).click()
   await expect(page).toHaveURL(overview)
 })
 

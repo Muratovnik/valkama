@@ -15,6 +15,7 @@ import { installBackend } from './backend.ts'
 import { settled } from './documentBeside.ts'
 import { installLiveStreams, openFolds } from './liveWorkPage.ts'
 import { globalScope } from './planningFixtures.ts'
+import { expectOnTheMiddle, signOffsets } from './signMeasures.ts'
 import { test } from './test.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
@@ -44,32 +45,36 @@ async function open(page: Page, width: number) {
   })
 }
 
-/** Keep each sign level with its item's number or the first line of its session title. */
+/** Keep each sign level with the first line of its row's title. */
 async function signBoxes(page: Page, within: string) {
   await openFolds(page, within)
-  return page.locator(within).evaluate((root) =>
-    [...root.querySelectorAll<SVGElement>('.nav-row-lead .session-sign')].map((sign) => {
+  return page.locator(within).evaluate((root) => {
+    // This body is serialized and evaluated in the page, so an outer helper is not in scope.
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
+    const middleOf = (node: Element) => {
+      const { height, top } = node.getBoundingClientRect()
+      return top + height / 2
+    }
+    return [...root.querySelectorAll<SVGElement>('.nav-row-lead .session-sign')].map((sign) => {
       for (const animation of sign.getAnimations()) {
         animation.pause()
         animation.currentTime = 0
       }
       const lead = sign.closest('.nav-row-lead')?.getBoundingClientRect()
       const row = sign.closest('.nav-row')
-      const label = row?.querySelector('.nav-row-number, .nav-row-title')
+      const label = row?.querySelector('.nav-row-title')
       if (!row || !label) throw new Error('A sign needs a label in its row')
       const text = label.getBoundingClientRect()
       const leading = Number.parseFloat(getComputedStyle(label).lineHeight)
       const box = sign.getBoundingClientRect()
       const client = row.querySelector('.nav-row-glyph')
       const detail = row.querySelector('.nav-row-detail')
-      const middle = box.top + box.height / 2
+      const middle = middleOf(sign)
       return {
         paired:
           client && detail
             ? {
-                glyph: getComputedStyle(client).color,
-                state: getComputedStyle(sign).color,
-                offset: client.getBoundingClientRect().top - box.top,
+                offset: middleOf(client) - middleOf(detail),
                 inset: detail.getBoundingClientRect().left - text.left,
                 lines: Math.round(text.height / leading),
               }
@@ -79,23 +84,23 @@ async function signBoxes(page: Page, within: string) {
           : [...sign.classList].find((name) => name.startsWith('session-sign-')),
         clock: sign.classList.contains('lucide-clock'),
         check: sign.classList.contains('lucide-circle-check'),
+        compact: row.classList.contains('nav-row-compact'),
         width: box.width,
         height: box.height,
         x: box.left + box.width / 2 - (lead?.left ?? Number.NaN),
         y: middle - (lead?.top ?? Number.NaN),
         fromRow: middle - row.getBoundingClientRect().top,
-        fromText: middle - (text.top + Math.min(text.height, leading) / 2),
       }
-    }),
-  )
+    })
+  })
 }
 
 function expectOneBox(boxes: Awaited<ReturnType<typeof signBoxes>>) {
   const completed = boxes.find((box) => box.check && box.paired?.lines === 2)
   expect(completed?.paired).toBeTruthy()
-  expect(completed?.paired?.glyph).toBe(completed?.paired?.state)
+  // The status starts under the title, and the client's glyph stands on the status line.
   expect(completed?.paired?.inset).toBe(0)
-  expect(completed?.paired?.offset).toBe(0)
+  expect(Math.abs(completed?.paired?.offset ?? Number.NaN)).toBeLessThanOrEqual(0.5)
   expect(new Set(boxes.map((box) => box.sign))).toEqual(
     new Set(
       ['working', 'asks', 'waiting', 'idle', 'held', 'quiet'].map((sign) => `session-sign-${sign}`),
@@ -106,10 +111,17 @@ function expectOneBox(boxes: Awaited<ReturnType<typeof signBoxes>>) {
     expect(box.clock, box.sign).toBe(box.sign === 'session-sign-idle')
     expect(box.check, box.sign).toBe(box.sign === 'session-sign-waiting')
     expect(Math.abs(box.x - boxes[0].x), box.sign).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(box.y - boxes[0].y), box.sign).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(box.fromRow - boxes[0].fromRow), box.sign).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(box.fromText), box.sign).toBeLessThanOrEqual(0.5)
+    // The phone's one-line rows are of another height than those with a line under the title.
+    const peer = boxes.find((other) => other.compact === box.compact) ?? box
+    expect(Math.abs(box.y - peer.y), box.sign).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(box.fromRow - peer.fromRow), box.sign).toBeLessThanOrEqual(0.5)
   }
+}
+
+/** Each sign on the middle of the capitals of its title's first line. */
+async function onTheTitles(page: Page, within: string, count: number) {
+  const rows = page.locator(`${within} .nav-row`)
+  expectOnTheMiddle(await signOffsets(rows, [['.nav-row-sign > *', '.nav-row-title']]), count)
 }
 
 test('every sign has one box and one middle in the 288 px rail’s leads', async ({ page }) => {
@@ -121,6 +133,7 @@ test('every sign has one box and one middle in the 288 px rail’s leads', async
   const boxes = await signBoxes(page, '.nav-work-list')
   expect(boxes.length).toBeGreaterThanOrEqual(6)
   expectOneBox(boxes)
+  await onTheTitles(page, '.nav-work-list', boxes.length)
 })
 
 test('every sign has one box and one middle in the phone’s leads, at 390', async ({ page }) => {
@@ -130,6 +143,7 @@ test('every sign has one box and one middle in the phone’s leads, at 390', asy
   const boxes = await signBoxes(page, '.side-panel-body')
   expect(boxes.length).toBeGreaterThanOrEqual(6)
   expectOneBox(boxes)
+  await onTheTitles(page, '.side-panel-body', boxes.length)
 })
 
 async function waitingList(page: Page, width: number) {
@@ -187,21 +201,33 @@ async function waitingList(page: Page, width: number) {
   return space
 }
 
-for (const width of [200, 480, 390]) {
+// At 200 the number and the goal may give way, and on a phone, where the actions stand in the
+// line, the goal; the title, the status and the time do not.
+const KEPT = ['.nav-row-title', '.nav-row-state', '.nav-row-span']
+const WHOLE = [...KEPT, '.nav-row-number', '.detail-place']
+for (const [width, parts] of [
+  [200, KEPT],
+  [480, WHOLE],
+  [390, [...KEPT, '.nav-row-number']],
+] as const) {
   test(`long waits show the task, status and elapsed time at ${width}`, async ({ page }) => {
     const space = await waitingList(page, width)
     for (const title of ['Inspect report', 'Check totals']) {
       const link = space.getByRole('link', { name: new RegExp(title, 'u') })
       await expect(link.getByText(title, { exact: true })).toBeVisible()
-      await expect(link.getByText('no activity seen 5 h · Review')).toBeVisible()
-      expect(
-        await link.evaluate((node) =>
-          [...node.querySelectorAll('.nav-row-title, .nav-row-detail')].map(
-            (part) =>
-              part.scrollWidth <= part.clientWidth && part.scrollHeight <= part.clientHeight,
-          ),
-        ),
-      ).toEqual([true, true])
+      await expect(link.locator('.nav-row-detail')).toHaveText(
+        /^4[12]\s·\sno activity seen\s·\s5\sh\s·\sReview$/u,
+      )
+      const shown = await link.evaluate((node, selectors) => {
+        const line = node.querySelector('.nav-row-detail')?.getBoundingClientRect()
+        return selectors.filter((selector) => {
+          const part = node.querySelector(selector)
+          const top = part?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY
+          const fits = part !== null && part.scrollWidth <= part.clientWidth
+          return fits && top < (line?.bottom ?? 0) - 1
+        })
+      }, parts)
+      expect(shown).toEqual(parts)
     }
   })
 }

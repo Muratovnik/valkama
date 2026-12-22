@@ -282,7 +282,7 @@ for (const locale of ['ru', 'en'] as const) {
       expectOnTheMiddle(offsets, 3)
     })
 
-    test(`a row of the work going on now stands its sign on the middle of its number, ${at}`, async ({
+    test(`a row of the work going on now stands its sign on the middle of its title, ${at}`, async ({
       page,
     }) => {
       await prepare(page, locale, width)
@@ -294,7 +294,7 @@ for (const locale of ['ru', 'en'] as const) {
       const list = await openWorkList(page, width)
       const rows = list.locator('.nav-row').filter({ has: page.locator('.nav-row-sign') })
       await expect(rows.first()).toBeVisible()
-      const offsets = await signOffsets(rows, [['.nav-row-sign > *', '.nav-row-number']])
+      const offsets = await signOffsets(rows, [['.nav-row-sign > *', '.nav-row-title']])
       console.info(`nav ${at}`, JSON.stringify(offsets))
       // Working, held and waiting, and the goal at work.
       expectOnTheMiddle(offsets, 4)

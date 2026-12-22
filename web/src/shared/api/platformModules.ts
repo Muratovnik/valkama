@@ -133,6 +133,7 @@ export const OFFLINE_MODULE_FALLBACK: readonly ModuleManifest[] = Object.freeze(
       'held',
       'asked',
       'triage',
+      'summarized',
       // «Closed in a period», by the keys the period pages write theirs with.
       'period',
       'from',
@@ -205,7 +206,7 @@ export const OFFLINE_MODULE_FALLBACK: readonly ModuleManifest[] = Object.freeze(
     navigation_group: 'understand',
     title_key: 'platform.modules.decisions',
     icon_key: 'agent',
-    allowed_keys: ['point', 'period', 'from', 'to', 'open', 'history_event'],
+    allowed_keys: ['group', 'point', 'period', 'from', 'to', 'open', 'history_event'],
     readGlobal: ['planning.decisions'],
     readSpace: ['planning.decisions'],
     actionGlobal: [],
@@ -223,7 +224,7 @@ export const OFFLINE_MODULE_FALLBACK: readonly ModuleManifest[] = Object.freeze(
     title_key: 'platform.modules.volumes',
     icon_key: 'layers',
     // A single label is literal in existing links. Several use Work's escaped list.
-    allowed_keys: ['period', 'from', 'to', 'kind', 'label', 'labels', 'open'],
+    allowed_keys: ['period', 'from', 'to', 'kind', 'label', 'labels', 'section', 'open'],
     readGlobal: ['planning.volumes'],
     readSpace: ['planning.volumes'],
     actionGlobal: ['module.volumes.attach-commit'],

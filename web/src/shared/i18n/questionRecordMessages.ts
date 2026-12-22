@@ -6,10 +6,15 @@
 export const questionRecordMessages = {
   en: {
     record: {
-      asked: '«{answer}» — are you sure?',
+      asked: 'Confirm “{deed}”: {effect}',
+      askedBare: 'Confirm “{deed}”.',
       laterName: 'When to come back to the question',
       putOff: 'Put off',
-      untilPast: 'Choose today or a later day.',
+      sendBack: 'Return to work',
+      toFix: 'What to fix',
+      toFixHint: 'The agent gets this together with the return',
+      toFixFirst: 'Write what to fix.',
+      untilPast: 'That day has come. Choose a later one.',
       untilCount: 'Count from 1 to 999 new comments.',
       withdrawn: 'Question withdrawn: {reference} was closed',
       menu: 'Question actions',
@@ -29,10 +34,15 @@ export const questionRecordMessages = {
   },
   ru: {
     record: {
-      asked: '«{answer}» — точно?',
+      asked: 'Подтвердите «{deed}»: {effect}',
+      askedBare: 'Подтвердите «{deed}».',
       laterName: 'Когда вернуться к вопросу',
       putOff: 'Отложить',
-      untilPast: 'Выберите сегодняшний или более поздний день.',
+      sendBack: 'Вернуть в работу',
+      toFix: 'Что исправить',
+      toFixHint: 'Агент получит это вместе с возвратом',
+      toFixFirst: 'Напишите, что исправить.',
+      untilPast: 'Этот день уже наступил. Выберите более поздний.',
       untilCount: 'Число новых комментариев — от 1 до 999.',
       withdrawn: 'Вопрос снят: {reference} закрыта',
       menu: 'Действия с вопросами',

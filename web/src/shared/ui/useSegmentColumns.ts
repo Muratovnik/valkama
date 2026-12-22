@@ -124,6 +124,8 @@ export function useSegmentColumns(
     measure()
   }
 
+  // Before the first frame, which the observer answers after: a row that wraps would move in it.
+  watch(track, measure, { flush: 'post' })
   useResizeObserver(track, measure)
   watch([wrap, words], afresh, { flush: 'post' })
   watch(useFontRevision(), afresh, { flush: 'post' })

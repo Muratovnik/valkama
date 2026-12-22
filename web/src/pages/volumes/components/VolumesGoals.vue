@@ -7,7 +7,8 @@
  *
  * A row says where the goal stands, «closed N of M», how many tasks stood under it at acceptance
  * (K, or «—» with why the read gives none), what it spent without the cancelled and with them,
- * and the estimate of what is left with the done tasks it is judged by. Every figure is the read's
+ * each as time, tokens and cost at API prices, a cost that leaves work out marked so, and the
+ * estimate of what is left with the done tasks it is judged by. Every figure is the read's
  * own: a goal's spending is its own work, its stages' rows and its tasks', added up by the server.
  * Each heading sorts the rows that share a parent by its column; the read's order stands first.
  * A row's name is its reference over its title, and under the title what the row says of itself:
@@ -18,7 +19,7 @@
  * Each row carries `data-id` and `data-reference`, and each figure `data-figure`: `closed`,
  * `baseline`, `spent`, `spent-all` or `remaining`.
  */
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { goalLines, useGoalTree } from '@/pages/volumes/composables/useGoalTree.ts'
@@ -34,6 +35,7 @@ import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.
 
 import type { Volumes, VolumesGoal } from '@/shared/api/volumesReadApi.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { treeRowAttrs } from '@/shared/lib/treeRows.ts'
@@ -101,7 +103,7 @@ interface FigureCell extends Figure {
   description: string | undefined
   key: 'baseline' | 'closed' | 'remaining' | 'spent' | 'spent-all'
   /**
-   * Its time and its tokens, which stand on two lines where the table is short of room; a part
+   * Its time, its tokens and its cost, which stand on lines of their own where the table is short of room; a part
    * with no digit, such as «nothing spent», is words, which may break between them.
    */
   parts: { text: string; words: boolean }[]
@@ -206,6 +208,20 @@ const keys = useListKeys(
   { kind: 'row', tree },
 )
 const { tabStop, toggle } = keys
+
+/** Brings a goal's row into view with the focus on it, opening the folded rows it stands under. */
+async function show(id: string) {
+  const over: string[] = []
+  for (let at = tree.parentOf(id); at !== null; at = tree.parentOf(at)) over.unshift(at)
+  for (const parent of over) if (tree.expanded(parent) === false) tree.toggle(parent)
+  await nextTick()
+  const at = tree.placeOf(id)
+  const row = at < 0 ? null : rowAt(at)
+  if (!row) return
+  if (reveal(at)) placeFocus(row, { preventScroll: true })
+  else placeFocus(row)
+}
+defineExpose({ show })
 </script>
 
 <template>
@@ -362,11 +378,6 @@ const { tabStop, toggle } = keys
     vertical-align: middle;
     padding-block: var(--space-3);
   }
-
-  &:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
-  }
 }
 
 .volumes-goal-progress {
@@ -414,8 +425,8 @@ const { tabStop, toggle } = keys
 }
 
 /* Where the table is too narrow for its headings on one line (`SectionTable`), a spend stands on
-   two lines, its time over its tokens, and the column of names takes the room that gives: on one
-   line the spends took 171px a column and left the names 276. */
+   lines of its own, time over tokens over cost, and the column of names takes the room that gives:
+   on one line the time and the tokens alone took 171px a column and left the names 276. */
 .volumes-goals-table:not([data-fit='one']) .volumes-figure-part {
   display: block;
 

@@ -30,7 +30,7 @@ export const DONE = {
   is_terminal: true,
 }
 
-function workflowFor(item: WorkItem): PlanningWorkflow {
+export function workflowFor(item: WorkItem): PlanningWorkflow {
   return {
     workflow_id: 'workflow',
     name: 'Task workflow',
@@ -90,6 +90,7 @@ export function mountInspector(
     workflow?: PlanningWorkflow
     writable?: boolean
   } = {},
+  locale: 'en' | 'ru' = 'en',
 ) {
   vi.mocked(fetchWorkItem).mockResolvedValue(item)
   return mount(WorkItemInspector, {
@@ -100,12 +101,13 @@ export function mountInspector(
       reference: item.reference,
       refreshToken: 0,
       resourceRef,
-      workflow: workflowFor(item),
+      // An accepted open goal stands in no state, so a test of one names the workflow itself.
+      workflow: overrides.workflow ?? workflowFor(item),
       writable: true,
       ...overrides,
     },
     global: {
-      plugins: [createPinia(), createAppI18n('en')],
+      plugins: [createPinia(), createAppI18n(locale)],
       stubs: {
         ChoiceSelect: choiceStub,
         DrawerFrame: drawerFrameStub,

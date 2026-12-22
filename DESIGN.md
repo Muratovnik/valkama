@@ -456,13 +456,22 @@ and only fades the end of a strip that scrolls on past it.
   `production-choice-marks.spec.ts` compares each row with its button.
 - **A form asks in the order the card reads.** The new-task dialog asks for the title,
   then the kind and the priority, then the project and the labels, then the parent on a
-  row of its own, and the description last: its rows come from `FACET_ORDER`
-  (`COMPOSER_ROWS`), the order every surface reads an item's facets in, the project before
-  the labels as what the work changes before how it is marked, and the description follows
-  the facts as it does on the card. The project and the labels share a row where each has
-  240px and stand one under the other on a phone, where a chip and the input took two lines
-  in half the dialog; the project is named above its input as the labels are, so the two
-  inputs stand level. It used to ask for the description between the two pairs.
+  row of its own, then the description, and the conditions last: its rows come from
+  `FACET_ORDER` (`COMPOSER_ROWS`), the order every surface reads an item's facets in, the
+  project before the labels as what the work changes before how it is marked, and the
+  description follows the facts, and the conditions the description, as they do on the
+  card. The project and the labels share a row where each has 240px and stand one under
+  the other on a phone, where a chip and the input took two lines in half the dialog; the
+  project is named above its input as the labels are, so the two inputs stand level. It
+  used to ask for the description between the two pairs.
+  A label typed and not chosen from the list is kept when focus leaves its field, by the rule the
+  bulk edit's labels take from the same field (`SearchCombobox`, `keepTyped`).
+- **A line is a condition.** «Условия» in the new-task dialog is a plain text field: each line
+  becomes a step of the new item's checklist, in order, in the same write as the item. An empty
+  line is none, and the mark of a pasted list («-», «- [ ]», «1.») is dropped, so the hint under
+  the field says how many conditions the text makes. The server's limits, 100 conditions of 1000
+  characters, are said over the dialog's foot while the text breaks one, naming the line and by
+  how much, and the create button waits; the text is never cut (`conditionLines`).
 - **Keep the whole label.** In the new item, on the card, in a bulk change and in
   participation settings, a label can have 64 Unicode code points after trimming.
   Leave longer text available to edit and explain the limit before a change.
@@ -681,6 +690,13 @@ and only fades the end of a strip that scrolls on past it.
   names the operation immediately and a failure keeps the recovery actions. Neither page
   draws a row of content, a count or a word of what the workspace will show: loading the
   code is not a read, and the board's own read wait is the rule above, unchanged.
+- Once the application mounts, a late answer never moves what is already drawn. The context
+  bar of an address still being restored stands inside the workspace box, where the open tab
+  draws its own. The rail keeps the room of its four built-in destinations until the module
+  list arrives. Until the context says which store can be written, the board's bar keeps the
+  place of its action empty and does not say that a right is missing.
+  `web/tests/browser/production-open-shift.spec.ts` opens the board and the settings on slow
+  answers and bounds the layout shift.
   `web/tests/startupSkeleton.test.ts` holds the two pages to one set of rules, and
   `production-first-launch.spec.ts` holds each part to the shell's box within half a pixel.
 - The first screen downloads what the shell and the board draw, and nothing else. The
@@ -689,7 +705,9 @@ and only fades the end of a strip that scrolls on past it.
   the page is idle, because opening one is the board's first action; the questions when
   their dialog first opens, beside the read that opening starts. One opened before its
   code has arrived says so with the panel's wait in the place it will stand — the drawer,
-  the dialog, the stage — after the same delay, and is never an empty panel. A view that
+  the dialog, the stage — after the same delay, and is never an empty panel. One whose code
+  failed to arrive, as it does while the connection is lost, says so with «Retry» and asks
+  again by itself, so it comes back with the rest of the screen. A view that
   draws its own frame around its own waits hands that frame to the boundary (`frame`), and
   the download's wait and failure stand in it: the card's stand in the headless frame it
   draws while its record is read (`InspectorWaitFrame`), with its bar and Close from the
@@ -868,7 +886,7 @@ the board and the graph 46px down for as long as the server
 was away; a card read that never reached the server names the connection the
 same way, not a record that could not be loaded.
 
-The logo and «Spaces» in navigation lead to the same overview and tab. Its grid
+The logo and the section «Spaces» in navigation lead to the same overview and tab. Its grid
 replaces the scope picker. Keep its page heading visible in compact layouts and
 available to screen readers at every width. Offer creation once above the cards.
 The board opens both labelled scope choices from «Space and project» beside its filter.
@@ -878,14 +896,20 @@ keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
-within each group. The question inbox filters by space. Its own-card filter
-shows a question only in the space that owns the card.
-Show triage, ready and in progress as separate rows, counted as on the space's Volumes
-page. Keep zero counts visible. Each row opens the space's board filtered by that category.
+within each group. Show triage, ready and in progress as separate rows, counted as on the
+space's Volumes page. Keep zero counts visible. Each row opens the space's board filtered by
+that category. Over them stand «Awaiting answer», «Review» and «Blocked», each only while it is
+not zero: a card where nothing asks for the owner gives them no room. They stand first, so the
+three constant rows stay level across cards. «Awaiting answer» is the number of the rail, of
+Volumes and of the window for this space's board, and opens the window narrowed to it; the
+window's own-card filter narrows further, to the cards the space owns. «Review» and «Blocked»
+open the board. Under the key a card says when a card of its board last changed; an empty space
+and one without figures say nothing there.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-Align the status rows across cards and give every card the height of the fullest one.
-Put the count of own cards under «Space contents». Show up to four project
+Align the status rows across cards and give every card the height of the fullest one
+at rest. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
+the others keep the height they rest at, and only the rows below move down. Show up to four project
 names on separate lines. For longer lists open all projects in a dialog.
 Each project opens the board narrowed to that project. Give the state labels
 the same starting edge as the space name, with the hover fill extending past it.
@@ -903,11 +927,13 @@ belong to the space, so narrowing it to a project keeps them. A space or a proje
 address names and this workstation lacks stands in its choice marked as missing, and
 cannot be chosen. An address in the retired form, which named a project alone, opens
 nothing: it says it is unavailable and offers «Choose a space», which opens the first
-choice, and it carries none of its state or open card over. After the choices stands the
-menu «Space actions». A writable space of the main store offers «Configure space…»
-and «Add project…». The latter focuses the search above the project list. Inside a
+choice, and it carries none of its state or open card over. After the choices, where a
+writable space of the main store is chosen, stands the menu «Space actions». It offers
+«Configure space…» and «Add project…». The latter focuses the search above the project list. Inside a
 folder draft, Enter adds the project to the draft. The outer save waits for that draft
-to be added or cancelled. «New space…» requires a writable main store. Where the workspace is 586px wide or
+to be added or cancelled. «New space…» stands last and requires a writable main store;
+with nothing else to offer, at all spaces for one, the bar has no menu, and a space is created
+from the overview, from the rail's «+» or from the board's choices. Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
 after it.
 
@@ -1000,43 +1026,74 @@ within its list. Release over a peer to take its position. Escape or release
 outside the list cancels the move. Press the same grip to open its menu.
 
 The desktop rail shows current activity across spaces and the conversation list
-together. Each section folds independently. Start with current work above
-spaces and let the reader swap the two sections on this device. The Spaces
-heading opens the overview. Its arrow folds the list. A space without conversations occupies
-one line. The information button beside Spaces explains that each session appears
-once, including sessions folded away in the queue. The arrow beside a populated space folds its conversations. The name
-opens its board, and a
-conversation opens its transcript. A session attached to several tasks has one row.
-The search finds it by any of those task names or references. Each group shows the
-first five conversations plus pinned and selected ones. The reader can expand the
-rest. Keep the reader's order for spaces and for conversations in each space
-on this device. Reveal move handles on hover or keyboard focus and keep
+together, so each session is read once at rest: the queue names it, and the list
+«Chats», «Беседы» in Russian, holds the spaces with the number of conversations in
+each. The list carries that name and two speech squares, apart from the section
+«Spaces» and its board, and from the single square of the questions waiting for an
+answer. Both headings are one control: the list's icon, its name, its count if it has
+one, and an arrow, and a press anywhere on it folds the list. Start with current work
+above the conversations and let the reader swap the two sections on this device.
+Each takes the height its content needs and at most half of what the rail has for
+both, unless the other leaves some over. The information button beside «Chats»
+explains the numbers and that each session appears once, including sessions folded
+away in the queue.
+
+A space's conversations start folded to their number, which stands beside the name
+like every count. The arrow before the name opens them, and the space stays open on
+this device until the reader folds it. A fold or an opening the device already keeps
+means what it meant. The name opens the space's board, and it carries the mark of the
+place on screen while the space is folded over the open conversation. A space without
+conversations has no number and no arrow. A conversation opens its transcript. A session
+attached to several tasks has one row. The search finds it by any of those task names or
+references, under a folded space too. An open space shows the first five conversations
+plus pinned and selected ones. The reader can expand the rest. Keep the reader's order
+for spaces and for conversations in each space on this device. Reveal move handles on hover or keyboard focus and keep
 them available on touch screens. In an unfiltered list, support dragging,
 the move menu and Alt+Shift+Up or Alt+Shift+Down. Keep the live queue in
 activity order. An editable space's
 own menu configures that space or adds a project to it,
 even while another board is selected. Outside the overview the plus beside
-Spaces creates a space.
+«Chats» creates a space.
 Both sections use the latest live
 frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.
 
 The workspace keeps boards, reports, cards, conversations and linked documents in
-tabs for the life of the window. Each group owns an ordered strip and its
-selected tab. Selecting an open tab restores its contents.
+tabs for the life of the window, a refresh included. Each group owns an ordered strip and
+its selected tab. Selecting an open tab restores its contents. A refresh brings back the tabs,
+their order and groups, with each panel's scroll position; the divider takes its middle again.
+An address opened anew shows its own tab from the start, or where the address asks, and a kept
+position comes back only at the address it was left at.
+A tab nobody opens after a refresh reads nothing until it is opened. The list belongs to its
+window: two windows keep two lists, and closing one ends its own. A section the server no
+longer lists loses its tab. A card whose task is gone keeps its tab, which says so.
+
+A space's board is a tab per space. Any other section is one tab: another space or project
+chosen in its bar shows in the same tab and keeps the period and what else means the same
+there, while a filter naming one space's labels, projects or tasks stays behind.
+
+Choosing a tab, opening one and closing the one on show are steps of the browser's history.
+Back returns to the section, its tab, its filter and its place, from another section and
+from a conversation alike, and opens a tab closed since again. Forward does the same.
 Give the active tab the ground of its panel. When several groups are visible,
 mark the selected tab of the current group with an accent along its top edge.
 Keep keyboard focus on the same strip after a local reorder, even when another
 group owns the address. A glyph distinguishes the kind of material. Let names
 use the available width before clipping. Where names
 start alike, keep enough of the beginning to recognise it and show the word
-that tells them apart. Bring the selected tab into view. Each close belongs
+that tells them apart. A card's tab says its number and the beginning of its title.
+The board the selected card stands on, or else the strip's first board, keeps its place in the
+order and stays at the strip's start while the others scroll under it. A strip under
+640px has no room for it beside the tab being read, so there it scrolls with the rest. Bring
+the selected tab into view, clear of that board. Each close belongs
 to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits.
 Escape closes the card when no popup or dialog has taken the key. A conversation
-and its documents keep their paths and session identifiers out of the address.
+and its documents keep their paths and session identifiers out of the address and out of the
+window's title, both of which the browser keeps in its history. The step such a tab
+makes repeats the address under it and carries the tab's number in this window's list.
 
 When a tab leaves both panes, hide its dialogs, release the keyboard and scrolling,
 and dismiss open menus and option lists. Preserve the form and return focus to the
@@ -1048,7 +1105,10 @@ without moving the reader. Refresh the destination board when it returns.
 
 Open a new task in the group of the link, or in the active group for an
 external address. If the task is already open, select its existing tab and
-keep the draft. Only an explicit move or split puts a new task beside its
+keep the draft. A task read on from another, by the arrows of its place in the
+view or by a triage decision, takes over that task's tab instead of opening one:
+ten cards in a row leave one tab. Back and Forward walk them there, unless a
+draft in the tab would be lost. Only an explicit move or split puts a new task beside its
 board. When both are visible, give that card the
 selected surface tone and keep the text identifying it as open beside the board.
 When the board narrows to make room, keep the chosen tile in sight. Once
@@ -1104,10 +1164,24 @@ rail. Dragging its edge stops where the pair needs the remaining width.
 Return the rail when space permits or the reader joins the panes.
 Beside a pair that leaves no room for the open rail, «Show spaces» on the folded rail opens the
 spaces as a menu beside the rail and leaves the rail folded, its stored width and both panes as
-they were; with room it opens the rail on its spaces.
+they were; with room it opens the rail on its conversations, and its icon is theirs.
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
+Selecting tasks in bulk takes open work: «Открытые на экране» and «Открытые по фильтру» name how many
+open tasks each takes, and closed ones are added only by «Вместе с закрытыми», which stands where the
+filter matches any.
+One pass changes the labels and the priority: «К действию» opens one step with the labels to add, the
+labels to take off, offered from those the selected tasks carry, and the priority, «Не менять» until
+one is chosen. Focus starts in the labels to add, and a label typed there and not chosen from the
+list is kept when focus leaves the field. The preview leads with what each part changes and on how
+many tasks, then says each task's old and new values; a task is written in one write.
+«Вернуть все» takes the whole pass back in one press, from its results and, once its window has
+closed and after a reload, from a strip under the view that says how many tasks it changed and until
+when it can be returned: a day, or until the next pass, in this browser. Putting the strip away
+drops the offer. The return takes back only what the pass set. A priority somebody has changed since,
+a label whose return would accept the task or has no room, and a task that is gone stay as they are,
+each named with its reason; a write whose answer never came is offered again (`useBulkPass`).
 On the narrow Work bar the current view keeps its name. The bulk edit
 button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
@@ -1117,7 +1191,15 @@ The connection's state shows in the foot only while the connection is lost. Conn
 streams bring every change as it happens, so a green dot and a refresh nobody needed stood at
 the foot of every page; connecting is the moment a page opens, and showing it would only
 flash. Lost, the foot holds the state, the reason in its hint and the refresh above Settings,
-with a rule over them; connected, it holds Settings alone and draws no rule.
+with a rule over them; connected, it draws no rule. Beside Settings stand «?», which opens
+«Keyboard shortcuts», and the rail's fold: a row of its own took the height of a space's name.
+While diagnostics holds a remark the reader has not looked at, Settings carries a dot in the
+warning colour, and so does the button that opens the sections where the rail is a bar; its
+hint and its accessible description say how many remarks are new. Opening Diagnostics takes
+the dot off, a remark that is new or got worse brings it back, and other figures in the same
+remark do not. The page asks for a check by itself only while it is in sight, a minute after
+it opened and then at most once in six hours for all windows of one browser or app, since a
+check reads the whole store.
 
 The live queue's filter matches tasks and sessions in the loaded frame, including
 collapsed groups. Clearing it restores the previous expansion state.
@@ -1138,7 +1220,7 @@ Inside a fold the rows stand freshest first, and in «4 ч+», as in
 the run above, a row that asks a person stands first. Each starts folded, opens in place under
 itself, and its opening is kept on the device on its own; a device that opened the quiet
 work's fold before keeps «молчат больше суток» open. Opening one moves nothing above it and
-widens nothing: the numbers' column is sized with the folded rows already. Last, under the
+widens nothing. Last, under the
 caption
 «Закреплённые», the pinned items not on view, by number: a pinned item on view stands with
 the work instead, once, and a pinned item that is held, waits long or is silent stands with
@@ -1152,41 +1234,54 @@ This replaced a tree of parents with their items under them, quiet and pinned it
 by number, which read as a heap, and then a single fold whose one word for held and silent
 work said nothing of what each row was doing.
 
-In the queue, group the state, task number and actions above a task title.
-Put the client icon beside a session title. Let short titles use one line
-and long ones wrap to two. Align the status with the start of its title. Break session
-titles after slashes. Distinguish
-sessions with matching title prefixes by their short identifiers in both lists.
-Keep the duration and its unit together and the agent count beside the state.
-The smaller status line starts under the title and says the state in a word, «работает», «спрашивает» or
-«ждёт», then how long in the largest whole unit («N мин», «N ч», «N дн.») or nothing under a minute,
-then after « · » the goal's title for an item or the folder for a session that has a title
-of its own. Omit a folder repeating a single-project space's name. How long counts from
-the session's `since` and moves on once a minute, from one clock for the whole list.
-Time passing never changes the order. Long waits keep the same title and status layout.
-For pinned items and those inside other folds, put the title on its own line on desktop
-and give the state in the hint. On a phone keep those rows compact with
-the state at the end. The row's accessible name says the whole row in a sentence: what it
-is, its goal or folder and the state. An explicit request can name an answer,
-permission or quota confirmation. Leave an unknown reason unknown. Waiting means
-no current work or request was detected. Held means the session is active without
-detected work on this item. For silence, give the date of the last signal.
-Include the duration («ждёт уже 2 ч», "waiting for 2 h") and the agents on
-it. The row has no hint of its own: on a one-line row the lead, the mark of its state, stands
-first in the row's link and says what the row does not draw, the state with how long and a
-session's folder, beside the rail under the pointer, and focus on the link shows it under the
-link's cut words (Hints). On the row, which focus never reaches, it was the pointer's alone; the
-lead keeps its column, and the number and the title stand where they stood.
+Every row of the queue has one template, whether it is an item, a session, in a fold or
+pinned: the sign of its state in the lead, the title, and one line under it. A title starts at
+one x in every row, at every width of the rail, and so do the line under it, the names of the
+spaces, the folds, both list headings, the actions and the sections: the rail has one lead
+(`--space-nav-lead`), the room of an icon, which a rail narrower than 250px makes smaller.
+Rows used to start at three different edges, and an item kept its number and its actions on a
+line above the title, so a row in a narrow rail ran to four lines. The title of work to follow
+now may wrap to a second line, a session's after a slash too; a folded or pinned row's
+is on one line.
 
-A session's row is named by its title, else its folder, else «Сессия без названия», and a
-terminal glyph stands in the number's column where an item's number would. Pressing it opens
-the session as a card's session button does; it has no card and no pin, and a session that
-leaves the frame leaves at once, where an item's row stays a while, muted, its status line
-saying «работа закончилась» as its hint does, with no state and no time. An item's row with
-a session behind it ends with «Открыть сессию» beside the pin, the same glyph, out of sight
-until the pointer or the keyboard is on the row, and standing where nothing can hover. The
-action names the item whose session it opens. Revealing it keeps the title
-and status at their full width and the next row in place.
+The line under the title says, in this order, the item's number, the state in words, how long,
+the agents on it and where it belongs: «4199 · работает · 4 мин», then the goal's title for an
+item or the folder for a session with a title of its own. A session names its folder only when
+that is not the main project of its space, since there it repeats the space. The line never
+wraps. What does not fit gives way whole, so a duration never parts from its unit: first where
+the row belongs, cut and then gone, then the agents, then the number, then how long. The state
+goes last, and only an ellipsis cuts it: at 260px none but the longest does, at 200px two. The
+hint on the line says all of it while any part is out of sight. How long is the largest whole
+unit («N мин», «N ч», «N дн.») or nothing under a minute; it counts from the session's `since`
+and moves on once a minute, from one clock for the whole list. Time passing never changes the
+order.
+
+The row's actions, and the glyph of a session's client, lie over the end of that line and come
+up under the pointer and the keyboard (`reveal-over`): they take no room from the title and move
+no word, and the row's own ground fades in under them, so what they cover is gone, not
+overprinted. In the row's flow they took the title's room for controls out of sight. A pinned
+row's pin always stands, so its line keeps the pin's room. Where nothing can hover the actions
+stand in room of their own at the line's end, under the title. An item's row with a session
+behind it has «Читать переписку» and «Открыть сессию» before the pin, named after the item
+whose session they open. A session's row reads its conversation when pressed, else opens the
+session as a card's session button does; it has no card and no pin.
+
+On a phone the rows of work to follow now keep the template. A folded or pinned row there is on
+one line: its number, where a title would start, the goal's title and its own, and the state at
+the end.
+
+A session's row is named by its title, else its folder, else «Сессия без названия», and
+sessions whose titles start alike are told apart by their short identifiers in both lists. The
+row's accessible name says the whole row in a sentence: what it is, its goal or folder and the
+state. An explicit request can name an answer, permission or quota confirmation. Leave an
+unknown reason unknown. Waiting means no current work or request was detected. Held means the
+session is active without detected work on this item. For silence, give the date of the last
+signal. Include the duration («ждёт уже 2 ч», "waiting for 2 h") and the agents on it. The row
+has no hint of its own: the lead, the mark of its state, stands first in the row's link and says
+what the row does not draw, beside the rail under the pointer, and focus on the link shows it
+under the link's cut words (Hints). On the row, which focus never reaches, it was the pointer's
+alone. A session that leaves the frame leaves at once, where an item's row stays a while, muted,
+its line saying «работа закончилась» as its hint does, with no state and no time.
 
 A row's lead holds the sign of its session (`SessionSign`): one ring of one size and one
 stroke, 14px in the lead's column, whose inside says the state — a turning ring in the
@@ -1195,8 +1290,8 @@ a clock for a wait with no further evidence, a muted paused ring for a held item
 and a faint dashed ring after a day of silence. Only a confirmed turn end earns a check.
 In the rail, the session and time must match the row. A graph or tile without the
 session's turn record keeps the clock. A pinned
-item with no work and a row gone from the frame draw none. Every sign stands at one x on
-rows of one line and of two and inside the folds. The shape says the state wherever colour
+item with no work and a row gone from the frame draw none. Every sign stands at one x, on the
+first line of its row's title. The shape says the state wherever colour
 is lost, the second line and the hint say it in words, and the ring stops turning under
 reduced motion.
 
@@ -1209,6 +1304,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 
 ## Shared component grammar
 
+- **Table in a text:** a table in a conversation, a comment or a document keeps each cell on
+  one line while the table fits its text's column. Where it does not, a column gives way down
+  to 32 characters, and beside other columns to 60% of the text's width, and past that the
+  table scrolls inside its own frame. An identifier is never broken.
 - **Rows and tables:** repeated comparable records use aligned columns. The
   whole row is the disclosure target when it opens a detail surface. A row's
   action stands under the words that name the row, in the columns read first,
@@ -1306,7 +1405,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   does on an open. A panel opened by no input, from an address or a reload, holds
   focus on what it is read with until a Tab, so that no control stands ringed for
   something nobody pressed and the keys that scroll work at once. That Tab goes on to
-  the first control, on a card the first of Back, «…» and Close its bar holds. A card an
+  the first control that can be pressed, on a card the first of the arrows to its neighbours,
+  Back, «…» and Close its bar holds. A card an
   address opens does not wait for its space: it reads its own record beside the
   space's read, and what it takes from the space — the states it may move to,
   its parent's reference — comes in later into places already held for it, the
@@ -1898,7 +1998,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   show past its gap still takes it there. The sectors are one Tab stop walked round with the
   arrows. Rows that are no part of
   the whole close it by name and figure under the legend, their figures ending with the
-  legend's. Its table twin is `RankedBarsTable`.
+  legend's. A part the measure has no figure for, as a model with no price has no cost, can take
+  no sector and no share, so it is named there too with what is known of it,
+  «claude-opus-5-6 · 27.1M tokens without a price», the most tokens first, five at most and a
+  count of the others: a ring that left it out read as a whole split between the priced models.
+  A ring whose every part is so draws those names alone, and one whose every part has a figure
+  has no such line. Its table twin is `RankedBarsTable`.
 - **Timeline tracks:** `TimelineTracks` draws where the time of a session and of its subagents
   went, state by state along one time axis that zooms and moves: a tree of rows (`treeRows`),
   each a name and a lane (`TimelineLane`) drawn as bands of one SVG, the main track open with its
@@ -2054,10 +2159,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   the pointer anywhere on the row, with the keyboard anywhere in it, while a popup it
   opened is open and while a press on it is carried out, and Tab reaches it from either
   side. A press with the pointer does not leave it up. Where nothing can hover it stands.
-  It serves a checklist step's discussion, the pin of an unpinned row of the Work list and
-  a lane heading's card and chain. One action gives its place up as well, `reveal-room`:
-  «Open session» on a rail row of the Work list, which few rows carry, so the row's words
-  have that room until it comes up and shorten while it is up. `check:ui-system` refuses a
+  It serves a checklist step's discussion, a rail row's actions and a lane heading's card and
+  chain. A rail row's group is `reveal-over` as well: it lies over the end of the line under the
+  title instead of keeping a place beside it, so the row's words have the whole width. `check:ui-system` refuses a
   copy of the rule elsewhere.
 - **Segmented choice:** `SegmentedControl` owns "pick one of a few visible
   alternatives" — view switches, chart encodings, ledger filters, a card's
@@ -2069,11 +2173,13 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   same row given tab ids from `useTabIds`, and `TabPanel` around what it shows,
   naming the tab back. Only Left, Right, Home and End walk a row of tabs; the
   arrows show a panel as they reach its tab where it shows at once, and only
-  move focus where showing it starts slow work, as Settings' diagnostics do. A
+  move focus where showing it starts slow work, as Settings' diagnostics do. An
+  option whose panel holds something new carries a dot in its own padding, so no
+  tab moves as it comes and goes, and says it in its hint and description. A
   row of `aria-pressed` buttons, `radio` or `tab` roles styled locally is the
   same control built again, and `check:ui-system` rejects one. A row that
   scrolls sideways where its room is narrower than it — a card's sections, the
-  sections of «Needs my answer» or the kinds of question — scrolls in a `ChoiceStrip`, which
+  tabs of «Needs my answer» — scrolls in a `ChoiceStrip`, which
   fades the end a choice is cut at and keeps the chosen one, and the one the
   keyboard reaches, clear of that fade: the strip of its own faded nothing and
   kept the chosen by the browser's nearest edge. A segment not
@@ -2101,7 +2207,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   menu's name as its hint, or its sign and words; Enter, Space and ArrowDown open it on its
   first entry; the arrows walk the entries and wrap, Home and End go to the ends, a letter
   goes to the entry it starts; Escape, a choice or a press outside close it and focus goes
-  back to the trigger. An entry that opens a dialog, «Save view…», opens it from there in the
+  back to the trigger. Tab closes it too and goes on from the trigger, to what stands after it,
+  as it does from a searchable choice list and from a panel an `InfoTip` pins open
+  (`leaveByTab`). An entry that opens a dialog, «Save view…», opens it from there in the
   same moment, and the dialog gives focus back to the trigger as it closes. It holds actions, settings that show a check while on, and a choice of
   a few values under a caption, each a row of the control height, and floats over a card or a
   dialog as a choice list does. A stray press reaches neither the trigger nor an entry. A
@@ -2183,9 +2291,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 - **Long titles** break at a space, after a hyphen and after each `/`, and inside a
   word only when that one word is wider than its line. A model id is the exception:
   it is one name and stays whole, never broken at its hyphen, and goes to the next
-  line whole instead (`vWholeWords`): an environment's heading in «Pauses» and a
+  line whole instead (`vWholeWords`): an environment's heading in «Pauses and lost cache» and a
   model's side panel are drawn so. In the Model section's tables, the main one, its
-  splits by task and by executor and the panel of every value, an id is never cut
+  splits by task and by session and the panel of every value, an id is never cut
   either: the name column keeps the room of the longest id its rows name, held
   unseen in its heading (`SpendingTable`, through `SectionTable`'s `heading`). Alone
   in its row, the id's column is that wide and no wider, the figures taking the rest
@@ -2432,7 +2540,10 @@ these controls with the space and project picker, search and primary action
 at compact height. Where space runs short, search and the primary action
 continue on the next line, in keyboard order. Keep an ordinary reference
 readable beside the clear button. A long query scrolls to the caret during
-editing. The counts describe how much of the available work is shown.
+editing. The counts describe how much of the available work is shown. Where all of it is in
+triage, they name both numbers a reader meets there: every card in triage, and the new ones, which
+no triage review has marked: «324 in triage, 117 of them new». Narrowed to the new ones, the line
+says «117 new of 324 in triage».
 
 The board groups by goal, stage or project. The list groups by goal or
 project. Both offer «No grouping». The graph uses frames for grouping.
@@ -2459,8 +2570,10 @@ action bar below the work. Distinguish cards on screen, all matches and
 the selection. Changing the filter ends the previous selection. Preview
 the changes before applying them. The list keeps its selection dialog.
 
-«Keyboard shortcuts» in navigation describes actions for the current view.
-A focused task also opens the guide with the question mark key.
+«Keyboard shortcuts» in navigation describes actions for the current view, then those of
+the panel and the tabs under a heading of their own. It lists only the keys that work as the
+page stands: closing a tab where one can be closed, moving between panes where two are open.
+A focused task also opens the guide with the question mark key, for the view's keys alone.
 On opening a board, reveal the first populated open column when work
 would otherwise be out of view. Respect subsequent manual scrolling.
 «Save view…» keeps the address's state —
@@ -2471,7 +2584,20 @@ space never lists another space's views.
 
 The filter panel holds the period, common conditions and facets together.
 «Waiting for my answer» selects tasks where an open question prevents a claim.
-«Awaiting triage» selects unreviewed work on this space's triage stack.
+«Awaiting triage» selects unreviewed work on this space's triage stack. Triage is read card by card
+from any board or list, with no screen of its own. The order is the view's, under its filter, as it
+stood when the card was opened. Every decision goes on to the next card still in triage: «Keep in
+Triage», which a card left by an earlier review offers again, and any write that takes the card out
+of triage, from a move to Ready to putting it off or cancelling it. A form closed without
+an answer, a refusal and an edit that leaves the card in triage stay on the card, and so does an
+unsaved draft until the reader answers for it. Focus lands on the next card's «Keep in Triage».
+A decided card keeps its count in the place («3 of 10») and is one step back. After the last one the
+tab closes, a notice says triage is done, and the view stands at the reader's place: on the last
+card, or on the words that say nothing matches, not on the page.
+A decision made on a card stands on the board as soon as the store confirms it: the tile goes to its
+new state or leaves the filter then, not when the space has been read again. A refused one leaves
+the tile where it is, with the reason on the card.
+«Has an outcome» selects open tasks nobody holds whose outcome is already written.
 «From another space» includes cards held elsewhere. Negate it to exclude them.
 «Workable» and «Has an assignee» can both be selected.
 
@@ -2498,6 +2624,8 @@ container included. Every value of every facet at once was a list a real space's
 thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
 value left that row is all the menu holds, one row tall, and Escape takes it away.
+A view whose text finds nothing offers the same press under its words, since the filter reads
+numbers and titles alone and the finder reads the texts too.
 A group's head stays in sight while its values scroll, and
 the label group's head says how the labels picked combine, «all» or «any», where the
 space has two to combine. Where typed text offers that group beside others it stands last, as the
@@ -2555,17 +2683,26 @@ even for the bare choice lets its heading wrap, since that level gives way to no
 Cards do not reserve empty tag or source regions.
 A board tile prints exceptions, not defaults. Its first line is a kind glyph
 when the item is not a plain task, the reference, a priority glyph when the
-priority is not medium, and at its end only what stops the work — the open
+priority is not medium, and at its end only what to know before taking the work — the open
 blocker it waits on, drawn as its glyph and its reference («⛔ MAIN-12», named
 «Ждёт MAIN-12»); the line never wraps, and an exception short of room keeps
 its glyph and says its words on hover. A tile that stands ready and that the take-next
 queue would still not give is muted: its title takes the finished tile's muted ink, and
 its first line ends with the blocker, or, with none open, a sign and a word for the queue's
-first reason — «ждёт ответа», «вручную», «отложено выше», «другое пространство» — whose
+first reason — «ждёт ответа», «вручную», «отложено выше», «ждёт вашего слова», «другое
+пространство» — whose
 whole sentence, «Очередь её не выдаёт: она ждёт ответа владельца», is its name and its
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
 line short of room keeps the sign. Elsewhere the column says why: work in triage, put off or
 at work is not ready, and a ready tile the queue gives is the norm and says nothing.
+An open task nobody holds whose outcome is already written says «⚑ Есть итог» at the end
+of that line, before a blocker or the queue's reason, in the quiet ink and with the sign the
+card gives an outcome: it stood among untouched work, and was done a second time. Its name
+and hover text say the work may be done and send the reader to «Итог задачи» on the card.
+Short of room beside such a mark, it folds to its sign first, so what stops the work keeps its
+word. It mutes nothing and adds no line, since the queue still gives the task. The list row says
+the same words under the title, beside an open blocker. Work under way or in review with an
+outcome is the ordinary course and says nothing; the server decides which tasks these are.
 Use the kind glyph with a name hint and an accessible name, including
 when there is room for the word. Name low priority beside its downward
 arrow when space permits. The shaft distinguishes it from a menu chevron.
@@ -2792,8 +2929,9 @@ the focused row moves focus to the folded row. The tree draws its window from
 300 rows it could show, folded rows included, not from the rows it shows. Its
 first column is as wide as the deepest reference needs after its indent, so
 neither a fold nor a scroll moves a column.
-A goal's or a stage's row says under its title what it spent, as its row on the Volumes page
-says it. «Spent» excludes cancelled work. «Including cancelled» appears only if time, token count
+A goal's or a stage's row says under its title what it spent, in the time and tokens its row on
+the Volumes page says; the cost stands there and on the card. «Spent» excludes cancelled work.
+«Including cancelled» appears only if time, token count
 or measurement coverage changes. Each shows agent time and the
 tokens processed anew, «—» with its hint where usage was not counted, never 0. The list,
 card and Volumes table compare the full amounts before rounding. If compact numbers hide
@@ -3491,7 +3629,8 @@ in one tertiary line — the kind (glyph and word, in its own colour), the refer
 when it last changed and, where the item has one, its plan anchor as an icon, whose
 whole path stands in Relations with the item's other references, both opening the
 document at the anchor — and on its right
-Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
+the arrows to its neighbours in the board or the list it was opened from, with its place between
+them, Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
 what changes what the item is part of, only where its place allows it (see «Dividing work from
 its card»), then the pin that keeps it in the side panel's «Работа», a setting checked while it
 is on. The pin
@@ -3562,6 +3701,9 @@ Keep «Отпустить» beside the current holder, wrapping it where space r
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
+The tabs keep one order: Overview, Execution where it is on, Memory, Relations, History, then
+Analytics and Agents with its count. Usage and agents can be read after the strip is drawn, so the
+two they decide stand last and a late one moves no other.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
 itself where it has to, the one shown and the one focused brought into it, and whatever
 is scrolled into view comes to rest under them. Once the big title has passed under
@@ -3581,20 +3723,30 @@ short to scroll that far lets the head back in, with no blank to scroll into.
 When the full head and tabs occupy more than half of the reading area, switching
 sections brings the tabs to the top so records fit below the filters. Preserve a
 partially scrolled head while the reader moves between sections.
-What has to be answered or read wherever the reader is — a refusal in the server's words,
-a failed write, the question before a takeover or before a draft is lost — stands in a
+What has to be answered or read wherever the reader is — a refusal, each of its
+reasons in the reader's language with the step that answers it, a failed write, the question before a takeover or before a draft is lost — stands in a
 band between the bar and the scroller, at full width, however far down the write was made.
 Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
 8px between the state and its reasons and 12px before the next fact, including
 in a split pane and when a reason wraps. Deferred work shows the return condition
-and the reason for the wait beside the state. When a state change and a single
+and the whole reason for the wait beside the state, with nothing to press to read it.
+An accepted goal or stage whose start is left to the
+person's word says there since when it waits, «Ждёт вашего слова с 22 декабря. Агенты не берут
+работу внутри.», with «Начать» beside the state, and its state's menu offers «Начать по моему
+слову» while it does not wait. The wait is no question among those to answer: nothing is asked,
+and the discussion shows it only once the work was started, as the record of who said so. Work
+under such a goal that nobody holds says so in its card where it says what blocks it, and on its
+board tile. When a state change and a single
 comment were recorded in the same call on this item, the comment also shows
 the change and its reason. Expand the numbered event there to read the original
 record, then collapse it to continue reading. All changes remain in System events.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
-and a refusal keeps what was chosen with the server's reason under it. Completing a task asks
-next to its state which card will close and in which state. An override is for the revision and
+and a refusal keeps what was chosen with the reason under it. A reason stands in the reader's
+language; the server's own English sentence is shown only for one the interface has no words for,
+on a card, in its windows and after a move on the board. Completing a task asks
+next to its state which card will close and in which state. With a condition still open it asks
+nothing: the refusal stands at once, says «Есть невыполненные условия.» and leads to them. An override is for the revision and
 the refusal shown when it was asked. «Отложить» asks when the
 work comes back and why it waits, which the server takes nothing without. It comes back on a
 day, «До даты»; after a count of new comments, «Новых комментариев», from 1 to 999, every
@@ -3656,7 +3808,26 @@ current parent, the item and descendants. It writes the new parent at the
 revision the dialog read. A refusal keeps the chosen destination, and a
 newer revision requires reopening the dialog before a second move.
 
-Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
+While a task waits for its review, Overview opens with that question, before the description:
+what to check, the task's outcome, its conditions with what stands behind them, and the answers
+(the review among the kinds of question below). The outcome and the evidence stand there alone
+until it is answered, and the question then folds where it stands; the next opening of the card
+finds it in the discussion. The answers are not pinned to the window's edge: a press always in
+reach invites accepting without reading.
+Under the conditions one line says what stands behind them: «Условий 3: проверено запуском 0, со
+слов агента 3» («Conditions 3: checked by a run 0, on the agent's word 3»). Checked by a run is a
+recorded check that passed on the work as it is now. On the agent's word is a condition the agent
+ticked with no check, or skipped with a reason. Both are said even at none, since «3/3 done» over
+no check at all read as proof; a check that failed, went out of date or ended unknown, a tick the
+person made, one waiting for a second tick and a condition not done are counted only where there
+are any. The line opens the list of the conditions, each with its own mark and the check or the
+reason behind it. In the card's own list each done condition carries the same words after who did
+it. The changed files the outcome does not name are a number under the conditions, their list
+behind it, and only once an outcome is written: before that there is nothing to miss them from,
+and two hundred paths pushed the conditions out of sight. The description over conditions is held
+to eight lines, and to twelve where there are none, so that the conditions start on the first
+screen of a desktop window.
+Otherwise Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
 its words as a description reads, with no heading over one sentence. «Все условия» at the end
 of that line goes to the conditions and puts focus on their heading; the only condition has
@@ -3666,9 +3837,11 @@ heading and a sentence saying so on the first screen: the «Agents» tab and «C
 stand only while they have something in them, and a step arriving with the live stream's next
 frame brings its section back with no reload.
 Show time spent, estimated cost and newly processed tokens at the top of
-the card's Analytics tab. Align the first label with the timeline link.
-A goal's timeline opens in Analytics with the goal selected. Keep the
-separate usage report available beside the breakdown. Keep each label with its figure and wrap complete pairs. Use two
+the card's Analytics tab. Align the first label with the first link.
+Two links stand under them, «Usage» («Расход») and «Timeline» («Шкала»), named the same on a
+task, a goal and a stage. The first opens the breakdown by task filtered to the item over the
+days its work spans, the second its timeline over the same days, and for a goal or a stage both
+take in everything under it, as the card's figures do. Keep each label with its figure and wrap complete pairs. Use two
 columns until the figures have room for four. Put any count of unpriced tokens
 directly under the cost it qualifies. Withhold an hourly rate for an
 incompletely priced period and a comparison when either price is incomplete.
@@ -3763,10 +3936,10 @@ leaves room to read the question with its answer. In the head, leave 8px between
 Let long titles wrap. Leave 12px between the head, prompt, fields and actions. The comment
 control beside a field label reaches into the gap without pushing the label away from the prompt.
 
-Refresh stays beside Close above all three sections. Its hint names the data it reads.
-Questions and Findings share a read. Results reads the primary store and includes the space's
-changes only while their list is expanded. In an attached store Results explains the restriction
-and offers no refresh. A retry in one of the result lists reads that list alone.
+Refresh stays beside Close above all the tabs. Its hint names the data it reads, that of
+the tab on show: Answer, Accept and Triage share a read, and New reads the turn results and the
+changes of the primary store. In an attached store New explains the restriction and offers no
+refresh. A retry in one of the lists of New reads that list alone.
 
 When several blocks wait, the way from block to block stands in the dialog's head. It shares
 the title's line where the head is wide. A narrow head gives it a row with the count at the
@@ -3782,10 +3955,15 @@ its widest number, so nothing beside it moves as a number gains a digit, and und
 a phone's width each of the three answers across 44px (`reach.css`). A rail of a bar per question
 stood in the start inset before, and needed decoding: it counted answered questions too, and had
 more bars than the list said were waiting. A block answered while the list is open folds where it
-stands; it goes under «Answered (N)», after those waiting and opening in place, at a later read than
-the one its own answer started, and only once it holds no typed or chosen words, no open change and
-no focus, and neither the pointer nor focus stands in it or after it in the list, which its leaving
-would move from under them. Opening «Answered» checks the answers in view.
+stands; it goes under «Answered in the last day», after those waiting and opening in place, at a later
+read than the one its own answer started, and only once it holds no typed or chosen words, no open change
+and no focus, and neither the pointer nor focus stands in it or after it in the list, which its leaving
+would move from under them. That fold also holds what the owner answered elsewhere within the last
+day, the newest answer first, each in the tab its question stood in, so a slip can be read and
+corrected without looking for the card. An agent's own answers are not among them: they are read
+in Agent decisions. The day is read when the fold is opened, and only then does the fold say how
+many it holds; before that, a number with a plus counts those answered here. Opening it checks the
+answers in view.
 Refresh and changes announced by another window check them again. While the check
 is pending or has failed, the last confirmed answer stays visible and cannot be
 changed. Refresh retries a failed check.
@@ -3796,6 +3974,7 @@ choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. In «Needs my answer»,
 «Review recommendations» appears in the question actions menu only in list view, when
 several questions wait in the current tab and a recommendation can answer at least one of them.
+That menu stands at the end of the row of tabs.
 Switching views and stepping between questions keep each block's answers, including
 unticked options and its own date. A new revision clears the single-question action.
 The group action is available in list view. Its preview names the task, question
@@ -3847,10 +4026,42 @@ note's limit, since its words may become either.
 A question of a kind other than a choice of options keeps the same frame, its head, fold, history,
 change of answer and unsent words, and puts its kind's content where the fields stand and its
 kind's answers where Don't answer and Send do: a row of buttons, each writing at one press what it
-says, through the same write as Send. Nobody declines such a question. An answer that cannot be
-taken back asks first, as Don't answer does: its own box says Back, the box beside it says the
-answer in the danger's ink. Reserve room above these buttons to explain the consequences of
-«Cancel» or «Don't do». Each button fits either label. «Later…» opens in
+says, through the same write as Send. Nobody declines such a question. What the
+agent proposes is the row's main button and stands first, named by what it does: «Approve: put
+off until February 1», «Approve: don't do (6)…». The day goes as the agent's own; once it has
+come, by the server's clock, the button is unavailable and the reason stands under the answers. The other answers are
+ordinary buttons beside it, so deciding otherwise takes one press too. With «Do» first and the
+main one whatever the agent had proposed, a press meant as agreement took on work it had asked to
+drop. A question nobody proposes an answer to has no main button and nowhere says «Approve». The
+row holds three buttons, and an answer past them stands in the menu after them («More answers»):
+a fourth button went to a line of its own. Where the row wraps, the menu goes with the last
+answer, never to a line alone. A line over the buttons, ending where they do, says
+what comes of the proposal, or of the first answer, named, where there is none, and of putting
+off while its choice of a day stands open; every other button says what comes of it in its hint,
+and one that waits for a finding says only why.
+While a day of the person's own is being chosen, the approved day is an ordinary button and Put
+off under the fields the main one: with both answers lit, a press meant for the new day went with
+the agent's. A question's own words leave out what its card shows in full under them, such as the
+conditions an agent changes with its reason.
+An answer that cancels work asks first, the approved one too, as Don't answer does, and every such
+answer ends in «…», whoever proposed it. The count on a cancel takes in the work itself with what
+its card lists. Asking, the answer's own box
+says Back, the box beside it says the answer in the danger's ink, and the line over them names it
+with what comes of it: «Confirm “Don't do”: the goal and the ticked findings are cancelled». The
+other answers wait meanwhile, since «Approve» alive beside «Go ahead?» read as the way to go
+ahead and gave the opposite answer. One from the menu asks in the two boxes before the
+menu. Each button and the line hold the room of all they can come to say, so asking moves nothing.
+An answer that takes a goal on lets agents take its work at once, and the line over the buttons
+says so. Where it stands first, a box at the start of the buttons' line, «Start only on my word»,
+accepts the goal and holds its work until the person says to start; marked, the line says that
+agents wait, in the room it holds for both. Beside a proposal to put off or not to do, the box
+would read as part of that answer, so there the goal's card holds the start once it is taken on;
+one by one, the box stands under that answer when it is chosen, and once marked there it stands
+in the row too. An answer that takes nothing on never carries it. Where a goal over the work waits
+already, every such line says that agents wait, marked or not. Once answered, the question says how it was decided in place of the answer's own
+field:
+«Approved: put off until February 1», or «You decided otherwise: do (7)» with «The agent proposed:
+…» under it, and an answer that changed nothing, its work having changed first, says so there too. «Put off…» opens in
 place the choice «Отложить» asks of when work comes back (**Closing work from its card**), with
 the card searched among the open cards of the question's own space: «Until a day», «New comments»,
 both, whichever comes first, or «Until a card closes». Its fields stand on a line, the card beside
@@ -3858,7 +4069,7 @@ the day and the count where the line holds all three and under them where it doe
 «whichever comes first» line stands as that passage says. Beside them the card's field has what the
 day and the count leave, so a long card chosen there is cut by that passage's rule, and choosing
 it moves nothing. «Put off» stands under the fields,
-unavailable with the reason under it until a day from today on, a count from 1 to 999 or a card
+unavailable with the reason under it until a day still to come, a count from 1 to 999 or a card
 is chosen. It stands there whether a reason does or not, and the reason holds the room of every
 reason it can come to say, so a value becoming one the server takes moves nothing but what the
 «whichever comes first» line takes. Beside the fields once its reason went, the press took their
@@ -3866,24 +4077,40 @@ width, and the card beside the day and the count went under them. What is chosen
 draft. Where the listing names the question's space and project, the head's first line says them
 around the task's number, the space before it and the project after. A question its task's
 closing withdrew folds on «Question withdrawn: MAIN-12 was closed».
-The kind follows the question's purpose: a review shows the task's outcome under what to check
-and answers Accept or Return to work; a group of findings shows the goal it proposes with its
-conditions, its findings and why, and a goal its description, conditions and how much open work
-stands under it, both answering Do, Later… or Don't do; a task in a goal shows its description,
-its goal by number and title and the goal's conditions, and adds Move out of the goal, or Leave it
-where it was for a task an agent moves into the goal, which stands where it was until then; a
-condition
-shows what is removed and what each rewritten step was and becomes, with the reason, and answers Allow or Keep; a cancel shows what closes, who holds it
-and what the sessions at work answered, and answers Cancel or Keep; a confirmation answers I
-confirm or Leave it open, which says both things the server does on that answer, handing the goal
-to the next session in its space or, with nothing under it, only not closing it; and a return
-answers as a goal does. What Valkama itself asks names its answers in these words, and its card's
-form offers them in these words too: «Делать, позже или не делать?» over Делать, Позже… and Не
-делать, where it read «отложить» over «Позже…» and, in English, «Take it on, put it off, or drop
-it» over Do, Later… and Don't do. It stands under a head that already names its card by number and
+The kind follows the question's purpose: a review shows under what to check two lines of the
+task's outcome, its report behind them, then the line of what stands behind its conditions, the
+number of changed files the outcome does not name, and the description and the discussions behind
+one press, and answers Accept the result or Return to work…. That the changes are no longer the
+ones the person marked read, or are not all read, stands last, right over the answers: folded in
+the outcome, it was missed by whoever accepted at one press. «Return to work…» opens in place the
+field «What to fix», with the notes on lines under it, and the press there returns the work. The
+press waits for a word or a note, since a return with neither leaves the agent to guess; the
+server refuses such a return too. Every note shown goes with the return, and each can be taken off
+before it. While the field is closed, a line over the answers counts the notes and says that only a
+return carries them. While something is written in the field, Accept the result waits and says
+why, so what to fix is neither sent as praise nor lost. Moving the task
+back to open work from the card's state or on the board asks the same «What to fix» in place, and
+the server writes that move as the return: the question is answered with it. A group of findings shows the goal it proposes
+with its conditions, its findings and why, and a goal its description, conditions and how much
+open work stands under it, both answering Do, Put off… or Don't do…; an accepted goal or stage an
+agent asks to put off answers Don't put off, Another date… or Cancel the goal… beside the approved
+day; a task in a goal shows its description, its goal by number and title and the goal's
+conditions, and answers Add to the goal, Put off…, Don't add or Cancel the task…, with Move into
+the goal and Don't move for a task an agent moves in, which stands where it was until then, and
+Move to the state it names and Take out of the goal for one it moves on; a condition shows what is
+removed and what each rewritten step was and becomes, with the reason, and answers Approve the
+change or Don't change the conditions; a cancel shows what closes, who holds it and what the
+sessions at work answered, and answers Cancel, with how many it lists, or Don't cancel; a
+confirmation answers Close the goal, or the stage, or Leave open; and a return, whose time has
+come, answers Take it on, Put off again… or Don't do…. One word names one act on all of them:
+«Approve» is only agreement with what an agent proposes, «Accept the result» only a review's, and
+an answer that leaves things as they are says what stays, where «Keep» meant the conditions on one
+question and the work on another. What Valkama itself asks says what an agent proposes or asks
+for, never that it was done, and names no answers, since the buttons do; its card's form offers
+them in the buttons' words. It stands under a head that already names its card by number and
 title, so it calls that card «this» and says neither again: repeated, the title filled the lines
-a phone shows before «Show all», and the ask at the end folded away under it. The ask follows the
-first sentence, before the agent's reason and what the sessions answered, which may run long. A
+a phone shows before «Show all». What is proposed comes first, before the agent's reason and what
+the sessions answered, which may run long. A
 question of any
 other purpose, or without the field its kind answers in, stays a choice of options. What the
 question does not carry, as a card's outcome or description, is read from its card when the
@@ -3894,14 +4121,15 @@ the goal's place says so, and the question is answered all the same.
 A group's findings are rows with a box each, a question's rows, all ticked at first and none with
 the recommended word, since the server recommends every one. Ticking only ticks. A finding left
 unticked leaves the group and goes back to triage whatever the answer, so every answer sends what
-is ticked, and once any is unticked Do names how many go: «Do: 7». The server takes Do and
-«Later…» only with a finding ticked, so with none ticked both wait for one: they are unavailable,
+is ticked, and the approved Do or Don't do names how many go, «Approve: do (7)», as every answer
+does once any is unticked. The server takes Do and
+Put off only with a finding ticked, so with none ticked both wait for one: they are unavailable,
 and the reason stands under the answers, in a room held for it while the question waits, as it
 stands under an unavailable «Put off», so a tick taken away or given back moves nothing under the
 answers. A choice of a day already open keeps its «Put off» unavailable for the same reason, said
 under that press alone, while the line under the answers keeps only its room: said in both
 places, it read twice on one screen. «Don't do» stays, and drops the whole group.
-«Later…» puts the goal off with the findings ticked, to a day, to new comments, to whichever of
+«Put off…» puts the goal off with the findings ticked, to a day, to new comments, to whichever of
 the two comes first, or until a card closes. «Don't do»
 asks first, as every answer that cancels does. Where open work stands under the goal that the
 question did not ask about, the server refuses it with the list of that work; the list stands
@@ -3918,29 +4146,52 @@ row scrolls away only if keeping it would still hide them. Scrolling back reveal
 Confirmation sends the token of the list just shown. The original question's token covers only
 the findings it listed. If the work has changed again, the server sends back the new list for
 another reading.
-«Needs my answer» opens on Questions for all spaces and includes the Results tab.
-A space card opens Questions for that space alone. Name the scope beside the
-question count and offer a return to all spaces. From Volumes, Questions keep
-the board, project, kind and label filters. Findings
-cover a space's whole stack even when opened from a filtered report. The chip
-there names only the space, and the subtitle explains which filters were set
-aside. Results keep the task filters within the primary store. For an attached
-space, say that results are unavailable and offer all primary results.
+«Needs my answer» holds everything that waits for the owner and everything new, over all
+spaces, under one row of tabs, each with its number: Answer, the questions and decisions and the
+sessions stopped in their client; Accept, the results in review; Triage, the findings due for it;
+New, the turn results not opened yet and the changes in the spaces. It opens on Answer, or on
+Accept when nothing waits for an answer and a result does; from then on the tab is the reader's.
+A number that is not the whole carries a plus, a tab whose read failed a question mark, and one
+not read yet no number. The rail counts Answer and Accept together, never Triage or New, since
+nobody waits for those. The server adds that number up in one place (`awaiting.py`), so the rail,
+the window, a space's card and «Waiting for me» on Volumes say one number of one scope.
+Between the head and the first question stands that row alone. Everything that changes how the
+questions are shown is in the one menu at its end: the list or one question at a time, the kind,
+«Review recommendations», the space, and with a space chosen only that space's own cards. An entry
+stands there only while it has something to choose. A narrowing in force is said on a chip under
+the tabs, which removes it; without one there is no such row. The count of what waits is not
+repeated over the list: only a screen reader hears it change.
+A row of a waiting session stands over the questions, the longest wait first. It names the session
+as the live queue does, says why it waits, «awaiting an answer» or «awaiting permission», and for
+how long, opens the session and links the task it works on. The answer itself is given in the
+client, and the row leaves as soon as the live stream says so. A session is of one space: that of
+the open task it works on, the one changed last where there are several, else of its folder's
+project. When the sessions could not be read, a line says so and the number carries a plus.
+Opened from a place narrowed to a space, the window is narrowed to it too. From Volumes it keeps
+the board, project, kind and label filters. Findings cover a space's whole stack even then, and a
+line over them says that the filters do not apply. What is new keeps the task filters within the
+primary store. For an attached space, say that it is unavailable.
+A result is called what the live queue calls its session, and so are the session that asked a
+question and the tab of a conversation, whatever opened it: its title, else its folder with the
+start of its id, «orchard · 01a29a4e-67c5», since several sessions stand in one folder. The queue
+adds an id to a folder only where two of its rows share one. Under the name stand two lines of
+the agent's last message, as words alone: it is quoted, so nothing in it can be pressed or
+loaded. The task the turn worked on comes after them, before the client and the time; it named
+the row before, and one session read as two.
 If any source failed, name it and offer another read alongside available
 questions and findings. Qualify counts as lower bounds. When none could be
 read, report a failed read and an unknown count.
-The arrow keys switch sections. Drafts and the selected
-kind of question survive a switch. Only Questions offers answer navigation.
-Where the list holds more than one kind, tabs over it offer All and each kind it holds.
-The heading gives the total once. Each specific tab names its count. A single kind needs
-no tabs. A tab shows only its kind's questions, the answered ones
+The arrow keys switch tabs. Drafts and the selected
+kind of question survive a switch. Only Answer and Accept offer answer navigation.
+Where Answer holds questions of more than one kind, the menu offers All and each kind it holds
+with its count. The list then shows only that kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
-its last question is answered elsewhere, the tab goes and the list falls back to All.
-Offer list and single-question views together in the queue toolbar for several questions
-waiting in the displayed tab. With fewer waiting, show the list without the view selector,
+its last question is answered elsewhere, the list falls back to All.
+The menu offers the list and one question at a time for several questions waiting in the list on
+show. With fewer waiting, show the list without that choice,
 steps or bulk action. Keep the outcome readable and dismissible beside any remaining
 question. Returning to a tab with several questions resumes the previous view.
-Findings counts cards due for review. It shows a reminder for each space whose
+Triage counts cards due for review. It shows a reminder for each space whose
 stack has grown past the owner's thresholds. «Main · ждут разбора 120, старшая — 3 дн. 4 ч»
 gives the count of unmarked cards and the age of the oldest. For one card it gives
 the wait directly, «Alpha · 1 карточка ждёт разбора 2 ч 5 мин». Time runs from entry
@@ -3953,12 +4204,15 @@ triage», the cards the line counts. The space is the line's own, in the store t
 in, whatever scope the window was opened over, «All spaces» included; its accessible name adds
 the space's name, since every line's word is the same.
 
-Results lists unopened turns and, in a space, offers the changes in that space.
-An empty list of questions says nothing about either of the other sections.
+New opens with one line of what changed in the spaces since the reader last marked it read,
+how many questions, answers and commits, so the digest of every space is two presses away; opened,
+the line lists each change with the way to its card. Before the first mark it starts a day back.
+Only the press moves the mark, and it is kept for each scope apart. Under it stand the turns not
+opened yet. An empty list of questions says nothing about the other tabs.
 While the window is open, a timer, focus or a return to the page can refresh
-results. Concurrent background triggers share the pending read. A failed
-refresh keeps the previous results, marks their tab and offers the reason
-and retry in the panel. Only a successful session opening starts saving a
+the results. Concurrent background triggers share the pending read. A failed
+refresh keeps the previous results and offers the reason
+and retry in the panel; the tab keeps what the other list found, with a plus. Only a successful session opening starts saving a
 receipt for that turn. A failed save can be retried without opening it again.
 
 A review's point is one row: a chevron and the point's label, which are one press that opens the
@@ -4073,7 +4327,8 @@ revision the form opened on. If another window changes that answer, keep the dra
 show the conflict and hold Save until «Check status» reads the latest decision.
 Only a separate Save can replace it. The line of the reply then says it was changed and
 when, and «Previous answers» opens what it replaced, newest first, as plain words with who said
-them. A closed task says to reopen it instead of offering the icon. An
+them. A closed task says to return it to work instead of offering the icon. An answer Valkama
+carried out, such as an accepted review, never changes, so nothing is said of a way to. An
 answer arriving from elsewhere folds it the same way. Keep any local words missing
 from the answer in view, marked as unsent. Show a person's confirmed choice once.
 If an agent picked the same option, the person's choice remains unsent.
@@ -4120,6 +4375,17 @@ client with its glyph. The hint and accessible description name the destination
 once, even when it shares a name with the client. A neutral registration mark
 indicates registration only. Explain any setting overriding the opening destination.
 A place with no glyph stays a word.
+After the words of a turn that runs, the holder says when its session last wrote to its
+journal and with which tool, «последний сигнал 2 мин назад · Bash», in the same quiet ink;
+a parent at the head of its rows in «Agents» says it too. For an item a subagent holds the
+time is that subagent's, with no words for its parent's turn. The time moves once a minute
+and the journal is asked again every ten seconds while the holder is in sight. A silence too
+long for work, fifteen minutes for a session and two hours for a subagent, is said in the
+queue's own words before the time, «нет признаков работы · последний сигнал 20 мин назад ·
+Bash», and with no other mark. A session that waits for an answer or finished its turn
+shows no signal: its own words already say what it does. A working row of the live list
+says the same in the hint of its sign, and asks the journal only under the pointer or
+focus.
 A name too long for the line ends in an ellipsis at twelve characters or takes a line of
 its own, and an action's own words are never cut. What the button says is the server's
 plan, read before any press and run by none, once for all the buttons of one session,
@@ -4232,9 +4498,21 @@ The Timeline draws recorded state and call tracks for sessions, work items and
 goals. Subagents keep their own tracks. The work-item strip shows workflow states
 and time held without activity by the holder. A short coverage summary says when
 some runs have no stored timeline. The session id has a separate copy action.
-The Waits section groups measured holding time and running
-time separately. Selecting a longest example opens its exact moment on the
-Timeline within the current Analytics view.
+The Waits section opens on the waits by task and session, what waited for a person first: a row
+names its task, a link to its card, over its session, and says apart how long the session stood
+until a person answered it, until a person wrote after its turn, and on anything else. The order
+is by whole minutes of the first, then by the second, then by all of it, and the heading over the
+rows names it: «Which sessions waited longest for your answer». «Longest wait for you» is the longest
+of a row's two waits for a person: it says what it was, a question, a permission or a message, and
+opens its exact moment on the Timeline within the current Analytics view. A row that waited for no
+person has a dash there. It once put any answer before every message, and a row that waited 14 min
+for a message said its longest wait was 1 min. «Compact» gives a span under a minute two figures,
+«1.3 s»; «Seconds» gives all of them. The table opens on twenty rows and «Show all N» opens the rest. A
+notice that comes while the only open call is a question to the person is that question, not a
+permission. The other groupings, by state, tool, command, program and hook, keep holding time and
+running time in columns of their own. The «ⓘ» says that a wait is in the report once it has ended:
+what waits now stands in the queue. Ranked by state alone, the section said how long work waited
+and never which.
 
 Each column has one scroll: the rail scrolls, the panel scrolls, and inside the panel only a
 dimension's table scrolls up and down, in its own frame about the window's height. Only a row
@@ -4368,12 +4646,23 @@ are the page's dimensions in the rail's order, the project left out inside a pro
 dimension's values are its «none» as the read admits it — «No task» for work on no item, «The
 session itself» for a session's own run, «Unknown» for a value nobody can place, and none for a
 role, which every stretch has — then the values that spent anything in the period, each named as
-the page names it; a value a link names that the period did not spend still stands, chosen,
-under its id. A dimension's values are read when it is stepped into and again for a new period,
+the page names it, and among the tasks each goal and stage over them that spent nothing of its
+own, in its place by the time of the work under it: offered by its own row alone, such a goal
+could be chosen from nowhere, though its filter shows its subtasks; a value a link names that
+the period did not spend still stands, chosen, under its id. A dimension's values are read when it is stepped into and again for a new period,
 and a filter set has its dimension's read to name its chip; the page used to read all ten at
 once to open its list. Several values of one dimension admit any of them, and the dimensions'
 filters all apply. «Add to filter» in a value's panel adds to the same filter, and an old link
-reads as it did. A chip says its dimension and its value, «Model: model-a»; every chip set is
+reads as it did. A goal or a stage admits the work on everything under it now, cancelled items
+too, by the one tree its card and the Volumes column «Including cancelled» add up, so the three give one sum over
+one period; a stretch of work is on one item, so a session that worked on two of them counts to
+each what it spent there. The menu says «With subtasks, including cancelled» under such a value,
+in the Volumes column's own word, and its chip says it in place of the dimension, «Goal MAIN-1
+with subtasks, including cancelled: Launch» («Цель MAIN-1 с подзадачами, с отменёнными:
+Launch»), named by the page's answer where the goal spent nothing itself in the period; with no
+room whole it drops the word «Goal» and the end of its title first. A row of the breakdown and the side panel
+opened from it stay the item's own work, and the panel gives the tree's figures of all time
+under a heading of their own. A chip says its dimension and its value, «Model: model-a»; every chip set is
 shown, and more than one row holds wrap onto the next. Until the first read of its dimension
 names a task, a project or a session, its chip says its dimension and «…» in the room of the
 widest chip, never the value's id, which said «Task: 00000000-0…»; any other value is named
@@ -4433,7 +4722,17 @@ quota spend and dimension reports. Ordered pause bins keep the same count scale 
 Pointing to or focusing a period legend entry outlines that series across the plot, so a
 reader can follow the same value even when neighbouring colours are close.
 
-Fold a run of adjacent, uniquely paired calls and results into one expandable
+The answer leads the conversation and the calls are its log. The answer that ended a turn
+stands whole, by the client's own record of the turn's end and never by its place in the
+list, so an answer arriving opens once and nothing that follows it folds it. A record that
+does not say so, as older ones do not, folds like any long message, at 16 lines. Messages
+are set at 15/24 (`--font-editor`), as a card's description and a question are.
+
+A call and its result are one row, at the call's place, even when other calls stand between
+them. A row is 28px high with no gap to the next, its name in the regular weight of the
+words around it, and it opens to both the input and the result. A failed call, one waiting
+for its result and one with no result say so in words. The other outcomes are a dot with a hint.
+Fold a run of adjacent calls that have their results into one expandable
 summary with the count and names. Keep failures, unmatched calls, child
 navigation and messages visible. Expanding a group reads no input or output.
 Hold an opened or focused row in place as results arrive. When a previous
@@ -4446,7 +4745,8 @@ limited to 18 lines or 38% of the viewport height, whichever is smaller.
 
 Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
-the outcome unknown. A result can arrive without a known success or failure.
+the outcome unknown. While the session is live and its end is loaded, a call made after the
+last message waits for its result. A result can arrive without a known success or failure.
 Show the request and filenames for a recognised attachment list. Keep the original
 message available and show unfamiliar formats in full. An activity indicator follows
 the last entry in a short conversation and stays in view while a long one scrolls.
@@ -4460,11 +4760,11 @@ How long a run waited for its own background work after its turn ended is «Back
 not work, so no figure of work, total or share counts it, and it stands beside work under that
 word wherever a session's work is said whole. A session's row in the card's Analytics tab
 has it on a row of its own right under the session's, its figure in the column of the session's
-time and what it is in the figure's hint; an executor's side panel in Analytics says it between
+time and what it is in the figure's hint; a session's side panel in Analytics says it between
 the session's agent time of all time and its cost, with what it is in that block's «ⓘ», and «No
 background» where there was none, so the block keeps its rows. The all-time figure adds a
-session's runs. Executors' period report reads the timeline's background states at the chosen
-period. The time tile names their sum and the table places each executor's background beside
+session's runs. The period's report by session reads the timeline's background states at the chosen
+period. The time tile names their sum and the table places each session's background beside
 its agent time. A filter whose dimension those states cannot supply leaves the background
 cells without a figure and the tile says why. Work, cost and share retain their own measures.
 
@@ -4484,11 +4784,11 @@ line, and on a narrow screen the way back over the section names nothing a secon
 `production-analytics-words.spec.ts` holds it in both languages: with data, no block shows a
 sentence longer than 90 characters, and each caveat stands in its section's «ⓘ» alone.
 
-The rail includes the overview, token kinds, «Five hours», «Week», «Pauses»,
+The rail includes the overview, token kinds, «Five-hour quota», «Weekly quota», «Pauses and lost cache»,
 Timeline, Waits, MCP activity, «Context composition» and
-one tile for each dimension of the read: account, organization, project, task, executor, role, launch class, model, effort and
+one tile for each dimension of the read: account, organization, project, task, session, role, launch class, model, effort and
 environment. Known effort levels have localized names. Unknown levels keep their
-identifiers. The executor names a desktop client or editor only when the recorded
+identifiers. The session names a desktop client or editor only when the recorded
 client and host support that identification. A generic app or editor stays generic.
 The handle appears on hover or focus and stays visible on touch devices.
 Drag it to reposition a section, or activate it to move one place up or down
@@ -4496,7 +4796,7 @@ or restore the default order. The order persists on the device. A section hidden
 its slot when the reader moves other sections there. Names may wrap. The heading only keeps
 room for a count on sections that use one. In the narrowest list, the count has a separate line.
 
-«Pauses» starts with request counts by pause length. The table view shows how much of the
+«Pauses and lost cache» starts with request counts by pause length. The table view shows how much of the
 prompt cache a request read after each length of pause. Each client, role, model and sign-in
 has its own table with a row for each bucket its requests fell in. The tables are stacked, and every one has the same seven columns at the same
 widths (`ChartTable`'s `layout`), so a column stands at the same edges down the section and fits
@@ -4552,9 +4852,13 @@ no filter of the page, so its rows add none to the filter. Each opening
 of the section is counted (`context_open`).
 «Account» is the subscription account the work was spent on (`seat`), «Organization» the
 organization it was billed to; an old link's `account` filter still filters by organization.
-«Executor» lists the sessions of agents that did the work; planning calls a session by the same
-word, so the name stays and its section's «ⓘ» says first what it means, «An executor is the
-agent session that did the work.», before the caveats every dimension's «ⓘ» says.
+«Session» lists the sessions of agents that did the work, each with the subagents it started, and
+its section's «ⓘ» says so before the caveats every dimension's «ⓘ» says. The read, the address and
+the saved filters call the dimension `executor`. On the screen that word is kept for whoever holds
+a task, a person or an agent: under one name for both, a reader of Analytics looked for people.
+Three weeks are never called the same: «This week» is the calendar week from Monday, chosen in the
+bar with its days beside it, «Weekly quota» the account's own seven days, on the rail, over the
+section and on its windows, and an account with no name goes by its «weekly reset».
 An account uses the owner's name first, including a name saved against an
 earlier weekly reset. In the quota panel a current poll can supply a temporary
 email and plan for an unshared account whose UUID and organization both match
@@ -4610,19 +4914,35 @@ as a row of figures, «1,4 млн/ч» widened the figures' column, and in a hin
 column on a phone «понедельник» broke mid-word. It is a ratio, so an hour or a minute of a single
 day has one as a day does, and the step still running has the price of the time it has worked; a
 step with no agent time, or no figure in the measure, has none, and so has every step under the
-agent time. Across the panel under the cells stands the period chart, stacked
+agent time.
+
+Right under the cells «Changes» says what their change is made of, so the first screen names the
+project behind a growth whatever height the chart takes. Its heading says the whole change in the
+chosen measure's units, «Changes +6 h 11 min». Under it stand three columns: projects, models and
+tasks, in that order, since a project says where a growth went and a task only one piece of it; a
+project's scope has no column of projects. A column names up to three values, the ones that moved
+most by the amount and not by share, at least one of them moving the way the whole did, and then
+«The rest» with what is left, so its lines always add up to the whole; a remainder of nothing has
+no line. A line is a name, cut at the column's edge and whole on hover or keyboard focus, and its
+amount, and opens the value's side panel. Where some work lacks comparable measurements, a cost
+with tokens left out or an account not known before, the block says so and gives neither a whole
+nor a rest, and a column with no line says «No comparable data», never that nothing moved. A dimension whose days before could not be read says so in its column, and a period
+before that could not be read at all is said once with a retry. The columns stand side by side
+from 40rem of the panel and one under another below it, and hold the height of their lines while
+they are read, so nothing under them moves. As a list of tasks under the chart, each with
+«Nothing before», the block explained a third of a week's growth and named no project.
+
+Across the panel under it stands the period chart, stacked
 by project, with the period before as a short line at its height; at a project's scope it is that
 project's one series of plain columns, which no legend names. The period before's steps and the
 accounts that mark its changes are read after the chart is drawn, and the legend keeps the room of
 their keys while they are read, so the read that lands moves nothing; one that brings nothing to
 key drops its key, and the chart then stands a legend line higher. When either could not be read
 the chart draws no such mark and the bar says the read failed, so nothing under the chart moves
-and nothing stands empty there. The cards below the plot use one, two or four columns as space permits.
-The first, «Changes», shows the tasks with the largest changes. When the cards wrap into pairs or stack,
-a task name can use a second line. Longer titles are available on hover or keyboard focus.
-Each change includes the amount and, when
-one period has no work, «Nothing before» or «Nothing now». The other cards rank tasks, models and
-projects. Their headings open the corresponding sections. Open Roles from
+and nothing stands empty there. While the chart itself is read its place is kept, so the cards
+under it do not jump off the first screen as it lands. The cards below the plot rank tasks, models and projects, side by
+side where the panel keeps each its width, the tasks' the widest, and stacked where it does not.
+Their headings open the corresponding sections. Open Roles from
 the rail for the full breakdown. A cell not chosen takes the
 hovered ground under the pointer, and nothing moves. The overview may scroll: the chart's
 drawing field, where its columns stand without the scale and the steps' names, is never lower
@@ -4637,7 +4957,7 @@ client. Preserve an unknown value instead of inferring it from a neighbouring ro
 
 The chart, ranked bars, ring and table choices use icons in a segmented radio
 group. Each has a name in its hint and for a screen reader. The same convention
-applies to Pauses, context composition and quota breakdowns. Text still names
+applies to «Pauses and lost cache», context composition and quota breakdowns. Text still names
 choices such as the source of a pause or the dimension to compare.
 
 A dimension's section uses the same cells and breaks down the selected measure. The
@@ -4765,7 +5085,16 @@ day alone, «runs out ~Nov 24», since the rail is as wide as its entries need a
 day widened it by a fifth, which the bar's words add — and its state in words where it does not,
 and a thin `WindowBar` showing the measured share alone. Its hint and the full panel explain
 the pace and forecast. A tile with no window to name says why: no source read the work, the account in use
-has no five-hour window, the windows reset since they were read, or no reading. A source sends a
+has no five-hour window, the windows reset since they were read, or no reading.
+Under the bar the week's tile says what no window on it covers: «1 more account without data, 99%
+of the time» («ещё 1 аккаунт без данных, 99 % времени»), the accounts no source read in the seven
+days and their part of all agents' time in the same seven days, whatever period and filters the
+page has. One account's share, «up to date», read as the state of the quota while nearly all the
+work ran on an account nothing reads. A part that is not known is left unsaid, never «0%»; beside no
+named account the line drops «more». With every account read there is no line and no room for one.
+The five hours' tile does not repeat it. While the quota is first read, or could not be, the tile
+keeps the room of the words it said last, unseen, so their coming moves no entry under it.
+A source sends a
 five-hour window only for a plan that has one, so where no account's five hours stand and the
 account of the newest reading, of any window, has week readings in its current week and no
 five-hour reading since that week began, the five hours' tile names that account with «no
@@ -4888,7 +5217,7 @@ bar's and in words as a table, with no figure. No share is added to another, of 
 two accounts, and no dollar stands beside one.
 
 In the heading row of each window that names its start stands «Breakdown», a button that opens
-the side panel on that window of that account, titled «Five hours · Work»: the work Valkama
+the side panel on that window of that account, titled «Five-hour quota · Work»: the work Valkama
 recorded on the account from the window's start to the answer's moment, held to the last five
 minutes, as ranked bars — the first five items by the API price estimate, each with its share
 of the account's estimate, and one line for the rest — or as a ring of every item that folds its
@@ -4969,7 +5298,7 @@ qualifies them — that the cost is an
 estimate at API prices, what the tokens count and, read by the minute, that a minute's figures
 are shared out — the section's «ⓘ» says under the panel, so the «ⓘ» «About the period's
 figures» that ends the figures' heading says it for the value's own read, once and in that «ⓘ»
-alone, never as a line of the panel; an executor's «All time» has its own, «About the figures of
+alone, never as a line of the panel; a session's «All time» has its own, «About the figures of
 all time», so a reader hears which figures each speaks of. The names of both lists set one column
 for both, so their figures start at one edge: each list sized by its own names, «Share of the
 whole» set the period's figures 41.6px right of those of all time under them. Its days are the
@@ -5020,36 +5349,52 @@ space has no report. A decision links to the event on its card in the same store
 The page has no choice of space or project of its own, so the scope
 is chosen once and a page never disagrees with the bar over it.
 
-Its own filters are the period and the point. The bar is the period strip Analytics stands on:
-today, this week, the past four weeks or days of the reader's own, chosen in the bar with the
-same fields and the same refusal of a last day before the first. Beside it «Participation
-point» narrows the table to one point, «All participation points» until one is chosen, and the refresh reads
-the view again as of now. The period, the point and the days are the page's address, so a
-reload or a link reads the same view; a choice rewrites the address in place, so Back leaves
+Its own filters are the period, the group of decisions and their kind. The bar is the period strip
+Analytics stands on: today, this week, the past four weeks or days of the reader's own, chosen in
+the bar with the same fields and the same refusal of a last day before the first. Under it stand
+the groups, each with how many decisions it holds in the scope and the period, whatever is chosen:
+
+- «Worth checking», which the page opens on: every decision an agent made itself, such as a goal
+  closed, other work cancelled, a condition changed or a goal put off;
+- «Assigned»: work the owner gave, taken up by assignment or as a task of an accepted goal. Among
+  every decision of a week these are many times the others and hid them;
+- «All».
+
+The numbers are the server's and add up. Their room is kept before they arrive, so no group moves.
+Beside the period «Kind of decision» narrows the table to one participation point of the group,
+«All kinds of decision» until one is chosen or another group is, and the refresh reads the view
+again as of now. The period, the group, the kind and the days are the page's address, so a reload or
+a link reads the same view. A link that names a kind and no group reads that kind's decisions. A
+choice rewrites the address in place, so Back leaves
 the page instead of stepping through its choices. Choosing a custom period starts with the
 displayed first and last days, including the elapsed part of this week.
 
 The table uses the same layout as Analytics. It fills the space under the bar and scrolls
 inside its frame with a fixed heading. In a short pane the bar and table scroll together.
 Its columns are when, the point, the card — its reference over its
-title — the session that decided and what was decided, newest first; each heading sorts by its
-column, the moment newest first and words A to Z first. The page reads decisions
+title — the session that decided, and the decision and its reason, newest first; each heading
+sorts by its column, the moment newest first and words A to Z first. The point already says that
+work was cancelled or a goal closed, so those rows say why: the reason the agent gave with the
+move, or else what it wrote was done as the card closed, up to 300 characters. Where neither is on
+record the row says «No reason was recorded», as a condition removed or rewritten without one does,
+and never repeats the card's number in its place. A cancel that carries out the owner's answer says
+so under its reason. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
 the rest arrive only the progress count changes, so the columns keep their
 width. The table then shows all the fetched rows together. For more than 5000
 decisions it shows the newest 5000 and reports the total.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when and
 the point on its first line, the point breaking between its words beside the moment, the card
-under them, then the session and what was decided. The sort buttons over the blocks have a
-visible sorting label (Rows and tables).
+under them, then the session and the decision with its reason. The sort buttons over the blocks have a
+visible sorting label (Rows and tables). The table stands in the form that fits as it is first
+drawn: its heading never grows after the first paint.
 
 Keep the date on the row's hover and focus surface in both column and stacked
 layouts. Connect events with dots in either chronological order. Sorting by
 another column hides the line and its dots.
 
 Its states are the shared panel's. The first read waits in it and, failing, is its error with
-«Retry»; a period with no decision says «The agents decided nothing on their own in this
-period» and offers a longer period or another point, the bar above it being how it is left. A
+«Retry»; a view with no decision says «No decisions match these filters» and offers a longer period or another point, the bar above it being how it is left. A
 choice of another view dims the last one until its first page lands. A refresh
 keeps the previous table while reading. A failure after a successful batch
 keeps the partial result with a warning. A refresh that fails before its first
@@ -5090,21 +5435,36 @@ questions window says one it skipped, from the same list of sources and in the s
 and why («BETA: Store could not be opened»). A read with no work that left a source out shows its
 zeros under those words rather than «No work matches these filters». The
 period strip offers today, this week, the past four weeks or the reader's own
-dates. The facet filter and its chips work as on Work. A task matches any
+dates. The facet filter and its chips work as on Work. Its field finds a goal or a stage too, by
+its number or a word of its title among those the table holds: the menu names them under «Goal»,
+after the kinds and labels. A goal is no value of the filter, so a pick narrows nothing and sets
+no chip. It clears the text, shows the goals section, opens the folded rows over the goal and puts
+the focus on its row, in sight; Enter there opens the card. The filter panel offers kinds and
+labels alone. A task matches any
 selected kind and must have every selected label. The filter offers labels of
 counted tasks, even under a goal or stage, and labels from the estimates.
 It keeps labels already seen for this scope and period and the labels in the
 link, so narrowing the result leaves other choices available. Only matching tasks contribute to the numbers
 and goal rows. A goal's count at acceptance covers the whole goal, so under
 a filter it shows «—» and the reason. A choice updates the period, dates,
-kinds and labels in the address. Older links with one kind or label still work.
+kinds, labels and section in the address. Older links with one kind or label still work.
+
+One line over the numbers answers whether the work is kept up with: «214 open tasks. In 7 days
++58, −41. The debt grows.» It is the recent pace the flow section says, from the same field of the
+same answer, so the two never differ: open tasks, not goals or stages, and the last seven days up
+to today, whatever period is chosen, under the chosen kinds and labels. The debt grows where more
+tasks came than closed, shrinks where fewer did and holds only where as many did. There is no
+margin: both counts stand beside the word, and the flow's forecast turns at the same point. With
+nothing open the line says nothing of a debt. It counts the main store, and says «Main store
+only.» while an attached store holds work the numbers count.
 
 At the top, the current snapshot groups open categories, «Waiting for me» and «Commits on no
 card». The second group names its date range and shows Done and Cancelled. The figures align
 at the top of each row. An age appears in short form below the category or question count, with
 its meaning in the hint. The figures wrap with their group on a narrow screen. A category's
-number counts tasks, goals and stages and the hint gives the breakdown. A task filter counts
-the matching tasks alone.
+number counts tasks, goals and stages and the hint gives the breakdown. Triage says beside its age
+how many of its cards are new, and its hint what «new» means and why
+the rest are not. A task filter counts the matching tasks alone.
 The cells share a height across groups. Opening the commits list preserves the
 position of the figures.
 
@@ -5115,14 +5475,16 @@ came to a close in the period, so they open the Work list of the same scope, ung
 the category, the selected kinds and labels, and the filter's condition «Closed in a period» for the
 page's period, which keeps exactly the cards they count and names the period on its chip. At the
 top they stay figures, as every category does there. «Waiting for me» counts
-questions, two questions on one card being two, so it opens the questions window, in a space
+questions, two questions on one card being two, and the sessions waiting in their client, so it
+opens the window of what waits, in a space
 and at the top alike, rather than the board, where two questions on one card would be one row.
-The window lists exactly the questions the number counts, read narrowed so by the server.
+The window lists exactly what the number counts, read narrowed so by the server. The age beside
+the number is the oldest question's.
 Opened from a space, those on the cards the space's board holds, its own and other spaces'
 cards that name one of its projects; opened from a project, those of them on the cards that
 name the project. The window also takes the selected kinds and labels and keeps the
-questions on the matching tasks alone, by the one rule the number counts by, so a question on
-a goal or a stage is never among them; at the top, where it otherwise lists every space's,
+questions on the matching tasks alone, and the sessions at work on them, by the one rule the
+number counts by, so a question on a goal or a stage is never among them; at the top, where it otherwise lists every space's,
 the selected kinds and labels narrow every space's questions the same way, an attached store's as the
 number counts them. Its subtitle says the scope
 and the filter («…, only on tasks of kind Bug with the label ui»), and a chip over the list
@@ -5153,7 +5515,8 @@ line, the server's reason under the field. Past the most one read answers, the l
 newest and says how many there are; a list that could not be read says so with a retry, and the
 number says «—» until it is read.
 
-When the result includes goals, the page opens on them. Otherwise it shows all sections.
+An address that names no section opens on the goals when the result includes any, and
+otherwise shows all sections.
 The section selector changes which parts of the current read are visible. It keeps the
 filters, table order and open branches and brings the selected report into view.
 A progress bar beside each count shows the share
@@ -5165,10 +5528,15 @@ tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ 
 the rows, → opens a folded row, ← folds an open one or goes to its parent, and Enter or a press
 opens the card. A row says where the goal stands, «closed N of M», how many tasks stood under it
 at acceptance (or at the start of work, which its hint says), what its work spent without the
-cancelled and with them — agent time and the tokens processed anew, the server's sums of
+cancelled and with them — agent time, the tokens processed anew and their estimated cost at API
+prices, the server's sums of
 everything under it — and what its open tasks have left by their estimates, rounded and marked
 «≈», with the done tasks the estimate is judged by under it. The time and token count each
-carry their unit, in the estimate as in the actual figures. A heading sorts the rows that share
+carry their unit, in the estimate as in the actual figures. A cost is marked as on the card: «≈»,
+«(partial)» where some of its tokens have no price, whose count its hint says, or some of the work
+began before usage was counted, and «no price» where nothing had one. «Spent» leaves cancelled
+tasks out, while the goal's card and Analytics count them, as «Including cancelled» does; the note
+over the table says so. A heading sorts the rows that share
 a parent by its column. A row past the fifth level stands at the fifth indent and names its
 parent. A row's name is its reference over its title, and what the row says of itself, the
 parent it names among it, stands under the title on the title's edge; the words keep a width of
@@ -5176,7 +5544,8 @@ their own whatever the indent takes while the table has room for them, so a deep
 reads on lines as long as a shallow one's. Beside the reference, a goal six levels down kept some
 54px of a 276px column and broke into six lines, and its parent stood at the cell's start, 182px
 left of its title. Where the table is too narrow for its headings on one line, a spend stands on
-two, its time over its tokens, and the column of names takes the room that gives; where even that
+lines of its own, time over tokens over cost, and the column of names takes the room that gives;
+where even that
 leaves a column past the frame, the words come down to their longest word and the figures' words
 to theirs, so at 1280 every column stands in the frame (Rows and tables). If the columns
 still need more space, each goal shows its name over labelled values. It keeps its depth,
@@ -5210,11 +5579,16 @@ its answer lands; a refresh that fails keeps what is shown and says «Could not 
 
 ### Settings
 
-The Settings tabs stay in reach when the workspace scrolls. General groups settings
-for this browser or app separately from settings for this Valkama installation.
+The Settings tabs stay in reach when the workspace scrolls: General, Notifications,
+Accounts and quota, Participation and Diagnostics. General holds the settings of this browser
+or app; Notifications and Accounts and quota hold those of this Valkama installation, each on
+a tab of its own, so none is two screens down. An address from when General held them opens
+the tab they moved to.
 The build defines the available modules. Each group reads label left and control right where there is room. Interface versions
 stay in the API. Installation health puts failed, warning and unknown checks under
-Needs attention. A disabled feature such as quota polling belongs under Not enabled.
+Needs attention. A disabled feature such as quota polling belongs under Not enabled. A command that
+fixes a finding stands on a line of its own under the words, with one button that copies it;
+the words never hold a command of their own.
 Reference facts and technical details open on request. The model price warning tells
 the reader to check the relevant period for unpriced tokens and use token totals when
 its cost estimate is incomplete.
@@ -5225,7 +5599,7 @@ client is unknown or unavailable. A fixed client or a custom command explains wh
 it changes beside that family. The list omits unsupported and uninstalled clients.
 A chosen client that becomes unavailable stays visible with the consequence beside it.
 The Windows notifications switch covers every selected event, including launch
-failures and quota warnings. Turning it off keeps the selected events. The group also
+failures and quota warnings. Turning it off keeps the selected events. The tab also
 shows how much text a notification reveals, readiness and a trial that sends a real
 notification. The quota switch names Anthropic as the recipient, the Claude Code
 sign-in it uses and the usual request intervals before the reader turns it on.
@@ -5236,7 +5610,9 @@ available when at least one colour is customized. A colour under 3:1 on the hove
 card is said beside its field in a quiet line and stays
 chosen. A goal and a stage share one row, «Цель и этап» («Goal and stage»), as they share
 one sign and one colour; a colour stored for a kind this build does not have is not read,
-so that row starts from the default. A plain task has no glyph anywhere, so its row is its word. Accounts holds a
+so that row starts from the default. A plain task has no glyph anywhere, so its row is its word.
+
+Accounts, under the quota switch on their tab, holds a
 row per organization the past year's work or the quota saw, the most agent time first, with
 its whole id and its share of that time, its work on no known account counted in, and under
 it, set in, a row per account of it, the most time first: its UUID, or when its week resets
@@ -5255,7 +5631,7 @@ A failed save keeps the draft, its reason and a retry beside the affected row. A
 account by that name, with no hint of its id, and a session by the title its client gave it,
 with the id in the hint.
 
-Participation, the tab between General and Diagnostics, says at which points an agent's
+Participation, the tab before Diagnostics, says at which points an agent's
 decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and
 «Пространство MAIN» («Space MAIN»), the space chosen in the context bar, which it starts on;
 with all spaces chosen there it has the shared segment alone and a line under it saying a

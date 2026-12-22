@@ -19,6 +19,8 @@ export const analyticsFilterMessages = {
     full: 'The link to this view cannot hold more values of the {dimension} filter, so this one was not added.',
     add: 'Add to filter',
     held: 'Already in filter',
+    withSubtasks: 'With subtasks, including cancelled',
+    tree: { goal: 'Goal', stage: 'Stage', name: '{reference} with subtasks, including cancelled' },
   },
   ru: {
     label: 'Фильтр расхода',
@@ -35,5 +37,7 @@ export const analyticsFilterMessages = {
     full: 'Ссылка на этот вид не вмещает больше значений фильтра «{dimension}», поэтому это значение не добавлено.',
     add: 'Добавить в фильтр',
     held: 'Уже в фильтре',
+    withSubtasks: 'С подзадачами, с отменёнными',
+    tree: { goal: 'Цель', stage: 'Этап', name: '{reference} с подзадачами, с отменёнными' },
   },
 } as const

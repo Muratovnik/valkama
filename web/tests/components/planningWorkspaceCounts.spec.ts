@@ -268,10 +268,11 @@ describe('one population above the stage', () => {
     await getButton(empty, messages.en.workItem.create).trigger('click')
     expect(empty.emitted('create')).toHaveLength(1)
     empty.unmount()
-    const hidden = workspace({ routeState: { query: 'nothing matches this title' } })
-    expect(hidden.text()).toContain(
-      messages.en.workBrief.hidden.replace('{count}', String(space.length)),
-    )
+    const hidden = workspace({ routeState: { query: 'no such title' } })
+    const count = String(space.length)
+    expect(hidden.text()).toContain(messages.en.workBrief.hidden.replace('{count}', count))
+    await getButton(hidden, 'Search for “no such title” in all projects').trigger('click')
+    expect(hidden.emitted('find')).toEqual([['no such title']])
     const reset = hidden
       .findAll<HTMLButtonElement>('button')
       .filter((button) => button.text().startsWith(messages.en.workItem.filter.reset))

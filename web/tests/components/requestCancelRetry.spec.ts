@@ -71,7 +71,7 @@ function ofKind(kind: 'cancel' | 'goal' | 'return'): InputRequestEntry {
             {
               ...answer,
               options: [
-                { id: 'cancel', label: 'Cancel it' },
+                { id: 'cancel', label: 'Cancel it', recommended: true },
                 { id: 'keep', label: 'Keep it' },
               ],
             },
@@ -81,11 +81,14 @@ function ofKind(kind: 'cancel' | 'goal' | 'return'): InputRequestEntry {
   return { ...goal, request: { ...goal.request, ...changed } }
 }
 
-/** Each kind with the answer that cancels, in the person's words, and the option it sends. */
+/**
+ * Each kind with the answer that cancels: its button, the word that button's asking confirms in,
+ * and the option it sends.
+ */
 const KINDS = [
-  { kind: 'goal', word: 'Don’t do', option: 'drop' },
-  { kind: 'return', word: 'Don’t do', option: 'drop' },
-  { kind: 'cancel', word: 'Cancel', option: 'cancel' },
+  { kind: 'goal', first: 'Don’t do…', word: 'Don’t do', option: 'drop' },
+  { kind: 'return', first: 'Don’t do…', word: 'Don’t do', option: 'drop' },
+  { kind: 'cancel', first: 'Approve: cancel…', word: 'Cancel', option: 'cancel' },
 ] as const
 
 const answered = (entry: InputRequestEntry, answers: Request['answers']) => ({
@@ -150,7 +153,7 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
       .mockResolvedValueOnce(answered(entry, { answer: one.option }))
     const wrapper = list(entry)
     // It asks first, then writes, and the refusal hands back its list.
-    await press(wrapper, one.word)
+    await press(wrapper, one.first)
     expect(answerInputRequest).not.toHaveBeenCalled()
     await press(wrapper, one.word)
     expect(sent()).toEqual([{ answer: one.option }])
@@ -165,7 +168,7 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
     expect(sent().map((values) => values.cancels)).not.toContain(ASKED_TOKEN)
     // The list stood unchanged, so the confirmed retry went through: no list, no asking.
     expect(wrapper.find('[data-cancel-list]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('are you sure?')
+    expect(wrapper.text()).not.toContain('Confirm “')
     expect(wrapper.find('.request-state').text()).toContain('You answered')
   })
 
@@ -179,7 +182,7 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
         .mockResolvedValueOnce(answered(entry, { answer: one.option }))
       const wrapper = surface === 'queue' ? list(entry) : open(card([]), { questions: [entry] })
       expect(wrapper.text()).not.toContain('Decline')
-      await press(wrapper, one.word)
+      await press(wrapper, one.first)
       await press(wrapper, one.word)
       await press(wrapper, one.word)
       expect(closes(wrapper)).toContain('MAIN-32')
@@ -215,7 +218,7 @@ it('counts outside cards once across links even when no other open work closes',
     }),
   )
   const wrapper = list(entry)
-  await press(wrapper, 'Cancel')
+  await press(wrapper, 'Approve: cancel…')
   await press(wrapper, 'Cancel')
   expect(wrapper.get('[data-cancel-list] [role="alert"]').text()).toBe(
     'No other open work will be cancelled.',
@@ -229,8 +232,10 @@ it('counts outside cards once across links even when no other open work closes',
     result: requestList([next]),
     waiting: new Set([requestIdentity(next)]),
   })
-  await press(wrapper, 'Don’t do')
-  expect(wrapper.get('.request-asked').text()).toBe('«Don’t do» — are you sure?')
+  await press(wrapper, 'Don’t do…')
+  expect(wrapper.get('.request-asked').text()).toBe(
+    'Confirm “Don’t do”: the goal and the open work under it are cancelled.',
+  )
   expect(wrapper.find('[data-cancel-list]').exists()).toBe(false)
 })
 

@@ -14,6 +14,8 @@ from .hooks.light import UnwritableError, open_light
 from .ops import configuration
 
 INTERVAL = dt.timedelta(days=1)
+#: The days one can go back.
+_KEPT = store_backups.Retention(5, upgrades=False)
 _RESTORE = "docs/guides/store-upgrades.md"
 _ERRORS = (OSError, RuntimeError, sqlite3.Error, ValueError)
 
@@ -119,11 +121,12 @@ def _run_locked(path: str, folder: Path, now: dt.datetime, *, force: bool) -> di
         except UnwritableError as error:
             raise RuntimeError(f"cannot open the store: {error}") from error
         with contextlib.closing(connection) as conn:
-            snapshot, _ = store_backups.verified_snapshot(
+            snapshot = store_backups.live_snapshot(
                 conn,
                 "daily",
                 locate=lambda: location,
                 check_foreign_keys=True,
+                retention=_KEPT,
             )
         previous = report["verified_at"]
         periods = (now - utc.parse(previous)) // INTERVAL if previous else 0

@@ -1,59 +1,20 @@
+import { answerWordMessages } from '@/shared/i18n/answerWordMessages.ts'
+
 /**
  * The words of the kinds of question in «Needs my answer»: the tabs over the list, each kind's
- * answers by the server's option id (`stay` is `out` on a task an agent moves into a goal), the
- * headings of each kind's content, a task's goal, the put-off until a card closes, the open work
- * an answer would cancel that its question did not ask about, and a closed question's fields as
- * the fold shows them.
+ * answers and what comes of them (`answerWordMessages`), the headings of each kind's content, a
+ * task's goal, the put-off until a card closes, the open work an answer would cancel that its
+ * question did not ask about, and a closed question's fields as the fold shows them.
  */
 export const questionKindMessages = {
   en: {
     kinds: {
       view: 'Question view',
-      total: 'In the whole queue:\u{A0}{count}',
       listView: 'List',
       singleView: 'One at a time',
       sequence: 'One question at a time',
       choose: 'Choose an answer',
-      effects: {
-        record: 'Sending records the chosen fields and comments for the requester.',
-        selected: 'Send “{answer}” for {reference}.',
-        review: {
-          accept: 'Complete {reference} if the review still applies.',
-          return: 'Return {reference} to work with your comments.',
-        },
-        condition: {
-          allow: 'Apply the proposed changes to the conditions on {reference}.',
-          keep: 'Keep the existing conditions on {reference}.',
-        },
-        confirm: {
-          confirm: 'Close {reference} and confirm its remaining conditions.',
-          leave: 'Leave {reference} open for the next session.',
-        },
-        return: {
-          do: 'Move {reference} to the ready queue.',
-          later: 'Defer {reference} until the selected date or item closes.',
-          drop: 'Cancel {reference} and record the reason.',
-        },
-        cancel: {
-          cancel: 'Cancel the work listed for {reference}.',
-          keep: 'Keep {reference} open.',
-        },
-        goal: {
-          do: 'Accept {reference} with its proposed work.',
-          later: 'Defer {reference} until the chosen condition.',
-          drop: 'Cancel {reference} and its listed work.',
-        },
-        task: {
-          do: 'Accept the proposed change to the task in its goal.',
-          later: 'Defer this task under its goal until the chosen condition.',
-          drop: 'Cancel the proposed task.',
-        },
-        triage: {
-          do: 'Take on the selected findings and take the unchecked ones out of this group.',
-          later: 'Defer the selected findings and take the unchecked ones out of this group.',
-          drop: 'Cancel this group and its selected findings. Unchecked findings move out of the group.',
-        },
-      },
+      ...answerWordMessages.en,
       label: 'Kinds of question',
       tab: '{kind} {n}',
       all: 'All',
@@ -65,22 +26,7 @@ export const questionKindMessages = {
       condition: 'Conditions',
       cancel: 'Cancellation',
       confirm: 'Confirmation',
-      return: 'Return',
-      answers: {
-        accept: 'Accept',
-        return: 'Return to work',
-        do: 'Do',
-        later: 'Later…',
-        drop: 'Don’t do',
-        out: 'Move out of the goal',
-        stay: 'Leave it where it was',
-        allow: 'Allow',
-        keep: 'Keep',
-        cancel: 'Cancel',
-        confirm: 'I confirm',
-        leave: 'Leave it open',
-      },
-      counted: '{answer}: {n}',
+      return: 'Due',
       tickFirst: 'Tick a finding first, or answer «{drop}».',
       outcome: 'Task outcome',
       noOutcome: 'The task has no outcome written.',
@@ -89,10 +35,11 @@ export const questionKindMessages = {
       proposedGoal: 'Proposed goal',
       findings: 'Findings',
       why: 'Why',
+      whyProposed: 'Why the agent proposes “{deed}”',
       removed: 'Removed',
       was: 'Was',
       becomes: 'Becomes',
-      closes: 'What closes',
+      closes: 'Cancelled with it',
       nobody: 'nobody holds it',
       consent: 'Answers of the sessions at work',
       noConsent: 'no answer yet',
@@ -122,7 +69,10 @@ export const questionKindMessages = {
         cancels: 'The list token',
         items: 'Findings in this group',
         reason: 'Why you object',
+        start: 'When to start',
+        start_on_word: 'Start of the work',
       },
+      starts: { now: 'At once', word: 'On my word', start: 'Start' },
       typed: {
         until:
           'Until: a day YYYY-MM-DD, a count such as 3 comments, both as 2026-12-01 or 3 comments, or the item it waits on',
@@ -133,51 +83,11 @@ export const questionKindMessages = {
   ru: {
     kinds: {
       view: 'Вид очереди',
-      total: 'Всего в очереди\u{A0}·\u{A0}{count}',
       listView: 'Список',
       singleView: 'По одному',
       sequence: 'По одному вопросу',
       choose: 'Выбрать ответ',
-      effects: {
-        record: 'После отправки автор вопроса получит выбранные ответы и комментарии.',
-        selected: 'Отправить ответ «{answer}» по задаче {reference}.',
-        review: {
-          accept: 'Завершить {reference}, если вопрос приёмки ещё применим.',
-          return: 'Вернуть {reference} в работу с вашими замечаниями.',
-        },
-        condition: {
-          allow: 'Применить предложенные изменения условий в {reference}.',
-          keep: 'Сохранить текущие условия в {reference}.',
-        },
-        confirm: {
-          confirm: 'Завершить {reference} и подтвердить оставшиеся условия.',
-          leave: 'Оставить {reference} открытой для следующей сессии.',
-        },
-        return: {
-          do: 'Перевести {reference} в очередь готовых задач.',
-          later: 'Отложить {reference} до выбранной даты или закрытия указанной карточки.',
-          drop: 'Отменить {reference} и сохранить основание.',
-        },
-        cancel: {
-          cancel: 'Отменить работу, перечисленную для {reference}.',
-          keep: 'Оставить {reference} открытой.',
-        },
-        goal: {
-          do: 'Принять {reference} с предложенной работой по цели.',
-          later: 'Отложить {reference} до выбранного условия.',
-          drop: 'Отменить {reference} и перечисленную работу внутри цели.',
-        },
-        task: {
-          do: 'Принять предложенное изменение задачи в цели.',
-          later: 'Отложить задачу внутри цели до выбранного условия.',
-          drop: 'Отменить предложенную задачу.',
-        },
-        triage: {
-          do: 'Принять отмеченные находки и вывести остальные из этой группы.',
-          later: 'Отложить отмеченные находки и вывести остальные из этой группы.',
-          drop: 'Отменить группу и отмеченные находки. Неотмеченные находки выйдут из группы.',
-        },
-      },
+      ...answerWordMessages.ru,
       label: 'Виды вопросов',
       tab: '{kind} {n}',
       all: 'Все',
@@ -189,22 +99,7 @@ export const questionKindMessages = {
       condition: 'Условия',
       cancel: 'Отмена',
       confirm: 'Подтверждение',
-      return: 'Возврат',
-      answers: {
-        accept: 'Принять',
-        return: 'Вернуть в работу',
-        do: 'Делать',
-        later: 'Позже…',
-        drop: 'Не делать',
-        out: 'Вынести из цели',
-        stay: 'Оставить, где была',
-        allow: 'Разрешить',
-        keep: 'Оставить',
-        cancel: 'Отменить',
-        confirm: 'Подтверждаю',
-        leave: 'Оставить открытой',
-      },
-      counted: '{answer}: {n}',
+      return: 'Срок настал',
       tickFirst: 'Сначала отметьте находку или ответьте «{drop}».',
       outcome: 'Итог задачи',
       noOutcome: 'Итог у задачи не записан.',
@@ -213,10 +108,11 @@ export const questionKindMessages = {
       proposedGoal: 'Предложенная цель',
       findings: 'Находки',
       why: 'Почему',
+      whyProposed: 'Почему агент предлагает {deed}',
       removed: 'Снимается',
       was: 'Было',
       becomes: 'Стало',
-      closes: 'Что закроется',
+      closes: 'Вместе с ней отменится',
       nobody: 'никто не держит',
       consent: 'Ответы занятых сессий',
       noConsent: 'ещё не ответила',
@@ -246,7 +142,10 @@ export const questionKindMessages = {
         cancels: 'Ключ списка',
         items: 'Находки группы',
         reason: 'Причина возражения',
+        start: 'Когда начать',
+        start_on_word: 'Начало работы',
       },
+      starts: { now: 'Сразу', word: 'По моему слову', start: 'Начать' },
       typed: {
         until:
           'До: день ГГГГ-ММ-ДД, число новых комментариев как 3 comments, то и другое как 2026-12-01 or 3 comments или номер карточки, которой ждать',

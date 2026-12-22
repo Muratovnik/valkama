@@ -79,7 +79,7 @@ function holder(block: Block) {
         @click="emit('open', nextWait.item.reference)"
         >{{ nextWait.item.reference }}</VButton
       >
-      <span v-work-item-title="nextWait.item.title" />
+      · <span v-work-item-title="nextWait.item.title" />
     </div>
     <ul
       v-if="nextWait"

@@ -26,7 +26,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from server import store, transcripts
+from server import file_compression, housekeeping, store, transcripts
 from server.hooks import ingest, normalize, spool
 from server.planning import service as planning
 
@@ -817,6 +817,185 @@ class OrphanTests(ArchiveCase):
         self.assertEqual(1, transcripts.sweep(self.conn).archived)
         self.assertEqual(os.path.join(os.path.dirname(self.path), "transcripts"), self.root)
         self.assertEqual(1, len(self.files()))
+
+
+def compressing_volume() -> str:
+    """Why the temporary directory's file system cannot compress; empty when it can."""
+
+    with tempfile.TemporaryDirectory() as folder:
+        sample = os.path.join(folder, "sample")
+        with open(sample, "wb") as handle:
+            handle.write(synthetic(3000))
+        try:
+            file_compression.compress(sample)
+        except file_compression.UnsupportedError as refusal:
+            return f"no file compression here: {refusal}"
+    return ""
+
+
+class CompressorCase(ArchiveCase):
+    def ended(self, session: str, data: bytes) -> str:
+        """End a session with this transcript; the absolute path of its copy."""
+
+        source = self.transcript(f"{session}.jsonl", data)
+        self.deliver("session-end", session_id=session, transcript_path=source)
+        return os.path.join(self.root, session, f"main-{sha(data)[:16]}.jsonl")
+
+
+class CompressionTests(CompressorCase):
+    """Copies the file system really compressed, read by what reads the archive."""
+
+    def setUp(self) -> None:
+        if reason := compressing_volume():
+            self.skipTest(reason)
+        super().setUp()
+
+    def test_a_copy_takes_less_room_and_is_the_same_file_to_every_reader(self) -> None:
+        data = synthetic(3000)
+        path = self.ended(SESSION, data)
+        before = os.stat(path)
+        self.assertEqual(len(data), file_compression.size_on_disk(path), "the hook compresses")
+        self.assertEqual(len(data), transcripts.summary(self.conn, self.root)["disk_bytes"])
+
+        self.assertFalse(transcripts.Compressor(self.root).run(seconds=60))
+
+        self.assertLess(file_compression.size_on_disk(path), len(data) / 2)
+        after = os.stat(path)
+        self.assertEqual(
+            (len(data), before.st_mtime_ns, before.st_ino),
+            (os.path.getsize(path), after.st_mtime_ns, after.st_ino),
+        )
+        with open(path, "rb") as handle:
+            handle.seek(len(data) // 2)
+            self.assertEqual(data[len(data) // 2 :], handle.read())
+            handle.seek(0)
+            self.assertEqual(self.rows()[0]["archive_sha256"], sha(handle.read()))
+        found = transcripts.summary(self.conn, self.root)
+        self.assertEqual((1, len(data), 0), (found["archived"], found["bytes"], found["orphans"]))
+        self.assertEqual(file_compression.size_on_disk(path), found["disk_bytes"])
+
+        removed = transcripts.purge_on_request(self.conn, sessions=[SESSION], root=self.root)
+        self.assertEqual((1, len(data)), (removed.files, removed.bytes))
+        self.assertEqual([], self.files())
+
+    def test_neither_a_compressed_copy_nor_one_that_cannot_shrink_is_tried_again(self) -> None:
+        self.ended(SESSION, synthetic(3000))
+        noise = self.ended("noise", os.urandom(100_000))
+        compressor = transcripts.Compressor(self.root)
+        self.assertFalse(compressor.run(seconds=60))
+        self.assertEqual(100_000, file_compression.size_on_disk(noise))
+        with mock.patch.object(file_compression, "compress") as again:
+            self.assertFalse(compressor.run(seconds=60))
+        again.assert_not_called()
+
+    def test_a_reader_with_the_copy_open_goes_on_reading_it(self) -> None:
+        data = synthetic(3000)
+        path = self.ended(SESSION, data)
+        with open(path, "rb", buffering=0) as reader:
+            start = reader.read(1000)
+            transcripts.Compressor(self.root).run(seconds=60)
+            self.assertLess(file_compression.size_on_disk(path), len(data))
+            self.assertEqual(data, start + reader.read())
+
+    def test_a_process_killed_while_compressing_leaves_the_whole_copy(self) -> None:
+        data = synthetic(180_000)
+        path = self.ended(SESSION, data)
+        child = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import sys; from server import file_compression\n"
+                "print('started', flush=True); file_compression.compress(sys.argv[1])",
+                path,
+            ],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+        )
+        with child:
+            assert child.stdout is not None
+            self.assertEqual(b"started", child.stdout.readline().strip())
+            time.sleep(0.05)
+            child.kill()
+        with open(path, "rb") as handle:
+            self.assertEqual(sha(data), sha(handle.read()))
+        transcripts.Compressor(self.root).run(seconds=60)
+        self.assertLess(file_compression.size_on_disk(path), len(data))
+        with open(path, "rb") as handle:
+            self.assertEqual(sha(data), sha(handle.read()))
+
+    def test_the_background_loop_compresses_what_the_archive_holds(self) -> None:
+        data = synthetic(3000)
+        path = self.ended(SESSION, data)
+        said: list[str] = []
+        with mock.patch.object(housekeeping, "ARCHIVE_COMPRESSION_BACKLOG_PAUSE_SECONDS", 0.01):
+            loop = housekeeping.start_archive_compression(said.append)
+            assert loop is not None
+            try:
+                deadline = time.monotonic() + 30
+                while file_compression.size_on_disk(path) == len(data):
+                    self.assertLess(time.monotonic(), deadline, said)
+                    time.sleep(0.01)
+            finally:
+                loop.stop()
+        self.assertEqual([], said)
+
+
+class CompressorPortionTests(CompressorCase):
+    """How the work is divided, with the file system's part replaced: runs on any system."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.paths = [self.ended(f"s{n}", synthetic(5, f"s{n}")) for n in range(3)]
+        self.tried: list[str] = []
+        self.failure: OSError | None = None
+        self.clock = 0.0
+
+        def compress(path: str) -> bool:
+            self.tried.append(path)
+            self.clock += 1.0
+            if self.failure is not None:
+                raise self.failure
+            return True
+
+        for target, name, stand_in in (
+            (file_compression, "compress", compress),
+            (file_compression, "size_on_disk", os.path.getsize),
+            (transcripts.time, "monotonic", lambda: self.clock),
+        ):
+            patch = mock.patch.object(target, name, stand_in)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_portion_stops_at_its_time_and_the_next_goes_on_from_there(self) -> None:
+        with open(os.path.join(self.root, "s0", ".x.partial"), "wb") as handle:
+            handle.write(b"half")
+        compressor = transcripts.Compressor(self.root)
+        self.assertTrue(compressor.run(seconds=1.5))
+        self.assertEqual(self.paths[:2], self.tried)
+        self.assertFalse(compressor.run(seconds=1.5))
+        self.assertEqual(self.paths, self.tried)
+
+    def test_a_copy_that_fails_is_left_until_the_archive_is_listed_again(self) -> None:
+        self.failure = PermissionError("busy")
+        compressor = transcripts.Compressor(self.root)
+        self.assertFalse(compressor.run(seconds=60))
+        self.assertEqual(self.paths, self.tried)
+        for path in self.paths:
+            self.assertTrue(os.path.isfile(path))
+        self.failure = None
+        self.assertFalse(compressor.run(seconds=60))
+        self.assertEqual(self.paths * 2, self.tried)
+
+    def test_a_volume_that_cannot_compress_is_asked_once(self) -> None:
+        self.failure = file_compression.UnsupportedError("not on this volume")
+        compressor = transcripts.Compressor(self.root)
+        self.assertFalse(compressor.run(seconds=60))
+        self.assertFalse(compressor.run(seconds=60))
+        self.assertEqual(self.paths[:1], self.tried)
+
+    def test_no_loop_starts_where_the_system_cannot_compress(self) -> None:
+        with mock.patch.object(file_compression, "available", return_value=False):
+            self.assertIsNone(housekeeping.start_archive_compression(self.fail))
 
 
 OTHER = "7a2d3b9f-0000-4000-8000-0000000000bb"

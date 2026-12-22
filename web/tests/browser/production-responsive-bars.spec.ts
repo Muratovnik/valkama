@@ -73,7 +73,7 @@ test('point and custom dates remain visible together', async ({ page }) => {
     }),
   )
   await page.getByRole('radio', { name: 'Свой' }).click()
-  await expect(page.getByRole('combobox', { name: 'Точка участия' })).toContainText('Закрытие цели')
+  await expect(page.getByRole('combobox', { name: 'Вид решения' })).toContainText('Закрытие цели')
   await expect(page.locator('.period-bar').getByRole('combobox')).toBeVisible()
   await verifyDays(page)
 })
@@ -101,12 +101,12 @@ test('settings tabs stay in place across changes of scope', async ({ page }) => 
   await expect(tabs).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   const choices = tabs.getByRole('tab')
-  await expect(choices).toHaveCount(3)
+  await expect(choices).toHaveCount(5)
   const top = () => tabs.evaluate((el) => el.getBoundingClientRect().top)
   for (const width of [1024, 390]) {
     await page.setViewportSize({ width, height: 768 })
     const start = await top()
-    for (const index of [1, 2, 0]) {
+    for (const index of [1, 2, 3, 4, 0]) {
       await choices.nth(index).click()
       await expect(choices.nth(index)).toHaveAttribute('aria-selected', 'true')
       await expect.poll(top).toBe(start)

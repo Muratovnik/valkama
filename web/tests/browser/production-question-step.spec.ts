@@ -110,7 +110,7 @@ test('in the list of everything waiting a row ending brings no refusal under the
   await raise(page, next)
   // A press outside both ends the step and leaves nothing in the upper row, which is what
   // lets it leave the list: a row with a choice or the keyboard in it stays (below).
-  await press(page, await inMiddle(dialog.locator('.request-toolbar')))
+  await press(page, await inMiddle(dialog.locator('.overlay-header-name')))
   await expect(asking(next)).toHaveCount(0)
   const at = await inMiddle(send(top))
   await page.mouse.move(at.x, at.y)

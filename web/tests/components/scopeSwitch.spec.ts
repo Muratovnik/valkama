@@ -88,7 +88,7 @@ describe('a change of scope', () => {
     stop()
   })
 
-  it.each(['general', 'participation', 'diagnostics'])(
+  it.each(['general', 'alerts', 'accounts', 'participation', 'diagnostics'])(
     'keeps only the Settings section %s across stores and all spaces',
     async (section) => {
       const { address, navigation, stop } = await standingOn({
@@ -104,6 +104,22 @@ describe('a change of scope', () => {
       stop()
     },
   )
+
+  it('takes an address of the quota switch from when General held it to its own tab', async () => {
+    const { address, navigation, stop } = await standingOn({
+      module_id: 'settings',
+      scope: spaceScope,
+      state: { section: 'general', query: 'quota-poll' },
+    })
+    navigation.switchScope(other)
+    await flushPromises()
+    expect(address()).toEqual({
+      module_id: 'settings',
+      scope: other,
+      state: { section: 'accounts' },
+    })
+    stop()
+  })
 
   it('starts fresh when recovering an unavailable Settings address', async () => {
     const state = btoa(JSON.stringify({ section: 'participation' }))

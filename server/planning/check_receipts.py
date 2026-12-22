@@ -10,6 +10,7 @@ import sqlite3
 import stat
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 from .. import processes
@@ -40,6 +41,8 @@ CREATE TABLE IF NOT EXISTS work_item_check_receipts(
 );
 CREATE INDEX IF NOT EXISTS work_item_check_receipts_item ON work_item_check_receipts(work_item_id,id);
 """
+#: Codex reports a check's outcome only in the session journal, sometimes after its hook.
+_UNSETTLED = "client='codex' AND exit_code IS NULL AND failed=0"
 MAX_FILES = 128
 MAX_BYTES = 8 * 1024 * 1024
 
@@ -135,6 +138,32 @@ def snapshot(root: str) -> tuple[str, str, list[str]]:
         return head, "", paths
 
 
+def late_outcomes(
+    conn: sqlite3.Connection, session: str, agent: str, *calls: str
+) -> dict[str, int]:
+    """The exit codes the session journal has for `calls` and its newest unsettled receipts."""
+
+    from .. import session_transcript
+
+    rows = conn.execute(
+        f"SELECT tool_use_id FROM work_item_check_receipts WHERE {_UNSETTLED}"  # noqa: S608
+        " AND session_id=? AND agent_id=? ORDER BY id DESC LIMIT 16",
+        (session, agent),
+    ).fetchall()
+    wanted = {*calls, *(str(row[0]) for row in rows)}
+    return session_transcript.command_exits(conn, session, agent, wanted) if wanted else {}
+
+
+def settle(conn: sqlite3.Connection, session: str, agent: str, codes: Mapping[str, int]) -> None:
+    """Write outcomes learned after their receipts; one already known is never replaced."""
+
+    conn.executemany(
+        f"UPDATE work_item_check_receipts SET exit_code=? WHERE {_UNSETTLED}"  # noqa: S608
+        " AND session_id=? AND agent_id=? AND tool_use_id=?",
+        [(code, session, agent, call) for call, code in codes.items()],
+    )
+
+
 def binding(conn: sqlite3.Connection, item: str, step: dict, evidence: object) -> dict:
     if isinstance(evidence, dict) and set(evidence) == {"skip"}:
         reason = model.text_field(evidence["skip"], "evidence.skip", limit=400)
@@ -143,10 +172,14 @@ def binding(conn: sqlite3.Connection, item: str, step: dict, evidence: object) -
         receipt = evidence["receipt"]
         if type(receipt) is int and 0 < receipt < 2**63:
             row = conn.execute(
-                "SELECT conditions FROM work_item_check_receipts WHERE work_item_id=? AND id=?",
+                "SELECT conditions, client, exit_code, session_id, agent_id, tool_use_id"
+                " FROM work_item_check_receipts WHERE work_item_id=? AND id=?",
                 (item, receipt),
             ).fetchone()
             if row and json.loads(row[0]).get(step["id"]) == step["text"]:
+                if row[1] == "codex" and row[2] is None:
+                    owner = (str(row[3]), str(row[4]))
+                    settle(conn, *owner, late_outcomes(conn, *owner, str(row[5])))
                 return {"receipt": receipt, "condition": step["text"]}
     raise model.PlanningError("evidence needs this item's receipt ID or a reason to skip")
 
@@ -320,8 +353,11 @@ def review(conn: sqlite3.Connection, row: sqlite3.Row, steps: list[dict]) -> dic
     return {
         "runs": runs,
         "conditions": conditions,
+        # Until a summary is written there is none for a path to be missing from.
         "unmentioned_paths": sorted(
             p for p in paths if not re.search(r"(?<![\w./-])" + re.escape(p) + r"(?![\w./-])", text)
-        ),
+        )
+        if summary
+        else [],
         "incomplete": incomplete,
     }

@@ -13,16 +13,16 @@ import {
   uniqueList,
   z,
 } from '@/shared/api/contract.ts'
-import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
+import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { watchSchema } from '@/shared/api/watchModel.ts'
 
 /**
  * Why the take-next queue does not give an item, in the order a record names them:
  * a goal or stage, not in a ready state, held, waiting on a blocker, an open question
- * to the owner, no way into work from its state, a goal or stage over it in
- * triage, deferred, waiting to be cancelled, waiting or closed, a space whose owner hands
- * out work by hand, and, in a read of one space, an item of another space that the read
- * holds for a project it names.
+ * to the owner, a goal or stage to start on the owner's word, no way into work from its
+ * state, a goal or stage over it in triage, deferred, to start on that word, waiting to be
+ * cancelled, waiting or closed, a space whose owner hands out work by hand, and, in a read of
+ * one space, an item of another space that the read holds for a project it names.
  */
 const WITHHELD_CODES = [
   'goal_or_stage',
@@ -30,9 +30,11 @@ const WITHHELD_CODES = [
   'held',
   'waits',
   'question',
+  'start_on_word',
   'no_start',
   'ancestor_triage',
   'ancestor_deferred',
+  'ancestor_start_on_word',
   'ancestor_cancelling',
   'ancestor_waits',
   'ancestor_closed',
@@ -110,14 +112,41 @@ const conditionsChangedField = () =>
     moved: z.array(strictObject({ to: REFERENCE(), count: positiveInt(true) })),
   })
 
+/** The question that keeps an accepted goal or stage waiting for the person's word to start. */
+const startOnWordField = () =>
+  strictObject({
+    request_id: boundedText(UUID, 36),
+    revision: positiveInt(true),
+    since: boundedText(ISO, 96),
+  })
+
+/** What the server holds a checklist to: how many steps, and how long the text of one. */
+export const MAX_STEPS = 100
+export const MAX_STEP_TEXT = 1000
+
+/** The server counts code points, so the text of one may take twice as many UTF-16 units. */
+export const stepText = () => boundedText(/^[^\u{0}]{1,1000}$/u, 2 * MAX_STEP_TEXT)
+
+/** What a creation says it wrote beside the item: the steps of the checklist sent with it. */
+const appliedField = () =>
+  strictObject({
+    checklist: boundedList(
+      strictObject({ item_id: boundedText(UUID, 36), text: stepText(), done: z.boolean() }),
+      MAX_STEPS,
+    ),
+  })
+
 /**
  * What a record says of the conditions the item waits on, each only while it holds: why it waits
- * while put off and why it came back, what became of steps taken off, reworded or moved to another
- * item, and the watches waiting on it.
+ * while put off and why it came back, the person's word an accepted goal or stage starts on, which
+ * is null while it waits for none, what became of steps taken off, reworded or moved to another
+ * item, the ones a creation wrote with it, and the watches waiting on it.
  */
 export const waitingShape = {
+  applied: appliedField().optional(),
   deferred: deferredField().optional(),
   returned: returnedField().optional(),
+  start_on_word: startOnWordField().nullable().optional(),
   conditions_changed: conditionsChangedField().optional(),
   watches: boundedList(watchSchema, 20).optional(),
 }

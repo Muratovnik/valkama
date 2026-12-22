@@ -1,5 +1,5 @@
 /**
- * Why a group's Do and «Later…» wait for a finding, in «Needs my answer» (DESIGN.md, the group's
+ * Why a group's main answer and «Put off…» wait for a finding, in «Needs my answer» (DESIGN.md, the group's
  * passage): the reason stands under the answers in a room held for it while the question waits,
  * so unticking every finding and ticking one again moves nothing under the answers; given its
  * room only while it stood, it moved the next question down and up. With the choice of a day
@@ -56,13 +56,13 @@ for (const locale of ['ru', 'en'] as const)
         for (const box of await findings.all()) await box.uncheck()
       }
 
-      // Every finding unticked: Do and «Later…» wait, the reason says why, and the next question
+      // Every finding unticked: both answers wait, the reason says why, and the next question
       // stays where it stood.
       const ticked = await below(record, after)
       await expect(reason).toHaveCount(0)
       await untickAll()
       await expect(reason).toHaveCount(1)
-      await expect(answer(`${words.do}: 0`)).toHaveAccessibleDescription(words.tickFirst)
+      await expect(answer(words.approve(0))).toHaveAccessibleDescription(words.tickFirst)
       expect(Math.abs((await below(record, after)) - ticked)).toBeLessThanOrEqual(0.5)
 
       // One ticked again: the reason goes, and still nothing moves.
@@ -70,8 +70,8 @@ for (const locale of ['ru', 'en'] as const)
       await expect(reason).toHaveCount(0)
       expect(Math.abs((await below(record, after)) - ticked)).toBeLessThanOrEqual(0.5)
 
-      // With the choice of a day open, the reason is said once, under «Put off», which both Do
-      // and «Put off» name; the next question stays as it stood with the choice open.
+      // With the choice of a day open, the reason is said once, under «Put off», which both the
+      // main answer and «Put off» name; the next question stays as it stood with the choice open.
       await answer(words.later).click()
       const putOff = record.getByRole('button', { name: words.putOff, exact: true })
       await expect(putOff).toBeVisible()
@@ -80,6 +80,6 @@ for (const locale of ['ru', 'en'] as const)
       await expect(reason).toHaveCount(1)
       await expect(putOff).toBeDisabled()
       await expect(putOff).toHaveAccessibleDescription(words.tickFirst)
-      await expect(answer(`${words.do}: 0`)).toHaveAccessibleDescription(words.tickFirst)
+      await expect(answer(words.approve(0))).toHaveAccessibleDescription(words.tickFirst)
       expect(Math.abs((await below(record, after)) - opened)).toBeLessThanOrEqual(0.5)
     })

@@ -553,7 +553,7 @@ def _changes(before: dict, after: dict) -> str:
 def take_snapshot(conn: sqlite3.Connection, store_path: str) -> str:
     """A verified snapshot of the store, with a verified copy of its liveness file beside it.
 
-    The snapshot is the store's own kind (`store_backups.verified_snapshot`, in the
+    The snapshot is the store's own kind (`store_backups.live_snapshot`, in the
     place and under the retention its recovery points have). The liveness copy is named
     as a store at the snapshot's path would look for its liveness file, so restoring one
     is copying both. Both go beside `store_path`, the store read again, whichever store
@@ -563,6 +563,6 @@ def take_snapshot(conn: sqlite3.Connection, store_path: str) -> str:
     def location() -> store_backups.BackupLocation:
         return store.backup_location(store_path)
 
-    path, _identity = store_backups.verified_snapshot(conn, SNAPSHOT_LABEL, locate=location)
+    path = store_backups.live_snapshot(conn, SNAPSHOT_LABEL, locate=location)
     liveness.copy_beside(store_path, path, location().prefix)
     return path

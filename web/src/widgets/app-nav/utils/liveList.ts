@@ -37,9 +37,10 @@ export interface ItemEntry {
 interface SessionEntry {
   kind: 'session'
   session: LiveSession
-  folderInHeading?: boolean
   /** Distinguishes two names that would otherwise read alike. */
   identity?: string
+  /** The folder is the space's main project, which the heading over the row stands for. */
+  mainFolder?: boolean
 }
 
 export type LiveEntry = ItemEntry | SessionEntry
@@ -129,8 +130,20 @@ const comparable = (name: string) =>
     .toLowerCase()
     .replaceAll(/[-_\s]+/gu, ' ')
 
+/**
+ * The names of the project a space's work is in unless a row says otherwise: its default one, or
+ * the only one it has. The space's own name counts only while it has no other project to mean.
+ */
+function mainProjectNames(space: ShownSpace | undefined): Set<string> {
+  const projects = space?.projects ?? []
+  const only = projects.length === 1 ? projects[0] : undefined
+  const main = projects.find((each) => each.project_id === space?.default_project) ?? only
+  const names = [main?.project_id, main?.display_name, only && space?.name]
+  return new Set(names.flatMap((name) => (name ? [comparable(name)] : [])))
+}
+
 function appendSessions(list: LiveList, sessions: readonly LiveSession[], space?: ShownSpace) {
-  const heading = space?.projects?.length === 1 ? comparable(space.name) : ''
+  const main = mainProjectNames(space)
   const identity = conversationIdentities(
     sessions,
     (session) => session.title ?? session.folder,
@@ -141,7 +154,7 @@ function appendSessions(list: LiveList, sessions: readonly LiveSession[], space?
       kind: 'session',
       session,
       identity: identity(session),
-      folderInHeading: Boolean(heading && comparable(session.folder) === heading),
+      mainFolder: main.has(comparable(session.folder)),
     }
     if (onView(session)) list.live.push(entry)
     else list.long.push(entry)

@@ -79,6 +79,27 @@ def transcript_identity(row: dict) -> tuple[str, str | None] | None:
     return (parent, thread) if thread_uuid(parent) else None
 
 
+def command_exit(row: dict) -> tuple[str, int | None] | None:
+    """A finished command's call id and exit code, None as the code when its record is unclear.
+
+    The journal is no stable interface for hooks, so a code counts only when the status
+    beside it says the same.
+    """
+
+    payload = row.get("payload")
+    if row.get("type") != "event_msg" or not isinstance(payload, dict):
+        return None
+    item = payload.get("item")
+    if payload.get("type") != "item_completed" or not isinstance(item, dict):
+        return None
+    call, code = item.get("id"), item.get("exit_code")
+    if item.get("type") != "CommandExecution" or not isinstance(call, str):
+        return None
+    if type(code) is not int or item.get("status") != ("failed" if code else "completed"):
+        return call, None
+    return call, code
+
+
 def transcript_filename(
     path: str, *, session_id: str, agent_id: str | None = None, allow_custom: bool = False
 ) -> bool:
@@ -157,6 +178,15 @@ def _child(row: dict, parent: str, child: object) -> list[dict]:
     return [item]
 
 
+def _answer(row: dict, message: dict, part: str) -> list[dict]:
+    answer = block("assistant", row, text_parts(message.get("content"), (part,)))
+    if "text" not in answer:
+        return []
+    if message.get("phase") == "final_answer":
+        answer["final"] = True
+    return [answer]
+
+
 def _event(row: dict, payload: dict, thread: str, thread_only: bool) -> list[dict]:
     kind = payload.get("type")
     if kind == "user_message":
@@ -170,8 +200,7 @@ def _event(row: dict, payload: dict, thread: str, thread_only: bool) -> list[dic
     if kind != "item_completed" or not isinstance(item, dict):
         return []
     if thread_only and item.get("type") == "AgentMessage":
-        answer = block("assistant", row, text_parts(item.get("content"), ("Text",)))
-        return [answer] if "text" in answer else []
+        return _answer(row, item, "Text")
     if thread_only and item.get("type") == "CommandExecution":
         command = command_block(row, item, name="local_shell", call_id=item.get("id"))
         output = item.get("aggregated_output")
@@ -243,8 +272,7 @@ def read_transcript_record(
         return []
     kind = payload.get("type")
     if kind == "message" and payload.get("role") == "assistant":
-        answer = block("assistant", row, text_parts(payload.get("content"), ("output_text",)))
-        return [answer] if "text" in answer else []
+        return _answer(row, payload, "output_text")
     if kind == "function_call":
         args = _arguments(payload.get("arguments"))
         return [

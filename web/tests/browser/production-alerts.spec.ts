@@ -13,7 +13,11 @@ import { REFUSED_TRIAL } from './served/alerts.ts'
 import { test } from './test.ts'
 import { cardTabClose } from './workspacePage.ts'
 
-const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: spaceScope })
+const SETTINGS = serializePlatformRoute({
+  module_id: 'settings',
+  scope: spaceScope,
+  state: { section: 'alerts' },
+})
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 const CARD = serializePlatformRoute({
   module_id: 'planning',

@@ -8,7 +8,6 @@ export const inputRequestMessages = {
   en: {
     requests: {
       title: 'Needs my answer',
-      everywhere: 'Questions in all spaces',
       ownSpace: 'Questions in {space}',
       backToAll: 'All spaces',
       scopeSpace: 'On the board of {space}',
@@ -101,6 +100,10 @@ export const inputRequestMessages = {
       mutationErrorBare: 'The answer could not be confirmed. Check its status.',
       taskClosed: 'The task is closed, so the answer stays as it is. Your draft is kept.',
       taskClosedBare: 'The task is closed, so the answer stays as it is.',
+      untilRefused:
+        'It cannot be put off until then: that time has come, or the card it waits for is closed. Choose another.',
+      untilRefusedBare:
+        'It cannot be put off until then: that time has come, or the card it waits for is closed. Choose another.',
       unsupported: 'This question format cannot be answered by this version.',
       pending: 'Waiting for an answer',
       answered: 'Answer received',
@@ -142,7 +145,6 @@ export const inputRequestMessages = {
   ru: {
     requests: {
       title: 'Ждут моего ответа',
-      everywhere: 'Вопросы во всех пространствах',
       ownSpace: 'Вопросы в пространстве «{space}»',
       backToAll: 'Все пространства',
       scopeSpace: 'На доске пространства {space}',
@@ -211,7 +213,7 @@ export const inputRequestMessages = {
       discardChange: 'Отменить изменение',
       changedAt: 'изменено · {time}',
       previous: 'Прежние ответы ({count})',
-      reopenToChange: 'Откройте задачу, чтобы изменить ответ.',
+      reopenToChange: 'Верните задачу в работу, чтобы изменить ответ.',
       versionLimit: 'Этот ответ больше нельзя изменить: он менялся столько раз, сколько возможно.',
       answerDraft: 'ответ на вопрос',
       required: 'Обязательно',
@@ -233,6 +235,10 @@ export const inputRequestMessages = {
       mutationErrorBare: 'Ответ не подтверждён. Проверьте статус запроса.',
       taskClosed: 'Задача закрыта, ответ остаётся прежним. Черновик сохранён.',
       taskClosedBare: 'Задача закрыта, ответ остаётся прежним.',
+      untilRefused:
+        'До этого срока отложить нельзя: он уже наступил или карточка, которую ждали, закрыта. Выберите другой.',
+      untilRefusedBare:
+        'До этого срока отложить нельзя: он уже наступил или карточка, которую ждали, закрыта. Выберите другой.',
       unsupported: 'Эта версия не поддерживает формат вопроса.',
       pending: 'Ждёт ответа',
       answered: 'Ответ получен',

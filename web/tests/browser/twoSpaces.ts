@@ -32,26 +32,34 @@ const ready = (interface_version: string, payload: unknown) =>
     state: { interface_version: 'valkama-ui-state', status: 'ready', payload },
   })
 
-/** «All spaces»: both spaces, the second with nothing in it yet. */
-function directory() {
+/** «All spaces»: both spaces, the second with nothing in it yet, and as many empty ones more. */
+function directory(more: number) {
   const { spaces } = planningReadyFor(spaceRef)
+  const empty = [
+    { space_ref: secondSpace, title: SECOND_TITLE },
+    ...Array.from({ length: more }, (_, index) => ({
+      space_ref: { data_scope_id: dataScopeId, space_key: `MORE${index}` },
+      title: `Further space ${index}`,
+    })),
+  ]
   return {
     spaces: [
       ...spaces,
-      ...spaces.map((space) => ({
-        ...space,
-        space_ref: secondSpace,
-        title: SECOND_TITLE,
-        work_item_count: 0,
-        numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 0 },
-      })),
+      ...empty.flatMap((other) =>
+        spaces.map((space) => ({
+          ...space,
+          ...other,
+          work_item_count: 0,
+          numbers: { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
+        })),
+      ),
     ],
     planning_spaces: [],
   }
 }
 
 /** Two spaces of one store; `hold` keeps the second's read until it settles. */
-export async function serveTwoSpaces(page: Page, hold?: () => Promise<unknown>) {
+export async function serveTwoSpaces(page: Page, hold?: () => Promise<unknown>, more = 0) {
   await installBackend(page, {
     contextSpaces: [shellSpaceFor(spaceRef), { ...shellSpaceFor(secondSpace), name: SECOND_TITLE }],
   })
@@ -60,7 +68,7 @@ export async function serveTwoSpaces(page: Page, hold?: () => Promise<unknown>) 
     (route) =>
       route.fulfill({
         contentType: 'application/json',
-        body: ready('valkama-planning', directory()),
+        body: ready('valkama-planning', directory(more)),
       }),
   )
   await page.route('**/api/planning?*', async (route) => {

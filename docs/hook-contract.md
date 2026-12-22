@@ -64,7 +64,8 @@ a Codex input with `agent_id` is a subagent's hook and gets no notice
 `session-start` with `source` `resume` or `compact` may answer, for both
 clients, with [the resume note](#the-resume-note). `post-tool-use` of both
 clients and `post-tool-use-failure` first take the [commits](#commits) the
-session's shell made, and answer with where each went.
+session's shell made, and answer with where each went. After a shell call that was
+one check, they also keep [its receipt](#check-receipts).
 
 An event a client does not have, an unknown client, or input whose
 `hook_event_name` names a different hook than the command line is ignored, with
@@ -117,12 +118,7 @@ something else.
 Paths lose the Windows extended-length prefix: `\\?\C:\x` is kept as `C:\x`, and
 `\\?\UNC\host\share` as `\\host\share`.
 
-A separate check receipt may record a complete foreground test command on a shell hook,
-its reported exit code, the item revision and its conditions, project, Git HEAD and a digest
-of the working tree. This requires one confirmed holder in the registered working tree.
-The receipt keeps the names of dirty paths. Shell output, shell compositions and arbitrary
-commands are discarded. An unavailable exit code leaves the result unknown. Codex requires
-an installation that actually sends its shell PostToolUse hook.
+A [check receipt](#check-receipts) is kept apart from lifecycle events.
 
 The lifecycle event discards the user's prompt, tool arguments other than
 the description of an Agent call, an agent's prompt, the last assistant message,
@@ -131,6 +127,61 @@ URLs. None of these reaches the store or the spool.
 
 Each event also gets an `event_uid` (a random UUID) and `occurred_at` (UTC with
 milliseconds, from the hook process's clock) once the hook has read its input.
+
+## Check receipts
+
+After a shell call that was one check, the hook keeps a receipt: the check, its outcome,
+the item's revision and conditions, the project, Git HEAD, the names of the changed files
+and a digest of the working tree. The session must hold exactly one item whose project the
+check ran in. The output and every other command are discarded.
+
+**What counts as a check.** The line has to end with the check's own exit status. A pipe,
+`||`, a command after the check, a background run, a substitution or an unknown wrapper
+makes the hook ignore the line, and so does an option that lists, describes or rewrites.
+Before the check there may be `cd <folder> &&`, a few settings such as `HEAVY_GATE_WAIT=1`
+or `PATH`, and the wrappers `heavy-gate run`, `heavy-gate quiet`, `tests/heavy_gate.py run`,
+`tests/run_record.py run`, `timeout`, `npx` and one line given to `pwsh -Command` or
+`bash -c`. After it, only a redirection. The check itself is one of:
+
+- `unittest`, `pytest`, `mypy`, `ruff check`, `ruff format --check`, `typos`, `vulture`,
+  `lint-imports`, `cargo test`, `go test`, `playwright test`, `vitest run` or
+  `vitest related`, with the options `server/hooks/check_command.py` lists;
+- an npm script whose name starts with `test`, `lint`, `check`, `typecheck` or a like word;
+- a Python script named so, or given such a word first, as in `tools/check.py` and
+  `tools/project.py check`, and Valkama's own `tests/affected.py`, `tests/parallel.py` and
+  `tests/commit_subjects.py`.
+
+The receipt keeps the check without its wrappers and interpreter path. A line that may hold
+a secret, one longer than 400 characters and a check of files outside the working tree are
+not kept. In the main conversation of Claude Code a relative `cd` is not accepted either,
+since the hook's `cwd` may already have followed it.
+
+**Where the outcome comes from.** Claude Code runs `PostToolUse` after a shell command that
+succeeded and `PostToolUseFailure` after one that did not, with `Exit code N` first in
+`error`. A success it qualifies, for example with `returnCodeInterpretation`, stays unknown.
+Codex runs `PostToolUse` after either and gives no exit code. Valkama reads it from the end
+of the session journal the client reported, within
+[`transcript_roots`](guides/configuration.md), from the `CommandExecution` record with this
+call's id. Codex may write that record after the hook ran, so an outcome still missing is
+looked for again after the session's next check and when a condition is ticked with the
+receipt. Codex does not promise the journal's format. With the journal unavailable, or a
+record missing, contradicted or of another shape, the outcome stays unknown and backs no
+condition. Exit code 75, with which a heavy-process gate says it had no room, leaves no
+receipt: the check never started.
+
+**What the agent is told.** Once per receipt, in the hook's `additionalContext` after the
+[lines about commits](#the-answer), and nothing for a failed check:
+
+| Outcome | Line |
+| --- | --- |
+| passed | `Valkama recorded your check on <REF>: receipt <n>, passed. Tick a condition it proves with evidence {"receipt": <n>}.` |
+| Codex, not in the journal yet | `Valkama recorded your check on <REF>: receipt <n>. Its outcome is read when you tick a condition with evidence {"receipt": <n>}.` |
+| unknown | `Valkama recorded your check on <REF>: receipt <n>, outcome unknown. It backs no condition.` |
+| too many or too large changed files | `Valkama recorded your check on <REF>: receipt <n>. It backs no condition: the working tree could not be read whole.` |
+
+An ordinary shell call loads only the reader of the command line. Measured on Windows from
+process start to exit against a small store, 40 calls each, paired with the version before
+it: a Bash call took a median of 60 ms instead of 70.
 
 ## Where an event goes
 
@@ -301,6 +352,17 @@ prompt and the other types in its row wait; an idle prompt never does.
 
 A type Claude Code adds later is kept as `other` until this list names it. The
 notification's text and title are never read.
+
+**A question under a permission's name.** Claude Code sends `permission_prompt` for its
+`AskUserQuestion` too, and the input does not name the tool. The transcript it names
+does: the client writes the call there when it opens the prompt, about six seconds
+before the notification. So the hook reads the last 512 KiB of that file, only the names
+and ids of tool calls and results. When every unanswered call of the newest message that
+calls tools is `AskUserQuestion`, the row keeps `question` in `source`, and the live
+reading gives the reason `question` instead of `permission`. With another call open
+beside it, for a subagent, or with no transcript to read, the reason stays `permission`.
+Rows written before this keep the reason they had. Codex needs no such read: its
+question is seen in the session's log ([Product model](product-model.md)).
 
 **The tool call after a wait.** A permission granted, the tool runs and its
 `PostToolUse` arrives, or `PostToolUseFailure` when it failed: the agent is at work
@@ -1680,6 +1742,28 @@ server answers its first request while a large copy is still under way. A
 process that ends mid-copy leaves a `*.partial`, which a later sweep removes,
 and the copy stays owed.
 
+### Compression on disk
+
+On Windows the listener on the configured port has the file system compress each
+`*.jsonl` in the archive in place, with the LZX algorithm of
+`WofSetFileDataLocation`, as `compact /C /EXE:LZX` does. The hook never does it.
+The path, the size a program reads, the modification time and the content stay
+the same, `archive_sha256` still names that content, and no row says whether a
+file is compressed: the file system does. Every reader, and a build older than
+this one, opens the file as before. `compact /U /EXE <file>` expands it.
+
+The first portion runs 30 seconds after the listener starts. A portion starts no
+new file after two seconds, but finishes the one under way. The next follows 30
+seconds later while files wait, and otherwise the archive is listed again after
+ten minutes. A file already compressed is skipped by its size on disk. The work
+opens no store and takes no lock.
+
+Compression is best effort and never an error. A file that cannot be compressed
+now stays plain until the next listing. One that would take no less room is not
+tried again by the same process, and on a volume without this compression the
+process stops trying. A process killed midway leaves the plain file, since the
+system switches to the compressed data only once it is complete.
+
 ### Retention
 
 A session's copies are kept while any work item that refers to the session is
@@ -2249,8 +2333,9 @@ Under Installation → Store:
   supplied no confirmed session. The finding gives the count and the latest time.
 - **Last hook event** gives each client's latest accepted event. A client with no
   accepted signal has unknown activity. A recorded input rejection names its cause.
-- **Transcript archive**: copies kept and their total size, copies owed with the
-  oldest owed end, files no row names, and recorded copies missing from disk.
+- **Transcript archive**: copies kept, their total size and what they take on the
+  disk, copies owed with the oldest owed end, files no row names, and recorded
+  copies missing from disk.
   This is a warning when a file has no row, a recorded copy is missing, or a
   copy has been owed for more than a day.
 

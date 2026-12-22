@@ -179,6 +179,7 @@ export const STATE_PRESENTATION = {
     ok: { tone: 'success', emphasis: 'quiet' },
     error: { tone: 'danger', emphasis: 'strong' },
     received: { tone: 'info', emphasis: 'quiet' },
+    waiting: { tone: 'neutral', emphasis: 'quiet' },
     unknown: { tone: 'neutral', emphasis: 'quiet' },
   },
   // What a session is doing, as its sign draws it (`liveSign`, `SessionSign`). A session
@@ -412,6 +413,8 @@ export type IconName =
   | 'holder'
   | 'parent'
   | 'steps'
+  // An outcome already written: the action that makes a report one, and the mark of a task left so.
+  | 'outcome'
 
 export function iconPolicy(_icon: IconName): 'lucide' {
   return 'lucide'

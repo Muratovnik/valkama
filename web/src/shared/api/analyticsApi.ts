@@ -94,7 +94,7 @@ const combinedProjectSchema = strictObject({
  * several (`unknown` false) and for a value the store does not hold (`unknown` true); the names
  * beside it are the ones a card shows.
  */
-const groupValueSchema = strictObject({
+export const groupValueSchema = strictObject({
   id: boundedText(VALUE, 512).nullable(),
   unknown: z.boolean(),
   reference: boundedText(WORK_ITEM_REFERENCE, 20).nullable().optional(),
@@ -150,6 +150,12 @@ export const usagePeriodSchema = strictObject({
   utc_offset: z.number().int().min(-840).max(840),
 })
 
+/**
+ * The items the `work_item` filter names, so a goal with no work of its own in the period, and
+ * so no row, is still named; absent when the filter names none.
+ */
+export const filterItemsSchema = z.array(groupValueSchema).optional()
+
 const usageSchema = strictObject({
   period: usagePeriodSchema,
   group_by: z.array(z.enum(USAGE_DIMENSIONS)).max(2),
@@ -166,6 +172,12 @@ const usageSchema = strictObject({
     unavailable_filters: z.array(z.enum(USAGE_DIMENSIONS)),
   }).optional(),
   unplaced: unplacedSchema,
+  filter_items: filterItemsSchema,
+  /**
+   * In a read by task alone: the goals and stages with no row of their own over the tasks that
+   * have one, each with the time of those tasks.
+   */
+  trees: z.array(strictObject({ item: groupValueSchema, agent_seconds: seconds() })).optional(),
   comparison: strictObject({
     period: strictObject({ from: moment(), to: moment() }),
     total: usageTotalSchema,
@@ -195,10 +207,16 @@ export const pageDimensionOf = (usage: Usage): UsageDimension | null => {
 /** A dimension's admitted values; `null` admits work with no value there ("none"). */
 export type UsageFilters = Partial<Record<UsageDimension, readonly (string | null)[]>>
 
+/**
+ * The filters one read carries. A goal or a stage named by `work_item` stands for everything under
+ * it, as its card counts it; with `itemsAlone` each item stands for its own work, as its row does.
+ */
+export type UsageReadFilters = UsageFilters & { itemsAlone?: boolean }
+
 export interface UsageQuery {
   compare: boolean
   /** The page's filters, and for the quota panel a `seat`'s. */
-  filters: Partial<Record<UsageDimension, readonly (string | null)[]>>
+  filters: UsageReadFilters
   /** A date, the start of that day at `utcOffset`, or a time with its own offset. */
   from: string
   groupBy: readonly UsageDimension[]
@@ -225,6 +243,7 @@ export function usageParameters(query: UsageQuery): URLSearchParams {
   if (query.groupBy.length) parameters.set('group_by', query.groupBy.join(','))
   if (query.groupBy.includes('environment')) parameters.set('environment_detail', 'client')
   appendUsageFilters(parameters, query.filters)
+  if (query.filters.itemsAlone) parameters.set('work_item_scope', 'item')
   if (query.compare) parameters.set('compare', 'true')
   if (query.space) parameters.set('space', query.space)
   return parameters
@@ -425,12 +444,17 @@ const quotaAccountSchema = strictObject({
   name: boundedText(VALUE, 512).nullable(),
   organization_name: boundedText(VALUE, 512).nullable(),
   no_source: z.boolean(),
+  /** The part of all agents' time of the seven days that ran on it, for an unread account alone. */
+  unread_time_share: z.number().min(0).max(1).nullable(),
   windows: z.array(z.union([shareWindowSchema, spendWindowSchema])),
 }).superRefine((account, context) => {
-  if (account.no_source && account.windows.length)
-    context.addIssue({ code: 'custom', path: ['windows'], message: 'no source reads no window' })
+  const refuse = (key: string, message: string) =>
+    context.addIssue({ code: 'custom', path: [key], message })
+  if (account.no_source && account.windows.length) refuse('windows', 'no source reads no window')
+  if (!account.no_source && account.unread_time_share !== null)
+    refuse('unread_time_share', 'a source read this account')
   const issue = accountIdIssue(account.account, account)
-  if (issue) context.addIssue({ code: 'custom', path: ['account'], message: issue })
+  if (issue) refuse('account', issue)
 })
 
 const quotaSchema = strictObject({

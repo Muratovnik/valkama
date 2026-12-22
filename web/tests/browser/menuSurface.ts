@@ -1,6 +1,7 @@
 /**
  * The harness page for the menu primitive (`VMenu`): a control before it, the menu with an
- * action, a setting and a choice of three, and a line that says what was chosen last.
+ * action, a setting and a choice of three, a control after it, and a line that says what was
+ * chosen last.
  *
  * `entries=<n>` in the address adds n actions after those, `Entry 1` to `Entry n`: a menu
  * longer than the window. `place=low` stands the trigger near the window's foot, where the room
@@ -75,6 +76,7 @@ export const MenuSurface = defineComponent({
       h('main', { class: 'menu-harness', style: low ? LOW : undefined }, [
         h('button', { class: 'menu-before', type: 'button' }, 'Before'),
         h(VMenu, { label: 'More', entries: entries() }),
+        h('button', { type: 'button' }, 'After'),
         h('output', { class: 'menu-said' }, said.value),
         h(TooltipHost),
       ])

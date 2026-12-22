@@ -7,9 +7,12 @@
       label: string
       kind: string
       icon: string
+      board?: boolean
+      boardKey?: string
       openings?: number
       typeName?: string
       dirty?: boolean
+      route?: PlatformRoute
     }
   "
 >
@@ -31,13 +34,15 @@ import AppWorkspacePanel from '@/app/components/AppWorkspacePanel.vue'
 import WorkspaceDivider from '@/app/components/WorkspaceDivider.vue'
 import WorkspaceDropTargets from '@/app/components/WorkspaceDropTargets.vue'
 import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
+import { useScrollPlaces } from '@/app/composables/useScrollPlaces.ts'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
-import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
 import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
 import { withoutGroup, workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction, WorkspaceLayout } from '@/app/composables/workspaceGroups.ts'
+import { stripLabelParts, stripLayout } from '@/app/composables/workspaceStrip.ts'
 
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { WORKSPACE_PAIR_WIDTH } from '@/shared/lib/shellLayout.ts'
 import ChoiceStrip from '@/shared/ui/ChoiceStrip.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
@@ -85,7 +90,7 @@ const options = computed(() =>
   props.tabs.map((tab) => ({
     ...tab,
     value: tab.key,
-    parts: workspaceLabelParts(tab.label, props.tabs),
+    parts: stripLabelParts(tab, props.tabs),
     name: [tab.typeName, tab.label].filter(Boolean).join(' '),
   })),
 )
@@ -143,17 +148,11 @@ const groups = computed(() => {
   return workspaceLeaves(displayed.value).map((group) => {
     const box = geometry.value.groups.get(group.id)
     if (!box) throw new Error('Missing workspace group')
-    const keys = group.keys
-    const tabs = keys.flatMap((key) => available.get(key) ?? [])
-    const selected = group.selected
-    const index = tabs.findIndex((tab) => tab.key === selected)
+    const listed = group.keys.flatMap((key) => available.get(key) ?? [])
     // The first split can borrow room from navigation, which moves above
     // both panes. Subsequent splits respect the actual destination bounds.
     const horizontal = !compact.value && (box.canSplitX || !paired.value)
     const vertical = !compact.value && box.canSplitY
-    const columns = tabs
-      .map(({ label }) => (label.length > 12 ? 'var(--long-tab)' : 'max-content'))
-      .join(' ')
     const at = paired.value
       ? { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px` }
       : { left: '0', top: '0', width: '100%' }
@@ -166,12 +165,10 @@ const groups = computed(() => {
     return {
       id: group.id,
       box,
-      tabs,
-      selected,
-      index,
+      selected: group.selected,
+      ...stripLayout(listed, group.selected, box.width),
       horizontal,
       vertical,
-      columns,
       at,
       body,
     }
@@ -497,6 +494,7 @@ function landing(group: VisibleGroup) {
 const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
 const moving = (key: string) => carried.value?.key === key
 const sourceGroup = computed(() => dragging.value && byTab.value.get(dragging.value.key)?.id)
+useScrollPlaces(workspace, () => props.tabs, visible)
 useWorkspaceFocus({
   workspace,
   headers,
@@ -541,6 +539,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         v-slot="{ whole }"
         class="workspace-tabs"
         :chosen="group.index"
+        :pinned="group.pinned"
         tabs-only
       >
         <div
@@ -570,6 +569,20 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
               />
             </template>
           </SegmentedControl>
+          <template
+            v-for="tab in group.tabs"
+            :key="tab.key"
+          >
+            <!-- The pinned tab spans the row to stick, so this copy gives its column its width. -->
+            <WorkspaceTabLabel
+              v-if="tab.pinned"
+              class="workspace-pinned-room"
+              aria-hidden="true"
+              :tab="tab"
+              :style="{ gridColumn: tab.column }"
+              inert
+            />
+          </template>
           <template v-if="closable">
             <VButton
               v-for="(tab, position) in group.tabs"
@@ -580,7 +593,8 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
               size="inline"
               variant="ghost"
               tabindex="-1"
-              :style="{ gridColumn: position + 1 }"
+              :class="{ pinned: tab.pinned }"
+              :style="{ gridColumn: tab.closeColumn }"
               :data-close-tab="tab.key"
               :aria-label="t('workspace.close', { label: tab.name })"
               icon
@@ -734,6 +748,26 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   grid-row: 1;
   place-self: center end;
   margin-inline-end: var(--space-1);
+
+  /* It rests and holds where its tab does, drawn at that tab's end. */
+  &.pinned {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    justify-self: start;
+    translate: calc(var(--size-strip-pinned) - var(--size-control-inline) - var(--space-1));
+  }
+}
+
+.workspace-pinned-room {
+  grid-row: 1;
+  max-inline-size: var(--size-pinned-tab);
+  padding-inline: var(--space-3) var(--space-document-end);
+  font: var(--font-control);
+  font-size: var(--font-size-dense);
+  font-weight: 700;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 .workspace-tabs {
@@ -745,10 +779,16 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 .workspace-row {
   /* Use the header's width. Measuring from the strip itself makes its scroll
      arrows shrink the tabs enough to hide the arrows on the next frame. */
-  --long-tab: minmax(
-    min(14rem, 100cqi - 2 * (var(--space-6) + var(--space-8)) - var(--size-scrollbar)),
-    max-content
+  --size-long-tab: min(
+    14rem,
+    100cqi - 2 * (var(--space-6) + var(--space-8)) - var(--size-scrollbar)
   );
+  --long-tab: minmax(var(--size-long-tab), max-content);
+
+  /* Every card has a title, and one as long as the strip would leave nothing beside it: on a
+     phone half the strip, so the board a card was opened from stays beside it. */
+  --card-tab: minmax(min(15.5rem, 50cqi), 20rem);
+  --size-pinned-tab: 14rem;
 
   display: grid;
   column-gap: var(--space-half);

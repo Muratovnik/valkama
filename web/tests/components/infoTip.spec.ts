@@ -67,6 +67,61 @@ describe('Escape on an InfoTip', () => {
   })
 })
 
+/** A panel of two controls opened from its own control, and Tab pressed on what has focus. */
+async function openedPanel() {
+  const wrapper = mount(InfoTip, {
+    attachTo: document.body,
+    props: { label: 'About this', interactive: true },
+    slots: { default: '<button class="first">One</button><button class="last">Two</button>' },
+  })
+  await wrapper.get('.info-tip-trigger').trigger('click')
+  await flushPromises()
+  const control = (name: string) => {
+    const found = document.querySelector<HTMLElement>(`.info-tip-panel .${name}`)
+    if (!found) throw new Error(`no ${name} control in the panel`)
+    return found
+  }
+  const tab = (shiftKey = false) => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    })
+    document.activeElement?.dispatchEvent(event)
+    return event
+  }
+  return { control, tab, trigger: wrapper.get('.info-tip-trigger').element, wrapper }
+}
+
+// The panel stands at the page's end, where Tab ran off it and round to the page's head. The
+// browser moves a Tab from what has focus once the key is down: the control, not the panel.
+describe('Tab in a panel that holds controls', () => {
+  it('goes on from the control that opened it after the last one', async () => {
+    const { control, tab, trigger, wrapper } = await openedPanel()
+    expect(document.activeElement).toBe(control('first'))
+    tab()
+    expect(document.activeElement, 'the browser moves it inside the panel').toBe(control('first'))
+    control('last').focus()
+    const event = tab()
+    expect(document.activeElement).toBe(trigger)
+    expect(event.defaultPrevented, 'the browser steps on from the control').toBe(false)
+    await flushPromises()
+    expect(panel()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('goes back to the control that opened it from the first one', async () => {
+    const { control, tab, trigger, wrapper } = await openedPanel()
+    expect(document.activeElement).toBe(control('first'))
+    expect(tab(true).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(trigger)
+    await flushPromises()
+    expect(panel()).toBeNull()
+    wrapper.unmount()
+  })
+})
+
 /**
  * The viewport's size, as the window and its root element give it: the DOM here lays nothing
  * out, so both are set to what a browser without scrollbars would report.

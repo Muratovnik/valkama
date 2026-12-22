@@ -1,5 +1,10 @@
 <script setup lang="ts">
-/** An explicit, per-space reading position. Opening the dialog never moves it. */
+/**
+ * New questions, answers and commits since the reader last marked them read, of one space or of
+ * every space of the primary store: how many of each on the line itself, and each on its card
+ * once the line is opened. With no mark yet it starts a day back. Opening the dialog never moves
+ * the mark.
+ */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -12,16 +17,24 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { fetchSpaceChanges, historyEventRoute } from '@/shared/api/turnResultApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
-const props = defineProps<{ scope: QuestionScope }>()
-const emit = defineEmits<{ open: [route: PlatformRoute] }>()
+const props = defineProps<{
+  scope: QuestionScope | null
+  /** The primary store, which every card named here is in. */
+  store: string
+}>()
+const emit = defineEmits<{
+  /** How many are new; a null value could not be read, and null is still being read. */
+  count: [value: { incomplete: boolean; value: number | null } | null]
+  open: [route: PlatformRoute]
+}>()
 const { t, d } = useI18n()
-useResultFocus((panel) => panel.querySelector<HTMLElement>('button[aria-expanded]'))
+useResultFocus((panel) => panel.querySelector<HTMLElement>('button') ?? panel)
 const page = ref<Awaited<ReturnType<typeof fetchSpaceChanges>>>()
-const first = ref(false)
 const failed = ref(false)
-const visible = ref(false)
 const pending = ref(false)
+const expanded = ref(false)
 const address = computed(() => `valkama.activity.1.${JSON.stringify(props.scope)}`)
 let request: AbortController | undefined
 
@@ -51,7 +64,6 @@ async function load() {
     const { after, anchor } = position(loadedAt)
     const result = await fetchSpaceChanges(props.scope, after, next.signal, anchor)
     if (next.signal.aborted) return
-    first.value = after === null
     page.value = result
   } catch {
     if (!next.signal.aborted) failed.value = true
@@ -75,29 +87,36 @@ function mark() {
   }
 }
 
-function close() {
-  request?.abort()
-  visible.value = false
-  page.value = undefined
-  failed.value = false
-  pending.value = false
-}
-function toggle() {
-  if (visible.value) close()
-  else {
-    visible.value = true
-    void load()
-  }
-}
-const markLabel = computed(() => {
-  if (first.value) return t('requests.hub.startHere')
-  return page.value?.has_more ? t('requests.hub.markNext') : t('requests.hub.markPage')
+const count = computed(() => {
+  if (failed.value || page.value?.reset) return { value: null, incomplete: true }
+  if (!page.value) return null
+  return { value: page.value.items.length, incomplete: page.value.has_more }
 })
-const links = computed(() => {
-  const space = props.scope.space
-  if (!space) return []
-  return (page.value?.items ?? []).map((entry) => {
-    const target = { reference: entry.reference, space_ref: space, writable: true }
+watch(count, (value) => emit('count', value), { immediate: true })
+
+const summary = computed(() => {
+  const { items = [], has_more: more = false } = page.value ?? {}
+  const kinds = [...new Set(items.map(({ action }) => action))].map((action) =>
+    t(`requests.hub.changed.${action}`, {
+      count: items.filter((entry) => entry.action === action).length,
+    }),
+  )
+  return t('requests.hub.changesOf', {
+    count: more ? `${items.length}+` : items.length,
+    kinds: kinds.join(', '),
+  })
+})
+const markLabel = computed(() =>
+  page.value?.has_more ? t('requests.hub.markNext') : t('requests.hub.markPage'),
+)
+const links = computed(() =>
+  (page.value?.items ?? []).map((entry) => {
+    const space_key = entry.reference.slice(0, entry.reference.lastIndexOf('-'))
+    const target = {
+      reference: entry.reference,
+      space_ref: { data_scope_id: props.store, space_key },
+      writable: true,
+    }
     const route = historyEventRoute(target, entry.event_id)
     return {
       ...entry,
@@ -105,13 +124,20 @@ const links = computed(() => {
       href: serializePlatformRoute(route),
       date: d(new Date(entry.at), 'activity'),
     }
-  })
-})
-watch(address, close, { flush: 'sync' })
-onBeforeUnmount(close)
+  }),
+)
+watch(
+  address,
+  () => {
+    page.value = undefined
+    void load()
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => request?.abort())
 defineExpose({
   refresh() {
-    if (visible.value && !pending.value) void load()
+    if (!pending.value) void load()
   },
 })
 </script>
@@ -119,45 +145,40 @@ defineExpose({
 <template>
   <section
     ref="root"
+    tabindex="-1"
     class="space-changes"
-    :class="{ expanded: visible }"
     :aria-label="t('requests.hub.changes')"
+    :aria-busy="pending"
   >
-    <VButton
-      size="compact"
-      :aria-expanded="visible"
-      @click="toggle"
-      >{{ t('requests.hub.changes') }}</VButton
+    <ResultNotice
+      v-if="failed"
+      @retry="load"
     >
-    <template v-if="visible">
-      <p
-        v-if="pending"
-        role="status"
-      >
-        {{ t('requests.hub.changesLoading') }}
-      </p>
-      <ResultNotice
-        v-else-if="failed"
-        @retry="load"
-      >
-        {{ t('requests.hub.changesFailed') }}
-      </ResultNotice>
-      <ResultNotice
-        v-else-if="page?.reset"
-        :action="t('requests.hub.changesRestart')"
-        @retry="mark"
-      >
-        {{ t('requests.hub.changesMoved') }}
-      </ResultNotice>
-      <template v-else-if="page">
-        <p v-if="first">{{ t('requests.hub.baseline') }}</p>
-        <p
-          v-else-if="!page.items.length"
-          role="status"
-        >
-          {{ t('requests.hub.noChanges') }}
-        </p>
-        <ul v-else>
+      {{ t('requests.hub.changesFailed') }}
+    </ResultNotice>
+    <p
+      v-else-if="!page"
+      role="status"
+    >
+      {{ t('requests.hub.changesLoading') }}
+    </p>
+    <ResultNotice
+      v-else-if="page.reset"
+      :action="t('requests.hub.changesRestart')"
+      @retry="mark"
+    >
+      {{ t('requests.hub.changesMoved') }}
+    </ResultNotice>
+    <p
+      v-else-if="!page.items.length"
+      role="status"
+    >
+      {{ t('requests.hub.noChanges') }}
+    </p>
+    <template v-else>
+      <VDisclosure v-model:open="expanded">
+        <template #summary>{{ summary }}</template>
+        <ul class="change-list">
           <li
             v-for="entry in links"
             :key="entry.event_id"
@@ -169,17 +190,16 @@ defineExpose({
             >
               {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
             </a>
-            <time :datetime="entry.at">{{ entry.date }}</time>
+            · <time :datetime="entry.at">{{ entry.date }}</time>
           </li>
         </ul>
-        <VButton
-          v-if="first || page.items.length"
-          size="compact"
-          :disabled="pending"
-          @click="mark"
-          >{{ markLabel }}</VButton
-        >
-      </template>
+      </VDisclosure>
+      <VButton
+        size="compact"
+        :disabled="pending"
+        @click="mark"
+        >{{ markLabel }}</VButton
+      >
     </template>
   </section>
 </template>
@@ -190,9 +210,9 @@ defineExpose({
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   justify-items: start;
+}
 
-  &.expanded {
-    padding-block-end: var(--space-3);
-  }
+.change-list {
+  margin: 0;
 }
 </style>

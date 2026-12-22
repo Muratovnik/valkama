@@ -1,12 +1,13 @@
-/**
- * What reads each of the server's answers the web reads (`serverFixtures.test.ts`): the strict
- * validator of the call that reads it, and the answers only an agent reads.
- */
 import {
   validateQuotaAnswer,
   validateQuotaWindowAnswer,
   validateUsageAnswer,
 } from '@/shared/api/analyticsApi.ts'
+/**
+ * What reads each of the server's answers the web reads (`serverFixtures.test.ts`): the strict
+ * validator of the call that reads it, and the answers only an agent reads.
+ */
+import { validateContextAnswer } from '@/shared/api/analyticsContextApi.ts'
 import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import {
@@ -53,6 +54,8 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'analytics-quota.json': validateQuotaAnswer,
   'analytics-quota-window.json': validateQuotaWindowAnswer,
   'analytics-usage.json': validateUsageAnswer,
+  'analytics-usage-item.json': validateUsageAnswer,
+  'analytics-context-item.json': validateContextAnswer,
   'analytics-usage-seat.json': validateUsageAnswer,
   'analytics-usage-account.json': validateUsageAnswer,
   'card.json': (value) => validatePlanningWorkItemPayload(value),
@@ -75,6 +78,8 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'card-deferred-comments.json': (value) => validatePlanningWorkItemPayload(value),
   'card-returned-comments.json': (value) => validatePlanningWorkItemPayload(value),
   'card-converted.json': (value) => validatePlanningWorkItemPayload(value),
+  'card-on-word.json': (value) => validatePlanningWorkItemPayload(value),
+  'card-under-on-word.json': (value) => validatePlanningWorkItemPayload(value),
   'commit-attached.json': validateAttachedCommit,
   'decisions.json': validateDecisionsPage,
   'comment-reply.json': validateCommentWritten,
@@ -108,10 +113,12 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'refusal-cancel-list.json': (value) => readCancelList(value) ?? unread(value),
   'request-answered.json': validateInputRequestDetail,
   'request-option-actions.json': validateInputRequestDetail,
+  'request-on-word.json': validateInputRequestDetail,
   'request-pending.json': validateInputRequestDetail,
   'request-proposed-goal.json': validateInputRequestDetail,
   'request-session-gone.json': validateInputRequestDetail,
   'request-triage-group.json': validateInputRequestDetail,
+  'request-under-on-word.json': validateInputRequestDetail,
   'requests-triage-due.json': validateInputRequestList,
   'requests.json': validateInputRequestList,
   'space-settings.json': validateSpaceRecord,

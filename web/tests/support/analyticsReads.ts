@@ -40,7 +40,7 @@ function respond(given: unknown) {
 /**
  * `answer` gives a body, `{ status }` for a refusal, `{ status, body }` for an answer of
  * another status, or `'hold'` to keep the read waiting;
- * `quota`, the quota read's body or `{ status }`, its query kept in `quotaAsked`; `pauses`, the
+ * `quota`, the quota read's body, `{ status }` or `'hold'`, its query kept in `quotaAsked`; `pauses`, the
  * pauses read's body, `{ status }` or `'hold'`, its query kept in `pausesAsked`. A context read's
  * query is kept in `contextAsked`.
  */
@@ -66,7 +66,7 @@ export function stubAnalyticsReads(
       const url = new URL(input as string, 'http://127.0.0.1')
       if (url.pathname === '/api/analytics/quota' && quota) {
         quotaAsked.push(url.searchParams)
-        return respond(quota(url.searchParams))
+        return answered(url.searchParams, quota(url.searchParams), init?.signal ?? null)
       }
       if (url.pathname === '/api/analytics/pauses' && pauses) {
         pausesAsked.push(url.searchParams)

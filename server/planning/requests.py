@@ -17,6 +17,8 @@ triage review's group of findings is carried out by `groups.carry_out`, and its
 withdrawal dissolves the group (`groups.withdrawn`). A question whose options carry
 Valkama writes (`option_actions`) is answered the same way: only by the owner, in
 Valkama, never declined or changed, and its answer carries out the chosen option's writes.
+The hold of a goal that starts on the owner's word (`start_word`) is a question too: only
+its one answer from the owner, or an agent's `set_start` with the owner's words, lifts it.
 
 A decision recommends an answer in every required field. Where the owner's setting
 leaves decisions to the agent, an agent's decision to the owner is answered by those
@@ -45,11 +47,13 @@ from . import (
     option_actions,
     participation,
     pending,
+    proposals,
     questions,
     read_model,
     request_model,
     service,
     split,
+    start_word,
     states,
     store,
     waiting,
@@ -153,7 +157,7 @@ def _present(conn: sqlite3.Connection, row: sqlite3.Row, at: str) -> dict:
         "prompt": row["prompt"],
         # The key and values of a prompt the service composed; null on one an agent wrote,
         # on one stored before keys and on an attached store from before them.
-        "prompt_message": _prompt_message(row, columns),
+        "prompt_message": _prompt_message(row, columns, item),
         "fields": json.loads(row["fields_json"]),
         "answers": parts["answers"],
         "own": parts["own"],
@@ -192,10 +196,12 @@ def _present(conn: sqlite3.Connection, row: sqlite3.Row, at: str) -> dict:
     }
 
 
-def _prompt_message(row: sqlite3.Row, columns: Sequence[str]) -> dict | None:
+def _prompt_message(row: sqlite3.Row, columns: Sequence[str], item: sqlite3.Row) -> dict | None:
     if "prompt_key" not in columns or row["prompt_key"] is None:
         return None
-    return {"key": row["prompt_key"], "values": json.loads(row["prompt_values"])}
+    key = str(row["prompt_key"])
+    read = {"kind": closing.container_word(item)} if key in composed.READ_WITH else {}
+    return {"key": key, "values": {**json.loads(row["prompt_values"]), **read}}
 
 
 def _action_part(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
@@ -212,7 +218,7 @@ def get(conn: sqlite3.Connection, identity: object, *, replies: bool = False) ->
 
     Only the agent's read asks for the thread: the interface and an export read
     those replies among the item's comments, and a strict reader of the interface
-    refuses a key it does not know.
+    refuses a key it does not know. `decided` comes with it for the same reason.
     """
 
     [record] = _complete(conn, [_present(conn, _row(conn, identity), request_model.now())])
@@ -224,13 +230,32 @@ def get(conn: sqlite3.Connection, identity: object, *, replies: bool = False) ->
         if store.has_table(conn, "work_item_request_answers")
         else []
     )
-    return {**record, "replies": thread}
+    return {**_decided(record), "replies": thread}
+
+
+def _decided(record: dict) -> dict:
+    """The record with `decided`, what the owner's answer made of an agent's proposal, on
+    an answered question that carries one; for an agent's reads alone, as `replies` is."""
+
+    action = record.get("action")
+    if action is None or record["status"] != "answered" or action["asked_by"] == pending.VALKAMA:
+        return record
+    said = proposals.told(
+        action["point"], action["proposed"], action["outcome"], record["answers"] or {}
+    )
+    return record if said is None else {**record, "decided": said}
 
 
 def _complete(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
-    """Requests with who closed each one and the answers each current one replaced."""
+    """Requests with who closed each one and the answers each current one replaced, and
+    beside an open one whose answer carries out something, whose start its work waits on."""
 
     completed = _with_history(conn, questions.with_by_person(conn, records))
+    asked = [one for one in completed if one["purpose"] and one["status"] == "pending"]
+    waited = start_word.waited_on(conn, [str(one["work_item_id"]) for one in asked])
+    for one in asked:
+        if one["work_item_id"] in waited:
+            one["waits_on"] = waited[one["work_item_id"]]
     by_id = {
         record["request_id"]: record
         for record in completed
@@ -304,7 +329,9 @@ def compact_all(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
     for record in records:
         replies, newest = threads.get(record["request_id"], (0, None))
         shown.append(
-            request_model.compact(record, replies=replies, last_reply=read_model.last_reply(newest))
+            request_model.compact(
+                _decided(record), replies=replies, last_reply=read_model.last_reply(newest)
+            )
         )
     return shown
 
@@ -357,6 +384,7 @@ def item_questions(conn: sqlite3.Connection, work_item_id: str) -> dict:
     addressed_open = sum(
         1 for record in every if record["addressee"] is not None and record["status"] == "pending"
     )
+    # A hold stands open beside them, and nobody waits on the owner for it (`start_word`).
     waiting = [record for record in found if record["status"] == "pending"]
     closed = sorted(
         (record for record in found if record["status"] != "pending"),
@@ -366,7 +394,7 @@ def item_questions(conn: sqlite3.Connection, work_item_id: str) -> dict:
     shown = (waiting + closed)[:ITEM_QUESTIONS]
     return {
         "total": len(found),
-        "open": len(waiting),
+        "open": sum(not request_model.is_start_hold(record["fields"]) for record in waiting),
         "items": compact_all(conn, shown),
         "truncated": len(shown) < len(found),
         "addressed_open": addressed_open,
@@ -398,7 +426,7 @@ def question_counts(conn: sqlite3.Connection, work_item_id: str) -> dict[str, in
     ]
     return {
         "count": total,
-        "open": sum(_addressee(row) is None for row in waiting),
+        "open": sum(_addressee(row) is None and not _is_hold(row) for row in waiting),
         "addressed_open": sum(_addressee(row) is not None for row in waiting),
     }
 
@@ -465,7 +493,9 @@ def list_page(
     one time: it runs past `limit` by the tie, because the next page starts after
     that time and would otherwise skip the other one.
 
-    A request asked of an agent session is left out. `lists=False` leaves out every
+    The hold of a goal that starts on the owner's word (`start_word`) is read with its item
+    alone while it is open: nobody waits on the owner for it. A request asked of an agent
+    session is left out. `lists=False` leaves out every
     list on a comment as well: a reader of what waits for a person, which nobody waits
     on a list for. `addressed=True` reads instead the open requests asked of the
     session the call in progress proved, and refuses a call that proved none.
@@ -524,6 +554,8 @@ def list_page(
         parameters.append(calls.BROWSER)
     elif not addressed:
         clauses.append(questions.OWNER_ASKED if not lists else "r.addressee IS NULL")
+        if reference is None:
+            clauses.append(f"NOT (r.status='pending' AND {questions.START_HOLD})")
     # Effective expiry depends on item/execution state. Filter after projection,
     # fetching in pages so terminal history cannot hide a pending request.
     query = service.with_clauses(
@@ -746,6 +778,7 @@ def _request_parts(kind: object, prompt: object, fields: object) -> tuple[str, s
     if not parsed_prompt:
         raise model.PlanningError("prompt is required")
     parsed_fields = request_model.fields(fields)
+    start_word.refuse_reserved(parsed_fields)
     if parsed_kind == "decision":
         request_model.recommends_every_required(parsed_fields)
     return parsed_kind, parsed_prompt, parsed_fields
@@ -1197,6 +1230,7 @@ def resolve(
         if row["revision"] != expected_revision:
             raise model.RevisionConflictError(expected_revision, row["revision"])
         _check_closer(conn, row, status)
+        _check_hold(row, status)
         _check_purpose(conn, row, status)
         at = request_model.now()
         if row["status"] != "pending" or _expired(conn, row, at):
@@ -1204,6 +1238,9 @@ def resolve(
         if status == "answered" and _purpose(row) == pending.CONSENT:
             consent.check_answer(conn, row, answers, own)
         parsed = _stored(row, answers, own, field_notes, said) if status == "answered" else None
+        if parsed is not None and _is_hold(row):
+            if parsed.get(request_model.START_ON_WORD) != request_model.START_OPTION:
+                raise pending.own_variant([request_model.START_OPTION])
         _close(conn, row, status, parsed, answered_by=model.actor(author), author=author, at=at)
         carried = carry_out(conn, row, parsed, said, author)
     words.bring_current(conn)
@@ -1229,14 +1266,115 @@ def _purpose(row: sqlite3.Row) -> str | None:
 def _carries(row: sqlite3.Row) -> str | None:
     """What a question's answer carries out: its purpose, `action` for one a waiting write
     carries with none, `actions` for one whose options carry writes (`option_actions`),
-    and None for a question whose answer is only recorded."""
+    `start_on_word` for a hold, whose answer lets the work start, and None for a
+    question whose answer is only recorded."""
 
     purpose = _purpose(row)
     if purpose is None and pending.of_request(row) is not None:
         return "action"
     if purpose is None and option_actions.carries(json.loads(row["fields_json"])):
         return "actions"
+    if purpose is None and _is_hold(row):
+        return start_word.TAG
     return purpose
+
+
+def _is_hold(row: sqlite3.Row) -> bool:
+    """Whether a request row is the hold of a goal that starts on the owner's word."""
+
+    return request_model.is_start_hold(json.loads(row["fields_json"]))
+
+
+def _check_hold(row: sqlite3.Row, status: str) -> None:
+    """Refuse to close a hold but by the owner's own answer: a decline, a withdrawal or an
+    agent's answer would let the work start without the owner's word on the record."""
+
+    if not _is_hold(row) or (status == "answered" and calls.by_person()):
+        return
+    raise model.WorkflowGuardError(
+        f"[{start_word.TAG}] this is the hold of work that starts on the owner's word: the owner"
+        " lifts it in Valkama, or, once they said to start, an agent does with start {when: now,"
+        " words: what the owner said} in apply_work_item_changes"
+    )
+
+
+def set_start(
+    conn: sqlite3.Connection, reference: str, step: Mapping[str, object], *, author: str | None
+) -> dict:
+    """The step `start` of a batch: hold an accepted open goal or stage until the owner says
+    to start (`when` is `word`), or lift its hold (`now`).
+
+    An agent quotes in `words` the owner's words it follows: they stand in the question that
+    is the hold, or in the note of the answer that lifts it, given in the agent's name. A
+    person's call needs none. Holding one held already changes nothing, and lifting what is
+    not held is refused, naming the one over it that is. Answers `when`, the hold's
+    `request_id` and, where the work goes on waiting for one over it, `waits_on`.
+    """
+
+    when = model.enum_field(
+        step.get("when"),
+        frozenset({request_model.START_WORD, request_model.START_NOW}),
+        "start.when",
+    )
+    given = step.get("words")
+    quoted = (
+        ""
+        if given is None
+        else model.multiline_field(given, "start.words", limit=start_word.WORDS_LIMIT)
+    )
+    if not quoted and calls.from_agent():
+        raise model.PlanningError(
+            "start.words is required: quote what the owner said about when to start"
+        )
+    with atomic_write(conn):
+        item = read_model.item_row(conn, reference)
+        identity, named = str(item["work_item_id"]), read_model.reference(conn, item)
+        _refuse_unheld(conn, item, named)
+        standing = start_word.on(conn, identity)
+        over = None
+        if when == request_model.START_WORD:
+            request_id = start_word.put(conn, identity, author, quoted)
+        else:
+            parent = str(item["parent_id"] or "")
+            over = start_word.waited_on(conn, [parent]).get(parent) if parent else None
+            if standing is None:
+                raise model.WorkflowGuardError(
+                    f"[{start_word.TAG}] {named} does not wait for the owner's word"
+                    + (f" itself: {over} over it does, lift it there" if over else "")
+                )
+            request_id = standing.request_id
+            _close(
+                conn,
+                _row(conn, request_id),
+                "answered",
+                request_model.stored_answers(
+                    {request_model.START_ON_WORD: request_model.START_OPTION}, quoted
+                ),
+                answered_by=calls.holder(author),
+                author=author,
+                at=request_model.now(),
+            )
+    words.bring_current(conn)
+    return {"when": when, "request_id": request_id, **({"waits_on": over} if over else {})}
+
+
+def _refuse_unheld(conn: sqlite3.Connection, item: sqlite3.Row, named: str) -> None:
+    """Refuse the step `start` on what waits for no word: a task, a closed goal or stage, or
+    one the owner has not taken on."""
+
+    if item["kind"] != model.CONTAINER_KIND:
+        raise model.PlanningError(
+            f"start is for a goal or stage, and {named} is a task: send it on the goal or stage"
+            " over it"
+        )
+    state = read_model.state_by_id(conn, str(item["state_id"]))
+    if state["category"] == model.SERVICE_CATEGORY:
+        return
+    stands = "closed" if state["is_terminal"] else "not accepted"
+    raise model.WorkflowGuardError(
+        f"[{start_word.TAG}] {named} is {stands}: only an accepted open goal or stage waits for"
+        " the owner's word to start"
+    )
 
 
 def _check_purpose(conn: sqlite3.Connection, row: sqlite3.Row, status: str) -> None:
@@ -1273,6 +1411,10 @@ def _check_purpose(conn: sqlite3.Connection, row: sqlite3.Row, status: str) -> N
     )
     if proved is None or proved != _asker(conn, row):
         raise model.NotAskerError("only the session that asked this question withdraws it")
+
+
+#: Work returned with no word of what to fix leaves the next agent to guess.
+_WHAT_TO_FIX = "a return says what to fix"
 
 
 def carry_out(
@@ -1317,6 +1459,8 @@ def carry_out(
             f"[purpose] answer is {request_model.REVIEW_ACCEPT} or {request_model.REVIEW_RETURN}:"
             " an own variant carries nothing out; say more in note"
         )
+    if given == request_model.REVIEW_RETURN and not any(request_model.split_review_note(note)):
+        raise model.PlanningError(f"[purpose] {_WHAT_TO_FIX}, in note: words, line remarks or both")
     item = read_model.item_by_id(conn, str(row["work_item_id"]))
     gone = _review_gone(conn, row, item)
     if gone is not None:
@@ -1330,6 +1474,43 @@ def carry_out(
         conn, read_model.reference(conn, item), key, reason=reason, author=author
     )
     return category
+
+
+#: Where work a person takes out of review goes to be done again. A close answers for itself,
+#: and a hold or a put-off says its own reason.
+_BACK_TO_WORK = frozenset({"triage", "ready", "active"})
+
+
+def returned_by_move(
+    conn: sqlite3.Connection, reference: str, state: str, reason: str, author: str | None
+) -> None:
+    """Answer the item's live question of review as a return, where a person's move is one.
+
+    A person returns work by answering the question, or by moving the item back to open
+    work, from its card or on the board. Either way the agent reads what to fix in one
+    place (`returned_from_review`), so the move answers the question with its reason as
+    the note, in the write of the move the caller makes next, and with no reason it is
+    refused as the answer is. Any other move, and one of work whose review asks nothing,
+    leaves the question to `service.transition_work_item`.
+    """
+
+    if not calls.by_person():
+        return
+    item = read_model.item_row(conn, reference)
+    if read_model.state_by_id(conn, str(item["state_id"]))["category"] != "review":
+        return
+    if states.resolve(conn, str(item["workflow_id"]), state)["category"] not in _BACK_TO_WORK:
+        return
+    asked = questions.latest_asked(conn, str(item["work_item_id"]), "review")
+    at = request_model.now()
+    if asked is None or asked["status"] != "pending" or _expired(conn, asked, at):
+        return
+    note = _note(reason) if reason.strip() else ""
+    if not note:
+        raise model.PlanningError(f"[purpose] {_WHAT_TO_FIX}: give it as the move's reason")
+    answers = {request_model.REVIEW_ANSWER: request_model.REVIEW_RETURN}
+    stored = request_model.stored_answers(answers, note)
+    _close(conn, asked, "answered", stored, answered_by=model.actor(author), author=author, at=at)
 
 
 @dataclass(frozen=True)
@@ -1406,7 +1587,8 @@ def _carry_action(
     the answer standing as given; to one that still does, the action ends with the
     outcome its carrier gives the choice, and then the carrier does what the choice
     says, so the write it makes finds the action already ended; the events that record
-    that write name who asked for it (`service.asked_by`). A cancel whose list
+    that write name who asked for it where the answer is what was proposed
+    (`pending.asker_as_proposed`). A cancel whose list
     alone changed is the owner's to confirm on the list as it stands (`Carrier.by_list`).
     Answers the outcome.
     """
@@ -1446,8 +1628,8 @@ def _carry_action(
     if outcome is None:
         raise pending.own_variant(carrier.outcomes)
     pending.end(conn, action, outcome, author=author)
-    # The owner makes the write; its events say who asked for it, as the question does.
-    with service.asked_by(pending.asker(conn, action, str(row["author"]))):
+    # The owner makes the write; its events say who asked for it, where it is what was asked.
+    with service.asked_by(pending.asker_as_proposed(conn, action, str(row["author"]), answers)):
         carrier.run(conn, row, action, answers, note, author)
     return outcome
 
@@ -1511,7 +1693,8 @@ def _returned(
 ) -> str | None:
     """The owner's answer about put-off work whose condition came under accepted goals.
 
-    `do` moves it to its workflow's first ready state, accepted as a move there is;
+    `do` moves it to its workflow's first ready state, accepted as a move there is, and
+    holds a goal or stage it says to start on the owner's word (`start_word`);
     `later` puts it off again until the answer's `until` (`service.defer_again`);
     `drop` cancels it, with the answer's `cancels` for a goal or stage with open work
     under it, writing a summary that keeps what it says was done. Valkama asked it,
@@ -1536,6 +1719,7 @@ def _returned(
     if given == request_model.RETURN_DO:
         key = _first_state(conn, item, "ready")
         service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        start_word.follow_answer(conn, identity, answers, str(row["author"]))
         return "ready"
     _drop(
         conn,
@@ -1592,7 +1776,7 @@ GOAL_LATER = "the owner put it off when asked whether to take it on"
 
 def _goal(
     conn: sqlite3.Connection,
-    _row: sqlite3.Row,
+    row: sqlite3.Row,
     action: pending.Action,
     answers: dict,
     note: str,
@@ -1602,7 +1786,8 @@ def _goal(
     that came back from being put off.
 
     `do` accepts it, as the owner's, with the work in triage under it
-    (`inherited`); `later` puts it off until the answer's `until`, the note its
+    (`inherited`), and holds it when the answer says to start on the owner's word
+    (`start_word`); `later` puts it off until the answer's `until`, the note its
     reason when it fits; `drop` cancels it, with the answer's `cancels` for a goal
     with open work under it.
     """
@@ -1613,6 +1798,7 @@ def _goal(
     if given == request_model.RETURN_DO:
         key = _first_state(conn, item, "ready")
         service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        start_word.follow_answer(conn, action.work_item_id, answers, str(row["author"]))
     elif given == request_model.RETURN_LATER:
         service.defer_work_item(
             conn,

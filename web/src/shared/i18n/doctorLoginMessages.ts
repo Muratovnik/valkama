@@ -48,12 +48,12 @@ export const doctorLoginMessages = {
     'autostart-stale': {
       title: 'Listener at login — Out of date',
       detail: 'The autostart value runs another command than this launcher would write.',
-      fix: 'Turn autostart on again from the launcher.',
+      fix: 'Turn autostart on again with the command below.',
     },
     'autostart-foreign': {
       title: 'Listener at login — Held by another program',
       detail: 'The Valkama autostart value runs a command this launcher did not write.',
-      fix: 'Check that command. Turning autostart on with force replaces it.',
+      fix: 'Check what that command starts. The command below replaces it.',
     },
   },
   ru: {
@@ -100,12 +100,12 @@ export const doctorLoginMessages = {
     'autostart-stale': {
       title: 'Слушатель при входе — Устарел',
       detail: 'Значение автозагрузки запускает не ту команду, которую записал бы лаунчер.',
-      fix: 'Включите автозагрузку заново из лаунчера.',
+      fix: 'Включите автозагрузку заново командой ниже.',
     },
     'autostart-foreign': {
       title: 'Слушатель при входе — Занят другой программой',
       detail: 'Значение автозагрузки Valkama запускает команду, которую этот лаунчер не писал.',
-      fix: 'Проверьте эту команду. Включение автозагрузки с принуждением заменит её.',
+      fix: 'Проверьте, что она запускает. Команда ниже заменит её.',
     },
   },
 }

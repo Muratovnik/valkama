@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { fetchWaits } from '@/shared/api/analyticsWaitsApi.ts'
 
+import { task, value } from './fixtures/analytics.ts'
 import { requestUrl } from './support/request.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -31,12 +32,15 @@ const report = {
           held: 7,
           ran: 15,
           session_id: 'session-1',
+          state: null,
           work_item_id: 'item-2',
         },
       ],
       median: 5,
       p90: 7,
+      person: null,
       ran: 47,
+      subject: null,
     },
   ],
 }
@@ -69,6 +73,32 @@ it('passes the scope and usage filters and preserves waiting measurements', asyn
     utc_offset: '180',
   })
   expect(answer).toEqual(report)
+})
+
+it('reads the waits by work with their task, their session and the person’s part', async () => {
+  const [tool] = report.groups
+  if (!tool) throw new Error('the report names no group')
+  const byWork = {
+    ...report,
+    by: 'work',
+    groups: [
+      {
+        ...tool,
+        longest: tool.longest.map((one) => ({ ...one, state: 'human.question' })),
+        person: { answer: 7, message: 0 },
+        subject: { executor: value('session-1'), work_item: task(1, 'One') },
+      },
+    ],
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({ interface_version: 'valkama-analytics-api', waits: byWork }),
+      ),
+  )
+  expect(await fetchWaits({ ...period, by: 'work', filters: {}, utcOffset: 0 })).toEqual(byWork)
 })
 
 it('uses the entire selected period when there is no narrower scope', async () => {

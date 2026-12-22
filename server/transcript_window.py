@@ -4,6 +4,10 @@ A cursor identifies a boundary in one source. It carries a byte offset and the
 number of preceding blocks inside the boundary line, never message text. Signing
 also covers neighbouring bytes so truncation or replacement invalidates an old
 view. Details bind the exact line, including the part that was not displayed.
+
+An entry marked `final` is the answer that ended a turn, as the client's own
+record says. It arrives with its whole text, up to the size of one detail read,
+since it is what the reader came for. Any other message arrives as a preview.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import json
 import os
 import re
 import secrets
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import BinaryIO
 
@@ -20,12 +25,19 @@ from .executions.drivers.contract import ExecutionDriver
 from .executions.drivers.transcript_text import MESSAGE_LIMIT, TEXT_LIMIT
 
 PAGE_BLOCKS = 30
+PREVIEW_LIMIT = 3072
 WINDOW = 512 * 1024
 MAX_LINE = MESSAGE_LIMIT
 MAX_ROWS = 1024
+#: How far back the answer that ended a turn is looked for: a turn going on now stands after it,
+#: with every result its tools have read.
+_ANSWER_TAIL = 4 * 1024 * 1024
+_ANSWER_ROWS = 8 * MAX_ROWS
 MAX_ANCESTORS = 8
-_IMAGE_URL = re.compile(
+# Codex keeps a picture as a data URL, Claude as bare base64, twice in one record.
+_IMAGE = re.compile(
     rb'("image_url"[ \t\r]*:[ \t\r]*")data:image/[a-zA-Z0-9.+-]{1,48};base64,[A-Za-z0-9+/]+={0,2}"'
+    rb'|("(?:data|base64)"[ \t\r]*:[ \t\r]*")[A-Za-z0-9+/]{1024,}={0,2}"'
 )
 _DIGEST_KEY = secrets.token_bytes(32)
 _TOKEN = re.compile(r"([0-9]{1,20})\.([0-9]{1,6})\.([0-9]{1,20})\.(-?[0-9]{1,21})\.([0-9a-f]{32})")
@@ -71,8 +83,16 @@ def _short(text: str, limit: int) -> tuple[str, bool]:
 class Window:
     """Pinned to one already-open file and its length at the start of this GET."""
 
-    def __init__(self, source: Source, handle: BinaryIO, *, continuation: bool = False):
+    def __init__(
+        self,
+        source: Source,
+        handle: BinaryIO,
+        *,
+        continuation: bool = False,
+        finals: bool = False,
+    ):
         self.continuation = continuation
+        self.finals = finals
         self.source = source
         self.handle = handle
         info = os.fstat(handle.fileno())
@@ -136,7 +156,7 @@ class Window:
         # Only strip opaque image values inside the bounded window. Keep all JSON
         # delimiters for validation and sign the original bytes for later detail reads.
         if len(raw) > MAX_LINE:
-            raw = _IMAGE_URL.sub(rb'\1"', raw)
+            raw = _IMAGE.sub(lambda found: (found[1] or found[2]) + b'"', raw)
         row = record(raw)
         if row is None:
             return None
@@ -153,28 +173,61 @@ class Window:
             return None
 
     def progress(self) -> dict:
-        """Read only complete lines of the live tail. Do not produce detail tokens or results."""
-        start = max(0, self.size - MAX_LINE)
+        """The latest calls of a live journal, at most three, without detail tokens or results."""
+
+        tools = self._latest_tools(3)
+        return {"state": "ready" if tools else "unrecognized", "tools": tools}
+
+    def last_tool(self) -> str | None:
+        """The name of the latest call alone."""
+
+        tools = self._latest_tools(1)
+        return tools[0]["name"] if tools else None
+
+    def _latest_tools(self, most: int) -> list[dict]:
+        """The last calls in complete lines of the tail, oldest first."""
+
+        tools: list[dict] = []
+        for block in self._latest(tail=MAX_LINE, rows=MAX_ROWS, tools_only=True):
+            if "name" not in block:
+                continue
+            tool = {"name": block["name"]}
+            if "description" in block:
+                tool["description"] = block["description"].encode("utf-8", "replace").decode()
+            tools.append(tool)
+            if len(tools) == most:
+                break
+        return tools[::-1]
+
+    def last_message(self) -> str:
+        """The answer that ended the latest finished turn, or empty when the tail has none.
+
+        What the agent has said since, in a turn still going, is passed over for it. A journal
+        whose client marked no such answer gives the latest message.
+        """
+
+        latest = ""
+        for block in self._latest(tail=_ANSWER_TAIL, rows=_ANSWER_ROWS):
+            if block["kind"] != "assistant" or not (text := str(block.get("text", "")).strip()):
+                continue
+            if block.get("final"):
+                return text
+            latest = latest or text
+        return latest
+
+    def _latest(self, *, tail: int, rows: int, tools_only: bool = False) -> Iterator[dict]:
+        """The blocks in complete lines of the last `tail` bytes, newest first."""
+
+        start = max(0, self.size - tail)
         data = self._read(start, self.size - start)
         low = 0 if not start or self._read(start - 1, 1) == b"\n" else data.find(b"\n") + 1
         high = data.rfind(b"\n")
-        tools: list[dict] = []
-        for _ in range(MAX_ROWS):
+        for _ in range(rows):
             if high <= low:
-                break
+                return
             pos = max(low, data.rfind(b"\n", low, high) + 1)
-            blocks = self._blocks(data[pos:high], tools_only=True)
-            for block in reversed(blocks or []):
-                if "name" not in block:
-                    continue
-                tool = {"name": block["name"]}
-                if "description" in block:
-                    tool["description"] = block["description"].encode("utf-8", "replace").decode()
-                tools.append(tool)
-                if len(tools) == 3:
-                    return {"state": "ready", "tools": tools[::-1]}
+            yield from reversed(self._blocks(data[pos:high], tools_only=tools_only) or [])
             high = pos - 1
-        return {"state": "ready" if tools else "unrecognized", "tools": tools[::-1]}
 
     def detail(self, token: str) -> dict:
         cursor, separator, signed = token.partition(":")
@@ -203,7 +256,8 @@ class Window:
         return {"text": text, "truncated": cut or bool(block.get("truncated"))}
 
     def _message(self, block: dict, pos: int, part: int, raw: bytes, start: int = 0) -> dict:
-        text, cut = _short(block["text"][start:], TEXT_LIMIT if start else 3072)
+        whole = start or (self.finals and block.get("final"))
+        text, cut = _short(block["text"][start:], TEXT_LIMIT if whole else PREVIEW_LIMIT)
         chunk = {"text": text, "truncated": cut or bool(block.get("truncated"))}
         if cut:
             cursor = start + len(text)
@@ -243,9 +297,11 @@ class Window:
         elif text and self.continuation and kind in {"user", "assistant"}:
             item.update(self._message(block, pos, part, raw))
         elif text:
-            item["text"], item["truncated"] = _short(text, 3072)
+            item["text"], item["truncated"] = _short(text, PREVIEW_LIMIT)
         if block.get("truncated"):
             item["truncated"] = True
+        if self.finals and block.get("final"):
+            item["final"] = True
         return item
 
     def page(self, before: str, after: str) -> dict:

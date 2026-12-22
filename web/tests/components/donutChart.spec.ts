@@ -61,6 +61,15 @@ function mountRing(given: readonly RankedRow[] = rows, attach = false, rest?: st
   return chart
 }
 
+/** A part spent in tokens no price is known for. */
+const unpriced = (index: number): RankedRow => ({
+  key: `free-${index}`,
+  label: `Free ${index}`,
+  value: 0,
+  valueText: `${index} tokens without a price`,
+  unmeasured: true,
+})
+
 const sectors = (chart: ReturnType<typeof mountRing>) => chart.findAll('.donut-sector')
 /** The key of the sector focus stands on. */
 const focusedKey = () => (document.activeElement as SVGElement | null)?.dataset.key
@@ -234,6 +243,27 @@ describe('the ring of shares', () => {
     expect(sectors(chart)).toHaveLength(1)
     expect(tooltipOf(sectors(chart)[0]?.element as Element)?.text).toBe('60 min, 100% of the total')
     expect(seriesNames(chart)).toEqual(['low'])
+  })
+
+  it('names a part the measure has no figure for under its legend, with no sector and no share', () => {
+    const notes = (chart: ReturnType<typeof mountRing>) =>
+      chart.findAll('[data-absent]').map((one) => one.findAll('span').map((part) => part.text()))
+    const chart = mountRing([...rows.slice(0, 3), unpriced(7)])
+
+    expect(sectors(chart)).toHaveLength(3)
+    expect(seriesNames(chart)).toEqual(['high', 'medium', 'low'])
+    expect(notes(chart)).toEqual([['Free 7', '7 tokens without a price']])
+    // Past five the others are counted, and one more than five is named rather than counted.
+    const many = [1, 2, 3, 4, 5, 6, 7].map((index) => unpriced(index))
+    expect(notes(mountRing([...rows, ...many.slice(1)]))).toHaveLength(6)
+    expect(notes(mountRing([...rows, ...many])).at(-1)).toEqual(['Other, 2 more', ''])
+    // With nothing to draw it names them rather than saying nothing was spent.
+    const only = mountRing([unpriced(7)])
+    expect(only.find('.donut-ring').exists()).toBe(false)
+    expect(only.find('[role="status"]').exists()).toBe(false)
+    expect(notes(only)).toEqual([['Free 7', '7 tokens without a price']])
+    // Every part known: no such line.
+    expect(notes(mountRing())).toEqual([])
   })
 
   it('says there is nothing to split where no part is above zero', () => {

@@ -7,6 +7,7 @@ import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
+import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -22,12 +23,17 @@ const props = withDefaults(
     heading?: string
     reorderable?: boolean
     /**
+     * What a module has to say that nobody looked at yet, in words. Its entry bears a dot, and
+     * the words are the entry's hint and its description for a reader.
+     */
+    signals?: Partial<Record<ModuleId, string>>
+    /**
      * The page on show is one of the entry's own rows, which says it is the page: the entry
      * then says only that the reader is inside it, so one element of the rail is the page.
      */
     within?: boolean
   }>(),
-  { badges: () => ({}), heading: '', within: false },
+  { badges: () => ({}), heading: '', signals: () => ({}), within: false },
 )
 
 const emit = defineEmits<{
@@ -112,7 +118,7 @@ function currentState(module: ModuleManifest) {
         data-order-row
       >
         <button
-          v-tooltip.clipped="title"
+          v-tooltip.detail="{ text: signals[module.module_id], words: title }"
           type="button"
           class="nav-item"
           :class="`module-${module.module_id}`"
@@ -134,6 +140,15 @@ function currentState(module: ModuleManifest) {
             class="nav-item-count"
             placement="inline"
             :value="moduleBadge(module)"
+          />
+          <SemanticState
+            v-if="signals[module.module_id]"
+            class="nav-item-signal"
+            dimension="integration-health"
+            state="degraded"
+            variant="dot"
+            label=""
+            aria-hidden="true"
           />
         </button>
         <OrderGrip
@@ -204,15 +219,15 @@ function currentState(module: ModuleManifest) {
      line. */
   position: relative;
   display: grid;
-  grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto);
+  grid-template-columns: var(--size-nav-icon) minmax(0, auto);
   grid-auto-flow: column;
-  gap: var(--space-3);
+  gap: var(--space-nav-gap);
   justify-content: start;
   align-items: center;
   width: 100%;
   min-width: 0;
   min-height: var(--size-control-height);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-nav-inset);
   border: 0;
   color: var(--color-text-on-dark-muted);
   text-align: left;
@@ -259,14 +274,13 @@ function currentState(module: ModuleManifest) {
     padding-inline-end: var(--space-1);
   }
 
-  @container nav (150px <= width < 248px) {
-    gap: var(--space-2);
-    padding-inline-start: var(--space-1);
-  }
-
   .compact & {
     min-height: var(--size-control-height-compact);
   }
+}
+
+.nav-item-icon {
+  justify-self: center;
 }
 
 .nav-item-count {
@@ -327,11 +341,11 @@ function currentState(module: ModuleManifest) {
      specificity than a host can reach with one class. Placing the two in the same
      grid cell overrides nothing the badge said — a host that has to outrank a
      child's own rule is a host reaching past what the child agreed to. */
-  :is(.nav-item-icon, .nav-item-count) {
+  :is(.nav-item-icon, .nav-item-count, .nav-item-signal) {
     grid-area: 1/1;
   }
 
-  .nav-item-count {
+  :is(.nav-item-count, .nav-item-signal) {
     place-self: start end;
   }
 }

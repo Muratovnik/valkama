@@ -9,6 +9,11 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { board, item, placeRight, space_ref, workspace } from '../support/workspaceTabs.ts'
 
+const to = (reference: string) => ({
+  ...board,
+  entity: planningWorkItemEntity({ ...item, reference }),
+})
+
 describe('workspace destinations', () => {
   it.each([false, true])(
     'keeps the card with its board until explicitly split, compact=%s',
@@ -82,6 +87,27 @@ describe('workspace destinations', () => {
     state.groupAction({ kind: 'join' })
     expect(state.visibleKeys.value).toEqual([source])
     expect(state.openCard(source)).toBeUndefined()
+  })
+
+  it('reads cards on in one tab and leads back to their board', async () => {
+    const state = workspace()
+    const source = state.active.value
+    const labels = () => state.tabs.value.map((row) => row.label)
+    state.openFromWorkspace(source, to('TEAM-8'))
+    await nextTick()
+    const card = state.active.value
+    state.openConversation({ session_id: 'other' }, 'Elsewhere')
+    state.select(card)
+    await nextTick()
+    state.turnCard(card, to('TEAM-9'))
+    await nextTick()
+    expect(labels()).toEqual(['TEAM', 'TEAM-9', 'Elsewhere'])
+    expect(state.active.value).toBe(card)
+
+    state.turnCard(card)
+    await nextTick()
+    expect(labels()).toEqual(['TEAM', 'Elsewhere'])
+    expect(state.active.value).toBe(source)
   })
 
   it('leaves an unrelated pane in place on the way to a card and back', async () => {
@@ -162,6 +188,15 @@ describe('workspace destinations', () => {
   ])('keeps the distinguishing words of %s alongside its beginning', (label, other, end) => {
     const parts = workspaceLabelParts(label, [{ label }, { label: other }])
     expect(parts).toEqual([label.slice(0, -end.length), end])
+  })
+
+  it('calls a conversation what its session goes by now, whatever opened it', () => {
+    const state = workspace()
+    state.openTranscript({ client: 'codex', session_id: '01a29a4e-67c5-7000-8000-000000000001' })
+    const [opened] = state.tabs.value.slice(-1)
+    expect(opened.label).toBe('codex · 01a29a4e-67c5')
+    state.nameConversation(opened.key, 'Build the demo')
+    expect(state.tabs.value.at(-1)?.label).toBe('Build the demo')
   })
 
   it('updates the same conversation and distinguishes equal titles from separate spaces', () => {

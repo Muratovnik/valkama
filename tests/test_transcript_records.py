@@ -67,6 +67,18 @@ class ClaudeTranscriptTests(unittest.TestCase):
             ],
         )
 
+    def test_only_a_reply_that_ended_its_turn_is_final(self):
+        def reply(reason, role="assistant", content=None):
+            row = claude(role, content or [{"type": "text", "text": "done"}])
+            row["message"]["stop_reason"] = reason
+            return self.read(row)[0].get("final")
+
+        self.assertTrue(reply("end_turn"))
+        self.assertTrue(reply("end_turn", content="done"))
+        for reason in ("tool_use", "pause_turn", None):
+            self.assertIsNone(reply(reason), reason)
+        self.assertIsNone(reply("end_turn", role="user"))
+
     def test_result_belongs_to_tool_and_only_typed_child_can_be_followed(self):
         parts = [
             {
@@ -91,6 +103,22 @@ class ClaudeTranscriptTests(unittest.TestCase):
         row["toolUseResult"]["agentId"] = "../another"
         self.assertEqual(self.read(row), [result])
         self.assertEqual(self.read(claude("user", '{"agentId":"a9b5"}'))[0]["kind"], "user")
+
+    def test_a_tool_the_models_server_ran_has_its_result_in_the_reply(self):
+        def answered(content: dict) -> list[dict]:
+            part = {"type": "server_tool_use", "id": "s1", "name": "advisor", "input": {}}
+            came = {"type": "advisor_tool_result", "tool_use_id": "s1", "content": content}
+            return self.read(claude("assistant", [part, came]))
+
+        for content, status in (
+            ({"type": "advisor_redacted_result", "encrypted_content": "secret"}, "ok"),
+            ({"type": "advisor_tool_result_error", "error_code": "secret"}, "error"),
+        ):
+            call, result = answered(content)
+            self.assertEqual(call["call_id"], "s1")
+            self.assertEqual(
+                result, {"kind": "result", "status": status, "at": AT, "call_id": "s1"}
+            )
 
     def test_main_fork_and_sibling_content_do_not_mix(self):
         row = claude("assistant", "child reply", agentId="a1", isSidechain=True)
@@ -211,6 +239,25 @@ class CodexTranscriptTests(unittest.TestCase):
         )
         self.assertEqual(self.read(user), [])
         self.assertEqual(self.read(user, CHILD)[0], {"kind": "user", "text": "next", "at": AT})
+
+    def test_only_a_message_of_the_final_phase_is_final(self):
+        def said(**phase):
+            text = [{"type": "output_text", "text": "done"}]
+            row = codex("response_item", type="message", role="assistant", content=text, **phase)
+            return self.read(row)[0].get("final")
+
+        self.assertTrue(said(phase="final_answer"))
+        self.assertIsNone(said(phase="commentary"))
+        self.assertIsNone(said())
+        text = [{"type": "Text", "text": "done"}]
+        forked = codex(
+            "event_msg",
+            type="item_completed",
+            thread_id=SESSION,
+            item={"type": "AgentMessage", "phase": "final_answer", "content": text},
+        )
+        answer = self.driver.read_transcript_record(forked, session_id=SESSION, thread_only=True)
+        self.assertTrue(answer[0]["final"])
 
     def test_commands_and_results_drop_opaque_fields_and_unconfirmed_status(self):
         command = codex(

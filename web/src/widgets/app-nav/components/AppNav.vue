@@ -18,10 +18,12 @@ import { useI18n } from 'vue-i18n'
 import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
+import NavListHeading from '@/widgets/app-nav/components/NavListHeading.vue'
 import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
+import { useDiagnosticsSignal } from '@/widgets/app-nav/composables/useDiagnosticsSignal.ts'
 import { useNavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
@@ -51,12 +53,12 @@ import {
 } from '@/shared/lib/shellLayout.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
-import CountBadge from '@/shared/ui/CountBadge.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
+import SemanticState from '@/shared/ui/SemanticState.vue'
 import SidePanel from '@/shared/ui/SidePanel.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
@@ -113,7 +115,7 @@ const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities'
 const destinations = computed(() =>
   GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
 )
-const spacesIcon = computed(
+const planningIcon = computed(
   () =>
     destinations.value.find((module) => module.module_id === 'planning')?.icon_key ??
     'layout-dashboard',
@@ -121,6 +123,11 @@ const spacesIcon = computed(
 
 const systemModules = computed(() =>
   props.modules.filter((module) => module.navigation_group === 'system'),
+)
+
+const diagnosticsSignal = useDiagnosticsSignal()
+const signals = computed(() =>
+  diagnosticsSignal.value ? { settings: diagnosticsSignal.value } : undefined,
 )
 
 const navOpen = useNavOpen()
@@ -135,10 +142,10 @@ const overview = computed(() => props.active === 'planning' && !props.currentSpa
 const queueAction = computed(() =>
   t(liveExpanded.value ? 'liveWork.hideQueue' : 'liveWork.showQueue'),
 )
-const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
 const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
 const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.queue')))
+const liveCount = computed(() => (liveStore.stale ? 0 : liveStore.count))
 const liveName = computed(() =>
   liveStore.stale || !liveStore.frame
     ? liveLabel.value
@@ -227,13 +234,13 @@ const sections = computed(() => {
   const order = arrange('sections', DEFAULT_SECTIONS, (key) => key)
   const expanded = !folded.value && !across.value
   return (expanded ? order.rows : DEFAULT_SECTIONS).map((key, index) => {
-    const label = t(key === 'work' ? 'liveWork.queue' : 'liveWork.spaces')
+    const label = t(key === 'work' ? 'liveWork.queue' : 'liveWork.chats')
     const controls = expanded ? order.controls(index, label) : undefined
     return {
       key,
       controls,
       shortcut: controls?.shortcut,
-      moveLabel: key === 'spaces' ? t('liveWork.moveSpaces') : t('liveWork.move', { name: label }),
+      moveLabel: t('liveWork.move', { name: label }),
     }
   })
 })
@@ -406,7 +413,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       />
       <VButton
         v-if="across"
-        v-tooltip.name="t('modules.label')"
+        v-tooltip.name="{ text: t('modules.label'), note: diagnosticsSignal }"
         class="nav-destinations"
         size="compact"
         variant="ghost"
@@ -421,6 +428,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           :size="18"
         />
         {{ t('modules.compactLabel') }}
+        <SemanticState
+          v-if="diagnosticsSignal"
+          dimension="integration-health"
+          state="degraded"
+          variant="dot"
+          label=""
+          aria-hidden="true"
+        />
       </VButton>
     </div>
 
@@ -460,6 +475,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @requests="openCommand('requests')"
           />
           <NavModuleList
+            :class="{ 'nav-awaiting': !destinations.length }"
             :active="active"
             :badges="badges"
             :compact="!across"
@@ -493,31 +509,20 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @go="go"
               >
                 <template #heading>
-                  <VButton
+                  <NavListHeading
                     :id="liveFoldId"
-                    v-tooltip.clipped="liveLabel"
                     class="nav-entry-fold"
-                    size="inline"
-                    variant="text"
-                    :aria-label="liveName"
-                    :aria-description="queueAction"
-                    :aria-expanded="liveExpanded"
-                    :aria-controls="liveControls"
+                    icon="live-work"
+                    :label="liveLabel"
+                    :name="liveName"
+                    :action="queueAction"
+                    :count="liveCount"
+                    :expanded="liveExpanded"
+                    :controls="liveControls"
                     :aria-keyshortcuts="section.controls?.keys"
                     @keydown="section.shortcut"
                     @click="toggleLive"
-                  >
-                    <VIcon
-                      :name="queueArrow"
-                      :size="16"
-                    />
-                    <span class="one-line">{{ liveLabel }}</span>
-                    <CountBadge
-                      v-if="liveStore.count && !liveStore.stale"
-                      placement="inline"
-                      :value="liveStore.count"
-                    />
-                  </VButton>
+                  />
                 </template>
                 <template #order>
                   <OrderGrip
@@ -543,7 +548,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 :shown="liveShown"
                 :target="liveTarget"
                 :touch="across"
-                @home="home"
                 @go="go"
                 @open-session="openSession"
               >
@@ -585,7 +589,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                     icon
                   >
                     <VIcon
-                      :name="spacesIcon"
+                      :name="planningIcon"
                       :size="20"
                     />
                   </VButton>
@@ -602,7 +606,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @click="showSpaces"
               >
                 <VIcon
-                  :name="spacesIcon"
+                  name="conversations"
                   :size="20"
                 />
               </VButton>
@@ -626,32 +630,31 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @refresh="emit('refresh')"
             @settled="settle"
           />
-          <VButton
-            v-tooltip.name="{ text: t('workCommands.help'), clipped: !folded }"
-            class="nav-help"
-            size="compact"
-            variant="text"
-            :class="{ 'nav-help-wide': !folded }"
-            :aria-label="t('workCommands.help')"
-            :icon="folded"
-            @click="openCommand('help')"
-          >
-            <span
-              class="nav-help-mark"
-              aria-hidden="true"
-              >?</span
-            >
-            <span v-if="!folded">{{ t('workCommands.help') }}</span>
-          </VButton>
           <div class="nav-tools">
             <NavModuleList
               v-if="systemModules.length"
               :active="active"
               :badges="badges"
               :modules="systemModules"
+              :signals="signals"
               @navigate="forwardNavigate"
               @prefetch="forwardPrefetch"
             />
+            <VButton
+              v-tooltip.name="t('workCommands.help')"
+              class="nav-help"
+              size="compact"
+              variant="ghost"
+              :aria-label="t('workCommands.help')"
+              icon
+              @click="openCommand('help')"
+            >
+              <span
+                class="nav-help-mark"
+                aria-hidden="true"
+                >?</span
+              >
+            </VButton>
             <VButton
               v-if="!across"
               v-tooltip.name="toggleName"
@@ -677,6 +680,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     <slot
       name="help"
       :open="helpOpen"
+      :rail="!across"
       :close="closeHelp"
     />
     <OverlayResizer
@@ -757,8 +761,15 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   letter-spacing: -0.02em;
 }
 
-/* Everything under the head: the middle, then the foot at the floor of the rail. */
+/* Everything under the head: the middle, then the foot at the floor of the rail. Every row of it
+   starts the same way, an icon, a sign or an arrow in one column (`--size-nav-icon`) and its words
+   after it, at `--space-nav-lead`: the entries, the headings of the lists and the rows in them. */
 .app-nav-frame {
+  --space-nav-inset: var(--space-3);
+  --size-nav-icon: 22px;
+  --space-nav-gap: var(--space-3);
+  --space-nav-lead: calc(var(--space-nav-inset) + var(--size-nav-icon) + var(--space-nav-gap));
+
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -771,13 +782,11 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
    scroll clips those too: placed against the rail, they ran past the window's floor and
    scrolled the whole page. */
 .app-nav {
-  --nav-section-icon-width: 22px;
-
   position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-3);
   min-width: 0;
   min-height: 0;
   padding: var(--space-2) var(--space-3);
@@ -792,31 +801,24 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   }
 }
 
-.nav-live-group {
-  --nav-label-start: calc(2 * var(--space-3) + var(--nav-section-icon-width));
-  --nav-activity-share: 62%;
+/* The room of the four built-in destinations, so the lists below do not drop when they arrive. */
+.nav-awaiting {
+  min-height: calc(4 * var(--size-control-height-compact) + 3 * var(--space-half));
+}
 
+.nav-live-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-3);
   min-height: calc(7 * var(--size-control-height));
 }
 
 .nav-live {
-  flex: 1 1 var(--nav-activity-share);
+  flex: 1 1 50%;
   max-height: max-content;
 
   &.nav-live-folded {
     flex: none;
-  }
-
-  & .nav-entry-fold {
-    flex: 1;
-    gap: var(--space-2);
-    justify-content: flex-start;
-    min-inline-size: 0;
-    padding-inline: var(--space-2);
-    font-weight: 600;
   }
 }
 
@@ -840,27 +842,16 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 .nav-help {
-  justify-self: center;
-}
-
-.nav-help-wide {
-  gap: var(--space-3);
-  justify-content: flex-start;
-  width: 100%;
-  text-align: start;
-  white-space: normal;
+  color: var(--color-text-on-dark-muted);
 }
 
 .nav-help-mark {
-  flex: none;
-  width: var(--nav-section-icon-width, 22px);
   text-align: center;
 }
 
 .nav-tools {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
 }
 
@@ -880,14 +871,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 @container nav (150px <= width < 248px) {
+  .app-nav-frame {
+    --space-nav-inset: var(--space-1);
+    --space-nav-gap: var(--space-2);
+  }
+
   .app-nav:not(.app-nav-compact),
   .nav-utility {
     padding-inline: var(--space-1);
-  }
-
-  .nav-live .nav-entry-fold {
-    gap: var(--space-1);
-    padding-inline-start: var(--space-1);
   }
 }
 

@@ -35,6 +35,7 @@ import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
+import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
@@ -50,6 +51,7 @@ import { workItemChainMessages } from '@/shared/i18n/workItemChainMessages.ts'
 import { workItemClosingMessages } from '@/shared/i18n/workItemClosingMessages.ts'
 import { workItemComposeMessages } from '@/shared/i18n/workItemComposeMessages.ts'
 import { workItemDividingMessages } from '@/shared/i18n/workItemDividingMessages.ts'
+import { workItemEvidenceMessages } from '@/shared/i18n/workItemEvidenceMessages.ts'
 import { workItemFacetMessages } from '@/shared/i18n/workItemFacetMessages.ts'
 import { workItemFactMessages } from '@/shared/i18n/workItemFactMessages.ts'
 import { workItemHeadMessages } from '@/shared/i18n/workItemHeadMessages.ts'
@@ -82,8 +84,8 @@ export const en = {
   },
   workBrief: workBriefMessages.en,
   listVisit: {
-    previous: 'Previous list item',
-    next: 'Next list item',
+    previous: 'Previous item',
+    next: 'Next item',
     position: '{position} of {total}',
     gone: 'Item no longer matches',
     changed: 'Some items no longer match',
@@ -91,6 +93,7 @@ export const en = {
   workTiming: workItemFactMessages.en.workTiming,
   triageReview: {
     keep: 'Keep in {state}',
+    ended: 'Triage is done: this view holds nothing else to decide.',
     position: '{reference} · {position} of {total}',
     failed: 'Could not mark this item as reviewed.',
   },
@@ -99,6 +102,14 @@ export const en = {
     createHint: 'Create a task · {key} while a task has focus',
     help: 'Keyboard shortcuts',
     panes: 'Move between visible tab groups',
+    shell: 'Panel and tabs',
+    tabWalk: 'Go to the next tab while a tab has focus',
+    tabMove: 'Move the focused tab',
+    tabClose: 'Close the focused tab',
+    readerClose: 'Close the open card, conversation or document',
+    railMove: 'Move the focused section, space or conversation',
+    railWidth: 'Resize the panel while its edge has focus',
+    railFold: 'Fold or unfold the panel while its edge has focus',
     open: 'Open the focused task',
     copyLink: 'Copy task link',
     previous: 'Focus previous item',
@@ -173,6 +184,7 @@ export const en = {
   },
   navigation: {
     home: 'Go to Spaces',
+    diagnosticsNew: 'New remarks in diagnostics: {count}',
     resize: 'Navigation width',
   },
   language: {
@@ -502,7 +514,7 @@ export const en = {
       'web-build-missing': {
         title: 'Interface build — Missing',
         detail: 'The built web interface is missing.',
-        fix: 'Run npm ci and then npm run build in the web directory.',
+        fix: 'Build the interface: run the command below in the web directory.',
       },
       ...doctorSkillMessages.en,
       ...doctorArchiveMessages.en,
@@ -775,6 +787,7 @@ export const en = {
     ...workItemFacetMessages.en,
     ...workItemHeadMessages.en,
     ...workItemFactMessages.en,
+    evidence: workItemEvidenceMessages.en,
     ...workItemNextStepMessages.en,
     ...workItemWatchMessages.en,
     filter: workFilterMessages.en.filter,
@@ -822,11 +835,17 @@ export const en = {
         label: 'What should the owner check?',
         missing: 'Enter what the owner should check.',
       },
+      to_fix: {
+        label: 'What to fix',
+        missing: 'Enter what to fix.',
+      },
       reason: {
         label: 'External reason for blocking',
         missing: 'Enter the external reason for blocking.',
       },
     },
+    moveConflict:
+      'The work changed before the move reached it. The board shows where it is now; try again.',
     refusal: {
       transition: 'Moving to “{state}” was refused',
       claim: 'The claim was refused',
@@ -840,13 +859,7 @@ export const en = {
       conflict: 'The work changed while it was open. It has been reloaded; try again.',
       reason: 'The service said: {reason}',
       dismiss: 'Dismiss',
-      guard: {
-        summary: 'There is no closing summary: say what was done and what comes next.',
-        checklist: 'Some conditions are still open.',
-        executor: 'The work has no executor.',
-        blocker: 'Moving to Blocked requires an external reason.',
-        transition: 'The workflow has no such transition.',
-      },
+      guard: refusalGuardMessages.en,
       action: {
         summary: 'Write the outcome',
         checklist: 'Go to the conditions',
@@ -872,9 +885,6 @@ export const en = {
     create: 'New task',
     cancel: 'Cancel',
     checklist: 'Conditions',
-    reviewOpen: 'Incomplete',
-    reviewConfirm: 'Needs confirmation',
-    reviewUnchecked: 'Marked done without a check',
     reviewDescription: 'Task description',
     reviewQuestions: 'Other questions on this task',
     reviewPartial: 'Only some questions could be read.',
@@ -882,9 +892,7 @@ export const en = {
     reviewReworded: 'Changed conditions',
     reviewMoved: 'Moved to {to}: {n}',
     checkEvidence: 'Condition checks',
-    checkEmpty: 'No checks recorded.',
     checkRuns: 'Recent runs ({n})',
-    checkPaths: 'Changed files missing from the outcome',
     checkIncomplete: 'Some changes could not be read.',
     checkRevision: 'item revision {n}',
     checkExit: 'exit code {n}',

@@ -16,7 +16,7 @@ import unittest
 import uuid
 from unittest import mock
 
-from server import store
+from server import mcp_surface, store
 from server.planning import api, model, service
 from tests.planning_fixtures import standing_in
 
@@ -293,6 +293,115 @@ class ReleaseRequeuesWorkTests(ClaimMoveTestCase):
         # A release still keeps the holder rule: nothing at work stands unheld.
         released = self.claim(reference, release=True, move_state=False)
         self.assertEqual({"from": "dev", "to": "ready"}, released["requeued"])
+
+
+SUMMARY = {"done": "The export.", "next": "Nothing."}
+
+
+class LeftWithSummaryTests(ClaimMoveTestCase):
+    """An open task nobody holds that already has a closing summary is told apart from one
+    never begun, where work is chosen and where it is taken, and the queue is unchanged."""
+
+    def summarized(self, state: str | None, **fields: object) -> str:
+        reference = self.deferred() if state == "deferred" else self.item(state, **fields)
+        service.set_summary(self.conn, reference, SUMMARY, author="earlier")
+        return reference
+
+    def deferred(self) -> str:
+        reference = self.item("ready")
+        service.defer_work_item(self.conn, reference, until="2099-01-01", reason="later")
+        return reference
+
+    def tool(self, name: str, **arguments: object) -> dict:
+        return mcp_surface.call_tool(self.conn, name, {"author": "agent", **arguments})
+
+    def marked(self, reference: str) -> bool:
+        """What the list, the brief and the full record, the card and an agent's row say,
+        which must agree."""
+
+        listed = {
+            item["reference"]: item
+            for item in service.list_work_items(self.conn, space=self.key, limit=None)
+        }
+        rows = {
+            row["reference"]: row
+            for row in mcp_surface.call_tool(self.conn, "list_work_items", {"space": self.key})[
+                "work_items"
+            ]
+        }
+        said = {
+            record.get("left_with_summary")
+            for record in (
+                listed[reference],
+                service.get_work_item_brief(self.conn, reference),
+                service.get_work_item(self.conn, reference),
+                mcp_surface.call_tool(self.conn, "get_work_item", {"id": reference}),
+                rows[reference],
+            )
+        }
+        self.assertEqual(1, len(said), said)
+        return said.pop() is True
+
+    def test_only_unheld_work_a_claim_would_start_is_marked(self) -> None:
+        for state in ("triage", "deferred", "ready"):
+            with self.subTest(state):
+                self.assertTrue(self.marked(self.summarized(state)))
+                bare = self.deferred() if state == "deferred" else self.item(state)
+                self.assertFalse(self.marked(bare))
+        # A summary on work under way, in review, blocked or closed is the ordinary course.
+        for state in ("review", "blocked", "done", "cancelled"):
+            with self.subTest(state):
+                self.assertFalse(self.marked(self.summarized(state)))
+        held = self.item("ready")
+        self.claim(held)
+        service.set_summary(self.conn, held, SUMMARY, author="agent")
+        self.assertFalse(self.marked(held))
+        # Given back with its summary, it reads as work to begin again.
+        self.claim(held, release=True)
+        self.assertTrue(self.marked(held))
+        self.assertFalse(self.marked(self.summarized(None, kind="goal")))
+
+    def test_a_reopened_task_keeps_its_summary_and_the_mark(self) -> None:
+        reference = self.item("ready")
+        self.claim(reference)
+        service.set_summary(self.conn, reference, SUMMARY, author="agent")
+        service.transition_work_item(self.conn, reference, "done", author="agent")
+        self.assertFalse(self.marked(reference))
+        service.transition_work_item(self.conn, reference, "ready", author="agent")
+        self.assertTrue(self.marked(reference))
+
+    def test_every_claim_that_starts_such_a_task_says_so(self) -> None:
+        started = {"from": "ready", "to": "dev", "left_with_summary": True}
+        named = self.summarized("ready")
+        self.assertEqual(started, self.tool("claim_work_item", id=named)["started"])
+        verbose = self.summarized("ready")
+        answer = self.tool("claim_work_item", id=verbose, verbose=True)
+        self.assertEqual(started, answer["started"])
+        stepped = self.summarized("ready")
+        service.set_checklist(self.conn, stepped, ["One step"])
+        step = service.get_work_item(self.conn, stepped)["checklist"][0]["id"]
+        answer = self.tool("claim_work_item_checklist_item", id=stepped, item_id=step)
+        self.assertEqual(started, answer["started"])
+        queued = self.summarized("ready")
+        taken = self.tool("claim_ready_work_item", space=self.key)["work_item"]
+        self.assertEqual((queued, started), (taken["reference"], taken["started"]))
+        self.assertEqual(SUMMARY, taken["summary"])
+
+    def test_a_summary_the_claiming_call_writes_itself_is_not_an_earlier_one(self) -> None:
+        reference = self.item("ready")
+        answer = self.tool("apply_work_item_changes", id=reference, claim=True, summary=SUMMARY)
+        self.assertEqual({"from": "ready", "to": "dev"}, answer["started"])
+
+    def test_the_queue_gives_such_a_task_in_its_usual_place(self) -> None:
+        first = self.item("ready", priority="high")
+        second = self.summarized("ready", priority="medium")
+        third = self.item("ready", priority="low")
+        rows = service.list_work_items(self.conn, space=self.key, limit=None)
+        self.assertEqual(
+            [(first, 1), (second, 2), (third, 3)],
+            [(row["reference"], row["queue_order"]) for row in rows],
+        )
+        self.assertEqual([[], [], []], [row["withheld"] for row in rows])
 
 
 if __name__ == "__main__":

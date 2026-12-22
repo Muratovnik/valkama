@@ -2,10 +2,9 @@
 /**
  * A write the server refused: what was refused, why, and what to do about it.
  *
- * The reason is the server's own sentence, because it is the one that knows
- * which step is open or who holds the claim. Each guard it names gets a line in
- * the reader's language and, where the inspector can do the next thing itself,
- * the button that does it. Carrying the move through anyway is offered only when
+ * Each guard the server names gets a line in the reader's language and, where the
+ * inspector can do the next thing itself, the button that does it. The server's own
+ * sentence, which is English, follows only where a reason has no words here. Carrying the move through anyway is offered only when
  * the server accepts an override, and only after a second, explicit answer.
  *
  * The server's sentence is held to three lines. It names every refused guard at
@@ -20,6 +19,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { RefusalNotice } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
+import { refusalWords } from '@/shared/lib/refusalWords.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -29,17 +29,16 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{ busy: boolean; notice: RefusalNotice }>()
 const emit = defineEmits<{ dismiss: []; force: []; guard: [name: string] }>()
 const { t, te } = useI18n()
+const said = computed(() => refusalWords(props.notice.reason, t))
 const confirming = ref(false)
 
 /** The guards this inspector can explain, each with the action it can take for it. */
 const steps = computed(() =>
-  (props.notice.guards ?? [])
-    .filter((guard) => te(`workItem.refusal.guard.${guard}`))
-    .map((guard) => ({
-      guard,
-      hint: t(`workItem.refusal.guard.${guard}`),
-      action: te(`workItem.refusal.action.${guard}`) ? t(`workItem.refusal.action.${guard}`) : '',
-    })),
+  said.value.words.map(({ guard, text }) => ({
+    guard,
+    hint: text,
+    action: te(`workItem.refusal.action.${guard}`) ? t(`workItem.refusal.action.${guard}`) : '',
+  })),
 )
 
 function force() {
@@ -87,6 +86,7 @@ function force() {
       </li>
     </ul>
     <CollapsibleText
+      v-if="!said.complete"
       class="refusal-reason"
       format="plain"
       :text="t('workItem.refusal.reason', { reason: notice.reason })"

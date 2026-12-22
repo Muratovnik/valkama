@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .transcript_text import block, command_block, file_token, text_parts, thread_uuid, tool_summary
 
+#: The reasons a reply gives for stopping that end its turn, unlike a call to a tool.
+ENDS_TURN = frozenset({"end_turn", "stop_sequence", "max_tokens", "refusal"})
 _REMINDER = re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.DOTALL)
 
 
@@ -115,8 +117,9 @@ def read_transcript_record(
         ]
     origin = row.get("origin")
     human = not isinstance(origin, dict) or origin.get("kind") == "human"
+    final = role == "assistant" and message.get("stop_reason") in ENDS_TURN
     if isinstance(content, str):
-        return _message(role, row, content) if role == "assistant" or human else []
+        return _message(role, row, content, final=final) if role == "assistant" or human else []
     if not isinstance(content, list):
         return []
     items = []
@@ -125,7 +128,7 @@ def read_transcript_record(
             continue
         kind = part.get("type")
         if kind == "text" and (role == "assistant" or human):
-            items.extend(_message(role, row, part.get("text")))
+            items.extend(_message(role, row, part.get("text"), final=final))
         elif role == "assistant" and kind in ("tool_use", "server_tool_use"):
             items.append(
                 command_block(
@@ -148,6 +151,8 @@ def read_transcript_record(
             if isinstance(error, bool):
                 result["status"] = "error" if error else "ok"
             items.append(result)
+        elif role == "assistant" and isinstance(kind, str) and kind.endswith("_tool_result"):
+            items.append(_served(row, part, kind))
     detail = row.get("toolUseResult")
     if isinstance(detail, dict) and any(item["kind"] == "result" for item in items):
         child = detail.get("agentId")
@@ -158,7 +163,20 @@ def read_transcript_record(
     return items
 
 
-def _message(role: str, row: dict, text: object) -> list[dict]:
+def _served(row: dict, part: dict, kind: str) -> dict:
+    """The result of a tool the model's own server ran, which its reply carries.
+
+    What it holds is encrypted or a shape of its own, so only that it came and whether it
+    failed are said.
+    """
+    result = block("result", row, call_id=part.get("tool_use_id"))
+    content = part.get("content")
+    failed = isinstance(content, dict) and content.get("type") == f"{kind}_error"
+    result["status"] = "error" if failed else "ok"
+    return result
+
+
+def _message(role: str, row: dict, text: object, *, final: bool = False) -> list[dict]:
     if not isinstance(text, str) or not text:
         return []
     if role == "user" and text.lstrip().startswith(
@@ -166,5 +184,7 @@ def _message(role: str, row: dict, text: object) -> list[dict]:
     ):
         return []
     item = block(role, row, [text])
+    if final:
+        item["final"] = True
     item["text"] = _REMINDER.sub("", item["text"])
     return [item] if item["text"].strip() else []

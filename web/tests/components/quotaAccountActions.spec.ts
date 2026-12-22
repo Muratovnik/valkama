@@ -42,6 +42,7 @@ const ACCOUNT: QuotaAccount = {
   organization_name: null,
   plan: null,
   no_source: false,
+  unread_time_share: null,
   windows: [],
 }
 /** The card of an organization that worked and that no source read. */
@@ -51,6 +52,7 @@ const UNREAD: QuotaAccount = {
   account_uuid: null,
   weekly_reset: null,
   no_source: true,
+  unread_time_share: 0.99,
 }
 
 const drawNothing = () => h('div')

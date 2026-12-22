@@ -69,6 +69,7 @@ import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useIn
 import { useInspectorWrites } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 import { useQuestionReveal } from '@/widgets/work-item-inspector/utils/useQuestionReveal.ts'
 import { useTakeoverQuestion } from '@/widgets/work-item-inspector/utils/useTakeoverQuestion.ts'
+import { useTriageFlow } from '@/widgets/work-item-inspector/utils/useTriageFlow.ts'
 import { useWorkItemChain } from '@/widgets/work-item-inspector/utils/useWorkItemChain.ts'
 import { watchInspectorRefresh } from '@/widgets/work-item-inspector/utils/watchInspectorRefresh.ts'
 
@@ -152,7 +153,8 @@ const props = defineProps<{
   timing?: WorkItemBrief['timing']
   transitionRequest?: string | null
   triageFocus?: boolean
-  triageQueue?: readonly string[] | null
+  /** Where the card stands among those a triage review of the host's view goes through. */
+  triagePlace?: { position: number; total: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -167,7 +169,10 @@ const emit = defineEmits<{
   /** The address's order has reached this card and is spent, whatever it finds. */
   'question-taken': []
   'transition-request-taken': []
-  'triage-next': [reference: string | null]
+  /** The card under review is decided: left in triage or moved out of it. */
+  'triage-decided': [reference: string]
+  /** A neighbour in the view the card was opened from. */
+  'visit': [reference: string]
 }>()
 
 const { t } = useI18n()
@@ -287,7 +292,19 @@ function retryRead() {
   void load()
 }
 
-const reloaded = () => load().then(() => emit('changed'))
+/** The review goes on once the card is decided, through the draft guard. */
+function triageDecided() {
+  const { reference } = props
+  void leave(() => emit('triage-decided', reference))
+}
+const settling = ref(false)
+async function reloaded() {
+  settling.value = true
+  await load()
+  settling.value = false
+  emit('changed')
+}
+const goOn = (reference: string) => void leave(() => emit('visit', reference))
 
 const {
   attachMemory,
@@ -315,6 +332,13 @@ const {
   reference: () => props.reference,
   workflow: () => props.workflow,
   writable: () => props.writable,
+})
+const { underReview } = useTriageFlow({
+  item,
+  place: () => props.triagePlace,
+  writing: () => busy.value || settling.value,
+  asking: () => Boolean(closing.shown.value ?? closing.asking.value ?? closing.dividing.value),
+  decided: triageDecided,
 })
 
 watch(
@@ -373,6 +397,11 @@ function openFrom(to: string, before?: () => void) {
 }
 
 const title = computed(() => item.value?.title || props.reference)
+/** One number is said once: the bar's place covers the review's while the view is all triage. */
+const triagePlaced = computed(() => {
+  const { neighbours, triagePlace } = props
+  return neighbours?.position === triagePlace?.position && neighbours?.total === triagePlace?.total
+})
 const target = computed(() => inspectorTarget(props))
 // The window says which card is open, by the title the card read.
 useShownCardTitle(() => {
@@ -496,7 +525,7 @@ defineExpose({ close, openFrom, dirty })
       <InspectorNeighbours
         v-if="neighbours"
         :place="neighbours"
-        @open="openFrom"
+        @open="goOn"
       />
       <InspectorControls
         :back="canGoBack"
@@ -553,12 +582,13 @@ defineExpose({ close, openFrom, dirty })
         standalone
       />
       <InspectorTriageDecision
-        v-if="writable && triageQueue"
+        v-if="writable && underReview"
         :item="item"
-        :queue="triageQueue"
+        :place="triagePlace ?? null"
+        :placed="triagePlaced"
         :take-focus="triageFocus"
         :busy="busy"
-        @next="(reference) => void follow(() => emit('triage-next', reference))"
+        @decided="triageDecided"
         @changed="emit('changed')"
       />
       <InspectorFacts
@@ -652,7 +682,7 @@ defineExpose({ close, openFrom, dirty })
             >
               <div class="brief-destination">
                 <span>{{
-                  t('workBrief.destination', { session: payload.claim.executor.session })
+                  `${t('workBrief.destination', { session: payload.claim.executor.session })} `
                 }}</span>
                 <ExecutorLink
                   :holder="payload.claim.holder"

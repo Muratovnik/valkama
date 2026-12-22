@@ -175,7 +175,7 @@ describe('a step its former holder marked', () => {
       props: { reread, item: record, writable: true },
       global: {
         plugins: [i18n()],
-        stubs: { InspectorDescription: true, InspectorDiscussion: true, InspectorSummary: true },
+        stubs: { InspectorDescription: true, InspectorDiscussion: true, WorkItemOutcome: true },
       },
     })
     const marks = wrapper.findAll('.step-row')

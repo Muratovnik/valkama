@@ -248,6 +248,12 @@ function askedOf(arg = ''): Tooltip['asked'] {
   return side ? { align: along === 'start' ? 'start' : 'center', side } : null
 }
 
+/** The kind the template states; a detail with nothing to add is the `clipped` hint of its words. */
+function kindOf(modifiers: Partial<Record<TooltipKind, boolean>>, detail: string) {
+  const stated = KINDS.find((each) => modifiers[each])
+  return stated === 'detail' && !detail ? 'clipped' : stated
+}
+
 function file(
   element: HTMLElement,
   binding: DirectiveBinding<TooltipValue, TooltipKind, TooltipPlace>,
@@ -262,7 +268,7 @@ function file(
   const words = detail ? own : ''
   const note = parts.note?.trim() ?? ''
   // A hint that states no kind shows nothing: the gate refuses one before it gets here.
-  const kind = KINDS.find((each) => binding.modifiers[each])
+  const kind = kindOf(binding.modifiers, detail)
   if (!main || !kind) {
     forget(element)
     return

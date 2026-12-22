@@ -25,7 +25,7 @@ import { notYet, unfinished } from '@/pages/analytics/utils/dayFigures.ts'
 import { figureOf, spentOf, unnamedEntries } from '@/pages/analytics/utils/usageFigures.ts'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
-import type { Usage, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageReadFilters } from '@/shared/api/analyticsApi.ts'
 import type { SeriesSlot } from '@/shared/lib/seriesColors.ts'
 import type { PeriodChartProps } from '@/shared/ui/chartGeometry.ts'
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
@@ -47,7 +47,7 @@ const props = defineProps<{
   usage: Usage
   /** Whether the read of the period before failed: the legend keeps the room of its mark's key. */
   beforeFailed?: boolean
-  filters?: UsageFilters
+  filters?: UsageReadFilters
   /** Whether the period is live, «Now» or «Today»: its chart opens on the step running. */
   live?: boolean
   /** The value's name in runs, where it holds a task's title (`valueRuns`). */

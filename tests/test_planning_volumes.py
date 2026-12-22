@@ -409,6 +409,24 @@ class StoreCountTests(VolumesCase):
             sum(row["tasks"] + row["goals"] + row["stages"] for row in main.values()),
         )
 
+    def test_triage_says_how_many_of_its_cards_no_review_has_marked(self) -> None:
+        # Three cards stand in triage: the goal nobody accepted, the task under it, which waits
+        # for the goal's answer and not for one of its own, and a task on its own.
+        goal = next(iter(self.ids("MAIN:H")))
+        before = self.categories(self.volumes("MAIN"))
+        self.assertEqual(2, before["triage"]["unreviewed"])
+        others = {name: row["unreviewed"] for name, row in before.items() if name != "triage"}
+        self.assertEqual(set(CATEGORIES) - {"triage"}, set(others))
+        self.assertEqual({None}, set(others.values()))
+        everywhere = self.categories(self.volumes())["triage"]["unreviewed"]
+        self.assertEqual(3, everywhere)
+        triage.mark(self.conn, goal, True, author="Reviewer", call_id=None)
+        # Marked, it still stands in triage; only the new ones are one fewer.
+        after = self.categories(self.volumes("MAIN"))
+        self.assertEqual((2, 1), (after["triage"]["tasks"], after["triage"]["goals"]))
+        self.assertEqual(1, after["triage"]["unreviewed"])
+        self.assertEqual(2, self.categories(self.volumes())["triage"]["unreviewed"])
+
     def test_the_oldest_card_is_the_longest_in_its_state(self) -> None:
         rows = self.rows()
         for space, project in self.READS:
@@ -650,7 +668,7 @@ class WaitingTests(VolumesCase):
         )
         self.assertEqual(4, self.volumes()["counts"]["waiting_owner"]["count"])
         self.assertEqual(
-            {"count": 0, "oldest": None},
+            {"count": 0, "sessions": 0, "oldest": None},
             self.volumes("MAIN", "lib")["counts"]["waiting_owner"],
         )
 
@@ -802,6 +820,8 @@ class FilterTests(VolumesCase):
         for row in found.values():
             self.assertEqual((None, None), (row["goals"], row["stages"]), row["category"])
         self.assertEqual(self.ids("MAIN:t"), {found["triage"]["oldest"]["work_item_id"]})
+        # The bug waits for the answer to its question, not for a review.
+        self.assertEqual(1, found["triage"]["unreviewed"])
         # The goal's question is not on a task the filter keeps.
         waiting = read["counts"]["waiting_owner"]
         self.assertEqual((1, self.asked), (waiting["count"], waiting["oldest"]["request_id"]))
@@ -836,7 +856,9 @@ class FilterTests(VolumesCase):
         empty = self.volumes("MAIN", label="docs")
         self.assertEqual({"kinds": [], "labels": ["docs"]}, empty["filter"])
         self.assertEqual(0, sum(row["tasks"] for row in empty["counts"]["categories"]))
-        self.assertEqual({"count": 0, "oldest": None}, empty["counts"]["waiting_owner"])
+        self.assertEqual(
+            {"count": 0, "sessions": 0, "oldest": None}, empty["counts"]["waiting_owner"]
+        )
         self.assertEqual(
             (0, [], []),
             tuple(empty["outside"][part] for part in ("tasks", "by_project", "by_label")),

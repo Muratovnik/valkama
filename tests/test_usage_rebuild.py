@@ -813,7 +813,7 @@ class RecoveryTests(RebuildCase):
         names = os.listdir(backups)
         snapshots = [name for name in names if name.endswith(".sqlite3")]
         copies = [name for name in names if name.endswith(".liveness")]
-        self.assertEqual(5, len(snapshots))
+        self.assertEqual(3, len(snapshots))
         self.assertEqual(sorted(f"{name}.liveness" for name in snapshots), sorted(copies))
 
     def test_a_liveness_copy_that_fails_its_check_is_not_left_beside_the_snapshot(self) -> None:

@@ -2,7 +2,8 @@
  * The overview of the Analytics page, where the page opens. The oracle is the requirement: the
  * figures choose the measure and say a steep rise from the little it rose from; the chart holds
  * the period before as an outline, in the table too, and a single day by the hour; what changed
- * names the tasks that moved most; a card of first values for tasks, models, roles and projects,
+ * names the projects, models and tasks that moved most and what is left, so that each column adds
+ * up to the whole change; a card of first values for tasks, models, roles and projects,
  * no projects at a project's scope; and each part that could not be read says so in its place,
  * leaving the rest.
  */
@@ -78,13 +79,30 @@ const WORLD: TimedStretch[] = [
 /** The same days of the week before, which the page reads beside this week. */
 const weekBefore = (query: URLSearchParams) =>
   (query.get('from')?.includes('T') ?? false) && query.get('group_by') === 'work_item'
-/** The period before step by step, which the chart outlines: a read by nothing. */
-const outline = (query: URLSearchParams) => !query.get('group_by')
+/** The period before by project, whose steps the chart outlines. */
+const outline = (query: URLSearchParams) =>
+  (query.get('from')?.includes('T') ?? false) && query.get('group_by') === 'project'
 
 const cards = (page: VueWrapper) =>
   page.findAll('.overview-top').map((one) => one.attributes('data-card'))
 const card = (page: VueWrapper, dimension: string) => page.get(`[data-card="${dimension}"]`)
 const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
+
+/** A column of what changed: each line's way, name and amount, the rest's way empty. */
+const changed = (page: VueWrapper, dimension: string) =>
+  page
+    .get(`[data-changed="${dimension}"]`)
+    .findAll('.overview-changes-line')
+    .map((line) => [
+      line.attributes('data-way') ?? '',
+      ...['name', 'amount'].map((part) => words(line.find(`.overview-changes-${part}`).text())),
+    ])
+
+/** A value two hours up and one an hour down, the way the week moved first. */
+const upAndDown = (up: string, down: string) => [
+  ['up', up, '+ 2 h'],
+  ['down', down, '− 1 h'],
+]
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -103,10 +121,15 @@ describe('the overview on the page', () => {
     // This week and the same days of the week before, by task, the first shared with the rail's
     // tile of tasks; nothing more for the tasks' card.
     expect(reads.grouped('work_item')).toHaveLength(2)
-    // Each card's read, the same as the rail's tile of that dimension and read once for both;
-    // the roles' read is the rail's tile's alone.
-    for (const dimension of ['model', 'role', 'project'])
-      expect(reads.grouped(dimension), dimension).toHaveLength(1)
+    // Each card's read, the same as the rail's tile of that dimension and read once for both, and
+    // the days before by the two dimensions the change is explained by; the roles' read is the
+    // rail's tile's alone.
+    for (const [dimension, asked] of [
+      ['model', 2],
+      ['project', 2],
+      ['role', 1],
+    ] as const)
+      expect(reads.grouped(dimension), dimension).toHaveLength(asked)
     expect(reads.asked.filter((query) => outline(query))).toHaveLength(1)
     expect(words(card(page, 'model').text())).toContain('model-b')
   })
@@ -153,30 +176,61 @@ describe('the overview on the page', () => {
     const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics({ projectId: 'alpha' })
     expect(cards(page)).toEqual(['work_item', 'model'])
-    // The one read by project is the chart's, of the one project (`overviewChart.spec.ts`).
-    expect(reads.grouped('project')).toHaveLength(1)
+    // Read by project all the same, for the chart and the outline behind it, both of the one
+    // project (`overviewChart.spec.ts`); what changed has no column of it.
+    expect(reads.grouped('project')).toHaveLength(2)
+    const columns = page.findAll('[data-changed]').map((one) => one.attributes('data-changed'))
+    expect(columns).toEqual(['model', 'work_item'])
   })
 
-  it('names what moved most from the week before, in the measure’s own units', async () => {
+  it('explains the change by project, model and task, each adding up to the whole', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics()
-    const lines = page.findAll('.overview-changes-line')
-    const part = (line: (typeof lines)[number], name: string) =>
-      line.find(`.overview-changes-${name}`).exists()
-        ? words(line.get(`.overview-changes-${name}`).text())
-        : ''
-    // The sign stands a thin space from the amount, as the figures' own spacing has it.
-    expect(
-      lines.map((one) => [
-        one.attributes('data-way'),
-        part(one, 'name'),
-        part(one, 'amount'),
-        part(one, 'note'),
-      ]),
-    ).toEqual([
-      ['up', 'MAIN-2 Two', '+ 2 h', 'Nothing before'],
-      ['down', 'MAIN-1 One', '− 1 h', ''],
+    // Three hours against two. The sign stands a thin space from the amount, as the figures' own
+    // spacing has it.
+    expect(words(page.get('.overview-changes [data-part="whole"]').text())).toBe('+ 1 h')
+    expect(page.get('.overview-changes-head').text()).toContain('Agent time: change against')
+    const columns = page.findAll('[data-changed]').map((one) => one.attributes('data-changed'))
+    expect(columns).toEqual(['project', 'model', 'work_item'])
+    expect(changed(page, 'project')).toEqual(upAndDown('beta', 'alpha'))
+    expect(changed(page, 'model')).toEqual(upAndDown('model-b', 'model-a'))
+    expect(changed(page, 'work_item')).toEqual(upAndDown('MAIN-2 Two', 'MAIN-1 One'))
+  })
+
+  it('says what is left beyond the values it names', async () => {
+    const work = (at: Date, project: string, hours: number): TimedStretch => ({
+      at,
+      group: { work_item: ONE, model: value('model-a'), project: value(project) },
+      spend: { seconds: hours * 3600 },
+    })
+    // Five projects of one to five hours, against one hour of the fifth the week before.
+    const world = [1, 2, 3, 4, 5].map((hours) =>
+      work(new Date(2026, 10, 9, 10), `project-${hours}`, hours),
+    )
+    world.push(work(new Date(2026, 10, 2, 10), 'project-5', 1))
+    stubAnalyticsReads((query) => serveUsage(world, query))
+    const page = await mountAnalytics()
+    expect(words(page.get('.overview-changes [data-part="whole"]').text())).toBe('+ 14 h')
+    // 4 + 4 + 3 named, 2 + 1 left: fourteen.
+    expect(changed(page, 'project')).toEqual([
+      ['up', 'project-4', '+ 4 h'],
+      ['up', 'project-5', '+ 4 h'],
+      ['up', 'project-3', '+ 3 h'],
+      ['', 'The rest', '+ 3 h'],
     ])
+    expect(changed(page, 'model')).toEqual([['up', 'model-a', '+ 14 h']])
+  })
+
+  it('says in its column that the days before by a dimension could not be read, and keeps the others', async () => {
+    stubAnalyticsReads((query) =>
+      query.get('from')?.includes('T') && query.get('group_by') === 'model'
+        ? { status: 500 }
+        : serveUsage(WORLD, query),
+    )
+    const page = await mountAnalytics()
+    expect(words(page.get('[data-changed="model"]').text())).toContain('could not be loaded')
+    expect(changed(page, 'project')).toHaveLength(2)
+    expect(page.find('.analytics-bar .refresh-failed').exists()).toBe(false)
   })
 
   it('says a card could not be read in that card and shows the others', async () => {
@@ -227,13 +281,14 @@ describe('the overview on the page', () => {
       'The period before could not be loaded, so nothing is compared.',
     )
     expect(changes.findAll('.overview-changes-line')).toHaveLength(0)
+    expect(changes.findAll('[data-changed]')).toHaveLength(0)
 
     failing = false
     const asked = reads.asked.filter((query) => weekBefore(query)).length
     await changes.get('button').trigger('click')
     await flushPromises()
     expect(reads.asked.filter((query) => weekBefore(query)).length).toBeGreaterThan(asked)
-    expect(page.findAll('.overview-changes-line')).toHaveLength(2)
+    expect(page.findAll('[data-changed="work_item"] [data-way]')).toHaveLength(2)
   })
 
   it('says in the bar that the outline could not be read, and draws the period alone', async () => {

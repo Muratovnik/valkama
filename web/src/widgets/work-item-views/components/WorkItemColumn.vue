@@ -83,6 +83,11 @@ watch(
   },
 )
 
+/** Draws the stack as far as this card, for a return that lands on it. */
+function drawTo(reference: string) {
+  const at = props.items.findIndex((item) => item.reference === reference)
+  drawn.value = Math.max(drawn.value, at + 1)
+}
 const ahead = 600
 
 function drawNearEnd() {
@@ -98,6 +103,7 @@ useIntersectionObserver(
   },
   { root: scroll, rootMargin: `0px 0px ${ahead}px 0px` },
 )
+defineExpose({ drawTo })
 </script>
 
 <template>

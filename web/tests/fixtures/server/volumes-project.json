@@ -40,14 +40,16 @@
             "work_item_id": "00000000-0000-4000-8000-000000000058",
             "reference": "MAIN-27",
             "since": "2026-01-02T03:04:05Z"
-          }
+          },
+          "unreviewed": 1
         },
         {
           "category": "deferred",
           "tasks": 0,
           "goals": 0,
           "stages": 0,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "ready",
@@ -58,42 +60,48 @@
             "work_item_id": "00000000-0000-4000-8000-000000000038",
             "reference": "MAIN-12",
             "since": "2026-01-02T03:04:05Z"
-          }
+          },
+          "unreviewed": null
         },
         {
           "category": "active",
           "tasks": 0,
           "goals": 0,
           "stages": 0,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "review",
           "tasks": 0,
           "goals": 0,
           "stages": 0,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "completed",
           "tasks": 0,
           "goals": 0,
           "stages": 0,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "blocked",
           "tasks": 0,
           "goals": 0,
           "stages": 0,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "cancelled",
           "tasks": 0,
           "goals": 0,
           "stages": 0,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         }
       ],
       "task_labels": [
@@ -101,6 +109,7 @@
       ],
       "waiting_owner": {
         "count": 0,
+        "sessions": 0,
         "oldest": null
       },
       "unattached_commits": 1

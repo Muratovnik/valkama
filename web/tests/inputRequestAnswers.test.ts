@@ -313,8 +313,6 @@ test('a closing leaves the words of a text answer among the words not sent', () 
 
 /** A key's last word: enough to read the lines by. */
 const lastWord = (key: string) => key.split('.').at(-1) ?? ''
-/** Every key is known: a question no service composed takes no word from the catalogue. */
-const knows = () => true
 
 test('what a closing left chosen reads as a line per field, by the labels shown', () => {
   const t = lastWord
@@ -323,14 +321,16 @@ test('what a closing left chosen reads as a line per field, by the labels shown'
     answers: { proceed: false, branch: 'merge', extra: ['keep', 'merge'], note: 'Words' },
     comments: { extra: 'Mine' },
   })
-  expect(unsentChoices(closed, left, t, knows)).toEqual([
+  expect(unsentChoices(closed, closed.fields, left, t)).toEqual([
     'Proceed: no',
     'Branch: Merge',
     'Extra: Keep, Merge',
   ])
   // A comment is words, said among them; a field with nothing chosen says nothing here.
-  expect(unsentChoices(closed, draft({ comments: { branch: 'Mine' } }), t, knows)).toEqual([])
-  expect(unsentChoices(closed, EMPTY_DRAFT, t, knows)).toEqual([])
+  expect(unsentChoices(closed, closed.fields, draft({ comments: { branch: 'Mine' } }), t)).toEqual(
+    [],
+  )
+  expect(unsentChoices(closed, closed.fields, EMPTY_DRAFT, t)).toEqual([])
 })
 
 const echo = (key: string, values?: Record<string, unknown>) =>
@@ -363,7 +363,7 @@ test('a label that is a question or ends in a colon takes no colon of ours after
   ]
   const chosen = answers({ look: 'keep', base: 'merge' })
   const request = { ...requestEntry().request, fields: asked }
-  expect(unsentChoices(request, chosen, lastWord, knows)).toEqual([
+  expect(unsentChoices(request, asked, chosen, lastWord)).toEqual([
     'Какой вариант аналитики? Keep',
     'Ветка: Merge',
   ])

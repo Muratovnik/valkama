@@ -1,10 +1,17 @@
 <script setup lang="ts">
+/**
+ * The waits of the period: first what waited, ranked, then how long every run stood in each state.
+ * The ranking opens on the tasks and their sessions, those that waited for a person first
+ * (`WaitsByWork`), and can be read by state, tool, command, program or hook instead. Its heading
+ * and its controls stand from the first moment of the read, so what lands moves neither.
+ */
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
+import WaitsByWork from '@/pages/analytics/components/WaitsByWork.vue'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
@@ -35,7 +42,7 @@ const { d, n, t } = useI18n()
 const words = useSpendingWords()
 reportAnalyticsUse('waits_open')
 const columns = ['name', 'held', 'background', 'ran', 'count', 'median', 'p90', 'longest'] as const
-const grouping = ref<WaitGroup>('state')
+const grouping = ref<WaitGroup>('work')
 const options = computed(() =>
   WAIT_GROUPS.map((value) => ({ value, label: t(`analytics.waits.groups.${value}`) })),
 )
@@ -105,9 +112,12 @@ const durationUnits = computed(() =>
 )
 const seconds = (value: number) =>
   t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 6 }) })
+/** A span in the chosen format; compact, a span under a minute takes two figures: «1.3 s». */
 function elapsedWords(value: number | null) {
   if (value === null) return '—'
-  return value >= 60 && durationUnit.value === 'compact' ? words.duration(value) : seconds(value)
+  if (durationUnit.value === 'seconds') return seconds(value)
+  if (value >= 60) return words.duration(value)
+  return t('analytics.waits.seconds', { value: n(value, { maximumSignificantDigits: 2 }) })
 }
 const stateName = (state: string) => t(`analytics.timeline.states.${state}`)
 const stateRows = computed(() =>
@@ -131,12 +141,20 @@ const emptyRanking = computed(() => {
     empty: t(stateRows.value.length ? 'analytics.waits.emptyGroup' : 'analytics.waits.empty'),
   }
 })
+/** Each grouping's heading, which by work names the order the rows stand in. */
+const RANKINGS = ['analytics.waits.byWork.ranking', 'analytics.waits.ranking'] as const
+const ranking = computed(() => t(RANKINGS[grouping.value === 'work' ? 0 : 1]))
+const rankings = computed(() => RANKINGS.map((key) => t(key)))
+const byWork = computed(() =>
+  grouping.value === 'work' && data.value?.by === 'work' ? data.value : null,
+)
 const measuredCount = (group: WaitReport['groups'][number]) =>
   group.holding_measured === group.count
     ? n(group.count)
     : t('analytics.waits.measured', { measured: n(group.holding_measured), total: n(group.count) })
 const exampleLabel = (example: WaitExample) =>
   `${elapsedWords(example.held)} · ${d(new Date(example.at), 'activity')}`
+const about = computed(() => [t('analytics.waits.about.ended'), t('analytics.waits.about.person')])
 
 /** Give the exact instant a short interval on either side, with a day as a clock-change fallback. */
 function exampleHref(example: WaitExample) {
@@ -155,12 +173,18 @@ function exampleHref(example: WaitExample) {
     props.routeScope,
   )
 }
+/** An example in the table by work, whose rows need the width a year would take. */
+const exampleLink = (example: WaitExample) => ({
+  href: exampleHref(example),
+  label: `${elapsedWords(example.held)} · ${d(new Date(example.at), 'day')}`,
+})
 </script>
 
 <template>
   <PanelLevel
     level="section"
     :title="t('analytics.waits.section')"
+    :about="about"
   >
     <template #beside>
       <SectionScope />
@@ -189,48 +213,19 @@ function exampleHref(example: WaitExample) {
           >{{ t('analytics.timeline.retry') }}</VButton
         >
       </div>
-      <p
-        v-if="reading && !data"
-        class="waits-note"
-        aria-busy="true"
-      >
-        {{ t('platform.states.loading') }}
-      </p>
-      <template v-if="data">
-        <p
-          class="waits-note"
-          data-part="waits-coverage"
-        >
-          {{ t('analytics.waits.coverage', data.coverage) }}
-        </p>
-        <SegmentedControl
-          v-if="stateRows.length || data.groups.length"
-          v-model="durationUnit"
-          size="compact"
-          :label="t('analytics.waits.durationUnits.label')"
-          :options="durationUnits"
-        />
-        <PanelLevel
-          v-if="stateRows.length"
-          level="group"
-          :title="t('analytics.waits.states')"
-        >
-          <RankedBars
-            :label="t('analytics.waits.states')"
-            :rows="stateRows"
-            :words="{
-              category: t('analytics.waits.groups.state'),
-              value: t('analytics.waits.held'),
-              empty: t('analytics.waits.empty'),
-            }"
-          />
-        </PanelLevel>
-      </template>
       <PanelLevel
         level="group"
-        :title="t('analytics.waits.ranking')"
+        :title="ranking"
+        :titles="rankings"
       >
-        <template #actions>
+        <template #actions="{ size, wrap }">
+          <SegmentedControl
+            v-model="durationUnit"
+            :size="size"
+            :wrap="wrap"
+            :label="t('analytics.waits.durationUnits.label')"
+            :options="durationUnits"
+          />
           <ChoiceSelect
             class="waits-group"
             :model-value="grouping"
@@ -239,10 +234,20 @@ function exampleHref(example: WaitExample) {
             @update:model-value="chooseGroup"
           />
         </template>
+        <WaitsByWork
+          v-if="byWork"
+          :key="identity"
+          :example="exampleLink"
+          :groups="byWork.groups"
+          :label="ranking"
+          :span="elapsedWords"
+          :state-name="stateName"
+          :empty-words="emptyRanking"
+        />
         <ChartTable
-          v-if="data && data.by === grouping"
+          v-else-if="data && data.by === grouping"
           :empty="!data.groups.length"
-          :label="t('analytics.waits.ranking')"
+          :label="ranking"
           :words="emptyRanking"
         >
           <thead>
@@ -321,12 +326,34 @@ function exampleHref(example: WaitExample) {
           </tbody>
         </ChartTable>
         <p
-          v-else-if="reading && data"
+          v-else-if="reading"
           aria-busy="true"
           class="waits-note"
         >
           {{ t('platform.states.loading') }}
         </p>
+        <p
+          v-if="data"
+          class="waits-note"
+          data-part="waits-coverage"
+        >
+          {{ t('analytics.waits.coverage', data.coverage) }}
+        </p>
+      </PanelLevel>
+      <PanelLevel
+        v-if="stateRows.length"
+        level="group"
+        :title="t('analytics.waits.states')"
+      >
+        <RankedBars
+          :label="t('analytics.waits.states')"
+          :rows="stateRows"
+          :words="{
+            category: t('analytics.waits.groups.state'),
+            value: t('analytics.waits.held'),
+            empty: t('analytics.waits.empty'),
+          }"
+        />
       </PanelLevel>
     </div>
   </PanelLevel>

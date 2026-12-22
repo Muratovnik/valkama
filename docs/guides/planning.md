@@ -126,22 +126,33 @@ triage, has no restore action. The editor keeps its own text undo.
 
 From a writable board or list, choose **Bulk edit tasks…**.
 
-- On the board, check the cards you want to change. **On screen** selects
-  eligible cards currently in view. **All matches** includes eligible tasks
-  in folded columns and beyond the screen. Check the selection count in the
+- On the board, check the cards you want to change. **Open on screen**
+  selects eligible open cards currently in view. **Open matches** includes open
+  tasks in folded columns and beyond the screen. Closed tasks are left out;
+  **Closed ones too** appears when the filter matches any and adds them. Check the selection count in the
   bottom bar before choosing an action. Changing the board filter clears
   the selection.
 - In the list, check individual tasks or Shift-click two rows to select a
   range. Searching keeps your selection and shows how many selected tasks
-  are hidden. **Select only shown** replaces the selection with the displayed
-  rows. **Replace with all matches** selects every local match and drops
-  selections outside the filter.
+  are hidden. **Select only open shown** replaces the selection with the
+  open tasks among the displayed rows. **Replace with open matches** selects
+  every open local match and drops selections outside the filter. **Replace
+  with all matches, closed too** adds the closed ones.
 
-Choose the change, enter its value and preview the old and new values.
-The Apply count excludes tasks already at that value.
+Choose what to change: labels to add, labels to remove, a priority, or all
+of them in one pass. The preview says how many tasks each part changes and
+shows the old and new values of each task.
+The Apply count excludes tasks already at those values.
 You can pause after the current task. Continue in the same dialog to apply
 the remaining changes. Each row has its own revision and result. If it changed meanwhile, read the current version and decide whether
 to apply that row again. A label that would also accept the task is refused.
+
+**Undo all** returns the whole pass at once. It stands in the results and,
+after you close the window or reload the page, in a strip under the board or
+list for 24 hours or until your next bulk edit. The pass is remembered in the
+browser where you made it. Undo returns only what the pass changed: a priority
+someone changed later stays, and so do later edits of other fields. The window
+lists each task it left and why.
 
 ## Several changes in one call
 
@@ -284,7 +295,12 @@ or **Agent shares including subtasks** for each agent's contribution.
 shows the goal's timeline. The separate report link says when it covers
 only the goal itself.
 
-The **Agents** tab groups subagents by their parent session. The last activity
+The holder of an open item says when its session last gave a sign and with which
+tool, such as «last signal 2 min ago · Bash». The card asks again every ten seconds
+while it is on show. After fifteen minutes of silence, two hours for a subagent,
+«no activity seen» stands before the time.
+
+The **Agents** tab groups subagents by their parent session. The last signal
 shows when Valkama saw a sign of work. An agent may have stopped without
 reporting an end. For visible agents with an active session record, the tab can
 show up to three recent tool names and their descriptions. You can also
@@ -364,7 +380,10 @@ space it names, else that of the goal or stage it names in `within`, else the
 space whose project root holds the agent session's folder; `within`, `label` and
 `project` narrow that queue without reordering it. `list_work_items` lists each
 state in the same order, a row the queue would give carries its place there as
-`queue_order`, and a `rank` sent to place an item is refused. The exact rules
+`queue_order`, and a `rank` sent to place an item is refused. A task that nobody
+holds and that already has an outcome keeps its place and says «Has an outcome»
+on its tile and list row, and the filter offers the same words; a claim of it tells
+the agent so. Read the outcome before the work is done twice. The exact rules
 are in [the connection contract](../connection-contract.md#the-order-of-work).
 
 What an upgrade does to an existing store, and how to go back, is in

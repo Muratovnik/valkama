@@ -47,19 +47,23 @@ const BLOCKED = {
   category: 'blocked',
   is_terminal: false,
 } as const
+const READY = {
+  state_id: '00000000-0000-4000-8000-000000000024',
+  key: 'queue',
+  name: 'Queue',
+  category: 'ready',
+  is_terminal: false,
+} as const
 
 function transitionWorkflow(item: WorkItem): PlanningWorkflow {
   const from = stateOf(item)
+  const others = [REVIEW, BLOCKED, READY].filter((state) => state.state_id !== from.state_id)
   return {
     workflow_id: 'workflow',
     name: 'Task workflow',
     initial_state_id: from.state_id,
-    states: [
-      { ...from, position: 0 },
-      { ...REVIEW, position: 1 },
-      { ...BLOCKED, position: 2 },
-    ],
-    transitions: [REVIEW, BLOCKED].map((state) => ({ from: from.state_id, to: state.state_id })),
+    states: [from, ...others].map((state, position) => ({ ...state, position })),
+    transitions: others.map((state) => ({ from: from.state_id, to: state.state_id })),
   }
 }
 
@@ -91,6 +95,60 @@ describe('manual inspector transitions', () => {
     expect(transitions(writes).map(({ body }) => body)).toEqual([
       { author: 'user', id: item.reference, state: 'done', expected_revision: 4 },
     ])
+    wrapper.unmount()
+  })
+
+  it('refuses a close with open conditions at once, in Russian, and leads to them', async () => {
+    const item = {
+      ...workItemFixture('Close me', 4),
+      checklist: [
+        {
+          id: '00000000-0000-4000-8000-000000000022',
+          text: 'Проверить выгрузку',
+          done: false,
+          claimed_by: '',
+          done_by: '',
+          by_previous_holder: false,
+        },
+      ],
+    }
+    const message =
+      '[checklist] QA-320 has 1 open checklist step(s); tick or reopen them honestly before closing it'
+    const writes = serveWrites({
+      '/api/planning/work-item/transition': () =>
+        json({ error: { code: 'workflow_guard', message } }, 409),
+    })
+    const wrapper = mountInspector(item, {}, 'ru')
+    await flushPromises()
+    await choose(wrapper, 'done')
+    await flushPromises()
+    expect(wrapper.find('.state-move-prompt').exists()).toBe(false)
+    expect(transitions(writes).map(({ body }) => body)).toEqual([
+      { author: 'user', id: 'QA-320', state: 'done', expected_revision: 4 },
+    ])
+    const refusal = wrapper.get('.refusal')
+    expect(refusal.text()).toContain('Есть невыполненные условия.')
+    expect(refusal.text()).not.toContain('checklist')
+    expect(getButton(wrapper, 'К условиям')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('keeps the server’s sentence, held to three lines, where a guard has no words', async () => {
+    const message = '[new_guard] QA-320 waits for something this build does not know'
+    serveWrites({
+      '/api/planning/work-item/transition': () =>
+        json({ error: { code: 'workflow_guard', message } }, 409),
+    })
+    const wrapper = mountInspector(workItemFixture('Close me', 4))
+    await flushPromises()
+    await choose(wrapper, 'done')
+    await wrapper.get('.state-move-prompt .confirm-go').trigger('click')
+    await flushPromises()
+    // The whole of it stays in the document behind the toggle.
+    const reason = wrapper.get('.refusal .refusal-reason')
+    expect(reason.get('.collapsible-text').classes()).toContain('clamped')
+    expect(reason.attributes('style')).toContain('--collapsible-lines: 3')
+    expect(reason.text()).toContain('does not know')
     wrapper.unmount()
   })
 
@@ -162,8 +220,16 @@ describe('manual inspector transitions', () => {
       field: 'reason',
       text: 'Waiting for the vendor.',
     },
-  ])('asks for $field before moving to $target.name', async ({ target, label, field, text }) => {
-    const item = workItemFixture('Move me', 4)
+    {
+      from: REVIEW,
+      target: READY,
+      label: 'What to fix',
+      field: 'reason',
+      text: 'The third case fails.',
+    },
+  ])('asks for $label before moving to $target.name', async (move) => {
+    const { target, label, field, text, from } = move
+    const item = { ...workItemFixture('Move me', 4), ...(from ? { state: from } : {}) }
     const writes = serveWrites({
       [transitionPath]: () => {
         const moved = { ...item, state: target, revision: 5 }
@@ -220,9 +286,9 @@ describe('manual inspector transitions', () => {
     await getButton(wrapper, 'Move').trigger('click')
     await flushPromises()
     expect(transitions(writes)).toHaveLength(1)
-    expect(wrapper.get('.refusal').text()).toContain(
-      'Claim this work; [summary] Record its outcome',
-    )
+    const refusal = wrapper.get('.refusal').text()
+    expect(refusal).toContain('The work has no executor.')
+    expect(refusal).toContain('There is no closing summary')
     expect(wrapper.text()).not.toContain('Move anyway')
     expect(input.element.value).toBe('Open the export.')
     wrapper.unmount()

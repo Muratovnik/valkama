@@ -17,9 +17,12 @@ import { useEventListener } from '@vueuse/core'
 
 import { router } from '@/app/router.ts'
 
+import { decisionsAcrossScopes } from '@/pages/decisions/utils/decisionsView.ts'
 import { lookAcrossScopes } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { settingsAcrossScopes } from '@/pages/settings/utils/settingsSections.ts'
+import { volumesAcrossScopes } from '@/pages/volumes/utils/volumesView.ts'
 
+import { analyticsAcrossScopes } from '@/shared/api/analyticsAddress.ts'
 import { documentPageAddress } from '@/shared/api/documentPage.ts'
 import type { DocumentPageAddress } from '@/shared/api/documentPage.ts'
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
@@ -50,6 +53,9 @@ const CLEAN_ENTRY_PATHS = new Set(['/', '/index.html'])
 const STATE_ACROSS_SCOPES = new Map<ModuleId, typeof lookAcrossScopes>([
   ['planning', lookAcrossScopes],
   ['settings', settingsAcrossScopes],
+  ['analytics', analyticsAcrossScopes],
+  ['decisions', decisionsAcrossScopes],
+  ['volumes', volumesAcrossScopes],
 ])
 
 /**
@@ -341,10 +347,14 @@ export function usePlatformNavigation(
     await moving
   }
 
-  function stayOnRoute() {
+  /** Take the present address again, ahead of a move still awaiting its leave check: in place,
+   * or, given a state, as a new step that carries it. */
+  function repeatRoute(state?: Record<string, string>) {
     cancelLookup()
-    // A private tab keeps the address but supersedes a move still awaiting its leave check.
-    moving = router.replace(router.currentRoute.value.fullPath)
+    const { path, query, hash, fullPath } = router.currentRoute.value
+    moving = state
+      ? router.push({ path, query, hash, force: true, state })
+      : router.replace(fullPath)
   }
 
   function switchModule(moduleId: ModuleId) {
@@ -472,7 +482,7 @@ export function usePlatformNavigation(
     routeBlocked,
     routeFailure,
     routeUnavailable,
-    stayOnRoute,
+    repeatRoute,
     switchModule,
     switchScope,
     updateModuleState,

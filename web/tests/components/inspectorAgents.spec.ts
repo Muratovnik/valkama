@@ -54,8 +54,8 @@ describe('a row', () => {
     const text = row(mountAgents([agent()]))
     expect(text).toContain('Check the export')
     expect(text).toContain('Started 11:00')
-    expect(text).toContain('last activity 11:29, 31\u{A0}min\u{A0}ago')
-    expect(text).toContain('Start to last activity: 29\u{A0}min including pauses')
+    expect(text).toContain('last signal 11:29, 31\u{A0}min\u{A0}ago')
+    expect(text).toContain('Start to last signal: 29\u{A0}min including pauses')
     expect(text).toContain('Explore')
     expect(text).toContain('a4d2c8f1')
     expect(text).toContain('wrote to this item')
@@ -79,7 +79,7 @@ describe('a row', () => {
     )
     expect(text).toContain('ended 11:40')
     expect(text).toContain('40\u{A0}min from the start, including pauses')
-    expect(text).not.toContain('last activity')
+    expect(text).not.toContain('last signal')
   })
 
   it('names a past day once, and names both days when the run crosses midnight', () => {
@@ -110,7 +110,7 @@ describe('a row', () => {
   it('keeps only known moments when the start is missing', () => {
     const missing = agent({ started_at: null })
     const last = row(mountAgents([missing]))
-    expect(last).toContain('last activity 11:29, 31\u{A0}min\u{A0}ago')
+    expect(last).toContain('last signal 11:29, 31\u{A0}min\u{A0}ago')
     const finished = mountAgents([{ ...missing, ended_at: '2026-11-02T11:40:00Z' }])
     expect(finished.find('.agent-times').exists()).toBe(true)
     const end = row(finished)

@@ -27,13 +27,15 @@ that session's transcript, `ai-title` for the one it made and `custom-title` for
 one a person gave, which wins. It is the only thing read from a transcript's content
 here, from the file's last `_TAIL_BYTES`, where the client writes it again with each
 prompt. It may say what the person asked for, so it goes only into what the person
-reads -- the frame, and the Analytics read, which names an executor by it (`titles`) --
-and never into the store, a log line or a diagnostic. A file is read again only when it
+reads -- the frame, and the reads that call a session by it (`names`, `titles`): a
+question's author, the result of a turn, an open conversation, an executor in Analytics -- and
+never into the store, a log line or a diagnostic. A file is read again only when it
 changed, and then at most once in `_REREAD_SECONDS`, so a session at work costs the
 status of its file on most frames, and a read naming many sessions costs one status
 each. Another client's transcript is not read.
 Codex writes its thread names to the session index beside its rollout directory.
-The same bounds apply there. No prompt text is read.
+The same bounds apply there. No prompt text is read. A session its client gave no name goes
+by the label the store has for it, if any.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ _REMEMBERED = 4096
 _TITLE_FIELDS = {"custom-title": "customTitle", "ai-title": "aiTitle"}
 
 _SESSIONS = (
-    "SELECT id, client, opened_folder, cwd, transcript_path FROM sessions"
+    "SELECT id, client, label, opened_folder, cwd, transcript_path FROM sessions"
     " WHERE id IN (SELECT value FROM json_each(?))"
 )
 
@@ -199,26 +201,56 @@ def _codex_title(session: str, transcript_path: str) -> str | None:
         return None
 
 
-def _session_title(client: str, transcript_path: str | None, session: str) -> str | None:
-    """A session's name in the client that opened it."""
+def _session_title(row: sqlite3.Row) -> str | None:
+    """A session's name in the client that opened it, else the label the store has for it."""
 
-    family = sessions.client_family(client)
-    path = str(transcript_path or "")
+    family = sessions.client_family(row["client"])
+    path = str(row["transcript_path"] or "")
+    named = None
     if family == "claude":
-        return _title(path)
-    return _codex_title(session, path) if family == "codex" else None
+        named = _title(path)
+    elif family == "codex":
+        named = _codex_title(str(row["id"]), path)
+    return named or _cleaned(row["label"])
 
 
-def titles(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str | None]:
-    """The name of each of these sessions that has a row, as the frame names it, by id."""
+@dataclass(frozen=True)
+class Name:
+    """What a person knows a session by: its title, and the folder that stands in for none."""
+
+    title: str | None
+    folder: str
+
+
+def names(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, Name]:
+    """What each of these sessions that has a row goes by, as the frame says it, by id.
+
+    Every read that names a session to a person asks here, so one session is not called two
+    things on two screens.
+    """
 
     named = sorted(set(session_ids))
     if not named:
         return {}
     return {
-        str(row["id"]): _session_title(row["client"], row["transcript_path"], str(row["id"]))
+        str(row["id"]): Name(_session_title(row), _folder_name(sessions.session_folder(row)))
         for row in conn.execute(_SESSIONS, (json.dumps(named),))
     }
+
+
+def folders(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str]:
+    """The folder that places each of these sessions that has a row, whole, by id."""
+
+    return {
+        str(row["id"]): sessions.session_folder(row)
+        for row in conn.execute(_SESSIONS, (json.dumps(sorted(set(session_ids))),))
+    }
+
+
+def titles(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str | None]:
+    """The name of each of these sessions that has a row, as the frame names it, by id."""
+
+    return {session: name.title for session, name in names(conn, session_ids).items()}
 
 
 def _folder_name(folder: str) -> str:
@@ -254,7 +286,7 @@ def listed(
                 folder,
                 {
                     "session": session,
-                    "title": _session_title(row["client"], row["transcript_path"], session),
+                    "title": _session_title(row),
                     "folder": _folder_name(folder),
                     "state": work.state,
                     "long": work.long,

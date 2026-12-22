@@ -24,6 +24,8 @@ const entry = strictObject({
   continuation: key.optional(),
   child: target.optional(),
   truncated: z.boolean().optional(),
+  // The answer that ended a turn, by the client's own record. Older records carry no mark.
+  final: z.literal(true).optional(),
 })
 const child = strictObject({
   target: strictObject({ ...targetFields, agent_id: key }),
@@ -35,10 +37,21 @@ const progress = strictObject({
   state: z.enum(['ready', 'unavailable', 'unrecognized']),
   tools: z.array(strictObject({ name: key, description: key.optional() })).max(3),
 })
+const lastSign = strictObject({
+  state: z.enum(['ready', 'unavailable']),
+  /** When the journal was last written; null with none to read. */
+  at: key.nullable(),
+  /** The latest call's tool; null when the journal's end holds none. */
+  tool: key.nullable(),
+  /** Too long ago for work to be going on, by the limit the live queue uses. */
+  silent: z.boolean(),
+})
 const page = strictObject({
   state: z.enum(['ready', 'unavailable', 'reset']),
   entries: z.array(entry),
   children: z.array(child).optional(),
+  // What the session goes by now. A subagent has no name of its own here.
+  name: strictObject({ title: z.string().nullable(), folder: z.string() }).optional(),
   visibility: z.literal('verified_thread_only').optional(),
   before: key.nullable(),
   after: z.string(),
@@ -54,6 +67,7 @@ const detail = strictObject({
 
 export type TranscriptTarget = z.infer<typeof target>
 export type TranscriptEntry = z.infer<typeof entry>
+export type SessionSignal = z.infer<typeof lastSign>
 export type TranscriptChild = z.infer<typeof child>
 type Cursor = { before: string } | { after: string } | { detail: string }
 
@@ -70,7 +84,7 @@ async function read(
   if (cursor) for (const [name, value] of Object.entries(cursor)) params.set(name, value)
   const { payload, response } = await readJsonResponse(`/api/session-transcript?${params}`, {
     cache: 'no-store',
-    headers: { 'X-Valkama-Transcript-Continuation': '1' },
+    headers: { 'X-Valkama-Transcript-Continuation': '3' },
     signal,
   })
   if (!response.ok) throw new Error('Transcript unavailable')
@@ -82,6 +96,10 @@ export async function agentProgress(
   signal: AbortSignal,
 ) {
   return progress.parse(await read(target, { progress: 'tools' }, signal))
+}
+
+export async function sessionSignal(target: TranscriptTarget, signal: AbortSignal) {
+  return lastSign.parse(await read(target, { progress: 'signal' }, signal))
 }
 
 export async function transcriptPage(

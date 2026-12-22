@@ -1,7 +1,6 @@
 /**
  * How the list of work going on now stands, measured rather than looked at: one grid
- * for the rows' signs and the quiet rows' fold, one column for the numbers whatever a row
- * carries, rows of one height that never wrap, controls as tall as their row, no ring
+ * for the rows' signs and the quiet rows' fold, one x for the words whatever a row carries, controls as tall as their row, no ring
  * or edge on what the keyboard has not reached, a list that scrolls alone between a rail
  * head and foot that stay, and the phone's panel with its width, its rows and its focus.
  */
@@ -11,7 +10,7 @@ import type { Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { busyFrame, liveRow as frameRow } from '../support/liveFrame.ts'
+import { busyFrame, liveRow as frameRow, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { settled } from './documentBeside.ts'
 import {
@@ -28,19 +27,19 @@ import { test } from './test.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
 
-/** The busy frame and twenty more items at work under a third space, enough to scroll a rail. */
+/**
+ * The busy frame, twenty more items at work under a third space and twelve spaces with nothing
+ * in them: enough to scroll the queue, and the conversations beside it, which fold to a row each.
+ */
 function tallFrame() {
   const frame = busyFrame()
-  frame.spaces.push({
-    key: 'ZED',
-    name: 'Long list',
-    projects: [{ project_id: 'example-project', display_name: 'Example project' }],
-    default_project: 'example-project',
-    rows: Array.from({ length: 20 }, (_, index) =>
-      frameRow(`ZED-${index + 1}`, { state: index % 2 ? 'waiting' : 'working', agents: index % 3 }),
-    ),
-    sessions: [],
-  })
+  const rows = Array.from({ length: 20 }, (_, index) =>
+    frameRow(`ZED-${index + 1}`, { state: index % 2 ? 'waiting' : 'working', agents: index % 3 }),
+  )
+  frame.spaces.push(
+    liveSpace('ZED', rows, { name: 'Long list' }),
+    ...Array.from({ length: 12 }, (_, index) => liveSpace(`IDLE${index + 1}`, [])),
+  )
   return frame
 }
 
@@ -55,96 +54,90 @@ async function open(page: Page, viewport: { height: number; width: number }) {
 }
 
 interface Measured {
+  /** A row of the phone's panel on one line, its number before its title. */
+  compact: boolean
   controls: number[]
-  depth: string
   height: number
   lead: number
   /** A closed row on a phone: it has no lead column, so its number stands at its own x. */
   leadless: boolean
-  lines: number
-  number: number
   reference: string
-  /** A row of the work to follow now, with a second line under its title. */
-  two: boolean
+  words: number
 }
 
 /**
- * Every row of a list as its boxes stand: where its lead and number start, how tall it is.
+ * Every row of a list as its boxes stand: where its lead and its words start, how tall it is.
  * A fold counts as a row: its arrow stands in the lead's column and its words where the
- * numbers start. A session's glyph stands where an item's number does.
+ * titles start. A compact row's words start with its number.
  */
 function measure(page: Page, within: string) {
   return page.locator(within).evaluate((root) =>
     [...root.querySelectorAll<HTMLElement>('.nav-row, .nav-fold-toggle')].map((row) => {
-      const lead = row.querySelector('.nav-row-lead, .nav-fold-lead')
-      const number = row.querySelector('.nav-row-number, .nav-row-glyph, .nav-fold-words')
-      const title = row.querySelector('.nav-row-title, .nav-fold-words')
+      const compact = row.classList.contains('nav-row-compact')
+      const lead = row.querySelector('.nav-row-sign, .nav-fold-chevron')
+      const box = lead?.getBoundingClientRect()
+      const words = row.querySelector(
+        compact ? '.nav-row-number' : '.nav-row-title, .nav-fold-words',
+      )
       // The controls at the row's end; a session's row is itself a button, and no control.
       const controls = [...row.querySelectorAll('button:not(.nav-row-link)')]
       return {
         reference:
           row.querySelector('.nav-row-link')?.getAttribute('aria-label')?.split(' ')[0] ?? 'quiet',
-        depth: row.style.getPropertyValue('--nav-row-depth') || '1',
         height: row.getBoundingClientRect().height,
+        compact,
         leadless: row.classList.contains('nav-row-leadless'),
-        two: row.classList.contains('nav-row-two'),
-        lead: lead?.getBoundingClientRect().left ?? Number.NaN,
-        number: number?.getBoundingClientRect().left ?? Number.NaN,
-        controls: controls
-          .filter((control) => getComputedStyle(control).display !== 'none')
-          .map((control) => control.getBoundingClientRect().height),
-        lines: title?.getClientRects().length ?? 0,
+        // The middle: a fold's arrow turns as it opens, and its bounds grow on the way.
+        lead: box ? box.left + box.width / 2 : Number.NaN,
+        words: words?.getBoundingClientRect().left ?? Number.NaN,
+        controls: controls.map((control) => control.getBoundingClientRect().height),
       }
     }),
   ) as Promise<Measured[]>
 }
 
-/** One value for every row of a level, within a pixel. */
-function oneColumn(rows: Measured[], pick: (row: Measured) => number) {
-  const levels = new Map<string, number[]>()
-  for (const row of rows) levels.set(row.depth, [...(levels.get(row.depth) ?? []), pick(row)])
-  for (const [depth, values] of levels)
-    expect(Math.max(...values) - Math.min(...values), `level ${depth}`).toBeLessThanOrEqual(1)
-  return new Map([...levels].map(([depth, values]) => [depth, values[0]]))
+/** One value for every row that has it, within a pixel. */
+function oneColumn(values: number[]) {
+  const drawn = values.filter((value) => !Number.isNaN(value))
+  expect(drawn.length).toBeGreaterThan(1)
+  expect(Math.max(...drawn) - Math.min(...drawn)).toBeLessThanOrEqual(1)
+  return drawn[0]
 }
 
 function holdsTheGrid(rows: Measured[], rowHeight: number) {
-  // Desktop titles and live phone titles stand below the actions. Folds and compact
-  // phone entries keep the height of one target.
+  // A fold and a compact row are one target tall; every other row has a line under its title.
   for (const row of rows) {
-    if (row.two || (rowHeight === 28 && row.reference !== 'quiet'))
-      expect(row.height, row.reference).toBeGreaterThan(rowHeight)
-    else expect(Math.abs(row.height - rowHeight), row.reference).toBeLessThanOrEqual(0.5)
-    expect(row.lines, `${row.reference} wraps`).toBe(1)
+    if (row.compact || row.reference === 'quiet')
+      expect(Math.abs(row.height - rowHeight), row.reference).toBeLessThanOrEqual(0.5)
+    else expect(row.height, row.reference).toBeGreaterThan(rowHeight)
     for (const height of row.controls)
       expect(Math.abs(height - rowHeight), `${row.reference} control`).toBeLessThanOrEqual(0.5)
   }
+  expect(rows.some((row) => row.reference === 'quiet')).toBe(true)
+  const lead = oneColumn(rows.map((row) => row.lead))
   // A closed row without a lead keeps its number in a column of its own, one lead to the left.
-  const [open, leadless] = [rows.filter((row) => !row.leadless), rows.filter((row) => row.leadless)]
-  const leads = oneColumn(open, (row) => row.lead)
-  for (const each of [open, leadless]) oneColumn(each, (row) => row.number)
-  // Every row and the folds stand at one level, one step in from the space.
-  expect([[...leads.keys()], rows.some((row) => row.reference === 'quiet')]).toEqual([['1'], true])
+  const words = oneColumn(rows.filter((row) => !row.leadless).map((row) => row.words))
+  return { lead, words }
 }
 
 test('the rail’s list stands on one grid at 1280', async ({ page }) => {
   await open(page, { width: 1280, height: 800 })
   await expect(liveRow(page, 'ZED-1')).toBeAttached()
   await openFolds(page, '.nav-work-list')
-  const rows = await measure(page, '.nav-work-list')
-  holdsTheGrid(rows, 28)
+  const { lead, words } = holdsTheGrid(await measure(page, '.nav-work-list'), 24)
   await titleOwnsTheLine(liveRow(page, 'MAIN-12'))
-  await headsHold(page, '.nav-work-list', 28)
-  // The space's fold stands at the level above the first, on the same grid.
-  const spaceFold = await page.locator('.nav-tree-fold').first().boundingBox()
-  const levelOne = rows.find((row) => row.depth === '1')
-  expect(Math.abs((levelOne?.lead ?? 0) - (spaceFold?.x ?? 0) - 12)).toBeLessThanOrEqual(1)
-  // A caption's words start where its level's numbers do.
-  const note = await page
-    .locator('.nav-tree-note-nested .nav-tree-note-words')
+  await headsHold(page, '.nav-work-list', 24)
+  // The space's fold stands in the signs' column, and a caption's words where the titles start.
+  const middle = await page
+    .locator('.nav-tree-chevron')
     .first()
-    .boundingBox()
-  expect(Math.abs((note?.x ?? 0) - (levelOne?.number ?? 0))).toBeLessThanOrEqual(1)
+    .evaluate((node) => {
+      const { left, width } = node.getBoundingClientRect()
+      return left + width / 2
+    })
+  expect(Math.abs(middle - lead)).toBeLessThanOrEqual(1)
+  const note = await page.locator('.nav-tree-pinned .nav-tree-note-words').first().boundingBox()
+  expect(Math.abs((note?.x ?? 0) - words)).toBeLessThanOrEqual(1)
   expect(await nothingRinged(page, '.nav-work-list')).toEqual([])
   // A closed row on the rail keeps its lead: the phone's panel is the only one that drops it.
   await expect(liveRow(page, 'MAIN-7').locator('.nav-row-lead')).toHaveCount(1)
@@ -351,12 +344,8 @@ test('the working sign turns, and reduced motion holds every one still', async (
 
 /**
  * On a phone a closed row has no sign for its lead, so it has no lead: the lead's column and
- * its gap go and the title takes their room. The assertions state that relation rather than
- * numbers: the lead and its gap are read from an open row's computed grid, and the title the
- * base grid would give the same closed row is laid out on that row.
- *
- * Measured 07.11 on the base 4cb63290, MAIN-7 pinned, title box: 60,56 px at 320 and 128,56 px
- * at 390; with the fix 108,56 px and 176,56 px.
+ * its gap go and the title takes their room, but for the row's own edge. The assertions state
+ * that relation rather than numbers, against the open pinned row beside it.
  */
 for (const width of [320, 390]) {
   test(`at ${width} px a closed row's title gets the room of an open row's lead and gap, and its ring, pin and box hold`, async ({
@@ -371,49 +360,21 @@ for (const width of [320, 390]) {
     await page.evaluate(() => document.fonts.ready)
 
     const closed = liveRow(page, 'MAIN-7', '.side-panel-body')
-    const current = liveRow(page, 'MAIN-12', '.side-panel-body')
 
-    // An open row keeps its lead, with its sign in it; the lead's width and gap are its grid.
-    await expect(current.locator('.nav-row-lead')).toHaveCount(1)
-    await expect(current.locator('.nav-row-lead .session-sign')).toBeVisible()
-    const leadBox = await current.locator('.nav-row-lead').boundingBox()
-    const room = await current.evaluate((node) => {
-      const style = getComputedStyle(node)
-      return {
-        gap: Number.parseFloat(style.columnGap),
-        lead: Number.parseFloat(style.gridTemplateColumns.split(' ')[0]),
-      }
+    // A pinned open row beside it keeps its lead: the closed one's number and title start one
+    // lead further to the left, and its title is that much wider.
+    const pinned = liveRow(page, 'MAIN-20', '.side-panel-body')
+    const lead = await pinned.locator('.nav-row-lead').evaluate((node) => {
+      const inset = getComputedStyle(node).getPropertyValue('--space-1')
+      return node.getBoundingClientRect().width - Number.parseFloat(inset)
     })
-    expect(room.lead).toBeCloseTo(leadBox?.width ?? Number.NaN, 0)
-
-    // The closed title as it stands, and as the base grid lays out the same row: the lead
-    // track back in its column, the link and the pin kept in theirs.
-    const widths = await closed.evaluate((row, lead) => {
-      const link = row.querySelector<HTMLElement>('.nav-row-link')
-      const pin = row.querySelector<HTMLElement>('.nav-row-pin')
-      const title = row.querySelector<HTMLElement>('.nav-row-title')
-      if (!link || !title) throw new Error('a row without its link or title')
-      const kept = {
-        grid: row.style.gridTemplateColumns,
-        link: link.style.gridColumn,
-        pin: pin?.style.gridColumn ?? '',
-      }
-      const actual = title.getBoundingClientRect().width
-      row.style.gridTemplateColumns = pin
-        ? `${lead}px minmax(0, 1fr) auto`
-        : `${lead}px minmax(0, 1fr)`
-      link.style.gridColumn = '2'
-      if (pin) pin.style.gridColumn = '3'
-      const base = title.getBoundingClientRect().width
-      row.style.gridTemplateColumns = kept.grid
-      link.style.gridColumn = kept.link
-      if (pin) pin.style.gridColumn = kept.pin
-      return { actual, base }
-    }, room.lead)
-    expect(
-      Math.abs(widths.actual - widths.base - (room.lead + room.gap)),
-      `closed title ${widths.actual} px, base grid ${widths.base} px, lead ${room.lead} gap ${room.gap} at ${width} px`,
-    ).toBeLessThanOrEqual(1)
+    const startOf = async (row: typeof closed) => {
+      const box = await row.locator('.nav-row-title').boundingBox()
+      return box?.x ?? Number.NaN
+    }
+    expect(Math.abs((await startOf(pinned)) - (await startOf(closed)) - lead)).toBeLessThanOrEqual(
+      1,
+    )
 
     await expect(closed.locator('.nav-row-lead')).toHaveCount(0)
 

@@ -5,11 +5,15 @@
  * acceptance the row does not give (`baseline_absent`), spending of tasks begun before usage was
  * first counted to a card (`partly_measured`, `measured_from`), an estimate of open tasks none of
  * which has one. Work that was counted and spent nothing says so in words. Spending is agent
- * time, the sum of the stretches, and the tokens processed anew; an estimate is rounded, to an
+ * time, the sum of the stretches, the tokens processed anew and their cost at API prices, marked as
+ * the card marks it: an estimate, and partial where some tokens have no price or some of the work
+ * was not counted. An estimate of what is left is rounded, to an
  * hour and to a figure of tokens, since it is a rough figure, and names how many done tasks it is
  * judged by.
  */
 import { useI18n } from 'vue-i18n'
+
+import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import {
   PARTS,
@@ -31,9 +35,28 @@ export function useVolumesWords() {
   const { n, t, locale } = useI18n()
   const { compact, comparison, span, tokenAmount } = useGoalSpendWords()
 
+  const { cost, itemCost, pricingGap } = useUsageWords()
+
+  /** A spend with its cost after its time and tokens, where any work was counted at all. */
+  function priced(figure: Figure, spent: VolumesGoal['spent']): Figure {
+    if (!spent.agent_seconds && !tokensAnew(spent.tokens)) return figure
+    const { estimated_api_cost_usd: usd, partly_measured, unpriced_tokens } = spent
+    const said =
+      usd === null ? itemCost(spent) : cost(usd, unpriced_tokens > 0 || partly_measured > 0)
+    return {
+      text: [figure.text, said].filter(Boolean).join(PARTS),
+      hint: [figure.hint, pricingGap(spent)].filter(Boolean).join(' '),
+    }
+  }
+
   /** Volumes alone knows when the store first counted work towards a card. */
-  const spendOf = (goal: VolumesGoal, measuredFrom: string | null) =>
-    comparison(goal, measuredFrom !== null)
+  function spendOf(goal: VolumesGoal, measuredFrom: string | null) {
+    const measured = measuredFrom !== null
+    const { base, all } = comparison(goal, measured)
+    return measured
+      ? { base: priced(base, goal.spent), all: priced(all, goal.spent_with_cancelled) }
+      : { base, all }
+  }
 
   /**
    * The inclusive dates pictured by the read, in the caller's calendar. Its own formatter

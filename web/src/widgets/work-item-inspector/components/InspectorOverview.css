@@ -3,6 +3,18 @@
   gap: var(--space-section);
 }
 
+/* Under the conditions it counts, closer to them than a section to the next. */
+.overview-evidence {
+  margin-block-start: calc(var(--space-heading-content) - var(--space-section));
+  font: var(--font-detail);
+}
+
+.overview-outcome {
+  padding: var(--space-3);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
 .overview-section {
   display: grid;
   gap: var(--space-heading-content);
@@ -123,17 +135,28 @@
 /* The holder sits under the step's own text, so a name never competes with the
    step it belongs to. */
 
-/* A line of one height whether the holder can be pressed or not, so a list of steps keeps
-   its rhythm; what it says beside the holder is never cut, and the holder gives way. */
-.step-holder {
+/* Who did it and what stands behind it, on one line where the row holds both; on a phone the
+   evidence goes to the next. */
+.step-said {
   display: flex;
+  flex-wrap: wrap;
   grid-column: 2;
+  gap: 0 var(--space-3);
   align-items: baseline;
   min-width: 0;
   min-height: var(--size-control-inline);
   padding-bottom: var(--space-1);
   margin-top: calc(-1 * var(--space-1));
   color: var(--color-text-tertiary);
+  font: var(--font-detail);
+}
+
+/* A line of one height whether the holder can be pressed or not, so a list of steps keeps
+   its rhythm; what it says beside the holder is never cut, and the holder gives way. */
+.step-holder {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
   font: var(--font-detail);
   white-space: nowrap;
 }

@@ -43,6 +43,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'where a press on the count goes: to the answer of the question it counts',
   ],
   [
+    'features/input-requests/components/RequestAnswerRow.vue <RequestHeldButton> v-tooltip.detail="box.hint"',
+    'what comes of the answer, where the line over the row says it for the main answer alone',
+  ],
+  [
     'features/session-open/ExecutorLink.vue <span> v-tooltip.detail="whole"',
     'the holder as it was written, where the line shortens its session to the start',
   ],
@@ -81,6 +85,10 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'pages/analytics/components/QuotaWindow.vue <WindowBar> v-tooltip.detail="bar.hint"',
     'where steady use from the window start would stand now, which the bar draws only as a tick, and how old the latest reading is and who read it, where the line over the bar says only the share and the state',
+  ],
+  [
+    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="tile.note.detail"',
+    'that the accounts are without data because no source read their quota, and that the time is all agents’ time of the past 7 days, where the line says only how many and what part',
   ],
   [
     'pages/analytics/components/RailTile.vue <MiniShareBar> v-tooltip.detail="tile.shares.label"',
@@ -195,6 +203,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'what a press on a link does, and the whole value a link shows the start of',
   ],
   [
+    'shared/ui/SegmentedControl.vue <button> v-tooltip.detail="segmentHint(option)"',
+    'what its dot stands for, on a segment that bears one; while its own words are cut, they come first, whole',
+  ],
+  [
     'shared/ui/SessionStart.vue <span> v-tooltip.detail="hiddenId"',
     'the whole session id, of which the line prints the start',
   ],
@@ -205,6 +217,10 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'widgets/app-nav/components/NavConnectionButton.vue <button> v-tooltip.detail="{ text: hint, words: status }"',
     'that a press refreshes now, and while the connection is lost what was lost; while its own words are cut, they come first, whole',
+  ],
+  [
+    'widgets/app-nav/components/NavModuleList.vue <button> v-tooltip.detail="{ text: signals[module.module_id], words: title }"',
+    'what the dot of an entry stands for, on one that bears it; while its own words are cut, they come first, whole',
   ],
   [
     'widgets/app-nav/components/NavWorkFold.vue <button> v-tooltip.detail="hint"',

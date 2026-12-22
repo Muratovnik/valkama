@@ -1,0 +1,1 @@
+import{Ir as e}from"./SegmentedControl-CmoVzIxB.js";function t(t,n,r){return t.key!==`Tab`||t.altKey||t.ctrlKey||t.metaKey?!1:(r(),e(n),!0)}export{t};

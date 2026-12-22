@@ -38,7 +38,9 @@ from . import (
     mentions,
     model,
     participation,
+    questions,
     queue,
+    request_model,
     sections,
     standing,
     states,
@@ -1046,6 +1048,39 @@ def conditions_changed(conn: sqlite3.Connection, identity: str) -> dict | None:
     return {"removed": removed, "moved": moved}
 
 
+#: The most of the owner's words a return carries on the card; the request holds them whole.
+RETURN_REASON = 1500
+
+
+def _returned_from_review(
+    conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None
+) -> dict | None:
+    """What the owner said to fix when they last returned the item from review, or None.
+
+    It stands from the return until the work enters review again or closes. A returned item keeps
+    its ticked steps and its summary, so without this its card reads as finished work. `reason`
+    is the owner's words, `cut` past `RETURN_REASON`, and `line_remarks` how many remarks on
+    lines came with them; both are read whole with the request `request_id` names.
+    """
+
+    if state is None or state["is_terminal"] or state["category"] == "review":
+        return None
+    asked = questions.latest_asked(conn, str(row["work_item_id"]), "review")
+    if asked is None or asked["status"] != "answered":
+        return None
+    stored = json.loads(asked["answers_json"])
+    if stored.get(request_model.REVIEW_ANSWER) != request_model.REVIEW_RETURN:
+        return None
+    reason, remarks = request_model.split_review_note(stored.get(request_model.NOTE_KEY) or "")
+    return {
+        "request_id": asked["request_id"],
+        "at": asked["resolved_at"],
+        "reason": reason[:RETURN_REASON],
+        **({"cut": True} if len(reason) > RETURN_REASON else {}),
+        **({"line_remarks": remarks} if remarks else {}),
+    }
+
+
 def _put_off(conn: sqlite3.Connection, identity: str, state: Mapping | None) -> dict:
     """`deferred`, the condition of an item put off, or `returned`, why one in triage came
     back; each only while it holds, and neither of any other item.
@@ -1162,6 +1197,10 @@ def _record(
             else leases.state(conn, row, settings=snapshot, asked=asked)
         )
     record["container_state"] = facts.container_state(identity)
+    if full and str(row["kind"]) == model.CONTAINER_KIND:
+        # What a goal or stage waits for before its work may start: the owner's word.
+        hold = facts.hold(identity)
+        record["start_on_word"] = None if hold is None else hold.record()
     record["started_at"] = facts.started_at(identity)
     record["waits_for"] = facts.waits_for(identity)
     # Only when there is one: a cancelled item it was linked to wait for.
@@ -1179,6 +1218,9 @@ def _record(
         steps=steps,
     )
     record["workable"] = not record["withheld"]
+    # Only when it holds: what a reader choosing work should open before starting it.
+    if queue.left_with_summary(row, str(state["category"]), held="held" in record["withheld"]):
+        record["left_with_summary"] = True
     if page is not None:
         record["lapsed_claim"] = page.lapsed.get(identity)
     else:
@@ -1225,6 +1267,7 @@ CARD_FIELDS = (
     "state",
     "open",
     "container_state",
+    "start_on_word",
     "acceptance",
     "triage_stack",
     "started_at",
@@ -1234,6 +1277,8 @@ CARD_FIELDS = (
     "returned",
     "workable",
     "withheld",
+    "left_with_summary",
+    "returned_from_review",
     "projects",
     "claim_ref",
     "claim_state",
@@ -1331,6 +1376,9 @@ def card(
         # Why and who put it off are read with the events part, so the card stays short.
         put_off["deferred"] = deferral.card(put_off["deferred"])
     found.update(put_off)
+    sent_back = _returned_from_review(conn, row, state)
+    if sent_back is not None:
+        found["returned_from_review"] = sent_back
     waiting = watches.waiting(conn, str(row["work_item_id"]))
     if waiting:
         found["watches"] = waiting

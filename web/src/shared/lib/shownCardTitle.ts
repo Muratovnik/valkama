@@ -32,11 +32,17 @@ export function useShownCardTitle(card: () => ShownCard | null): void {
   onScopeDispose(() => said.delete(own))
 }
 
+/** The title a card on screen, or kept behind another, has said for this item. */
+export function shownCardTitle(card: WorkItemRef): string | undefined {
+  for (const shown of said.values())
+    if (shown.reference === card.reference && sameSpace(shown.space_ref, card.space_ref))
+      return shown.title
+  return undefined
+}
+
 /** What the window calls an open card: its number, then its title once its card has said it. */
 export function cardNaming(card: WorkItemRef | null | undefined): string | null {
   if (!card) return null
-  for (const shown of said.values())
-    if (shown.reference === card.reference && sameSpace(shown.space_ref, card.space_ref))
-      return `${card.reference} · ${shown.title}`
-  return card.reference
+  const title = shownCardTitle(card)
+  return title ? `${card.reference} · ${title}` : card.reference
 }

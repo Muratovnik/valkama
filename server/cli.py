@@ -1007,9 +1007,10 @@ def _usage_waits_main(options: argparse.Namespace) -> None:
     for group in report["groups"]:
         held = group["held"]
         duration = "unknown" if held is None else f"{held:,.3f} s"
-        print(
-            f"  {group['group']:<20} {duration:>14}  ({group['holding_measured']}/{group['count']})"
-        )
+        name = group["group"]
+        if subject := group["subject"]:
+            name = f"{subject['work_item']['reference'] or '-'} {subject['executor']['id']}"
+        print(f"  {name:<20} {duration:>14}  ({group['holding_measured']}/{group['count']})")
 
 
 def _usage_main(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:

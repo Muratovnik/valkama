@@ -1555,9 +1555,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send_private_read(analytics_api.read_skill_profile, parameters)
             return
         if url.path == "/api/session-transcript":
-            continuation = self.headers.get("X-Valkama-Transcript-Continuation") == "1"
+            # A tab opened before an upgrade refuses a field its schema does not name, so
+            # each tab says what it reads: 1 for continuations, 2 for final answers as well, 3
+            # for the session's name too.
+            reads = self.headers.get("X-Valkama-Transcript-Continuation")
             self._send_private_read(
-                lambda conn, query: session_transcript.read(conn, query, continuation=continuation),
+                lambda conn, query: session_transcript.read(
+                    conn,
+                    query,
+                    continuation=reads in {"1", "2", "3"},
+                    finals=reads in {"2", "3"},
+                    named=reads == "3",
+                ),
                 parameters,
             )
             return
@@ -1569,6 +1578,13 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in (_DOCUMENT_RESOLVE, _DOCUMENT_READ, _DOCUMENT_SEARCH):
             self._answer_document(url.path, parameters)
             return
+        if url.path == planning_api.TURN_RESULTS:
+            # Its rows quote the agents' last messages, so it is as private as a transcript.
+            try:
+                http_security.require_same_origin_fetch(self.headers, self.server.security_context)
+            except http_security.RequestRefusedError as error:
+                self._refuse(error)
+                return
         if url.path == "/api/open-places":
             self._send_open_places()
             return
@@ -2204,6 +2220,9 @@ def serve_main(
             backups = housekeeping.start_backups(_report)
             if backups is not None:
                 cleanup.callback(backups.stop)
+            compression = housekeeping.start_archive_compression(_report)
+            if compression is not None:
+                cleanup.callback(compression.stop)
         cleanup.callback(housekeeping.start_usage(_report, alerts=primary).set)
         poll = quota_poll.Supervisor(
             runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)

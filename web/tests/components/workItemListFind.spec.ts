@@ -70,6 +70,16 @@ describe('Ctrl+F on the list', () => {
     expect(field()?.getAttribute('aria-describedby')).toContain(status?.id)
   })
 
+  it('finds the words of a task left with its outcome written on the row that prints them', async () => {
+    const wrapper = await list('en', [
+      ...items,
+      boardItem(5, 'todo', { left_with_summary: true, title: 'Left behind' }),
+    ])
+    await open(wrapper, 'has an outcome')
+    expect(count()).toBe('1 of 1')
+    expect(current()).toEqual([{ row: 'MAIN-5', text: 'Has an outcome' }])
+  })
+
   it('opens it on ⌘F as well, and leaves Ctrl+Shift+F to the browser', async () => {
     const first = await list()
     expect(findKeys({ ctrlKey: false, metaKey: true }).defaultPrevented).toBe(true)

@@ -3,8 +3,7 @@
  * The pin at the end of a row of the side panel's list: it pins the item to the list, and
  * on a pinned row it is the one mark of the pin and the way to take it off.
  *
- * It stands in a column of its own as tall as the row, with no ground of its own: the
- * row's is under it, and a ground would cover the row's keyboard ring. Unpinned, it comes up
+ * It ends the row's actions (`NavWorkRow`), with no ground of its own. Unpinned, it comes up
  * under the pointer and the keyboard on its row (`reveal.css`, the row is `NavWorkRow`); where
  * nothing can hover it stands, and a pinned row's pin, the one mark of the pin, stands always.
  */
@@ -61,18 +60,12 @@ async function toggle() {
 </template>
 
 <style scoped>
-/* Above the row's link, whose box is stretched over the whole row. It is as tall as the row's
-   first line and stands at its top (`--nav-row-line`, `NavWorkRow`), so its glyph is level
-   with the title on a row of two lines as on a row of one. */
 .nav-row-pin {
-  position: relative;
-  z-index: 1;
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  align-self: start;
   inline-size: var(--size-control-inline);
-  block-size: var(--nav-row-line, var(--size-control-inline));
+  block-size: var(--size-control-inline);
   min-block-size: 0;
   padding: 0;
   border: 0;
@@ -100,6 +93,7 @@ async function toggle() {
 
 .nav-row-pin-touch {
   inline-size: var(--size-control-target);
+  block-size: var(--size-control-target);
 }
 </style>
 

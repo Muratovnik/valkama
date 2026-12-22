@@ -1,6 +1,6 @@
 /**
  * «Open session» on a row of the list of work going on now whose item a session stands
- * behind: a target as big as the pin beside it, the row's line by the pin's width on the rail
+ * behind: a target as big as the pin beside it, a small square on the rail
  * at 1280 and a finger's square in the phone's panel at 390, in English and in Russian; named
  * after the item whose session it opens. The control and «Read transcript» have stable places
  * before hover, while navigating with Tab and during an open request. A local session's own
@@ -91,9 +91,9 @@ const size = (part: Locator) =>
   })
 
 /**
- * A rail row's widths and what must stay put: the row's inner width, its lead and gap, the
- * link, the words (title and second line), «Open session», and the row's height with the x
- * of the sign's lead, the number and the pin.
+ * A rail row's widths and what must stay put: the row's inner width, its lead, the link, the
+ * title and the line under it, the actions, and the row's height with the x of the lead, the
+ * number and the pin.
  */
 const rowLayout = (row: Locator) =>
   row.evaluate((node) => {
@@ -105,11 +105,11 @@ const rowLayout = (row: Locator) =>
         node.clientWidth -
         Number.parseFloat(style.paddingLeft) -
         Number.parseFloat(style.paddingRight),
-      gap: Number.parseFloat(style.columnGap),
       lead: box('.nav-row-lead').width,
       link: box('.nav-row-link').width,
       linkHeight: box('.nav-row-link').height,
-      words: box('.nav-row-words').width,
+      title: box('.nav-row-title').width,
+      detail: box('.nav-row-detail').width,
       open: box('.nav-row-open').width,
       transcript: box('.nav-transcript-action').width,
       still: {
@@ -135,9 +135,9 @@ for (const { locale, name } of [
   test.describe(`«Open session» on a row, ${locale}`, () => {
     test.use({ locale })
 
-    // The pin's size: its width by the row's line on the rail, a finger's square on a phone.
+    // The pin's size: the pointer's least target on the rail, a finger's square on a phone.
     for (const { width, side } of [
-      { width: 1280, side: '--size-control-inline' },
+      { width: 1280, side: '--space-6' },
       { width: 390, side: '--size-control-target' },
     ]) {
       test(`is as big a target as the pin and says whose session it opens, at ${width}`, async ({
@@ -168,9 +168,10 @@ for (const { locale, name } of [
       const row = liveRow(page, 'MAIN-12', within)
       await page.mouse.move(1, 1)
       const rest = await rowLayout(row)
-      const column = await tokenOf(page, '--size-control-inline')
+      const column = await tokenOf(page, '--space-6')
       expect(rest.link).toBeCloseTo(rest.inner, 2)
-      expect(rest.words).toBeCloseTo(rest.inner, 2)
+      // The title keeps all the row's width after its lead: the actions take none of it.
+      expect(rest.title).toBeCloseTo(rest.inner - rest.lead, 2)
       expect(rest.open).toBe(column)
       expect(rest.transcript).toBe(column)
       expect(await size(liveRow(page, 'MAIN-31', within).locator('.nav-row-link'))).toEqual({

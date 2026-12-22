@@ -433,6 +433,7 @@ class AgentTests(FrameCase):
 
     def test_a_subagent_with_no_write_stands_on_its_step_then_its_packet(self) -> None:
         stepped, packed, held = self.item(["step"]), self.item(), self.item()
+        self.coordinator(packed)
         session = self.coordinator(held)
         self.subagent(session, "a1")
         self.subagent(session, "a2")

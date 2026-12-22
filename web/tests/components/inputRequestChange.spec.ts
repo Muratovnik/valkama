@@ -20,7 +20,7 @@ import {
   InputRequestError,
 } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
-import { createAppI18n } from '@/shared/i18n/index.ts'
+import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 
 import {
   answered,
@@ -30,6 +30,7 @@ import {
   twoQuestions,
 } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
+import { waitField } from '../support/purposeQuestions.ts'
 import { answer, checkedLabels, radios } from '../support/radioAnswers.ts'
 import { residentView } from '../support/residentView.ts'
 
@@ -142,6 +143,25 @@ describe('changing an answer', () => {
     const declined = requestEntry()
     declined.request.status = 'declined'
     expect(offered(card(declined))).toBe(false)
+  })
+
+  it('does not offer it where the answer started the work under a goal', () => {
+    const start = { answers: { start_on_word: 'start' } }
+    expect(offered(card(given({ ...start, fields: [waitField] })))).toBe(false)
+    const plain = [{ ...waitField, id: 'when' }]
+    expect(offered(card(given({ answers: { when: 'start' }, fields: plain })))).toBe(true)
+  })
+
+  // An accepted review closed the task itself, and its answer stays as given even if the task
+  // goes back to work: nothing to reopen the card for, which the reader has open already.
+  it('names a way to change an answer of a closed task only where there is one', () => {
+    const accepted = given({ purpose: 'review', answers: { route: 'keep' } })
+    const closed = card(accepted, { itemClosed: true })
+    expect(offered(closed)).toBe(false)
+    expect(closed.text()).toContain('You answered')
+    expect(closed.text()).not.toContain(messages.en.requests.reopenToChange)
+    // «Откройте задачу» reads as opening the card; the way is back to work.
+    expect(messages.ru.requests.reopenToChange).toContain('Верните задачу в работу')
   })
 
   it('keeps only words absent from the confirmed answer when reopening a draft', async () => {

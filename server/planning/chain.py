@@ -83,8 +83,8 @@ def ordered_members(conn: sqlite3.Connection, root: sqlite3.Row, scope: str) -> 
     root_id = str(root["work_item_id"])
     space_id = str(root["planning_space_id"])
     if scope == "tree":
-        tree = item_tree.subtrees_in_space(conn, space_id, [root_id])
-        members = tree.descendants(root_id)
+        tree = item_tree.work_tree(conn, [root_id])
+        members = set(tree.nodes) - {root_id}
     else:
         tree = item_tree.of_spaces(conn, [space_id])
         links = conn.execute(

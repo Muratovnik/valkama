@@ -1,10 +1,12 @@
 /**
  * The overview of the Analytics page in the real app, where the page opens. The oracle is the
- * requirement: its three figures, the period's chart across the panel and, in reading order under it,
- * what changed and the three cards of first values, in that order; how high the chart stands is
+ * requirement: its three figures, what changed from the period before right under them, the period's
+ * chart across the panel and the three cards of first values, in that order, the first screen
+ * naming the project behind a change; how high the chart stands is
  * `production-analytics-overview-field`'s; a figure is the control that chooses the page's measure, pressed by more than a colour and from
  * the keyboard, and the address keeps it; the chart outlines the period before on its own scale;
- * what changed names the tasks that moved most by the measure's own units; a card's heading opens
+ * what changed names the projects, models and tasks that moved most by the measure's own units, and
+ * what is left; a card's heading opens
  * its section and a row narrows the view; a single day stands as its hours. Each run prints what
  * it measured.
  */
@@ -15,7 +17,7 @@ import { pageAt, record, serve } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { backToOverview, expectNameThroughTick, openOverview, WORLD } from './overviewPage.ts'
 import { MODELS } from './served/analyticsOverview.ts'
-import { LONG_TITLE, NOTHING_ON_A_SIDE } from './served/overviewPage.ts'
+import { LONG_TITLE, WIDE_CHANGES } from './served/overviewPage.ts'
 import { test } from './test.ts'
 
 const path = (page: Page) => page.url().slice(new URL(page.url()).origin.length)
@@ -36,7 +38,7 @@ async function overviewLayout(page: Page) {
         right: Math.round(right),
       }
     }
-    const parts = ['.spending-tiles', '.spending-days', '.overview-changes', '.overview-top']
+    const parts = ['.spending-tiles', '.overview-changes', '.spending-days', '.overview-top']
     return {
       panel: {
         ...place(panel),
@@ -81,25 +83,28 @@ test('opens a plain address on the overview, its parts in order at 1440×900', a
     expect(part.top, part.selector).toBeGreaterThanOrEqual(layout.panel.top)
     expect(part.right, part.selector).toBeLessThanOrEqual(layout.panel.right)
   }
-  // The chart spans the panel as the figures do. Changes and tasks share the first row,
-  // models and projects the next. Neither the task number nor its value competes for room.
+  // The chart spans the panel as the figures do, what changed between the two; the three cards
+  // stand in one row under it.
   const [tiles] = count('.spending-tiles')
   const [chart] = count('.spending-days')
   expect([chart?.left, chart?.right]).toEqual([tiles?.left, tiles?.right])
-  const row = [...count('.overview-changes'), ...count('.overview-top')]
-  expect([row[0]?.top, row[2]?.top]).toEqual([row[1]?.top, row[3]?.top])
-  expect(row[2]?.top).toBeGreaterThan(row[1]?.bottom ?? 0)
-  expect([row[2]?.left, row[3]?.left]).toEqual([row[0]?.left, row[1]?.left])
+  const [changes] = count('.overview-changes')
+  expect(changes?.top).toBeGreaterThan(tiles?.bottom ?? 0)
+  expect(changes?.bottom, 'what changed stands on the first screen').toBeLessThan(900)
+  expect(chart?.top).toBeGreaterThan(changes?.bottom ?? 0)
+  const row = count('.overview-top')
+  expect(new Set(row.map(({ top }) => top)).size).toBe(1)
   expect(row.every((card) => card.top > (chart?.bottom ?? 0))).toBe(true)
   expect(row[0]?.left).toBe(tiles?.left)
   const cardTitles = panel.locator('.overview-cards h3')
-  await expect(cardTitles).toHaveText(['Changes', 'Tasks', 'Models', 'Projects'])
+  await expect(cardTitles).toHaveText(['Tasks', 'Models', 'Projects'])
   // The context tile shares its listing read. The overview and rail share period reads.
   expect(new Set(asked).size).toBe(asked.length)
   const reads = asked.map((url) => new URL(url).searchParams)
   const context = reads.filter((query) => query.get('group_by') === 'context_source')
   expect(context.map((query) => query.get('listing'))).toEqual(['true'])
-  expect(reads.length - context.length).toBe(12)
+  // The week before is read by project, whose steps the chart outlines, and by model.
+  expect(reads.length - context.length).toBe(13)
 })
 
 test('a figure chooses the measure, pressed by a check, from the keyboard, into the address', async ({
@@ -162,112 +167,81 @@ test('the chart outlines the period before on its own scale, in the legend, the 
   await expect(days.locator('tbody tr').first().locator('td').nth(-2)).toHaveText(/^12\sh$/u)
 })
 
-test('what changed names the tasks that moved most, in the measure’s own units', async ({
+interface ChangedLine {
+  amount: string
+  name: string
+  rows: number
+  whole: boolean
+}
+
+/**
+ * What changed as it is read, a column by its dimension: each line's name, its amount, how many
+ * lines of text it takes, and whether the amount stands whole inside its line, clear of the name.
+ */
+const changedColumns = (panel: Locator): Promise<Record<string, ChangedLine[]>> =>
+  panel.locator('[data-changed]').evaluateAll((columns) =>
+    Object.fromEntries(
+      columns.map((column) => [
+        (column as HTMLElement).dataset.changed ?? '',
+        [...column.querySelectorAll('.overview-changes-line')].map((line) => {
+          const part = (name: string) => {
+            const found = line.querySelector<HTMLElement>(`.overview-changes-${name}`)
+            if (!found) throw new Error(`a line with no ${name}`)
+            return found
+          }
+          const [name, amount] = [part('name'), part('amount')]
+          const [names, amounts] = [name.getBoundingClientRect(), amount.getBoundingClientRect()]
+          return {
+            name: name.textContent.trim(),
+            amount: amount.textContent.replaceAll(/\s+/gu, ' ').trim(),
+            rows: Math.round(names.height / Number.parseFloat(getComputedStyle(name).lineHeight)),
+            whole:
+              amount.scrollWidth <= amount.clientWidth + 1 &&
+              amounts.right <= line.getBoundingClientRect().right + 0.5 &&
+              names.right <= amounts.left,
+          }
+        }),
+      ]),
+    ),
+  )
+
+test('what changed names the projects, models and tasks that moved most, each adding up to the whole', async ({
   page,
 }) => {
   await serve(page, WORLD)
   const panel = await openOverview(page, 1440, 900)
   const changes = panel.locator('.overview-changes')
-  const up = changes.locator('[data-way="up"]')
-  const down = changes.locator('[data-way="down"]')
-  // Four of the five that moved, by the most either way: MAIN-5, two hours from nothing, ties
-  // with MAIN-3 and comes after it.
-  await expect(up.locator('.overview-changes-name')).toHaveText([/^MAIN-2 /u, /^MAIN-3 /u])
-  await expect(up.locator('.overview-changes-amount')).toHaveText([
-    /^\+\s2\sh\s45\smin$/u,
-    /^\+\s2\sh$/u,
-  ])
-  await expect(down.locator('.overview-changes-name')).toHaveText(['No task', /^MAIN-1 /u])
-  await expect(down.locator('.overview-changes-amount')).toHaveText([/^−\s4\sh$/u, /^−\s4\sh$/u])
-  // A task is a link to its card; work on no task leads nowhere.
-  await expect(up.first()).toHaveAttribute('href', /MAIN-2/u)
-  await expect(down.first()).not.toHaveAttribute('href')
-  // An entry spans the card, the arrow and amount under its name. The five tasks alongside
-  // also have the full width of their column for the name.
-  const entry = await up.first().evaluate((line) => {
-    const box = (selector: string) => line.querySelector(selector)?.getBoundingClientRect()
-    const name = box('.overview-changes-name')
-    const amount = box('.overview-changes-amount')
-    return {
-      spare: Math.round(line.getBoundingClientRect().width - (name?.width ?? 0)),
-      under: (amount?.top ?? 0) >= (name?.bottom ?? 0),
-    }
+  // Nineteen hours against eighteen and a quarter.
+  await expect(changes.locator('[data-part="whole"]')).toHaveText(/^\+\s45\smin$/u)
+  const columns = await changedColumns(panel)
+  const read = Object.fromEntries(
+    Object.entries(columns).map(([by, lines]) => [by, lines.map((one) => [one.name, one.amount])]),
+  )
+  expect(read).toEqual({
+    project: [
+      ['beta', '+ 3 h'],
+      ['gamma', '+ 3 h'],
+      ['alpha', '− 5 h 15 min'],
+    ],
+    model: [
+      ['model-b', '+ 4 h 45 min'],
+      ['model-c', '+ 1 h'],
+      ['model-a', '− 5 h'],
+    ],
+    // Four smaller rises are left: MAIN-3 and MAIN-5 by two hours, MAIN-4 and MAIN-6 by one.
+    work_item: [
+      [expect.stringMatching(/^MAIN-2 /u), '+ 2 h 45 min'],
+      ['No task', '− 4 h'],
+      [expect.stringMatching(/^MAIN-1 /u), '− 4 h'],
+      ['The rest', '+ 6 h'],
+    ],
   })
-  expect(entry.under).toBe(true)
-  expect(entry.spare).toBeLessThanOrEqual(16)
-  const entries = await changeEntries(changes)
-  expect(entries.map(({ lines }) => lines)).toEqual([2, 2, 2, 2])
-  const row = await cardRow(panel)
-  expect(row.tops).toHaveLength(4)
-  expect(new Set(row.tops).size, 'the cards stand in pairs').toBe(2)
-  expect(row.changes).toBeLessThanOrEqual(row.others[0] ?? 0)
-})
-
-/** The overview's cards, by their names: what changed and the three of first values (`OverviewTop`). */
-const cards = (panel: Locator) => ({
-  changes: panel.getByRole('region', {
-    name: /^(Changes compared with|Изменения по сравнению) /u,
-  }),
-  others: panel.locator('[data-card]'),
-})
-
-/** Where each card of the row starts, and how tall what changed and each other card stand. */
-async function cardRow(panel: Locator) {
-  const { changes, others } = cards(panel)
-  await expect(changes).toHaveCount(1)
-  await expect(others).toHaveCount(3)
-  // What changed comes first in the row, and so in the page.
-  const boxes = await changes.or(others).evaluateAll((all) =>
-    all.map((card) => {
-      const { top, height } = card.getBoundingClientRect()
-      return { top: Math.round(top), height: Math.round(height * 100) / 100 }
-    }),
-  )
-  return {
-    tops: boxes.map(({ top }) => top),
-    changes: boxes[0]?.height ?? 0,
-    others: boxes.slice(1).map(({ height }) => height),
-  }
-}
-
-/**
- * Each entry of what changed as it stands: its height; how many lines its name, its change and its
- * words take, from where each stands; how far the words are cut; whether they stand clear under the
- * name; and, for words on a line of their own, by how much they would have overrun the change's
- * line beside the amount, a gap after it: more than nothing where they did not fit there.
- */
-const changeEntries = (changes: Locator) =>
-  changes.locator('[data-way]').evaluateAll((lines) =>
-    lines.map((line) => {
-      const part = (name: string) => line.querySelector<HTMLElement>(`.overview-changes-${name}`)
-      const [name, amount, by, note] = ['name', 'amount', 'by', 'note'].map((one) =>
-        part(one)?.getBoundingClientRect(),
-      )
-      const tops = [name, amount, note].flatMap((box) => (box ? [box.top] : []))
-      tops.sort((one, other) => one - other)
-      const words = part('note')
-      const gap = Number.parseFloat(getComputedStyle(part('by') ?? line).columnGap) || 0
-      return {
-        height: line.getBoundingClientRect().height,
-        words: words?.textContent?.trim() ?? '',
-        lines: tops.filter((top, at) => at === 0 || top - (tops[at - 1] ?? 0) > 1).length,
-        cut: words ? words.scrollWidth - words.clientWidth : 0,
-        clear: !note || !name || note.top >= name.bottom - 0.5,
-        overrun: note && amount && by ? amount.right + gap + note.width - by.right : 0,
-      }
-    }),
-  )
-type Entry = Awaited<ReturnType<typeof changeEntries>>[number]
-
-/**
- * Where an entry's words stand against the rule: whole, clear of the name, and either beside the
- * amount, two lines, or on a line of their own, three, only where they would have overrun the
- * change's line beside it.
- */
-const wordsPlace = (entry: Entry | undefined) => ({
-  whole: entry?.cut === 0,
-  clear: entry?.clear === true,
-  lined: entry?.lines === 2 || (entry?.lines === 3 && entry.overrun > 0),
+  // A task is a link to its card, a project opens its side panel, work on no task leads nowhere.
+  const tasks = changes.locator('[data-changed="work_item"] [data-way]')
+  await expect(tasks.first()).toHaveAttribute('href', /MAIN-2/u)
+  await expect(tasks.nth(1)).not.toHaveAttribute('href')
+  await changes.locator('[data-changed="project"] [data-way]').first().click()
+  await expect(page.getByRole('dialog')).toContainText('beta')
 })
 
 /** The overview's address at a width: under 1200 pixels the page opens on its section. */
@@ -288,54 +262,25 @@ const measureOf = (world: string): Record<string, string> =>
 for (const locale of ['en-US', 'ru-RU'])
   test.describe(locale, () => {
     test.use({ locale })
-    for (const [world, work] of Object.entries(NOTHING_ON_A_SIDE))
-      test(`what changed never cuts the words for a side with nothing: ${world}`, async ({
+    for (const [world, work] of Object.entries(WIDE_CHANGES))
+      test(`what changed keeps a wide amount whole on its line: ${world}`, async ({
         page,
       }, info) => {
         await serve(page, work)
-        const seen: Record<number, Entry[]> = {}
         for (const [width, height] of SIZES) {
           const panel = await openOverview(page, width, height, overviewAt(width, measureOf(world)))
-          const entries = await changeEntries(cards(panel).changes)
-          seen[width] = entries
-          expect(entries, `${width}: four entries`).toHaveLength(4)
-          const said = entries.filter(({ words }) => words)
-          expect(said, `${width}: one entry says a side had nothing`).toHaveLength(1)
-          expect(wordsPlace(said[0]), `${width}: the words`).toEqual({
-            whole: true,
-            clear: true,
-            lined: true,
-          })
+          const columns = await changedColumns(panel)
+          await record(info, `changes-wide ${locale} ${world} ${width}`, columns)
+          expect(Object.keys(columns), `${width}`).toEqual(['project', 'model', 'work_item'])
+          const lines = Object.values(columns).flat()
+          expect(lines.length, `${width}`).toBeGreaterThanOrEqual(9)
           expect(
-            entries.filter(({ words }) => !words).map(({ lines }) => lines),
-            `${width}: an entry with no words is two lines`,
-          ).toEqual([2, 2, 2])
+            lines.filter(({ rows, whole }) => rows !== 1 || !whole),
+            `${width}`,
+          ).toEqual([])
         }
-        // A phone's card is wide enough for every amount and its words on one line.
-        expect(seen[390]?.map(({ lines }) => lines)).toEqual([2, 2, 2, 2])
-        await record(info, `changes-words ${locale} ${world}`, seen)
       })
   })
-
-test('a long change fits beside its note without pushing the chart below its floor', async ({
-  page,
-}, info) => {
-  await serve(page, NOTHING_ON_A_SIDE['from nothing, + 18 h 45 min'])
-  const panel = await openOverview(page, 1440, 900)
-  const entries = await changeEntries(cards(panel).changes)
-  // MAIN-5 previously forced «Nothing before» onto a third line even on a desktop.
-  expect(entries[0]?.words).toBe('Nothing before')
-  expect(entries.map(({ lines }) => lines)).toEqual([2, 2, 2, 2])
-  expect(new Set(entries.map(({ height }) => height)).size).toBe(1)
-  const row = await cardRow(panel)
-  expect(new Set(row.tops).size, 'the cards stand in pairs').toBe(2)
-  expect(row.changes).toBeLessThanOrEqual(row.others[0] ?? 0)
-  const field = await panel
-    .locator('.overview-chart .period-field')
-    .evaluate((element) => element.getBoundingClientRect().height)
-  expect(Math.round(field)).toBeGreaterThanOrEqual(200)
-  await record(info, 'changes-paired row', { entries, row, field })
-})
 
 /** What holds focus: its tag, its name, whether its ring is drawn, and where it stands. */
 const focused = (page: Page) =>
@@ -450,13 +395,13 @@ for (const locale of ['en', 'ru'] as const)
     await serve(page, LONG_TITLE)
     const panel = await openOverview(page, 320, 900, overviewAt(320, {}))
     const changes = panel.locator('.overview-changes')
-    const cut = changes.locator('[data-way="up"]').first()
-    const whole = changes.locator('[data-way="down"]').first()
+    const cut = changes.locator('[data-changed="work_item"] [data-way="up"]').first()
+    const whole = changes.locator('[data-changed="project"] [data-way]').first()
     const name = cut.locator('.overview-changes-name')
     const measured = await name.evaluate((element) => ({
       text: element.textContent ?? '',
-      shown: element.clientHeight,
-      holds: element.scrollHeight,
+      shown: element.clientWidth,
+      holds: element.scrollWidth,
     }))
     await record(info, `changes-cut-${locale}`, measured)
     expect(measured.holds, 'the name is cut').toBeGreaterThan(measured.shown)
@@ -473,8 +418,8 @@ for (const locale of ['en', 'ru'] as const)
 
     // From the keyboard too: the task's link in focus says its name whole.
     await page.mouse.move(0, 0)
-    await changes.locator('[data-way="up"]').nth(1).focus()
-    await page.keyboard.press('Shift+Tab')
+    await changes.locator('[data-changed="model"] [data-way]').last().focus()
+    await page.keyboard.press('Tab')
     await expect(cut).toBeFocused()
     await expect(hint).toBeVisible()
     await expect(hint).toHaveText(measured.text)

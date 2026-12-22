@@ -128,7 +128,7 @@ test('@ offers tasks and files; a task is told, a file is a link that opens, and
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
   // The card stays with the board. The linked file gets the other group.
   await expect(tabs).toHaveCount(2)
-  await expect(tabs.getByRole('tab', { name: 'MAIN-264', exact: true })).toHaveAttribute(
+  await expect(tabs.getByRole('tab', { name: /^MAIN-264 · /u })).toHaveAttribute(
     'aria-selected',
     'true',
   )

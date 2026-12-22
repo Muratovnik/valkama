@@ -38,6 +38,7 @@ from . import (
     request_model,
     requests,
     service,
+    start_word,
     states,
     triage,
     waiting,
@@ -484,11 +485,12 @@ _TRANSITION_FORM = (
     " transition with cancels set to that token to cancel it all; a list that changed"
     " meanwhile is refused again with the new one. Entering deferred is refused: use"
     " defer. An agent moves an item the owner is asked whether to do or to take up"
-    " again only to cancelled (acceptance_question)."
+    " again only to cancelled (acceptance_question), and into an active state no work"
+    " under a goal or stage that waits for the owner's word to start (start_on_word)."
     " A cancelled state needs only the summary, saying why the work stopped; its undone"
     " steps stay open. force carries a refusal through and records it, except executor,"
     " acceptance, deferred, children, question, review_question, cancel_list,"
-    " acceptance_question and the refusals that"
+    " acceptance_question, start_on_word and the refusals that"
     " keep a goal or stage out of work. Any"
     " state but an active or blocked one"
     " also ends the item's claim and any step claim, whoever holds them; the answer"
@@ -776,7 +778,9 @@ TOOLS = [
         "One item. By default its card: reference, title, kind, priority, state, open,"
         " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
         " cancelled items still linked to block it, only when there are any), workable,"
-        " withheld, projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
+        " withheld, left_with_summary (only on an open task nobody holds that already has a"
+        " closing summary), returned_from_review (what the owner said to fix, until it enters"
+        " review again), projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
         " url, description, checklist (each condition with its id) and summary, and parts:"
         " every other part it has, with count and size. parts names what to read: "
         + ", ".join(read_model.PARTS[:-2])
@@ -808,8 +812,11 @@ TOOLS = [
         " open goal or stage shows state null and container_state: not_started,"
         " in_progress or awaiting_confirmation. workable says whether its space's queue may"
         " give it now and withheld why not: goal_or_stage, not_ready, held, waits,"
-        " question, no_start, ancestor_triage, ancestor_deferred, ancestor_cancelling,"
-        " ancestor_waits, ancestor_closed or queue_off. claim.expires_at is when the claim lapses if its session stays"
+        " question, start_on_word, no_start, ancestor_triage, ancestor_deferred,"
+        " ancestor_start_on_word, ancestor_cancelling,"
+        " ancestor_waits, ancestor_closed or queue_off. On a goal or stage start_on_word"
+        " says since when it waits for the owner's word to start, null when it does not:"
+        " no agent starts work under it. claim.expires_at is when the claim lapses if its session stays"
         " silent, or, for a claim no session proved, the owner's own included, if the item"
         " stays quiet; null while an open question to the owner stops that count. A"
         " checklist step with by_previous_holder was ticked by a holder whose claim"
@@ -888,7 +895,9 @@ TOOLS = [
         " labels when it has some;"
         " an accepted open goal or stage has state null and adds its container_state. A row"
         " the queue gives adds queue_order, its place in its space's queue; any other row"
-        " adds withheld, why the queue does not give it. With space, the list holds that"
+        " adds withheld, why the queue does not give it. left_with_summary marks an open task"
+        " nobody holds that already has a closing summary: read it before taking the task."
+        " With space, the list holds that"
         " space's items and other spaces' items that name one of its projects, marked"
         " other_space. project keeps the items that name that project, in every space"
         " unless space is given; a goal or stage names what a task under it names."
@@ -1029,7 +1038,9 @@ TOOLS = [
         " owner's answer returns it to ready), and a closed one until it is reopened."
         " Claiming a task in a triage, deferred or ready state starts it: it moves to the"
         " workflow's first active state it can reach, and the answer's started"
-        " names both states; with no active state to reach the claim is refused. One"
+        " names both states, and left_with_summary there says the task already had a closing"
+        " summary: read it before doing the work again; with no active state to reach the"
+        " claim is refused. One"
         " not under goals and stages that are all accepted and open is accepted by"
         " assignment. A blocked task stays blocked. Releasing an active task puts it back"
         " in the first ready state, named in requeued, unless one of its checklist steps"
@@ -1048,7 +1059,8 @@ TOOLS = [
         " It carries waiting when a person's words on a goal or stage above the work found"
         " nobody working there: read them before you start. Refused while the owner has not"
         " answered whether the item, or the goal or stage over an item not yet accepted, is"
-        " to be done (acceptance_question).",
+        " to be done (acceptance_question). Refused, force or not, while a goal or stage over"
+        " it waits for the owner's word to start (start_on_word): do not start.",
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
@@ -1066,7 +1078,8 @@ TOOLS = [
         "Claim the next ready work item",
         "Choose and claim in one step the next task the queue gives: a task in a ready"
         " state, unheld, with nothing unfinished blocking it and no open question to the"
-        " owner, under no goal or stage that is in triage, deferred, closed or blocked."
+        " owner, under no goal or stage that is in triage, deferred, closed, blocked or"
+        " waiting for the owner's word to start."
         " Order: urgent first, then work already started, then tasks of a goal or stage"
         " already under way, then by priority, oldest first. The queue is one space's:"
         " space, else the space of within, else the space whose project root holds your"
@@ -1076,7 +1089,9 @@ TOOLS = [
         " Refused with queue_off where the owner hands out work by hand."
         " The claim starts the task as claim_work_item does. The answer names the root of"
         " each project the task changes in project_roots: read each one's instructions"
-        " before editing it. Answers with nothing when no task is workable; a record's"
+        " before editing it. started.left_with_summary in work_item says the task already had a"
+        " closing summary: read its summary before doing the work again."
+        " Answers with nothing when no task is workable; a record's"
         " withheld says why an item is not given."
         " The answer carries waiting when a person's words on a goal or stage above the"
         " work found nobody working there: read them before you start.",
@@ -1187,7 +1202,7 @@ TOOLS = [
         " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
         " links, comment or comments,"
         " questions, summary, triage_seen, then one of transition, defer or"
-        " move_out — so a claim and"
+        " move_out, then start — so a claim and"
         " its steps take one call, and a closing"
         " transition sees the ticks and the summary sent with it, and a transition"
         " sent with claim moves an item the claim has already started; a closing"
@@ -1665,6 +1680,24 @@ TOOLS = [
                 "properties": {"reason": _STR, "force": _FORCE},
                 "required": ["reason"],
             },
+            "start": {
+                "type": "object",
+                "description": "On an accepted open goal or stage only: word makes it wait for"
+                " the owner's word to start, and until then no agent takes work under it; now"
+                " lifts that. Send either only when the owner said so. applied.start says when"
+                " and the request_id of the question the owner can lift it by.",
+                "properties": {
+                    "when": {
+                        "type": "string",
+                        "enum": [request_model.START_WORD, request_model.START_NOW],
+                    },
+                    "words": {
+                        **_text(start_word.WORDS_LIMIT),
+                        "description": "The owner's words you follow, quoted. Required.",
+                    },
+                },
+                "required": ["when", "words"],
+            },
             "expected_revision": {
                 **_EXPECTED_REVISION,
                 "description": "Revision read from a previous read; checked once, before"
@@ -1739,7 +1772,8 @@ TOOLS.extend(
         _tool(
             "list_work_item_requests",
             "List human requests",
-            "List questions in the primary store, in compact form: id, status, question (the"
+            "List questions in the primary store, in compact form: id, reference (the work item it"
+            " was asked on), status, question (the"
             f" first {request_model.QUESTION_PREVIEW} characters of the prompt), answer as rows of"
             " field, value and label, with own and note when the field has them, note,"
             " answered_by, by_person, answered_at, answer_version, previous (the answer a change"
@@ -2235,6 +2269,9 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
         row["queue_order"] = item["queue_order"]
     if item["withheld"]:
         row["withheld"] = item["withheld"]
+    # Its work may be done already: the summary is read before the task is taken.
+    if item.get("left_with_summary"):
+        row["left_with_summary"] = True
     # The space an item of another space lies in, where a space's list holds it.
     if item.get("other_space") is not None:
         row["other_space"] = item["other_space"]

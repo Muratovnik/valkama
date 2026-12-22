@@ -37,7 +37,7 @@ const WORDS = {
     exact: 'Linked history event #1',
     sort: 'Sort decisions',
     refresh: 'Refresh',
-    point: 'Participation point',
+    point: 'Kind of decision',
     pointWord: 'Goal closed',
     weeks4: 'Past 4 weeks',
     when: 'When',
@@ -53,7 +53,7 @@ const WORDS = {
     exact: 'Событие истории №1',
     sort: 'Сортировка решений',
     refresh: 'Обновить',
-    point: 'Точка участия',
+    point: 'Вид решения',
     pointWord: 'Закрытие цели',
     weeks4: '4 недели',
     when: 'Когда',
@@ -70,6 +70,9 @@ const SIZES = [
 const FIT_SIZES = [1280, 1024, 760, 620, 390, 320].flatMap((width) =>
   (['en', 'ru'] as const).map((lang) => ({ lang, width, height: width < 600 ? 844 : 800 })),
 )
+
+/** The address of every decision, for the cases about the table rather than what it opens on. */
+const EVERY = { group: 'all' }
 
 /** What a call that proved nobody carries on an event. */
 const UNPROVED = { state: 'unconfirmed', source: null, session_id: null, agent_id: null }
@@ -183,8 +186,8 @@ for (const size of SIZES) {
     }, info) => {
       const double = await openPage(page, size, withSought())
       const rows = page.locator('.decisions-table tbody tr[data-event]')
-      await expect(rows).toHaveCount(30)
-      await expect(page.locator('.decisions-table-count')).toHaveText(words.count(30))
+      // Thirty decisions of the week with the ten points in turn: six are work the owner gave.
+      await expect(rows).toHaveCount(24)
       await shoot(page, info, `ready-${tag}`)
       // The bar's periods, the count and the table's frame stand on one left edge.
       const edges = await starts(page, [
@@ -271,9 +274,7 @@ for (const size of SIZES) {
         page,
         size,
         decisionsBack(1000, new Date(Date.now() - 60_000)),
-        {
-          period: 'weeks4',
-        },
+        { ...EVERY, period: 'weeks4' },
       )
       const rows = page.locator('.decisions-table tbody tr[data-event]')
       await expect(rows).toHaveCount(1000)
@@ -330,7 +331,7 @@ for (const size of SIZES) {
 test('the tab names the compact report and each stacked sort has room for a tap', async ({
   page,
 }) => {
-  await openPage(page, { lang: 'en', width: 390, height: 844 }, withSought())
+  await openPage(page, { lang: 'en', width: 390, height: 844 }, withSought(), EVERY)
   const buttons = page.locator('.decisions-table .table-sort')
   await expect(buttons).toHaveCount(5)
   const targets = await buttons.evaluateAll((items) =>
@@ -359,7 +360,7 @@ for (const size of FIT_SIZES) {
       const records = withSought().map((row, i) =>
         size.width < 620 && i === 4 ? { ...row, session } : row,
       )
-      await openPage(page, size, records)
+      await openPage(page, size, records, EVERY)
       const rows = page.locator('.decisions-table tbody tr[data-event]')
       await expect(rows).toHaveCount(30)
       await page.evaluate(() => document.fonts.ready)
@@ -446,7 +447,7 @@ for (const size of FIT_SIZES) {
     })
 
     if (size.width === 620) {
-      test('refresh shares its row with the participation filter', async ({ page }) => {
+      test('refresh shares its row with the filter by kind of decision', async ({ page }) => {
         await openPage(page, size, withSought())
         const bar = page.locator('.decisions-bar')
         await expect

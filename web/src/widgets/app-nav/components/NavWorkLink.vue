@@ -1,81 +1,94 @@
 <script setup lang="ts">
 /**
- * A full-width link under the row actions. Its subgrid keeps the number beside the sign
- * and leaves the last cell of that line for the actions. A session has no actions,
- * so its title shares the first line with the sign and client glyph.
+ * A row's link, stretched over the row under its actions. Every row of the rail and the live rows
+ * of the phone's panel have one template: the sign of the state in the lead, the title beside it,
+ * and one line under the title (`NavWorkDetail`), so titles start at one x whatever a row is of.
+ * A folded or pinned row of the phone's panel is `compact`: one line, its number in a column of
+ * its own before the title and the state at the end.
  */
 import { computed } from 'vue'
 
+import NavWorkDetail from '@/widgets/app-nav/components/NavWorkDetail.vue'
+import type { RowLine } from '@/widgets/app-nav/utils/liveWords.ts'
+
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
-import type { IconName } from '@/shared/lib/uiSystem.ts'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  /** The state, how long and where the row belongs; empty on a row of one line. */
-  detail: string
-  /** A session's row: its glyph stands where an item's number does. */
-  glyph: IconName | null
-  /** The parent's title before the row's own, on a row of one line. */
-  goal: string | null
-  /** A closed item's state, or how many agents are on the row. */
-  meta: { agents: boolean; word: string } | null
-  number: string
-  stacked: boolean
+  compact: boolean
+  line: RowLine
+  /** A session's title: free text, which may break after a slash. */
+  session: boolean
   tag: 'a' | 'button'
   title: string
-  /** It holds the row's lead, in its default slot, before the number. */
+  /** The work on view wraps its title to a second line; a folded or pinned row does not. */
+  wraps: boolean
+  /** It holds the row's lead, in its default slot. */
   led?: boolean
 }>()
 
-/** Clamp live titles vertically. Capital trimming on the single line clips descenders on a wrap. */
-const titleClass = computed(() => (props.detail ? 'two-lines' : 'trimmed-word one-line'))
+const titleClass = computed(() => (props.wraps ? 'two-lines' : 'one-line'))
 
 /** How many letters the goal's title has: a short one keeps no more room than its letters. */
-const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.length ?? 0}ch` }))
+const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.line.place.length}ch` }))
 </script>
 
 <template>
   <component
     :is="tag"
     class="nav-row-link"
-    :class="{ led, stacked, session: glyph && detail }"
+    :class="{ compact, led }"
   >
-    <slot v-if="led" />
-    <span class="nav-row-numeral">
-      <VIcon
-        v-if="glyph"
-        class="nav-row-glyph"
-        :name="glyph"
-        :size="14"
-      />
-      <span
-        v-else
-        class="nav-row-number trimmed-word"
-        >{{ number }}</span
-      >
-    </span>
-    <span
-      class="nav-row-words"
-      :class="{ 'nav-row-pair': detail }"
-    >
-      <template v-if="goal">
+    <slot />
+    <template v-if="compact">
+      <span class="nav-row-numeral">
+        <span class="nav-row-number trimmed-word">{{ line.number }}</span>
+      </span>
+      <span class="nav-row-words">
+        <template v-if="line.place">
+          <span
+            v-work-item-title="line.place"
+            v-tooltip.clipped="line.place"
+            class="nav-row-goal trimmed-word one-line"
+            :style="goalStyle"
+          />
+          <span
+            class="nav-row-goal-mark trimmed-word"
+            aria-hidden="true"
+            >›</span
+          >
+        </template>
         <span
-          v-work-item-title="goal"
-          v-tooltip.clipped="goal"
-          class="nav-row-goal trimmed-word one-line"
-          :style="goalStyle"
+          v-work-item-title="title"
+          v-tooltip.clipped="title"
+          class="nav-row-title trimmed-word one-line"
         />
         <span
-          class="nav-row-goal-mark trimmed-word"
+          v-if="line.state || line.agents"
+          class="nav-row-meta"
           aria-hidden="true"
-          >›</span
         >
-      </template>
+          <span
+            v-if="line.state"
+            v-tooltip.clipped="line.state"
+            class="nav-row-state trimmed-word one-line"
+            >{{ line.state }}</span
+          >
+          <template v-else>
+            <VIcon
+              name="agent"
+              :size="12"
+            />{{ line.agents }}
+          </template>
+        </span>
+      </span>
+    </template>
+    <template v-else>
       <span
-        v-if="glyph"
+        v-if="session"
         v-slash-breaks="title"
         v-tooltip.clipped="title"
         class="nav-row-title"
@@ -88,43 +101,26 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
         class="nav-row-title"
         :class="titleClass"
       />
-
-      <span
-        v-if="detail"
-        v-tooltip.clipped="detail"
-        class="nav-row-detail two-lines"
-        aria-hidden="true"
-        >{{ detail }}</span
-      >
-      <span
-        v-if="meta"
-        class="nav-row-meta"
-        aria-hidden="true"
-      >
-        <VIcon
-          v-if="meta.agents"
-          name="agent"
-          :size="12"
-        /><span
-          v-tooltip.clipped="meta.word"
-          class="trimmed-word"
-          >{{ meta.word }}</span
-        >
-      </span>
-    </span>
+      <NavWorkDetail
+        class="nav-row-under"
+        :line="line"
+      />
+    </template>
   </component>
 </template>
 
 <style scoped>
+/* The row's own columns and lines, so the actions share the second line's (`NavWorkRow`). Tab
+   scrolls the link into view, so its padding takes in the edge its ring surrounds. */
 .nav-row-link {
   display: grid;
-  grid-template-rows: var(--nav-row-line);
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-2);
-  align-items: center;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: subgrid;
+  align-items: start;
   min-width: 0;
   min-block-size: 0;
-  padding: 0;
+  padding: var(--space-nav-row) 0;
   border: 0;
   color: inherit;
   font: var(--font-detail);
@@ -132,61 +128,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   text-decoration: none;
   background: none;
   cursor: pointer;
-
-  /* The row's lead column and the gap after it, then its own: the gap after the lead is the
-     row's (`--space-1`), and the lead stands its width into the link's wider gap. */
-  &.led {
-    grid-template-columns:
-      calc(var(--nav-row-lead) + var(--space-1) - var(--space-2)) auto
-      minmax(0, 1fr);
-    grid-column: span 2;
-  }
-
-  &.stacked {
-    grid-area: 1 / 1 / 2 / -1;
-    grid-template-columns: subgrid;
-    column-gap: var(--space-1);
-
-    /* Tab scrolls the link into view. Include the bottom of the row its ring surrounds. */
-    padding-block-end: var(--space-1);
-
-    .nav-row-words {
-      grid-column: 1 / -1;
-    }
-  }
-
-  &.session {
-    grid-template-rows: auto auto;
-    grid-template-columns: var(--nav-row-lead) 14px minmax(0, 1fr) auto;
-    align-items: start;
-
-    .nav-row-numeral {
-      min-block-size: var(--nav-row-line);
-      color: var(--color-text);
-
-      &::before {
-        content: none;
-      }
-
-      @media (forced-colors: active) {
-        color: inherit;
-      }
-    }
-
-    .nav-row-words {
-      display: contents;
-    }
-
-    .nav-row-title {
-      grid-column: 3 / -1;
-      margin-block-start: calc(var(--nav-row-line) / 2 - 0.5lh);
-    }
-
-    .nav-row-detail {
-      grid-column: 3 / -2;
-      overflow-wrap: anywhere;
-    }
-  }
 
   &::before {
     content: '';
@@ -203,6 +144,39 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
       outline-offset: -2px;
     }
   }
+
+  &.compact {
+    grid-area: 1 / 1 / -1 / 3;
+    grid-template-rows: var(--size-control-target);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding-block: 0;
+    padding-inline-start: var(--space-1);
+
+    &.led {
+      grid-template-columns: var(--space-nav-lead) auto minmax(0, 1fr);
+      padding-inline-start: 0;
+    }
+  }
+}
+
+/* Each of these texts paints over the link's own box (`position: relative`), so the pointer
+   reaches its hint (`clipped`), not the link under it. */
+.nav-row-title {
+  position: relative;
+  grid-area: 1 / 2 / 2 / -1;
+  min-width: 0;
+  color: var(--nav-row-title-ink, var(--color-text-on-dark));
+
+  .compact & {
+    flex: 1 1 auto;
+    color: var(--nav-row-title-ink, currentcolor);
+  }
+}
+
+.nav-row-under {
+  grid-area: 2 / 2;
+  align-self: center;
 }
 
 .nav-row-words {
@@ -210,6 +184,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
+  padding-inline-start: var(--space-2);
 }
 
 /* Size the number column with the same tabular glyphs the numbers are drawn in.
@@ -218,7 +193,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
 .nav-row-numeral {
   display: inline-grid;
   align-items: center;
-  min-inline-size: 14px;
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
   font-variant-numeric: tabular-nums;
 
@@ -231,43 +205,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   > * {
     grid-area: 1/1;
   }
-}
-
-.nav-row-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 0;
-  align-content: start;
-
-  &:has(.nav-row-meta) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .nav-row-title {
-    grid-column: 1 / -1;
-    min-width: 0;
-    color: var(--nav-row-title-ink, var(--color-text-on-dark));
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .nav-row-meta {
-    align-self: start;
-    max-width: none;
-  }
-}
-
-.nav-row-detail,
-.nav-row-pair .nav-row-meta {
-  position: relative;
-  min-width: 0;
-  color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
-  font-size: var(--font-size-meta);
-}
-
-.nav-row-detail {
-  align-self: start;
-  white-space: normal;
 }
 
 /* The parent's title, the row's context: muted, and the first to give way. It shrinks six
@@ -289,15 +226,6 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
 }
 
-/* The title ends in an ellipsis after one or two lines. Each of these texts
-   paints over the link's own box (`position: relative`), so the pointer reaches its hint
-   (`clipped`), not the link under it. */
-.nav-row-title {
-  position: relative;
-  flex: 1 1 auto;
-  color: var(--nav-row-title-ink, currentcolor);
-}
-
 /* A closed item's state is the space's own name and may be long: it never takes more than
    half the words, so the item's own title keeps the rest, and a longer name ends in an
    ellipsis that the row's hint completes rather than pushing the title out of the row and
@@ -310,10 +238,9 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.goal?.len
   max-width: 50%;
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
   white-space: nowrap;
+}
 
-  > .trimmed-word {
-    position: relative;
-    min-width: 0;
-  }
+.nav-row-state {
+  position: relative;
 }
 </style>

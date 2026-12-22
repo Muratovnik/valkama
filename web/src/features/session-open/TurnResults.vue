@@ -13,7 +13,8 @@ import { fetchTurnResults, recordOpenedResult } from '@/shared/api/turnResultApi
 import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { failureMessageKey, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
-import { sessionName } from '@/shared/lib/actor.ts'
+import { conversationName } from '@/shared/lib/actor.ts'
+import { plainText } from '@/shared/lib/richText.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -22,7 +23,10 @@ import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope | null }>()
-const emit = defineEmits<{ summary: [label: string] }>()
+const emit = defineEmits<{
+  /** How many there are; a null value could not be read, and null is still being read. */
+  count: [value: { incomplete: boolean; value: number | null } | null]
+}>()
 const { t, d } = useI18n()
 const items = ref<TurnResult[]>([])
 const more = ref(false)
@@ -36,15 +40,11 @@ const { shown, held } = useLoadingPresence(() => !loaded.value && !failure.value
 const loading = computed(() => (shown.value ? t('platform.states.loading') : ''))
 const reason = computed(() => (failure.value ? t(failureMessageKey(failure.value)) : ''))
 
-const summary = computed(() => {
-  if (failure.value) return t('requests.hub.resultsProblem')
-  return items.value.length
-    ? t('requests.hub.resultsCount', {
-        count: more.value ? `${items.value.length}+` : items.value.length,
-      })
-    : t('requests.hub.resultsTab')
+const count = computed(() => {
+  if (failure.value) return { value: null, incomplete: true }
+  return loaded.value ? { value: items.value.length, incomplete: more.value } : null
 })
-watch(summary, (label) => emit('summary', label), { immediate: true })
+watch(count, (value) => emit('count', value), { immediate: true })
 
 // Restoring an older store may reuse an event id for a different turn.
 function turnKey(row: TurnResult) {
@@ -54,11 +54,11 @@ const unsaved = ref(new Set<string>())
 const rows = computed(() =>
   items.value.map((row) => ({
     row,
-    name:
-      [row.reference, row.title].filter(Boolean).join(' ') || sessionName(row.client, row.session),
+    name: conversationName(row),
+    said: row.message && plainText(row.message),
     date: d(new Date(row.at), 'activity'),
     key: turnKey(row),
-    source: row.title || row.reference ? row.client : t('requests.hub.sessionOnly'),
+    task: [row.reference, row.task].filter(Boolean).join(' ') || t('requests.hub.sessionOnly'),
     pending: saving.value.has(turnKey(row)),
     retry: unsaved.value.has(turnKey(row)),
   })),
@@ -209,7 +209,7 @@ defineExpose({ refresh: () => void refresh(true) })
       class="turn-list"
     >
       <li
-        v-for="{ row, name, date, retry, key, source, pending } in rows"
+        v-for="{ row, name, said, date, retry, key, task, pending } in rows"
         :key="key"
         class="turn-row"
       >
@@ -218,6 +218,7 @@ defineExpose({ refresh: () => void refresh(true) })
             :session="row.session"
             :client="row.client"
             :label="name"
+            :session-title="name"
             :short-id="name"
           />
           <SessionCopy :session="row.session" />
@@ -228,17 +229,23 @@ defineExpose({ refresh: () => void refresh(true) })
             destination
           />
         </div>
+        <!-- An agent wrote it: words alone, with no link or picture of its to press or load. -->
+        <p
+          v-if="said"
+          class="turn-said"
+        >
+          {{ said }}
+        </p>
         <div class="turn-details">
-          <time
-            class="turn-time"
-            :datetime="row.at"
-            >{{ source }} · {{ date }}</time
+          <span class="turn-time"
+            >{{ task }} · {{ row.client }} · <time :datetime="row.at">{{ date }}</time></span
           >
           <VButton
             v-if="!retry"
             variant="text"
             size="compact"
             :aria-busy="pending"
+            flush
             @click="markRead(row)"
             >{{ t('requests.hub.markRead') }}</VButton
           >
@@ -291,6 +298,16 @@ defineExpose({ refresh: () => void refresh(true) })
   background: var(--color-surface-muted);
 }
 
+.turn-said {
+  display: -webkit-box;
+  margin: 0;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .turn-details {
   display: flex;
   flex-wrap: wrap;
@@ -307,7 +324,9 @@ defineExpose({ refresh: () => void refresh(true) })
 }
 
 .turn-time {
+  min-width: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 </style>

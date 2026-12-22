@@ -334,6 +334,7 @@ describe('the project of new work', () => {
       'Labels',
       'Parent',
       'Description',
+      'Conditions',
     ])
   })
 })

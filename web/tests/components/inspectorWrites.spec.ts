@@ -154,7 +154,7 @@ describe('inspector writes and their refusals', () => {
     wrapper.unmount()
   })
 
-  it('shows a refused move in the server’s words, with its next step and a confirmed override', async () => {
+  it('says why a move was refused in the reader’s words, with its next step and a confirmed override', async () => {
     const item = workItemFixture('Close me', 4)
     const writes = serveWrites({
       '/api/planning/work-item/transition': (body) =>
@@ -168,15 +168,9 @@ describe('inspector writes and their refusals', () => {
     await confirmCompletion(wrapper)
     const notice = wrapper.get('.refusal')
     expect(notice.text()).toContain('Moving to “Done” was refused')
-    expect(notice.text()).toContain('has no closing summary; record what was done')
     expect(notice.text()).toContain('There is no closing summary')
     expect(wrapper.text()).not.toContain('technical code')
-    // The server's sentence is held to a few lines in the pinned head; the whole
-    // of it stays in the document behind the toggle.
-    const reason = notice.get('.refusal-reason .collapsible-text')
-    expect(reason.classes()).toContain('clamped')
-    expect(notice.get('.refusal-reason').attributes('style')).toContain('--collapsible-lines: 3')
-    expect(reason.text()).toContain('before closing it')
+    expect(notice.text()).not.toContain('record what was done')
 
     // The same choice again is a second request, not a no-op on a stale selection.
     await confirmCompletion(wrapper)
@@ -276,7 +270,7 @@ describe('inspector writes and their refusals', () => {
     await wrapper.get('.closing-form').trigger('submit')
     await flushPromises()
     expect(wrapper.find('.closing-form').exists()).toBe(false)
-    expect(wrapper.get('.refusal').text()).toContain('open checklist step')
+    expect(wrapper.get('.refusal').text()).toContain('Some conditions are still open')
     expect(getButton(wrapper, 'Go to the conditions')).toBeDefined()
     wrapper.unmount()
   })

@@ -267,7 +267,9 @@ for (const width of [1440, 1024]) {
     test('a width that leaves the title whole takes its whole text away, and one that cuts it brings it back', async ({
       page,
     }) => {
-      const { edge, title } = await openRail(page, width)
+      // Tall enough for the whole list: a scrolled one settles elsewhere as its titles unwrap,
+      // and another row comes under the pointer.
+      const { edge, title } = await openRail(page, width, 1600)
       await pointAt(page, title, '.nav-row')
       // Widened from the keyboard, the pointer resting where it was: the title stands whole.
       await edge.focus()

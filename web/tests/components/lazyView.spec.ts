@@ -211,6 +211,49 @@ describe('a lazy view downloads on demand without blanking or flickering', () =>
     expect(wrapper.get('.downloaded').text()).toBe('Graph slot')
   })
 
+  // A view first opened while the server was away stayed failed after everything round it was
+  // back, until the reader pressed Retry.
+  it('shows the view by itself once the network answers, with its failure standing until then', async () => {
+    const { calls, loader } = controlledLoader()
+    const wrapper = mountView(lazyView(loader).component)
+    calls[0]?.reject(new Error('Failed to fetch dynamically imported module'))
+    await flushPromises()
+
+    // Still away: the attempt changes nothing on screen, and another follows.
+    await vi.runOnlyPendingTimersAsync()
+    expect(loader).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="alert"] button').exists()).toBe(true)
+    calls[1]?.reject(new Error('Failed to fetch dynamically imported module'))
+    await flushPromises()
+    expect(wrapper.find('[role="alert"] button').exists()).toBe(true)
+
+    await vi.runOnlyPendingTimersAsync()
+    expect(loader).toHaveBeenCalledTimes(3)
+    calls[2]?.resolve()
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('.downloaded').text()).toBe('Graph slot')
+    // Here, it is asked for no more.
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(loader).toHaveBeenCalledTimes(3)
+  })
+
+  it('asks again as soon as the network is back, and not once the view has gone', async () => {
+    const { calls, loader } = controlledLoader()
+    const wrapper = mountView(lazyView(loader).component)
+    calls[0]?.reject(new Error('offline'))
+    await flushPromises()
+    window.dispatchEvent(new Event('online'))
+    expect(loader).toHaveBeenCalledTimes(2)
+    calls[1]?.reject(new Error('offline'))
+    await flushPromises()
+
+    wrapper.unmount()
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(loader).toHaveBeenCalledTimes(2)
+  })
+
   // A failure was drawn with the information glyph every other status borrows; the
   // card now carries the danger tone and the danger mark, and no glyph of its own.
   it('draws a failed download as a failure, not as information', async () => {

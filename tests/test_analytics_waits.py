@@ -8,7 +8,17 @@ import unittest
 from server import cli
 from server.analytics import api, usage, waits
 from server.analytics.waits import Example, Sample, summarize
-from server.telemetry.usage_states import BACKGROUND, CALL, HOOK, TOOL
+from server.telemetry.usage_states import (
+    BACKGROUND,
+    CALL,
+    GAP,
+    HOOK,
+    HUMAN_PERMISSION,
+    HUMAN_PROMPT,
+    HUMAN_QUESTION,
+    MODEL,
+    TOOL,
+)
 from server.telemetry.usage_store import READING
 from tests.analytics_fixtures import UsageStore, stamp
 
@@ -110,7 +120,7 @@ class StoredWaitsTests(UsageStore):
                 finally:
                     self.conn.set_trace_callback(None)
                 self.assertEqual(report["seconds_by_state"], {TOOL: 192})
-                if by == "hook":
+                if by in ("hook", "work"):
                     self.assertEqual(report["groups"], [])
                 elif by == "state":
                     self.assertEqual(report["groups"][0]["count"], 24)
@@ -120,6 +130,78 @@ class StoredWaitsTests(UsageStore):
                     self.assertEqual(group["longest"][0]["session_id"], "worker-0")
                     self.assertEqual(group["longest"][0]["at"], stamp(2))
                 self.assertLess(len(statements), 24)
+
+    def states(self, session: str, *rows: tuple[str, float, float, str | None]) -> None:
+        """A run of `session` in the states given, each from and to a second, on an item."""
+
+        self.segment(session, 0, 1)
+        run = self.runs[session, ""]
+        self.conn.execute(
+            "UPDATE usage_runs SET reading=?, last_at=? WHERE id=?", (READING, stamp(9000), run)
+        )
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds,"
+            " work_item_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, at, state, stamp(start), stamp(end), end - start, item)
+                for at, (state, start, end, item) in enumerate(rows)
+            ],
+        )
+
+    def test_by_work_the_tasks_that_waited_for_a_person_come_first(self) -> None:
+        asked_reference, asked = self.item("Asked")
+        _, left = self.item("Left after its turn")
+        _, machine = self.item("Ran in the background")
+        self.states(
+            "one",
+            (HUMAN_QUESTION, 0, 200, asked),
+            (TOOL, 200, 4000, asked),
+            (BACKGROUND, 4000, 4900, asked),
+            (HUMAN_PERMISSION, 4900, 5000, asked),
+            (HUMAN_PROMPT, 5000, 5250, asked),
+        )
+        # An answer in seconds puts no task before one a person kept waiting longer.
+        self.states("two", (HUMAN_PROMPT, 0, 3000, left), (GAP, 3000, 8000, left))
+        self.states("three", (HUMAN_QUESTION, 0, 5, machine), (BACKGROUND, 5, 8000, machine))
+        self.states("four", (HUMAN_PROMPT, 0, 600, None), (MODEL, 600, 700, None))
+        period = usage.query(start=stamp(0), end=stamp(9000))
+        groups = waits.read(self.conn, waits.query(period, by="work"))["groups"]
+        self.assertEqual(
+            [
+                (asked, "one", {"answer": 300, "message": 250}, 1450),
+                (left, "two", {"answer": 0, "message": 3000}, 3000),
+                (None, "four", {"answer": 0, "message": 600}, 600),
+                (machine, "three", {"answer": 5, "message": 0}, 8000),
+            ],
+            [
+                (
+                    group["subject"]["work_item"]["id"],
+                    group["subject"]["executor"]["id"],
+                    group["person"],
+                    group["held"],
+                )
+                for group in groups
+            ],
+        )
+        self.assertEqual(asked_reference, groups[0]["subject"]["work_item"]["reference"])
+        # The longest wait of the first task is its background command, and a person's lead,
+        # the longest first whether it was for a message or for an answer.
+        self.assertEqual(
+            [HUMAN_PROMPT, HUMAN_QUESTION, HUMAN_PERMISSION, BACKGROUND],
+            [case["state"] for case in groups[0]["longest"]],
+        )
+
+    def test_a_run_whose_transcript_was_never_found_is_in_no_period(self) -> None:
+        self.states("read", (TOOL, 0, 10, None))
+        lost = self.add_run("lost")
+        self.conn.execute(
+            "UPDATE usage_runs SET status='missing', first_at=NULL, last_at=NULL WHERE id=?",
+            (lost,),
+        )
+        unread = self.add_run("unread")
+        self.conn.execute("UPDATE usage_runs SET first_at=NULL, last_at=NULL WHERE id=?", (unread,))
+        report = waits.read(self.conn, waits.query(usage.query(start=stamp(0), end=stamp(10))))
+        self.assertEqual(2, report["coverage"]["total"])
 
     def test_window_counts_clipped_holds_background_after_return_and_each_hook_once(self) -> None:
         self.segment("session", 0, 15)
@@ -194,7 +276,8 @@ class StoredWaitsTests(UsageStore):
         self.assertEqual(report["seconds_by_state"][HOOK], 7)
 
     def test_http_and_cli_apply_time_varying_filters_and_keep_timeline_totals(self) -> None:
-        reference, item = self.item()
+        _, goal = self.item("Goal", kind="goal")
+        reference, item = self.item(parent=goal)
         self.segment("session", 0, 5, item=item, model="first", environment="app")
         self.segment("session", 5, 10, item=item, model="second", environment="terminal")
         run = self.runs["session", ""]
@@ -257,6 +340,14 @@ class StoredWaitsTests(UsageStore):
             {**opts, "environment": ["client:claude:app"], "by": ["tool"]},
         )
         self.assertEqual((200, body), paired)
+        filtered = {name: opts[name] for name in ("from", "to")}
+        by_goal = api.handle_get(
+            self.conn,
+            api.WAITS_PATH,
+            {**filtered, "work_item": [goal], "model": ["first"], "by": ["tool"]},
+        )
+        assert by_goal is not None
+        self.assertEqual(report["seconds_by_state"], by_goal[1]["waits"]["seconds_by_state"])
         self.assertEqual(report["seconds_by_state"], {TOOL: 5})
         [group] = report["groups"]
         self.assertEqual((group["count"], group["holding_measured"], group["held"]), (1, 1, 3))

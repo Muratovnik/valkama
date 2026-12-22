@@ -1,5 +1,8 @@
 import type { Page } from '@playwright/test'
 
+import type { UsageGroupValue } from '@/shared/api/analyticsApi.ts'
+
+import { task, value } from '../../fixtures/analytics.ts'
 import { workItemRef } from '../planningFixtures.ts'
 import type { DrivenRoutes } from '../servedRoutes.ts'
 
@@ -56,7 +59,7 @@ const backgroundOnly = {
   count: 1,
   group: 'download',
   held: 0,
-  held_background: 4,
+  held_background: 1.343,
   holding_measured: 1,
   longest: [
     {
@@ -66,13 +69,49 @@ const backgroundOnly = {
       held: 0,
       ran: 6,
       session_id: SESSION,
+      state: null,
       work_item_id: null,
     },
   ],
   median: 0,
   p90: 0,
+  person: null,
   ran: 6,
+  subject: null,
 }
+
+/** Waits of one session on a task, as the server orders them: 23 minutes for an answer first. */
+const work = (item: UsageGroupValue, state: string, held: number, person: object) => ({
+  count: 1,
+  group: `${item.id ?? ''}|${SESSION}`,
+  held,
+  held_background: 0,
+  holding_measured: 1,
+  longest: [
+    {
+      agent_id: ACTOR,
+      at: AT,
+      call_id: 'call-2',
+      held,
+      ran: null,
+      session_id: SESSION,
+      state,
+      work_item_id: item.id,
+    },
+  ],
+  median: held,
+  p90: held,
+  person: { answer: 0, message: 0, ...person },
+  ran: null,
+  subject: { executor: value(SESSION), work_item: item },
+})
+export const WORK_WAITS = [
+  work(task(101, 'Bottle the river letters'), 'human.question', 1380, { answer: 1380 }),
+  work(task(102, 'Wind the tower clock'), 'human.prompt', 25_920, { message: 25_920 }),
+  work(task(103, 'Count the lanterns'), 'subagent', 30_000, {}),
+]
+
+const byGroup = (by: string | null) => (by === 'work' ? WORK_WAITS : ranking(by))
 
 const ranking = (by: string | null) => [
   {
@@ -89,12 +128,15 @@ const ranking = (by: string | null) => [
         held: 7,
         ran: 15,
         session_id: SESSION,
+        state: null,
         work_item_id: null,
       },
     ],
     median: 5,
     p90: 7,
+    person: null,
     ran: 124.123456,
+    subject: null,
   },
   ...(by === 'tool' ? [backgroundOnly] : []),
 ]
@@ -125,7 +167,7 @@ export async function serveWaits(page: Page) {
           scope: query.get('scope') ?? 'all',
           coverage: { current: 1, total: 2 },
           seconds_by_state: TOTALS,
-          groups: ranking(by),
+          groups: byGroup(by),
         },
       },
     })
@@ -294,7 +336,7 @@ export async function serveProjectWaits(page: Page) {
           by,
           coverage: { current: measured ? 1 : 0, total },
           seconds_by_state: measured ? TOTALS : {},
-          groups: measured && by === 'state' ? ranking(by) : [],
+          groups: measured && by !== 'hook' ? byGroup(by) : [],
         },
       },
     })
@@ -335,6 +377,7 @@ export const routes: DrivenRoutes[] = [
       table.release()
     },
     reads: [
+      `/api/analytics/waits?by=work&${period}`,
       `/api/analytics/waits?by=state&${period}`,
       `/api/analytics/waits?by=tool&${period}`,
       `/api/analytics/timeline?scope=session&id=${SESSION}&${period}`,

@@ -540,6 +540,7 @@ defineExpose({ refresh })
       :read-failed="readFailed"
       :today="today"
       :values="filterValues"
+      :named-items="read.filterItems.value"
       :view="view"
       @amend="(next) => change(next, 'replace')"
       @filter="pageFilter.set"

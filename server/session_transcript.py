@@ -6,19 +6,27 @@ import os
 import re
 import sqlite3
 import stat
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO
 
-from . import sessions, transcript_roots
+from . import sessions, transcript_roots, utc_time
 from .executions import drivers
+from .executions.drivers import codex_transcript
 from .hooks.normalize import normalize_path
-from .planning import agents, calls
+from .planning import agents, calls, leases, live_sessions, live_work
+from .telemetry.cache import FileIdentity, file_identity
 from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Window, record
 
 _MAX_HEADER = 2 * 1024 * 1024
+#: How much of a journal's end is searched for a finished command.
+_COMMANDS_TAIL = 8 * 1024 * 1024
+#: How much of a message its beginning is: two lines of the widest window, and to spare.
+_BEGINNING = 600
+#: How many journals' last messages are kept. A page of turn results names 25 sessions.
+_REMEMBERED = 256
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _FIELDS = {
     "session_id",
@@ -58,8 +66,8 @@ def _query(parameters: Mapping[str, list[str]]) -> dict[str, str]:
     ):
         raise InvalidQueryError
     if "progress" in fields and (
-        fields["progress"] != "tools"
-        or "agent_id" not in fields
+        fields["progress"] not in ("tools", "signal")
+        or (fields["progress"] == "tools" and "agent_id" not in fields)
         or fields.keys() & {"before", "after", "detail", "via"}
     ):
         raise InvalidQueryError
@@ -199,6 +207,8 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
     root = parents[0]
     source, recorded = _root_source(conn, root, fields.get("client"))
     if "agent_id" not in fields:
+        if "progress" in fields and not source.live:
+            raise ValueError
         return source
     driver = source.driver
     client = driver.capabilities().client
@@ -322,6 +332,79 @@ def _verified(
         )
 
 
+def command_exits(
+    conn: sqlite3.Connection, session: str, agent: str, calls: Collection[str]
+) -> dict[str, int]:
+    """The exit codes of these Codex calls, from the end of the journal the session reported.
+
+    A call the end does not hold, one with two different codes and one whose record is not
+    of the known shape are left out: their outcome stays unknown.
+    """
+
+    fields = {"session_id": session, "client": "codex"} | ({"agent_id": agent} if agent else {})
+    found: dict[str, set[int | None]] = {}
+    try:
+        with _verified(_resolve(conn, fields), conn) as (_, handle):
+            start = max(0, os.fstat(handle.fileno()).st_size - _COMMANDS_TAIL)
+            handle.seek(start)
+            lines = handle.read(_COMMANDS_TAIL).split(b"\n")
+    except OSError, ValueError, TypeError, RecursionError, OverflowError:
+        return {}
+    for line in lines[1:] if start else lines:
+        if b'"CommandExecution"' not in line:
+            continue
+        finished = codex_transcript.command_exit(record(line) or {})
+        if finished and finished[0] in calls:
+            found.setdefault(finished[0], set()).add(finished[1])
+    return {
+        call: code
+        for call, codes in found.items()
+        if len(codes) == 1
+        for code in codes
+        if code is not None
+    }
+
+
+_messages: dict[str, tuple[FileIdentity, str | None]] = {}
+
+
+def _beginning(text: str) -> str | None:
+    """The start of a message, printable, with its line breaks; cut at a word, «…» after it."""
+
+    clean = "".join(sign if sign.isprintable() or sign == "\n" else " " for sign in text).strip()
+    if len(clean) <= _BEGINNING:
+        return clean or None
+    kept = clean[:_BEGINNING]
+    words = kept.rsplit(None, 1)[0]
+    # One unbroken word, such as an address, is cut where it stands.
+    return (words if len(words) > _BEGINNING // 2 else kept) + "…"
+
+
+def last_message(conn: sqlite3.Connection, session: str) -> str | None:
+    """How the answer that ended this session's latest turn begins; None with none to read.
+
+    A journal that has not changed is not read again: the list this is for is read often.
+    """
+
+    try:
+        source = _resolve(conn, {"session_id": session})
+        identity = file_identity(os.stat(source.path))
+        known = _messages.get(source.path)
+        if known is not None and known[0] == identity:
+            return known[1]
+        with _verified(source, conn) as (verified, handle):
+            message = _beginning(Window(verified, handle).last_message())
+        # A turn that has written past what is searched has not taken back the last answer.
+        if message is None and known is not None and known[0][:2] == identity[:2]:
+            message = known[1]
+    except OSError, ValueError, TypeError, RecursionError, OverflowError, StaleError:
+        return None
+    if len(_messages) >= _REMEMBERED and source.path not in _messages:
+        _messages.clear()
+    _messages[source.path] = identity, message
+    return message
+
+
 def _children(conn: sqlite3.Connection, source: Source) -> list[dict]:
     """The conversation may start many pages after an agent was launched."""
     client = source.driver.capabilities().client
@@ -357,8 +440,31 @@ def _empty(state: str) -> dict:
     }
 
 
+def _signal(window: Window) -> dict:
+    """When this live session or subagent last wrote to its journal, and its latest call.
+
+    The time is the file's, as `agents` reads a subagent's last sign. A session's own
+    `last_seen` says less: its subagents' hooks move it while its own turn hangs.
+    `silent` is `live_work`'s limit past which a turn, or a subagent, no longer runs.
+    """
+
+    now = int(leases.utc_now().timestamp() * 1_000_000_000)
+    limit = live_work.SUBAGENT_SILENT if window.source.agent else live_work.TURN_SILENT
+    return {
+        "state": "ready",
+        "at": utc_time.timestamp(window.modified),
+        "tool": window.last_tool(),
+        "silent": now - window.modified > limit.total_seconds() * 1_000_000_000,
+    }
+
+
 def read(
-    conn: sqlite3.Connection, parameters: Mapping[str, list[str]], *, continuation: bool = False
+    conn: sqlite3.Connection,
+    parameters: Mapping[str, list[str]],
+    *,
+    continuation: bool = False,
+    finals: bool = False,
+    named: bool = False,
 ) -> tuple[int, dict]:
     """Resolve both the client and the file again for every page, poll or detail."""
 
@@ -370,18 +476,25 @@ def read(
     )
     if "progress" in fields:
         missing = 200, {"state": "unavailable", "tools": []}
+        if fields["progress"] == "signal":
+            missing = 200, {"state": "unavailable", "at": None, "tool": None, "silent": False}
     try:
         source = _resolve(conn, fields)
         with _verified(source, conn) as (verified, handle):
-            window = Window(verified, handle, continuation=continuation)
+            window = Window(verified, handle, continuation=continuation, finals=finals)
             if "progress" in fields:
-                return 200, window.progress()
+                signal = fields["progress"] == "signal"
+                return 200, _signal(window) if signal else window.progress()
             if "detail" in fields:
                 return 200, window.detail(fields["detail"])
             page = window.page(fields.get("before", ""), fields.get("after", ""))
             # Tabs opened before an upgrade validate the page against a closed schema.
             if "children" in fields:
                 page["children"] = _children(conn, verified)
+            # A subagent's journal is no session of its own, and its parent's name is not its.
+            if named and "agent_id" not in fields and "before" not in fields:
+                name = live_sessions.names(conn, [verified.session])[verified.session]
+                page["name"] = {"title": name.title, "folder": name.folder}
             return 200, page
     except StaleError:
         return missing if "detail" in fields or "progress" in fields else (200, _empty("reset"))

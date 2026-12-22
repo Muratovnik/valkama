@@ -208,6 +208,7 @@ defineExpose({
     :scope="scope"
     :route="route"
     :context="context"
+    :context-loading="contextLoading"
     :primary-write-scope-id="primaryWriteScopeId"
     :question-asked="questionAsked"
     :requests-open="requestsOpen"
@@ -220,6 +221,7 @@ defineExpose({
     @state="(state) => emit('state', state)"
     @notice="(message, kind) => emit('notice', message, kind)"
     @open-space="(space) => emit('open-space', space)"
+    @requests="(asked) => emit('requests', asked)"
   />
 
   <ModuleFrame

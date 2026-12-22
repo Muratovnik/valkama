@@ -4,8 +4,8 @@ Each case is one condition of the queue's rule, worked by hand from the rule, no
 from the code: a task in a ready state is given when nobody holds it or a step of
 it, nothing unfinished blocks it, no question to the owner waits on it, its
 workflow leads from its state into work, and no goal or stage over it stands in
-triage or deferred, waits to be cancelled, waits on a blocker or is closed. A record names every
-condition that fails in `withheld`, in one fixed order, and reads `workable`
+triage or deferred, waits for the owner's word to start, waits to be cancelled, waits
+on a blocker or is closed. A record names every condition that fails in `withheld`, in one fixed order, and reads `workable`
 exactly when it names none.
 
 Every case is read three ways that must agree — a list of its space, which loads
@@ -35,6 +35,7 @@ from server.planning import (
     request_model,
     requests,
     service,
+    start_word,
     views,
 )
 from server.projects import project_registry
@@ -373,6 +374,8 @@ class ConditionTests(QueueCase):
         tree.block("B", "F")
         self.ask(tree, "t")
         self.wait_to_cancel(tree, "G")
+        goal = service.get_work_item(self.conn, tree.refs["G"])
+        start_word.put(self.conn, str(goal["work_item_id"]), "owner")
         self.assertEqual(
             [
                 "not_ready",
@@ -381,6 +384,7 @@ class ConditionTests(QueueCase):
                 "question",
                 "ancestor_triage",
                 "ancestor_deferred",
+                "ancestor_start_on_word",
                 "ancestor_cancelling",
                 "ancestor_waits",
             ],

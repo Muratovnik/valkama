@@ -174,7 +174,7 @@ for (const from of ['List', 'Kanban'] as const) {
     // Compare the two cameras at the same field width after closing the card beside the view.
     await page
       .locator('[data-workspace-tabs]')
-      .getByRole('button', { name: 'Close MAIN-264', exact: true })
+      .getByRole('button', { name: /^Close MAIN-264 · /u })
       .click()
     await selectView(page, 'Graph')
     await expect(settled).toBeVisible()

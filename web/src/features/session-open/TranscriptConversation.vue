@@ -5,7 +5,7 @@
  * The header lets the reader move to a loaded message or failed tool and back to the row
  * at the reading edge, without expanding details, changing the order or losing a parent page.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
@@ -17,6 +17,7 @@ import { useTranscriptHistory } from '@/features/session-open/useTranscriptHisto
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { conversationName } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -25,15 +26,20 @@ import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
-const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
+const emit = defineEmits<{
+  child: [target: TranscriptTarget, trigger: HTMLElement]
+  named: [name: string]
+}>()
 const { t } = useI18n()
 const feed = useTemplateRef<HTMLElement>('feed')
 const list = useTemplateRef<HTMLOListElement>('list')
 const {
   entries,
   live,
+  current,
   tool,
   children,
+  name,
   state,
   verifiedOnly,
   prepending,
@@ -49,6 +55,15 @@ const {
   rememberReading,
   scrolled,
 } = useTranscriptHistory(props.target, () => props.active, feed, list)
+
+/** Whatever opened it, the conversation goes by the name its session has now. */
+watch(name, (now) => {
+  if (now)
+    emit(
+      'named',
+      conversationName({ ...now, client: props.target.client, session: props.target.session_id }),
+    )
+})
 
 const reader = useTranscriptOpening()
 const activeSession = computed(
@@ -91,6 +106,7 @@ function named(entry: TranscriptEntry) {
 const rows = computed<ReturnType<typeof transcriptRows>>((previous) =>
   transcriptRows(
     entries.value.map((entry) => named(entry)),
+    current.value,
     previous,
   ),
 )
@@ -158,6 +174,7 @@ defineExpose({ jumps, labelFor })
         >
           <li
             v-if="'members' in block"
+            class="transcript-log"
             tabindex="-1"
             :data-transcript-group="block.key"
           >
@@ -174,6 +191,7 @@ defineExpose({ jumps, labelFor })
                 <TranscriptRow
                   v-for="member in block.members"
                   :key="member.key"
+                  :class="{ 'transcript-log': member.callNumber }"
                   :entry="member.entry"
                   :call-number="member.callNumber"
                   :result="member.result"
@@ -187,11 +205,11 @@ defineExpose({ jumps, labelFor })
           </li>
           <TranscriptRow
             v-else
+            :class="{ 'transcript-log': block.callNumber }"
             :entry="block.entry"
             :call-number="block.callNumber"
             :result="block.result"
-            :tool-name="block.toolName"
-            :outcome="block.outcome"
+            :waiting="block.waiting"
             :repeat-time="block.repeatTime"
             :same-day="block.sameDay"
             :target="target"
@@ -339,19 +357,28 @@ defineExpose({ jumps, labelFor })
 }
 
 .transcript-group {
-  --font-disclosure: var(--font-control);
+  --font-disclosure: var(--font-note);
 
   grid-template-columns: minmax(0, 1fr);
 }
 
 .transcript-names {
   color: var(--color-text-muted);
-  font: var(--font-note);
 }
 
 .transcript-members {
   gap: var(--space-1);
   padding-inline-start: var(--space-6);
+}
+
+/* Lines of the log follow one another with no gap, so a run of calls takes less of the
+   page than the answer under it. The gap stays between the run and the messages round it. */
+.transcript-list > .transcript-log + .transcript-log {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+
+.transcript-members > .transcript-log + .transcript-log {
+  margin-block-start: calc(-1 * var(--space-1));
 }
 
 .transcript-progress {

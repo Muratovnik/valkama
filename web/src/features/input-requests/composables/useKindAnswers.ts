@@ -3,7 +3,11 @@ import type { Ref } from 'vue'
 
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useStepAttention } from '@/features/input-requests/composables/useStepAttention.ts'
-import { kindAnswerDraft } from '@/features/input-requests/utils/questionRecord.ts'
+import {
+  answerKey,
+  kindAnswerDraft,
+  opensPart,
+} from '@/features/input-requests/utils/questionRecord.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 import { editField } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -33,7 +37,9 @@ interface Writes {
  * nothing and asks; its asking stands only while the question can be written, and ends as the
  * step of declining does (`useStepAttention`), which is one step with it. The answer that puts the
  * question off opens the choice of a day or of a card whose close brings it back, which is part of
- * what the form holds, and opens again on a form that holds either.
+ * what the form holds, and opens again on a form that holds either. The answer that returns work
+ * opens the field for what to fix the same way (`fixControl`), and never closes over something
+ * written in it.
  *
  * An answer blocked for now (`blocked`), as a group's Do with nothing ticked, sends nothing.
  *
@@ -43,7 +49,7 @@ interface Writes {
  * work the answer itself cancels first.
  */
 export function useKindAnswers(host: {
-  laterId: string
+  partId: string
   question: Readonly<Ref<HTMLElement | null>>
   waiting: Readonly<Ref<boolean>>
   writes: Writes
@@ -51,8 +57,8 @@ export function useKindAnswers(host: {
   draft: () => RequestDraft
   /** The question, whose space the cards a put-off can wait on are searched in. */
   entry: () => InputRequestEntry
-  /** Focus goes to the day once its choice opens. */
-  focusDay: () => void
+  /** Focus goes to the first field of what an answer opened. */
+  focusPart: () => void
   kind: () => QuestionRecord['kind']
   /** Null in the list, otherwise the selected action or an empty selection. */
   sequenceChoice?: () => string | null
@@ -86,26 +92,45 @@ export function useKindAnswers(host: {
     return typeof day === 'string' ? day : ''
   }
   const laterDay = computed(() => dayIn(host.draft()))
-  const showDay = () => {
+  /** The answer that opens a part of its own under its question; each kind has one at most. */
+  const opening = computed(() => host.answers().findIndex((answer) => opensPart(answer)))
+  const written = () => host.draft().note.trim() !== ''
+  const showPart = () => {
+    const answer = host.answers()[opening.value]
     const selected = host.sequenceChoice?.() ?? null
-    return selected === null ? dayIn(host.draft()) !== '' : selected === 'later'
+    if (selected !== null) return answer !== undefined && selected === answerKey(answer)
+    return answer?.toFix ? written() : dayIn(host.draft()) !== ''
   }
-  const laterOpen = ref(showDay())
+  const partOpen = ref(showPart())
   if (host.sequenceChoice)
     watch(host.sequenceChoice, () => {
-      laterOpen.value = showDay()
+      partOpen.value = showPart()
     })
   /** The choice of a day: its id, whether it stands open, and the day it holds. */
   const laterControl = computed(() =>
     byAnswers.value && laterAnswer.value >= 0
       ? {
-          controls: host.laterId,
+          controls: host.partId,
           entry: host.entry(),
-          open: laterOpen.value,
+          open: partOpen.value,
           value: laterDay.value,
         }
       : null,
   )
+  /** The field for what to fix: its id, whether it stands open, and its words. */
+  const fixControl = computed(() =>
+    byAnswers.value && host.answers()[opening.value]?.toFix
+      ? {
+          controls: host.partId,
+          entry: host.entry(),
+          open: partOpen.value,
+          value: host.draft().note,
+        }
+      : null,
+  )
+  const writeToFix = (note: string) => {
+    host.write({ ...host.draft(), note })
+  }
   function chooseDay(day: string) {
     host.write(editField(host.draft(), laterField.value, { value: day === '' ? null : day }))
   }
@@ -119,11 +144,11 @@ export function useKindAnswers(host: {
     const answer = host.answers()[index]
     // An answer blocked for now sends nothing: the server would refuse it.
     if (!answer || answer.blocked || writes.busy.value) return
-    if (answer.later) {
-      laterOpen.value = !laterOpen.value
-      if (!laterOpen.value) return
+    if (opensPart(answer)) {
+      partOpen.value = !partOpen.value || (answer.toFix === true && written())
+      if (!partOpen.value) return
       await nextTick()
-      host.focusDay()
+      host.focusPart()
       return
     }
     // The first press of an answer that cannot be taken back writes nothing: it asks.
@@ -135,8 +160,9 @@ export function useKindAnswers(host: {
     const outcome = await writeAnswer(index)
     if (outcome === 'failed' && writes.listed.value) asked.value = index
   }
-  const putOff = () => {
-    if (!host.answers()[laterAnswer.value]?.blocked) void writeAnswer(laterAnswer.value)
+  /** The press of the part an answer opened: put off, or return. */
+  const sendPart = () => {
+    if (!host.answers()[opening.value]?.blocked) void writeAnswer(opening.value)
   }
   /** The answers the foot offers: a kind's while it waits for them, none otherwise. */
   const offered = computed(() => (byAnswers.value ? host.answers() : []))
@@ -145,10 +171,12 @@ export function useKindAnswers(host: {
     back,
     byAnswers,
     chooseDay,
+    fixControl,
     laterControl,
     offered,
     press,
-    putOff,
+    sendPart,
     stepStands,
+    writeToFix,
   }
 }

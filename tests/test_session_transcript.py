@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from email.message import Message
 from pathlib import Path
 from unittest import mock
@@ -13,6 +14,7 @@ from urllib.parse import urlencode
 
 from server import http_security, http_surface, session_transcript, sessions, store
 from server.hooks import ingest, normalize
+from server.planning import leases
 from server.transcript_window import MAX_ANCESTORS, WINDOW
 
 SID = "765f4445-3eee-4733-8d57-e43724050ba3"
@@ -113,6 +115,31 @@ class TranscriptTests(unittest.TestCase):
             self.assertEqual(404, self.request(detail=first, continuation="1")[0])
         self.path.unlink()
         self.assertEqual(404, self.request(detail=first, continuation="1")[0])
+
+    def test_only_a_tab_that_asks_for_it_gets_the_sessions_name(self) -> None:
+        self.path.write_bytes(
+            encoded(message("Hello"), {"type": "ai-title", "aiTitle": "Build the demo"})
+        )
+        page = self.request(continuation="3")[1]
+        self.assertEqual("Build the demo", page["name"]["title"])
+        self.assertIn("name", self.request(continuation="3", after=page["after"])[1])
+        self.assertNotIn("name", self.request(continuation="2")[1])
+
+    def test_final_answer_arrives_whole_only_in_a_tab_that_names_it(self) -> None:
+        answer = "ответ " * 5000 + "Конец!"
+        ended = message(answer, role="assistant")
+        ended["message"]["stop_reason"] = "end_turn"
+        self.path.write_bytes(encoded(message(answer, role="assistant"), ended))
+        note, final = self.request(continuation="2")[1]["entries"]
+        self.assertTrue(final["final"])
+        self.assertEqual(answer, final["text"])
+        self.assertFalse(final["truncated"])
+        self.assertNotIn("final", note)
+        self.assertIn("continuation", note)
+        old = self.request(continuation="1")[1]["entries"][1]
+        self.assertNotIn("final", old)
+        self.assertIn("continuation", old)
+        self.assertLessEqual(len(old["text"].encode()), 3072)
 
     def test_fetch_is_origin_bound_read_only_and_never_accepts_a_path_or_prefix(self) -> None:
         before = self.conn.total_changes
@@ -474,6 +501,47 @@ class TranscriptTests(unittest.TestCase):
         self.conn.execute("UPDATE sessions SET status='ended' WHERE id=?", (key,))
         with mock.patch("server.session_transcript.open", side_effect=AssertionError):
             self.assertEqual("unavailable", self.read(**query)["state"])
+
+    def test_a_signal_is_the_journals_last_write_and_its_latest_call(self) -> None:
+        def call(name: str) -> dict:
+            part = {"type": "tool_use", "name": name, "input": {"description": "private words"}}
+            return {**message("ignored", role="assistant"), "message": {"content": [part]}}
+
+        self.child_row("worker")
+        child = self.root / SID / "subagents" / "agent-worker.jsonl"
+        child.parent.mkdir(parents=True)
+        self.path.write_bytes(encoded(call("Read"), call("Bash"), message("private result")))
+        child.write_bytes(encoded({**call("Grep"), "agentId": "worker"}))
+        now = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+        unavailable = {"state": "unavailable", "at": None, "tool": None, "silent": False}
+        with mock.patch.object(leases, "utc_now", return_value=now):
+            for query, path, tool, minutes, silent in (
+                ({}, self.path, "Bash", 2, False),
+                ({}, self.path, "Bash", 15, False),
+                ({}, self.path, "Bash", 16, True),
+                ({"agent_id": "worker"}, child, "Grep", 16, False),
+                ({"agent_id": "worker"}, child, "Grep", 121, True),
+            ):
+                with self.subTest(query=query, minutes=minutes):
+                    at = now - timedelta(minutes=minutes)
+                    os.utime(path, (at.timestamp(), at.timestamp()))
+                    self.assertEqual(
+                        {
+                            "state": "ready",
+                            "at": at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                            "tool": tool,
+                            "silent": silent,
+                        },
+                        self.read(progress="signal", **query),
+                    )
+            self.path.write_bytes(encoded(message("no call yet")))
+            self.assertIsNone(self.read(progress="signal")["tool"])
+            self.assertEqual(400, self.request(progress="signal", before="token")[0])
+            self.assertEqual(400, self.request(progress="other")[0])
+            self.assertEqual(403, self.request(origin="cross-site", progress="signal")[0])
+            self.conn.execute("UPDATE sessions SET status='ended' WHERE id=?", (SID,))
+            self.assertEqual(unavailable, self.read(progress="signal"))
+            self.assertEqual(unavailable, self.read(progress="signal", agent_id="worker"))
 
     def test_live_progress_stops_at_three_complete_calls_within_the_tail(self) -> None:
         self.child_row("worker")
@@ -1000,6 +1068,25 @@ class TranscriptTests(unittest.TestCase):
             out.write(b"\n")
         last = self.read(session_id=OTHER, after=new["after"])
         self.assertEqual(["end"], [row["text"] for row in last["entries"]])
+
+    def test_a_claude_result_with_a_picture_is_no_skipped_record(self) -> None:
+        picture = "AAAA" * 50000
+        shown = {"type": "image", "source": {"type": "base64", "data": picture}}
+        part = {"type": "tool_result", "tool_use_id": "t1", "content": [shown]}
+        row = {
+            **message("ignored"),
+            "message": {"role": "user", "content": [part]},
+            "toolUseResult": {"type": "image", "file": {"base64": picture}},
+        }
+        asked = message("Покажи")
+        self.path.write_bytes(encoded(asked, row))
+        page = self.read()
+        self.assertEqual(0, page["skipped"])
+        self.assertEqual(["user", "result"], [entry["kind"] for entry in page["entries"]])
+        self.assertNotIn("AAAA", json.dumps(page))
+        # Words as long as the picture are no picture: the record stays skipped.
+        self.path.write_bytes(encoded(asked, {**row, "note": "слово " * 50000}))
+        self.assertEqual(1, self.read()["skipped"])
 
     def test_codex_image_fits_a_page_even_when_split_across_live_reads(self) -> None:
         path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"

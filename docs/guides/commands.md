@@ -45,7 +45,7 @@ python valkama.py <command> [options]
 | `usage pauses [--since WHEN] [--until WHEN] [--client NAME]... [--project ID] [--json]` | how much of the prompt cache model requests read after pauses of each length, per client, role, model and sign-in; reads only; see [`usage pauses`](#usage-pauses) |
 | `usage context [--since WHEN] [--until WHEN] [--item REF] [--session ID] [--by class\|source\|listing] [--limit N] [--json]` | what the model context of agent work held over a period and what it cost, by class and source. See [`usage context`](#usage-context) |
 | `usage timeline (--session ID \| --item REF \| --items REFS \| --goal REF) [--since WHEN] [--until WHEN] [--width N] [--space KEY] [--json]` | read the stored state and call tracks, their coverage and clock totals. See [`usage timeline`](#usage-timeline) |
-| `usage waits [--since WHEN] [--until WHEN] [--by state\|tool\|class\|program\|hook] [--limit N] [--json]` | read measured holding time, call runtime and long cases. See [`usage waits`](#usage-waits) |
+| `usage waits [--since WHEN] [--until WHEN] [--by state\|tool\|class\|program\|hook\|work] [--limit N] [--json]` | read measured holding time, call runtime and long cases. See [`usage waits`](#usage-waits) |
 | `quota import --source FILE` | import subscription quota samples from a JSON-lines file, one window a line; importing again keeps nothing twice. The format is in [the connection contract](../connection-contract.md#subscription-quota-samples-and-accounts) |
 | `migrate work-model [--item-projects FILE] [--dry-run [--into DIR]]` | carry a store Valkama 2.9 left to the work model, once, with every session stopped; see [Migrating a 2.9 store](store-upgrades.md#migrating-a-29-store) |
 | `migrate 3.1 [--dry-run [--into DIR]]` | carry a store Valkama 3.0 left to this build, once, with every session stopped, then read every usage run again before letting the store go, with progress on stderr; see [Migrating a 3.0 store](store-upgrades.md#migrating-a-30-store) |
@@ -223,7 +223,7 @@ Each row:
 period given as the usage read takes it (`from`, `to`, `utc_offset`), `project`
 as `--project` takes it, and `space`, which narrows it to the runs with work a
 planning space holds; the command has no option for a space. The Analytics
-page's «Pauses» section draws it, narrowed to the space and project the page is
+page's «Pauses and lost cache» section draws it, narrowed to the space and project the page is
 scoped to.
 
 ## `usage context`
@@ -288,7 +288,8 @@ Coverage shows which runs have a timeline and why one may be unavailable.
 
 Read the whole period or choose one of the timeline scopes. Use `--project`,
 `--client`, or other usage filters to narrow the period. Group by state (the
-default), tool, command class, program, or hook with `--by`.
+default), tool, command class, program, hook, or the task and session (`work`)
+with `--by`. `work` puts the tasks whose agents waited for a person first.
 
 ```sh
 valkama usage waits --goal MAIN-42 --since 2026-12-01 --by class --limit 5 --json

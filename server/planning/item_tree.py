@@ -22,7 +22,8 @@ which cancelled ones are still linked to block it, `cancelled_blockers`.
 
 A tree also holds what the take-next queue asks of an item and the items over it
 (`queue.withheld`): each item's category, what blocks each, which items an open
-question to the owner holds up, and which goals and stages wait to be cancelled.
+question to the owner holds up, which goals and stages wait to be cancelled, and which
+wait for the owner's word to start.
 
 The rule is stated once, here, over a `Tree` of loaded facts, and every read asks
 it: one item's record loads the tree below that item, and a read of many items
@@ -37,7 +38,7 @@ import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
-from . import lineage, model, questions, states
+from . import lineage, model, questions, start_word, states
 
 #: What an accepted open container derives, in the order the work goes through them.
 CONTAINER_STATES = ("not_started", "in_progress", "awaiting_confirmation")
@@ -168,6 +169,9 @@ class Tree:
     #: The items whose cancel waits (`cancelling`); None where the tree was loaded
     #: without them, as `asked`.
     waiting_cancel: frozenset[str] | None = None
+    #: The goals and stages that wait for the owner's word to start (`start_word`); None
+    #: where the tree was loaded without them, as `asked`.
+    holds: Mapping[str, start_word.Hold] | None = None
 
     def __post_init__(self) -> None:
         children: dict[str, list[str]] = {}
@@ -288,6 +292,13 @@ class Tree:
             raise LookupError("this tree was loaded without the cancels that wait")
         return identity in self.waiting_cancel
 
+    def hold(self, identity: str) -> start_word.Hold | None:
+        """The hold of a goal or stage that waits for the owner's word to start, or None."""
+
+        if self.holds is None:
+            raise LookupError("this tree was loaded without the holds for the owner's word")
+        return self.holds.get(identity)
+
 
 def _node(row: sqlite3.Row | tuple[object, ...]) -> _Node:
     container = str(row[2]) == model.CONTAINER_KIND
@@ -356,6 +367,7 @@ def of_spaces(
         cancelled=blockers["cancelled"],
         asked=questions.asked(conn, spaces=named),
         waiting_cancel=cancelling(conn, spaces=named),
+        holds=start_word.holds(conn, spaces=named),
     )
 
 
@@ -379,6 +391,23 @@ def container_states_in_space(
     return {root: tree.container_state(root) for root in roots}
 
 
+def work_tree(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:
+    """The items whose work counts to the ones named: each with everything under it now, at
+    any depth, whatever its state.
+
+    Every read of what a goal or a stage took asks this: the card, Volumes, Analytics and
+    its timeline. A task has nothing under it and stands for itself. An item moved out of a
+    goal is under it no more, so its past work leaves with it. One statement, however many
+    items are named or stand under them.
+    """
+
+    named = json.dumps(sorted(set(identities)))
+    return Tree(
+        nodes={str(row[0]): _node(row) for row in conn.execute(_facts(conn, _BELOW), (named,))},
+        waits={},
+    )
+
+
 def below(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:
     """The items named and everything under them, with what blocks the items named.
 
@@ -389,10 +418,10 @@ def below(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:
     unique = sorted(set(identities))
     if not unique:
         return Tree(nodes={}, waits={})
-    named = json.dumps(unique)
-    nodes = {str(row[0]): _node(row) for row in conn.execute(_facts(conn, _BELOW), (named,))}
-    blockers = _waits(conn.execute(_WAITS_ON_ITEMS, (named,)))
-    return Tree(nodes=nodes, waits=blockers["waits"], cancelled=blockers["cancelled"])
+    blockers = _waits(conn.execute(_WAITS_ON_ITEMS, (json.dumps(unique),)))
+    return replace(
+        work_tree(conn, unique), waits=blockers["waits"], cancelled=blockers["cancelled"]
+    )
 
 
 #: An item and every item over it, nearest first: its id, its kind and its state's
@@ -467,7 +496,8 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
 
     `category` is the item's own state's. A container's record derives from what is
     under it, and the queue gives no container whatever is over it; it asks only
-    whether a question to the owner on it is open, which an open one can have. A task has
+    whether a question to the owner on it is open and whether it, or one over it, waits
+    for the owner's word to start, which an open one can. A task has
     nothing under it to read, so its facts come from its row; the queue asks about
     the items over it, what blocks it and them, and its questions to the owner. Its
     own row says whether the store records a start, so that costs no statement, and
@@ -478,9 +508,16 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
     identity = str(row["work_item_id"])
     if str(row["kind"]) == model.CONTAINER_KIND:
         loaded = below(conn, [identity])
-        closed = category in model.TERMINAL_CATEGORIES
+        if category in model.TERMINAL_CATEGORIES:
+            return replace(loaded, asked=frozenset(), holds={})
+        above = _OVER.format(started="NULL")
+        found = conn.execute(above, (identity,)) if row["parent_id"] else ()
+        over = {str(one[0]): _node(one) for one in found}
         return replace(
-            loaded, asked=frozenset() if closed else questions.asked(conn, items=[identity])
+            loaded,
+            over=over,
+            asked=questions.asked(conn, items=[identity]),
+            holds=start_word.holds(conn, items=[identity, *over]),
         )
     columns = row.keys()  # `in row` would search a Row's values, not its names
     recorded = "started_at" in columns
@@ -496,4 +533,5 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
         over=over,
         asked=frozenset() if node.closed else questions.asked(conn, items=[identity]),
         waiting_cancel=frozenset() if node.closed or not over else cancelling(conn, items=over),
+        holds={} if node.closed or not over else start_word.holds(conn, items=over),
     )

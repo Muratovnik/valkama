@@ -16,9 +16,16 @@
  * follow a reading's age, which grows while the window stays silent, since the rail is as wide as
  * its entries need. Before its first answer the tile waits as the others do (`RailTile`), and a
  * read that failed says so.
+ *
+ * The week's tile also says what no window of it covers: how many accounts no source read in the
+ * seven days, and how much of all agents' time ran on them. One account's share alone read as the
+ * whole picture while nearly all the work ran on another. The words last said are kept between
+ * visits, so the tile holds their room until its answer and moves no entry under it.
  */
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useStorage } from '@vueuse/core'
 
 import type { QuotaRead } from '@/pages/analytics/composables/useQuotaRead.ts'
 import { useQuotaWords } from '@/pages/analytics/composables/useQuotaWords.ts'
@@ -85,6 +92,39 @@ export function useQuotaTiles(options: {
     return standing('empty', t('analytics.quota.tile.noWindow'))
   }
 
+  /** What the tile leaves out: the accounts no source read, «1 more» beside one it names. */
+  function unread(quota: Quota, named: boolean): RailTileModel['note'] {
+    const accounts = quota.accounts.filter((account) => account.no_source)
+    if (!accounts.length) return undefined
+    const left = t(`analytics.quota.tile.${named ? 'moreUnread' : 'unread'}`, accounts.length)
+    const shares = accounts
+      .map((account) => account.unread_time_share)
+      .filter((share) => share !== null)
+    if (!shares.length) return { text: left, detail: t('analytics.quota.panel.noSource') }
+    // Every share is of the same time, so they add up; rounding may carry the sum past the whole.
+    const whole = Math.min(
+      1,
+      shares.reduce((sum, one) => sum + one, 0),
+    )
+    const share = words.share(whole * 100)
+    return {
+      text: t('analytics.quota.tile.unreadTime', { accounts: left, share }),
+      detail: t('analytics.quota.tile.unreadDetail', { share }),
+    }
+  }
+
+  /** The note of the week's tile as last said; empty where its last answer left nothing out. */
+  const kept = useStorage('valkama-analytics-unread-note', '')
+
+  /** The week's tile with its note, or with the room of the last one while no answer stands. */
+  function week(): RailTileModel {
+    const read = options.read()
+    const shown = tile('quota_week')
+    return read.status === 'ready'
+      ? { ...shown, note: unread(read.quota, shown.state === 'ready') }
+      : { ...shown, noteRoom: kept.value }
+  }
+
   function tile(section: QuotaSection): RailTileModel {
     const read = options.read()
     if (read.status === 'loading') return reading()
@@ -125,7 +165,16 @@ export function useQuotaTiles(options: {
   }
 
   const tiles = computed(() =>
-    Object.fromEntries(QUOTA_SECTIONS.map((section) => [section, tile(section)])),
+    Object.fromEntries(
+      QUOTA_SECTIONS.map((section) => [section, section === 'quota_week' ? week() : tile(section)]),
+    ),
+  )
+  watch(
+    () => (options.read().status === 'ready' ? (week().note?.text ?? '') : null),
+    (said) => {
+      if (said !== null) kept.value = said
+    },
+    { immediate: true },
   )
 
   return { tiles }

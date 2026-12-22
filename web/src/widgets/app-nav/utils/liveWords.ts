@@ -2,9 +2,10 @@
  * What a row of the side panel's list says in words: its second line, under the title, what its
  * hint adds to what the row draws (`rowHidden`), and the sentence its accessible name says whole.
  *
- * The second line is what the session is doing, `working`, `asking` or `waiting`, then how
- * long, then after « · » where it belongs: the goal of an item, the folder of a session that
- * has a title of its own. How long counts from when the session began what it does now, in
+ * The second line is an item's number, what the session is doing, `working`, `asking` or
+ * `waiting`, how long, the agents on it, and where it belongs: the goal of an item, the folder of
+ * a session that has a title of its own, unless it is the main project of the space. It comes in
+ * parts (`rowLine`), since they give way one by one (`NavWorkDetail`). How long counts from when the session began what it does now, in
  * the largest whole unit of days, hours and minutes, and says nothing under a minute. A
  * row that left the frame says that its work ended instead.
  *
@@ -13,6 +14,7 @@
  * an answer. Waiting means no current work is detected. Held means no work is detected on
  * this item despite session activity. Quiet means no signal since a date.
  */
+import { rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
 import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
@@ -72,28 +74,64 @@ function doing(t: Words['t'], live: Live, sign: RowStatus | null): string {
 /** Where a row belongs, as its second line ends: an item's goal, a titled session's folder. */
 function context(entry: LiveEntry): string {
   if (entry.kind === 'item') return entry.goal ?? ''
-  return entry.session.title === null || entry.folderInHeading ? '' : entry.session.folder
+  return entry.session.title === null || entry.mainFolder ? '' : entry.session.folder
+}
+
+/** A row's second line in its parts, each empty where the row has nothing to say. */
+export interface RowLine {
+  agents: number
+  number: string
+  place: string
+  span: string
+  state: string
+  /** The line in full, for its hint. */
+  whole: string
 }
 
 /**
- * A row's second line: the state, how long, and where it belongs. A row the frame dropped
- * keeps its last state only to keep its place while it fades; its line says that the work
- * ended, as its hint does, and never a state or a time that no longer runs.
+ * The state and how long a row draws. A row the frame dropped keeps its last state only to keep
+ * its place while it fades; its line says that the work ended, as its hint does, and never a time
+ * that no longer runs. A row in a fold or among the pinned (`lines` of 1) leaves its state to the
+ * fold's words and the hint, but for a closed item's.
  */
-export function secondLine(
-  t: Words['t'],
+function drawnState(words: Words, entry: LiveEntry, now: number, lines: 1 | 2) {
+  const { t } = words
+  if (lines === 1) {
+    const closed = entry.kind === 'item' && entry.row.is_terminal
+    return { state: closed ? words.stateName(entry.row) : '', span: '' }
+  }
+  if (entry.kind === 'item' && entry.row.fading) return { state: t('liveWork.ended'), span: '' }
+  const live = liveOf(entry)
+  return {
+    state: doing(t, live, rowStatus(entry, words.turns)),
+    span: spanSince(t, live.since, now),
+  }
+}
+
+/** What a row draws beside its title. A stale list keeps a row's number and drops its activity. */
+export function rowLine(
+  words: Words,
   entry: LiveEntry,
   now: number,
-  turns?: TurnReads,
-): string {
-  const live = liveOf(entry)
-  const sign = rowStatus(entry, turns)
-  const separator = sign === 'turnComplete' ? ' · ' : ' '
-  const state =
-    entry.kind === 'item' && entry.row.fading
-      ? t('liveWork.ended')
-      : [doing(t, live, sign), spanSince(t, live.since, now)].filter(Boolean).join(separator)
-  return [state, context(entry)].filter(Boolean).join(' · ')
+  { lines, stale = false }: { lines: 1 | 2; stale?: boolean },
+): RowLine {
+  const { t } = words
+  const number = entry.kind === 'item' ? rowNumber(entry.row.reference) : ''
+  const place = stale && lines === 2 ? '' : context(entry)
+  const { state, span } =
+    stale && lines === 2
+      ? { state: t('liveWork.stale'), span: '' }
+      : drawnState(words, entry, now, lines)
+  const counted = stale || (entry.kind === 'item' && entry.row.is_terminal && lines === 1)
+  const agents = counted ? '' : agentsOf(t, entry)
+  return {
+    agents: agents ? liveOf(entry).agents : 0,
+    number,
+    place,
+    span,
+    state,
+    whole: [number, state, span, agents, place].filter(Boolean).join(' · '),
+  }
 }
 
 /** Only the drawn row separates the session id from its title with a decorative dot. */

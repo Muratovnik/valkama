@@ -13,7 +13,10 @@
 import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
+import type {
+  CensusExclusion,
+  TriageCount,
+} from '@/pages/planning/composables/usePlanningCensus.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { useWorkBarLine } from '@/pages/planning/composables/useWorkBarLine.ts'
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
@@ -57,6 +60,7 @@ const props = defineProps<{
     matchedOpen: number
     open: number
     total: number
+    triage?: TriageCount | null
   }
   /** What the graph leaves out of its own counts. */
   exclusion: CensusExclusion | null
@@ -74,6 +78,8 @@ const props = defineProps<{
   /** The planning space the views are saved in. */
   viewPlace: string
   writable: boolean
+  /** Which store can be written is not read yet, so the bar claims neither answer. */
+  accessPending?: boolean
   bulk?: boolean
   creating?: boolean
   filterProject?: string
@@ -260,10 +266,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         </template>
       </FacetFilter>
       <VButton
-        v-if="writable"
+        v-if="writable || accessPending"
         v-tooltip.detail="createHint"
         class="workspace-action"
         variant="primary"
+        :class="{ 'workspace-action-awaited': !writable }"
         :aria-disabled="creatingMark"
         :aria-busy="creatingMark"
         reach
@@ -404,7 +411,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         {{ t('workItem.filter.incomplete') }}
       </p>
       <p
-        v-if="!writable"
+        v-if="!writable && !accessPending"
         class="workspace-note"
         role="status"
         data-state="unavailable"
@@ -469,6 +476,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 .workspace-action {
   min-height: var(--size-control-height-compact);
   margin-inline-start: auto;
+}
+
+/* Holds its place, out of reach, until the store says whether it can be written. */
+.workspace-action-awaited {
+  visibility: hidden;
 }
 
 /* What the filter lets through, the way out of it, and what the view leaves

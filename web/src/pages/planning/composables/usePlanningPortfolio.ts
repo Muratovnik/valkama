@@ -46,6 +46,12 @@ export function usePlanningPortfolio() {
       state.value = held ? uiDegraded(held.payload, held.at, reason) : uiError(reason)
     }
   }
+  /** Read it for a person who asked: a read that did not land is an error to say. */
+  async function refresh() {
+    await load()
+    if (!['empty', 'ready'].includes(state.value.status))
+      throw new Error('Planning directory refresh failed')
+  }
   onBeforeUnmount(invalidate)
-  return { state, load, invalidate }
+  return { state, load, invalidate, refresh }
 }

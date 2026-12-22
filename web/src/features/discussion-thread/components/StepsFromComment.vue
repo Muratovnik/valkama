@@ -16,13 +16,10 @@ import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useAskedCancel } from '@/features/discussion-thread/composables/useAskedCancel.ts'
-import {
-  MAX_STEP_TEXT,
-  MAX_STEPS,
-  standings,
-} from '@/features/discussion-thread/utils/stepPoints.ts'
+import { standings } from '@/features/discussion-thread/utils/stepPoints.ts'
 import type { ListPoint, PointStanding } from '@/features/discussion-thread/utils/stepPoints.ts'
 
+import { MAX_STEP_TEXT, MAX_STEPS } from '@/shared/api/planningRecordRules.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import VButton from '@/shared/ui/VButton.vue'

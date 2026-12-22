@@ -18,12 +18,17 @@ the first is the one meant: among 108 subagents that wrote and whose packet name
 number, the first number was the item of their first write for 104, and for 34 of the
 38 whose packet names several. A session holding many items says nothing about any of
 them, which is why `single_hold` stands last and asks for exactly one.
+
+A packet or a label can name an item only as an example. `live_work` therefore takes a
+number for a sign only when its item is in work or held by the same session, and asks
+the next sign otherwise.
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
 
 from ..hooks import normalize
 from . import mentions
@@ -62,14 +67,19 @@ def _item_of(conn: sqlite3.Connection, reference: str) -> str | None:
     return str(row[0]) if row is not None else None
 
 
-def first_named_item(conn: sqlite3.Connection, text: str) -> str | None:
-    """The item the first real number in `text` names. `UTF-8` has the shape and names none."""
+def named_items(conn: sqlite3.Connection, text: str) -> Iterator[str]:
+    """The items the numbers in `text` name, in order. `UTF-8` has the shape and names none."""
 
     for reference in named_references(text)[:_MOST_CANDIDATES]:
         item = _item_of(conn, reference)
         if item is not None:
-            return item
-    return None
+            yield item
+
+
+def first_named_item(conn: sqlite3.Connection, text: str) -> str | None:
+    """The item the first real number in `text` names."""
+
+    return next(named_items(conn, text), None)
 
 
 def held_steps(conn: sqlite3.Connection) -> dict[str, str]:

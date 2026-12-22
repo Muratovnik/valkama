@@ -155,6 +155,20 @@ describe('a record of the work model', () => {
     expect(() => validateWorkItemBrief({ ...brief(), cancelled_blockers: ['main 5'] })).toThrow()
   })
 
+  it('reads that an open task was left with its summary written, and that a claim found it so', () => {
+    expect(validateWorkItemBrief({ ...brief(), left_with_summary: true }).left_with_summary).toBe(
+      true,
+    )
+    expect(validateWorkItemBrief(brief()).left_with_summary).toBeUndefined()
+    // The server leaves the field out where it does not hold.
+    expect(() => validateWorkItemBrief({ ...brief(), left_with_summary: false })).toThrow()
+    const started = { from: 'ready', to: 'dev', left_with_summary: true }
+    const claimed = { ...workItemFixture('Taken', 1), started }
+    expect(validateWorkItemRecord(claimed).started).toEqual(started)
+    const requeued = { ...workItemFixture('Given back', 1), requeued: started }
+    expect(() => validateWorkItemRecord(requeued)).toThrow()
+  })
+
   it('reads what put-off work waits on, a moment, a count or both, or an item, and why it came back', () => {
     const put = {
       until: null,

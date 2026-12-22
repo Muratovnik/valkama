@@ -8,6 +8,7 @@ import { goalRow, spentOf, volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { spaceScope } from './planningFixtures.ts'
+import { insetRingMissing } from './ringSides.ts'
 import { test } from './test.ts'
 
 const COUNT = 12
@@ -88,6 +89,15 @@ for (const locale of ['ru-RU', 'en-US'])
             .soft(Math.max(...changes), JSON.stringify({ before, now }))
             .toBeLessThanOrEqual(0.5)
         }
+      })
+
+    for (const width of [1280, 1024])
+      test(`the keyboard's ring goes round the whole row at ${width}px`, async ({ page }) => {
+        const frame = await open(page, width)
+        await frame.locator('tbody tr').first().press('ArrowDown')
+        const row = frame.locator('tbody tr').nth(1)
+        await expect(row).toBeFocused()
+        expect(await insetRingMissing(page, row)).toEqual([])
       })
 
     test('the narrow tree still sorts, folds and reaches a stage by key', async ({

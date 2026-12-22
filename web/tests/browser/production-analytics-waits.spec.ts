@@ -13,6 +13,7 @@ import {
   serveProjectWaits,
   serveWaits,
   SESSION,
+  WORK_WAITS,
 } from './served/analyticsWaits.ts'
 import { READ_DOWN_GOAL } from './served/cards.ts'
 import { itemAnswer } from './servedAnswers.ts'
@@ -22,7 +23,7 @@ test.use({ timezoneId: 'UTC' })
 
 const scopeWords = {
   en: {
-    title: 'Open in Analytics',
+    title: 'Timeline',
     select: 'Choose a session, card, or goal',
     invalid: 'Enter the IDs or references for this scope',
     group: 'Group by',
@@ -41,7 +42,7 @@ const scopeWords = {
     states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
-    title: 'Открыть в аналитике',
+    title: 'Шкала',
     select: 'Выберите сессию, карточку или цель',
     invalid: 'Укажите идентификаторы или номера для выбранного охвата',
     group: 'Группировать по',
@@ -217,8 +218,27 @@ for (const width of [1280, 390]) {
     await page.getByRole('option', { name: 'Goal', exact: true }).click()
     await page.getByRole('textbox', { name: 'Goal reference' }).fill('MAIN-401')
     await page.getByRole('button', { name: 'Show waits' }).click()
+    // The section opens on the tasks and their sessions, what waited for a person first, and the
+    // heading over the rows names that order.
+    const byWork = page.getByRole('table', {
+      name: 'Which sessions waited longest for your answer',
+    })
+    await expect(byWork).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Which sessions waited longest for your answer' }),
+    ).toBeVisible()
+    const works = byWork.locator('[data-part="work-wait"]')
+    await expect(works).toHaveCount(WORK_WAITS.length)
+    await expect(works.locator('.waits-work a')).toHaveText([
+      /MAIN-101 Bottle the river letters/u,
+      /MAIN-102 Wind the tower clock/u,
+      /MAIN-103 Count the lanterns/u,
+    ])
+    await expect(works.first().getByRole('cell').first()).toHaveText('23 min')
+    await expect(works.first()).toContainText('A question to a person open')
+    // The last waited for no person, so it has no longest wait for one.
+    await expect(works.last().getByRole('cell').last()).toHaveText('—')
     const table = page.getByRole('table', { name: 'Ranked waits' })
-    await expect(table).toBeVisible()
     const group = page.getByRole('combobox', { name: 'Group by' })
     const groupTop = () => group.evaluate((element) => element.getBoundingClientRect().top)
     await group.scrollIntoViewIfNeeded()
@@ -228,6 +248,7 @@ for (const width of [1280, 390]) {
       await page.getByRole('option', { name: 'Tool', exact: true }).click()
       await expect.poll(() => requests.at(-1)?.get('by')).toBe('tool')
       await expect(chart).toBeVisible()
+      await expect(byWork).toBeHidden()
       await expect(table).toBeHidden()
       expect(Math.abs((await groupTop()) - before)).toBeLessThanOrEqual(1)
     } finally {
@@ -237,7 +258,7 @@ for (const width of [1280, 390]) {
     const background = table.getByRole('row').filter({ hasText: 'download' })
     await expect(background.getByRole('cell')).toHaveText([
       '0 s',
-      '4 s',
+      '1.3 s',
       '6 s',
       '1',
       '0 s',

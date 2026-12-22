@@ -60,6 +60,8 @@ test('the ordinary space action resumes a board, but a named view, reload and a 
         'valkama-settings',
         JSON.stringify({ views: { [place]: [{ name: 'Columns', state }] } }),
       )
+      // A new window: this one would still hold the board's own tab.
+      sessionStorage.clear()
     },
     { place: `${dataScopeId}:${spaceRef.space_key}`, state: named },
   )

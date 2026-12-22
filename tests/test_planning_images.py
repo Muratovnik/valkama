@@ -542,7 +542,7 @@ class SharedDirectoryTests(StoreCase):
         self.addCleanup(other.close)
         return other
 
-    def test_retries_before_rename_keep_five_generations_for_the_same_owner(self) -> None:
+    def test_retries_before_rename_keep_three_generations_for_the_same_owner(self) -> None:
         images.store(self.conn, self.first, png(62))
         self.conn.execute("UPDATE platform_store_metadata SET owner_id='hub'")
         self.conn.execute("ALTER TABLE platform_store_metadata RENAME TO hub_store_metadata")
@@ -551,9 +551,9 @@ class SharedDirectoryTests(StoreCase):
         for _ in range(6):
             saved = store_backups.snapshot(self.conn, store.backup_location(), "prerename")
             copies.append(Path(saved))
-        self.assertEqual(5, sum(path.exists() for path in copies))
+        self.assertEqual(3, sum(path.exists() for path in copies))
         self.assertTrue(copies[-1].is_file())
-        self.assertEqual(5, sum(Path(store_backups.images_beside(str(p))).exists() for p in copies))
+        self.assertEqual(3, sum(Path(store_backups.images_beside(str(p))).exists() for p in copies))
 
     def test_neighbouring_migrations_cannot_evict_a_stores_snapshots(self) -> None:
         images.store(self.conn, self.first, png(63))

@@ -5,7 +5,7 @@ import type { BeforeSteps } from '@/pages/analytics/composables/usePeriodBefore.
 import { useSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { named, offsetOf } from '@/pages/analytics/utils/readMoments.ts'
 
-import type { Usage, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageReadFilters } from '@/shared/api/analyticsApi.ts'
 
 type Point = Usage['series'][number]
 type Pair = { current: Point; notes: string[]; previous?: Point }
@@ -29,7 +29,7 @@ export function useDayPairs(
   props: {
     usage: Usage
     before?: BeforeSteps | null
-    filters?: UsageFilters
+    filters?: UsageReadFilters
   },
   duration: (seconds: number) => string,
 ) {

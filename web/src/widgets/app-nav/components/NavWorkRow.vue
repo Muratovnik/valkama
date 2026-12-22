@@ -1,29 +1,34 @@
 <script setup lang="ts">
 /**
- * The sign, reference and actions share a line so opening a transcript or pinning a task
- * never takes room from its name. Short rows in the phone panel keep one line.
- * The link covers the row under the controls. Both the lead and the words belong to it
- * so keyboard focus can show the state and clipped text together.
- * Pointer and focus hold a fading item until the reader leaves it.
+ * One row of the live list, on one template for items and sessions: the sign of the state, the
+ * title, and one line under it (`NavWorkLink`). The link covers the row under the controls.
+ *
+ * The row's actions, and a session's client glyph, lie over the end of the second line and come
+ * up under the pointer and the keyboard (`reveal-over`), so they take no room from the title and
+ * move no word. Where nothing can hover, and on a phone, they stand in room of their own at that
+ * line's end, under the title. A pinned row's pin always stands, so its line keeps that room.
+ *
+ * Both the lead and the words belong to the link, so keyboard focus can show the state and
+ * clipped text together. Pointer and focus hold a fading item until the reader leaves it.
  */
-import { computed, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavWorkLink from '@/widgets/app-nav/components/NavWorkLink.vue'
 import NavWorkOpen from '@/widgets/app-nav/components/NavWorkOpen.vue'
 import NavWorkPin from '@/widgets/app-nav/components/NavWorkPin.vue'
 import { useRowOpen } from '@/widgets/app-nav/composables/useRowOpen.ts'
-import { rowNumber } from '@/widgets/app-nav/utils/liveList.ts'
 import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
 import {
   rowHidden,
+  rowLine,
   rowSentence,
   rowStatus,
   rowTitle,
-  secondLine,
 } from '@/widgets/app-nav/utils/liveWords.ts'
 
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
+import { useSessionSignal } from '@/features/session-open/useSessionSignal.ts'
 
 import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 
@@ -31,11 +36,13 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { signalWords } from '@/shared/lib/signalWords.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   current: boolean
@@ -68,14 +75,13 @@ const words = {
 }
 
 /** How many holds this row has on its item: a row folded away or closed with it lets go. */
-let holds = 0
+const holds = shallowRef(0)
 function hold(on: boolean) {
-  if (row.value === null) return
-  holds += on ? 1 : -1
-  store.hold(row.value.reference, on)
+  holds.value += on ? 1 : -1
+  if (row.value) store.hold(row.value.reference, on)
 }
 onBeforeUnmount(() => {
-  for (; holds > 0; holds -= 1) if (row.value) store.hold(row.value.reference, false)
+  for (; holds.value > 0; holds.value -= 1) if (row.value) store.hold(row.value.reference, false)
 })
 
 const muted = computed(() => {
@@ -92,35 +98,43 @@ const sign = computed(() => (status.value === 'turnComplete' ? 'waiting' : statu
 
 const title = computed(() => rowTitle(t, props.entry, ' · '))
 const spokenTitle = computed(() => rowTitle(t, props.entry))
-const goal = computed(() =>
-  props.entry.kind === 'item' && props.lines === 1 ? props.entry.goal : null,
-)
 const stale = computed(() => store.stale && !row.value?.fading && row.value?.state !== null)
-const detail = computed(() => {
-  if (props.lines !== 2) return ''
-  return stale.value ? t('liveWork.stale') : secondLine(t, props.entry, now.value, turns.value)
-})
+const line = computed(() =>
+  rowLine(words, props.entry, now.value, { lines: props.lines, stale: stale.value }),
+)
 const sentence = computed(() => rowSentence(words, props.entry, now.value, stale.value))
 const hidden = computed(() =>
   stale.value ? t('liveWork.stale') : rowHidden(words, props.entry, now.value, props.lines),
 )
-/** The lead's hint beside the rail: what the row does not draw. None where nothing is left out. */
-const stateHint = computed(() =>
-  props.size === 'touch' || hidden.value === '' ? null : { text: hidden.value },
+/** The session at work, or the subagent, whose last sign of life the hint gives. */
+const worker = computed(() => {
+  if (props.size === 'touch' || status.value !== 'working') return null
+  const executor = row.value?.executor ?? session.value?.executor
+  const id = session.value?.session ?? executor?.session
+  return id
+    ? {
+        session_id: id,
+        agent_id: executor?.agent || undefined,
+        client: executor?.family || undefined,
+      }
+    : null
+})
+/** Asked only under the pointer or focus: the words stand in the hint, and the list is long. */
+const signal = useSessionSignal(
+  useTemplateRef<HTMLElement>('rowElement'),
+  () => worker.value ?? { session_id: '' },
+  () => worker.value !== null && holds.value > 0,
 )
+/** The lead's hint beside the rail: what the row does not draw. None where nothing is left out. */
+const stateHint = computed(() => {
+  if (props.size === 'touch') return null
+  const text = [hidden.value, signalWords(t, signal.value, now.value)].filter(Boolean).join('\n')
+  return text ? { text } : null
+})
 
 const href = computed(() =>
   props.route === null ? undefined : serializePlatformRoute(props.route),
 )
-const number = computed(() => (row.value ? rowNumber(row.value.reference) : ''))
-/** What stands at the end of the link: a closed item's state, else how many agents are on it. */
-const meta = computed(() => {
-  if (row.value?.is_terminal) return { agents: false, word: words.stateName(row.value) }
-  const agents = (row.value ?? session.value)?.agents ?? 0
-  return agents > 0 && !store.stale && !row.value?.fading
-    ? { agents: true, word: String(agents) }
-    : null
-})
 const touch = computed(() => props.size === 'touch')
 // A fading row keeps its former group, but only a current row can still have a pin.
 const pinned = computed(() => Boolean(row.value?.pinned && !row.value.fading))
@@ -134,14 +148,15 @@ const opens = computed(() => {
 const leadless = computed(
   () => touch.value && row.value?.is_terminal === true && sign.value === null,
 )
-const depthStyle = { '--nav-row-depth': 1 }
-const stacked = computed(() => props.lines === 2 || (!touch.value && row.value !== null))
+const two = computed(() => props.lines === 2)
+/** A folded or pinned row of the phone's panel, on one line. */
+const compact = computed(() => touch.value && !two.value)
 const rowClass = computed(() => ({
   'current': props.current,
   'muted': muted.value,
   'pinned': pinned.value,
-  'nav-row-two': props.lines === 2,
-  'nav-row-stacked': stacked.value,
+  'nav-row-two': two.value,
+  'nav-row-compact': compact.value,
   'nav-row-touch': touch.value,
   'nav-row-leadless': leadless.value,
 }))
@@ -156,19 +171,21 @@ const linkLabel = computed(() =>
   readableSession.value ? t('transcript.readFor', { name: sentence.value }) : sentence.value,
 )
 const pressKey = computed(() => `session:${session.value?.session ?? ''}`)
-/** The link's own: an item's address and whether it is on show, a session's glyph and press. */
+/** The client a session's row names, by its glyph and in words. */
+const client = computed(() => session.value && (session.value.executor.family || 'other'))
+/** The row is a session on no item. */
+const unattached = computed(() => client.value !== null)
+/** The link's own: an item's address and whether it is on show, or a session's press. */
 const link = computed(() =>
   row.value === null
     ? ({
         'tag': 'button',
-        'glyph': clientGlyph(session.value?.executor.family || 'other'),
-        'aria-description': t(`workItem.facet.client.${session.value?.executor.family || 'other'}`),
+        'aria-description': t(`workItem.facet.client.${client.value}`),
         'type': 'button',
         'aria-busy': opener.busy(pressKey.value) || undefined,
       } as const)
     : ({
         'tag': 'a',
-        'glyph': null,
         'href': href.value,
         'aria-current': props.current ? 'page' : undefined,
       } as const),
@@ -204,9 +221,9 @@ function press(event: MouseEvent) {
   <!-- The pointer and focus on a row hold it while it fades; they are no input of its own. -->
   <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
   <div
+    ref="rowElement"
     class="nav-row reveal-row"
     :class="rowClass"
-    :style="depthStyle"
     @pointerenter="hold(true)"
     @pointerleave="hold(false)"
     @focusin="hold(true)"
@@ -216,17 +233,17 @@ function press(event: MouseEvent) {
       v-bind="link"
       class="nav-row-link"
       :aria-label="linkLabel"
-      :detail="detail"
-      :goal="goal"
-      :stacked="stacked"
+      :compact="compact"
       :led="!leadless"
-      :meta="meta"
-      :number="number"
+      :line="line"
+      :session="unattached"
       :title="title"
+      :wraps="two"
       @click="press"
       @auxclick="press"
     >
       <span
+        v-if="!leadless"
         v-tooltip.detail="stateHint"
         class="nav-row-lead"
       >
@@ -243,12 +260,29 @@ function press(event: MouseEvent) {
       </span>
     </NavWorkLink>
     <div
-      v-if="opens || pinShown"
+      v-if="opens || pinShown || client"
       class="nav-row-actions"
+      :class="{ 'reveal-over': !touch }"
     >
+      <span
+        v-if="!touch"
+        class="nav-row-ground reveal"
+      />
+      <span
+        v-if="client"
+        class="nav-row-client"
+        :class="{ reveal: !touch }"
+      >
+        <VIcon
+          class="nav-row-glyph"
+          :name="clientGlyph(client)"
+          :size="14"
+        />
+      </span>
       <TranscriptAction
         v-if="opens"
         class="nav-transcript-action"
+        :class="{ reveal: !touch }"
         :session="opens.session"
         :client="opens.family"
         :agent="opens.agent"
@@ -256,6 +290,7 @@ function press(event: MouseEvent) {
       />
       <NavWorkOpen
         v-if="row && opens"
+        :class="{ reveal: !touch }"
         :executor="opens"
         :reference="row.reference"
         :title="row.title"
@@ -273,32 +308,32 @@ function press(event: MouseEvent) {
 </template>
 
 <style scoped>
+/* Two lines in three columns: the lead, the words, and at the second line's end the room the
+   actions stand in, which is none while they lie over that line. */
 .nav-row {
-  --nav-row-lead: 24px;
-  --nav-row-sign: var(--nav-row-lead);
-  --nav-row-line: var(--size-control-inline);
-  --nav-row-depth: 0;
+  --space-nav-row: var(--space-1);
+  --nav-row-ground: var(--color-navigation);
 
   position: relative;
   display: grid;
-  grid-template-columns: var(--nav-row-lead) minmax(0, 1fr);
-  grid-auto-columns: auto;
-  grid-auto-flow: column;
-  gap: var(--space-1);
-  align-items: start;
-  min-height: var(--nav-row-line);
-  padding-inline: calc(var(--nav-row-depth) * var(--space-3) + var(--space-1)) var(--space-1);
+  grid-template-rows: auto auto;
+  grid-template-columns: var(--space-nav-lead) minmax(0, 1fr) auto;
+  padding-inline-end: var(--space-1);
   color: var(--color-text-on-dark-muted);
   border-radius: var(--radius-control);
 
   &:hover {
+    --nav-row-ground: var(--color-surface-hover);
+
     color: var(--color-text-on-dark);
-    background: var(--color-surface-hover);
+    background: var(--nav-row-ground);
   }
 
   &.current {
+    --nav-row-ground: var(--color-navigation-active);
+
     color: var(--color-text-on-dark);
-    background: var(--color-navigation-active);
+    background: var(--nav-row-ground);
   }
 
   /* The link's words take the row's inks (`NavWorkLink`): a muted row's title is muted too. */
@@ -306,69 +341,88 @@ function press(event: MouseEvent) {
     --nav-row-title-ink: var(--color-navigation-text-muted);
   }
 
-  /* A closed row on a phone holds no lead: its track and the gap after it go, so its title
-     takes the room (`leadless`). */
-  &.nav-row-leadless {
-    grid-template-columns: minmax(0, 1fr);
+  &.pinned {
+    grid-template-columns: var(--space-nav-lead) minmax(0, 1fr) minmax(var(--space-6), auto);
+  }
+
+  @media (forced-colors: active) {
+    --nav-row-ground: Canvas;
   }
 }
 
+.nav-row-compact {
+  grid-template-rows: auto;
+}
+
+/* Taller than the line it stands on, so it reaches over the row's edge under it and as far into
+   the title's line above: its middle is the line's, whatever its own height. */
 .nav-row-actions {
-  display: contents;
-}
+  position: relative;
+  z-index: 1;
+  display: flex;
+  grid-area: 2 / 3;
+  align-self: center;
+  margin-block-start: calc(-1 * var(--space-nav-row));
 
-.nav-row-stacked {
-  grid-template-columns: var(--nav-row-lead) minmax(0, 1fr) auto;
-  row-gap: 0;
-
-  .nav-row-actions {
-    display: flex;
+  .nav-row-compact & {
     grid-area: 1 / 3;
+    margin-block-start: 0;
   }
 }
 
-/* The sign stands in the lead's one cell, as tall as the first line. The lead paints over the
-   link's box (`position: relative`), so the pointer reaches its hint, not the link under it. */
+/* The line's words end under the actions: the row's own ground, over the line alone, so it
+   covers neither the title nor the keyboard's ring. */
+.nav-row-ground {
+  position: absolute;
+  inset-block: var(--space-1);
+  inset-inline: calc(-1 * var(--space-2)) var(--space-1);
+  z-index: -1;
+  background: var(--nav-row-ground);
+  mask-image: linear-gradient(to right, transparent, black var(--space-2));
+}
+
+.nav-row-client {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  inline-size: var(--size-control-inline);
+  block-size: var(--size-control-inline);
+  color: var(--color-navigation-text-muted);
+  pointer-events: none;
+}
+
+/* The sign stands in the icon's column of the panel's other rows, on the middle of the capitals
+   of the title's first line (`--size-text-middle`). The lead paints over the link's box
+   (`position: relative`), so the pointer reaches its hint, not the link under it. */
 .nav-row-lead {
   position: relative;
-  display: grid;
-  grid-template-areas: 'lead';
-  align-items: center;
-  inline-size: var(--nav-row-lead);
-  block-size: var(--nav-row-line);
-
-  > * {
-    grid-area: lead;
-  }
+  block-size: 1lh;
+  padding-inline: var(--space-nav-inset) var(--space-nav-gap);
+  text-align: center;
 }
 
 .nav-row-sign {
   display: inline-flex;
-  justify-content: center;
-  justify-self: end;
-  align-items: center;
-  inline-size: var(--nav-row-sign);
+  vertical-align: calc(var(--size-text-middle) - 7px);
   pointer-events: none;
 }
 
-.nav-transcript-action {
-  position: relative;
-  z-index: 1;
-  align-self: start;
+/* A compact row's words are trimmed to their capitals, so the middle of its box is theirs. */
+.nav-row-compact .nav-row-lead {
+  display: grid;
+  place-items: center;
 }
 
 .nav-row-touch {
-  --nav-row-lead: var(--size-control-target);
-  --nav-row-sign: var(--size-control-inline);
-  --nav-row-line: var(--size-control-target);
+  --space-nav-row: var(--space-2);
 
   .nav-row-link {
     font: var(--font-control);
   }
 
   .nav-transcript-action {
-    min-inline-size: var(--nav-row-line);
-    min-block-size: var(--nav-row-line);
+    min-inline-size: var(--size-control-target);
+    min-block-size: var(--size-control-target);
   }
 }
 

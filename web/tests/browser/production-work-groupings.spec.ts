@@ -224,7 +224,7 @@ for (const width of [1280, 390]) {
     await expect(visibleCard(page).getByText('Read in Alpha.', { exact: true })).toBeVisible()
     await page
       .locator('[data-workspace-tabs]')
-      .getByRole('button', { name: 'Close ALPHA-443', exact: true })
+      .getByRole('button', { name: 'Close ALPHA-443 · Work of another space', exact: true })
       .click()
     await expect(tile).toBeVisible()
     await expect(page).toHaveURL(original)

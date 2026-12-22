@@ -6,7 +6,7 @@ import { installBackend } from './backend.ts'
 import { boardRoute, shot } from './boardPage.ts'
 import { box as bounds } from './editorPage.ts'
 import { frames } from './frames.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { identity, spaceRef, workItem } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
@@ -50,6 +50,7 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
   )
   const sessions = titles.map((title, i) => liveSession(identity(101 + i), { title }))
   await streams.live(liveFrame([liveSpace(spaceRef.space_key, [], { sessions })]))
+  await unfoldConversations(page, spaceRef.space_key)
   for (const [i, title] of titles.entries()) {
     await page.locator(`[data-nav-session="${identity(101 + i)}"]`).press('Enter')
     await expect(
@@ -338,7 +339,7 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   const destination = await bounds(panes)
   await startDrag(
     tab,
-    destination.x + destination.width * 0.86,
+    destination.x + destination.width * 0.8,
     destination.y + destination.height / 2,
     'right',
   )

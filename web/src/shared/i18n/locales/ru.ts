@@ -35,6 +35,7 @@ import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* Русский каталог; tests/i18n.test.ts проверяет совпадение ключей. */
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
+import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
@@ -50,6 +51,7 @@ import { workItemChainMessages } from '@/shared/i18n/workItemChainMessages.ts'
 import { workItemClosingMessages } from '@/shared/i18n/workItemClosingMessages.ts'
 import { workItemComposeMessages } from '@/shared/i18n/workItemComposeMessages.ts'
 import { workItemDividingMessages } from '@/shared/i18n/workItemDividingMessages.ts'
+import { workItemEvidenceMessages } from '@/shared/i18n/workItemEvidenceMessages.ts'
 import { workItemFacetMessages } from '@/shared/i18n/workItemFacetMessages.ts'
 import { workItemFactMessages } from '@/shared/i18n/workItemFactMessages.ts'
 import { workItemHeadMessages } from '@/shared/i18n/workItemHeadMessages.ts'
@@ -82,15 +84,16 @@ export const ru = {
   },
   workBrief: workBriefMessages.ru,
   listVisit: {
-    previous: 'Предыдущая задача списка',
-    next: 'Следующая задача списка',
+    previous: 'Предыдущая задача',
+    next: 'Следующая задача',
     position: '{position} из {total}',
     gone: 'Задача вышла из выборки',
     changed: 'Часть задач вышла из выборки',
   },
   workTiming: workItemFactMessages.ru.workTiming,
   triageReview: {
-    keep: 'Оставить в {state}',
+    keep: 'Оставить в «{state}»',
+    ended: 'Разбор закончен: в этом виде больше нет неразобранных карточек.',
     position: '{reference} · {position} из {total}',
     failed: 'Не удалось поставить отметку разбора.',
   },
@@ -99,6 +102,14 @@ export const ru = {
     createHint: 'Создать задачу · {key}, когда задача в фокусе',
     help: 'Сочетания клавиш',
     panes: 'Перейти в другую группу вкладок',
+    shell: 'Панель и вкладки',
+    tabWalk: 'Перейти на соседнюю вкладку, когда вкладка в фокусе',
+    tabMove: 'Передвинуть вкладку в фокусе',
+    tabClose: 'Закрыть вкладку в фокусе',
+    readerClose: 'Закрыть открытую карточку, беседу или документ',
+    railMove: 'Передвинуть раздел, пространство или беседу в фокусе',
+    railWidth: 'Изменить ширину панели, когда её край в фокусе',
+    railFold: 'Свернуть или развернуть панель, когда её край в фокусе',
     open: 'Открыть задачу в фокусе',
     copyLink: 'Скопировать ссылку на задачу',
     previous: 'Перейти к предыдущему элементу',
@@ -173,6 +184,7 @@ export const ru = {
   },
   navigation: {
     home: 'К разделу «Пространства»',
+    diagnosticsNew: 'Новых замечаний в диагностике: {count}',
     resize: 'Ширина навигации',
   },
   language: {
@@ -503,7 +515,7 @@ export const ru = {
       'web-build-missing': {
         title: 'Сборка интерфейса — Нет',
         detail: 'Готовая сборка интерфейса отсутствует.',
-        fix: 'В каталоге web выполните npm ci, затем npm run build.',
+        fix: 'Соберите интерфейс: выполните команду ниже в каталоге web.',
       },
       ...doctorSkillMessages.ru,
       ...doctorArchiveMessages.ru,
@@ -777,6 +789,7 @@ export const ru = {
     ...workItemFacetMessages.ru,
     ...workItemHeadMessages.ru,
     ...workItemFactMessages.ru,
+    evidence: workItemEvidenceMessages.ru,
     ...workItemNextStepMessages.ru,
     ...workItemWatchMessages.ru,
     filter: workFilterMessages.ru.filter,
@@ -824,11 +837,17 @@ export const ru = {
         label: 'Что должен проверить владелец?',
         missing: 'Укажите, что должен проверить владелец.',
       },
+      to_fix: {
+        label: 'Что исправить',
+        missing: 'Напишите, что исправить.',
+      },
       reason: {
         label: 'Внешняя причина блокировки',
         missing: 'Укажите внешнюю причину блокировки.',
       },
     },
+    moveConflict:
+      'Работу изменили раньше, чем дошёл перенос. На доске её текущее состояние — повторите.',
     refusal: {
       transition: 'Перевод в «{state}» не выполнен',
       claim: 'Работу взять не удалось',
@@ -842,13 +861,7 @@ export const ru = {
       conflict: 'Работу изменили, пока карточка была открыта. Карточка обновлена — повторите.',
       reason: 'Ответ сервиса: {reason}',
       dismiss: 'Скрыть',
-      guard: {
-        summary: 'Нет итога работы: напишите, что сделано и что дальше.',
-        checklist: 'Есть невыполненные условия.',
-        executor: 'У работы нет исполнителя.',
-        blocker: 'Для перехода в блокировку нужна внешняя причина.',
-        transition: 'Процесс не допускает такой переход.',
-      },
+      guard: refusalGuardMessages.ru,
       action: {
         summary: 'Написать итог',
         checklist: 'К условиям',
@@ -874,9 +887,6 @@ export const ru = {
     create: 'Новая задача',
     cancel: 'Отмена',
     checklist: 'Условия',
-    reviewOpen: 'Не выполнено',
-    reviewConfirm: 'Нужна повторная отметка',
-    reviewUnchecked: 'Отмечено без проверки',
     reviewDescription: 'Описание задачи',
     reviewQuestions: 'Другие вопросы по задаче',
     reviewPartial: 'Прочитана только часть вопросов.',
@@ -884,9 +894,7 @@ export const ru = {
     reviewReworded: 'Изменённые условия',
     reviewMoved: 'Перенесено в {to}: {n}',
     checkEvidence: 'Проверка условий',
-    checkEmpty: 'Записанных проверок нет.',
     checkRuns: 'Последние запуски ({n})',
-    checkPaths: 'Изменённые файлы, не названные в итоге',
     checkIncomplete: 'Часть изменений не удалось прочитать.',
     checkRevision: 'редакция задачи {n}',
     checkExit: 'код выхода {n}',

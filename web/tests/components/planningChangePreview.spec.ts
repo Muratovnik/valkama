@@ -8,7 +8,7 @@ import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 import CancelGoalDialog from '@/features/work-item-closing/CancelGoalDialog.vue'
 import ConfirmCloseDialog from '@/features/work-item-closing/ConfirmCloseDialog.vue'
 
-import { updateReviewedField } from '@/shared/api/planningApi.ts'
+import { updateReviewedFields } from '@/shared/api/planningApi.ts'
 import {
   cancelWorkItem,
   confirmWorkItemClose,
@@ -17,10 +17,11 @@ import {
 import { messages } from '@/shared/i18n/index.ts'
 
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
+import { typeLabel } from '../support/bulkLabels.ts'
 
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
-  updateReviewedField: vi.fn(),
+  updateReviewedFields: vi.fn(),
 }))
 vi.mock('@/shared/api/planningClosingApi.ts', () => ({
   cancelWorkItem: vi.fn(),
@@ -51,18 +52,18 @@ it('shows which rows can take another label and distinguishes literal names in t
   })
   try {
     const click = (text: string) => getButton(wrapper, text).trigger('click')
-    await click('Replace with all matches (5)')
+    await click('Replace with open matches (5)')
     await click('Choose action (5)')
-    await wrapper.get('input').setValue('No labels')
+    await typeLabel(wrapper, 'No labels')
     await click('Preview (5)')
     expect(wrapper.text()).toContain('This task already has 32.')
     expect(wrapper.text()).toContain('No labels → "No labels"')
     expect(wrapper.text()).toContain('"а, б" → "а, б", "No labels"')
     expect(wrapper.text()).toContain('"а", "б" → "а", "б", "No labels"')
-    vi.mocked(updateReviewedField).mockRejectedValue(new Error('Conflict'))
+    vi.mocked(updateReviewedFields).mockRejectedValue(new Error('Conflict'))
     await click('Apply (4)')
     await flushPromises()
-    expect(vi.mocked(updateReviewedField).mock.calls.map(([id]) => id)).toEqual([
+    expect(vi.mocked(updateReviewedFields).mock.calls.map(([id]) => id)).toEqual([
       '0',
       '2',
       '3',

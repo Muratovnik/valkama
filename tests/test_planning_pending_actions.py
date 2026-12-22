@@ -33,6 +33,7 @@ from server.planning import (
     participation,
     pending,
     person_events,
+    proposals,
     questions,
     read_model,
     request_model,
@@ -233,6 +234,29 @@ class Harness(unittest.TestCase):
             )
         ]
 
+    def told_of(self, question: str) -> str:
+        """What the notice of the owner's answer says, which an agent's two reads of the
+        question say as `decided` when it carries a proposal, and the interface's never."""
+
+        item = str(self.request(question)["work_item_id"])
+        [text] = [
+            entry["text"]
+            for _call, entry in person_events.since_call(self.conn, item, 0)
+            if entry["kind"] == "question_answered" and entry["request_id"] == question
+        ]
+        self.assertNotIn("decided", requests.get(self.conn, question))
+        [compact] = [
+            entry
+            for entry in requests.item_questions(self.conn, item)["items"]
+            if entry["id"] == question
+        ]
+        decided = requests.get(self.conn, question, replies=True).get("decided")
+        self.assertEqual(decided, compact.get("decided"))
+        self.assertEqual(decided is not None, text.startswith("The owner "), text)
+        if decided is not None:
+            self.assertTrue(text.startswith(decided), (text, decided))
+        return str(text)
+
     def applies(self, waiting: pending.Waiting) -> str | None:
         return pending.inapplicable(self.conn, pending.get(self.conn, waiting.action))
 
@@ -404,6 +428,25 @@ class ReadTests(Harness):
         self.assertNotIn("action", record)
         [compact] = requests.item_questions(self.conn, self.item_id(task))["items"]
         self.assertNotIn("action", compact)
+
+
+class ProposedChoiceTests(unittest.TestCase):
+    def test_the_choice_told_as_approved_is_the_one_that_makes_the_write(self) -> None:
+        self.assertEqual(
+            {
+                point: [
+                    choice
+                    for choice, outcome in carrier.outcomes.items()
+                    if outcome == pending.CARRIED_OUT
+                ]
+                for point, carrier in requests.CARRIERS.items()
+            },
+            {point: [choice] for point, choice in proposals.CHOICES.items()},
+        )
+        for point, carrier in requests.CARRIERS.items():
+            for choice in carrier.outcomes:
+                with self.subTest(point=point, choice=choice):
+                    self.assertIsNotNone(proposals.told(point, {}, None, {"answer": choice}))
 
 
 class CarryOutTests(Harness):
@@ -935,7 +978,7 @@ class ProposedGoalTests(SettingHarness):
             " off, or drop it.",
             question["prompt"],
         )
-        [choice, until, cancels] = json.loads(question["fields_json"])
+        [choice, until, cancels, start] = json.loads(question["fields_json"])
         self.assertEqual(
             ["Take it on", "Put it off", "Drop it"],
             [option["label"] for option in choice["options"]],
@@ -945,8 +988,8 @@ class ProposedGoalTests(SettingHarness):
             [(option["id"], bool(option.get("recommended"))) for option in choice["options"]],
         )
         self.assertEqual(
-            [("until", "later"), ("cancels", "drop")],
-            [(field["id"], field["under"]["option"]) for field in (until, cancels)],
+            [("until", "later"), ("cancels", "drop"), ("start", "do")],
+            [(field["id"], field["under"]["option"]) for field in (until, cancels, start)],
         )
         self.assertEqual([("session-a", "", 1)], self.followers("ALPHA-1"))
         self.assertEqual([], self.decided())
@@ -1006,6 +1049,9 @@ class ProposedGoalTests(SettingHarness):
             for entry in person_events.since_last_agent_write(self.conn, self.item_id("ALPHA-1"))
         }
         self.assertLessEqual({"question_answered", "status"}, told)
+        self.assertEqual(
+            "The owner approved the proposal: take the goal on.", self.told_of(question)
+        )
         self.assertIn(("session-a", "", 1), self.followers("ALPHA-1"))
         # The owner took it on: nothing goes into the summary of agent decisions.
         self.assertEqual([], self.decided())
@@ -1089,6 +1135,8 @@ class ProposedGoalTests(SettingHarness):
         # Its first acceptance, the owner's own write in the browser, names nobody.
         self.assertEqual(["owner", "owner: as asked by Valkama"], self.events(goal, "accepted"))
         self.assertEqual("as asked by Valkama", self.events(goal, "opened")[-1])
+        # Valkama proposed nothing: its question's answer reads as an answer.
+        self.assertEqual("Answer: Take it on", self.told_of(returned))
 
     def test_a_returned_goal_waits_for_triage_when_the_agent_decides(self) -> None:
         self.at(participation.MINIMAL)
@@ -1293,9 +1341,22 @@ class TaskInGoalTests(SettingHarness):
         )
         drop = self.card(drop_task)
         self.assertEqual(("cancelled", goal), (drop["state"]["category"], drop["parent_id"]))
+        self.assertEqual("cancelled: owner: not needed", self.events(drop_task, "transitioned")[-1])
+        otherwise = (
+            "The owner decided otherwise: the proposal was to take the task on in the goal,"
+            " the owner chose to "
+        )
         self.assertEqual(
-            "cancelled: owner: not needed; as asked by claude (session session-a)",
-            self.events(drop_task, "transitioned")[-1],
+            [
+                "The owner approved the proposal: take the task on in the goal.",
+                f"{otherwise}put it off until {UNTIL}.",
+                f"{otherwise}keep it out of the goal.",
+                f"{otherwise}drop it.",
+            ],
+            [
+                self.told_of(waits["waits_for_owner"]["question"])
+                for waits in (filed, moved, outside, dropped)
+            ],
         )
         # Every action ended with its answer, and the owner's answers are not the agent's.
         self.assertEqual(
@@ -1513,6 +1574,9 @@ class CancelOutsideTests(SettingHarness):
         self.assertEqual("carried_out", self.action(waits["action"])["outcome"])
         # The asker follows the task and hears the answer and the cancel.
         self.assertLessEqual({"question_answered", "status"}, self.told(self.task))
+        self.assertEqual(
+            "The owner approved the proposal: cancel it.", self.told_of(waits["question"])
+        )
         self.assertIn(("session-a", "", 1), self.followers(self.task))
         # The owner made it: nothing goes into the summary of agent decisions.
         self.assertEqual([], self.decided())
@@ -1523,6 +1587,11 @@ class CancelOutsideTests(SettingHarness):
         record = self.answer(question, "keep")
         self.assertEqual("declined", record["carried_out"])
         self.assertEqual(before, self.card(kept)["state"])
+        self.assertEqual(
+            "The owner decided otherwise: the proposal was to cancel it, the owner chose to"
+            " keep it as it is.",
+            self.told_of(question),
+        )
         self.assertEqual(([], []), (self.waiting_on(kept), self.owners_list()))
 
     def test_an_action_that_no_longer_applies_is_dropped(self) -> None:
@@ -2295,6 +2364,9 @@ class ConditionTests(SettingHarness):
             f"2: {STEPS_REASON}; as asked by claude (session session-a)",
             self.events(goal, "checklist_replaced")[-1],
         )
+        self.assertEqual(
+            "The owner approved the proposal: change the steps.", self.told_of(waits["question"])
+        )
         self.assertEqual("carried_out", self.action(waits["action"])["outcome"])
         # The owner made it: nothing goes into the summary of agent decisions.
         self.assertEqual([], self.decided())
@@ -2309,6 +2381,11 @@ class ConditionTests(SettingHarness):
         self.assertEqual("declined", record["carried_out"])
         self.assertEqual(["X", "Y", "Z"], self.steps(kept))
         self.assertEqual([], self.events(kept, "checklist_removed"))
+        self.assertEqual(
+            "The owner decided otherwise: the proposal was to change the steps, the owner"
+            " chose to keep the steps as they are.",
+            self.told_of(question),
+        )
         self.assertEqual(([], []), (self.waiting_on(kept), self.owners_list()))
 
     def test_a_clarified_condition_is_written_at_once_and_summarised(self) -> None:
@@ -2534,6 +2611,9 @@ class GoalCloseTests(SettingHarness):
             (card["state"]["category"], card["summary"]["done"]),
         )
         self.assertEqual("carried_out", self.action(waits["action"])["outcome"])
+        self.assertEqual(
+            "The owner approved the proposal: complete it.", self.told_of(waits["question"])
+        )
         self.assertEqual([], self.decided())
         # In another run the owner leaves it to the next session, as the sweep's question does.
         left = self.awaiting("Another goal of the owner's")
@@ -2541,6 +2621,11 @@ class GoalCloseTests(SettingHarness):
         record = self.answer(question, "leave")
         self.assertEqual("declined", record["carried_out"])
         self.assertEqual("awaiting_confirmation", self.card(left)["container_state"])
+        self.assertEqual(
+            "The owner decided otherwise: the proposal was to complete it, the owner chose to"
+            " leave it open.",
+            self.told_of(question),
+        )
         self.assertIsNotNone(self.period(left)["left_at"])
         notices = self.conn.execute(
             "SELECT scope FROM work_item_waiting_notices WHERE work_item_id = ?"
@@ -2799,6 +2884,12 @@ class GoalDeferTests(SettingHarness):
         self.assertEqual("declined", record["carried_out"])
         card = self.card(goal)
         self.assertEqual(("owner", None), (card["acceptance"]["basis"], card["state"]))
+        # `do` on this question refuses what the agent asked for.
+        self.assertEqual(
+            f"The owner decided otherwise: the proposal was to put it off until {PUT_OFF_UNTIL},"
+            " the owner chose to keep it accepted, not put off.",
+            self.told_of(waits["question"]),
+        )
         # A second run: the owner puts it off until the day the answer names.
         later, _task, waits = self.waits_at_maximal()
         record = self.answer(waits["question"], "later", until=OWNERS_UNTIL)
@@ -2807,6 +2898,16 @@ class GoalDeferTests(SettingHarness):
         self.assertEqual(("deferred", None), (card["state"]["category"], card["acceptance"]))
         self.assertTrue(card["deferred"]["until"].startswith(OWNERS_UNTIL), card["deferred"])
         self.assertEqual(PUT_OFF_REASON, card["deferred"]["reason"])
+        self.assertEqual(
+            "The owner approved the proposal with a change: put it off until"
+            f" {OWNERS_UNTIL}, not until {PUT_OFF_UNTIL}.",
+            self.told_of(waits["question"]),
+        )
+        # The day is the owner's, so the move is not what the agent asked for.
+        self.assertEqual(
+            f"deferred: until {OWNERS_UNTIL}: {PUT_OFF_REASON}",
+            self.events(later, "transitioned")[-1],
+        )
         # A third run: the owner drops it, by the list the question shows.
         dropped, task, waits = self.waits_at_maximal()
         token = requests.get(self.conn, waits["question"])["action"]["cancel_list"]["list_token"]
@@ -2816,12 +2917,28 @@ class GoalDeferTests(SettingHarness):
             ["cancelled", "cancelled"],
             [self.card(reference)["state"]["category"] for reference in (dropped, task)],
         )
+        self.assertEqual(
+            f"The owner decided otherwise: the proposal was to put it off until {PUT_OFF_UNTIL},"
+            " the owner chose to drop it.",
+            self.told_of(waits["question"]),
+        )
         self.assertEqual([], self.decided())
 
-    def test_later_left_empty_takes_the_agents_day(self) -> None:
-        goal, _task, waits = self.waits_at_maximal()
-        self.answer(waits["question"], "later")
-        self.assertTrue(self.card(goal)["deferred"]["until"].startswith(PUT_OFF_UNTIL))
+    def test_the_agents_day_left_or_named_again_is_the_agents_proposal(self) -> None:
+        for named in ({}, {"until": PUT_OFF_UNTIL}, {"until": f"{PUT_OFF_UNTIL}T00:00:00Z"}):
+            with self.subTest(named=named):
+                goal, _task, waits = self.waits_at_maximal()
+                self.answer(waits["question"], "later", **named)
+                self.assertTrue(self.card(goal)["deferred"]["until"].startswith(PUT_OFF_UNTIL))
+                self.assertTrue(
+                    self.told_of(waits["question"]).startswith(
+                        f"The owner approved the proposal: put it off until {PUT_OFF_UNTIL}"
+                    )
+                )
+                self.assertEqual(
+                    f"deferred: until {PUT_OFF_UNTIL}: {PUT_OFF_REASON}; as asked by {ASKER}",
+                    self.events(goal, "transitioned")[-1],
+                )
 
 
 class CloseWithWaitingTests(SettingHarness):

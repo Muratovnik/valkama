@@ -1,6 +1,7 @@
 import { promptMessageSchema } from '@/shared/api/composedTextModel.ts'
 import { boundedList, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { ACTION_OUTCOMES, actionSchema } from '@/shared/api/inputRequestAction.ts'
+import { waitReasonSchema } from '@/shared/api/liveWorkModel.ts'
 import { optionActionSchema, optionResultsSchema } from '@/shared/api/optionActionModel.ts'
 import { deliverySchema, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { otherSpaceSchema } from '@/shared/api/planningSpaceModel.ts'
@@ -201,6 +202,11 @@ const requestSchema = strictObject({
   comment_id: positiveInt().nullable().optional(),
   /** What the owner's answer carries out; null for any other question. */
   purpose: z.enum(REQUEST_PURPOSES).nullable(),
+  /**
+   * The goal or stage whose start the item's own work waits on, itself or one over it: only
+   * while one does, and only on an open question with a purpose.
+   */
+  waits_on: boundedText(WORK_ITEM_REFERENCE, 20).optional(),
   /** The write the question is about, which waits for the owner; only on such a question. */
   action: actionSchema.optional(),
   carried_out: carriedOutSchema.optional(),
@@ -246,6 +252,36 @@ const detailSchema = strictObject({
   'Mismatched request target',
 )
 
+/** An agent session that stands in the middle of a turn until a person answers it in its client. */
+const waitingSessionSchema = strictObject({
+  session: text(200),
+  client: serverText(),
+  /** What its client calls it, and the folder that stands in for none (`conversationName`). */
+  title: serverText().nullable(),
+  folder: serverText(),
+  /** Why it waits, as the live-work frame says it. */
+  reason: waitReasonSchema,
+  since: boundedText(ISO, 96),
+  /** The task it works on, and its title; null for a session on none. */
+  reference: boundedText(WORK_ITEM_REFERENCE, 20).nullable(),
+  task: serverText().nullable(),
+  space_ref: planningSpaceRefSchema.nullable(),
+})
+export type WaitingSession = z.infer<typeof waitingSessionSchema>
+
+/**
+ * What waits for the owner in the read's scope, by the one rule the side panel, a space's card
+ * and Volumes count by: `answer`, the questions and the sessions; `accept`, the results in
+ * review; `count`, both. `sessions` is null when they could not be read, and the numbers are
+ * then of the questions alone.
+ */
+const waitingSchema = strictObject({
+  count: positiveInt(true),
+  answer: positiveInt(true),
+  accept: positiveInt(true),
+  sessions: z.array(waitingSessionSchema).nullable(),
+}).refine((waiting) => waiting.count === waiting.answer + waiting.accept, 'Invalid waiting count')
+
 const listSchema = strictObject({
   interface_version: z.literal('valkama-planning-requests'),
   // One page; `fetchInputRequests` reads every page into one list.
@@ -268,6 +304,8 @@ const listSchema = strictObject({
       oldest_at: boundedText(ISO, 96),
     }),
   ),
+  /** Null on any read but the first page of what waits in a scope. */
+  waiting: waitingSchema.nullable(),
 })
 
 export type InputRequestOption = z.infer<typeof optionSchema>

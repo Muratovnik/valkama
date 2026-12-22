@@ -17,6 +17,8 @@ import { cardTabClose } from './workspacePage.ts'
 
 async function refusedClose(page: Page, prepare?: Parameters<typeof seed>[0]) {
   const backend = await installDiscussionBackend(page)
+  // Every condition done: with one open the close is refused before anything is asked.
+  backend.item.checklist = backend.item.checklist.map((step) => ({ ...step, done: true }))
   prepare?.(backend.item)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()

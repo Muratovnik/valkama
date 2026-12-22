@@ -46,7 +46,7 @@ listener answers a notification's one question without loading the server.
 
 ## Settings and diagnostics
 
-Settings → Windows notifications chooses the events and how much the text reveals, and
+Settings → Notifications chooses the events and how much the text reveals, and
 sends a trial notification. The lock screen shows the same text unless you turn on
 Windows' "Hide content when notifications are on lock screen" for Valkama. `doctor`
 reports the shortcut, the helper and autostart in one line, without compiling anything or

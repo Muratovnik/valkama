@@ -60,13 +60,13 @@ const answered = asked({
   answer_version: 1,
 })
 
-for (const name of ['Do', 'Put off']) {
+for (const name of ['Take it on', 'Put off']) {
   test(`with a date chosen, only the buttons used to send «${name}» show progress`, async ({
     page,
   }) => {
     const { record, requests } = await openKinds(page, [ofPurpose('return')], 390)
     const day = record('The return question')
-    await day.getByRole('button', { name: 'Later…', exact: true }).click()
+    await day.getByRole('button', { name: 'Put off again…', exact: true }).click()
     await day.getByLabel('Until a day').fill('2099-03-01')
     const submit = day.getByRole('button', { name, exact: true })
     const buttons = day

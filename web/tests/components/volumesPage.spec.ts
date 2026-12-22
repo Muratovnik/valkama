@@ -238,13 +238,14 @@ describe('the Volumes page’s goals', () => {
       '≈\u{A0}5\u{A0}h · 40K tokens from 7 done tasks',
     )
 
-    // The sums the fixture writes out: 1 h + 2 h and 10K + 20K; 2 h + 2 h and 30K + 20K.
-    expect(figure(page, 'MAIN-11', 'spent').text()).toBe('1\u{A0}h · 10K tokens')
-    expect(figure(page, 'MAIN-12', 'spent').text()).toBe('2\u{A0}h · 20K tokens')
-    expect(figure(page, 'MAIN-10', 'spent').text()).toBe('3\u{A0}h · 30K tokens')
-    expect(figure(page, 'MAIN-11', 'spent-all').text()).toBe('2\u{A0}h · 30K tokens')
-    expect(figure(page, 'MAIN-12', 'spent-all').text()).toBe('2\u{A0}h · 20K tokens')
-    expect(figure(page, 'MAIN-10', 'spent-all').text()).toBe('4\u{A0}h · 50K tokens')
+    // The sums the fixture writes out: 1 h + 2 h and 10K + 20K; 2 h + 2 h and 30K + 20K,
+    // each with its cost, a dollar a million tokens in the fixture.
+    expect(figure(page, 'MAIN-11', 'spent').text()).toBe('1\u{A0}h · 10K tokens · ≈\u{A0}$0.01')
+    expect(figure(page, 'MAIN-12', 'spent').text()).toBe('2\u{A0}h · 20K tokens · ≈\u{A0}$0.02')
+    expect(figure(page, 'MAIN-10', 'spent').text()).toBe('3\u{A0}h · 30K tokens · ≈\u{A0}$0.03')
+    expect(figure(page, 'MAIN-11', 'spent-all').text()).toBe('2\u{A0}h · 30K tokens · ≈\u{A0}$0.03')
+    expect(figure(page, 'MAIN-12', 'spent-all').text()).toBe('2\u{A0}h · 20K tokens · ≈\u{A0}$0.02')
+    expect(figure(page, 'MAIN-10', 'spent-all').text()).toBe('4\u{A0}h · 50K tokens · ≈\u{A0}$0.05')
   })
 
   it('draws a goal of five levels, each under the one over it', async () => {

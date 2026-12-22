@@ -3,14 +3,19 @@ import { computed, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InstallationHealth from '@/pages/settings/components/InstallationHealth.vue'
+import SettingsAccounts from '@/pages/settings/components/SettingsAccounts.vue'
+import SettingsAlerts from '@/pages/settings/components/SettingsAlerts.vue'
 import SettingsGeneral from '@/pages/settings/components/SettingsGeneral.vue'
 import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
+import SettingsQuota from '@/pages/settings/components/SettingsQuota.vue'
+import SettingsSheet from '@/pages/settings/components/SettingsSheet.vue'
 import { QUOTA_POLL_FIELD } from '@/pages/settings/utils/doctorField.ts'
 import { SETTINGS_SECTIONS, settingsSection } from '@/pages/settings/utils/settingsSections.ts'
 import type { SettingsSection } from '@/pages/settings/utils/settingsSections.ts'
 
 import type { DoctorReport } from '@/shared/api/doctorApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { useDiagnosticsStore } from '@/shared/stores/diagnosticsStore.ts'
 import { useQuotaSettingsStore } from '@/shared/stores/quotaSettingsStore.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
@@ -29,9 +34,17 @@ const emit = defineEmits<{
   state: [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 const { t } = useI18n()
-const activeSection = computed(() => settingsSection(props.section) ?? 'general')
+const diagnostics = useDiagnosticsStore()
+const activeSection = computed(() => settingsSection(props.section, props.query) ?? 'general')
 const sectionOptions = computed(() =>
-  SETTINGS_SECTIONS.map((value) => ({ value, label: t(`settings.section.${value}`) })),
+  SETTINGS_SECTIONS.map((value) => ({
+    value,
+    label: t(`settings.section.${value}`),
+    signal:
+      value === 'diagnostics' && diagnostics.unseen
+        ? t('navigation.diagnosticsNew', { count: diagnostics.unseen })
+        : undefined,
+  })),
 )
 /**
  * The sections are tabs over the page. Diagnostics runs the installation's checks when it is
@@ -46,7 +59,7 @@ let returning = false
 
 function openField() {
   returning = true
-  emit('state', { section: 'general', query: QUOTA_POLL_FIELD }, 'push')
+  emit('state', { section: 'accounts', query: QUOTA_POLL_FIELD }, 'push')
 }
 function returnToReport() {
   returning = true
@@ -85,10 +98,28 @@ const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
       <SettingsGeneral
         v-if="activeSection === 'general'"
         :locale="locale"
-        :quota-focused="quotaFocused"
-        @diagnostics="returnToReport"
         @locale="(value) => emit('locale', value)"
       />
+      <section
+        v-else-if="activeSection === 'alerts'"
+        :aria-label="t('settings.scope.installation')"
+      >
+        <SettingsSheet>
+          <SettingsAlerts :locale="locale" />
+        </SettingsSheet>
+      </section>
+      <section
+        v-else-if="activeSection === 'accounts'"
+        :aria-label="t('settings.scope.installation')"
+      >
+        <SettingsSheet>
+          <SettingsQuota
+            :focused="quotaFocused"
+            @diagnostics="returnToReport"
+          />
+          <SettingsAccounts />
+        </SettingsSheet>
+      </section>
       <InstallationHealth
         v-else-if="activeSection === 'diagnostics'"
         :previous="lastReport"

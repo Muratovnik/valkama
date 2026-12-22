@@ -30,7 +30,13 @@ const props = withDefaults(
     active: true,
   },
 )
-const emit = defineEmits<{ 'close': []; 'pane-close': []; 'pane-fit': [fit: PaneFit | null] }>()
+const emit = defineEmits<{
+  'close': []
+  /** What the session behind `target` goes by, once its journal was read, and when it changes. */
+  'named': [name: string]
+  'pane-close': []
+  'pane-fit': [fit: PaneFit | null]
+}>()
 const { t } = useI18n()
 const frame = computed(() => (props.inline ? TranscriptInlineFrame : DialogFrame))
 const heading = computed(() => ({ title: t('transcript.title') }))
@@ -213,6 +219,7 @@ async function back(index: number) {
         :target="at"
         :active="active && activePage(index)"
         @child="go"
+        @named="(name) => !index && emit('named', name)"
       />
     </div>
     <template

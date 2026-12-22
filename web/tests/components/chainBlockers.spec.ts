@@ -51,7 +51,7 @@ it('keeps every open dependency of the first obstructed step, holds and outside 
     'OUT-9',
   ])
   expect(wrapper.text()).toContain('codex')
-  expect(wrapper.text()).toContain(a.title)
+  expect(wrapper.text()).toContain(`${a.reference} · ${a.title}`)
   expect(wrapper.text()).toContain('Review the account migration')
   expect(wrapper.text()).not.toContain('former-private-holder')
   expect(wrapper.text()).toContain(i18n.global.t('workItem.withheld.question'))

@@ -29,7 +29,7 @@ const accountNamed = (page: Page, name: string) =>
 
 /** The side panel of the five hours of the account named `name`, once it is open. */
 const panelOf = (page: Page, name: string) =>
-  page.getByRole('dialog', { name: `Details: Five hours · ${name}` })
+  page.getByRole('dialog', { name: `Details: Five-hour quota · ${name}` })
 
 /** The spend in that panel. */
 const spendOf = (page: Page, name: string) =>

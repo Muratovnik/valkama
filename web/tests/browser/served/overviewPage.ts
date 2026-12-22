@@ -55,26 +55,10 @@ export const WORLD: TimedStretch[] = [
   worked(4, TASKS[1], ['model-b', 'subagent', 'alpha'], 0.25),
 ]
 
-/** MAIN-7, a task of the week before that nobody worked on this week. */
-const PART7 = task(7, 'Rework the import of planning documents, part 7')
-
-/**
- * The week with one entry of what changed whose side before or now had nothing, its change shorter
- * or longer beside the words that say so: MAIN-5 rises from nothing by eleven hours, by eighteen
- * and three quarters, or by a five-digit cost (two to the hour), and MAIN-7 falls to nothing by
- * eighteen and three quarters.
- */
-export const NOTHING_ON_A_SIDE = {
-  'from nothing, + 11 h': [...WORLD, worked(11, TASKS[4], ['model-b', 'main', 'gamma'], 9)],
-  'from nothing, + 18 h 45 min': [
-    ...WORLD,
-    worked(11, TASKS[4], ['model-b', 'main', 'gamma'], 16.75),
-  ],
-  'from nothing, a five-digit cost': [
-    ...WORLD,
-    worked(11, TASKS[4], ['model-b', 'main', 'gamma'], 6172.5),
-  ],
-  'to nothing, − 18 h 45 min': [...WORLD, worked(3, PART7, ['model-b', 'main', 'gamma'], 18.75)],
+/** The week with one change much wider than the others: MAIN-5 rises by hours or by a five-digit cost. */
+export const WIDE_CHANGES = {
+  '+ 18 h 45 min': [...WORLD, worked(11, TASKS[4], ['model-b', 'main', 'gamma'], 16.75)],
+  'a five-digit cost': [...WORLD, worked(11, TASKS[4], ['model-b', 'main', 'gamma'], 6172.5)],
 } satisfies Record<string, TimedStretch[]>
 
 // MAIN-2 needs more than two lines on a phone. MAIN-1 still fits beside its shorter title.
@@ -89,7 +73,7 @@ export const LONG_TITLE = WORLD.map((row) =>
 export const served: Served[] = [
   ...usageServed('served/overviewPage.ts LONG_TITLE', LONG_TITLE),
   ...usageServed('served/overviewPage.ts WORLD', WORLD),
-  ...Object.entries(NOTHING_ON_A_SIDE).flatMap(([name, world]) =>
-    usageServed(`served/overviewPage.ts NOTHING_ON_A_SIDE ${name}`, world),
+  ...Object.entries(WIDE_CHANGES).flatMap(([name, world]) =>
+    usageServed(`served/overviewPage.ts WIDE_CHANGES ${name}`, world),
   ),
 ]

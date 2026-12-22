@@ -138,7 +138,7 @@ describe('a goal confirmed while work opened under it', () => {
     await flushPromises()
     expect(wrapper.find('[data-part="reopened"]').exists()).toBe(false)
     expect(wrapper.find('[data-part="description"]').exists()).toBe(true)
-    expect(wrapper.get('[role="alert"]').text()).toContain('has no closing summary')
+    expect(wrapper.get('[role="alert"]').text()).toContain('There is no closing summary')
     await wrapper.get('.frame-close').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
     expect(wrapper.emitted('done')).toBeUndefined()
@@ -411,7 +411,7 @@ describe('putting work off until a card that is cancelled', () => {
     expect(sent.at(-1)?.body).toMatchObject({ until: 'QA-41', reason: 'Waits on the API' })
     expect(wrapper.emitted('done')).toBeUndefined()
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      '[deferred] QA-41 is closed already: name an open item, or a day',
+      'The task it would wait for is closed already: choose an open one or a day.',
     )
     expect(field().modelValue).toBe('QA-41')
     expect(

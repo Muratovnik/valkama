@@ -6,7 +6,8 @@
  * the points it keeps (every one when none is named) and its period, both ends taken in, as
  * moments with their offset. The server answers at most `DECISIONS_PAGE` marks a page, with how
  * many there are in all, so a long period is read page after page (`readDecisions`) rather than
- * with a larger page. Strict like every planning contract: a field nobody declared is refused.
+ * with a larger page. `counts` says how many decisions each point has in that scope and period,
+ * whatever points the read keeps. Strict like every planning contract: a field nobody declared is refused.
  */
 
 import { whatMessageSchema } from '@/shared/api/composedTextModel.ts'
@@ -42,16 +43,22 @@ const decisionSchema = strictObject({
    * language; null on a mark written before keys. A record a test builds may leave it out.
    */
   what_message: whatMessageSchema.nullable().optional(),
+  /** Why, at the points whose line names only the card (`REASONED_POINTS`); null for none. */
+  reason: z.string().min(1).max(300).nullable(),
   event_id: positiveInt(),
 })
+
+const countsSchema = z.record(z.enum(DECISION_POINTS), positiveInt(true))
 
 const pageSchema = strictObject({
   items: z.array(decisionSchema).max(DECISIONS_PAGE),
   total: positiveInt(true),
+  counts: countsSchema,
   has_more: z.boolean(),
 })
 
 export type Decision = z.infer<typeof decisionSchema>
+export type DecisionCounts = z.infer<typeof countsSchema>
 type DecisionsPage = z.infer<typeof pageSchema>
 
 /** What a read is narrowed by: a space's key and a project, points, and a period's two moments. */
@@ -96,7 +103,7 @@ interface ReadOptions {
   landed?: (page: DecisionsPage, offset: number) => void
 }
 
-type Decisions = Pick<DecisionsPage, 'items' | 'total'>
+type Decisions = Pick<DecisionsPage, 'counts' | 'items' | 'total'>
 
 /** An insertion can move the next offset onto an earlier page. Never deliver that overlap. */
 async function readPages(query: DecisionsQuery, options: ReadOptions): Promise<Decisions | null> {
@@ -115,7 +122,7 @@ async function readPages(query: DecisionsQuery, options: ReadOptions): Promise<D
     if (page.has_more !== more || (more && end === offset)) return null
     items.push(...page.items)
     options.landed?.(page, offset)
-    if (!more || end >= options.most) return { items, total }
+    if (!more || end >= options.most) return { counts: page.counts, items, total }
   }
 }
 

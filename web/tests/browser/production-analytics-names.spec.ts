@@ -48,6 +48,11 @@ import {
 } from './served/analyticsNames.ts'
 import { test } from './test.ts'
 
+const ACCOUNTS = serializePlatformRoute({
+  module_id: 'settings',
+  scope: globalScope,
+  state: { section: 'accounts' },
+})
 const NOW = new Date(2026, 10, 11, 14, 30)
 /** A label that is only hex characters: the start of an id, said for a value with no name. */
 const HEX_ONLY = /^[\da-f]{6,}$/u
@@ -85,8 +90,8 @@ const twins = WORLD.map((row) =>
 )
 
 for (const [locale, dimension] of [
-  ['en-US', 'Executor'],
-  ['ru-RU', 'Исполнитель'],
+  ['en-US', 'Session'],
+  ['ru-RU', 'Сессия'],
 ] as const) {
   test.describe(`Executor identity in ${locale}`, () => {
     test.use({ locale })
@@ -261,12 +266,11 @@ test('a local profile labels an account until a manual name takes its place', as
       json: { names: backend.accountNames, profiles: { [SIDE_ACCOUNT]: 'Riverside' } },
     }),
   )
-  const settings = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
   const field = page.getByRole('textbox', { name: `Name of account ${SIDE_ACCOUNT}` })
   const source = page.getByText('From profile · Riverside', { exact: true })
   const status = page.locator('.accounts-status [role="status"]')
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(settings)
+  await page.goto(ACCOUNTS)
   await expect(source).toBeVisible()
   await expect(field).toHaveValue('')
   await field.fill('Evening')
@@ -276,7 +280,7 @@ test('a local profile labels an account until a manual name takes its place', as
   expect(backend.accountNames).toEqual({ [SIDE_ACCOUNT]: 'Evening' })
   const named = await open(page, { by: 'seat' })
   await expect(named.locator('.ranked-label').nth(1)).toHaveText('Evening')
-  await page.goto(settings)
+  await page.goto(ACCOUNTS)
   await page.getByRole('button', { name: `Clear the name of account ${SIDE_ACCOUNT}` }).click()
   await expect(status).toHaveText('Cleared the name of account Riverside.')
   await expect(source).toBeVisible()
@@ -289,7 +293,7 @@ test('a local profile labels an account until a manual name takes its place', as
 test('a name typed in Settings is the name Analytics gives the account', async ({ page }) => {
   const backend = await serve(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
+  await page.goto(ACCOUNTS)
   const field = page.getByRole('textbox', { name: `Name of account ${SIDE_ACCOUNT}` })
   const status = page.locator('.accounts-status [role="status"]')
   await expect(field).toHaveAttribute('placeholder', 'No name: Analytics shows b2b2b2b2')
@@ -303,7 +307,7 @@ test('a name typed in Settings is the name Analytics gives the account', async (
   await expect(labels.nth(1)).toHaveText('Night shift')
 
   // Cleared, the account reads as before; its organization named, it says that name first.
-  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
+  await page.goto(ACCOUNTS)
   await page.getByRole('button', { name: `Clear the name of account ${SIDE_ACCOUNT}` }).click()
   await expect(field).toHaveValue('')
   await expect(status).toHaveText('Cleared the name of account b2b2b2b2.')

@@ -787,6 +787,7 @@ class OrderTests(BatchCase):
                 "transition",
                 "defer",
                 "move_out",
+                "start",
             ),
             tuple(group for group, _fields in api.APPLY_GROUPS),
         )
@@ -990,7 +991,7 @@ class PublishedSchemaTests(unittest.TestCase):
         self.assertIn(
             "claim, subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs,"
             " commits, links, comment or comments, questions, summary, triage_seen, then one of"
-            " transition, defer or move_out",
+            " transition, defer or move_out, then start",
             tool["description"],
         )
 

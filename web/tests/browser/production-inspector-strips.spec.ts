@@ -21,11 +21,10 @@ import { test } from './test.ts'
 import { cardTabClose } from './workspacePage.ts'
 
 const WORDS = {
-  en: { more: 'More', done: 'Done', close: 'Close task', state: 'State', takeOver: 'Take over' },
+  en: { more: 'More', done: 'Done', state: 'State', takeOver: 'Take over' },
   ru: {
     more: 'Ещё',
     done: 'Выполнено',
-    close: 'Закрыть задачу',
     state: 'Состояние',
     takeOver: 'Забрать себе',
   },
@@ -55,7 +54,6 @@ for (const locale of ['en', 'ru'] as const)
       await drawer.getByRole('combobox', { name: new RegExp(`^${words.state}`, 'u') }).click()
       // The fixture's workflow is the standard one, whose names read in the page's language.
       await page.getByRole('option', { name: words.done, exact: true }).click()
-      await drawer.getByRole('button', { name: words.close, exact: true }).click()
       const refusal = drawer.locator('.refusal')
       await refusal.locator('.refusal-force').click()
       await expectStripOnColumn(refusal.locator('.confirm-strip'), refusal, `${at} refusal`)

@@ -1,0 +1,316 @@
+{
+  "interface_version": "valkama-analytics-api",
+  "usage": {
+    "period": {
+      "from": "2026-01-02T03:04:05+03:00",
+      "to": "2026-01-02T03:04:05+03:00",
+      "step": "day",
+      "utc_offset": 180
+    },
+    "group_by": [
+      "context_source"
+    ],
+    "cost_basis": "An estimate at public API list prices for each request. A subscription pays differently, so this is not a bill.",
+    "last_event_at": "2026-01-02T03:04:05.000Z",
+    "total": {
+      "agent_seconds": 1200.0,
+      "estimated_seconds": 0.0,
+      "quality": "observed",
+      "tokens": {
+        "input": 1050,
+        "cached_read": 20000,
+        "cache_write_5m": 300,
+        "cache_write_1h": null,
+        "output": 407,
+        "reasoning": 2
+      },
+      "estimated_api_cost_usd": 0.25,
+      "unpriced_tokens": 57,
+      "unpriced_models": [
+        "claude-unknown-9"
+      ]
+    },
+    "rows": [
+      {
+        "group": {
+          "context_source": {
+            "id": "tool/Bash",
+            "unknown": false,
+            "class": "tool",
+            "subject": "Bash"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 600,
+          "cached_read": 12000,
+          "cache_write_5m": 200,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": 0.12,
+        "unpriced_tokens": 0,
+        "calls": 3,
+        "appended_tokens": 500,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "tool/Read",
+            "unknown": false,
+            "class": "tool",
+            "subject": "Read"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 400,
+          "cached_read": 8000,
+          "cache_write_5m": 100,
+          "cache_write_1h": null,
+          "output": 0,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": 0.08,
+        "unpriced_tokens": 0,
+        "calls": 1,
+        "appended_tokens": 300,
+        "estimated_tokens": 400,
+        "attribution": "mixed",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "output/response",
+            "unknown": false,
+            "class": "output",
+            "subject": "response"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 0,
+          "cached_read": 0,
+          "cache_write_5m": 0,
+          "cache_write_1h": null,
+          "output": 400,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": 0.05,
+        "unpriced_tokens": 0,
+        "calls": 0,
+        "appended_tokens": 0,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      },
+      {
+        "group": {
+          "context_source": {
+            "id": "unattributed/not_reread",
+            "unknown": false,
+            "class": "unattributed",
+            "subject": "not_reread"
+          }
+        },
+        "agent_seconds": null,
+        "estimated_seconds": null,
+        "quality": null,
+        "tokens": {
+          "input": 50,
+          "cached_read": null,
+          "cache_write_5m": null,
+          "cache_write_1h": null,
+          "output": 7,
+          "reasoning": 2
+        },
+        "estimated_api_cost_usd": null,
+        "unpriced_tokens": 57,
+        "calls": 0,
+        "appended_tokens": 0,
+        "estimated_tokens": 0,
+        "attribution": "measured",
+        "running": false
+      }
+    ],
+    "series": [
+      {
+        "start": "2026-01-02T03:04:05+03:00",
+        "end": "2026-01-02T03:04:05+03:00",
+        "agent_seconds": 0.0,
+        "estimated_seconds": 0.0,
+        "quality": null,
+        "tokens": {
+          "input": null,
+          "cached_read": null,
+          "cache_write_5m": null,
+          "cache_write_1h": null,
+          "output": null,
+          "reasoning": null
+        },
+        "estimated_api_cost_usd": null,
+        "unpriced_tokens": 0,
+        "groups": []
+      },
+      {
+        "start": "2026-01-02T03:04:05+03:00",
+        "end": "2026-01-02T03:04:05+03:00",
+        "agent_seconds": 1200.0,
+        "estimated_seconds": 0.0,
+        "quality": "observed",
+        "tokens": {
+          "input": 1050,
+          "cached_read": 20000,
+          "cache_write_5m": 300,
+          "cache_write_1h": null,
+          "output": 407,
+          "reasoning": 2
+        },
+        "estimated_api_cost_usd": 0.25,
+        "unpriced_tokens": 57,
+        "groups": [
+          {
+            "group": {
+              "context_source": {
+                "id": "tool/Bash",
+                "unknown": false,
+                "class": "tool",
+                "subject": "Bash"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 600,
+              "cached_read": 12000,
+              "cache_write_5m": 200,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": null
+            },
+            "estimated_api_cost_usd": 0.12,
+            "unpriced_tokens": 0,
+            "calls": 3,
+            "appended_tokens": 500,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "tool/Read",
+                "unknown": false,
+                "class": "tool",
+                "subject": "Read"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 400,
+              "cached_read": 8000,
+              "cache_write_5m": 100,
+              "cache_write_1h": null,
+              "output": 0,
+              "reasoning": null
+            },
+            "estimated_api_cost_usd": 0.08,
+            "unpriced_tokens": 0,
+            "calls": 1,
+            "appended_tokens": 300,
+            "estimated_tokens": 400,
+            "attribution": "mixed",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "output/response",
+                "unknown": false,
+                "class": "output",
+                "subject": "response"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 0,
+              "cached_read": 0,
+              "cache_write_5m": 0,
+              "cache_write_1h": null,
+              "output": 400,
+              "reasoning": null
+            },
+            "estimated_api_cost_usd": 0.05,
+            "unpriced_tokens": 0,
+            "calls": 0,
+            "appended_tokens": 0,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          },
+          {
+            "group": {
+              "context_source": {
+                "id": "unattributed/not_reread",
+                "unknown": false,
+                "class": "unattributed",
+                "subject": "not_reread"
+              }
+            },
+            "agent_seconds": null,
+            "estimated_seconds": null,
+            "quality": null,
+            "tokens": {
+              "input": 50,
+              "cached_read": null,
+              "cache_write_5m": null,
+              "cache_write_1h": null,
+              "output": 7,
+              "reasoning": 2
+            },
+            "estimated_api_cost_usd": null,
+            "unpriced_tokens": 57,
+            "calls": 0,
+            "appended_tokens": 0,
+            "estimated_tokens": 0,
+            "attribution": "measured",
+            "running": false
+          }
+        ]
+      }
+    ],
+    "unplaced": null,
+    "comparison": null,
+    "skill_windows": [],
+    "reading": {
+      "runs_current": 0,
+      "runs_waiting": 4
+    },
+    "listing": [],
+    "filter_items": [
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "unknown": false,
+        "reference": "MAIN-1",
+        "title": "Contract card",
+        "kind": "task"
+      }
+    ]
+  }
+}

@@ -12,6 +12,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import RequestList from '@/features/input-requests/components/RequestList.vue'
+import { waitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -62,7 +63,11 @@ function taskQuestion(): InputRequestEntry {
   const entry = validateInputRequestDetail(structuredClone(proposed))
   const [answer, until] = entry.request.fields
   if (!answer || !until) throw new Error('the question lost a field')
-  const options = ['do', 'later', 'out', 'drop'].map((id) => ({ id, label: `Server ${id}` }))
+  const options = ['do', 'later', 'out', 'drop'].map((id) => ({
+    id,
+    label: `Server ${id}`,
+    ...(id === 'do' ? { recommended: true } : {}),
+  }))
   return {
     ...entry,
     request: {
@@ -116,6 +121,7 @@ function list(entry: InputRequestEntry) {
       partial: false,
       result: requestList([entry]),
       waiting: new Set([requestIdentity(entry)]),
+      waitingTab: waitingTab(entry),
       onDraft: (key: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [key]: draft } })
@@ -197,7 +203,7 @@ it('keeps the review decision available with the full outcome folded', async () 
   expect(details.isVisible()).toBe(false)
   expect(wrapper.text()).toContain('Can the export be accepted?')
   const accept = present(
-    wrapper.findAll('button').find((button) => button.text() === 'Accept'),
+    wrapper.findAll('button').find((button) => button.text() === 'Accept the result'),
     'Accept review',
   )
   expect(accept.isVisible()).toBe(true)
@@ -208,7 +214,11 @@ it('keeps the review decision available with the full outcome folded', async () 
   expect(details.isVisible()).toBe(true)
   expect(details.text()).toContain('The export includes each field.')
   expect(details.text()).toContain('The verification log records the result.')
-  expect(details.text()).toContain(condition)
+  const evidence = wrapper.get('[data-kind-part="evidence"]')
+  expect(evidence.get('[data-evidence-line]').text()).toBe(
+    'Conditions 1: checked by a run 0, on the agent’s word 0, not done 1',
+  )
+  expect(evidence.text()).toContain(condition)
   expect(answerInputRequest).not.toHaveBeenCalled()
 })
 
@@ -270,8 +280,8 @@ describe('a question about a task in a goal', () => {
     expect(said(part(wrapper, 'goal'))).toBe(line)
     expect(part(wrapper, 'conditions').exists()).toBe(false)
     expect(part(wrapper, 'description').text()).toBe('Deliver the export.')
-    const press = wrapper.findAll('button').find((button) => button.text() === 'Do')
-    await present(press, 'button Do').trigger('click')
+    const press = wrapper.findAll('button').find((button) => button.text() === 'Approve: do')
+    await present(press, 'the approving button').trigger('click')
     await flushPromises()
     expect(vi.mocked(answerInputRequest).mock.calls.map(([, values]) => values)).toEqual([
       { answer: 'do' },

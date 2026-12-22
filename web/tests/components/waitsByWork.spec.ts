@@ -1,0 +1,102 @@
+/**
+ * The waits by task and session. The oracle is what a person asks of the section, which task
+ * waited for me: a row names its task and its session, says apart how long it stood until an
+ * answer, until a message and on anything else, and says what its longest wait for a person was.
+ * The rows keep the server's order, and a long list opens on the first twenty.
+ */
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+
+import WaitsByWork from '@/pages/analytics/components/WaitsByWork.vue'
+
+import type { WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
+
+import { noTask, task, value } from '../fixtures/analytics.ts'
+import { analyticsI18n } from '../support/analyticsReads.ts'
+
+type Group = WaitReport['groups'][number]
+
+/** A group whose waits came to `held` seconds, `answer` and `message` of them for a person. */
+function waits(
+  work_item: NonNullable<Group['subject']>['work_item'],
+  [answer, message, held]: [number, number, number],
+  state: string,
+): Group {
+  const session = `a1b2c3d4-${work_item.id ?? 'none'}`
+  return {
+    count: 2,
+    group: `${work_item.id ?? ''}|${session}`,
+    held,
+    held_background: 0,
+    holding_measured: 2,
+    longest: [
+      {
+        agent_id: null,
+        at: '2026-11-10T10:00:00.000Z',
+        call_id: null,
+        held: Math.max(answer, message, 60),
+        ran: null,
+        session_id: session,
+        state,
+        work_item_id: work_item.id,
+      },
+    ],
+    median: 60,
+    p90: 60,
+    person: { answer, message },
+    ran: null,
+    subject: { executor: value(session), work_item },
+  }
+}
+
+const mountWaits = (groups: Group[]) =>
+  mount(WaitsByWork, {
+    props: {
+      emptyWords: { empty: 'nothing' },
+      example: (one) => ({ href: `/at/${one.session_id}`, label: `${one.held} s` }),
+      groups,
+      label: 'Waits',
+      span: (seconds: number) => `${seconds} s`,
+      stateName: (state: string) => `was ${state}`,
+    },
+    global: { plugins: [analyticsI18n()] },
+  })
+const rows = (page: ReturnType<typeof mountWaits>) => page.findAll('[data-part="work-wait"]')
+const said = (row: ReturnType<typeof rows>[number]) => [
+  ...row.findAll('td:not(:last-child)').map((cell) => cell.text()),
+  ...row.findAll('td:last-child > *').map((part) => part.text()),
+]
+
+describe('the waits by task and session', () => {
+  it('name the task and the session, and part a person’s answer, a message and the rest', () => {
+    const page = mountWaits([
+      waits(task(1, 'One'), [600, 60, 700], 'human.question'),
+      waits(noTask, [0, 0, 90], 'subagent'),
+    ])
+    const [one, none] = rows(page)
+    if (!one || !none) throw new Error('two groups drew fewer rows')
+    expect(one.get('th').text()).toContain('MAIN-1 One')
+    // Two sessions whose ids start alike go by the end that tells them apart.
+    expect(one.get('th .chart-detail').text()).toBe('00000001')
+    // Forty of the seven hundred seconds waited for nobody.
+    expect(said(one)).toEqual(['600 s', '60 s', '40 s', '2', '600 s', 'was human.question'])
+    // A row that waited for no person says so by dashes, its longest wait for one among them.
+    expect(said(none)).toEqual(['—', '—', '90 s', '2', '—'])
+  })
+
+  it('open on the first twenty in the order given, and show the rest when asked', async () => {
+    const page = mountWaits(
+      Array.from({ length: 25 }, (_, index) =>
+        waits(task(index + 1, `Task ${index + 1}`), [0, 0, 60], 'subagent'),
+      ),
+    )
+    expect(rows(page)).toHaveLength(20)
+    expect(rows(page)[0]?.text()).toContain('MAIN-1 ')
+    expect(rows(page)[19]?.text()).toContain('MAIN-20 ')
+    const more = page.get('.waits-by-work > :last-child')
+    expect(more.text()).toBe('Show all 25')
+    await more.trigger('click')
+    expect(rows(page)).toHaveLength(25)
+    expect(page.text()).not.toContain('Show all')
+  })
+})

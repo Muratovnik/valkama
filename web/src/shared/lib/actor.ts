@@ -103,6 +103,23 @@ export function holderName(raw: string, sessionLabel?: string): string {
     : name
 }
 
+/** What a read says a session goes by; the folder stands in where its client gave it no title. */
+export interface NamedSession {
+  session: string
+  client?: string | null
+  folder?: string | null
+  title?: string | null
+}
+
+/**
+ * What a person knows a session by, on every surface that names one: its title in its client. One
+ * with no title is its folder, as the live list has it, with the start of its id, since several
+ * sessions stand in one folder; its client stands in for a folder nobody knows.
+ */
+export function conversationName({ client = '', folder, session, title }: NamedSession): string {
+  return title || sessionName(folder || (client ?? ''), session)
+}
+
 /** A session no holder names, as a holder of it would print: its client, if known, and its start. */
 export function sessionName(client: string, session: string): string {
   const start = sessionStart(session)

@@ -34,7 +34,7 @@ const commit = {
 const questionsPanel = (page: Page) =>
   page
     .getByRole('dialog', { name: 'Needs my answer', exact: true })
-    .getByRole('tabpanel', { name: 'Questions', exact: true })
+    .getByRole('tabpanel', { name: /^Answer/u })
 
 async function openReader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 840 })

@@ -142,7 +142,7 @@ def _report(conn: sqlite3.Connection, request: usage.UsageQuery) -> dict:
     # values outside the 100 visible rows and peers of an already selected value.
     query = _EVENTS + activity.WHERE + " ORDER BY e.received_at DESC, e.id DESC"
     available = _places(conn, conn.execute(query, parameters).fetchall(), request)
-    items = request.filters.get(usage.WORK_ITEM)
+    items = usage.admitted_values(conn, request).get(usage.WORK_ITEM)
     executors = request.filters.get(usage.EXECUTOR)
     events = [
         event

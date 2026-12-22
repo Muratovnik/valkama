@@ -8,6 +8,10 @@
  * to (`outcomeId`). Everything under it is there to be read on, and a live region around
  * twelve options would read all of them out each time an answer arrived.
  *
+ * A question an agent proposed an answer to says first how it was decided (`data-request-decision`):
+ * approved, or decided otherwise with what the agent had proposed under it. That line names the
+ * answer, so the answer's own field is not said again.
+ *
  * A question answered row by row reads as a summary instead (`RequestSummary`): how its points
  * were decided, with every row behind a press on a review that would run to a screen and more.
  *
@@ -30,6 +34,8 @@ import RequestFieldAnswer from '@/features/input-requests/components/RequestFiel
 import RequestHistory from '@/features/input-requests/components/RequestHistory.vue'
 import RequestSummary from '@/features/input-requests/components/RequestSummary.vue'
 import RequestUnsent from '@/features/input-requests/components/RequestUnsent.vue'
+import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
+import { decisionOf, withoutDecision } from '@/features/input-requests/utils/answerDecision.ts'
 import { isStructured } from '@/features/input-requests/utils/reviewForm.ts'
 import { spokenRequest } from '@/features/input-requests/utils/spokenFields.ts'
 
@@ -68,9 +74,20 @@ const props = withDefaults(
   }>(),
   { warned: false, warningId: undefined },
 )
-const { t, te, d } = useI18n()
+const { t, d } = useI18n()
+const wordsOf = useAnswerWords()
+const words = computed(() => wordsOf(props.request))
 /** The question with the service's own field and option words in the reader's language. */
-const spoken = computed(() => spokenRequest(props.request, t, te))
+const spoken = computed(() => spokenRequest(props.request, t, words.value))
+/** What was decided on an agent's proposal, said in place of the answer's own field. */
+const decision = computed(() => decisionOf(props.request, words.value))
+const decided = computed(() => {
+  if (!decision.value) return ''
+  const { deed, proposed } = decision.value
+  if (!proposed) return t('requests.kinds.approved', { deed })
+  return t(`requests.kinds.${props.request.by_person ? 'decidedByYou' : 'decided'}`, { deed })
+})
+const shown = computed(() => (decision.value ? withoutDecision(spoken.value) : spoken.value))
 /** The prompt in the reader's language where the service composed it, else as written. */
 const composed = useComposedText()
 const prompt = computed(() => composed.prompt(props.request))
@@ -125,7 +142,7 @@ const bundle = computed(() =>
 )
 const note = computed(() => bundle.value?.text ?? props.request.note ?? '')
 /** Each field answered on its own, where the question is not answered row by row. */
-const plainFields = computed(() => (structured.value ? [] : spoken.value.fields))
+const plainFields = computed(() => (structured.value ? [] : shown.value.fields))
 const closing = computed(() => {
   const { status, answered_by: by, by_person: person } = props.request
   if (status === 'answered') return ''
@@ -183,9 +200,21 @@ const answerIdentity = computed(() =>
         />
         <span><span v-text-runs="warningRuns" /> {{ warningDetails }}</span>
       </p>
+      <p
+        v-if="decided"
+        class="request-decision"
+        data-request-decision
+      >
+        {{ decided }}
+        <span
+          v-if="decision?.proposed"
+          class="request-decision-proposed"
+          >{{ t('requests.kinds.proposed', { deed: decision.proposed }) }}</span
+        >
+      </p>
       <RequestSummary
-        v-if="structured"
-        :request="spoken"
+        v-if="structured && shown.fields.length"
+        :request="shown"
       />
       <RequestFieldAnswer
         v-for="field in plainFields"
@@ -231,6 +260,18 @@ const answerIdentity = computed(() =>
 </template>
 
 <style scoped>
+.request-decision {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.request-decision-proposed {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
 .request-fold {
   display: grid;
   gap: var(--space-2);

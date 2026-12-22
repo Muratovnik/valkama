@@ -9,9 +9,16 @@
  * stage with work under it, opens the window that lists what closes with it
  * (`provideInspectorClosing`). An accepted open goal or stage stands in no state, so its menu
  * offers only what can be done to it: confirm its close while it awaits that, put it off, cancel
- * it. While it awaits confirmation, «Confirm close» also stands beside its state.
+ * it. While it awaits confirmation, «Confirm close» also stands beside its state. Its start can be
+ * left to the person's word from the same menu; while it waits for that word, the row says so and
+ * «Start» stands beside the state.
  *
- * A deferred state shows its terms and reason. A pending question
+ * Completing a task with conditions still open is sent without that question: the server
+ * refuses it at this revision, and the refusal says why and leads to the conditions. The
+ * question used to ask for a confirmation of a close that could not happen.
+ *
+ * A deferred state shows its terms and the whole reason in plain sight, never behind a press: the
+ * reader opens put-off work to learn why it waits. A pending question
  * beside the state leads to its answer on Overview.
  *
  * Until its space is read the state is the menu it will be, naming only where the item is, so
@@ -42,7 +49,6 @@ import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
@@ -67,7 +73,7 @@ const standing = computed(() => standingOf(props.item))
 const day = usePutOffDay()
 /**
  * Until when it is put off, as the owner reads a day, the count of new comments or both, or the
- * card whose close it waits on.
+ * card whose close it waits on, and why.
  */
 const deferral = computed(() => {
   const put = props.item.deferred
@@ -78,7 +84,13 @@ const deferral = computed(() => {
     day,
   )
   const line = `${t('workItem.closeActions.deferred.label')} ${until}`
-  return { line, reason: put.reason }
+  return put.reason ? `${line} — ${put.reason}` : line
+})
+
+/** Since when an accepted goal waits for the person's word to start. */
+const onWord = computed(() => {
+  const wait = props.item.start_on_word
+  return wait ? t('workItem.closeActions.onWord.since', { since: day(wait.since) }) : ''
 })
 
 /** The value an accepted open goal's menu names where it stands by: it is in no state. */
@@ -118,8 +130,13 @@ const leadsTo = (category: string) =>
 const confirmable = computed(() => closes.value && awaiting.value && leadsTo('completed'))
 const actions = computed<Option[]>(() => {
   if (!closes.value) return []
-  const offered = { confirm: confirmable.value, defer: true, cancel: leadsTo('cancelled') }
-  return (['confirm', 'defer', 'cancel'] as const)
+  const offered = {
+    confirm: confirmable.value,
+    hold: !awaiting.value && !props.item.start_on_word,
+    defer: true,
+    cancel: leadsTo('cancelled'),
+  }
+  return (['confirm', 'hold', 'defer', 'cancel'] as const)
     .filter((action) => offered[action])
     .map((action) => ({
       value: `${ACTION}${action}`,
@@ -145,7 +162,7 @@ const movable = computed(
       (moves.value.length > 0 || (props.spaceReading && !props.workflow))),
 )
 
-type MoveField = 'complete' | 'to_check' | 'reason'
+type MoveField = 'complete' | 'to_check' | 'to_fix' | 'reason'
 const prompt = shallowRef<{ field: MoveField; key: string; name: string; revision: number } | null>(
   null,
 )
@@ -173,7 +190,17 @@ function submitPrompt(text = '') {
   if (target.field === 'complete') {
     cancelPrompt()
     emit('fact', move)
-  } else emit('fact', { ...move, [target.field]: text })
+  } else if (target.field === 'to_check') emit('fact', { ...move, to_check: text })
+  // What to fix is the reason of the move that returns the work.
+  else emit('fact', { ...move, reason: text })
+}
+
+/** Absent rather than false while nothing is out: the button then takes a press. */
+const writing = computed(() => props.busy || undefined)
+
+/** The person's word: agents can take the work under the goal from now on. */
+function start() {
+  if (!props.busy) emit('fact', { start: 'now' })
 }
 
 function confirmClose() {
@@ -182,6 +209,8 @@ function confirmClose() {
   closing?.start('confirm')
 }
 
+const openConditions = computed(() => props.item.checklist.some((step) => !step.done))
+
 function askMove(value: string) {
   const target = props.workflow?.states.find((state) => state.key === value)
   const field = stateMovePrompt(props.item.state?.category, target?.category)
@@ -189,6 +218,10 @@ function askMove(value: string) {
   if (field === 'cancel' || field === 'defer') {
     if (!closing) return false
     closing.start(field, value)
+  } else if (field === 'complete' && openConditions.value) {
+    closing?.dismiss()
+    dismissPrompt()
+    emit('fact', { state: target.key, expected_revision: props.item.revision })
   } else {
     closing?.dismiss()
     prompt.value = {
@@ -217,6 +250,10 @@ function move(value: string) {
   if (props.busy || value === props.item.state?.key || value === HERE) return
   if (value === prompt.value?.key) return
   dismissPrompt()
+  if (value === `${ACTION}hold`) {
+    emit('fact', { start: 'word' })
+    return
+  }
   if (value.startsWith(ACTION)) {
     closing?.start(value.slice(ACTION.length) as ClosingAction)
     return
@@ -287,22 +324,34 @@ defineExpose({ requestMove })
         class="deferral-detail"
       >
         <VIcon
+          class="deferral-glyph"
           name="clock"
-          :size="16"
+          :size="14"
         />
-        <VDisclosure
-          v-if="deferral.reason"
-          trailing
-        >
-          <template #summary>{{ deferral.line }}</template>
-          <RichText :source="deferral.reason" />
-        </VDisclosure>
         <RichText
-          v-else
-          :source="deferral.line"
+          :source="deferral"
           inline
         />
       </div>
+      <div
+        v-if="onWord"
+        data-hindrance="on-word"
+        class="deferral-detail on-word"
+      >
+        <VIcon
+          name="withheld"
+          :size="14"
+        />
+        <span>{{ onWord }}</span>
+      </div>
+      <VButton
+        v-if="onWord && closes"
+        class="card-start"
+        size="compact"
+        :aria-disabled="writing"
+        @click="start"
+        >{{ t('workItem.closeActions.onWord.start') }}</VButton
+      >
       <VButton
         v-if="confirmable"
         class="card-confirm-close"
@@ -365,7 +414,7 @@ defineExpose({ requestMove })
 }
 
 /* Match the state chip's painted height while retaining the whole row as a target. */
-.card-row-value :is(.card-question, .card-confirm-close) {
+.card-row-value :is(.card-question, .card-confirm-close, .card-start) {
   border-block: var(--space-1) solid transparent;
   background-clip: padding-box;
 
@@ -387,7 +436,22 @@ defineExpose({ requestMove })
   gap: var(--space-1);
   align-items: baseline;
   min-width: 0;
+
+  /* The type of the reasons under a blocked state (`InspectorHindrances`). */
+  font: var(--font-line);
   overflow-wrap: anywhere;
+}
+
+/* A glyph's baseline is its bottom edge; it stands where a letter's descender ends. */
+.deferral-glyph {
+  margin-bottom: calc(-2 * var(--space-hair));
+}
+
+/* The size and the inset of the waits listed under it (`InspectorHindrances`), so both read as
+   one list. */
+.on-word {
+  gap: var(--space-2);
+  font: var(--font-line);
 }
 
 .state-move-prompt {

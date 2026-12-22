@@ -111,7 +111,7 @@ test('at 1440×900 the overview keeps the air of its groups and its cards', asyn
     }),
   }
   await record(info, 'levels overview 1440x900', seen)
-  expect(seen.groups, 'the figures, the chart and the cards').toEqual([24, 24])
+  expect(seen.groups, 'the figures, what changed, the chart and the cards').toEqual([24, 24, 24])
   expect(seen.cards, 'two cards side by side').toBe(16)
 })
 

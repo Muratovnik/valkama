@@ -135,7 +135,8 @@ for (const [source, width, closed] of [
     ).toBeVisible()
     expect(reads).toHaveLength(1)
     const tabs = page.locator('[data-workspace-tabs]')
-    const title = `${details.reference} · …${destination.data_scope_id.slice(-6)}`
+    const place = `${details.reference} · …${destination.data_scope_id.slice(-6)}`
+    const title = `${place} · ${details.title}`
     await expect(tabs.getByRole('tab', { name: title, exact: true })).toHaveAttribute(
       'aria-selected',
       'true',

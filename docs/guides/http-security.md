@@ -89,12 +89,18 @@ names with optional descriptions. Tool results, commands and message bodies
 stay out of the preview. Descriptions themselves can contain secrets. Switching
 off previews leaves explicit conversation reads available.
 
+A card asks for `progress=signal` for the session at work on it, or for the subagent
+that holds it. The answer has the time the journal was last written, whether that is
+too long ago for work to be going on, and the name of the latest tool. It carries no
+description, so this preference does not switch it off.
+
 The viewer reads bounded windows of the original JSONL file. It does not
-import the journal into the planning store or log message bodies. The
-existing transcript archive and its retention policy are separate. Visible
-messages and tool output are private, untrusted text and can still include
-secrets. Same-origin checks do not protect against another process running
-as the same operating system user.
+import the journal into the planning store or log message bodies. A page
+carries the opening of each message and the text of an answer that ended a
+turn, up to 120 KiB. The existing transcript archive and its retention policy
+are separate. Visible messages and tool output are private, untrusted text
+and can still include secrets. Same-origin checks do not protect against
+another process running as the same operating system user.
 
 ## Sharing a reproduction
 

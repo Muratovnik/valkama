@@ -531,12 +531,15 @@ class FindingTests(Harness):
             assert answer is not None
             return answer[1]
 
-        saved = apply(first, add_label="reviewed")
-        self.assertEqual(["reviewed"], saved["labels"])
+        saved = apply(first, labels_add=["reviewed"], priority="high")
+        self.assertEqual(
+            (["reviewed"], "high", first["revision"] + 1),
+            (saved["labels"], saved["priority"], saved["revision"]),
+        )
         with self.assertRaises(model.RevisionConflictError):
             apply(stale, priority=stale["priority"])
         with self.assertRaises(api.PlanningHttpError) as caught:
-            apply(ruled, add_label="auto")
+            apply(ruled, labels_add=["auto"], priority="urgent")
         self.assertEqual("field_changes_state", caught.exception.code)
         self.conn.commit()
         kept = service.get_work_item(self.conn, first["reference"])
@@ -544,10 +547,22 @@ class FindingTests(Harness):
         latest = service.get_work_item(self.conn, stale["reference"])
         self.assertEqual("urgent", latest["priority"])
         self.assertEqual("low", apply(latest, priority="low")["priority"])
-        self.assertEqual(saved["revision"], apply(saved, add_label="reviewed")["revision"])
+        self.assertEqual(
+            saved["revision"], apply(saved, labels_add=["reviewed"], priority="high")["revision"]
+        )
         self.assertEqual([], self.accepted(ruled["reference"]))
         preserved = service.get_work_item(self.conn, ruled["reference"])
-        self.assertEqual((ruled["revision"], []), (preserved["revision"], preserved["labels"]))
+        self.assertEqual(
+            (ruled["revision"], [], ruled["priority"]),
+            (preserved["revision"], preserved["labels"], preserved["priority"]),
+        )
+        returned = apply(saved, labels_remove=["reviewed"], priority=first["priority"])
+        self.assertEqual(
+            ([], first["priority"], saved["revision"] + 1),
+            (returned["labels"], returned["priority"], returned["revision"]),
+        )
+        with self.assertRaises(api.PlanningHttpError):
+            apply(returned)
         with self.assertRaises(api.PlanningHttpError):
             apply(saved, state="done")
 

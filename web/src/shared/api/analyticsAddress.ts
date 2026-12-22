@@ -44,6 +44,7 @@ import { DEFAULT_MODULE_STATE_BYTES } from '@/shared/api/platformModuleContract.
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import { dayOf, localDay } from '@/shared/lib/periodDays.ts'
+import { stateAcrossScopes } from '@/shared/lib/routeState.ts'
 
 export const PERIODS = ['now', 'today', 'week', 'weeks4', 'custom'] as const
 export type PeriodPreset = (typeof PERIODS)[number]
@@ -162,6 +163,16 @@ type AnalyticsPeriod = Pick<AnalyticsView, 'from' | 'period' | 'to'>
 
 /** The dimension the overview's own read breaks work down by: its tasks, which it ranks. */
 const OVERVIEW_BREAKDOWN: UsageDimension = 'work_item'
+
+/** The filters, the panel and the timeline name work of the scope they were chosen in. */
+export const analyticsAcrossScopes = stateAcrossScopes(
+  'period',
+  'from',
+  'to',
+  'by',
+  'measure',
+  'open',
+)
 
 export const DEFAULT_VIEW: AnalyticsView = {
   period: 'week',

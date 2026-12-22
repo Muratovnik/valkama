@@ -70,7 +70,7 @@ import {
   TIMELINE_SECTION,
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView, PeriodPreset } from '@/shared/api/analyticsAddress.ts'
-import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
+import type { UsageDimension, UsageGroupValue } from '@/shared/api/analyticsApi.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -91,6 +91,8 @@ const props = defineProps<{
   /** What each filter offers, as the read gave it. */
   values: Partial<Record<UsageDimension, FilterValues>>
   view: AnalyticsView
+  /** The items the answer says its filter names, a goal with no work of its own among them. */
+  namedItems?: readonly UsageGroupValue[]
   scope?: string
   stateBytes?: number
 }>()
@@ -129,6 +131,7 @@ const filter = useAnalyticsFilter({
   filters: () => props.view.filters,
   need: (needed) => emit('need', needed),
   values: () => props.values,
+  namedItems: () => props.namedItems ?? [],
 })
 /** Whether a filter is set, its chips then taking a row of their own. */
 const filtered = computed(() => props.view.by !== TIMELINE_SECTION && filter.chips.value.length > 0)

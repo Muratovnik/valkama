@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
- * How far a space's name stands in from the list's start in the phone's panel: the head's
- * padding, the fold's finger-wide lead and the gap after it, as the style below lays out.
+ * How far every name and title stands in from the list's start in the phone's panel: the lead's
+ * padding, a finger-wide target in it and the gap after it, as the style below lays out.
  */
 export const NAME_INDENT_TOUCH = 'calc(var(--size-control-target) + var(--space-1) * 2)'
 </script>
@@ -20,15 +20,15 @@ export const NAME_INDENT_TOUCH = 'calc(var(--size-control-target) + var(--space-
  * pinned items not on view. The sessions under no space stand under a head of their own,
  * with their own fold of long waits.
  *
- * Every row's number stands in a column as wide as the list's longest number, folded rows
- * included, so the titles start at one x and opening a fold widens nothing.
+ * One lead column stands before everything the list says (`--space-nav-lead`): the folds and the signs
+ * in it, and the names, the titles and the captions after it, at the x where the rail's own
+ * entries start their labels (`AppNav`), and in the phone's panel its heading
+ * (`NAME_INDENT_TOUCH`). A compact row there puts its number in a column as wide as the list's
+ * longest one, folded rows included, so opening a fold widens nothing.
  *
  * A space's head is its key and name, which lead to its board, and a fold before them in
  * the lead's column. With nothing to show the list says that nobody is working, quietly,
- * in the room a row takes, as a caption of what holds it: under the rail entry's label,
- * which the rail's group hands down as `--nav-label-start` (`AppNav`), and in the
- * phone's panel where the spaces' names would start, which is where its heading starts
- * (`NAME_INDENT_TOUCH`).
+ * in the room a row takes, as a caption at that same x.
  *
  * On the rail Escape folds the fold or the space around focus and gives focus to its fold;
  * folded, the next Escape goes on to the one around it, and past the spaces to the list
@@ -281,7 +281,7 @@ function escape(event: KeyboardEvent) {
       v-if="empty"
       role="status"
       tabindex="-1"
-      class="nav-tree-note nav-tree-empty"
+      class="nav-tree-note"
     >
       <span
         v-tooltip.clipped="emptyLabel"
@@ -386,7 +386,7 @@ function escape(event: KeyboardEvent) {
           >
             <p
               :id="entry.pinnedHeading"
-              class="nav-tree-note nav-tree-note-nested"
+              class="nav-tree-note"
             >
               <span class="nav-tree-note-words">{{ t('liveWork.pinnedGroup') }}</span>
             </p>
@@ -406,15 +406,7 @@ function escape(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-/* The column the list counts from: the start padding of a space's head and the width of
-   the lead its fold stands in. A row indents by one step of 12px from the same start
-   (`NavWorkRow`, with the same values), and so does each row that folds work away, so
-   their folds and signs stand in one column and their numbers and words in the next. On a
-   phone the lead is a finger wide and the arrow keeps to the room before a row's sign. */
 .nav-tree {
-  --nav-tree-lead: 24px;
-  --nav-tree-arrow-end: 0;
-
   display: grid;
   gap: var(--space-half);
   min-width: 0;
@@ -439,21 +431,20 @@ function escape(event: KeyboardEvent) {
 
 .nav-tree-head {
   display: grid;
-  grid-template-columns: var(--nav-tree-lead) minmax(0, 1fr) auto;
-  gap: var(--space-1);
+  grid-template-columns: var(--space-nav-lead) minmax(0, 1fr) auto;
   align-items: center;
-  min-height: var(--size-control-inline);
-  padding-inline: var(--space-1);
+  min-height: var(--space-6);
+  padding-inline-end: var(--space-1);
 }
 
 .nav-tree-fold {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  inline-size: var(--nav-tree-lead);
-  min-block-size: var(--size-control-inline);
+  inline-size: var(--space-nav-lead);
+  min-block-size: var(--space-6);
   padding-block: 0;
-  padding-inline: 0 calc(var(--nav-tree-arrow-end));
+  padding-inline: var(--space-nav-inset) var(--space-nav-gap);
   border: 0;
   color: var(--color-navigation-text-muted);
   background: none;
@@ -505,28 +496,17 @@ function escape(event: KeyboardEvent) {
 .nav-tree-note {
   display: flex;
   align-items: center;
-  min-height: var(--size-control-inline);
-  padding-inline: calc(var(--nav-tree-lead) + var(--space-1) * 2) var(--space-1);
+  min-height: var(--space-6);
+  padding-inline: var(--space-nav-lead) var(--space-1);
   margin: 0;
   color: var(--color-navigation-text-muted);
   font: var(--font-detail);
 }
 
-.nav-tree-note-nested {
-  padding-inline-start: calc(var(--space-3) + var(--nav-tree-lead) + var(--space-1) * 2);
-}
-
-/* With no space to name, the line is a caption of what holds the list: under the rail
-   entry's label, and in the phone's panel where a name would start. */
-.nav-tree-empty {
-  --nav-tree-empty-start: var(--nav-label-start, calc(var(--nav-tree-lead) + var(--space-1) * 2));
-
-  padding-inline-start: calc(var(--nav-tree-empty-start));
-}
-
 .nav-tree-touch {
-  --nav-tree-lead: var(--size-control-target);
-  --nav-tree-arrow-end: var(--size-control-inline);
+  --space-nav-inset: var(--space-1);
+  --space-nav-gap: var(--space-1);
+  --space-nav-lead: calc(var(--size-control-target) + var(--space-1) * 2);
 
   .nav-tree-head,
   .nav-tree-note {
@@ -534,7 +514,10 @@ function escape(event: KeyboardEvent) {
   }
 
   .nav-tree-fold {
+    inline-size: var(--size-control-target);
     min-block-size: var(--size-control-target);
+    padding-inline: 0;
+    margin-inline: var(--space-nav-inset);
   }
 
   .nav-tree-space-link {

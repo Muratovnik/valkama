@@ -147,6 +147,32 @@ deferred, ends the wait, and so does merging it into work that is not put off; a
 comment sent in the same call as that claim, move or a new `defer` brings nothing
 back.
 
+### A goal that waits for the owner's word
+
+An accepted goal may still have to wait: the owner approved the plan and said not to
+start it. A comment that says so is missed by the next session, so set it on the goal:
+
+- When you put a plan or a goal before the owner, ask when to start as a separate
+  field of your question, with two options: at once, or on my word. The questions
+  Valkama asks about a goal have that field already.
+- When they choose their word, or say in the conversation not to start yet, send
+  `start: {"when": "word", "words": "<what they said>"}` on the goal or stage. It goes
+  in the same call as the transition that accepts it, when you accept it on their word.
+- While it stands, the queue gives nothing under the goal, and a claim, a step, a new
+  task with `claim: true` and a move into an active state are refused
+  (`start_on_word`), `force` or not. Work already held goes on. You may still file
+  tasks there and prepare their descriptions and steps.
+- Never work around the refusal: do not move the task to another goal, file a copy of
+  it elsewhere or do the work unclaimed. Tell the owner what waits for their word.
+- When the owner says to start, send `start: {"when": "now", "words": "<what they
+  said>"}`. Your own judgement that the time has come is not their word, and neither is
+  another agent's. The owner can also start it in Valkama, and you hear it as the
+  answer to a question.
+
+The goal's `start_on_word` says since when it waits, `null` when it does not. The wait
+ends by itself when the goal is closed, put off or moved out to triage, and stands again
+when you take that goal back up.
+
 ## Sources
 
 Read on 2026-11-01.

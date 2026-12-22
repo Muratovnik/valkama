@@ -121,6 +121,14 @@ export function row(wrapper: Rail, name: string, within = '.nav-work-list'): HTM
   return found
 }
 
+/** The line under a row's title as it reads, each dot between two spaces, without its agents. */
+export function detailOf(element: Element) {
+  const line = element.querySelector('.nav-row-detail')?.cloneNode(true)
+  if (!(line instanceof Element)) return null
+  line.querySelector('.nav-row-meta')?.remove()
+  return line.textContent.replaceAll(/\s*·\s*/gu, ' · ')
+}
+
 /** The rail kept folded to its 64px strip, with 260px as the width it opens to. */
 export function foldRail() {
   localStorage.setItem('valkama-navigation-width', '64')

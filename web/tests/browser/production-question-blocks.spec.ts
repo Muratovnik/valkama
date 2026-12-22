@@ -13,6 +13,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { present } from '../support/present.ts'
+import { chooseInMenu, inboxMenu, offeredInMenu } from './inboxPage.ts'
 import { mixedField } from './questionBackend.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
@@ -25,14 +26,13 @@ const readAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new E
 
 const WORDS = {
   en: {
-    view: 'Question view',
     list: 'List',
     single: 'One at a time',
     steps: 'One question at a time',
     choices: 'Choice 2',
-    review: 'Review 1',
+    goals: 'Goals 1',
     one: 'Question 1 of 1',
-    menu: 'Question actions',
+    day: /^Answered in the last day/u,
     reviewTitle: 'Proposed answers',
     recipient: 'To operator',
     suggested: 'suggested',
@@ -49,14 +49,13 @@ const WORDS = {
     count: (n: number) => `Waiting for an answer: ${n}`,
   },
   ru: {
-    view: 'Вид очереди',
     list: 'Список',
     single: 'По одному',
     steps: 'По одному вопросу',
     choices: 'Выбор варианта 2',
-    review: 'Приёмка 1',
+    goals: 'Цели 1',
     one: 'Вопрос 1 из 1',
-    menu: 'Действия с вопросами',
+    day: /^Отвечено за сутки/u,
     reviewTitle: 'Ответы к отправке',
     recipient: 'Получатель — operator',
     suggested: 'рекомендация',
@@ -119,60 +118,57 @@ for (const { width, locale } of CASES) {
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
     const { dialog } = await openKinds(
       page,
-      [recommending('First', 'Adapter'), recommending('Second', 'Window'), ofPurpose('review')],
+      [recommending('First', 'Adapter'), recommending('Second', 'Window'), ofPurpose('goal')],
       width,
     )
-    const choices = dialog.getByRole('tab', { name: words.choices, exact: true })
-    const mode = dialog.getByRole('radiogroup', { name: words.view })
-    const single = mode.getByRole('radio', { name: words.single, exact: true })
     const steps = dialog.getByRole('group', { name: words.steps, exact: true })
-    const menu = dialog.getByRole('button', { name: words.menu, exact: true })
+    const chip = dialog.locator('[data-part="kind"]')
     const waiting = dialog.locator('[data-request-waiting]')
-    await choices.click()
-    await expect(menu).toBeVisible()
-    await single.click()
+    await chooseInMenu(dialog, 'kind', words.choices)
+    expect(await offeredInMenu(dialog, 'view')).toEqual([words.list, words.single])
+    await chooseInMenu(dialog, 'view', words.single)
     await expect(steps).toBeVisible()
-    await dialog.getByRole('tab', { name: words.review, exact: true }).click()
-    await expect(dialog.getByRole('tabpanel', { name: words.review })).toBeVisible()
+    await chooseInMenu(dialog, 'kind', words.goals)
+    await expect(chip).toHaveText(words.goals)
     await expect(waiting).toHaveCount(1)
-    await expect(mode).toHaveCount(0)
-    await expect(menu).toHaveCount(0)
+    expect(await offeredInMenu(dialog, 'view')).toEqual([])
     await expect(steps).toHaveCount(0)
     await expect(dialog).not.toContainText(words.one)
-    await choices.click()
-    await expect(single).toBeChecked()
+    await chooseInMenu(dialog, 'kind', words.choices)
     await expect(steps).toBeVisible()
-    await mode.getByRole('radio', { name: words.list, exact: true }).click()
+    await chooseInMenu(dialog, 'view', words.list)
     await expect(waiting).toHaveCount(2)
-    await expect(menu).toBeVisible()
+    // The chip over the list says the narrowing, inside the window, and removes it.
+    const narrowed = present(await chip.boundingBox(), 'chip')
+    expect(narrowed.x + narrowed.width).toBeLessThanOrEqual(width)
+    await chip.click()
+    await expect(waiting).toHaveCount(3)
+    await expect(chip).toHaveCount(0)
   })
 
   test(`at ${width}px in ${locale} «Review recommendations» lists what would go and sends only on «Accept N»; what did not go stays filled with its reason`, async ({
     page,
   }, testInfo) => {
     const { dialog, record, requests, ids } = await openBlocks(page, locale, width)
-    const mode = dialog.getByRole('radiogroup', { name: words.view })
-    const all = mode.getByRole('radio', { name: words.list, exact: true })
-    const single = mode.getByRole('radio', { name: words.single, exact: true })
-    await expect(all).toBeChecked()
-    const menu = dialog.getByRole('button', { name: words.menu, exact: true })
+    const menu = inboxMenu(dialog)
     await expect(menu).toHaveAttribute('aria-haspopup', 'menu')
     await expect(dialog.getByText(words.acceptAll, { exact: true })).toHaveCount(0)
     await expect(dialog.locator('.request-card').first()).toBeInViewport()
     await expect(dialog).toHaveCSS('transform', 'none')
-    const bar = present(await mode.boundingBox(), 'view selector')
+    const bar = present(await dialog.getByRole('tablist').boundingBox(), 'tabs')
     const buttons = present(await menu.boundingBox(), 'question menu')
     expect(Math.abs(bar.y + bar.height / 2 - buttons.y - buttons.height / 2)).toBeLessThanOrEqual(1)
     expect(buttons.x + buttons.width).toBeLessThanOrEqual(width)
     await dialog.screenshot({ path: testInfo.outputPath(`questions-list-${width}-${locale}.png`) })
-    await all.press('ArrowRight')
-    await expect(single).toBeChecked()
-    await expect(menu).toHaveCount(0)
-    await expect(dialog.locator('.request-card')).toHaveCount(1)
-    await single.press('ArrowLeft')
-    await expect(all).toBeChecked()
-    await expect(dialog.locator('.request-card')).toHaveCount(4)
     const offer = page.getByRole('menuitem', { name: words.acceptAll, exact: true })
+    await chooseInMenu(dialog, 'view', words.single)
+    await expect(dialog.locator('.request-card')).toHaveCount(1)
+    await menu.click()
+    await expect(page.getByRole('menuitemradio', { name: words.list, exact: true })).toBeVisible()
+    await expect(offer).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await chooseInMenu(dialog, 'view', words.list)
+    await expect(dialog.locator('.request-card')).toHaveCount(4)
     const list = dialog.getByRole('region', { name: words.reviewTitle })
     await menu.press('Enter')
     await expect(offer).toBeVisible()
@@ -236,8 +232,8 @@ for (const { width, locale } of CASES) {
     const send = failed.getByRole('button', { name: words.send, exact: true })
     await expect(send).toBeVisible()
     await expect(send).toBeDisabled()
-    await single.click()
-    await all.click()
+    await chooseInMenu(dialog, 'view', words.single)
+    await chooseInMenu(dialog, 'view', words.list)
     await expect(failed.getByRole('alert')).toHaveText(words.conflict)
     await expect(chosenIn(failed)).toBeChecked()
     await expect(send).toBeDisabled()
@@ -277,9 +273,8 @@ for (const { width, locale } of CASES) {
     await expect(record('A block asked meanwhile')).toHaveCount(1)
     // The answer still out is still what the person chose.
     await expect(chosenIn(first)).toBeChecked()
-    const mode = dialog.getByRole('radiogroup', { name: words.view })
-    await mode.getByRole('radio', { name: words.single, exact: true }).click()
-    await mode.getByRole('radio', { name: words.list, exact: true }).click()
+    await chooseInMenu(dialog, 'view', words.single)
+    await chooseInMenu(dialog, 'view', words.list)
     await expect(first).toHaveAttribute('aria-busy', 'true')
     await expect(chosenIn(first)).toBeChecked()
     write.settle()
@@ -298,8 +293,10 @@ for (const { width, locale } of CASES) {
     await expect(second.locator('.request-state')).toContainText(words.answered)
     read.settle()
 
-    // Every question once: the two answered where they were, the rest waiting, the new one in.
-    await expect(dialog.locator('.request-status')).toHaveText(words.count(3))
+    // Every question once: the first put aside, the second where it was, the rest waiting, the
+    // new one in.
+    await dialog.getByRole('button', { name: words.day }).click()
+    await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(words.count(3))
     for (const prompt of [
       'The first block',
       'The second block',

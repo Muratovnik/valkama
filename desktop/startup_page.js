@@ -273,8 +273,9 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 }
 .sk-foot {
   --sk-height: var(--size-control-height, 40px);
+  --sk-tool: var(--size-control-height-compact, 36px);
   margin-top: auto;
-  padding: 0 calc(var(--sk-gutter) + var(--sk-height)) 16px var(--sk-gutter);
+  padding: 0 calc(var(--sk-gutter) + 2 * var(--sk-tool)) 16px var(--sk-gutter);
 }
 .sk-entry {
   position: relative;
@@ -285,7 +286,7 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
   margin-top: 2px;
 }
 .sk-list .sk-work {
-  margin-top: var(--space-5, 20px);
+  margin-top: var(--space-3, 12px);
 }
 .sk-entry::before,
 .sk-entry::after {
@@ -296,23 +297,19 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 }
 /* Match the centre of the text in the interface font, 0.7px above the icon centre. */
 .sk-entry::before {
-  left: var(--sk-gutter);
+  left: calc(var(--sk-gutter) + 1px);
   top: calc(var(--sk-height) / 2 - 10px);
   width: 20px;
   height: 20px;
 }
 .sk-entry::after {
-  left: calc(2 * var(--sk-gutter) + 20px);
+  left: calc(var(--sk-gutter) + 22px + var(--sk-module-gap));
   top: calc(var(--sk-height) / 2 - 5.7px);
   width: 112px;
   height: 10px;
 }
 .sk-entry:nth-child(2)::after {
   width: 124px;
-}
-.sk-work::after,
-.sk-foot .sk-entry::after {
-  left: calc(var(--sk-gutter) + 22px + var(--sk-module-gap));
 }
 .sk-work::after {
   width: 56px;
@@ -330,6 +327,7 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 @container (width < 150px) {
   .sk-foot {
     padding-inline-end: var(--sk-gutter);
+    padding-block-end: calc(16px + var(--sk-tool));
   }
   .sk-entry::before {
     left: 10px;

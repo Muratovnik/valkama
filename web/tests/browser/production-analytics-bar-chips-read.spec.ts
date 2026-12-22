@@ -66,14 +66,14 @@ const WORDS = {
   ru: {
     clear: 'Снять фильтры',
     remove: 'Убрать',
-    dimensions: { task: 'Задача', project: 'Проект', session: 'Исполнитель' },
+    dimensions: { task: 'Задача', project: 'Проект', session: 'Сессия' },
     today: 'Сегодня',
     week: 'Эта неделя',
   },
   en: {
     clear: 'Clear filters',
     remove: 'Remove',
-    dimensions: { task: 'Task', project: 'Project', session: 'Executor' },
+    dimensions: { task: 'Task', project: 'Project', session: 'Session' },
     today: 'Today',
     week: 'This week',
   },
