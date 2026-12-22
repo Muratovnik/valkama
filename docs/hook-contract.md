@@ -1742,6 +1742,28 @@ server answers its first request while a large copy is still under way. A
 process that ends mid-copy leaves a `*.partial`, which a later sweep removes,
 and the copy stays owed.
 
+### Compression on disk
+
+On Windows the listener on the configured port has the file system compress each
+`*.jsonl` in the archive in place, with the LZX algorithm of
+`WofSetFileDataLocation`, as `compact /C /EXE:LZX` does. The hook never does it.
+The path, the size a program reads, the modification time and the content stay
+the same, `archive_sha256` still names that content, and no row says whether a
+file is compressed: the file system does. Every reader, and a build older than
+this one, opens the file as before. `compact /U /EXE <file>` expands it.
+
+The first portion runs 30 seconds after the listener starts. A portion starts no
+new file after two seconds, but finishes the one under way. The next follows 30
+seconds later while files wait, and otherwise the archive is listed again after
+ten minutes. A file already compressed is skipped by its size on disk. The work
+opens no store and takes no lock.
+
+Compression is best effort and never an error. A file that cannot be compressed
+now stays plain until the next listing. One that would take no less room is not
+tried again by the same process, and on a volume without this compression the
+process stops trying. A process killed midway leaves the plain file, since the
+system switches to the compressed data only once it is complete.
+
 ### Retention
 
 A session's copies are kept while any work item that refers to the session is
@@ -2311,8 +2333,9 @@ Under Installation → Store:
   supplied no confirmed session. The finding gives the count and the latest time.
 - **Last hook event** gives each client's latest accepted event. A client with no
   accepted signal has unknown activity. A recorded input rejection names its cause.
-- **Transcript archive**: copies kept and their total size, copies owed with the
-  oldest owed end, files no row names, and recorded copies missing from disk.
+- **Transcript archive**: copies kept, their total size and what they take on the
+  disk, copies owed with the oldest owed end, files no row names, and recorded
+  copies missing from disk.
   This is a warning when a file has no row, a recorded copy is missing, or a
   copy has been owed for more than a day.
 

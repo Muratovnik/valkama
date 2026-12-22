@@ -2220,6 +2220,9 @@ def serve_main(
             backups = housekeeping.start_backups(_report)
             if backups is not None:
                 cleanup.callback(backups.stop)
+            compression = housekeeping.start_archive_compression(_report)
+            if compression is not None:
+                cleanup.callback(compression.stop)
         cleanup.callback(housekeeping.start_usage(_report, alerts=primary).set)
         poll = quota_poll.Supervisor(
             runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)

@@ -753,14 +753,16 @@ def _transcript_check(path: str) -> dict:
             presentation_code="transcript-archive-unreadable",
         )
     detail = (
-        f"{found['archived']} transcript copy(ies), {found['bytes']} bytes, in {root};"
+        f"{found['archived']} transcript copy(ies), {found['bytes']} bytes"
+        f" ({found['disk_bytes']} on disk), in {root};"
         f" {found['pending']} copy(ies) owed"
         + (f" since {found['oldest_pending']}" if found["oldest_pending"] else "")
         + f"; {found['orphans']} file(s) no row names"
         + (f"; {found['lost']} recorded copy(ies) missing from disk" if found["lost"] else "")
     )
     parameters = {
-        key: found[key] for key in ("archived", "bytes", "pending", "orphans", "lost", "path")
+        key: found[key]
+        for key in ("archived", "bytes", "disk_bytes", "pending", "orphans", "lost", "path")
     }
     if found["lost"] or found["orphans"] or stale:
         return _check(

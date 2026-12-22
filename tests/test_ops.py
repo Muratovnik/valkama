@@ -24,7 +24,16 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from server import cli, processes, runner, store, store_backups, store_lock, transcripts
+from server import (
+    cli,
+    file_compression,
+    processes,
+    runner,
+    store,
+    store_backups,
+    store_lock,
+    transcripts,
+)
 from server.executions import service as execution_service
 from server.hooks import pairs, spool
 from server.ops import configuration, doctor, git_hook, setup, toast
@@ -1077,9 +1086,19 @@ class DoctorHookTests(unittest.TestCase):
         check = self.by_id()["transcript-archive"]
         self.assertEqual("ok", check["status"])
         self.assertEqual(
-            {"archived": 1, "bytes": 3, "pending": 0, "orphans": 0, "lost": 0, "path": root},
+            {
+                "archived": 1,
+                "bytes": 3,
+                "disk_bytes": 3,
+                "pending": 0,
+                "orphans": 0,
+                "lost": 0,
+                "path": root,
+            },
             check["presentation"]["parameters"],
         )
+        with mock.patch.object(file_compression, "size_on_disk", return_value=2):
+            self.assertIn("3 bytes (2 on disk)", self.by_id()["transcript-archive"]["detail"])
 
         self.event(
             conn,
