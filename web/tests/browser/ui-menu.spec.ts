@@ -95,6 +95,21 @@ test('Escape closes the menu and gives focus back to the trigger', async ({ page
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
 })
 
+// The menu is drawn at the page's end, where Tab ran off it and round to the page's head.
+for (const { key, reached } of [
+  { key: 'Tab', reached: 'After' },
+  { key: 'Shift+Tab', reached: 'Before' },
+])
+  test(`${key} closes the menu and goes on from its trigger`, async ({ page }) => {
+    const trigger = await openSurface(page)
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    await expect(entries(page).first()).toBeFocused()
+    await page.keyboard.press(key)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: reached })).toBeFocused()
+  })
+
 test('closing a menu cannot take focus from its first entry after a quick reopen', async ({
   page,
 }) => {

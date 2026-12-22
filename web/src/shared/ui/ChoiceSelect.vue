@@ -39,6 +39,7 @@ import {
 } from '@/shared/ui/choiceControls'
 import type { ChoiceOption } from '@/shared/ui/choiceControls'
 import ControlIcon from '@/shared/ui/ControlIcon.vue'
+import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -161,12 +162,11 @@ function searchKey(event: KeyboardEvent) {
   event.stopPropagation()
 }
 
+/** Reka holds Tab in its list; a list with a search field lets it go on from the trigger. */
 function leaveSearch(event: KeyboardEvent) {
-  if (!props.searchable || event.key !== 'Tab') return
-  // Let the browser tab from the trigger, not from the portal at the end of the page.
-  event.stopPropagation()
-  updateOpen(false)
-  placeFocus(trigger.value?.$el as HTMLElement | undefined)
+  if (!props.searchable) return
+  const control = trigger.value?.$el as HTMLElement | undefined
+  if (leaveByTab(event, control, () => updateOpen(false))) event.stopPropagation()
 }
 
 function updateOpen(value: boolean) {
