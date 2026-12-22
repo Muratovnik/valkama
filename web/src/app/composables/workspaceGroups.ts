@@ -44,6 +44,24 @@ function nearest(node: WorkspaceLayout, first: boolean): Group {
   return nearest(first ? node.first : node.second, first)
 }
 
+/** A saved layout holding only the tabs that were read back, with no group left empty by it. */
+function onlyTabs(node: WorkspaceLayout, keys: ReadonlySet<string>): WorkspaceLayout | null {
+  if (node.kind === 'group') {
+    const kept = node.keys.filter((key) => keys.has(key))
+    if (!kept.length) return null
+    const selected = node.selected && keys.has(node.selected) ? node.selected : kept[0]
+    return { ...node, keys: kept, selected }
+  }
+  const first = onlyTabs(node.first, keys)
+  const second = onlyTabs(node.second, keys)
+  return first && second ? { ...node, first, second } : (first ?? second)
+}
+
+function serialsIn(node: WorkspaceLayout): number[] {
+  const own = Number(/\d+$/u.exec(node.id)?.[0] ?? 0)
+  return node.kind === 'group' ? [own] : [own, ...serialsIn(node.first), ...serialsIn(node.second)]
+}
+
 export function useWorkspaceGroups() {
   let serial = 0
   function empty(): Group {
@@ -64,6 +82,18 @@ export function useWorkspaceGroups() {
     if (compact.value) return active.value ? [active.value] : []
     return groups.value.flatMap((group) => (group.selected ? [group.selected] : []))
   })
+
+  /** Take the layout a refresh kept. The tab it shows is chosen next, by the history. */
+  function restore(saved: { activeGroup: string; layout: WorkspaceLayout }, keys: string[]) {
+    const kept = onlyTabs(saved.layout, new Set(keys))
+    if (!kept) return
+    const leaves = workspaceLeaves(kept)
+    const placed = new Set(leaves.flatMap((group) => group.keys))
+    leaves[0]?.keys.push(...keys.filter((key) => !placed.has(key)))
+    serial = Math.max(serial, ...serialsIn(kept))
+    layout.value = kept
+    activeGroup.value = (byId(saved.activeGroup) ?? groups.value[0]).id
+  }
 
   function replace(id: string, replacement: WorkspaceLayout) {
     const branch = parent(layout.value, id)
@@ -240,6 +270,7 @@ export function useWorkspaceGroups() {
     move,
     placeRelated,
     remove,
+    restore,
     show,
     visibleKeys,
   }

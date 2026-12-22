@@ -13,7 +13,7 @@ import AppTranscriptReader from '@/app/components/AppTranscriptReader.vue'
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
 import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
 import TranscriptLinkView from '@/app/components/TranscriptLinkView.vue'
-import { requestWindowTitle, useWindowTitle } from '@/app/composables/requestWindowTitle.ts'
+import { conversationWindowTitle, useWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
 import { useAppReferenceLinks } from '@/app/composables/useAppReferenceLinks.ts'
@@ -32,6 +32,7 @@ import { useShellNotice } from '@/app/composables/useShellNotice.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
 import { useWorkspaceEscape } from '@/app/composables/useWorkspaceEscape.ts'
+import { useWorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
 import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
 import {
@@ -64,6 +65,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
+import { stateForEntity } from '@/shared/lib/routeState.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
@@ -92,7 +94,7 @@ const {
   moveRoute,
   inScope,
   openLinkedCard,
-  stayOnRoute,
+  repeatRoute,
   operatingScope,
   pendingSession,
   questionsAsked,
@@ -132,7 +134,11 @@ const {
   openTarget,
 } = useGlobalWorkActions(writeRoute, questionsAsked, cardQuestionAsked, {
   inPlace: (target) =>
-    cardInPlace(activeManifest.value, { ...route.value, state: stateForEntity() }, target),
+    cardInPlace(
+      activeManifest.value,
+      { ...route.value, state: stateForEntity(route.value) },
+      target,
+    ),
   canFind: () => documentPage.value === null,
 })
 const mainContent = ref<HTMLElement | null>(null)
@@ -240,6 +246,7 @@ const {
   registerCard,
   remove,
   reorder,
+  rescope,
   resume,
   select,
   tabs,
@@ -250,7 +257,8 @@ const {
   route,
   manifest: activeManifest,
   ready: workspaceReady,
-  onLocalSelection: stayOnRoute,
+  manifests: () => modules.value,
+  history: useWorkspaceHistory(repeatRoute),
   moduleHoldsDialog: (key) => moduleViews.get(key)?.suspendedDialog ?? false,
   write: writeRoute,
   translate: moduleName,
@@ -343,10 +351,10 @@ const contextTitle = computed(() => {
 })
 // A late card close can overlap a new route. Only use an item in the new route's space.
 const selectedItem = computed(() => (openCardId.value ? addressedItem.value : null))
-useWindowTitle(() => {
+useWindowTitle(pendingRequestCount, () => {
   if (documentPage.value !== null) return null
-  const title = current.value?.kind === 'conversation' ? current.value.title : contextTitle.value
-  return requestWindowTitle(pendingRequestCount.value, cardNaming(selectedItem.value) ?? title)
+  const title = conversationWindowTitle(current.value, t('transcript.title')) ?? contextTitle.value
+  return cardNaming(selectedItem.value) ?? title
 })
 
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
@@ -396,15 +404,6 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   },
   switchScope,
 })
-
-/** Ordinary card navigation keeps the report filters and leaves an exact event address behind. */
-function stateForEntity(source = route.value) {
-  const state = source.state
-  if (state?.history_event === undefined) return state
-  const next = { ...state }
-  delete next.history_event
-  return next
-}
 
 function openEntity(source: PlatformRoute, entity?: EntityRef, origin?: string) {
   const next = {
@@ -624,7 +623,8 @@ const { resumeScope } = usePlatformEntryRestore({
           @compact="compact = $event"
         >
           <template #default="{ tab, visible }">
-            <template v-if="tab.kind === 'module'">
+            <template v-if="tab.asleep" />
+            <template v-else-if="tab.kind === 'module'">
               <h1
                 v-if="overview(tab.route)"
                 class="visually-hidden"
@@ -643,7 +643,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"
                 @scope="
-                  (scope) => resume(inScope(tab.route.module_id, scope, tab.route), resumeScope)
+                  (scope) => rescope(inScope(tab.route.module_id, scope, tab.route), resumeScope)
                 "
               />
               <div

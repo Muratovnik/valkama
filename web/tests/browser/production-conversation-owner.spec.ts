@@ -10,7 +10,7 @@ import { openedLinks } from './openSessionPage.ts'
 import { workItem } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
-import { boardScope } from './workspacePage.ts'
+import { boardScope, currentWorkspaceTab } from './workspacePage.ts'
 
 async function returnToBoard(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 })
@@ -35,6 +35,9 @@ async function returnToBoard(page: Page, width: number) {
   const first = dialog.getByRole('button', { name: 'Open the project window in VS Code' })
   await expect(first).toBeFocused()
   expect(await openedLinks(page)).toEqual([])
+  // The conversation and the card under it are a step each.
+  await page.goBack()
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName(new RegExp(workItem.reference, 'u'))
   await page.goBack()
   await expect(page).toHaveURL(board)
   await expect(boardScope(page)).toBeVisible()

@@ -12,6 +12,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { usePlatformEntryRestore } from '@/app/composables/usePlatformEntryRestore.ts'
+import { useWorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
 import { router } from '@/app/router.ts'
 
@@ -404,7 +405,7 @@ describe('the router leave guard', () => {
           ready,
           manifest: ref(OFFLINE_MODULE_FALLBACK.find((owner) => owner.module_id === 'planning')),
           write: navigation.writeRoute,
-          onLocalSelection: navigation.stayOnRoute,
+          history: useWorkspaceHistory(navigation.repeatRoute),
           translate: () => 'Work',
         }),
       )

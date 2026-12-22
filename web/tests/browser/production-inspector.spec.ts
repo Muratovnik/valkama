@@ -207,7 +207,9 @@ test('an unsent comment survives browser Back, global search and a reload until 
   await page.keyboard.press('Escape')
   await strip.getByRole('button', { name: 'Discard', exact: true }).click()
   // Closing a tab returns to the search result in that group. The board stays alongside.
-  await expect(currentWorkspaceTab(page)).toHaveAccessibleName(blockedWorkItem.reference)
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName(
+    `${blockedWorkItem.reference} · ${blockedWorkItem.title}`,
+  )
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
   const tabs = page.locator('[data-workspace-tabs]')
   await expect(tabs.getByRole('tab', { name: workItemRef.reference })).toHaveCount(0)

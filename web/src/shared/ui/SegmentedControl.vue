@@ -77,6 +77,8 @@ const props = withDefaults(
       disabled?: boolean
       /** Draw this icon in place of the label. The label remains its name and hint. */
       icon?: string
+      /** A document tab that stays at the row's start while the others scroll under it. */
+      pinned?: boolean
     }[]
     /** Whether the arrows show a tab's panel as they reach it, or Enter does. */
     activation?: 'automatic' | 'manual'
@@ -204,10 +206,15 @@ function move(event: KeyboardEvent) {
 }
 
 /** Text and icon choices use the same keyboard model. Only their hint and drawing differ. */
-function segmentAttrs(option: (typeof props.options)[number]) {
+function segmentAttrs(option: (typeof props.options)[number], index: number) {
   return {
     ...segmentRole(option),
-    'class': ['segmented-option', { active: isCurrent(option) }],
+    'class': ['segmented-option', { active: isCurrent(option), pinned: option.pinned }],
+    // A tab can only stick within its own cell, so a pinned one is given the rest of the row.
+    'style':
+      props.size === 'document'
+        ? { gridColumn: option.pinned ? `${index + 1} / -1` : index + 1 }
+        : undefined,
     'tabindex': tabStop(option),
     'disabled': option.disabled,
     'aria-describedby': option.describedBy,
@@ -236,7 +243,7 @@ defineExpose({ columnsAt })
       <button
         v-if="option.icon && !slots.option"
         v-tooltip.name="option.label"
-        v-bind="segmentAttrs(option)"
+        v-bind="segmentAttrs(option, index)"
         type="button"
         class="segmented-icon"
       >
@@ -251,7 +258,7 @@ defineExpose({ columnsAt })
       <button
         v-else
         v-tooltip.clipped="wholeWords(option)"
-        v-bind="segmentAttrs(option)"
+        v-bind="segmentAttrs(option, index)"
         type="button"
       >
         <slot
@@ -474,6 +481,19 @@ defineExpose({ columnsAt })
     font-size: var(--font-size-dense);
     text-align: start;
     border-radius: var(--radius-control) var(--radius-control) 0 0;
+
+    &.pinned {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      justify-self: start;
+      inline-size: max-content;
+      max-inline-size: var(--size-pinned-tab);
+
+      &:not(.active, :hover) {
+        background: var(--color-navigation);
+      }
+    }
 
     &.active {
       background: var(--color-canvas);

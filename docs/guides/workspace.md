@@ -55,6 +55,10 @@ Select **Needs my answer**, then **Turn results** to
    panes need the full width. The side bar returns at the width you chose
    when it fits again or you switch to one pane.
 
+**Back** in the browser returns to the tab, filter and scroll position you left,
+and opens a conversation again if you closed it. Refreshing the page keeps this
+window's tabs. Another window has tabs of its own.
+
 ## Arranging tab groups
 
 Each group has its own strip and selected tab. When you drag a tab, a copy

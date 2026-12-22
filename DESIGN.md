@@ -1043,21 +1043,40 @@ frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.
 
 The workspace keeps boards, reports, cards, conversations and linked documents in
-tabs for the life of the window. Each group owns an ordered strip and its
-selected tab. Selecting an open tab restores its contents.
+tabs for the life of the window, a refresh included. Each group owns an ordered strip and
+its selected tab. Selecting an open tab restores its contents. A refresh brings back the tabs,
+their order and groups, with each panel's scroll position; the divider takes its middle again.
+An address opened anew shows its own tab from the start, or where the address asks.
+A tab nobody opens after a refresh reads nothing until it is opened. The list belongs to its
+window: two windows keep two lists, and closing one ends its own. A section the server no
+longer lists loses its tab. A card whose task is gone keeps its tab, which says so.
+
+A space's board is a tab per space. Any other section is one tab: another space or project
+chosen in its bar shows in the same tab and keeps the period and what else means the same
+there, while a filter naming one space's labels, projects or tasks stays behind.
+
+Choosing a tab, opening one and closing the one on show are steps of the browser's history.
+Back returns to the section, its tab, its filter and its place, from another section and
+from a conversation alike, and opens a tab closed since again. Forward does the same.
 Give the active tab the ground of its panel. When several groups are visible,
 mark the selected tab of the current group with an accent along its top edge.
 Keep keyboard focus on the same strip after a local reorder, even when another
 group owns the address. A glyph distinguishes the kind of material. Let names
 use the available width before clipping. Where names
 start alike, keep enough of the beginning to recognise it and show the word
-that tells them apart. Bring the selected tab into view. Each close belongs
+that tells them apart. A card's tab says its number and the beginning of its title.
+The board the selected card stands on, or else the strip's first board, keeps its place in the
+order and stays at the strip's start while the others scroll under it. A strip under
+640px has no room for it beside the tab being read, so there it scrolls with the rest. Bring
+the selected tab into view, clear of that board. Each close belongs
 to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits.
 Escape closes the card when no popup or dialog has taken the key. A conversation
-and its documents keep their paths and session identifiers out of the address.
+and its documents keep their paths and session identifiers out of the address and out of the
+window's title, both of which the browser keeps in its history. The step such a tab
+makes repeats the address under it and carries the tab's number in this window's list.
 
 When a tab leaves both panes, hide its dialogs, release the keyboard and scrolling,
 and dismiss open menus and option lists. Preserve the form and return focus to the
@@ -5340,7 +5359,7 @@ It keeps labels already seen for this scope and period and the labels in the
 link, so narrowing the result leaves other choices available. Only matching tasks contribute to the numbers
 and goal rows. A goal's count at acceptance covers the whole goal, so under
 a filter it shows «—» and the reason. A choice updates the period, dates,
-kinds and labels in the address. Older links with one kind or label still work.
+kinds, labels and section in the address. Older links with one kind or label still work.
 
 One line over the numbers answers whether the work is kept up with: «214 open tasks. In 7 days
 +58, −41. The debt grows.» It is the recent pace the flow section says, from the same field of the
@@ -5405,7 +5424,8 @@ line, the server's reason under the field. Past the most one read answers, the l
 newest and says how many there are; a list that could not be read says so with a retry, and the
 number says «—» until it is read.
 
-When the result includes goals, the page opens on them. Otherwise it shows all sections.
+An address that names no section opens on the goals when the result includes any, and
+otherwise shows all sections.
 The section selector changes which parts of the current read are visible. It keeps the
 filters, table order and open branches and brings the selected report into view.
 A progress bar beside each count shows the share

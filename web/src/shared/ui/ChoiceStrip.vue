@@ -23,6 +23,11 @@
  * draws its bar, read off the strip as it stands: none where the bar lies over the row and draws
  * no room of its own, as a phone's does, or where a host hides it.
  *
+ * One choice can stay in sight while the rest scroll under it (`pinned`), as a board does beside
+ * its cards. The host keeps it at the row's start; the strip takes its width off the row the
+ * others have, so the fade, the chevron and a choice brought into sight all start after it.
+ * `--size-strip-pinned` is that width, for what the host draws over it.
+ *
  * `data-choice-strip` marks the scrolling box with the mask and its `--size-strip-fade` width.
  * `data-choice-strip-frame` contains that box and the two scroll actions.
  */
@@ -37,6 +42,8 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{
   /** The place of the chosen choice among the row's buttons; -1 for none. */
   chosen: number
+  /** The place of the choice the host keeps at the row's start; none by default. */
+  pinned?: number
   /** Tabs can share a grid with separate close buttons. The tab spans its whole cell. */
   tabsOnly?: boolean
 }>()
@@ -47,7 +54,8 @@ const strip = ref<HTMLElement | null>(null)
 const overflowing = ref(false)
 const wholeTabs = reactive({ first: 0, last: Infinity })
 const whole = (index: number) =>
-  wholeTabs.first >= 0 && index >= wholeTabs.first && index <= wholeTabs.last
+  index === props.pinned ||
+  (wholeTabs.first >= 0 && index >= wholeTabs.first && index <= wholeTabs.last)
 
 /** A zoomed page scrolls by fractions and never quite reaches its end: a pixel is no cut. */
 const SLACK = 1
@@ -60,6 +68,8 @@ const choicesIn = (node: HTMLElement) => [
 const more = reactive({ before: false, after: false })
 /** How tall the strip draws its bar, in pixels: the room it takes under the row. */
 const bar = ref(0)
+/** The pinned choice: how wide it is, and how much of the row's start it covers now. */
+const kept = reactive({ width: 0, over: 0 })
 const ends = [
   { side: 'before', chevron: 'chevron-left', direction: -1 },
   { side: 'after', chevron: 'chevron-right', direction: 1 },
@@ -72,19 +82,26 @@ function measure() {
   bar.value = node.offsetHeight - node.clientHeight
   const row = node.getBoundingClientRect()
   const choices = choicesIn(node)
-  const first = choices[0]?.getBoundingClientRect()
+  const pinned = choices[props.pinned ?? -1]
+  const held = pinned?.getBoundingClientRect()
+  kept.width = held?.width ?? 0
+  kept.over = held && held.left - row.left <= SLACK ? held.width : 0
+  const start = row.left + kept.over
+  const first = choices.find((choice) => choice !== pinned)?.getBoundingClientRect()
   const last = choices.at(-1)?.getBoundingClientRect()
   // Compare to the original width so using room for the buttons cannot keep them around.
   overflowing.value =
     last !== undefined &&
     last.right - row.left + node.scrollLeft - outer.getBoundingClientRect().width > SLACK
-  more.before = first !== undefined && row.left - first.left > SLACK
+  more.before = first !== undefined && start - first.left > SLACK
   more.after = last !== undefined && last.right - row.right > SLACK
   if (props.tabsOnly) {
     // At a cut edge the tab can still be selected, but a close action must not
     // survive on its own after the name has scrolled out.
     wholeTabs.first = more.before
-      ? choices.findIndex((tab) => tab.getBoundingClientRect().left >= row.left - SLACK)
+      ? choices.findIndex(
+          (tab) => tab !== pinned && tab.getBoundingClientRect().left >= start - SLACK,
+        )
       : 0
     wholeTabs.last = more.after
       ? choices.findIndex((tab) => tab.getBoundingClientRect().right > row.right + SLACK) - 1
@@ -113,6 +130,9 @@ function wordsOf(choice: HTMLElement): DOMRect {
   return range.getBoundingClientRect()
 }
 
+/** What the pinned choice covers of a later one; an earlier one is reached by scrolling it back. */
+const roomUnder = (place: number) => (place > (props.pinned ?? Infinity) ? kept.width : 0)
+
 /** Into the row, and only when it is not in sight already: the strip is all that scrolls for it. */
 function reveal(target: Element | null | undefined) {
   const node = strip.value
@@ -125,16 +145,20 @@ function reveal(target: Element | null | undefined) {
   // Fitting the full tab takes precedence over leaving room for both fades.
   // Otherwise a resize can push its close button out of the opposite edge.
   const sides = target === choices[0] || target === choices.at(-1) ? 1 : 2
-  const room = Math.max(0, row.width - box.width) / sides
+  const place = choices.indexOf(target)
+  if (place === props.pinned && kept.over) return
+  const under = roomUnder(place)
+  const room = Math.max(0, row.width - under - box.width) / sides
   const fade = Math.min(
     Number.parseFloat(getComputedStyle(node).getPropertyValue('--size-strip-fade')),
     room,
   )
-  const start = row.left + (more.before ? fade : 0)
+  const start = row.left + Math.min(under, kept.over) + (more.before ? fade : 0)
   const end = row.right - (more.after ? fade : 0)
   if (words.left >= start - SLACK && words.right <= end + SLACK) return
   if (words.left < start) {
-    node.scrollLeft = target === choices[0] ? 0 : node.scrollLeft + box.left - row.left - fade
+    node.scrollLeft =
+      target === choices[0] ? 0 : node.scrollLeft + box.left - row.left - under - fade
   } else {
     node.scrollLeft =
       target === choices.at(-1) ? node.scrollWidth : node.scrollLeft + box.right - row.right + fade
@@ -151,10 +175,7 @@ onMounted(revealChosen)
 // shows it from that same queue and behind this watcher, so a section leaving had left nothing to
 // measure: asking for layout there collapsed the scroller to an empty body, the browser clamped it
 // to 0, and the strip left from under the pointer that pressed it.
-watch(
-  () => props.chosen,
-  () => nextTick(revealChosen),
-)
+watch([() => props.chosen, () => props.pinned], () => nextTick(revealChosen))
 
 /**
  * Focus brought by a press is not brought in as it lands; any other is. A press focuses a choice
@@ -200,7 +221,11 @@ function focused(event: FocusEvent) {
     ref="frame"
     class="choice-strip-frame"
     :class="{ 'is-overflowing': overflowing }"
-    :style="{ '--size-strip-bar': `${bar}px` }"
+    :style="{
+      '--size-strip-bar': `${bar}px`,
+      '--size-strip-pinned': `${kept.width}px`,
+      '--size-strip-over': `${kept.over}px`,
+    }"
     data-choice-strip-frame
   >
     <div
@@ -241,6 +266,8 @@ function focused(event: FocusEvent) {
 <style scoped>
 .choice-strip-frame {
   --size-strip-bar: 0px;
+  --size-strip-over: 0px;
+  --size-strip-pinned: 0px;
   --size-strip-button: var(--space-6);
   --space-strip-start: max(0px, var(--size-strip-button) - var(--space-dialog-inset));
   --space-strip-end: max(
@@ -291,22 +318,24 @@ function focused(event: FocusEvent) {
   }
 
   /* A mask reads only how opaque its image is, so the colour stands for "shown". The fade over
-     the row, and under it the bar's strip laid whole (`--size-strip-bar`). */
+     the row, under it the bar's strip laid whole (`--size-strip-bar`), and the pinned choice
+     whole over the fade's start, which moves past it (`--size-strip-over`). */
   &:is(.more-before, .more-after) {
     mask-image:
       linear-gradient(
         to right,
-        var(--strip-fade-start),
-        black var(--size-strip-fade),
+        var(--strip-fade-start) var(--size-strip-over),
+        black calc(var(--size-strip-over) + var(--size-strip-fade)),
         black calc(100% - var(--size-strip-fade)),
         var(--strip-fade-end)
       ),
-      linear-gradient(black, black);
+      linear-gradient(black, black), linear-gradient(black, black);
     mask-repeat: no-repeat;
-    mask-position: top, bottom;
+    mask-position: top, bottom, left;
     mask-size:
       100% calc(100% - var(--size-strip-bar)),
-      100% var(--size-strip-bar);
+      100% var(--size-strip-bar),
+      var(--size-strip-over) 100%;
   }
 }
 </style>

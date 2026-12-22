@@ -18,6 +18,7 @@ import {
   writePeriod,
 } from '@/shared/lib/periodDays.ts'
 import type { PeriodView } from '@/shared/lib/periodDays.ts'
+import { stateAcrossScopes } from '@/shared/lib/routeState.ts'
 
 const commissioned = new Set<DecisionPoint>(COMMISSIONED_POINTS)
 
@@ -55,6 +56,9 @@ export function readView(state: Readonly<Record<string, string | number | boolea
     named && (point === null || GROUP_POINTS[named].includes(point)) ? named : groupOf(point)
   return { ...readPeriod(state, DEFAULT_PERIOD), group, point } satisfies DecisionsView
 }
+
+/** The period and the point mean the same in every scope; an open event does not. */
+export const decisionsAcrossScopes = stateAcrossScopes('period', 'from', 'to', 'group', 'point')
 
 /** The address of a view: only what differs from the default. */
 export function writeView(view: DecisionsView): Record<string, string> {

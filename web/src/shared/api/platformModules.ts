@@ -224,7 +224,7 @@ export const OFFLINE_MODULE_FALLBACK: readonly ModuleManifest[] = Object.freeze(
     title_key: 'platform.modules.volumes',
     icon_key: 'layers',
     // A single label is literal in existing links. Several use Work's escaped list.
-    allowed_keys: ['period', 'from', 'to', 'kind', 'label', 'labels', 'open'],
+    allowed_keys: ['period', 'from', 'to', 'kind', 'label', 'labels', 'section', 'open'],
     readGlobal: ['planning.volumes'],
     readSpace: ['planning.volumes'],
     actionGlobal: ['module.volumes.attach-commit'],

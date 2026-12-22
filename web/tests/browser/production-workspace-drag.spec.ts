@@ -339,7 +339,7 @@ test('drag preview cancels, rejoins, splits and reorders a dirty card without lo
   const destination = await bounds(panes)
   await startDrag(
     tab,
-    destination.x + destination.width * 0.86,
+    destination.x + destination.width * 0.8,
     destination.y + destination.height / 2,
     'right',
   )
