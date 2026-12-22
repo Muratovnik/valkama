@@ -10,8 +10,10 @@
  * attention and the passed checks are each an `h3` under it, and a passed level an `h4` under the
  * passed checks. A rank says nesting only: each heading's size is its `rank`'s, as before.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useDocumentVisibility } from '@vueuse/core'
 
 import DoctorCommand from '@/pages/settings/components/DoctorCommand.vue'
 import DoctorTechnical from '@/pages/settings/components/DoctorTechnical.vue'
@@ -30,8 +32,10 @@ import { uiDegraded, uiError, uiLoading, uiReady } from '@/shared/api/platformUi
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import { useDiagnosticsStore } from '@/shared/stores/diagnosticsStore.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import { useOverlaySuspension } from '@/shared/ui/overlayScope.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -55,6 +59,18 @@ onBeforeUnmount(() => {
 const loading = ref(false)
 const failed = ref(false)
 const cold = useLoadingPresence(() => !report.value && !failed.value)
+/** A report counts as looked at while it is drawn: not under another tab, nor in a hidden window. */
+const diagnostics = useDiagnosticsStore()
+const suspended = useOverlaySuspension(() => false)
+const visibility = useDocumentVisibility()
+watch(
+  () =>
+    !cold.held.value && !suspended.value && visibility.value === 'visible' ? report.value : null,
+  (shown) => {
+    if (shown) diagnostics.look(shown)
+  },
+  { immediate: true },
+)
 /** Check again waits disabled as the report is read, and takes focus back once it is. */
 const root = ref<HTMLElement | null>(null)
 useFocusThroughWait(
@@ -141,6 +157,7 @@ async function load() {
     await props.beforeCheck?.()
     if (!present) return
     const accepted = await fetchDoctorReport()
+    diagnostics.record(accepted)
     if (present) {
       report.value = accepted
       emit('checked', accepted)
@@ -325,6 +342,7 @@ const optionalNames = computed(() =>
                 @click="emit('open-field')"
                 >{{ t('settings.diagnostics.openQuota') }}</VButton
               >
+              <DoctorCommand :check="check" />
               <DoctorTechnical :check="check" />
             </li>
           </ul>

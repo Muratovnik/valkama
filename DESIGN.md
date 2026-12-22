@@ -920,11 +920,13 @@ belong to the space, so narrowing it to a project keeps them. A space or a proje
 address names and this workstation lacks stands in its choice marked as missing, and
 cannot be chosen. An address in the retired form, which named a project alone, opens
 nothing: it says it is unavailable and offers «Choose a space», which opens the first
-choice, and it carries none of its state or open card over. After the choices stands the
-menu «Space actions». A writable space of the main store offers «Configure space…»
-and «Add project…». The latter focuses the search above the project list. Inside a
+choice, and it carries none of its state or open card over. After the choices, where a
+writable space of the main store is chosen, stands the menu «Space actions». It offers
+«Configure space…» and «Add project…». The latter focuses the search above the project list. Inside a
 folder draft, Enter adds the project to the draft. The outer save waits for that draft
-to be added or cancelled. «New space…» requires a writable main store. Where the workspace is 586px wide or
+to be added or cancelled. «New space…» stands last and requires a writable main store;
+with nothing else to offer, at all spaces for one, the bar has no menu, and a space is created
+from the overview, from the rail's «+» or from the board's choices. Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
 after it.
 
@@ -1181,6 +1183,13 @@ the foot of every page; connecting is the moment a page opens, and showing it wo
 flash. Lost, the foot holds the state, the reason in its hint and the refresh above Settings,
 with a rule over them; connected, it draws no rule. Beside Settings stand «?», which opens
 «Keyboard shortcuts», and the rail's fold: a row of its own took the height of a space's name.
+While diagnostics holds a remark the reader has not looked at, Settings carries a dot in the
+warning colour, and so does the button that opens the sections where the rail is a bar; its
+hint and its accessible description say how many remarks are new. Opening Diagnostics takes
+the dot off, a remark that is new or got worse brings it back, and other figures in the same
+remark do not. The page asks for a check by itself only while it is in sight, a minute after
+it opened and then at most once in six hours for all windows of one browser or app, since a
+check reads the whole store.
 
 The live queue's filter matches tasks and sessions in the loaded frame, including
 collapsed groups. Clearing it restores the previous expansion state.
@@ -2153,7 +2162,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   same row given tab ids from `useTabIds`, and `TabPanel` around what it shows,
   naming the tab back. Only Left, Right, Home and End walk a row of tabs; the
   arrows show a panel as they reach its tab where it shows at once, and only
-  move focus where showing it starts slow work, as Settings' diagnostics do. A
+  move focus where showing it starts slow work, as Settings' diagnostics do. An
+  option whose panel holds something new carries a dot in its own padding, so no
+  tab moves as it comes and goes, and says it in its hint and description. A
   row of `aria-pressed` buttons, `radio` or `tab` roles styled locally is the
   same control built again, and `check:ui-system` rejects one. A row that
   scrolls sideways where its room is narrower than it — a card's sections, the
@@ -2545,8 +2556,10 @@ action bar below the work. Distinguish cards on screen, all matches and
 the selection. Changing the filter ends the previous selection. Preview
 the changes before applying them. The list keeps its selection dialog.
 
-«Keyboard shortcuts» in navigation describes actions for the current view.
-A focused task also opens the guide with the question mark key.
+«Keyboard shortcuts» in navigation describes actions for the current view, then those of
+the panel and the tabs under a heading of their own. It lists only the keys that work as the
+page stands: closing a tab where one can be closed, moving between panes where two are open.
+A focused task also opens the guide with the question mark key, for the view's keys alone.
 On opening a board, reveal the first populated open column when work
 would otherwise be out of view. Respect subsequent manual scrolling.
 «Save view…» keeps the address's state —
@@ -5511,11 +5524,16 @@ its answer lands; a refresh that fails keeps what is shown and says «Could not 
 
 ### Settings
 
-The Settings tabs stay in reach when the workspace scrolls. General groups settings
-for this browser or app separately from settings for this Valkama installation.
+The Settings tabs stay in reach when the workspace scrolls: General, Notifications,
+Accounts and quota, Participation and Diagnostics. General holds the settings of this browser
+or app; Notifications and Accounts and quota hold those of this Valkama installation, each on
+a tab of its own, so none is two screens down. An address from when General held them opens
+the tab they moved to.
 The build defines the available modules. Each group reads label left and control right where there is room. Interface versions
 stay in the API. Installation health puts failed, warning and unknown checks under
-Needs attention. A disabled feature such as quota polling belongs under Not enabled.
+Needs attention. A disabled feature such as quota polling belongs under Not enabled. A command that
+fixes a finding stands on a line of its own under the words, with one button that copies it;
+the words never hold a command of their own.
 Reference facts and technical details open on request. The model price warning tells
 the reader to check the relevant period for unpriced tokens and use token totals when
 its cost estimate is incomplete.
@@ -5526,7 +5544,7 @@ client is unknown or unavailable. A fixed client or a custom command explains wh
 it changes beside that family. The list omits unsupported and uninstalled clients.
 A chosen client that becomes unavailable stays visible with the consequence beside it.
 The Windows notifications switch covers every selected event, including launch
-failures and quota warnings. Turning it off keeps the selected events. The group also
+failures and quota warnings. Turning it off keeps the selected events. The tab also
 shows how much text a notification reveals, readiness and a trial that sends a real
 notification. The quota switch names Anthropic as the recipient, the Claude Code
 sign-in it uses and the usual request intervals before the reader turns it on.
@@ -5537,7 +5555,9 @@ available when at least one colour is customized. A colour under 3:1 on the hove
 card is said beside its field in a quiet line and stays
 chosen. A goal and a stage share one row, «Цель и этап» («Goal and stage»), as they share
 one sign and one colour; a colour stored for a kind this build does not have is not read,
-so that row starts from the default. A plain task has no glyph anywhere, so its row is its word. Accounts holds a
+so that row starts from the default. A plain task has no glyph anywhere, so its row is its word.
+
+Accounts, under the quota switch on their tab, holds a
 row per organization the past year's work or the quota saw, the most agent time first, with
 its whole id and its share of that time, its work on no known account counted in, and under
 it, set in, a row per account of it, the most time first: its UUID, or when its week resets
@@ -5556,7 +5576,7 @@ A failed save keeps the draft, its reason and a retry beside the affected row. A
 account by that name, with no hint of its id, and a session by the title its client gave it,
 with the id in the hint.
 
-Participation, the tab between General and Diagnostics, says at which points an agent's
+Participation, the tab before Diagnostics, says at which points an agent's
 decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and
 «Пространство MAIN» («Space MAIN»), the space chosen in the context bar, which it starts on;
 with all spaces chosen there it has the shared segment alone and a line under it saying a

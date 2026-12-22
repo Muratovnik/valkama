@@ -28,6 +28,7 @@ import { usePlatformLiveFeed } from '@/app/composables/usePlatformLiveFeed.ts'
 import { DEFAULT_ROUTE, usePlatformNavigation } from '@/app/composables/usePlatformNavigation.ts'
 import { usePlatformReadModels } from '@/app/composables/usePlatformReadModels.ts'
 import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
+import { useShellKeys } from '@/app/composables/useShellKeys.ts'
 import { useShellNotice } from '@/app/composables/useShellNotice.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
@@ -270,7 +271,7 @@ const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
 const keyView = computed(() =>
   workspaceReady.value && current.value?.kind === 'module' ? moduleStage.value?.keyView : undefined,
 )
-const multiplePanes = computed(() => workspaceReady.value && visibleKeys.value.length > 1)
+const shellKeys = useShellKeys({ compact, current, layout, ready: workspaceReady, tabs })
 const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
 const boardFor = (key: string | undefined, reference: string) =>
   key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
@@ -554,11 +555,11 @@ const { resumeScope } = usePlatformEntryRestore({
       @home="goHome"
       @refresh="refreshAll"
     >
-      <template #help="{ open, close: closeHelp }">
+      <template #help="{ open, rail, close: closeHelp }">
         <PlanningKeyHelp
           :open="open"
           :view="keyView"
-          :paired="multiplePanes"
+          :shell="{ ...shellKeys, rail }"
           :writable="Boolean(moduleStage?.createPlace)"
           @close="closeHelp"
         />

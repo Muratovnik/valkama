@@ -10,6 +10,11 @@ import { blockedWorkItem, planningSpace, spaceScope, workItem } from './planning
 import { test } from './test.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: spaceScope })
+const ALERTS = serializePlatformRoute({
+  module_id: 'settings',
+  scope: spaceScope,
+  state: { section: 'alerts' },
+})
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 
 /** How far around a control is read, so an edge drawn on its border is inside the picture. */
@@ -232,7 +237,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
     await page.route('**/api/alerts/test', (route) => {
       waits.push(route)
     })
-    await page.goto(SETTINGS)
+    await page.goto(ALERTS)
 
     // By its place, since its words say it is sending while it waits.
     const send = page.locator('.settings-alerts-test')

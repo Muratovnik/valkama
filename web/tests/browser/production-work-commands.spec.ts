@@ -28,6 +28,8 @@ const CASES = [
     dialog: 'Bulk edit tasks',
     find: 'Find in the list',
     guide: 'Keyboard shortcuts',
+    // One tab, and the navigation at the side with an edge to move.
+    keysAway: ['Ctrl+K / ⌘K', 'Alt+Shift+↑ / Alt+Shift+↓', '← / →', 'Enter'],
     label: 'Add labels',
     removeLabel: 'Remove label',
     locale: 'en',
@@ -60,6 +62,8 @@ const CASES = [
     dialog: 'Массовое редактирование задач',
     find: 'Поиск по списку',
     guide: 'Сочетания клавиш',
+    // On a phone the navigation is a bar on top: it has no edge.
+    keysAway: ['Ctrl+K / ⌘K', 'Alt+Shift+↑ / Alt+Shift+↓'],
     label: 'Добавить метки',
     removeLabel: 'Убрать метку',
     locale: 'ru',
@@ -185,7 +189,7 @@ for (const words of CASES) {
     const launcher = await helpButton(page, words)
     await launcher.click()
     const help = page.getByRole('dialog', { name: words.guide, exact: true })
-    await expect(help.locator('dd')).toHaveText(['Ctrl+K / ⌘K'])
+    await expect(help.locator('dd')).toHaveText([...words.keysAway])
     await expect(help.getByRole('textbox')).toHaveCount(0)
   })
 

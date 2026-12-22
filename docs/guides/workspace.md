@@ -168,7 +168,7 @@ running, or if it fails to load, the last accepted report stays visible.
 ## Names for accounts
 
 Work is billed to an organization and spent on one of its subscription accounts, which
-Valkama reads from the quota's readings. Under Settings → General → Accounts, each
+Valkama reads from the quota's readings. Under Settings → Accounts and quota, each
 organization the past year saw is listed with its id and its share of agent time, and under
 it each of its accounts: its UUID, or, where no reading names one, when its week resets.
 You can give an organization or an account a name or clear one. Analytics then labels the

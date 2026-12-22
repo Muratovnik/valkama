@@ -101,6 +101,14 @@ export const en = {
     createHint: 'Create a task · {key} while a task has focus',
     help: 'Keyboard shortcuts',
     panes: 'Move between visible tab groups',
+    shell: 'Panel and tabs',
+    tabWalk: 'Go to the next tab while a tab has focus',
+    tabMove: 'Move the focused tab',
+    tabClose: 'Close the focused tab',
+    readerClose: 'Close the open card, conversation or document',
+    railMove: 'Move the focused section, space or conversation',
+    railWidth: 'Resize the panel while its edge has focus',
+    railFold: 'Fold or unfold the panel while its edge has focus',
     open: 'Open the focused task',
     copyLink: 'Copy task link',
     previous: 'Focus previous item',
@@ -175,6 +183,7 @@ export const en = {
   },
   navigation: {
     home: 'Go to Spaces',
+    diagnosticsNew: 'New remarks in diagnostics: {count}',
     resize: 'Navigation width',
   },
   language: {
@@ -504,7 +513,7 @@ export const en = {
       'web-build-missing': {
         title: 'Interface build — Missing',
         detail: 'The built web interface is missing.',
-        fix: 'Run npm ci and then npm run build in the web directory.',
+        fix: 'Build the interface: run the command below in the web directory.',
       },
       ...doctorSkillMessages.en,
       ...doctorArchiveMessages.en,

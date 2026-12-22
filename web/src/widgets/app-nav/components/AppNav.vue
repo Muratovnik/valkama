@@ -23,6 +23,7 @@ import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
 import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
+import { useDiagnosticsSignal } from '@/widgets/app-nav/composables/useDiagnosticsSignal.ts'
 import { useNavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
@@ -57,6 +58,7 @@ import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 import { overlayAllowsPagePointer } from '@/shared/ui/overlayStack.ts'
 import { vScrimOpening } from '@/shared/ui/scrimOpenings.ts'
+import SemanticState from '@/shared/ui/SemanticState.vue'
 import SidePanel from '@/shared/ui/SidePanel.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { useDrawerWidth } from '@/shared/ui/useDrawerWidth.ts'
@@ -121,6 +123,11 @@ const planningIcon = computed(
 
 const systemModules = computed(() =>
   props.modules.filter((module) => module.navigation_group === 'system'),
+)
+
+const diagnosticsSignal = useDiagnosticsSignal()
+const signals = computed(() =>
+  diagnosticsSignal.value ? { settings: diagnosticsSignal.value } : undefined,
 )
 
 const navOpen = useNavOpen()
@@ -406,7 +413,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       />
       <VButton
         v-if="across"
-        v-tooltip.name="t('modules.label')"
+        v-tooltip.name="{ text: t('modules.label'), note: diagnosticsSignal }"
         class="nav-destinations"
         size="compact"
         variant="ghost"
@@ -421,6 +428,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           :size="18"
         />
         {{ t('modules.compactLabel') }}
+        <SemanticState
+          v-if="diagnosticsSignal"
+          dimension="integration-health"
+          state="degraded"
+          variant="dot"
+          label=""
+          aria-hidden="true"
+        />
       </VButton>
     </div>
 
@@ -621,6 +636,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
               :active="active"
               :badges="badges"
               :modules="systemModules"
+              :signals="signals"
               @navigate="forwardNavigate"
               @prefetch="forwardPrefetch"
             />
@@ -664,6 +680,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     <slot
       name="help"
       :open="helpOpen"
+      :rail="!across"
       :close="closeHelp"
     />
     <OverlayResizer

@@ -7,13 +7,21 @@ import { installAlerts } from './alertsFixtures.ts'
 import { installBackend } from './backend.ts'
 import { narrowDoctorReport } from './doctorFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { spaceScope } from './planningFixtures.ts'
+import { globalScope, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 /** What a part of the page says, its words run together. */
 const words = (part: Locator) => part.evaluate((node) => node.textContent?.trim() ?? '')
 
-async function openSettingsSection(page: Page, name: 'Diagnostics' | 'General' | 'Participation') {
+const SECTIONS = [
+  'General',
+  'Notifications',
+  'Accounts and quota',
+  'Participation',
+  'Diagnostics',
+] as const
+
+async function openSettingsSection(page: Page, name: (typeof SECTIONS)[number]) {
   await page.getByRole('tablist', { name: 'Settings section' }).getByRole('tab', { name }).click()
 }
 
@@ -40,14 +48,23 @@ test('Settings sections share one measure and one compact control lane', async (
   expect(await words(head)).toBe(await words(sectionControl))
 
   // Where each control is drawn from: a switch's track, whose target reaches past it.
-  const controlLefts = await page
-    .locator('.settings-general-control, .settings-alerts-control')
-    .evaluateAll((nodes) =>
-      nodes.map(
-        (node) => (node.querySelector('.toggle-track') ?? node).getBoundingClientRect().left,
-      ),
+  const controlLefts: number[] = []
+  for (const [section, control] of [
+    ['General', '.settings-general-control'],
+    ['Notifications', '.settings-alerts-control'],
+  ] as const) {
+    await openSettingsSection(page, section)
+    const controls = page.locator(control)
+    await expect(controls.first()).toBeVisible()
+    controlLefts.push(
+      ...(await controls.evaluateAll((nodes) =>
+        nodes.map(
+          (node) => (node.querySelector('.toggle-track') ?? node).getBoundingClientRect().left,
+        ),
+      )),
     )
-  expect(controlLefts.length).toBeGreaterThan(1)
+  }
+  expect(controlLefts.length).toBeGreaterThan(2)
   expect(Math.max(...controlLefts) - Math.min(...controlLefts)).toBeLessThan(2)
   expect(controlLefts[0] - (pageBox?.x ?? 0)).toBeGreaterThan((pageBox?.width ?? 0) * 0.48)
   expect(controlLefts[0] - (pageBox?.x ?? 0)).toBeLessThan((pageBox?.width ?? 0) * 0.53)
@@ -58,7 +75,7 @@ test('Settings sections share one measure and one compact control lane', async (
 
   for (const width of [1024, 816, 360]) {
     await page.setViewportSize({ width, height: 900 })
-    for (const section of ['General', 'Participation', 'Diagnostics'] as const) {
+    for (const section of SECTIONS) {
       await openSettingsSection(page, section)
       await expectNoSilentClipping(page, `English Settings ${section} at ${width}px`)
       const stage = await page.locator('.module-stage').boundingBox()
@@ -78,12 +95,11 @@ test('Settings has nothing to switch modules with and nothing the registry used 
   await expect(
     page.getByRole('heading', { name: 'Opening sessions and files', exact: true }),
   ).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Windows notifications' })).toBeVisible()
 
   // The module list is the build's, so there is no section that changes it.
   const sections = page.getByRole('tablist', { name: 'Settings section' }).getByRole('tab')
-  await expect(sections).toHaveText(['General', 'Participation', 'Diagnostics'])
-  for (const section of ['General', 'Participation', 'Diagnostics'] as const) {
+  await expect(sections).toHaveText([...SECTIONS])
+  for (const section of SECTIONS) {
     await openSettingsSection(page, section)
     for (const heading of ['Modules', 'Integrations', 'Project assignments'])
       await expect(page.getByRole('heading', { name: heading, exact: true })).toHaveCount(0)
@@ -99,7 +115,48 @@ test('Settings has nothing to switch modules with and nothing the registry used 
   ).toBeVisible()
 })
 
-test('the tabs stay reachable after scrolling to installation-wide settings on a phone', async ({
+test('notifications are two presses from any page, the switch on the first screen', async ({
+  page,
+}) => {
+  await installBackend(page)
+  await installAlerts(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(serializePlatformRoute({ module_id: 'analytics', scope: globalScope }))
+  await page.locator('.nav-item.module-settings').click()
+  await openSettingsSection(page, 'Notifications')
+  const installation = page.getByRole('region', { name: 'This Valkama installation' })
+  await expect(installation.getByRole('heading', { name: 'Windows notifications' })).toBeVisible()
+  await expect(
+    installation.getByRole('switch', { name: 'Show Valkama notifications' }),
+  ).toBeInViewport({ ratio: 1 })
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'Notifications' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+})
+
+test('an address of the quota switch from when General held it still leads to the switch', async ({
+  page,
+}) => {
+  await installBackend(page)
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'settings',
+      scope: globalScope,
+      state: { section: 'general', query: 'quota-poll' },
+    }),
+  )
+  await expect(page.getByRole('tab', { name: 'Accounts and quota' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(
+    page.getByRole('switch', { name: 'Check the Claude Code quota automatically' }),
+  ).toBeFocused()
+})
+
+test('the tabs stay reachable after scrolling to the last General settings on a phone', async ({
   page,
 }) => {
   await installBackend(page)
@@ -107,12 +164,9 @@ test('the tabs stay reachable after scrolling to installation-wide settings on a
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
   const tabs = page.getByRole('tablist', { name: 'Settings section' })
   const client = page.getByRole('region', { name: 'This browser or app' })
-  const installation = page.getByRole('region', { name: 'This Valkama installation' })
-  await expect(client.getByRole('heading', { name: 'Interface' })).toBeVisible()
-  await expect(installation.getByRole('heading', { name: 'Windows notifications' })).toBeVisible()
-  const quota = installation.getByRole('heading', { name: 'Subscription quota' })
-  await quota.scrollIntoViewIfNeeded()
-  await expect(quota).toBeInViewport()
+  const opening = client.getByRole('heading', { name: 'Opening sessions and files' })
+  await opening.scrollIntoViewIfNeeded()
+  await expect(opening).toBeInViewport()
   await expect(tabs).toBeInViewport()
   const participation = tabs.getByRole('tab', { name: 'Participation' })
   await participation.click()
@@ -125,8 +179,9 @@ test('the sections are tabs that open on Enter, since Diagnostics runs the check
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
   const strip = page.getByRole('tablist', { name: 'Settings section' })
-  const [general, participation, diagnostics] = [
+  const [general, alerts, participation, diagnostics] = [
     strip.getByRole('tab', { name: 'General' }),
+    strip.getByRole('tab', { name: 'Notifications' }),
     strip.getByRole('tab', { name: 'Participation' }),
     strip.getByRole('tab', { name: 'Diagnostics' }),
   ]
@@ -134,6 +189,10 @@ test('the sections are tabs that open on Enter, since Diagnostics runs the check
   await expect(panel).toHaveAttribute('aria-labelledby', (await general.getAttribute('id')) ?? '')
   await general.focus()
   // The arrows walk the tabs and open nothing: opening Diagnostics reads the installation.
+  await page.keyboard.press('ArrowRight')
+  await expect(alerts).toBeFocused()
+  await expect(alerts).toHaveAttribute('aria-selected', 'false')
+  await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await expect(participation).toBeFocused()
   await expect(participation).toHaveAttribute('aria-selected', 'false')
@@ -260,13 +319,9 @@ test('Russian diagnostic findings and expanded details fit within the card', asy
 // A setting whose control column is a stack — a caption over each of two places, a list of
 // checkboxes — is named on the line of the first thing in it, not half way down: «Claude
 // Code» stood 49px below the first place it names. A row of one control stays centred on it.
-test('a setting is named at the top of a stack and beside a single control', async ({ page }) => {
-  await installBackend(page)
-  await installAlerts(page)
-  await page.setViewportSize({ width: 1500, height: 1800 })
-  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
+const namedRows = async (page: Page) => {
   await expect(page.locator('.settings-row').first()).toBeVisible()
-  const rows = await page.locator('.settings-row').evaluateAll((all) =>
+  return page.locator('.settings-row').evaluateAll((all) =>
     all.map((row) => {
       const label = row.querySelector('.settings-row-label')
       const identity = row.querySelector('.settings-row-identity')?.getBoundingClientRect()
@@ -293,8 +348,18 @@ test('a setting is named at the top of a stack and beside a single control', asy
       }
     }),
   )
+}
+
+test('a setting is named at the top of a stack and beside a single control', async ({ page }) => {
+  await installBackend(page)
+  await installAlerts(page)
+  await page.setViewportSize({ width: 1500, height: 1800 })
+  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
+  const rows = await namedRows(page)
+  await openSettingsSection(page, 'Notifications')
+  await expect(page.getByRole('switch', { name: 'Show Valkama notifications' })).toBeVisible()
+  rows.push(...(await namedRows(page)))
   const stacks = rows.filter(({ stack }) => stack)
-  // Session opening belongs to this device. Shared notification settings follow it.
   expect(stacks.map(({ label }) => label)).toEqual([
     'Claude Code',
     'Codex',
@@ -318,18 +383,28 @@ for (const width of [1440, 1024, 390])
     await installAlerts(page)
     await page.setViewportSize({ width, height: 1800 })
     await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
-    const switches = page.locator('.settings-page').getByRole('switch')
-    await expect(switches.first()).toBeVisible()
-    const edges = await switches.evaluateAll((all) =>
-      all.map((control) => ({
-        name: control.getAttribute('aria-label') ?? '',
-        track: control.querySelector('.toggle-track')?.getBoundingClientRect().left ?? Number.NaN,
-        column:
-          control.closest('.settings-row-control')?.getBoundingClientRect().left ?? Number.NaN,
-      })),
-    )
+    const edges: { column: number; name: string; track: number }[] = []
+    for (const [section, held] of [
+      ['General', 2],
+      ['Notifications', 1],
+      ['Accounts and quota', 1],
+    ] as const) {
+      await openSettingsSection(page, section)
+      const switches = page.locator('.settings-page').getByRole('switch')
+      await expect(switches).toHaveCount(held)
+      edges.push(
+        ...(await switches.evaluateAll((all) =>
+          all.map((control) => ({
+            name: control.getAttribute('aria-label') ?? '',
+            track:
+              control.querySelector('.toggle-track')?.getBoundingClientRect().left ?? Number.NaN,
+            column:
+              control.closest('.settings-row-control')?.getBoundingClientRect().left ?? Number.NaN,
+          })),
+        )),
+      )
+    }
     console.log(`switch-edges-${width}: ${JSON.stringify(edges)}`)
-    expect(edges.length, 'the switches of Settings').toBeGreaterThan(1)
     for (const { name, track, column } of edges)
       expect(Math.abs(track - column), `${name}: the track on the column's edge`).toBeLessThan(0.5)
   })

@@ -98,6 +98,8 @@ export function buttonNamed(name: string) {
 
 export function resetOutsideWorld() {
   localStorage.clear()
+  // No check of diagnostics is due, so the rail asks for none.
+  localStorage.setItem('valkama-diagnostics', '{"nextAt":9e15}')
   say.mockReset()
   opened.mockReset()
   vi.spyOn(window, 'open').mockImplementation((...args) => {

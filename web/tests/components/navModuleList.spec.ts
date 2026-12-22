@@ -29,6 +29,16 @@ function mountList(modules: ModuleManifest[], heading: string) {
   })
 }
 
+it('says in words what the dot of an entry stands for, and draws none without them', async () => {
+  const list = mountList([planning, sessions], 'Spaces')
+  const entry = () => list.get('.module-sessions')
+  expect(list.find('.nav-item-signal').exists()).toBe(false)
+  await list.setProps({ signals: { sessions: 'Two things nobody has looked at' } } as object)
+  expect(list.findAll('.nav-item-signal')).toHaveLength(1)
+  expect(entry().find('.nav-item-signal').attributes('aria-hidden')).toBe('true')
+  expect(entry().attributes('data-tooltip')).toContain('Two things nobody has looked at')
+})
+
 describe('rail group heading', () => {
   // A group whose one entry is already called by the group's name printed the
   // word twice, one above the other. The heading stays in the document so the

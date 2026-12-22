@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One group of the General settings: its heading, then its rows. No paragraph stands under
+ * One group of a Settings tab: its heading, then its rows. No paragraph stands under
  * the heading to say what the group is for: its rows say it, and what a control does that
  * its words do not is its own hint, a field's hint or a `detail` on the control.
  *
@@ -25,6 +25,10 @@ defineProps<{ title: string }>()
 <style scoped>
 .settings-group {
   min-width: 0;
+
+  & + & {
+    border-top: 1px solid var(--color-rule-strong);
+  }
 }
 
 .settings-group-head {

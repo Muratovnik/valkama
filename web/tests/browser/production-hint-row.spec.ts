@@ -105,14 +105,21 @@ for (const width of [1440, 1024]) {
 
     test('a setting’s hint stands beside its control, inside its own row', async ({ page }) => {
       await installBackend(page)
-      await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
-      const rows = page.locator('.settings-sheet .settings-row')
-      await expect(rows.first()).toBeVisible()
-      const swept = await sweepRows(page, rows, '.settings-sheet .settings-row')
-      // The colours, the alerts' switch, the check of the connection and the opening lanes: eight
-      // of the sheet's seventeen rows show a hint, and the others' labels are whole.
-      expect(swept.pointed.length).toBeGreaterThan(4)
-      expect(swept.found).toEqual([])
+      // The colours and the opening lanes, then the check of the notifications: the labels
+      // are whole and show none.
+      for (const [section, atLeast] of [
+        ['general', 3],
+        ['alerts', 1],
+      ] as const) {
+        await page.goto(
+          serializePlatformRoute({ module_id: 'settings', scope: spaceScope, state: { section } }),
+        )
+        const rows = page.locator('.settings-sheet .settings-row')
+        await expect(rows.first()).toBeVisible()
+        const swept = await sweepRows(page, rows, '.settings-sheet .settings-row')
+        expect(swept.pointed.length, section).toBeGreaterThanOrEqual(atLeast)
+        expect(swept.found, section).toEqual([])
+      }
     })
 
     test('a step’s hint stands beside its action, inside its own step', async ({ page }) => {

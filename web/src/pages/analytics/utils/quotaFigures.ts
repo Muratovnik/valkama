@@ -29,12 +29,12 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
  */
 import { momentAtOffset } from '@/shared/lib/periodDays.ts'
 
-/** Where the owner switches the quota poll on: the general settings, which hold «Quota». */
+/** Where the owner switches the quota poll on: the settings tab that holds the quota. */
 export const pollSettingsHref = () =>
   serializePlatformRoute({
     module_id: 'settings',
     scope: { kind: 'global' },
-    state: { section: 'general' },
+    state: { section: 'accounts' },
   })
 
 /** The windows a section of the quota shows. */

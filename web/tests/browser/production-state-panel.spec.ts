@@ -106,7 +106,13 @@ test('a failed read of the alerts lies inside its settings group, apart from the
   await page.route('**/api/alerts/settings', (route) =>
     route.fulfill({ status: 503, json: { error: { code: 'busy' } } }),
   )
-  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'settings',
+      scope: spaceScope,
+      state: { section: 'alerts' },
+    }),
+  )
   const group = page.locator('.settings-group').filter({ hasText: 'Windows notifications' })
   const panel = group.locator('.platform-state-panel')
   // The panel is visible while the read is still under way, where its background is clear; the

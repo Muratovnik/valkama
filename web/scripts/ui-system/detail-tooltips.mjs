@@ -203,6 +203,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'what a press on a link does, and the whole value a link shows the start of',
   ],
   [
+    'shared/ui/SegmentedControl.vue <button> v-tooltip.detail="segmentHint(option)"',
+    'what its dot stands for, on a segment that bears one; while its own words are cut, they come first, whole',
+  ],
+  [
     'shared/ui/SessionStart.vue <span> v-tooltip.detail="hiddenId"',
     'the whole session id, of which the line prints the start',
   ],
@@ -213,6 +217,10 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     'widgets/app-nav/components/NavConnectionButton.vue <button> v-tooltip.detail="{ text: hint, words: status }"',
     'that a press refreshes now, and while the connection is lost what was lost; while its own words are cut, they come first, whole',
+  ],
+  [
+    'widgets/app-nav/components/NavModuleList.vue <button> v-tooltip.detail="{ text: signals[module.module_id], words: title }"',
+    'what the dot of an entry stands for, on one that bears it; while its own words are cut, they come first, whole',
   ],
   [
     'widgets/app-nav/components/NavWorkFold.vue <button> v-tooltip.detail="hint"',

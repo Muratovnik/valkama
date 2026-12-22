@@ -18,7 +18,7 @@
  * On a board the tab identifies the module. Its toolbar opens the same choices in
  * a dialog, with actions for this space together and creation separate.
  * `data-scope-choice` identifies the board trigger, space and project selectors
- * and the space-menu on pages with a full bar.
+ * and the space-menu on pages with a full bar, which stands there only for a space it acts on.
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -257,6 +257,7 @@ function chooseProject(value: string) {
   )
 }
 
+const NEW_SPACE = 'new-space'
 const spaceWindow = useSpaceWindow()
 const spaceEntries = computed<SpaceAction[]>(() => {
   const { scope } = props
@@ -267,7 +268,7 @@ const spaceEntries = computed<SpaceAction[]>(() => {
   return [
     ...actions,
     {
-      key: 'new-space',
+      key: NEW_SPACE,
       kind: 'action',
       label: t('spaceWindow.createEntry'),
       icon: 'plus',
@@ -276,6 +277,12 @@ const spaceEntries = computed<SpaceAction[]>(() => {
     },
   ]
 })
+
+/**
+ * On a page's bar the menu is of the space chosen there. With none, or with one this window
+ * cannot edit, it would open on «New space…» alone, which a report is no place for.
+ */
+const menuShown = computed(() => spaceEntries.value.some(({ key }) => key !== NEW_SPACE))
 
 const selectedProject = computed(() =>
   selectedProjectValue.value === ALL_PROJECTS
@@ -420,7 +427,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
     >
       <Choices />
       <div
-        v-if="spaceEntries.length"
+        v-if="menuShown"
         class="space-menu"
         data-scope-choice="space-menu"
         :class="{ 'is-unknown': !scopeKnown }"

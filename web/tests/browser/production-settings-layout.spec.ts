@@ -22,9 +22,11 @@ import { test } from './test.ts'
 
 const WIDTHS = [1280, 390] as const
 
-async function openSettings(page: Page, width: number) {
+async function openSettings(page: Page, width: number, section = 'general') {
   await page.setViewportSize({ width, height: 900 })
-  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
+  await page.goto(
+    serializePlatformRoute({ module_id: 'settings', scope: spaceScope, state: { section } }),
+  )
 }
 
 async function openDiagnostics(page: Page, width: number) {
@@ -142,7 +144,7 @@ const switchedOff = READINESS_CASES.find(({ name }) => name === 'switched-off')?
 async function readReadiness(page: Page, width: number) {
   await installBackend(page)
   await installAlerts(page, { status: switchedOff })
-  await openSettings(page, width)
+  await openSettings(page, width, 'alerts')
   const row = page.locator('.settings-row').filter({ hasText: 'Readiness' })
   await expect(row.locator('.settings-alerts-detail')).toBeVisible()
   return row.evaluate((element) => {
@@ -305,7 +307,7 @@ for (const locale of ['en', 'ru'] as const)
     await installBackend(page)
     await openSettings(page, 320)
     const track = `[role="tablist"][aria-label="${SECTIONS[locale]}"]`
-    await expect(page.locator(`${track} [role="tab"]`)).toHaveCount(3)
+    await expect(page.locator(`${track} [role="tab"]`)).toHaveCount(5)
     await page.evaluate(() => document.fonts.ready)
     /** How many tabs each line holds. */
     const lines = async () => {
@@ -327,14 +329,14 @@ for (const locale of ['en', 'ru'] as const)
         .poll(
           async () => {
             const [tabs] = await segmentLines(page, [track])
-            return tabs?.lines.flat().length === 3 ? missesOf(tabs) : ['the three tabs not drawn']
+            return tabs?.lines.flat().length === 5 ? missesOf(tabs) : ['the five tabs not drawn']
           },
           { message: `${locale} at ${width}px` },
         )
         .toEqual([])
     }
     await page.setViewportSize({ width: 1280, height: 900 })
-    await expect.poll(lines).toEqual([3])
+    await expect.poll(lines).toEqual([5])
   })
 
 /**
@@ -356,7 +358,13 @@ async function openAccounts(page: Page, width: number, locale: 'en' | 'ru') {
     })
   })
   await page.setViewportSize({ width, height: 900 })
-  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'settings',
+      scope: globalScope,
+      state: { section: 'accounts' },
+    }),
+  )
   await expect(page.locator('[data-account-row="account"]')).toHaveCount(5)
   await expect(page.locator('[data-account-row="organization"]')).toHaveCount(6)
   await page.evaluate(() => document.fonts.ready)
