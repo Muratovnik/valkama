@@ -261,7 +261,8 @@ class ModuleRegistryTests(unittest.TestCase):
         )
 
     def test_volumes_state_admits_both_label_forms(self) -> None:
-        """Volumes keeps a literal label or a list of labels, always requiring every one."""
+        """Volumes keeps a literal label or a list of labels, always requiring every one,
+        and the section the reader chose."""
 
         volumes = next(
             item["manifest"]
@@ -272,6 +273,7 @@ class ModuleRegistryTests(unittest.TestCase):
         self.assertIn("label", allowed)
         self.assertIn("labels", allowed)
         self.assertNotIn("labelsMatch", allowed)
+        self.assertIn("section", allowed)
         self.assertEqual(len(allowed), len(set(allowed)))
 
     def test_each_volumes_read_model_is_a_read_planning_serves(self) -> None:

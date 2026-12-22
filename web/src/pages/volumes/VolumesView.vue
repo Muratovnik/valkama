@@ -2,7 +2,7 @@
 /**
  * How much work stands in each state of a scope, what each goal took and has left, the work
  * outside goals, how work flowed in a period and the done work estimates are judged by: one read
- * of `GET /api/planning/volumes` (`useVolumesRead`), with a local choice of sections. The scope,
+ * of `GET /api/planning/volumes` (`useVolumesRead`), with a choice of sections. The scope,
  * coverage warnings and numbers stay visible for every choice.
  *
  * The space and the project are the context bar's, as Agent decisions and Participation take
@@ -11,7 +11,8 @@
  * the sections (`PeriodBar`), which stays in place while they scroll. Under the kind and label
  * filter only matching tasks add up, and the goals' count at acceptance stands as «—» with its
  * reason. The label's choice offers the labels the read itself names: a label outside it would
- * narrow nothing. The view is the page's address: a reload or a pasted link reads it back.
+ * narrow nothing. The view, its section with it, is the page's address: a reload or a pasted
+ * link reads it back.
  *
  * On top stand the numbers (`VolumesNumbers`); an open category's opens the board narrowed to it,
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
@@ -29,7 +30,7 @@
  * its own height, which the goals' table frame is held to (`volumes-panel`), so a bar of two rows
  * on a phone leaves it no less room than it has.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import VolumesCommits from '@/pages/volumes/components/VolumesCommits.vue'
@@ -45,8 +46,8 @@ import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.t
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
 import { volumeDays } from '@/pages/volumes/utils/volumeDays.ts'
 import type { VolumesTarget } from '@/pages/volumes/utils/volumesTargets.ts'
-import { readView, writeView } from '@/pages/volumes/utils/volumesView.ts'
-import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
+import { readView, SECTIONS, writeView } from '@/pages/volumes/utils/volumesView.ts'
+import type { Section, ShownSection, VolumesView } from '@/pages/volumes/utils/volumesView.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 import PeriodRefresh from '@/widgets/period-bar/components/PeriodRefresh.vue'
@@ -86,12 +87,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const sections = ['goals', 'outside', 'flow', 'estimates'] as const
-type Section = (typeof sections)[number]
-const pickedSection = ref<Section | 'all' | null>(null)
 const sectionOptions = computed(() => [
   { value: 'all' as const, label: t('volumes.sections.all') },
-  ...sections.map((value) => ({ value, label: t(`volumes.${value}.label`) })),
+  ...SECTIONS.map((value) => ({ value, label: t(`volumes.${value}.label`) })),
 ])
 
 const view = computed(() => readView(props.routeState))
@@ -111,7 +109,8 @@ const { barWords, choosePeriod, now, order, periods, readDate, today } = useRepo
 )
 
 const read = useVolumesRead({
-  view: () => ({ ...view.value, scope: props.scope }),
+  // Every section stands on the one read, so choosing another asks for nothing.
+  view: () => ({ ...view.value, section: undefined, scope: props.scope }),
   query: () => {
     const asOf = readDate()
     const days = periodDays(view.value, asOf)
@@ -140,12 +139,12 @@ const snapshotTime = computed(() => {
 
 /** Start with the goals when present. In a space with none, the work outside goals
  * remains visible alongside the explanation. A reader's choice wins across filters. */
-const section = computed(() => pickedSection.value ?? (shown.value?.goals.length ? 'goals' : 'all'))
+const section = computed(() => view.value.section ?? (shown.value?.goals.length ? 'goals' : 'all'))
 const showsSection = (value: Section) => section.value === 'all' || section.value === value
 const report = useTemplateRef<HTMLElement>('report')
 
-async function chooseSection(value: Section | 'all') {
-  pickedSection.value = value
+async function chooseSection(value: ShownSection) {
+  change({ section: value })
   await nextTick()
   report.value?.scrollIntoView?.({ block: 'start' })
 }
@@ -168,10 +167,7 @@ const commits = useVolumesCommits(
 )
 const { open: commitsOpen, unread: commitsUnread, said: attachNotice } = commits
 const commitsScope = computed(() => JSON.stringify([space.value, project.value]))
-watch(commitsScope, () => {
-  commits.reset()
-  pickedSection.value = null
-})
+watch(commitsScope, commits.reset)
 
 function open(target: VolumesTarget) {
   if (read.pending.value) return

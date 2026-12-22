@@ -5244,7 +5244,7 @@ It keeps labels already seen for this scope and period and the labels in the
 link, so narrowing the result leaves other choices available. Only matching tasks contribute to the numbers
 and goal rows. A goal's count at acceptance covers the whole goal, so under
 a filter it shows «—» and the reason. A choice updates the period, dates,
-kinds and labels in the address. Older links with one kind or label still work.
+kinds, labels and section in the address. Older links with one kind or label still work.
 
 At the top, the current snapshot groups open categories, «Waiting for me» and «Commits on no
 card». The second group names its date range and shows Done and Cancelled. The figures align
@@ -5300,7 +5300,8 @@ line, the server's reason under the field. Past the most one read answers, the l
 newest and says how many there are; a list that could not be read says so with a retry, and the
 number says «—» until it is read.
 
-When the result includes goals, the page opens on them. Otherwise it shows all sections.
+An address that names no section opens on the goals when the result includes any, and
+otherwise shows all sections.
 The section selector changes which parts of the current read are visible. It keeps the
 filters, table order and open branches and brings the selected report into view.
 A progress bar beside each count shows the share
