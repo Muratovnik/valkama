@@ -218,13 +218,15 @@ const { columnWidth, measured } = useColumnFit(flatRoot, flatRoot, () => columns
 let openedSpace: string | undefined
 watch(
   [flatRoot, () => props.spaceId, measured],
-  ([board, space, { width }]) => {
+  async ([board, space, { width }]) => {
     if (!board || width === null || openedSpace === space) return
     openedSpace = space
     if (props.filtered || board.scrollLeft || board.contains(document.activeElement)) return
 
     const first = firstColumn.value
     if (!first || first === columns.value[0]) return
+    // The width can be known in the flush that mounts the board, before the columns take it.
+    await nextTick()
     const target = board.querySelector(`[data-column-track="${first.state.state_id}"]`)
     if (target) showAcross(target)
   },
