@@ -268,14 +268,12 @@ describe('one population above the stage', () => {
     await getButton(empty, messages.en.workItem.create).trigger('click')
     expect(empty.emitted('create')).toHaveLength(1)
     empty.unmount()
-    const hidden = workspace({ routeState: { query: 'nothing matches this title' } })
+    const hidden = workspace({ routeState: { query: 'no such title' } })
     expect(hidden.text()).toContain(
       messages.en.workBrief.hidden.replace('{count}', String(space.length)),
     )
-    // The filter reads titles alone, so the words go on to the finder, which reads the texts.
-    const everywhere = 'Search for “nothing matches this title” in all projects'
-    await getButton(hidden, everywhere).trigger('click')
-    expect(hidden.emitted('find')).toEqual([['nothing matches this title']])
+    await getButton(hidden, 'Search for “no such title” in all projects').trigger('click')
+    expect(hidden.emitted('find')).toEqual([['no such title']])
     const reset = hidden
       .findAll<HTMLButtonElement>('button')
       .filter((button) => button.text().startsWith(messages.en.workItem.filter.reset))

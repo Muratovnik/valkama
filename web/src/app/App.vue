@@ -303,10 +303,8 @@ function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
 }
 const navigateModule = (module_id: ModuleId) =>
   module_id === 'planning' ? goHome() : resume({ module_id, scope: operatingScope.value })
-function openFromRail(next: PlatformRoute) {
-  if (next.entity) writeRoute(next)
-  else resume(next, resumeScope)
-}
+const openFromRail = (next: PlatformRoute) =>
+  next.entity ? writeRoute(next) : resume(next, resumeScope)
 function readSession(target: TranscriptTarget, title: string, space: string) {
   if (target.client === 'other') void openSession(target.session_id)
   else openConversation(target, title, space)
@@ -401,7 +399,9 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   contextReady,
   scope: operatingScope,
   loadContext,
-  refresh: async () => moduleStage.value?.refresh(),
+  refresh: async () => {
+    await moduleStage.value?.refresh()
+  },
   switchScope,
 })
 
