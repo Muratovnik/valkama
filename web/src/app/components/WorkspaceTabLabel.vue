@@ -60,6 +60,8 @@ const qualified = computed(() => props.tab.parts[0]?.includes(' · '))
 
 <style scoped>
 .workspace-tab {
+  /* Its hidden words are placed absolutely: held here, they scroll away with the tab. */
+  position: relative;
   display: flex;
   gap: var(--space-1);
   align-items: center;

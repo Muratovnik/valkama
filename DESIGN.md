@@ -1063,7 +1063,11 @@ Keep keyboard focus on the same strip after a local reorder, even when another
 group owns the address. A glyph distinguishes the kind of material. Let names
 use the available width before clipping. Where names
 start alike, keep enough of the beginning to recognise it and show the word
-that tells them apart. Bring the selected tab into view. Each close belongs
+that tells them apart. A card's tab says its number and the beginning of its title.
+The board the selected card stands on, or else the strip's first board, keeps its place in the
+order and stays at the strip's start while the others scroll under it. A strip under
+640px has no room for it beside the tab being read, so there it scrolls with the rest. Bring
+the selected tab into view, clear of that board. Each close belongs
 to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.

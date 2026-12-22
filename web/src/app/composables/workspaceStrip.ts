@@ -1,0 +1,52 @@
+/** How a strip lays its tabs out: which board it keeps in sight, and the room each one has. */
+import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
+
+interface StripTab {
+  key: string
+  kind: string
+  label: string
+  board?: boolean
+  boardKey?: string
+}
+
+/** Below this a strip has no room for the board beside the tab being read. */
+const PINNED_FROM = 640
+
+/** The board a strip keeps in sight: the one the selected card stands on, or its first. */
+function pinnedIn(tabs: readonly StripTab[], selected: string | null, width: number) {
+  if (width < PINNED_FROM) return -1
+  const board = tabs.find((tab) => tab.key === selected)?.boardKey ?? selected
+  const own = tabs.findIndex((tab) => tab.board && tab.key === board)
+  return own < 0 ? tabs.findIndex((tab) => tab.board) : own
+}
+
+function columnOf({ kind, label }: StripTab, pinned: boolean) {
+  if (pinned) return 'max-content'
+  if (kind === 'card') return 'var(--card-tab)'
+  return label.length > 12 ? 'var(--long-tab)' : 'max-content'
+}
+
+/** A card's number already tells it apart, so it keeps the number and the title's beginning. */
+export function stripLabelParts(tab: StripTab, tabs: readonly StripTab[]) {
+  return tab.kind === 'card' ? [tab.label] : workspaceLabelParts(tab.label, tabs)
+}
+
+export function stripLayout<T extends StripTab>(
+  listed: readonly T[],
+  selected: string | null,
+  width: number,
+) {
+  const pinned = pinnedIn(listed, selected, width)
+  return {
+    pinned,
+    index: listed.findIndex((tab) => tab.key === selected),
+    columns: listed.map((tab, place) => columnOf(tab, place === pinned)).join(' '),
+    tabs: listed.map((tab, place) => ({
+      ...tab,
+      pinned: place === pinned,
+      column: place + 1,
+      // A sticky close button needs the rest of the row to travel along, as its tab does.
+      closeColumn: place === pinned ? `${place + 1} / -1` : place + 1,
+    })),
+  }
+}
