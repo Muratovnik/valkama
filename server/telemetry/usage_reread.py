@@ -2,11 +2,12 @@
 
 A run is stale when an older reading wrote its rows (`usage_store.READING`), when a
 request it counted moved to another run, when a price arrived for tokens it holds
-without a cost, or when it holds a question to the person as a permission. `Reader.run_pass` reads what is new (`Collector.run_pass`) and only when
-nothing new is left reads stale runs again, one run per transaction, through the rebuild
-(`usage_rebuild.rebuild_run`). It starts none after the pass's deadline, so live reading
-never waits for history, and it says there is more to do while any run waits, so the
-next pass comes as soon as one after a backlog does.
+without a cost, when it may count a history its thread was forked with, or when it holds a
+question to the person as a permission. `Reader.run_pass` reads what is new
+(`Collector.run_pass`) and only when nothing new is left reads stale runs again, one run
+per transaction, through the rebuild (`usage_rebuild.rebuild_run`). It starts none after
+the pass's deadline, so live reading never waits for history, and it says there is more to
+do while any run waits, so the next pass comes as soon as one after a backlog does.
 
 - No liveness file, no reading again: observed time would come back as estimated.
 - Before the first run of a process is read again there is a verified snapshot of the
@@ -20,9 +21,10 @@ next pass comes as soon as one after a backlog does.
   without a cost of a model this table prices (`mark_priced`).
 - At its first pass a reader also makes stale the runs whose timeline calls a question to
   the person a permission, as a reader before `usage_timeline` told them apart wrote it
-  (`mark_questions`). `READING` stays: every other run's rows are right, and raising it
-  would read the whole history again and hide the timeline of each run whose transcript
-  is gone.
+  (`mark_questions`), and the Codex runs that may count the requests of the thread theirs
+  was forked from, as a reader before `usage_steps.COPY` did (`mark_copies`). `READING`
+  stays: every other run's rows are right, and raising it would read the whole history
+  again and hide the timeline of each run whose transcript is gone.
 - A run that cannot be read again (its transcript is gone, shorter, changed, unreadable,
   unknown, or the rebuild failed) is tried once per staleness: the refusal is kept with
   the run, for the reading it was refused for, and the run waits until it is stale anew.
@@ -55,12 +57,13 @@ from .. import store, transcript_roots
 from ..hooks.asked import QUESTION_TOOL
 from ..hooks.light import UnwritableError, open_light
 from ..sqlite_snapshot import write_transaction
-from . import liveness, usage_prices, usage_rebuild
+from . import liveness, rollouts, usage_prices, usage_rebuild
 from .usage_collect import PASS_SECONDS, Collector, Rereading
 from .usage_prices import PRICE_BOOK
 from .usage_states import CALL, HUMAN_PERMISSION
+from .usage_steps import COPY, COPY_SECONDS
 from .usage_store import READING, UNPRICED_RUNS
-from .usage_targets import Target
+from .usage_targets import CODEX, Target
 
 #: How long one pass of `read_all` lasts, which is how often it says how far it got.
 LINE_SECONDS = 10.0
@@ -133,10 +136,43 @@ def mark_questions(conn: sqlite3.Connection) -> int:
     timeline it has over one word. How many runs it marked.
     """
 
+    return _mark(conn, _MISNAMED_QUESTIONS)
+
+
+#: The Codex runs with tokens spent within `COPY_SECONDS` of their first record, which is
+#: when a copied history is stamped, whose memo does not say whether there was one: a
+#: reader that knows of copies has not read them. One whose file Codex rewrote under one
+#: time is read again too, once, to the same rows.
+_EARLY_TOKENS = f"""
+WITH early AS MATERIALIZED (
+    SELECT DISTINCT run.id FROM usage_runs AS run
+    JOIN usage_segments AS part ON part.run_id = run.id
+    WHERE run.client = '{CODEX}' AND run.reading >= ? AND run.status = 'reading'
+    AND julianday(part.ended_at) <= julianday(run.first_at, '+{COPY_SECONDS} seconds')
+    AND COALESCE(part.input_tokens, 0) + COALESCE(part.cached_read_tokens, 0)
+        + COALESCE(part.output_tokens, 0) > 0
+)
+SELECT run.id, run.path, run.read_offset FROM early JOIN usage_runs AS run ON run.id = early.id
+WHERE json_type(run.state, '$.codex.{COPY}') IS NULL"""  # noqa: S608 - fixed words
+
+
+def mark_copies(conn: sqlite3.Connection) -> int:
+    """Make stale every Codex run that may count requests of the thread it was forked from.
+
+    Only a run whose transcript still holds what was read, as `mark_questions`. How many
+    runs it marked.
+    """
+
+    return _mark(conn, _EARLY_TOKENS)
+
+
+def _mark(conn: sqlite3.Connection, query: str) -> int:
+    """Make stale the runs a query finds by `READING`, but those that cannot be read again."""
+
     runs = [
         (int(run_id),)
-        for run_id, path, offset in conn.execute(_MISNAMED_QUESTIONS, (READING,))
-        if _holds(str(path), int(offset))
+        for run_id, path, offset in conn.execute(query, (READING,))
+        if transcript_roots.readable(str(path)) and rollouts.holds(str(path), int(offset))
     ]
     if runs:
         with write_transaction(conn):
@@ -146,13 +182,6 @@ def mark_questions(conn: sqlite3.Connection) -> int:
                 runs,
             )
     return len(runs)
-
-
-def _holds(path: str, offset: int) -> bool:
-    try:
-        return transcript_roots.readable(path) and os.path.getsize(path) >= offset
-    except OSError:
-        return False
 
 
 #: The usage runs by where their reading stands: current, waiting to be read again, or
@@ -220,7 +249,7 @@ class Reader:
         self.conn = conn
         self.store_path = store_path
         self._priced = False
-        self._questions = False
+        self._corrected = False
         self._prepared: _Prepared | None = None
         self._roots: tuple[str, ...] = ()
         #: A run read in part, the collector reading it and how far it got: resumed first.
@@ -238,9 +267,10 @@ class Reader:
         if not self._priced:
             mark_priced(self.conn)
             self._priced = True
-        if not self._questions and os.path.isfile(liveness.path_for(self.store_path)):
+        if not self._corrected and os.path.isfile(liveness.path_for(self.store_path)):
             mark_questions(self.conn)
-            self._questions = True
+            mark_copies(self.conn)
+            self._corrected = True
         remaining = deadline - time.monotonic()
         if remaining <= 0 or self.collector.run_pass(report, remaining):
             self._prepared = None

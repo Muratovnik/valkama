@@ -402,6 +402,11 @@ class CodexRun:
         self._responses = 0
         self._thread = thread
 
+    def meta(self, at: float, thread: str) -> None:
+        """Another thread's first record, as a history copied from it brings one."""
+
+        self._row(at, "session_meta", {"id": thread, "timestamp": stamp(at)})
+
     def compress(self, *, sized: bool = True) -> Path:
         """Compress the rollout in place as Codex does a cold one: `<name>.zst` beside it,
         the plain file gone. `sized=False` writes a stream that declares no size."""
@@ -449,12 +454,15 @@ class CodexRun:
         initiator: str | None = None,
         parent_turn: str | None = None,
         attributed: bool = True,
+        turn: str | None = None,
     ) -> None:
         """A turn's start. `initiator` is the path of the agent that started it, which a
         client writes in a child thread whose parent started the turn and leaves null for a
         person's; an older client writes no attribution at all (`attributed=False`)."""
 
         payload: dict[str, object] = {"type": "task_started"}
+        if turn is not None:
+            payload["turn_id"] = turn
         if attributed:
             payload["turn_attribution"] = {
                 "turn_trigger": trigger,

@@ -26,10 +26,11 @@ from server.telemetry import (
     usage_prices,
     usage_rebuild,
     usage_reread,
+    usage_steps,
     usage_timeline,
 )
 from server.telemetry.usage_store import READING
-from tests.usage_fixtures import HOUR, ORG_A, Case, ClaudeRun, advised, stamp, usage
+from tests.usage_fixtures import HOUR, ORG_A, Case, ClaudeRun, CodexRun, advised, stamp, usage
 
 #: A pass's budget: at one second per run it starts three.
 BUDGET = 2.5
@@ -826,6 +827,54 @@ class MisnamedQuestionTests(RereadCase):
         # A run whose transcript is gone keeps the timeline it has.
         self.assertEqual(READING, self.run_row("gone")["reading"])
         self.assertEqual("human.permission", self.waits("gone")[-1])
+
+
+class CopiedHistoryTests(RereadCase):
+    """A Codex run that counted the thread it was forked from is read again, and no other."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        runs = {name: self.forked(name) for name in ("forked", "cold", "gone")}
+        self.forked("whole", copied=False)
+        # What the reader wrote before it told a copied history from the thread's own.
+        with mock.patch.object(usage_steps, "_copied", lambda _at, _memo: False):
+            self.read()
+        self.reader.execute("UPDATE usage_runs SET state = json_remove(state, '$.codex.copy')")
+        for name in runs:
+            self.assertEqual(90_040, self.tokens("input_tokens", name))
+        # Codex compresses a cold rollout: fewer bytes on disk than were read from it.
+        packed = runs["cold"].compress()
+        self.assertLess(packed.stat().st_size, self.run_row("cold")["read_offset"])
+        runs["gone"].path.unlink()
+
+    def forked(self, name: str, *, copied: bool = True) -> CodexRun:
+        path = self.root / "codex" / "2030/03/04" / f"rollout-{name}.jsonl"
+        run = CodexRun(path, name, forked_from_id="earlier")
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES (?, 'codex', ?, 'active', ?, ?)",
+            (name, str(path), stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+        if copied:
+            run.token_count(0.1, {"input_tokens": 90_000}, {"input_tokens": 90_000})
+        run.settings(3)
+        run.started(3)
+        run.token_count(20, {"input_tokens": 90_040}, {"input_tokens": 40})
+        run.complete(21)
+        return run
+
+    def test_only_the_runs_that_can_be_read_again_are_and_once(self) -> None:
+        for _ in range(2):
+            # Each reader is a start of its own.
+            drain(usage_reread.Reader(self.reader, self.store_path))
+        self.assertEqual(
+            sorted(self.run_row(name)["id"] for name in ("forked", "cold")), sorted(self.attempts)
+        )
+        for name, tokens in (("forked", 40), ("cold", 40), ("gone", 90_040), ("whole", 40)):
+            with self.subTest(run=name):
+                self.assertEqual(tokens, self.tokens("input_tokens", name))
+                self.assertEqual(READING, self.run_row(name)["reading"])
 
 
 #: A model the price table did not list when its tokens were read.
