@@ -23,7 +23,7 @@ from server import store, store_backups
 from server.planning import service
 from server.planning import words as planning_words
 from server.store_identity import metadata
-from tests import SUITE_STORE
+from tests import PROFILE_STORE, SUITE_STORE
 
 
 class WindowsRefusalError(PermissionError):
@@ -487,5 +487,6 @@ class StoreIsolationTests(unittest.TestCase):
     def test_the_suite_points_the_store_somewhere_disposable(self) -> None:
         configured = os.environ.get("VALKAMA_DB", "")
         self.assertTrue(configured, "importing tests must set VALKAMA_DB")
-        canonical = os.path.join(os.path.expanduser("~"), ".valkama", "valkama.sqlite3")
-        self.assertNotEqual(os.path.abspath(canonical).lower(), os.path.abspath(configured).lower())
+        self.assertNotEqual(
+            os.path.abspath(PROFILE_STORE).lower(), os.path.abspath(configured).lower()
+        )

@@ -22,10 +22,8 @@ from server.hooks import held_note
 from server.planning import held, item_projects, request_model, requests, service
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
+from tests import PROFILE_STORE
 from tests.registry_fixtures import project_entry, registry_bytes
-
-#: The store a test must never touch: the default one, read before a test moves the home.
-LIVE_STORE = os.path.join(os.path.expanduser("~"), ".valkama", "valkama.sqlite3")
 
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 OTHER = "019a3c2e-6c8e-7c11-9e0f-2f4b6d8a1c3e"
@@ -586,7 +584,7 @@ class RecipientTests(unittest.TestCase):
         self.path = os.path.join(directory.name, "valkama.sqlite3")
         self.environ = {
             "VALKAMA_DB": self.path,
-            "VALKAMA_PROTECTED_STORE": LIVE_STORE,
+            "VALKAMA_PROTECTED_STORE": PROFILE_STORE,
             "HOME": directory.name,
             "USERPROFILE": directory.name,
             # No registry there: no item has a root, and the live one is never read.

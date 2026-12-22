@@ -308,6 +308,64 @@ print(json.dumps({
 }))
 """
 
+#: A process started as a targeted run starts, that reads the owner's settings the two
+#: ways the product does, writes to its home, and says which home the tools that start
+#: something for the caller give it.
+HOME_READS = """\
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import tests
+from server.hooks import notify
+from server.ops import configuration
+from tests import commit_live_check, isolated
+
+Path.home().joinpath("written-by-a-test").touch()
+client = commit_live_check._clean_environment()
+print(json.dumps({
+    "file": configuration.config_path(),
+    "settings": configuration.read_file(),
+    "notices": notify.settings()[1],
+    "client": [client["HOME"], client["USERPROFILE"]],
+    "guard": isolated.isolated_environment(Path("elsewhere"))["VALKAMA_PROTECTED_STORE"],
+}))
+"""
+
+
+class HomeTests(unittest.TestCase):
+    """What the owner turned on in `~/.valkama/config.json` must not reach a test."""
+
+    def test_a_test_process_neither_reads_nor_writes_the_callers_home(self) -> None:
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        settings = home / ".valkama" / "config.json"
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({"daily_backups": "on", "notify": "off"}), encoding="utf-8")
+        before = sorted(path.relative_to(home) for path in home.rglob("*"))
+        found = subprocess.run(
+            [sys.executable, "-c", HOME_READS, str(ROOT)],
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "HOME": str(home),
+                "USERPROFILE": str(home),
+                "VALKAMA_NOTIFY": "",
+                "VALKAMA_PROTECTED_STORE": "",
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(0, found.returncode, found.stderr)
+        answer = json.loads(found.stdout)
+        self.assertFalse(Path(answer["file"]).is_relative_to(home), answer)
+        self.assertEqual({}, answer["settings"])
+        self.assertTrue(answer["notices"], "the switch in the caller's file was read")
+        self.assertEqual(before, sorted(path.relative_to(home) for path in home.rglob("*")))
+        # What a tool starts for the caller still finds the caller's own places.
+        self.assertEqual([str(home), str(home)], answer["client"])
+        self.assertEqual(str(home / ".valkama" / "valkama.sqlite3"), answer["guard"])
+
+
 #: Run in a fresh process that imports the package: commits an LF file to a new
 #: repository and writes out the bytes `git archive` gives back for it.
 ARCHIVED_ENTRY = """
