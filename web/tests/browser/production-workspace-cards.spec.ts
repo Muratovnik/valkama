@@ -22,7 +22,13 @@ const cardRoute = (reference: string) =>
   })
 
 /** The desktop shell's way in opens a card in the page that is up, as a press on a row does. */
-async function openEveryCard(page: Page) {
+async function handOver(page: Page, reference: string) {
+  await page.evaluate((route) => {
+    ;(window as unknown as { handOver: (route: string) => void }).handOver(route)
+  }, cardRoute(reference))
+}
+
+async function openPage(page: Page, address: string) {
   await page.addInitScript(() => {
     const desktop = window as unknown as Window & { handOver: (route: string) => void }
     window.valkamaDesktop = {
@@ -32,12 +38,14 @@ async function openEveryCard(page: Page) {
     } as unknown as typeof window.valkamaDesktop
   })
   await serveSections(page)
-  await page.goto(firstSpace())
+  await page.goto(address)
   await expect(openTabs(page)).toHaveCount(1)
+}
+
+async function openEveryCard(page: Page) {
+  await openPage(page, firstSpace())
   for (const [index, { reference }] of CARDS.entries()) {
-    await page.evaluate((route) => {
-      ;(window as unknown as { handOver: (route: string) => void }).handOver(route)
-    }, cardRoute(reference))
+    await handOver(page, reference)
     await expect(openTabs(page)).toHaveCount(index + 2)
     await expect(openTabs(page).nth(index + 1)).toContainText(reference)
   }
@@ -93,4 +101,19 @@ test('on a phone the strip belongs to the card being read, and the board is a sc
   await board.click()
   await expect(board).toHaveAttribute('aria-selected', 'true')
   await expect.poll(() => lies(page, 0)).toMatchObject({ inside: true, reached: true })
+})
+
+test('the board closes from its own end while another tab stands before it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openPage(page, '/modules/planning/global')
+  await handOver(page, 'MAIN-900')
+  await expect(openTabs(page)).toHaveCount(3)
+  const board = openTabs(page).nth(1)
+  await expect(board).toHaveAccessibleName('Work MAIN')
+  const tab = (await board.boundingBox())!
+  // The press goes to what a person sees at the tab's end, not to where the button claims to be.
+  await page.mouse.click(tab.x + tab.width - 18, tab.y + tab.height / 2)
+  await expect(openTabs(page)).toHaveCount(2)
+  await expect(openTabs(page).first()).toHaveAccessibleName('Spaces')
+  await expect(openTabs(page).last()).toContainText('MAIN-900')
 })
