@@ -21,9 +21,10 @@ any depth.
 - **Lifting it**: the owner answers its question, or an agent sends the step `start` with
   `when: now` and the owner's words. No other answer, decline or withdrawal ends it.
 - **Ending it** (`end`): it goes unanswered once the goal no longer stands accepted and
-  open. A close ends it as it ends every request (`questions.end`). A merge moves it to a
-  survivor that can hold (`merge_refusal`, `follow`), and a held goal is not converted
-  into a task (`converting_refusal`).
+  open. A close ends it as it ends every request (`questions.end`). An agent that takes
+  such a goal up again finds it held as before (`resume`): no word came meanwhile. A merge
+  moves it to a survivor that can hold (`merge_refusal`, `follow`), and a held goal is not
+  converted into a task (`converting_refusal`).
 
 The module sits above `questions` and the leases and below the item tree, the
 transitions and the service, which ask it.
@@ -31,6 +32,7 @@ transitions and the service, which ask it.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -91,13 +93,33 @@ def put(conn: sqlite3.Connection, work_item_id: str, author: str | None, words: 
     standing = on(conn, work_item_id)
     if standing is not None:
         return standing.request_id
+    prompt = f"{PROMPT}\n\nThe owner's words: {words}" if words else PROMPT
+    return _ask(conn, work_item_id, author, prompt)
+
+
+def _ask(conn: sqlite3.Connection, work_item_id: str, author: str | None, prompt: str) -> str:
     return questions.ask(
         conn,
         work_item_id,
         kind="question",
-        prompt=f"{PROMPT}\n\nThe owner's words: {words}" if words else PROMPT,
+        prompt=prompt,
         fields=request_model.fields(request_model.start_word_fields()),
         author=author,
+    )
+
+
+def resume(conn: sqlite3.Connection, work_item_id: str, reference: str, author: str | None) -> str:
+    """Hold again a goal or stage an agent just took back up, when its last hold ended with
+    no word of the owner's: closed, put off or moved out, it was never started. The warning
+    the agent hears; empty when nothing is held."""
+
+    last = conn.execute(_LAST, (work_item_id,)).fetchone()
+    if not calls.from_agent() or last is None or last["status"] != "expired":
+        return ""
+    _ask(conn, work_item_id, author, str(last["prompt"]))
+    return (
+        f"{reference} waits for the owner's word to start, as it did before: do not start work"
+        " under it"
     )
 
 
@@ -138,7 +160,7 @@ def refusal(conn: sqlite3.Connection, row: sqlite3.Row, reference: str, author: 
 
     if row["parent_id"] is None or not calls.from_agent():
         return ""
-    held = _over(conn, str(row["work_item_id"]))
+    held = waited_on(conn, [str(row["parent_id"])]).get(str(row["parent_id"]))
     if held is None or _mine(conn, row, author):
         return ""
     return (
@@ -189,38 +211,53 @@ def follow(conn: sqlite3.Connection, merged: str, survivor: str, author: str | N
     return False
 
 
-#: The item named and each one over it up to its root, with its parent and its reference.
-_CHAIN = (
-    f"WITH RECURSIVE {lineage.up('over', 'SELECT ?')}"  # noqa: S608 - fixed SQL fragments, values bound separately
+#: The last hold of one item, whether it stands or ended.
+_LAST = (
+    "SELECT r.status, r.prompt FROM work_item_requests r WHERE r.work_item_id = ?"  # noqa: S608 - constant text
+    f" AND {questions.START_HOLD} ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1"
+)
+#: The items named and each one over them up to its root, with its parent and its reference.
+_CHAINS = (
+    f"WITH RECURSIVE {lineage.up('over', 'SELECT value FROM json_each(?)')}"  # noqa: S608 - fixed SQL fragments, values bound separately
     " SELECT i.work_item_id, i.parent_id, p.key, i.number FROM over o"
     " JOIN work_items i ON i.work_item_id = o.id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
 )
 
 
-def _over(conn: sqlite3.Connection, work_item_id: str) -> str | None:
-    """The nearest held goal or stage over the item, by reference."""
+def waited_on(conn: sqlite3.Connection, items: Iterable[str]) -> dict[str, str]:
+    """For each of these items that stands held or under a held goal or stage, the nearest
+    one held, by reference: whose start its own work waits on. Two reads for them all."""
 
-    chain = {str(found[0]): found for found in conn.execute(_CHAIN, (work_item_id,))}
+    named = sorted(set(items))
+    if not named:
+        return {}
+    chain = {str(found[0]): found for found in conn.execute(_CHAINS, (json.dumps(named),))}
+    standing = holds(conn, items=chain)
 
     def parent(item: str) -> str | None:
         return chain[item][1] if item in chain else None
 
-    above = list(lineage.ancestors(work_item_id, parent))
-    standing = holds(conn, items=above)
-    for identity in above:
-        if identity in standing:
-            return model.human_id(str(chain[identity][2]), int(chain[identity][3]))
-    return None
+    waited = {}
+    for item in named:
+        held = next((at for at in (item, *lineage.ancestors(item, parent)) if at in standing), None)
+        if held is not None:
+            waited[item] = model.human_id(str(chain[held][2]), int(chain[held][3]))
+    return waited
 
 
 def _mine(conn: sqlite3.Connection, row: sqlite3.Row, author: str | None) -> bool:
     """Whether the caller holds the item already: its claim, or one of its steps, by any
-    agent of the caller's session."""
+    agent of the caller's session, or a launch of the person's that runs on it. That launch
+    is the person's act, and a client that names its own session only once it runs, as Codex
+    does, is not the session the claim names."""
 
     caller, actor = calls.current(), model.actor(author)
     lease = leases.lease(conn, row, settings=participation.load(conn))
-    if lease is not None and leases.held_by(lease, caller, actor):
+    if lease is not None and (
+        leases.held_by(lease, caller, actor)
+        or (lease.source == calls.LAUNCH and lease.state == leases.LIVE)
+    ):
         return True
     label = calls.holder(author)
     label = calls.session_holder(label) or label
@@ -243,4 +280,6 @@ __all__ = [
     "put",
     "refusal",
     "refuse_reserved",
+    "resume",
+    "waited_on",
 ]

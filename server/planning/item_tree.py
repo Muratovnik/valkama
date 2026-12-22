@@ -479,8 +479,8 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
 
     `category` is the item's own state's. A container's record derives from what is
     under it, and the queue gives no container whatever is over it; it asks only
-    whether a question to the owner on it is open and whether it waits for the owner's
-    word to start, which an open one can. A task has
+    whether a question to the owner on it is open and whether it, or one over it, waits
+    for the owner's word to start, which an open one can. A task has
     nothing under it to read, so its facts come from its row; the queue asks about
     the items over it, what blocks it and them, and its questions to the owner. Its
     own row says whether the store records a start, so that costs no statement, and
@@ -491,11 +491,16 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
     identity = str(row["work_item_id"])
     if str(row["kind"]) == model.CONTAINER_KIND:
         loaded = below(conn, [identity])
-        closed = category in model.TERMINAL_CATEGORIES
+        if category in model.TERMINAL_CATEGORIES:
+            return replace(loaded, asked=frozenset(), holds={})
+        above = _OVER.format(started="NULL")
+        found = conn.execute(above, (identity,)) if row["parent_id"] else ()
+        over = {str(one[0]): _node(one) for one in found}
         return replace(
             loaded,
-            asked=frozenset() if closed else questions.asked(conn, items=[identity]),
-            holds={} if closed else start_word.holds(conn, items=[identity]),
+            over=over,
+            asked=questions.asked(conn, items=[identity]),
+            holds=start_word.holds(conn, items=[identity, *over]),
         )
     columns = row.keys()  # `in row` would search a Row's values, not its names
     recorded = "started_at" in columns

@@ -247,9 +247,15 @@ def _decided(record: dict) -> dict:
 
 
 def _complete(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
-    """Requests with who closed each one and the answers each current one replaced."""
+    """Requests with who closed each one and the answers each current one replaced, and
+    beside an open one whose answer carries out something, whose start its work waits on."""
 
     completed = _with_history(conn, questions.with_by_person(conn, records))
+    asked = [one for one in completed if one["purpose"] and one["status"] == "pending"]
+    waited = start_word.waited_on(conn, [str(one["work_item_id"]) for one in asked])
+    for one in asked:
+        if one["work_item_id"] in waited:
+            one["waits_on"] = waited[one["work_item_id"]]
     by_id = {
         record["request_id"]: record
         for record in completed
@@ -1300,8 +1306,9 @@ def set_start(
 
     An agent quotes in `words` the owner's words it follows: they stand in the question that
     is the hold, or in the note of the answer that lifts it, given in the agent's name. A
-    person's call needs none. Held already, or not held, it is refused. Answers `when` and
-    the hold's `request_id`.
+    person's call needs none. Holding one held already changes nothing, and lifting what is
+    not held is refused, naming the one over it that is. Answers `when`, the hold's
+    `request_id` and, where the work goes on waiting for one over it, `waits_on`.
     """
 
     when = model.enum_field(
@@ -1324,18 +1331,16 @@ def set_start(
         identity, named = str(item["work_item_id"]), read_model.reference(conn, item)
         _refuse_unheld(conn, item, named)
         standing = start_word.on(conn, identity)
+        over = None
         if when == request_model.START_WORD:
-            if standing is not None:
-                raise model.WorkflowGuardError(
-                    f"[{start_word.TAG}] {named} waits for the owner's word to start already,"
-                    f" since {standing.since}"
-                )
             request_id = start_word.put(conn, identity, author, quoted)
         else:
+            parent = str(item["parent_id"] or "")
+            over = start_word.waited_on(conn, [parent]).get(parent) if parent else None
             if standing is None:
                 raise model.WorkflowGuardError(
-                    f"[{start_word.TAG}] {named} does not wait for the owner's word: its work may"
-                    " start"
+                    f"[{start_word.TAG}] {named} does not wait for the owner's word"
+                    + (f" itself: {over} over it does, lift it there" if over else "")
                 )
             request_id = standing.request_id
             _close(
@@ -1350,7 +1355,7 @@ def set_start(
                 at=request_model.now(),
             )
     words.bring_current(conn)
-    return {"when": when, "request_id": request_id}
+    return {"when": when, "request_id": request_id, **({"waits_on": over} if over else {})}
 
 
 def _refuse_unheld(conn: sqlite3.Connection, item: sqlite3.Row, named: str) -> None:

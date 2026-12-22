@@ -48,8 +48,8 @@ _CANDIDATES = (
 
 #: Why the queue does not give an item, in the order `withheld` names them.
 CODES = (
-    #: It is a goal or a stage: nobody works one, and its only other codes are `question`
-    #: and `start_on_word`.
+    #: It is a goal or a stage: nobody works one, and its only other codes are `question`,
+    #: `start_on_word` and `ancestor_start_on_word`.
     "goal_or_stage",
     #: It does not stand in a ready state.
     "not_ready",
@@ -100,7 +100,8 @@ def withheld(
     over it. A goal or stage is never given and says that first, then `question`
     while a question to the owner on it is open, as a task does: what waits on the
     owner's answer is found by that code whatever its kind. `start_on_word` follows while
-    it waits for the owner's word to start. Every other reason
+    it waits for the owner's word to start, and `ancestor_start_on_word` while one over it
+    does. Every other reason
     that holds is named. A task in a ready state is asked last whether its
     workflow can start it, and only that one: in any other state `not_ready`
     already says it is not given, and coming back to work from review or
@@ -127,6 +128,7 @@ def withheld(
             "goal_or_stage",
             *(["question"] if tree.question(identity) else []),
             *(["start_on_word"] if tree.hold(identity) else []),
+            *(["ancestor_start_on_word"] if any(map(tree.hold, tree.ancestors(identity))) else []),
         ]
     found: list[str] = []
     ready = node.category in model.WORKABLE_CATEGORIES

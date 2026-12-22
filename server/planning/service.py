@@ -2536,6 +2536,8 @@ def _transition(
     elif current["category"] == model.SERVICE_CATEGORY and not opened:
         # Put off or back in triage, a goal is no longer accepted: nothing waits to start.
         start_word.end(conn, identity, author)
+    elif opened and (held_again := _held_again(conn, row, author)):
+        warnings.append(held_again)
     if current["category"] == "deferred" and target["category"] != "deferred":
         _put_off_ends(conn, identity, author)
     if target["is_terminal"] and not current["is_terminal"]:
@@ -3837,12 +3839,23 @@ def _cascade(
         _log(conn, found, "accepted", basis, author)
         if container:
             _log(conn, found, "opened", "", author)
+            if held_again := _held_again(conn, child, author):
+                warnings.append(held_again)
             warnings += _cascade(conn, found, accepted, basis, author)
         else:
             _log(conn, found, "transitioned", f"{target['key']}: accepted with {accepted}", author)
         # Accepted with its goal or stage by a person, it is answered as if taken on alone.
         _settled_by_owner(conn, found, "triage", target, author)
     return warnings
+
+
+def _held_again(conn: sqlite3.Connection, row: sqlite3.Row, author: str | None) -> str:
+    """Hold a goal or stage an agent takes back up as it was held before it closed or was
+    put off (`start_word.resume`); what the answer warns of it, empty when it was not."""
+
+    return start_word.resume(
+        conn, str(row["work_item_id"]), read_model.reference(conn, row), author
+    )
 
 
 def _asked_itself(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:

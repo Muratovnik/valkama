@@ -592,8 +592,8 @@ class _Scenario:
         }
 
     def on_word(self) -> dict[str, dict]:
-        """A goal that waits for the owner's word to start, a task under it, and the question
-        that is the wait."""
+        """A goal that waits for the owner's word to start, a task under it, the question
+        that is the wait, and the question whether to accept what was done in the task."""
 
         goal = str(
             self.tool(
@@ -615,14 +615,23 @@ class _Scenario:
             start={"when": "word", "words": "Take it on, but do not start yet."},
         )
         asked = held["applied"]["start"]["request_id"]
+        under = self.http(f"/api/modules/planning/work-item?{self.scope(reference=task)}")
+        self.tool(
+            "apply_work_item_changes",
+            id=task,
+            summary={"done": "Written before", "next": "Nothing"},
+            transition={"state": "review", "to_check": "Whether it reads well"},
+        )
+        [about] = self.tool("list_work_item_requests", id=task)["requests"]
         return {
             "card-on-word": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=goal)}"
             ),
-            "card-under-on-word": self.http(
-                f"/api/modules/planning/work-item?{self.scope(reference=task)}"
-            ),
+            "card-under-on-word": under,
             "request-on-word": self.http(f"/api/modules/planning/request?{self.scope(id=asked)}"),
+            "request-under-on-word": self.http(
+                f"/api/modules/planning/request?{self.scope(id=about['id'])}"
+            ),
         }
 
     def converted(self) -> dict[str, dict]:

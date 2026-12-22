@@ -170,7 +170,8 @@ start it. A comment that says so is missed by the next session, so set it on the
   answer to a question.
 
 The goal's `start_on_word` says since when it waits, `null` when it does not. The wait
-ends by itself when the goal is closed, put off or moved out to triage.
+ends by itself when the goal is closed, put off or moved out to triage, and stands again
+when you take that goal back up.
 
 ## Sources
 

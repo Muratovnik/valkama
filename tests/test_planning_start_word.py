@@ -232,7 +232,9 @@ class SettingTests(HoldHarness):
         self.refused(functools.partial(self.start, lying, "word"))
         self.assertEqual(400, self.refusal(functools.partial(self.start, task, "word"))[0])
         self.start(goal, "word")
-        self.refused(functools.partial(self.start, goal, "word"))
+        # Asked again, it changes nothing and names the hold that stands.
+        again = self.start(goal, "word", "Still not yet.")["applied"]["start"]
+        self.assertEqual({"when": "word", "request_id": self.hold(goal)}, again)
         self.assertEqual(1, len(questions.start_holds(self.conn, items=[self.item_id(goal)])))
         # A person needs no words.
         self.person(APPLY, id=stage, start={"when": "word"})
@@ -261,7 +263,6 @@ class StandingTests(HoldHarness):
     def test_the_queue_gives_nothing_under_it_until_the_owner_says_so(self) -> None:
         goal, stage, task = self.held()
         self.assertEqual(["goal_or_stage", "start_on_word"], self.card(goal)["withheld"])
-        self.assertEqual(["goal_or_stage"], self.card(stage)["withheld"])
         self.assertIsNone(self.card(stage)["start_on_word"])
         self.assertEqual(["ancestor_start_on_word"], self.card(task)["withheld"])
         self.assertNotIn("start_on_word", self.card(task))
@@ -307,6 +308,49 @@ class StandingTests(HoldHarness):
         self.assertIn(f"{stage} waits", self.refused(claim))
         self.start(stage, "now", GO)
         self.assertIn(f"{goal} waits", self.refused(claim))
+
+    def test_a_stage_under_a_held_goal_says_that_it_waits_too(self) -> None:
+        goal, stage, task = self.held()
+        self.assertEqual(["goal_or_stage", "ancestor_start_on_word"], self.card(stage)["withheld"])
+        text = self.refused(functools.partial(self.start, stage, "now", GO))
+        self.assertIn(f"{goal} over it does, lift it there", text)
+        self.start(stage, "word")
+        lifted = self.start(stage, "now", GO)["applied"]["start"]
+        self.assertEqual(goal, lifted["waits_on"])
+        self.assertEqual(["ancestor_start_on_word"], self.card(task)["withheld"])
+        self.assertNotIn("waits_on", self.start(goal, "now", GO)["applied"]["start"])
+        self.assertEqual(["goal_or_stage"], self.card(stage)["withheld"])
+
+    def test_an_open_question_about_work_under_it_names_it(self) -> None:
+        self.at(participation.MANUAL)
+        goal, _stage, _task = self.tree()
+        filed = self.tool("create_work_item", title="Found on the way", parent=goal)
+        question = str(filed["waits_for_owner"]["question"])
+        read = functools.partial(requests.get, self.conn, question)
+        self.assertNotIn("waits_on", read())
+        self.start(goal, "word")
+        self.assertEqual(goal, read()["waits_on"])
+        [listed] = requests.list_requests(self.conn, space="ALPHA")
+        self.assertEqual((question, goal), (listed["request_id"], listed["waits_on"]))
+        self.start(goal, "now", GO)
+        self.assertNotIn("waits_on", read())
+
+    def test_what_a_person_launched_under_it_goes_on_whatever_session_it_names(self) -> None:
+        _goal, _stage, task = self.held()
+        self.person(APPLY, id=task, checklist=["One"])
+        [step] = self.card(task)["checklist"]
+        take = functools.partial(
+            self.tool, "claim_work_item_checklist_item", OTHER, id=task, item_id=step["id"]
+        )
+        self.refused(take)
+        # Codex names its session only once it runs, so the launch claims under its own id.
+        with calls.bind(calls.launch("launch-1", "codex", own_session=False), "launch_work_item"):
+            service.claim_work_item(self.conn, task, author="user")
+        self.conn.commit()
+        self.assertEqual("live", self.card(task)["claim_state"])
+        take()
+        [taken] = self.card(task)["checklist"]
+        self.assertTrue(taken["claimed_by"])
 
     def test_work_already_held_goes_on(self) -> None:
         goal, _stage, task = self.tree()
@@ -531,6 +575,64 @@ class EndingTests(HoldHarness):
             transition={"state": "cancelled"},
         )
         self.assertEqual("item_cancelled", self.request(question)["expired_reason"])
+
+    def reopened(self, held: str, away: dict, by: calls.Identity = AGENT) -> dict:
+        """A held goal or stage closed, put off or moved out, and taken back up by `by`."""
+
+        self.tool("apply_work_item_changes", id=held, **away)
+        self.assertIsNone(self.card(held).get("start_on_word"))
+        back = {"state": "ready", "acceptance": "assignment"}
+        return self.tool("apply_work_item_changes", by=by, id=held, transition=back, verbose=True)
+
+    def test_an_agent_that_takes_it_back_up_finds_it_held_as_before(self) -> None:
+        dropped = {"done": "Not needed", "next": "Nothing"}
+        ways: dict[str, dict] = {
+            "cancelled": {"summary": dropped, "transition": {"state": "cancelled"}},
+            "put off": {"defer": {"until": UNTIL, "reason": "later"}},
+            "moved out": {"move_out": {"reason": "its own work"}},
+        }
+        for name, away in ways.items():
+            with self.subTest(way=name):
+                goal = self.filed("A goal", kind="goal", by=calls.browser())
+                stage = self.filed("A stage", kind="stage", parent=goal, by=calls.browser())
+                self.start(stage, "word")
+                first = self.hold(stage)
+                answer = self.reopened(stage, away)
+                self.assertNotEqual(first, self.hold(stage))
+                held = requests.get(self.conn, self.hold(stage))
+                self.assertIn(SAID, held["prompt"])
+                self.assertIn("as it did before", " ".join(answer["warnings"]))
+
+    def test_what_the_owner_started_or_takes_back_up_is_not_held_again(self) -> None:
+        dropped = {"done": "Not needed", "next": "Nothing"}
+        away: dict = {"summary": dropped, "transition": {"state": "cancelled"}}
+        started = self.filed("Started", kind="goal", by=calls.browser())
+        self.start(started, "word")
+        self.start(started, "now", GO)
+        self.reopened(started, away)
+        self.assertIsNone(self.card(started)["start_on_word"])
+        taken = self.filed("Taken up by a person", kind="goal", by=calls.browser())
+        self.start(taken, "word")
+        self.tool("apply_work_item_changes", id=taken, **away)
+        self.person(APPLY, id=taken, transition={"state": "ready"})
+        self.assertIsNone(self.card(taken)["start_on_word"])
+
+    def test_one_call_takes_it_back_up_with_the_owners_word_on_the_start(self) -> None:
+        for when, stands in (("word", True), ("now", False)):
+            with self.subTest(when=when):
+                goal = self.filed("A goal", kind="goal", by=calls.browser())
+                self.start(goal, "word")
+                self.tool(
+                    "apply_work_item_changes", id=goal, defer={"until": UNTIL, "reason": "later"}
+                )
+                back = {"state": "ready", "acceptance": "assignment"}
+                self.tool(
+                    "apply_work_item_changes",
+                    id=goal,
+                    transition=back,
+                    start={"when": when, "words": GO},
+                )
+                self.assertEqual(stands, self.card(goal)["start_on_word"] is not None)
 
     def merge(self, survivor: str, merged: str) -> dict:
         return self.tool("merge_work_items", id=survivor, items=[merged], verbose=True)

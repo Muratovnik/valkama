@@ -380,7 +380,7 @@ model; the card's `state` has no `is_terminal`:
 | `waits_for` | the open items that block it |
 | `cancelled_blockers` | the cancelled items still linked `blocks` to it, by reference, which `waits_for` no longer names: the work it waited for will not be done. Only on open work and only when there is one; it lasts while the link stands |
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
-| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, and `start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
+| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
 
 Four other answers carry only some of these fields:
@@ -635,7 +635,8 @@ It is set in two ways:
   stage: `{"when": "word", "words": "…"}`. It comes last, so a call that accepts a
   goal can make it wait as well. `words` quotes what the owner said, up to 2000
   characters, and an agent's call needs it; a person's does not. `applied.start` is
-  `{"when": "word", "request_id": "9a41…"}`.
+  `{"when": "word", "request_id": "9a41…"}`. On a goal that waits already it changes
+  nothing and names the question that stands.
 
 The wait is one open question on the goal, of no purpose, with one required choice
 `start_on_word` whose one option is `start`. The item's own list of requests holds
@@ -655,7 +656,10 @@ While it stands:
   start: do not start MAIN-12. Once the owner says to start, lift it on MAIN-3 with
   start {when: now, words: what the owner said} in apply_work_item_changes`;
 - work a session already holds, by its claim or by a step, stays with it and goes on;
-- a person's claim, launch or move goes through, and the goal keeps waiting.
+- a person's claim, launch or move goes through, and the goal keeps waiting. While the
+  launched client runs, its session takes steps there whatever id it names itself by;
+- a stage under it says `ancestor_start_on_word` too, and an open question with a purpose,
+  about work it holds back, names the goal in `waits_on`: `{"waits_on": "MAIN-3"}`.
 
 It is lifted by the owner's answer `start` to its question, through the route that
 answers any question, or by an agent's `start` with `when` `now` and the owner's
@@ -663,11 +667,15 @@ answers any question, or by an agent's `start` with `when` `now` and the owner's
 `by_person` false. An answer that lifted it is not changed afterwards: hold the goal
 again instead. An agent's answer to it, and anybody's decline or withdrawal of
 it, is refused with `[start_on_word]`, and an own variant with `[purpose]`. So is
-`start` with `word` on a goal that waits already, with `now` on one that does not,
-and on one not accepted or closed, each saying how it stands.
+`start` with `now` on a goal that does not wait, naming the one over it that does, and
+with either on one not accepted or closed. Lifted on a stage under a goal that waits as
+well, `applied.start` names that goal in `waits_on`: the work goes on waiting for it.
 
 It ends unanswered when the goal is closed, deleted, put off or moved out to
-`triage`. A goal that waits is not converted into a task. Merged into an accepted
+`triage`. An agent that takes such a goal back up finds it waiting again, with the
+owner's words it was set by, and the answer's `warnings` says so; a person's own move
+and the owner's answer that takes it on do not. A goal that waits is not converted into
+a task. Merged into an accepted
 open goal, it makes that goal wait, which keeps one question when it waited already;
 a merge into a goal that is not accepted is refused.
 

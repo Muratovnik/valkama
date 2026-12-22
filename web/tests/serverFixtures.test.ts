@@ -173,6 +173,9 @@ describe('the server fixtures', () => {
     expect([request.status, isStartWait(request)]).toEqual(['pending', true])
     const under = cardItem('card-under-on-word.json')
     expect(under.withheld).toContain('ancestor_start_on_word')
+    // A question about work it holds back names it; the wait itself asks about nothing else.
+    const { request: about } = validateInputRequestDetail(read('request-under-on-word.json'))
+    expect([about.waits_on, request.waits_on]).toEqual([request.reference, undefined])
     // Any other goal says it waits for none, and a task says nothing of it.
     expect(cardItem('card-goal.json').start_on_word).toBeNull()
     expect(under.start_on_word).toBeUndefined()
