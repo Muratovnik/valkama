@@ -1,9 +1,11 @@
 /* The separator lives in the gap between facts. A line has no trailing gap, and
    the separator before a wrapped fact falls outside the clipped line. */
 .inline-facts {
+  --space-between-facts: var(--space-4);
+
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-1) var(--space-between-facts);
   overflow: clip;
 
   > * {
@@ -15,7 +17,7 @@
       content: '·' / '';
       position: absolute;
       inset-inline-end: 100%;
-      width: var(--space-4);
+      width: var(--space-between-facts);
       text-align: center;
       pointer-events: none;
     }

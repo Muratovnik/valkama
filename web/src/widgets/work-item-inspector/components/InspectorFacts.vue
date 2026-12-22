@@ -43,6 +43,7 @@ import InspectorHindrances from '@/widgets/work-item-inspector/components/Inspec
 import InspectorHolderRows from '@/widgets/work-item-inspector/components/InspectorHolderRows.vue'
 import InspectorStateRow from '@/widgets/work-item-inspector/components/InspectorStateRow.vue'
 import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
+import { provideFactLinks } from '@/widgets/work-item-inspector/utils/provideFactLinks.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
 import MissingPlaces from '@/features/session-open/MissingPlaces.vue'
@@ -57,7 +58,6 @@ import type { FacetId } from '@/entities/work-item/utils/facets.ts'
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
-import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import RichText from '@/shared/ui/RichText.vue'
 
@@ -170,21 +170,10 @@ const parentRow = computed(
   () => hasParent.value || (props.spaceReading && Boolean(props.item.parent_id)),
 )
 
-/**
- * An item of the card's space named in the facts — the parent, the blocker a reason waits on —
- * links as the layers above say it does, with its address and its hover card, and opens
- * through the host, which asks about a draft first and keeps the way back. The facts stand
- * above the card's body and outside its layer, so they bring this part of it with them.
- */
-provideReferenceLinks((reference, parent) => {
-  const link = parent(reference)
-  const own = props.item.reference
-  return link &&
-    reference.kind === 'work-item' &&
-    referenceSpaceKey(reference.value) === referenceSpaceKey(own)
-    ? { ...link, open: () => emit('open', reference.value) }
-    : link
-})
+provideFactLinks(
+  () => props.item.reference,
+  (reference) => emit('open', reference),
+)
 
 function when(value: string): string {
   const date = new Date(value)
