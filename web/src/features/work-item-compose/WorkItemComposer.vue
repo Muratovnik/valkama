@@ -461,6 +461,7 @@ async function submit() {
             :max="32"
             :create-error="labelError"
             :disabled="busy"
+            keep-typed
           />
           <!-- Named above, as the labels beside it are, so the two inputs stand level. -->
           <VField

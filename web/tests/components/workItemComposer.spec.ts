@@ -287,6 +287,19 @@ describe('WorkItemComposer goal and labels', () => {
     )
   })
 
+  it('sends a label typed and not chosen, as the press on Create leaves its field', async () => {
+    const wrapper = open()
+    await wrapper.get('input').setValue('Ship it')
+    const [labels] = wrapper.findAll<HTMLInputElement>('input[role="combobox"]')
+    labels?.element.focus()
+    await labels?.setValue('release')
+    labels?.element.blur()
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(createWorkItem).mock.calls[0]?.[0].labels).toEqual(['release'])
+  })
+
   it('sends no goal and no labels when none is chosen', async () => {
     const wrapper = open()
     await wrapper.get('input').setValue('Ship it')

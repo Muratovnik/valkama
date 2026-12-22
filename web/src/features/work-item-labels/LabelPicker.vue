@@ -7,11 +7,10 @@
  * What it opened with stays in its place while it is open: a label taken off its last item
  * leaves the space's labels at once, and the press that would put it back needs its row.
  *
- * Where the picker is a field of a form, `keepTyped` keeps a label typed and not yet chosen when
- * focus leaves the field: a press on the form's button took the words with it. `typed` says
- * which label that would be, so the button can be pressed at all.
+ * Where the picker is a field of a form, `keepTyped` and `typed` are the field's own
+ * (`SearchCombobox`): a label typed and not yet chosen is kept as focus leaves.
  */
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { injectSpaceLabels } from '@/features/work-item-labels/spaceLabels.ts'
@@ -54,35 +53,10 @@ const addLabel = (label: string) => t('compose.addLabel', { label })
 const createLabel = computed(() => (props.choices ? undefined : addLabel))
 const createError = computed(() => (props.choices ? undefined : labelError))
 
-/** The label the words stand for: one of the list whatever their case, or a new one. */
-const words = ref('')
-function meant(): string {
-  const text = words.value.trim()
-  if (!text || props.labels.length >= MAX_LABELS) return ''
-  const folded = text.toLocaleLowerCase()
-  const listed = options.value.find((option) => option.label.toLocaleLowerCase() === folded)
-  if (listed) return props.labels.includes(listed.value) ? '' : listed.value
-  return props.choices || labelError(text) ? '' : text
-}
-function type(text: string) {
-  words.value = text
-  if (props.keepTyped) emit('typed', meant())
-}
-function choose(labels: string[]) {
-  type('')
-  emit('labels', labels)
-}
-function leave() {
-  const label = props.keepTyped ? meant() : ''
-  type('')
-  if (label) emit('labels', [...props.labels, label])
-}
-
 defineExpose({ show: () => field.value?.show() })
 </script>
 
 <template>
-  <!-- Escape takes the typed words back, so they are not kept as focus leaves later. -->
   <SearchCombobox
     ref="field"
     :model-value="chosen"
@@ -94,9 +68,8 @@ defineExpose({ show: () => field.value?.show() })
     :max="MAX_LABELS"
     :create-error="createError"
     :hide-label="hideLabel"
-    @search="type"
-    @update:model-value="choose"
-    @focusout="leave"
-    @keydown.capture.esc="type('')"
+    :keep-typed="keepTyped"
+    @typed="(label) => emit('typed', label)"
+    @update:model-value="(next) => emit('labels', next)"
   />
 </template>

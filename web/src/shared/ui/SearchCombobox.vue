@@ -9,6 +9,11 @@
  * on an empty field removes, choosing a chosen one again takes it out, and with
  * `createLabel` the typed words can be added as a value the list did not have.
  *
+ * Where such a field is part of a form, `keepTyped` chooses the words typed and not yet chosen as
+ * focus leaves: a press on the form's button took them with it, and nothing said so. `typed`
+ * tells the host which value that would be, so its button can be pressed at all. Words that
+ * stand for no value, and those Escape takes back, choose nothing.
+ *
  * A host whose list is too long to hand over whole, such as a space's cards, fills `options`
  * from what is typed: each search is told (`search`), as the list opens and as words change.
  *
@@ -67,6 +72,8 @@ const props = withDefaults(
     /** The label for assistive technology only, where the field stands in a line that names it. */
     hideLabel?: boolean
     hint?: string
+    /** Leaving the field chooses the words typed in it; several values only. */
+    keepTyped?: boolean
     /** How many values it may hold; nothing more is offered once it holds them. */
     max?: number
     /** How long a search may be when the host does not validate new values. */
@@ -90,13 +97,19 @@ const props = withDefaults(
     error: '',
     hideLabel: false,
     hint: '',
+    keepTyped: false,
     max: Number.POSITIVE_INFINITY,
     maxlength: 200,
     placeholder: '',
     removeLabel: (label: string) => label,
   },
 )
-const emit = defineEmits<{ 'search': [query: string]; 'update:modelValue': [value: Value] }>()
+const emit = defineEmits<{
+  'search': [query: string]
+  /** The value the typed words would add if focus left now; empty for none (`keepTyped`). */
+  'typed': [value: string]
+  'update:modelValue': [value: Value]
+}>()
 
 /**
  * Over the dialog, as every list portalled out of one is. Reka lifts its positioning
@@ -114,6 +127,8 @@ const open = ref(false)
 const text = ref('')
 /** What was typed since the list opened; the list is searched by this alone. */
 const search = ref('')
+/** What was typed and not chosen, which a list closed by the leaving focus does not take away. */
+const words = ref('')
 const field = useTemplateRef<{ $el: HTMLInputElement }>('field')
 const root = useTemplateRef<{ highlightedElement?: HTMLElement }>('root')
 /** Reka keeps naming the row it last lit after the list has gone, which names nothing. */
@@ -199,13 +214,34 @@ function chose(value: unknown) {
     emit('update:modelValue', values.filter(Boolean).slice(0, props.max) as Value)
     text.value = ''
     search.value = ''
+    words.value = ''
   } else if (typeof value === 'string') emit('update:modelValue', tokenValue(value) as Value)
 }
 
 function opened(value: boolean) {
   open.value = value
   search.value = ''
-  if (value) emit('search', '')
+  if (!value) return
+  words.value = ''
+  emit('search', '')
+}
+
+/** The value the typed words stand for: one of the list whatever their case, or a new one. */
+const meant = computed(() => {
+  const text = words.value.trim()
+  if (!props.keepTyped || !several.value || !text || full.value) return ''
+  const same = (label: string) => label.toLocaleLowerCase() === text.toLocaleLowerCase()
+  if (chosen.value.some((value) => same(labelOf(value)))) return ''
+  const listed = props.options.find((option) => same(option.label))
+  if (listed) return listed.disabled ? '' : listed.value
+  return props.createLabel && !props.createError?.(text) ? text : ''
+})
+watch(meant, (value) => emit('typed', value))
+
+function leave() {
+  const value = meant.value
+  words.value = ''
+  if (value) emit('update:modelValue', [...chosen.value, value] as Value)
 }
 
 dismissOnSuspension(
@@ -215,6 +251,7 @@ dismissOnSuspension(
 
 function typed(event: Event) {
   search.value = (event.target as HTMLInputElement).value
+  words.value = search.value
   emit('search', search.value)
 }
 
@@ -231,6 +268,7 @@ function clearWords() {
 
 function keydown(event: KeyboardEvent) {
   if (event.isComposing) return
+  if (event.key === 'Escape') words.value = ''
   if (event.key === 'Escape' && open.value) {
     event.preventDefault()
     opened(false)
@@ -323,6 +361,7 @@ defineExpose({ show })
           :aria-invalid="invalidMark"
           :placeholder="standIn"
           @input="typed"
+          @blur="leave"
           @click="clearWords"
           @keydown="keydown"
         />

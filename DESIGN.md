@@ -464,6 +464,8 @@ and only fades the end of a strip that scrolls on past it.
   the other on a phone, where a chip and the input took two lines in half the dialog; the
   project is named above its input as the labels are, so the two inputs stand level. It
   used to ask for the description between the two pairs.
+  A label typed and not chosen from the list is kept when focus leaves its field, by the rule the
+  bulk edit's labels take from the same field (`SearchCombobox`, `keepTyped`).
 - **A line is a condition.** «Условия» in the new-task dialog is a plain text field: each line
   becomes a step of the new item's checklist, in order, in the same write as the item. An empty
   line is none, and the mark of a pasted list («-», «- [ ]», «1.») is dropped, so the hint under
@@ -4068,7 +4070,9 @@ press waits for a word or a note, since a return with neither leaves the agent t
 server refuses such a return too. Every note shown goes with the return, and each can be taken off
 before it. While the field is closed, a line over the answers counts the notes and says that only a
 return carries them. While something is written in the field, Accept the result waits and says
-why, so what to fix is neither sent as praise nor lost. A group of findings shows the goal it proposes
+why, so what to fix is neither sent as praise nor lost. Moving the task
+back to open work from the card's state or on the board asks the same «What to fix» in place, and
+the server writes that move as the return: the question is answered with it. A group of findings shows the goal it proposes
 with its conditions, its findings and why, and a goal its description, conditions and how much
 open work stands under it, both answering Do, Put off… or Don't do…; an accepted goal or stage an
 agent asks to put off answers Don't put off, Another date… or Cancel the goal… beside the approved
