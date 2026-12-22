@@ -65,8 +65,7 @@ async function press(wrapper: VueWrapper, name: string) {
 const sent = () => vi.mocked(answerInputRequest).mock.calls.map(([, answers]) => answers)
 
 const AT_ONCE = 'Цель будет принята, и агенты смогут сразу взять её задачи.'
-const WAITS =
-  'Цель будет принята, но агенты не возьмут её задачи, пока вы не нажмёте «Начать» в её карточке.'
+const WAITS = 'Агенты не возьмут задачи цели, пока вы не нажмёте «Начать» в её карточке.'
 
 describe('a goal the owner is asked to take on', () => {
   it('warns that agents can start at once, and says they wait once it is marked', async () => {
