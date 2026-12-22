@@ -1,4 +1,20 @@
-import type { InputRequestEntry, InputRequestList } from '@/shared/api/inputRequestModel.ts'
+import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
+
+import type {
+  InputAnswers,
+  InputRequestEntry,
+  InputRequestList,
+} from '@/shared/api/inputRequestModel.ts'
+
+/** An answer of a kind's row, named so and saying what comes of it, with what else it carries. */
+export function kindAnswer(
+  label: string,
+  answer: InputAnswers,
+  more: Partial<KindAnswer> = {},
+): KindAnswer {
+  const word = label.replace(/…$/u, '')
+  return { answer, deed: word, effect: `${word} it is.`, label, word, ...more }
+}
 
 export function requestEntry(): InputRequestEntry {
   return {

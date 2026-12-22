@@ -15,7 +15,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 
-import { requestEntry } from '../support/inputRequests.ts'
+import { kindAnswer, requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 
 it('keeps the selected answer and typed words with their question across modes and steps', async () => {
@@ -107,8 +107,8 @@ it('requires a separate send, shows the chosen effect and forgets the choice on 
     props: {
       entry,
       answers: [
-        { label: 'Return', answer: { answer: 'return' } },
-        { label: 'Accept', answer: { answer: 'accept' }, blocked: 'Check the file first' },
+        kindAnswer('Return…', { answer: 'return' }, { effect: 'TASK-7 goes back to work.' }),
+        kindAnswer('Accept', { answer: 'accept' }, { blocked: 'Check the file first' }),
       ],
       busy: false,
       disabled: false,
@@ -119,23 +119,25 @@ it('requires a separate send, shows the chosen effect and forgets the choice on 
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
   })
   const select = wrapper.getComponent(ChoiceSelect)
+  // Send is the second press, so an answer that asks in the list promises nothing more here.
+  expect(select.props('options').map(({ label }) => label)).toEqual(['Return', 'Accept'])
   await select.vm.$emit('update:modelValue', 'accept')
   await nextTick()
   expect(wrapper.text()).toContain('Check the file first')
   expect(wrapper.find('[role="status"]').exists()).toBe(false)
   select.vm.$emit('update:modelValue', 'return')
   await nextTick()
-  expect(wrapper.get('[role="status"]').text()).toContain('Return TASK-7 to work')
+  expect(wrapper.get('[role="status"]').text()).toContain('TASK-7 goes back to work.')
   expect(wrapper.emitted('answer')).toBeUndefined()
   await wrapper.setProps({ entry: { ...entry, request: { ...entry.request } } })
-  expect(wrapper.get('[role="status"]').text()).toContain('Return TASK-7 to work')
+  expect(wrapper.get('[role="status"]').text()).toContain('TASK-7 goes back to work.')
   const send = () => present(wrapper.findAll('button').at(-1), 'confirmation')
   await send().trigger('click')
   expect(wrapper.emitted('answer')).toEqual([[0, true]])
   await wrapper.setProps({ busy: true, sending: true })
   expect(send().element.disabled).toBe(true)
   expect(wrapper.get('.request-buttons [role="status"] svg').attributes('aria-hidden')).toBe('true')
-  expect(wrapper.text()).toContain('Return TASK-7 to work')
+  expect(wrapper.text()).toContain('TASK-7 goes back to work.')
   await send().trigger('click')
   expect(wrapper.emitted('answer')).toEqual([[0, true]])
   await wrapper.setProps({

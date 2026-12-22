@@ -10,7 +10,8 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { requestEntry } from '../support/inputRequests.ts'
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: new Date(2031, 0, 1, 23, 59, 59) })
+  // The server reads a day as its midnight in UTC, whatever the reader's own clock says.
+  vi.useFakeTimers({ now: new Date('2030-12-31T23:59:59Z') })
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -18,32 +19,35 @@ afterEach(() => {
 })
 
 const plugins = () => [createAppI18n('en')]
-it.each(['tick', 'press'])('checks yesterday’s choice again on the next %s', async (action) => {
-  const wrapper = mount(RequestLater, {
-    props: {
-      entry: requestEntry(),
-      panelId: 'choice',
-      busy: false,
-      sending: false,
-      disabled: false,
-      value: '2031-01-01',
-    },
-    global: { plugins: plugins() },
-  })
-  const button = wrapper.get('button')
-  expect(button.attributes('disabled')).toBeUndefined()
-  if (action === 'tick') await vi.advanceTimersByTimeAsync(60_000)
-  else {
-    vi.setSystemTime(new Date(2031, 0, 2))
+it.each(['tick', 'press'])(
+  'checks the chosen day again on the next %s, once it has come',
+  async (action) => {
+    const wrapper = mount(RequestLater, {
+      props: {
+        entry: requestEntry(),
+        panelId: 'choice',
+        busy: false,
+        sending: false,
+        disabled: false,
+        value: '2031-01-01',
+      },
+      global: { plugins: plugins() },
+    })
+    const button = wrapper.get('button')
+    expect(button.attributes('disabled')).toBeUndefined()
+    if (action === 'tick') await vi.advanceTimersByTimeAsync(60_000)
+    else {
+      vi.setSystemTime(new Date('2031-01-01T00:00:01Z'))
+      await button.trigger('click')
+    }
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('That day has come. Choose a later one.')
+    expect(wrapper.emitted('put-off')).toBeUndefined()
+    await wrapper.setProps({ value: '2031-01-02' })
     await button.trigger('click')
-  }
-  expect(button.attributes('disabled')).toBeDefined()
-  expect(wrapper.text()).toContain('Choose today or a later day.')
-  expect(wrapper.emitted('put-off')).toBeUndefined()
-  await wrapper.setProps({ value: '2031-01-02' })
-  await button.trigger('click')
-  expect(wrapper.emitted('put-off')).toHaveLength(1)
-})
+    expect(wrapper.emitted('put-off')).toHaveLength(1)
+  },
+)
 
 it('shares a second hand only while some pending deadline is ahead', async () => {
   const interval = vi.spyOn(globalThis, 'setInterval')

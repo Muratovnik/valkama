@@ -9,7 +9,9 @@
  * stage with work under it, opens the window that lists what closes with it
  * (`provideInspectorClosing`). An accepted open goal or stage stands in no state, so its menu
  * offers only what can be done to it: confirm its close while it awaits that, put it off, cancel
- * it. While it awaits confirmation, «Confirm close» also stands beside its state.
+ * it. While it awaits confirmation, «Confirm close» also stands beside its state. Its start can be
+ * left to the person's word from the same menu; while it waits for that word, the row says so and
+ * «Start» stands beside the state.
  *
  * A deferred state shows its terms and reason. A pending question
  * beside the state leads to its answer on Overview.
@@ -81,6 +83,12 @@ const deferral = computed(() => {
   return { line, reason: put.reason }
 })
 
+/** Since when an accepted goal waits for the person's word to start. */
+const onWord = computed(() => {
+  const wait = props.item.start_on_word
+  return wait ? t('workItem.closeActions.onWord.since', { since: day(wait.since) }) : ''
+})
+
 /** The value an accepted open goal's menu names where it stands by: it is in no state. */
 const HERE = 'standing'
 /** A menu value that starts a closing action rather than naming a state. */
@@ -118,8 +126,13 @@ const leadsTo = (category: string) =>
 const confirmable = computed(() => closes.value && awaiting.value && leadsTo('completed'))
 const actions = computed<Option[]>(() => {
   if (!closes.value) return []
-  const offered = { confirm: confirmable.value, defer: true, cancel: leadsTo('cancelled') }
-  return (['confirm', 'defer', 'cancel'] as const)
+  const offered = {
+    confirm: confirmable.value,
+    hold: !awaiting.value && !props.item.start_on_word,
+    defer: true,
+    cancel: leadsTo('cancelled'),
+  }
+  return (['confirm', 'hold', 'defer', 'cancel'] as const)
     .filter((action) => offered[action])
     .map((action) => ({
       value: `${ACTION}${action}`,
@@ -176,6 +189,14 @@ function submitPrompt(text = '') {
   } else emit('fact', { ...move, [target.field]: text })
 }
 
+/** Absent rather than false while nothing is out: the button then takes a press. */
+const writing = computed(() => props.busy || undefined)
+
+/** The person's word: agents can take the work under the goal from now on. */
+function start() {
+  if (!props.busy) emit('fact', { start: 'now' })
+}
+
 function confirmClose() {
   if (props.busy) return
   dismissPrompt()
@@ -217,6 +238,10 @@ function move(value: string) {
   if (props.busy || value === props.item.state?.key || value === HERE) return
   if (value === prompt.value?.key) return
   dismissPrompt()
+  if (value === `${ACTION}hold`) {
+    emit('fact', { start: 'word' })
+    return
+  }
   if (value.startsWith(ACTION)) {
     closing?.start(value.slice(ACTION.length) as ClosingAction)
     return
@@ -303,6 +328,25 @@ defineExpose({ requestMove })
           inline
         />
       </div>
+      <div
+        v-if="onWord"
+        data-hindrance="on-word"
+        class="deferral-detail"
+      >
+        <VIcon
+          name="withheld"
+          :size="16"
+        />
+        <span>{{ onWord }}</span>
+      </div>
+      <VButton
+        v-if="onWord && closes"
+        class="card-start"
+        size="compact"
+        :aria-disabled="writing"
+        @click="start"
+        >{{ t('workItem.closeActions.onWord.start') }}</VButton
+      >
       <VButton
         v-if="confirmable"
         class="card-confirm-close"
@@ -365,7 +409,7 @@ defineExpose({ requestMove })
 }
 
 /* Match the state chip's painted height while retaining the whole row as a target. */
-.card-row-value :is(.card-question, .card-confirm-close) {
+.card-row-value :is(.card-question, .card-confirm-close, .card-start) {
   border-block: var(--space-1) solid transparent;
   background-clip: padding-box;
 

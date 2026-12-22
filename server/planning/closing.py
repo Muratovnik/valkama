@@ -375,6 +375,13 @@ def _container(conn: sqlite3.Connection, identity: str) -> sqlite3.Row:
     return found
 
 
+def container_word(row: sqlite3.Row) -> str:
+    """What an umbrella item is where it stands, or a task converted there becomes: a stage
+    under a parent, else a goal."""
+
+    return "stage" if row["parent_id"] else "goal"
+
+
 def _stamp(moment: datetime) -> str:
     return utc.seconds(moment)
 

@@ -121,6 +121,7 @@ describe("an accepted open goal's state menu", () => {
   it('offers only its closing actions, confirming only while it awaits that', () => {
     expect(options(stateRow(goal('in_progress')).wrapper)).toEqual([
       'In progress',
+      'Start on my word',
       'Put off…',
       'Cancel…',
     ])

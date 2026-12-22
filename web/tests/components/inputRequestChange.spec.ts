@@ -30,6 +30,7 @@ import {
   twoQuestions,
 } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
+import { waitField } from '../support/purposeQuestions.ts'
 import { answer, checkedLabels, radios } from '../support/radioAnswers.ts'
 import { residentView } from '../support/residentView.ts'
 
@@ -142,6 +143,13 @@ describe('changing an answer', () => {
     const declined = requestEntry()
     declined.request.status = 'declined'
     expect(offered(card(declined))).toBe(false)
+  })
+
+  it('does not offer it where the answer started the work under a goal', () => {
+    const start = { answers: { start_on_word: 'start' } }
+    expect(offered(card(given({ ...start, fields: [waitField] })))).toBe(false)
+    const plain = [{ ...waitField, id: 'when' }]
+    expect(offered(card(given({ answers: { when: 'start' }, fields: plain })))).toBe(true)
   })
 
   it('keeps only words absent from the confirmed answer when reopening a draft', async () => {

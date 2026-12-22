@@ -446,6 +446,7 @@ class SchemaLimitTests(unittest.TestCase):
             "signal.note": lambda v: batch(signal={"name": "built", "note": v}),
             "defer.until": lambda v: batch(defer={"until": v, "reason": "Later."}),
             "defer.reason": lambda v: batch(defer={"until": "2027-01-01", "reason": v}),
+            "start.words": lambda v: {"id": self.goal, "start": {"when": "now", "words": v}},
             "author": lambda v: batch(comment={"body": "A note."}, author=v),
         }
         for where, place in (

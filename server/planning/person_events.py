@@ -60,7 +60,7 @@ from . import event_detail
 # reads the names.
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
 #: What `execution_events.identity_source` says about a call; `calls` publishes these.
 BROWSER = "browser"
@@ -253,9 +253,24 @@ _ACTION_ASKER = (
     " LEFT JOIN execution_events c ON c.id = a.asked_call WHERE r.request_id = ?"
 )
 
+#: A request with its fields, asked by the call that also answered another question of its
+#: item: what the hold an owner's answer sets is, and the question that answer was to.
+_SET_WITH_ANSWER = (
+    "SELECT r.fields_json, a.detail FROM work_item_events e"
+    " JOIN work_item_events a ON a.work_item_id = e.work_item_id AND a.call_id = e.call_id"
+    " AND a.action = 'request_answered'"
+    " JOIN work_item_requests r ON r.request_id = e.detail"
+    " WHERE e.work_item_id = ? AND e.action = 'request_created' AND e.detail = ?"
+    " ORDER BY a.id LIMIT 1"
+)
+
 
 def since_last_agent_write(
-    conn: sqlite3.Connection, work_item_id: str, *, own_call: int | None = None
+    conn: sqlite3.Connection,
+    work_item_id: str,
+    *,
+    own_call: int | None = None,
+    spared: Collection[int] = (),
 ) -> list[dict]:
     """The person's events on one item that no agent's write has come after, oldest first.
 
@@ -266,12 +281,15 @@ def since_last_agent_write(
 
     `own_call` is the call in progress, left out of the agent's writes: everything
     one call writes is one write, so what its first group wrote does not move the
-    boundary for its last. A read outside any call passes nothing.
+    boundary for its last. A read outside any call passes nothing. `spared` are calls of
+    a person's whose events are left out.
     """
 
     boundary, edits = _boundary_and_edits(conn, work_item_id, own_call)
     return [
-        for_write_answer(entry) for _call, entry in _window(conn, work_item_id, boundary, edits)
+        for_write_answer(entry)
+        for call, entry in _window(conn, work_item_id, boundary, edits)
+        if call not in spared
     ]
 
 
@@ -327,6 +345,7 @@ def since_told(
     told: int,
     *,
     own_call: int | None = None,
+    spared: Collection[int] = (),
 ) -> list[dict]:
     """The person's events on one item that one agent has not been told, oldest first.
 
@@ -334,14 +353,10 @@ def since_told(
     answered with what came before it, and `told`, the last call through which its
     client hook handed it everything a person did there (`hooks.marks.told_through`).
     Another agent's write moves nothing: being told is the agent's, not the item's.
-    `own_call` is left out as in `since_last_agent_write`.
+    `own_call` and `spared` are left out as in `since_last_agent_write`.
     """
 
-    excluded = -1 if own_call is None else own_call
-    own = conn.execute(
-        _LAST_OWN_CALL, (session_id, agent_id, work_item_id, KIND, excluded)
-    ).fetchone()[0]
-    after = max(int(own or 0), told)
+    after = place(conn, work_item_id, session_id, agent_id, told, own_call=own_call)
     if not after:
         # Read from the item's first event, as `_boundary_and_edits` does, rather than
         # through every call row the store has.
@@ -349,7 +364,47 @@ def since_told(
             "SELECT MIN(call_id) FROM work_item_events WHERE work_item_id = ?", (work_item_id,)
         ).fetchone()[0]
         after = (first or 1) - 1
-    return [entry for _call, entry in since_call(conn, work_item_id, after)]
+    return [entry for call, entry in since_call(conn, work_item_id, after) if call not in spared]
+
+
+def place(
+    conn: sqlite3.Connection,
+    work_item_id: str,
+    session_id: str,
+    agent_id: str | None,
+    told: int,
+    *,
+    own_call: int | None = None,
+) -> int:
+    """The call up to which one agent was told of an item, as `since_told` says; 0 for never."""
+
+    excluded = -1 if own_call is None else own_call
+    own = conn.execute(
+        _LAST_OWN_CALL, (session_id, agent_id, work_item_id, KIND, excluded)
+    ).fetchone()[0]
+    return max(int(own or 0), told)
+
+
+#: The person's calls that wrote on an item by answering a question on another one: a call
+#: that answers names the question's item, where its first write is the answer.
+_CARRIED_HERE = (
+    "SELECT DISTINCT c.id, q.work_item_id, q.detail FROM work_item_events e"
+    " JOIN execution_events c ON c.id = e.call_id AND c.identity_source = ?"
+    " JOIN work_item_events q ON q.work_item_id = c.work_item_id AND q.call_id = c.id"
+    " AND q.action = 'request_answered'"
+    " WHERE e.work_item_id = ? AND c.work_item_id <> e.work_item_id"
+)
+
+
+def carried_here(conn: sqlite3.Connection, work_item_id: str) -> list[tuple[int, str, str]]:
+    """The answers a person gave on other items that the server carried out on this one:
+    each answer's call, the item it was given on and the question. Everything such a call
+    wrote here is the server's doing on that answer, not a word of the person's here."""
+
+    return [
+        (int(row[0]), str(row[1]), str(row[2]))
+        for row in conn.execute(_CARRIED_HERE, (BROWSER, work_item_id))
+    ]
 
 
 #: How long a comment that waits for a reply goes on asking for the holders, as
@@ -599,6 +654,8 @@ def tree_since(
         if speaker is None:
             continue
         if action == "summarized" and int(row[4]) in reports:
+            continue
+        if speaker == BROWSER and _told_by_answer(conn, action, item, row[2]):
             continue
         entry = _event_entry(conn, row, item)
         if speaker == VALKAMA:
@@ -850,7 +907,8 @@ def author_of(
     action was asked by the call that asked the action, even where Valkama's call
     wrote it for that agent (`_ACTION_ASKER`). None for a person's root, a row no
     confirmed call wrote, a question Valkama asked of its own, and a question a merge
-    moved here, whose `request_created` stayed on the item it was asked on.
+    moved here, whose `request_created` stayed on the item it was asked on. The hold an
+    owner's answer set (`start_word`) is asked for by whoever asked the question answered.
     """
 
     if "reply_to" in entry:
@@ -860,9 +918,34 @@ def author_of(
         row = conn.execute(_ACTION_ASKER, (question,)).fetchone()
         if row is None:
             row = conn.execute(_ASKER, (work_item_id, question)).fetchone()
+        if row is None or row[0] is None:
+            answered = _answered_with(conn, work_item_id, question)
+            if answered is not None:
+                return author_of(conn, work_item_id, {"request_id": answered})
     if row is None or row[0] is None:
         return None
     return str(row[0]), None if row[1] is None else str(row[1])
+
+
+def _answered_with(conn: sqlite3.Connection, work_item_id: str, question: object) -> str | None:
+    """The question whose answer set `question`, when that is the hold of a goal the owner
+    took on to start on their word; None for any other."""
+
+    row = conn.execute(_SET_WITH_ANSWER, (work_item_id, question)).fetchone()
+    if row is None:
+        return None
+    from . import request_model
+
+    fields = _json(str(row[0]))
+    held = isinstance(fields, list) and request_model.is_start_hold(fields)
+    return str(row[1]) if held else None
+
+
+def _told_by_answer(conn: sqlite3.Connection, action: str, item: str, detail: object) -> bool:
+    """Whether an event is the asking of a hold the owner's answer set, which the answer
+    beside it says already: told apart, it would read as a question the owner asked."""
+
+    return action == "request_created" and _answered_with(conn, item, detail) is not None
 
 
 def _window(
@@ -882,6 +965,8 @@ def _window(
         action = str(row[1])
         # A report made current says so itself; only selecting an old one is news.
         if action not in KINDS or (action == "summarized" and int(row[4]) in reports):
+            continue
+        if _told_by_answer(conn, action, work_item_id, row[2]):
             continue
         entry = _event_entry(conn, row, work_item_id)
         # An addressed request goes through tree_since to the requested session only.
@@ -1070,7 +1155,8 @@ def _request_entry(
     """
 
     row = conn.execute(
-        "SELECT prompt, fields_json, answers_json, comment_id, addressee, purpose FROM work_item_requests"
+        "SELECT prompt, fields_json, answers_json, comment_id, addressee, purpose, action_id"
+        " FROM work_item_requests"
         " WHERE request_id = ?",
         (request_id,),
     ).fetchone()
@@ -1104,8 +1190,10 @@ def _question_detail(
     An answer reads as it stands now, as an edit does: a change says what differs
     between the current answer and the version it replaced, row by row, whichever
     change of a window it is. Two whole answers of a review do not fit in one event.
-    The answer of a session asked reads by field and option ids instead.
-    `row` is the request's prompt, fields, answers, comment, addressee and workflow purpose.
+    The answer of a session asked reads by field and option ids instead, and the owner's
+    to an agent's proposal as what it made of the proposal (`_on_proposal`).
+    `row` is the request's prompt, fields, answers, comment, addressee, workflow purpose
+    and waiting action.
     """
 
     if action not in ("request_answered", "request_changed"):
@@ -1119,6 +1207,10 @@ def _question_detail(
     if action == "request_answered" and row[4] is not None:
         # Only the session that asked hears this answer, and it reads it by its own ids.
         return request_model.session_answer_text(fields, stored), 0
+    if action == "request_answered" and row[6] is not None:
+        decided = _on_proposal(conn, str(row[6]), fields, stored)
+        if decided is not None:
+            return decided, 0
     note_count = 0
     if (
         row[5] == "review"
@@ -1141,6 +1233,30 @@ def _question_detail(
     if not isinstance(was, dict):
         return answer, note_count
     return request_model.change_text(fields, was, stored, limit=MAX_TEXT, listed=listed), 0
+
+
+#: A waiting action as the answer to it is told: its point, what it stored, how it ended,
+#: and whose call asked it, `valkama` for one that carries no agent's proposal.
+_PROPOSAL = (
+    "SELECT a.point, a.action_json, a.outcome, c.identity_source FROM pending_actions a"
+    " LEFT JOIN execution_events c ON c.id = a.asked_call WHERE a.action_id = ?"
+)
+
+
+def _on_proposal(
+    conn: sqlite3.Connection, action_id: str, fields: list[dict], stored: dict
+) -> str | None:
+    """What the owner's answer made of an agent's proposal; None for a question Valkama
+    asked itself, which proposes nothing."""
+
+    found = conn.execute(_PROPOSAL, (action_id,)).fetchone()
+    if found is None or found[3] == VALKAMA:
+        return None
+    from . import proposals
+
+    kept = _json(str(found[1]))
+    proposed = kept.get("proposed") if isinstance(kept, dict) else None
+    return proposals.noticed(str(found[0]), proposed or {}, found[2], fields, stored)
 
 
 def _cut(text: str, limit: int) -> str:

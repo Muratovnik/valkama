@@ -27,6 +27,7 @@ export const workItemHeadMessages = {
       blockReason: 'Blocking reason',
       noBlockReason: 'Reason unavailable',
       ancestorBlocker: 'A parent goal or stage is waiting on other work.',
+      ancestorOnWord: 'A parent goal or stage waits for your word, so agents do not take this.',
       taskOwner: 'Task owner',
       holder: 'Held by',
       subscribers: 'Subscribed',
@@ -53,6 +54,8 @@ export const workItemHeadMessages = {
       blockReason: 'Причина блокировки',
       noBlockReason: 'Причина недоступна',
       ancestorBlocker: 'Родительская цель или этап ждёт завершения другой работы.',
+      ancestorOnWord:
+        'Родительская цель или этап ждёт вашего слова, и агенты не возьмут эту работу.',
       taskOwner: 'Ответственный',
       holder: 'Исполнитель',
       subscribers: 'Подписаны',

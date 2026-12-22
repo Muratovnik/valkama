@@ -43,6 +43,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'where a press on the count goes: to the answer of the question it counts',
   ],
   [
+    'features/input-requests/components/RequestAnswerRow.vue <RequestHeldButton> v-tooltip.detail="box.hint"',
+    'what comes of the answer, where the line over the row says it for the main answer alone',
+  ],
+  [
     'features/session-open/ExecutorLink.vue <span> v-tooltip.detail="whole"',
     'the holder as it was written, where the line shortens its session to the start',
   ],

@@ -114,7 +114,7 @@ for (const locale of LOCALES)
       await list.locator('.request-onward').click()
       await expect(list.locator('.request-error')).toBeVisible()
       await expectRow(row, `${at} after a failed send`, { declinable: false })
-      await list.locator('.request-lead-controls button').click()
+      await row.getByRole('button', { name: /^(?:Check status|Проверить статус)$/u }).click()
       await expect(list.locator('.request-error')).toHaveCount(0)
 
       // Answered.

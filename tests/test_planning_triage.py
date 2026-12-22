@@ -449,9 +449,14 @@ class GroupTests(Stack):
 
 class QuestionTriggerTests(Stack):
     def test_the_question_triggers_read_the_owner_question(self) -> None:
-        """Their conditions are `questions.OWNER_QUESTION` on the row `NEW`, as stored."""
+        """Their conditions are `questions.OWNER_QUESTION` on the row `NEW`, as stored, but
+        for the hold of a goal that starts on the owner's word: it stands on an accepted
+        goal alone, which carries no mark, so the stored text needs no word of it."""
 
-        owner_question = re.sub(r"\br\.", "NEW.", questions.OWNER_QUESTION)
+        spared = f" AND NOT ({questions.START_HOLD})"
+        self.assertTrue(questions.OWNER_QUESTION.endswith(spared))
+        asked = questions.OWNER_QUESTION.removesuffix(spared)
+        owner_question = re.sub(r"\br\.", "NEW.", asked)
         stored = dict(
             self.conn.execute(
                 "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'"

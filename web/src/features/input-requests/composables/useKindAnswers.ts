@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useStepAttention } from '@/features/input-requests/composables/useStepAttention.ts'
-import { kindAnswerDraft } from '@/features/input-requests/utils/questionRecord.ts'
+import { answerKey, kindAnswerDraft } from '@/features/input-requests/utils/questionRecord.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 import { editField } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -88,7 +88,9 @@ export function useKindAnswers(host: {
   const laterDay = computed(() => dayIn(host.draft()))
   const showDay = () => {
     const selected = host.sequenceChoice?.() ?? null
-    return selected === null ? dayIn(host.draft()) !== '' : selected === 'later'
+    if (selected === null) return dayIn(host.draft()) !== ''
+    const later = host.answers()[laterAnswer.value]
+    return later !== undefined && selected === answerKey(later)
   }
   const laterOpen = ref(showDay())
   if (host.sequenceChoice)

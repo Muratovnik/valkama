@@ -38,6 +38,7 @@ from server.planning import (
     participation,
     person_events,
     questions,
+    requests,
     service,
     sweep,
 )
@@ -943,6 +944,23 @@ class OwnerQuestionTests(Waiting):
         self.assertEqual({}, self.sweep())
         self.assertEqual({}, self.sweep(NOW + timedelta(days=2)))
         self.assertEqual(1, len(self.questions(self.goal)))
+
+    def test_what_the_question_closes_is_read_from_the_tree_and_never_stored(self) -> None:
+        self.sweep()
+        [asked] = self.questions(self.goal)
+        self.assertNotIn("kind", json.loads(asked["prompt_values"]))
+
+        def kind() -> str:
+            message = requests.get(self.conn, asked["request_id"])["prompt_message"]
+            self.assertEqual("confirm_asked", message["key"])
+            return str(message["values"]["kind"])
+
+        self.assertEqual("goal", kind())
+        self.conn.execute(
+            "UPDATE work_items SET parent_id = ? WHERE work_item_id = ?",
+            (self.identity(self.made("Over it", "goal")), self.identity(self.goal)),
+        )
+        self.assertEqual("stage", kind())
 
     def test_confirm_ticks_its_steps_writes_its_summary_and_completes_it(self) -> None:
         self.sweep()

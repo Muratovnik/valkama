@@ -30,15 +30,15 @@ export const UNTIL_PROBLEMS = {
 
 /**
  * Why work cannot be put off until `value` yet, as a message key; null once it can. Nothing is
- * chosen, the count is no whole number from 1 to 999, or the day chosen is gone: `today` is the
+ * chosen, the count is no whole number from 1 to 999, or the day chosen has come: `first` is the
  * first day it can be put off to.
  */
-export function untilProblem(value: string, today: string): string | null {
+export function untilProblem(value: string, first: string): string | null {
   if (!value) return UNTIL_PROBLEMS.none
   const { day, count } = parts(value)
   if (count && !(/^\d+$/u.test(count) && Number(count) >= 1 && Number(count) <= COMMENTS_MOST))
     return UNTIL_PROBLEMS.count
-  return day && day < today ? UNTIL_PROBLEMS.past : null
+  return day && day < first ? UNTIL_PROBLEMS.past : null
 }
 </script>
 
@@ -73,12 +73,12 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
   disabled: boolean
+  /** The first day it can be put off to, as the calendar names it. */
+  firstDay: string
   /** `line`: the fields side by side where they fit; `stack`: each across its box. */
   layout: 'line' | 'stack'
   /** Where the card is found, and which card waits. */
   scope: CardSearchScope
-  /** The first day it can be put off to, as the calendar names it. */
-  today: string
   value: string
 }>()
 const emit = defineEmits<{ 'update:value': [value: string] }>()
@@ -111,7 +111,7 @@ function chooseCard(reference: string) {
       type="date"
       :label="t('requests.kinds.untilDay')"
       :model-value="chosen.day"
-      :min="today"
+      :min="firstDay"
       :disabled="disabled"
       @update:model-value="(day) => chooseDay(String(day))"
     />

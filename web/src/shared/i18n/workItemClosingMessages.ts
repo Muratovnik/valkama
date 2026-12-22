@@ -24,9 +24,15 @@ export const workItemClosingMessages = {
         stopped: 'Nothing: it was cancelled.',
       },
       action: {
+        hold: 'Start on my word',
         defer: 'Put off…',
         cancel: 'Cancel…',
         confirm: 'Confirm close',
+      },
+      onWord: {
+        since: 'Waits for your word since {since}. Agents take no work under it.',
+        start: 'Start',
+        refused: 'The start was not changed',
       },
       defer: {
         title: 'Put off',
@@ -125,9 +131,15 @@ export const workItemClosingMessages = {
         stopped: 'Дальнейших действий нет. Работа отменена.',
       },
       action: {
+        hold: 'Начать по моему слову',
         defer: 'Отложить…',
         cancel: 'Отменить…',
         confirm: 'Подтвердить закрытие',
+      },
+      onWord: {
+        since: 'Ждёт вашего слова с {since}. Агенты не берут работу внутри.',
+        start: 'Начать',
+        refused: 'Начало работы не изменено',
       },
       defer: {
         title: 'Отложить',

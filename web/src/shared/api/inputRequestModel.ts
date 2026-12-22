@@ -201,6 +201,11 @@ const requestSchema = strictObject({
   comment_id: positiveInt().nullable().optional(),
   /** What the owner's answer carries out; null for any other question. */
   purpose: z.enum(REQUEST_PURPOSES).nullable(),
+  /**
+   * The goal or stage whose start the item's own work waits on, itself or one over it: only
+   * while one does, and only on an open question with a purpose.
+   */
+  waits_on: boundedText(WORK_ITEM_REFERENCE, 20).optional(),
   /** The write the question is about, which waits for the owner; only on such a question. */
   action: actionSchema.optional(),
   carried_out: carriedOutSchema.optional(),

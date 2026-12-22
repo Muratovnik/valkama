@@ -591,6 +591,49 @@ class _Scenario:
             ),
         }
 
+    def on_word(self) -> dict[str, dict]:
+        """A goal that waits for the owner's word to start, a task under it, the question
+        that is the wait, and the question whether to accept what was done in the task."""
+
+        goal = str(
+            self.tool(
+                "create_work_item",
+                space=SPACE,
+                title="Goal to start on the word",
+                kind="goal",
+                acceptance="assignment",
+            )["reference"]
+        )
+        task = str(
+            self.tool("create_work_item", space=SPACE, title="Task under it", parent=goal)[
+                "reference"
+            ]
+        )
+        held = self.tool(
+            "apply_work_item_changes",
+            id=goal,
+            start={"when": "word", "words": "Take it on, but do not start yet."},
+        )
+        asked = held["applied"]["start"]["request_id"]
+        under = self.http(f"/api/modules/planning/work-item?{self.scope(reference=task)}")
+        self.tool(
+            "apply_work_item_changes",
+            id=task,
+            summary={"done": "Written before", "next": "Nothing"},
+            transition={"state": "review", "to_check": "Whether it reads well"},
+        )
+        [about] = self.tool("list_work_item_requests", id=task)["requests"]
+        return {
+            "card-on-word": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=goal)}"
+            ),
+            "card-under-on-word": under,
+            "request-on-word": self.http(f"/api/modules/planning/request?{self.scope(id=asked)}"),
+            "request-under-on-word": self.http(
+                f"/api/modules/planning/request?{self.scope(id=about['id'])}"
+            ),
+        }
+
     def converted(self) -> dict[str, dict]:
         """A bug at work converted into a goal, read as the card reads the goal it became.
 
@@ -1489,7 +1532,10 @@ class _Scenario:
             # key its line was composed of, and every key the service composes.
             "decisions": self.http(f"/api/planning/decisions?{urlencode({'space': SPACE})}"),
             "composed-texts": {
-                "questions": {key: list(names) for key, names in composed.QUESTIONS.items()},
+                "questions": {
+                    key: [*names, *composed.READ_WITH.get(key, ())]
+                    for key, names in composed.QUESTIONS.items()
+                },
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
                 "watches": {key: list(names) for key, names in composed.WATCHES.items()},
                 "outcomes": {key: list(names) for key, names in composed.OUTCOMES.items()},
@@ -1500,6 +1546,8 @@ class _Scenario:
             **self.watched(),
             # Last of all: the two cards it files take numbers no answer above holds.
             "request-option-actions": self.option_actions(),
+            # After even those, for the same reason: a goal that waits, and a task under it.
+            **self.on_word(),
         }
 
 

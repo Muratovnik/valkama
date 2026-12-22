@@ -170,7 +170,7 @@ for (const width of [1280, 620, 390]) {
         },
       ])
     await expect(dialog).toBeHidden()
-    await expectPutOff(drawer, 'Put off until January 2 — After the release')
+    await expectPutOff(drawer, 'Put off until January 2, 2099 — After the release')
   })
 }
 
@@ -199,7 +199,7 @@ for (const width of [1280, 620, 390]) {
     await expect.poll(() => sent.map((body) => body.until)).toEqual(['2099-01-02 or 3 comments'])
     await expectPutOff(
       drawer,
-      'Put off until January 2 or until 3 new comments, whichever comes first — After the release',
+      'Put off until January 2, 2099 or until 3 new comments, whichever comes first — After the release',
     )
   })
 }
@@ -268,7 +268,8 @@ for (const [width, height] of cancelViewports) {
       index === 0 ? { status: 409, json: CHANGED_LIST } : {},
     )
     const menu = await openStateMenu(page, drawer)
-    await expect(menu.getByRole('option')).toHaveText(['In progress', 'Put off…', 'Cancel…'])
+    const moves = ['In progress', 'Start on my word', 'Put off…', 'Cancel…']
+    await expect(menu.getByRole('option')).toHaveText(moves)
     await page.getByRole('option', { name: 'Cancel…' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Cancel goal' })

@@ -38,40 +38,57 @@ export interface QuestionRecord {
 }
 
 /**
- * One way to answer a question of a kind other than a choice: its words, and the values of the
- * question's fields it sends.
+ * One way to answer a question of a kind other than a choice: its words, what comes of it, and
+ * the values of the question's fields it sends.
  */
 export interface KindAnswer {
   answer: InputAnswers
+  /** What it does, without the count of its work: its label adds that, «Approve:» or «…». */
+  deed: string
+  /** What comes of it, a sentence; empty where the question does not say enough for it. */
+  effect: string
   label: string
+  /** Its deed with how much work it takes, as the button that confirms it says it. */
+  word: string
+  /** The agent proposes it: it stands first, and its button is the row's main one. */
+  approves?: true
   /**
-   * Why it can come to be blocked, set over what the form holds whether it is blocked now or not,
-   * so the room of that reason stands under the answers while it can come (`answersOver`).
+   * Why it can come to be blocked, given whether it is blocked now or not, so the room of that
+   * reason stands under the answers while it can come.
    */
   blockable?: string
-  /**
-   * Why it cannot be sent now, which stands under the answers; absent while it can. It is set over
-   * what the form holds (`answersOver`).
-   */
+  /** Why it cannot be sent now, which stands under the answers; absent while it can. */
   blocked?: string
   /**
    * It cancels work the server may list first: once a refusal has handed it the list of what the
    * cancel closes, its confirmed retry sends that list's token as the value of this field.
    */
   cancels?: { field: string }
-  /** Its label names how many of its ticks are ticked once that is fewer than all of them. */
-  counts?: true
   /**
    * It puts the question off: its first press opens the choice of a day to come back to it, and
    * the day goes as the value of this text field of the question.
    */
   later?: { field: string }
-  /** The server refuses it with nothing ticked in its field of ticks, so it waits for a tick. */
-  needsTicked?: true
+  /** It takes work on, and the person may leave its start to their own word (`startOnWord`). */
+  start?: {
+    onWord: boolean
+    /** What comes of it with the start the other way, whose room the line over the answers holds. */
+    otherwise: string
+  }
   /** It sends what is ticked in this field of ticks (`ticked`). */
   ticks?: Ticks
   /** Its first press writes nothing and asks in place, as Don't answer does. */
   twoStep?: true
+  /** Its words at their widest, with a group's whole count, where it can come to say one. */
+  widest?: { label: string; word: string }
+}
+
+/**
+ * What names an answer among its question's: the option it sends, or `approve` for the agent's
+ * proposal, since the same option can stand beside it with a day of the person's own.
+ */
+export function answerKey(answer: KindAnswer): string {
+  return answer.approves ? 'approve' : String(Object.values(answer.answer)[0])
 }
 
 /**
@@ -122,28 +139,6 @@ export function kindAnswerDraft(
     ...draft,
     answers: { ...Object.fromEntries(kept), ...ticks, ...token, ...chosen.answer },
   }
-}
-
-/**
- * The answers as their buttons say them over what the form holds: one that counts its ticks says
- * how many go once fewer than all of them are ticked, in the words `counted` gives, and one that
- * needs a tick is blocked while none is, for the reason `unticked` gives, so no press sends what
- * the server refuses; it names that reason as `blockable` while any is ticked too.
- */
-export function answersOver(
-  answers: readonly KindAnswer[],
-  draft: RequestDraft,
-  counted: (label: string, count: number) => string,
-  unticked: string,
-): readonly KindAnswer[] {
-  return answers.map((answer) => {
-    if (!answer.ticks) return answer
-    const { length } = ticked(answer.ticks, draft)
-    const label =
-      answer.counts && length < answer.ticks.total ? counted(answer.label, length) : answer.label
-    if (!answer.needsTicked) return { ...answer, label }
-    return { ...answer, label, blockable: unticked, ...(length ? {} : { blocked: unticked }) }
-  })
 }
 
 type Fields = InputRequestEntry['request']['fields']

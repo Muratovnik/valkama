@@ -101,13 +101,14 @@ const defer = () =>
 describe('putting work off', () => {
   it('checks the day again at submission before the next clock tick', async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date(2031, 0, 1, 23, 59, 59))
+    // The server reads a day as its midnight in UTC, whatever the reader's own clock says.
+    vi.setSystemTime(new Date('2030-12-31T23:59:59Z'))
     const wrapper = defer()
     try {
       await wrapper.get('input[type="date"]').setValue('2031-01-01')
       await wrapper.get('.defer-reason textarea, .defer-reason input').setValue('Waiting')
       expect(submitButton(wrapper).attributes('disabled')).toBeUndefined()
-      vi.setSystemTime(new Date(2031, 0, 2))
+      vi.setSystemTime(new Date('2031-01-01T00:00:01Z'))
       await press(wrapper)
       expect(deferWorkItem).not.toHaveBeenCalled()
       expect(submitButton(wrapper).attributes('disabled')).toBeDefined()

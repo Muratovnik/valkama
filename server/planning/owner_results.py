@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from ..reference_sql import human_id_sql
 from ..sqlite_snapshot import read_snapshot
 from ..store_identity.metadata import read_store_metadata
-from . import item_projects, model, read_model, task_filter
+from . import item_projects, model, questions, read_model, task_filter
 
 LIMIT = 25
 _OPENED = "owner_result_opened"
@@ -189,8 +189,8 @@ def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict
         " WHERE e.action IN ('request_created','request_answered','request_changed',"
         " 'request_declined','commit_attached') AND i.planning_space_id = ?"
         " AND (e.action = 'commit_attached' OR EXISTS (SELECT 1 FROM work_item_requests r"
-        " WHERE r.request_id = e.detail AND r.work_item_id = i.work_item_id AND r.addressee IS NULL))"
-        + check
+        " WHERE r.request_id = e.detail AND r.work_item_id = i.work_item_id AND r.addressee IS NULL"
+        f" AND NOT (e.action = 'request_created' AND {questions.START_HOLD})))" + check
     )
     bound = (space["planning_space_id"], *args)
     rows = conn.execute(

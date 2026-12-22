@@ -87,6 +87,15 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "group_asked": ("count", "title"),
     "watch_fired": ("reference", "condition"),
 }
+#: The values a question's message gains when it is read, beside the stored ones: what the
+#: question to confirm closes, `kind`, `goal` or `stage` by where the item stands now.
+#: They are never stored, because the interface of an earlier build, to which an install
+#: can be rolled back, refuses a value it does not know.
+READ_WITH: Mapping[str, tuple[str, ...]] = {
+    "confirm_asked": ("kind",),
+    "confirm_agent": ("kind",),
+    "confirm_agent_empty": ("kind",),
+}
 
 #: What the summary of agent decisions says was decided, by key, each with its values.
 #:

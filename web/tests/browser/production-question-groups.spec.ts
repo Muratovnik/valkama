@@ -1,9 +1,9 @@
 /**
  * A group of findings a triage review proposes as one goal, in «Needs my answer», at the widths
  * its layout changes at and at a phone's width in both languages: its findings stand ticked, an
- * unticked one leaves Do naming how many go and leaves the answer, with none ticked Do and
- * «Later…» are unavailable with the reason under them, «Later…» puts the group off to a day or a
- * card's close with its findings, and «Don't do» over open work the question did not ask about
+ * unticked one leaves the main answer naming how many go and leaves the answer, with none ticked
+ * it and «Put off…» are unavailable with the reason under them, «Put off…» puts the group off to a
+ * day or a card's close with its findings, and «Don't do» over open work the question did not ask about
  * shows the list the server's refusal names, what waits on that work on one line, and confirms
  * that list's token, not the one the question was asked with. The list pushes the answers down,
  * past a phone's fold, and the record brings them back into view before the asking starts to
@@ -47,21 +47,21 @@ for (const { width, locale } of CASES) {
     await expect(one.getByRole('group', { name: words.findings })).toBeVisible()
     await expect(findings).toHaveCount(3)
     for (const box of await findings.all()) await expect(box).toBeChecked()
-    await expect(answer(words.do)).toBeVisible()
+    await expect(answer(words.approve(3))).toBeVisible()
 
     await one.getByRole('checkbox', { name: 'MAIN-312 · The hint reads too pale' }).uncheck()
-    await expect(answer(`${words.do}: 2`)).toBeVisible()
-    await expect(answer(words.do)).toHaveCount(0)
+    await expect(answer(words.approve(2))).toBeVisible()
+    await expect(answer(words.approve(3))).toHaveCount(0)
     expect(requests.writes).toHaveLength(0)
 
-    await answer(`${words.do}: 2`).click()
+    await answer(words.approve(2)).click()
     await expect
       .poll(() => requests.writes.map((write) => write.body.answers))
       .toEqual([{ answer: 'do', items: ['main-311', 'main-313'] }])
     await expect(one.locator('.request-state')).toContainText(words.answered)
   })
 
-  test(`at ${width}px in ${locale} with no finding ticked Do and «Later…» are unavailable, the reason under them`, async ({
+  test(`at ${width}px in ${locale} with no finding ticked the main answer and «Put off…» are unavailable, the reason under them`, async ({
     page,
   }) => {
     const { group, requests } = await openGroups(page, { locale, width }, ['The group'])
@@ -72,12 +72,12 @@ for (const { width, locale } of CASES) {
 
     const reason = one.getByText(words.tickFirst, { exact: true })
     await expect(reason).toBeVisible()
-    const blocked = [answer(`${words.do}: 0`), answer(words.later)]
+    const blocked = [answer(words.approve(0)), answer(words.later)]
     for (const button of blocked) {
       await expect(button).toBeDisabled()
       await expect(button).toHaveAccessibleDescription(words.tickFirst)
     }
-    await expect(answer(words.drop)).toBeEnabled()
+    await expect(answer(words.dropNone)).toBeEnabled()
     // The reason stands under the answers and inside the record.
     const [under, later, record] = await Promise.all(
       [reason, answer(words.later), one].map((found) => box(found)),
@@ -88,12 +88,12 @@ for (const { width, locale } of CASES) {
 
     // One ticked again gives both back, and the reason goes.
     await findings.first().check()
-    await expect(answer(`${words.do}: 1`)).toBeEnabled()
+    await expect(answer(words.approve(1))).toBeEnabled()
     await expect(answer(words.later)).toBeEnabled()
     await expect(reason).toHaveCount(0)
   })
 
-  test(`at ${width}px in ${locale} «Later…» puts the whole group off to a day or until a card closes`, async ({
+  test(`at ${width}px in ${locale} «Put off…» puts the whole group off to a day or until a card closes`, async ({
     page,
   }) => {
     const { group, requests } = await openGroups(page, { locale, width }, ['By a day', 'By a card'])
@@ -123,7 +123,11 @@ for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} «Don't do» over work the group did not ask about confirms the refusal's list`, async ({
     page,
   }) => {
-    const { one, listed, refused, requests } = await refuse(page, { locale, width }, WAITING)
+    const { confirm, listed, one, refused, requests } = await refuse(
+      page,
+      { locale, width },
+      WAITING,
+    )
 
     // The refusal's list stands over the answers, what closes and what waits on it, focus on what
     // it says, and the asking again.
@@ -139,7 +143,6 @@ for (const { width, locale } of CASES) {
 
     // The list pushed the answers down, and the record brought them back into view itself: the
     // press that confirms needs no scroll, which would end the asking.
-    const confirm = one.getByRole('button', { name: words.drop, exact: true }).last()
     await expect(confirm).toBeInViewport({ ratio: 1 })
     await confirm.click()
     await expect
@@ -221,10 +224,9 @@ for (const size of [
     page,
   }, testInfo) => {
     const words = WORDS[size.locale]
-    const { one, listed, requests } = await refuse(page, size, LONG)
+    const { confirm, listed, one, requests } = await refuse(page, size, LONG)
     const lead = listed.getByRole('alert')
     const asked = one.getByRole('alert').filter({ hasText: words.impact(30) })
-    const confirm = one.getByRole('button', { name: words.drop, exact: true }).last()
     await expect(listed.locator('[data-cancel-part="closes"]').getByRole('listitem')).toHaveCount(
       30,
     )

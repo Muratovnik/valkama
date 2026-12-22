@@ -20,7 +20,7 @@ import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequest
 import type { InputAnswers, InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
+import { firstAnswer, kindAnswer, requestEntry } from '../support/inputRequests.ts'
 import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels } from '../support/radioAnswers.ts'
@@ -84,9 +84,9 @@ function madeUpEntry(): InputRequestEntry {
   return entry
 }
 const MADE_UP: KindAnswer[] = [
-  { label: 'Do', answer: { decision: 'do' } },
-  { label: 'Drop', answer: { decision: 'drop' }, twoStep: true },
-  { label: 'Later…', answer: { decision: 'later' }, later: { field: 'until' } },
+  kindAnswer('Do', { decision: 'do' }),
+  kindAnswer('Drop', { decision: 'drop' }, { twoStep: true }),
+  kindAnswer('Later…', { decision: 'later' }, { later: { field: 'until' } }),
 ]
 /** The record's props for the made-up kind, its content one line naming the question. */
 const madeUp = {
@@ -367,11 +367,15 @@ describe('the answers of a kind', () => {
     ;(drop.element as HTMLElement).focus()
     await press(wrapper, 'Drop')
     expect(answerInputRequest).not.toHaveBeenCalled()
-    expect(wrapper.get('.request-asked').text()).toBe('«Drop» — are you sure?')
+    expect(wrapper.get('.request-asked').text()).toBe('Confirm “Drop”: drop it is.')
     // Its own box says Back, so a second press where the first was only goes back.
     expect(drop.text()).toBe('Back')
     expect(document.activeElement).toBe(drop.element)
     expect(buttons(wrapper)).toEqual(expect.arrayContaining(['Do', 'Back', 'Drop']))
+    // The other answers wait for it: only the way back and the answer itself take a press.
+    expect(buttonNamed(wrapper, 'Do').attributes('disabled')).toBeDefined()
+    expect(drop.attributes('disabled')).toBeUndefined()
+    expect(buttonNamed(wrapper, 'Drop').attributes('disabled')).toBeUndefined()
     await drop.trigger('click')
     await flushPromises()
     expect(wrapper.find('.request-asked').exists()).toBe(false)
@@ -406,7 +410,7 @@ describe('the answers of a kind', () => {
     expect(document.activeElement).toBe(drop.element)
   })
 
-  it('put the question off only once a day from today on is chosen, saying why not before', async () => {
+  it('put the question off only once a day still to come is chosen, saying why not before', async () => {
     const wrapper = madeUpRecord()
     const later = buttonNamed(wrapper, 'Later…')
     expect(later.attributes('aria-expanded')).toBe('false')
@@ -421,7 +425,7 @@ describe('the answers of a kind', () => {
     )
     await dayInput(wrapper).setValue('2000-01-01')
     expect(putOff().attributes('disabled')).toBeDefined()
-    expect(wrapper.get('.until-reason').text()).toBe('Choose today or a later day.')
+    expect(wrapper.get('.until-reason').text()).toBe('That day has come. Choose a later one.')
     await dayInput(wrapper).setValue(DAY)
     expect(putOff().attributes('disabled')).toBeUndefined()
     expect(wrapper.find('.until-reason').exists()).toBe(false)

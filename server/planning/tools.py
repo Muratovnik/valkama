@@ -38,6 +38,7 @@ from . import (
     request_model,
     requests,
     service,
+    start_word,
     states,
     triage,
     waiting,
@@ -484,11 +485,12 @@ _TRANSITION_FORM = (
     " transition with cancels set to that token to cancel it all; a list that changed"
     " meanwhile is refused again with the new one. Entering deferred is refused: use"
     " defer. An agent moves an item the owner is asked whether to do or to take up"
-    " again only to cancelled (acceptance_question)."
+    " again only to cancelled (acceptance_question), and into an active state no work"
+    " under a goal or stage that waits for the owner's word to start (start_on_word)."
     " A cancelled state needs only the summary, saying why the work stopped; its undone"
     " steps stay open. force carries a refusal through and records it, except executor,"
     " acceptance, deferred, children, question, review_question, cancel_list,"
-    " acceptance_question and the refusals that"
+    " acceptance_question, start_on_word and the refusals that"
     " keep a goal or stage out of work. Any"
     " state but an active or blocked one"
     " also ends the item's claim and any step claim, whoever holds them; the answer"
@@ -808,8 +810,11 @@ TOOLS = [
         " open goal or stage shows state null and container_state: not_started,"
         " in_progress or awaiting_confirmation. workable says whether its space's queue may"
         " give it now and withheld why not: goal_or_stage, not_ready, held, waits,"
-        " question, no_start, ancestor_triage, ancestor_deferred, ancestor_cancelling,"
-        " ancestor_waits, ancestor_closed or queue_off. claim.expires_at is when the claim lapses if its session stays"
+        " question, start_on_word, no_start, ancestor_triage, ancestor_deferred,"
+        " ancestor_start_on_word, ancestor_cancelling,"
+        " ancestor_waits, ancestor_closed or queue_off. On a goal or stage start_on_word"
+        " says since when it waits for the owner's word to start, null when it does not:"
+        " no agent starts work under it. claim.expires_at is when the claim lapses if its session stays"
         " silent, or, for a claim no session proved, the owner's own included, if the item"
         " stays quiet; null while an open question to the owner stops that count. A"
         " checklist step with by_previous_holder was ticked by a holder whose claim"
@@ -1048,7 +1053,8 @@ TOOLS = [
         " It carries waiting when a person's words on a goal or stage above the work found"
         " nobody working there: read them before you start. Refused while the owner has not"
         " answered whether the item, or the goal or stage over an item not yet accepted, is"
-        " to be done (acceptance_question).",
+        " to be done (acceptance_question). Refused, force or not, while a goal or stage over"
+        " it waits for the owner's word to start (start_on_word): do not start.",
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
@@ -1066,7 +1072,8 @@ TOOLS = [
         "Claim the next ready work item",
         "Choose and claim in one step the next task the queue gives: a task in a ready"
         " state, unheld, with nothing unfinished blocking it and no open question to the"
-        " owner, under no goal or stage that is in triage, deferred, closed or blocked."
+        " owner, under no goal or stage that is in triage, deferred, closed, blocked or"
+        " waiting for the owner's word to start."
         " Order: urgent first, then work already started, then tasks of a goal or stage"
         " already under way, then by priority, oldest first. The queue is one space's:"
         " space, else the space of within, else the space whose project root holds your"
@@ -1187,7 +1194,7 @@ TOOLS = [
         " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
         " links, comment or comments,"
         " questions, summary, triage_seen, then one of transition, defer or"
-        " move_out — so a claim and"
+        " move_out, then start — so a claim and"
         " its steps take one call, and a closing"
         " transition sees the ticks and the summary sent with it, and a transition"
         " sent with claim moves an item the claim has already started; a closing"
@@ -1664,6 +1671,24 @@ TOOLS = [
                 " not with transition, defer or convert in one call.",
                 "properties": {"reason": _STR, "force": _FORCE},
                 "required": ["reason"],
+            },
+            "start": {
+                "type": "object",
+                "description": "On an accepted open goal or stage only: word makes it wait for"
+                " the owner's word to start, and until then no agent takes work under it; now"
+                " lifts that. Send either only when the owner said so. applied.start says when"
+                " and the request_id of the question the owner can lift it by.",
+                "properties": {
+                    "when": {
+                        "type": "string",
+                        "enum": [request_model.START_WORD, request_model.START_NOW],
+                    },
+                    "words": {
+                        **_text(start_word.WORDS_LIMIT),
+                        "description": "The owner's words you follow, quoted. Required.",
+                    },
+                },
+                "required": ["when", "words"],
             },
             "expected_revision": {
                 **_EXPECTED_REVISION,

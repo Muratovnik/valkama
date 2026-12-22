@@ -95,6 +95,42 @@ describe('the blockers a card names', () => {
   })
 })
 
+const inherited = (record: WorkItem) =>
+  facts(record, { locale: 'ru' })
+    .findAll('[data-hindrance="ancestor"]')
+    .map((line) => line.text())
+
+describe('work under a goal that waits for the person’s word to start', () => {
+  const ON_WORD = 'Родительская цель или этап ждёт вашего слова, и агенты не возьмут эту работу.'
+
+  it('says so, beside a wait of that goal on other work', () => {
+    expect(inherited(item({ withheld: ['ancestor_start_on_word'], workable: false }))).toEqual([
+      ON_WORD,
+    ])
+    const both = item({ withheld: ['ancestor_start_on_word', 'ancestor_waits'], workable: false })
+    expect(inherited(both)).toEqual([
+      'Родительская цель или этап ждёт завершения другой работы.',
+      ON_WORD,
+    ])
+  })
+
+  it('says so on a stage of that goal, which nobody takes itself', () => {
+    const stage = item({
+      kind: 'stage',
+      state: null,
+      container_state: 'not_started',
+      withheld: ['goal_or_stage', 'ancestor_start_on_word'],
+      workable: false,
+    })
+    expect(inherited(stage)).toEqual([ON_WORD])
+  })
+
+  it('says nothing of it while someone holds the work already', () => {
+    const held = item({ withheld: ['held', 'ancestor_start_on_word'], workable: false })
+    expect(inherited(held)).toEqual([])
+  })
+})
+
 const ACTIVE = {
   state_id: '00000000-0000-4000-8000-000000000022',
   key: 'dev',

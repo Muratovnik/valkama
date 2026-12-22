@@ -44,6 +44,7 @@ from . import (
     queue,
     read_model,
     request_model,
+    start_word,
     states,
     store,
     subscriptions,
@@ -860,7 +861,7 @@ def _parent_row(
         # The word a conversion of that task passes with: its place says which it becomes.
         raise model.PlanningError(
             f"{read_model.reference(conn, parent_row)} is a task and holds no children:"
-            f" convert it first, with convert {{to: {_container_word(parent_row)}}} in"
+            f" convert it first, with convert {{to: {closing.container_word(parent_row)}}} in"
             " apply_work_item_changes"
         )
     # Work filed under finished work would read as done before it began.
@@ -2023,18 +2024,12 @@ def _edited_kind(conn: sqlite3.Connection, row: sqlite3.Row, kind: str) -> str:
             " convert {to: task}, and goal or stage follows from the parent"
         )
     if named not in model.TASK_KINDS:
-        word = _container_word(row)
+        word = closing.container_word(row)
         raise model.PlanningError(
             f"an edit changes kind among task, bug and improvement: {reference} becomes a"
             f" {word} with convert {{to: {word}}}"
         )
     return model.work_item_kind(named)
-
-
-def _container_word(row: sqlite3.Row) -> str:
-    """What a task becomes when converted where it stands: a stage under a parent, else a goal."""
-
-    return "stage" if row["parent_id"] else "goal"
 
 
 def _edited(row: sqlite3.Row, updates: list[str], parameters: list[object]) -> str | None:
@@ -2441,6 +2436,7 @@ def _transition(
         basis=row["acceptance"] or gives,
         to_check=check,
         following=followed,
+        author=author,
         settings=participation.load(conn),
     )
     refusals = [finding for finding in refusals if finding[0] not in spared]
@@ -2537,6 +2533,11 @@ def _transition(
         # The question of review is about the work as it stood there: a move that takes
         # the item elsewhere takes it back.
         questions.end(conn, identity, "withdrawn", author, purpose=transitions.REVIEW)
+    elif current["category"] == model.SERVICE_CATEGORY and not opened:
+        # Put off or back in triage, a goal is no longer accepted: nothing waits to start.
+        start_word.end(conn, identity, author)
+    elif opened and (held_again := _held_again(conn, row, author)):
+        warnings.append(held_again)
     if current["category"] == "deferred" and target["category"] != "deferred":
         _put_off_ends(conn, identity, author)
     if target["is_terminal"] and not current["is_terminal"]:
@@ -2823,7 +2824,9 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
                     item=None if moment is not None or counted is not None else item,
                     comments=counted,
                 ),
-                fields=request_model.fields(list(request_model.RETURN_FIELDS)),
+                fields=request_model.fields(
+                    request_model.return_fields(container=row["kind"] == model.CONTAINER_KIND)
+                ),
                 author=deferral.AUTHOR,
                 purpose=deferral.RETURN,
             )
@@ -3079,11 +3082,11 @@ def _ask_about_put_off(
         purpose="goal",
         prompt=composed.question(
             "put_off_asked",
-            f"An agent puts off {reference}, an accepted {_container_word(row)}:"
+            f"An agent puts off {reference}, an accepted {closing.container_word(row)}:"
             f" {model.sentence(row['title'])} Until {until}. Its reason: {model.sentence(why)}"
             " Keep it, put it off, or drop it.",
             reference=reference,
-            kind=_container_word(row),
+            kind=closing.container_word(row),
             title=str(row["title"]),
             until=condition.named,
             comments=condition.comments,
@@ -3836,12 +3839,23 @@ def _cascade(
         _log(conn, found, "accepted", basis, author)
         if container:
             _log(conn, found, "opened", "", author)
+            if held_again := _held_again(conn, child, author):
+                warnings.append(held_again)
             warnings += _cascade(conn, found, accepted, basis, author)
         else:
             _log(conn, found, "transitioned", f"{target['key']}: accepted with {accepted}", author)
         # Accepted with its goal or stage by a person, it is answered as if taken on alone.
         _settled_by_owner(conn, found, "triage", target, author)
     return warnings
+
+
+def _held_again(conn: sqlite3.Connection, row: sqlite3.Row, author: str | None) -> str:
+    """Hold a goal or stage an agent takes back up as it was held before it closed or was
+    put off (`start_word.resume`); what the answer warns of it, empty when it was not."""
+
+    return start_word.resume(
+        conn, str(row["work_item_id"]), read_model.reference(conn, row), author
+    )
 
 
 def _asked_itself(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
@@ -3885,7 +3899,7 @@ def claim_work_item(
 
     row = _row_for_write(conn, reference, expected_revision)
     if not release:
-        _holdable(conn, row)
+        _holdable(conn, row, author)
     # `actor` is what the caller signs; `label` what it holds as. An unconfirmed
     # lease is still compared by the signature, as every claim was before.
     actor = model.actor(author)
@@ -3950,7 +3964,7 @@ def claim_work_item(
     return answer
 
 
-def _holdable(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+def _holdable(conn: sqlite3.Connection, row: sqlite3.Row, author: str | None) -> None:
     """Refuse a claim, of the item or of a step, on what nobody holds.
 
     One refusal for every way in -- a claim, the queue, a batch, a creation that
@@ -3958,7 +3972,8 @@ def _holdable(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
     never held; an item in review waits on the owner's answer, and a closed one is
     reopened before anybody works it again. An agent does not take work the owner is
     asked whether to do, on the item or over an item with no basis
-    (`questions.acceptance_asked`, `acceptance_question`).
+    (`questions.acceptance_asked`, `acceptance_question`), nor, unless it holds it already,
+    work under a goal or stage that waits for the owner's word to start (`start_word`).
     """
 
     if row["kind"] == model.CONTAINER_KIND:
@@ -3985,6 +4000,9 @@ def _holdable(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
             f" {read_model.reference(conn, row)} is to be done"
             f" (question {asked['request_id']}): take it after the answer"
         )
+    waits = start_word.refusal(conn, row, read_model.reference(conn, row), author)
+    if waits:
+        raise model.WorkflowGuardError(f"[{start_word.TAG}] {waits}")
 
 
 #: Why the write waiting on a question whether to do an item no longer waits, when a
@@ -5159,7 +5177,7 @@ def _ask_about_steps(
     lines += [f"- «{entry['from']}» → «{entry['to']}»" for entry in rewritten]
     prompt, _ = closing.bounded_prompt(
         reference,
-        f"An agent changes the steps of {reference}, a {_container_word(row)}:"
+        f"An agent changes the steps of {reference}, a {closing.container_word(row)}:"
         f" {model.sentence(row['title'])}",
         lines,
         f"Its reason: {model.sentence(action.reason)}{_STEPS_ASKED}",
@@ -5172,7 +5190,7 @@ def _ask_about_steps(
             "steps_asked",
             prompt,
             reference=reference,
-            kind=_container_word(row),
+            kind=closing.container_word(row),
             title=str(row["title"]),
             removed=removed,
             rewritten=rewritten,
@@ -5248,7 +5266,7 @@ def claim_checklist_item(
 
     row = _row_for_write(conn, reference, expected_revision)
     if not release:
-        _holdable(conn, row)
+        _holdable(conn, row, author)
     steps = model.checklist(row["checklist"])
     step = _step(steps, item_id, conn, row)
     label = calls.holder(author)
@@ -5451,6 +5469,9 @@ def merge_work_items(
     a merged item's question of review always does: only the survivor's own review
     completes or returns the survivor. A survivor in review that takes in work in review
     ends its own question too and asks one that holds every to_check (`_joined_review`).
+    A merged goal that waits for the owner's word to start makes the survivor wait for it,
+    unless the survivor does already, and is refused where the survivor is not accepted
+    and open (`start_word`).
 
     Each write is one a single tool makes, with that tool's event, so a build
     that knows nothing of merging reads the result as links, checklists
@@ -5483,6 +5504,15 @@ def merge_work_items(
         cancels.append(target)
     note = model.text_field(reason, "reason", limit=MERGE_REASON_LIMIT, required=False)
     review = _joined_review(conn, survivor, merged)
+    stands = read_model.state_by_id(conn, str(survivor["state_id"]))["category"]
+    unkept = start_word.merge_refusal(
+        conn,
+        read_model.reference(conn, survivor),
+        stands == model.SERVICE_CATEGORY,
+        [str(row["work_item_id"]) for row in merged],
+    )
+    if unkept:
+        raise model.WorkflowGuardError(f"[{start_word.TAG}] {unkept}")
     with savepoint(conn):
         answer = _fold(
             conn,
@@ -5673,6 +5703,10 @@ def _fold(
                     survivor_state,
                     joined=review is not None and identity in review.items,
                 )
+            )
+        if start_word.follow(conn, identity, survivor_id, author):
+            warnings.append(
+                f"{reference} waited for the owner's word to start: {survivor_ref} now does"
             )
         # Only a question to the owner is said to wait on the survivor: a list waits for
         # nobody, and a request asked of an agent session waits for that session.
@@ -6429,9 +6463,10 @@ _ASKED_BY: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 
 
 @contextlib.contextmanager
-def asked_by(asker: str) -> Iterator[None]:
+def asked_by(asker: str | None) -> Iterator[None]:
     """Name `asker` in the detail of the events the block records a write with: the owner
-    made it, and the agent, or Valkama, asked for it (`pending.asker`)."""
+    made it, and the agent, or Valkama, asked for it (`pending.asker`). None names nobody:
+    the owner chose something else than was asked."""
 
     token = _ASKED_BY.set(asker)
     try:

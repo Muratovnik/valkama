@@ -1,10 +1,21 @@
-import { choiceRecord } from '@/features/input-requests/utils/questionRecord.ts'
+import {
+  ANSWER_FIELD,
+  LATER,
+  proposalOf,
+  UNTIL_FIELD,
+} from '@/features/input-requests/utils/agentProposal.ts'
+import type { AnswerWords } from '@/features/input-requests/utils/answerWords.ts'
+import { capital } from '@/features/input-requests/utils/answerWords.ts'
+import { choiceRecord, ticked } from '@/features/input-requests/utils/questionRecord.ts'
 import type {
   KindAnswer,
   QuestionKind,
   QuestionRecord,
   Ticks,
 } from '@/features/input-requests/utils/questionRecord.ts'
+import { asksStart, DO, startsOnWord } from '@/features/input-requests/utils/startOnWord.ts'
+import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
+import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
@@ -41,21 +52,19 @@ const KIND_OF: Partial<Record<Purpose, QuestionKind>> = {
   return: 'return',
 }
 
-/** The field a question with a purpose is answered in, and the one a put-off's day or item goes in. */
-const ANSWER_FIELD = 'answer'
-const UNTIL_FIELD = 'until'
 /** The field the token of a cancel's list goes in, under the answer that cancels. */
 const CANCELS_FIELD = 'cancels'
 /** The field of ticks of a group of findings: the findings that stay in the group. */
 const FINDINGS_FIELD = 'items'
-/** The answer that names how many findings go once some are unticked. */
-const COUNTED = 'do'
+/** The answer that cancels an agent's cancel's work, and lists what else closes with it. */
+const CANCEL = 'cancel'
 /** The one answer a group takes with nothing ticked: it drops the whole group. */
 const TAKES_NONE = 'drop'
 
 /**
- * The server's answers of each kind, in the order its buttons stand. An answer the server adds
- * that is not here stands after them under the server's own label.
+ * The server's answers of each kind, in the order its buttons stand after the one the agent
+ * proposes, which stands first. An answer the server adds that is not here stands after them
+ * under the server's own label.
  */
 const ANSWERS: Record<Exclude<QuestionKind, 'choice'>, readonly string[]> = {
   review: ['accept', 'return'],
@@ -70,15 +79,6 @@ const ANSWERS: Record<Exclude<QuestionKind, 'choice'>, readonly string[]> = {
 
 /** The answers that cannot be taken back: each cancels work, so its first press only asks. */
 const ASKS_FIRST = new Set(['cancel', 'drop'])
-
-/**
- * The word an answer is named by: its option id, but for `out` on a task an agent moves into a
- * goal, which stands where it was until the answer. There `out` leaves it where it was (`stay`),
- * as the question says, instead of moving it out of a goal it never stood in.
- */
-export function answerWord(request: InputRequestEntry['request'], option: string): string {
-  return option === 'out' && request.prompt_message?.key === 'task_moved_in' ? 'stay' : option
-}
 
 /** The kind a question is shown as: its purpose's, or a choice of options. */
 export function kindOf(entry: InputRequestEntry): QuestionKind {
@@ -99,40 +99,123 @@ export function ticksOf(entry: InputRequestEntry): Ticks | null {
   return { field: field.id, initial, total: field.options.length }
 }
 
+/** What one question's answers are made of beside their options. */
+interface Offer {
+  entry: InputRequestEntry
+  fields: InputRequestEntry['request']['fields']
+  /** Whether the start is left to the person's word; null where the question does not ask. */
+  onWord: boolean | null
+  proposal: ReturnType<typeof proposalOf>
+  /** How many of its ticks stand ticked. */
+  ticking: number
+  ticks: Ticks | null
+  words: AnswerWords
+}
+
 /**
- * A question as the record of its kind, with the answers its buttons write. `word` names an
- * answer by its word (`answerWord`) in the person's language. A question whose purpose names a
- * kind but that offers no field to answer it in stays a choice of options, which its form
- * answers.
+ * How many pieces of work an answer names beside its deed: the ticked findings of a group, where
+ * the agent proposes to do or drop them or where some are unticked, and what else an agent's
+ * cancel closes. None on the choice of another day, which writes nothing by itself.
+ */
+function countOf(option: string, { entry, ticks, ticking }: Offer, approves: boolean) {
+  if (option === CANCEL) return entry.request.action?.cancel_list?.cancels.length || null
+  if (!ticks || (option === LATER && !approves)) return null
+  return (approves && option !== LATER) || ticking < ticks.total ? ticking : null
+}
+
+/** Why an answer can come to be blocked, and why it is now: no finding ticked, or a day gone. */
+function blocksOf(option: string, { ticking, ticks, words }: Offer, day: string) {
+  const unticked = ticks && option !== TAKES_NONE ? words.tickFirst() : ''
+  const blocked = (!ticking && unticked) || (day && words.passed(day))
+  return { ...(unticked ? { blockable: unticked } : {}), ...(blocked ? { blocked } : {}) }
+}
+
+/** When the work an answer takes on starts, where the question asks it. */
+const startOf = (option: string, { onWord, words }: Offer) =>
+  option === DO && onWord !== null
+    ? { start: { onWord, otherwise: words.effect(option, { onWord: !onWord }) } }
+    : {}
+
+/** One option as the answer its button gives, `day` being the agent's day it puts off to. */
+function answerOf(option: string, label: string, offer: Offer, day = ''): KindAnswer {
+  const { fields, proposal, ticks, words } = offer
+  const starts: Pick<KindAnswer, 'start'> = startOf(option, offer)
+  const approves = proposal?.option === option && (option !== LATER || day === proposal.until)
+  const picksDay = option === LATER && !day && fields.some(({ id }) => id === UNTIL_FIELD)
+  const cancels = fields.some(({ id, under }) => id === CANCELS_FIELD && under?.option === option)
+  const n = countOf(option, offer, approves)
+  // Beside a proposal to put off, the same answer with a day of the person's own.
+  const another = !approves && picksDay && proposal?.option === LATER
+  const deed = another ? words.otherDay() : words.deed(option, day) || label
+  const twoStep = ASKS_FIRST.has(option)
+  // «…» says a press asks for more; the agent's proposal to drop work says only what it approves.
+  const asksMore = picksDay || (twoStep && option !== CANCEL && !approves)
+  const saying = (count: number | null) => {
+    const said = count === null ? deed : words.counted(deed, count)
+    const shown = asksMore ? words.opens(said) : said
+    return {
+      label: approves ? words.approval(option, shown) : capital(shown),
+      word: capital(said),
+    }
+  }
+  const counts = ticks && countOf(option, { ...offer, ticking: 0 }, approves) !== null
+  return {
+    answer: { [ANSWER_FIELD]: option },
+    deed: capital(deed),
+    effect: words.effect(option, {
+      day,
+      listed: option === CANCEL && n !== null,
+      onWord: starts.start?.onWord,
+    }),
+    ...saying(n),
+    ...(counts ? { widest: saying(ticks.total) } : {}),
+    ...(approves ? { approves: true as const } : {}),
+    ...(cancels ? { cancels: { field: CANCELS_FIELD } } : {}),
+    ...starts,
+    ...(ticks ? { ticks } : {}),
+    ...blocksOf(option, offer, day),
+    ...(picksDay ? { later: { field: UNTIL_FIELD } } : {}),
+    ...(twoStep ? { twoStep: true as const } : {}),
+  }
+}
+
+/**
+ * A question as the record of its kind, with the answers its buttons write as they read over
+ * what its form holds (`draft`). `words` names each in the person's language. A question whose
+ * purpose names a kind but that offers no field to answer it in stays a choice of options, which
+ * its form answers.
+ *
+ * What the agent proposes is the first answer and says so («Approve: …»), with the day it names,
+ * which goes as the agent's own: the service takes it where the answer names none, and one that
+ * has passed cannot be sent. The other
+ * answers follow in their kind's order, a day of the person's own in the place of putting off.
  */
 export function kindRecord(
   entry: InputRequestEntry,
-  word: (option: string) => string,
+  words: AnswerWords,
+  draft: RequestDraft = EMPTY_DRAFT,
 ): QuestionRecord {
   const kind = kindOf(entry)
   const { fields } = entry.request
   const field = fields.find((candidate) => candidate.id === ANSWER_FIELD)
   if (kind === 'choice' || field?.type !== 'choice') return choiceRecord(entry)
-  const until = fields.some((candidate) => candidate.id === UNTIL_FIELD)
-  const cancels = (option: string) =>
-    fields.some(({ id, under }) => id === CANCELS_FIELD && under?.option === option)
   const ticks = ticksOf(entry)
+  const ticking = ticks ? ticked(ticks, draft).length : 0
+  const proposal = proposalOf(entry.request)
+  const onWord = asksStart(entry.request) ? startsOnWord(draft.answers) : null
+  const offer: Offer = { entry, fields, onWord, proposal, ticks, ticking, words }
   const order = ANSWERS[kind]
   const offered = [...field.options].sort((a, b) => rank(order, a.id) - rank(order, b.id))
-  const answers = offered.map((option): KindAnswer => {
-    const known = order.includes(option.id)
-    return {
-      label: known ? word(answerWord(entry.request, option.id)) : option.label,
-      answer: { [ANSWER_FIELD]: option.id },
-      ...(cancels(option.id) ? { cancels: { field: CANCELS_FIELD } } : {}),
-      ...(ticks ? { ticks } : {}),
-      ...(ticks && option.id !== TAKES_NONE ? { needsTicked: true as const } : {}),
-      ...(ticks && option.id === COUNTED ? { counts: true as const } : {}),
-      ...(option.id === 'later' && until ? { later: { field: UNTIL_FIELD } } : {}),
-      ...(ASKS_FIRST.has(option.id) ? { twoStep: true as const } : {}),
-    }
-  })
-  return { ...choiceRecord(entry), kind, answers }
+  const proposed = offered.find(({ id }) => id === proposal?.option)
+  const rest = offered.filter((option) => option !== proposed || Boolean(proposal?.until))
+  return {
+    ...choiceRecord(entry),
+    kind,
+    answers: [
+      ...(proposed ? [answerOf(proposed.id, proposed.label, offer, proposal?.until)] : []),
+      ...rest.map(({ id, label }) => answerOf(id, label, offer)),
+    ],
+  }
 }
 
 /** Where an answer stands among its kind's, the unknown ones after all of them. */

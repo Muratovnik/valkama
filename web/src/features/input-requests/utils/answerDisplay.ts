@@ -1,5 +1,4 @@
 import { personalAnswer, sameValue } from '@/features/input-requests/utils/answerChange.ts'
-import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { isShown } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type {
@@ -12,7 +11,6 @@ import { plainText } from '@/shared/lib/richText.ts'
 import { endsSentence, labelled } from '@/shared/lib/sentences.ts'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
-type Knows = (key: string) => boolean
 type Version = InputRequestEntry['request']['history'][number]
 
 /** What a field offers to choose from: Yes and No are the options of a boolean. */
@@ -72,14 +70,14 @@ export function versionLines(
  * What a form had chosen when its question closed some other way, one line per field:
  * the options by their labels, and Yes or No. A comment is words, and so is a text field's
  * answer, so neither is here but among them (`unsentWords`). Each field is named as the form
- * offered it (`answeredFields`): a question Valkama composed in the reader's words, where the
- * service's own words read «Answer: Put it off» in Russian.
+ * offered it (`fields`): a question Valkama composed in the reader's words (`answeredFields`),
+ * where the service's own words read «Answer: Put it off» in Russian.
  */
 export function unsentChoices(
   request: InputRequestEntry['request'],
+  fields: readonly InputRequestField[],
   draft: { answers: InputAnswers },
   t: Translate,
-  te: Knows,
 ): string[] {
   // Keep the whole set of choices together when the two answers differ.
   if (
@@ -87,7 +85,7 @@ export function unsentChoices(
     request.fields.every(({ id }) => sameValue(request.answers?.[id], draft.answers[id]))
   )
     return []
-  return answeredFields(request, t, te).flatMap((field) => {
+  return fields.flatMap((field) => {
     if (field.type === 'text' || !isShown(field, draft.answers)) return []
     const chosen = displayAnswer(field, draft.answers[field.id], t)
     return chosen ? [labelled(field.label, chosen)] : []

@@ -64,6 +64,7 @@ describe('a ready tile the queue holds back', () => {
       'no_start',
       'ancestor_triage',
       'ancestor_deferred',
+      'ancestor_start_on_word',
       'ancestor_cancelling',
       'ancestor_waits',
       'ancestor_closed',

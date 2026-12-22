@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestOptionActions from '@/features/input-requests/components/RequestOptionActions.vue'
+import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
 import { displayAnswer } from '@/features/input-requests/utils/answerDisplay.ts'
 import type { RecommendedAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
@@ -13,7 +14,8 @@ import { actorName } from '@/shared/lib/actor.ts'
 import { labelled } from '@/shared/lib/sentences.ts'
 
 const props = defineProps<{ answer: RecommendedAnswer }>()
-const { t, te } = useI18n()
+const { t } = useI18n()
+const wordsOf = useAnswerWords()
 const request = computed(() => props.answer.record.entry.request)
 const recipient = computed(
   () => request.value.author_session?.title || actorName(request.value.author),
@@ -21,7 +23,7 @@ const recipient = computed(
 const note = computed(() => props.answer.draft.note.trim())
 const details = computed(() => {
   const { checked, picked } = props.answer
-  return answeredFields(request.value, t, te).flatMap((field) => {
+  return answeredFields(request.value, t, wordsOf(request.value)).flatMap((field) => {
     const value = checked.values[field.id]
     const own = checked.own[field.id]
     if (value === undefined && !own) return []

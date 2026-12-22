@@ -40,6 +40,8 @@ const message = <K extends string, V extends z.ZodRawShape>(key: K, values: V) =
 
 const confirmation = {
   reference,
+  /** What closes, by where the card stands when the question is read. */
+  kind: z.enum(['goal', 'stage']),
   cancelled: listed,
   moved_out: listed,
   steps: boundedList(step, 100),

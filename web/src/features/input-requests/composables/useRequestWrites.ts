@@ -40,6 +40,7 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { grantFocus } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
+import { isStartWait } from '@/shared/lib/startWait.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 
 const SUPPORTED_FIELDS = new Set(['boolean', 'choice', 'multi_choice', 'text', 'verdict'])
@@ -59,9 +60,12 @@ type Checked = ReturnType<typeof checkAnswers>
  */
 export type Outcome = 'asked' | 'failed' | 'held' | 'refused' | 'sent'
 
-function failure(error: unknown) {
+/** Why a write did not go through, by the message that says it. */
+type Failure = 'conflict' | 'mutationError' | 'taskClosed' | 'untilRefused'
+function failure(error: unknown): Failure {
   if (!(error instanceof InputRequestError)) return 'mutationError'
   if (error.reason === 'item_closed') return 'taskClosed'
+  if (error.reason === 'deferral') return 'untilRefused'
   return error.status === 409 || error.status === 410 ? 'conflict' : 'mutationError'
 }
 
@@ -137,7 +141,7 @@ export function useRequestWrites(host: {
     if (checking.shown.value) return 'checking'
     return host.answerRead() === 'failed' ? 'failed' : undefined
   })
-  const error = ref<'' | 'conflict' | 'mutationError' | 'taskClosed'>('')
+  const error = ref<'' | Failure>('')
   /**
    * What the last answer would cancel that nobody confirmed, as the server's refusal listed it:
    * a list to confirm, not a failure, so nothing waits on a read and the question stays open.
@@ -228,12 +232,14 @@ export function useRequestWrites(host: {
     { immediate: true },
   )
   /**
-   * Its purpose, action or options carry writes, which the owner's answer carries out once: the server
-   * refuses to decline it or to change the answer, so neither is offered.
+   * Its purpose, action or options carry writes, which the owner's answer carries out once, or its
+   * answer started the work under a goal: the server refuses to decline it or to change the answer,
+   * so neither is offered.
    */
   const carriesActions = computed(
     () =>
       Boolean(request.value.purpose || request.value.action) ||
+      isStartWait(request.value) ||
       request.value.fields.some((field) => field.options.some((option) => option.actions)),
   )
   const declinable = computed(() => !carriesActions.value)
@@ -274,11 +280,7 @@ export function useRequestWrites(host: {
       : changing.value && error.value !== '',
   )
 
-  async function fail(
-    code: 'conflict' | 'mutationError' | 'taskClosed',
-    blocking: boolean,
-    right: FocusRight,
-  ) {
+  async function fail(code: Failure, blocking: boolean, right: FocusRight) {
     error.value = code
     if (blocking) requiresRefresh.value = true
     await host.failed(right)
@@ -393,7 +395,9 @@ export function useRequestWrites(host: {
         await host.failed(right)
       } else {
         if (error_ instanceof InputRequestError) detail.value = error_.detail
-        await fail(failure(error_), true, right)
+        // A day or card the server does not take leaves the question open for another answer.
+        const code = failure(error_)
+        await fail(code, code !== 'untilRefused', right)
       }
       return 'failed'
     } finally {

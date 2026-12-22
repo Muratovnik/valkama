@@ -57,7 +57,8 @@
       "cancelled",
       "moved_out",
       "steps",
-      "hidden"
+      "hidden",
+      "kind"
     ],
     "confirm_agent": [
       "reference",
@@ -65,7 +66,8 @@
       "cancelled",
       "moved_out",
       "steps",
-      "hidden"
+      "hidden",
+      "kind"
     ],
     "confirm_agent_empty": [
       "reference",
@@ -73,7 +75,8 @@
       "cancelled",
       "moved_out",
       "steps",
-      "hidden"
+      "hidden",
+      "kind"
     ],
     "steps_asked": [
       "reference",
