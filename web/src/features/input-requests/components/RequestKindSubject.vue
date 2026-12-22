@@ -160,7 +160,9 @@ const parts = computed(() => {
         condition: words(action.value?.reason),
       }
       const reason = reasons[props.kind]
-      return reason ? { text: reason } : null
+      // A group's own words say what it is and not what the agent proposes for it.
+      const heading = props.kind === 'triage' ? 'whyProposed' : 'why'
+      return reason ? { heading, text: reason } : null
     },
     summary: () => {
       const summary = proposed.value.summary

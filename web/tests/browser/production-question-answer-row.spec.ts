@@ -73,12 +73,12 @@ const START = {
   en: {
     mark: 'Start only on my word',
     approve: 'Approve: do (3)',
-    waits: /until you say start\.$/u,
+    waits: /until you press “Start” on its card\.$/u,
   },
   ru: {
     mark: 'Начать только по моему слову',
     approve: 'Одобрить: делать (3)',
-    waits: /пока вы не скажете начать\.$/u,
+    waits: /пока вы не нажмёте «Начать» в её карточке\.$/u,
   },
 } as const
 
