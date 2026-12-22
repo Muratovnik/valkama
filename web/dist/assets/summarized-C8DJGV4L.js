@@ -1,0 +1,1 @@
+var e=e=>e.left_with_summary===!0,t=e=>({facet:`outcome`,value:`summarized`,form:e,glyph:`outcome`,text:{key:`workItem.facet.outcome`},short:{key:`workItem.facet.summarized`},tone:{dimension:`work-item-facet`,state:`plain`},filter:null,quiet:!0});export{t as n,e as t};
