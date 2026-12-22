@@ -5523,9 +5523,14 @@ survivor, in review or elsewhere; its answer or withdrawal is recorded, moves
 nothing, and its record carries no `carried_out` but `warnings`, one line starting
 `this review question no longer applies`.
 
+A person's move from review to a `triage`, `ready` or `active` state is a return
+too: it answers the live question as `return`, with the move's `reason` as the
+note, and is refused with `invalid_request` without one, the message starting
+`[purpose]`. The item goes to the state the move names.
+
 Leaving review by any other move ends the question: a close as
-[a close ends the claims](#a-close-ends-the-claims) says, and a move to an open
-state as `expired` with `expired_reason: withdrawn`.
+[a close ends the claims](#a-close-ends-the-claims) says, and a move to another
+open state as `expired` with `expired_reason: withdrawn`.
 
 An agent waits for the owner's answer. An agent's move that completes an item, or
 that takes it out of `review` to anything but a `cancelled` state, is refused with

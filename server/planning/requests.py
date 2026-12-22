@@ -1413,6 +1413,10 @@ def _check_purpose(conn: sqlite3.Connection, row: sqlite3.Row, status: str) -> N
         raise model.NotAskerError("only the session that asked this question withdraws it")
 
 
+#: Work returned with no word of what to fix leaves the next agent to guess.
+_WHAT_TO_FIX = "a return says what to fix"
+
+
 def carry_out(
     conn: sqlite3.Connection, row: sqlite3.Row, answers: dict | None, note: str, author: str | None
 ) -> str | dict | Inapplicable | None:
@@ -1456,10 +1460,7 @@ def carry_out(
             " an own variant carries nothing out; say more in note"
         )
     if given == request_model.REVIEW_RETURN and not any(request_model.split_review_note(note)):
-        # Work returned with no word of what to fix leaves the next agent to guess.
-        raise model.PlanningError(
-            "[purpose] a return says what to fix, in note: words, line remarks or both"
-        )
+        raise model.PlanningError(f"[purpose] {_WHAT_TO_FIX}, in note: words, line remarks or both")
     item = read_model.item_by_id(conn, str(row["work_item_id"]))
     gone = _review_gone(conn, row, item)
     if gone is not None:
@@ -1473,6 +1474,43 @@ def carry_out(
         conn, read_model.reference(conn, item), key, reason=reason, author=author
     )
     return category
+
+
+#: Where work a person takes out of review goes to be done again. A close answers for itself,
+#: and a hold or a put-off says its own reason.
+_BACK_TO_WORK = frozenset({"triage", "ready", "active"})
+
+
+def returned_by_move(
+    conn: sqlite3.Connection, reference: str, state: str, reason: str, author: str | None
+) -> None:
+    """Answer the item's live question of review as a return, where a person's move is one.
+
+    A person returns work by answering the question, or by moving the item back to open
+    work, from its card or on the board. Either way the agent reads what to fix in one
+    place (`returned_from_review`), so the move answers the question with its reason as
+    the note, in the write of the move the caller makes next, and with no reason it is
+    refused as the answer is. Any other move, and one of work whose review asks nothing,
+    leaves the question to `service.transition_work_item`.
+    """
+
+    if not calls.by_person():
+        return
+    item = read_model.item_row(conn, reference)
+    if read_model.state_by_id(conn, str(item["state_id"]))["category"] != "review":
+        return
+    if states.resolve(conn, str(item["workflow_id"]), state)["category"] not in _BACK_TO_WORK:
+        return
+    asked = questions.latest_asked(conn, str(item["work_item_id"]), "review")
+    at = request_model.now()
+    if asked is None or asked["status"] != "pending" or _expired(conn, asked, at):
+        return
+    note = _note(reason) if reason.strip() else ""
+    if not note:
+        raise model.PlanningError(f"[purpose] {_WHAT_TO_FIX}: give it as the move's reason")
+    answers = {request_model.REVIEW_ANSWER: request_model.REVIEW_RETURN}
+    stored = request_model.stored_answers(answers, note)
+    _close(conn, asked, "answered", stored, answered_by=model.actor(author), author=author, at=at)
 
 
 @dataclass(frozen=True)

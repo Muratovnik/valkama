@@ -1021,23 +1021,26 @@ def _transition(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict
 
     _refuse_retired_fields(payload)
     reference, author = _text(payload, "id"), _author(payload)
+    state, reason = _text(payload, "state"), str(payload.get("reason") or "")
     before = commits.before_transition(conn, reference)
-    answer = service.transition_work_item(
-        conn,
-        reference,
-        _text(payload, "state"),
-        reason=str(payload.get("reason") or ""),
-        force=_flag(payload, "force"),
-        expected_refusal=_optional_text(payload, "expected_refusal"),
-        expected_revision=_optional_int(payload, "expected_revision"),
-        author=author,
-        acceptance=payload.get("acceptance"),
-        to_check=payload.get("to_check"),
-        cancels=payload.get("cancels"),
-        following=payload.get("following"),
-        # The caller's own move: the owner's setting may keep it for their answer.
-        gated=True,
-    )
+    with atomic_write(conn):
+        requests.returned_by_move(conn, reference, state, reason, author)
+        answer = service.transition_work_item(
+            conn,
+            reference,
+            state,
+            reason=reason,
+            force=_flag(payload, "force"),
+            expected_refusal=_optional_text(payload, "expected_refusal"),
+            expected_revision=_optional_int(payload, "expected_revision"),
+            author=author,
+            acceptance=payload.get("acceptance"),
+            to_check=payload.get("to_check"),
+            cancels=payload.get("cancels"),
+            following=payload.get("following"),
+            # The caller's own move: the owner's setting may keep it for their answer.
+            gated=True,
+        )
     commits.after_transition(before, answer)
     return answer
 

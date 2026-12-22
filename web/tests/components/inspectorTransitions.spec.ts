@@ -47,19 +47,23 @@ const BLOCKED = {
   category: 'blocked',
   is_terminal: false,
 } as const
+const READY = {
+  state_id: '00000000-0000-4000-8000-000000000024',
+  key: 'queue',
+  name: 'Queue',
+  category: 'ready',
+  is_terminal: false,
+} as const
 
 function transitionWorkflow(item: WorkItem): PlanningWorkflow {
   const from = stateOf(item)
+  const others = [REVIEW, BLOCKED, READY].filter((state) => state.state_id !== from.state_id)
   return {
     workflow_id: 'workflow',
     name: 'Task workflow',
     initial_state_id: from.state_id,
-    states: [
-      { ...from, position: 0 },
-      { ...REVIEW, position: 1 },
-      { ...BLOCKED, position: 2 },
-    ],
-    transitions: [REVIEW, BLOCKED].map((state) => ({ from: from.state_id, to: state.state_id })),
+    states: [from, ...others].map((state, position) => ({ ...state, position })),
+    transitions: others.map((state) => ({ from: from.state_id, to: state.state_id })),
   }
 }
 
@@ -216,8 +220,16 @@ describe('manual inspector transitions', () => {
       field: 'reason',
       text: 'Waiting for the vendor.',
     },
-  ])('asks for $field before moving to $target.name', async ({ target, label, field, text }) => {
-    const item = workItemFixture('Move me', 4)
+    {
+      from: REVIEW,
+      target: READY,
+      label: 'What to fix',
+      field: 'reason',
+      text: 'The third case fails.',
+    },
+  ])('asks for $label before moving to $target.name', async (move) => {
+    const { target, label, field, text, from } = move
+    const item = { ...workItemFixture('Move me', 4), ...(from ? { state: from } : {}) }
     const writes = serveWrites({
       [transitionPath]: () => {
         const moved = { ...item, state: target, revision: 5 }

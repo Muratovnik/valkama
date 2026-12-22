@@ -162,7 +162,7 @@ const movable = computed(
       (moves.value.length > 0 || (props.spaceReading && !props.workflow))),
 )
 
-type MoveField = 'complete' | 'to_check' | 'reason'
+type MoveField = 'complete' | 'to_check' | 'to_fix' | 'reason'
 const prompt = shallowRef<{ field: MoveField; key: string; name: string; revision: number } | null>(
   null,
 )
@@ -190,7 +190,9 @@ function submitPrompt(text = '') {
   if (target.field === 'complete') {
     cancelPrompt()
     emit('fact', move)
-  } else emit('fact', { ...move, [target.field]: text })
+  } else if (target.field === 'to_check') emit('fact', { ...move, to_check: text })
+  // What to fix is the reason of the move that returns the work.
+  else emit('fact', { ...move, reason: text })
 }
 
 /** Absent rather than false while nothing is out: the button then takes a press. */

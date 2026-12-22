@@ -834,6 +834,10 @@ export const en = {
         label: 'What should the owner check?',
         missing: 'Enter what the owner should check.',
       },
+      to_fix: {
+        label: 'What to fix',
+        missing: 'Enter what to fix.',
+      },
       reason: {
         label: 'External reason for blocking',
         missing: 'Enter the external reason for blocking.',
