@@ -215,13 +215,29 @@ const LONG = {
 const LONG_TITLE =
   'Проверка экспорта карточек в таблицу, включая длинные названия задач, комментарии, вложения и все статусы проектов. Протокол повторного запуска после перерыва, отмены и закрытия карточки с правками'
 
-for (const size of [
+/** What a screen leaves of the block's head: its reference, the air under it, a whole warning. */
+const ROOMY = { reference: true, air: 8, whole: 0.99, title: undefined }
+const SCREENS = [
   { locale: 'en', width: 390, height: 900 },
   { locale: 'en', width: 1280, height: 480, title: LONG_TITLE },
+  // Too low for the reference as well: it scrolls away, and the warning stands.
+  { locale: 'ru', width: 320, height: 556, title: LONG_TITLE, reference: false },
+  // The lowest that holds the warning and the answers at once, to the last pixel of a line.
+  {
+    locale: 'ru',
+    width: 640,
+    height: 360,
+    title: LONG_TITLE,
+    reference: false,
+    air: 0,
+    whole: 0.9,
+  },
   // The list's scrollbar costs the warning one more line at this width.
   { locale: 'ru', width: 320, height: 580, title: LONG_TITLE },
   { locale: 'ru', width: 640, height: 450, title: LONG_TITLE },
-] as const) {
+] as const
+
+for (const size of SCREENS.map((screen) => ({ ...ROOMY, ...screen }))) {
   test(`at ${size.width}×${size.height} in ${size.locale} a long refusal keeps its first line clear of the head and its answers in place while the list scrolls`, async ({
     page,
   }, testInfo) => {
@@ -244,10 +260,13 @@ for (const size of [
       ),
     )
     // The list keeps the compact gap even when scrolling rounds to a whole pixel.
-    expect(first.y - head.y - head.height).toBeGreaterThanOrEqual(8 - 1)
-    await expect(one.getByRole('link', { name: 'MAIN-264' })).toBeInViewport()
-    await expect(lead).toBeInViewport({ ratio: 0.99 })
-    await expect(listed.getByText('MAIN-400', { exact: true })).toBeInViewport({ ratio: 0.99 })
+    expect(first.y - head.y - head.height).toBeGreaterThanOrEqual(size.air - 1)
+    const reference = await box(one.getByRole('link', { name: 'MAIN-264' }))
+    expect(reference.y >= panel.y).toBe(size.reference)
+    await expect(lead).toBeInViewport({ ratio: size.whole })
+    await expect(listed.getByText('MAIN-400', { exact: true })).toBeInViewport({
+      ratio: size.whole,
+    })
     expect(answer.y + answer.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5)
     expect(await listed.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
       true,
@@ -288,3 +307,16 @@ for (const size of [
     await expect(one.locator('.request-title')).toBeInViewport()
   })
 }
+
+test('on a screen too low for the answers and the warning, the warning is a scroll away', async ({
+  page,
+}) => {
+  const size = { locale: 'ru', width: 320, height: 480, title: LONG_TITLE } as const
+  const { confirm, listed } = await refuse(page, size, LONG)
+  await expect(confirm).toBeInViewport({ ratio: 1 })
+  const answer = await box(confirm)
+  await page.mouse.move(answer.x + answer.width / 2, answer.y + answer.height / 2)
+  await page.mouse.wheel(0, -120)
+  await expect(listed.getByRole('alert')).toBeInViewport({ ratio: 0.99 })
+  await expect(listed.getByText('MAIN-400', { exact: true })).toBeInViewport({ ratio: 0.99 })
+})

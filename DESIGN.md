@@ -4159,7 +4159,9 @@ line and the answers both stay in view and scrolling it moves no answer; the key
 that line, and while it scrolls it is a stop of the keyboard. A scroll of the panel the reader
 makes still moves the answers and ends the asking. If a long title would hide the warning or
 the first affected task's number, the title scrolls behind the block's reference. The reference
-row scrolls away only if keeping it would still hide them. Scrolling back reveals the whole head.
+row scrolls away only if keeping it would still hide them. A screen too low for the two and the
+answers even then, as 320×480 is in Russian, keeps the answers in view and the warning a scroll of
+the panel away. Scrolling back reveals the whole head.
 Confirmation sends the token of the list just shown. The original question's token covers only
 the findings it listed. If the work has changed again, the server sends back the new list for
 another reading.
