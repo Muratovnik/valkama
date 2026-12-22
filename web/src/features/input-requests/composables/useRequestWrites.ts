@@ -21,12 +21,7 @@ import {
 } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
-import {
-  noteKey,
-  notesToSend,
-  sentNotes,
-  withNotes,
-} from '@/entities/work-item/utils/reviewNotes.ts'
+import { noteKey, notesFor, sentNotes, withNotes } from '@/entities/work-item/utils/reviewNotes.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import {
@@ -327,9 +322,9 @@ export function useRequestWrites(host: {
       )
       const rows =
         entry.request.purpose === 'review' && checked.values.answer === 'return'
-          ? notesToSend(key, entry.request.request_id)
-          : null
-      if (!rows) return answerInputRequest(entry, checked.values, note, parts)
+          ? notesFor(key)
+          : []
+      if (!rows.length) return answerInputRequest(entry, checked.values, note, parts)
       const body = withNotes(note, rows)
       if (body.length > 8000) throw new RangeError('Review notes exceed the answer limit')
       return answerInputRequest(entry, checked.values, body, parts).then((result) => {

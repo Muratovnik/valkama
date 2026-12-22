@@ -1,11 +1,11 @@
 <script setup lang="ts">
-/** Selecting the next outcome never writes. Only the separate Send or date confirmation does. */
+/** Selecting the next outcome never writes. Only Send, or the press of the part an answer opened, does. */
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
 import RequestStartMark from '@/features/input-requests/components/RequestStartMark.vue'
-import { answerKey } from '@/features/input-requests/utils/questionRecord.ts'
+import { answerKey, opensPart } from '@/features/input-requests/utils/questionRecord.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 
@@ -18,7 +18,8 @@ const props = defineProps<{
   busy: boolean
   disabled: boolean
   entry: InputRequestEntry
-  laterOpen: boolean
+  /** What an answer opens before it is sent stands open. */
+  partOpen: boolean
   refreshable: boolean
   sending: boolean
 }>()
@@ -31,8 +32,8 @@ const { t } = useI18n()
 const selected = defineModel<string>({ default: '' })
 const offered = computed(() =>
   props.answers.map((answer) => ({
-    // Send is the second press here, so only the choice of a day asks for more («…»).
-    label: answer.approves || answer.later ? answer.label : answer.word,
+    // Send is the second press here, so only an answer that opens a part asks for more («…»).
+    label: answer.approves || opensPart(answer) ? answer.label : answer.word,
     value: answerKey(answer),
     disabled: Boolean(answer.blocked),
     description: answer.blocked,
@@ -40,6 +41,7 @@ const offered = computed(() =>
 )
 const index = computed(() => offered.value.findIndex((option) => option.value === selected.value))
 const choice = computed(() => props.answers[index.value])
+const opened = computed(() => choice.value !== undefined && opensPart(choice.value))
 const blocked = computed(() => props.answers.find((answer) => answer.blocked)?.blocked)
 watch([() => requestIdentity(props.entry), () => props.entry.request.revision], () => {
   selected.value = ''
@@ -47,18 +49,12 @@ watch([() => requestIdentity(props.entry), () => props.entry.request.revision], 
 function choose(value: string) {
   const next = offered.value.findIndex((option) => option.value === value)
   if (next < 0 || props.disabled || props.busy || props.answers[next]?.blocked) return
-  const later = props.answers.findIndex((answer) => answer.later)
+  const opening = props.answers.findIndex((answer) => opensPart(answer))
   selected.value = value
-  if (later >= 0 && props.laterOpen !== (later === next)) emit('answer', later, false)
+  if (opening >= 0 && props.partOpen !== (opening === next)) emit('answer', opening, false)
 }
 function send() {
-  if (
-    !props.disabled &&
-    !props.busy &&
-    choice.value &&
-    !choice.value.blocked &&
-    !choice.value.later
-  ) {
+  if (!props.disabled && !props.busy && choice.value && !choice.value.blocked && !opened.value) {
     emit('answer', index.value, true)
   }
 }
@@ -94,7 +90,7 @@ function send() {
       @update:model-value="emit('start', $event)"
     />
     <RequestButtons
-      v-if="!choice?.later"
+      v-if="!opened"
       :sending="sending"
     >
       <VButton

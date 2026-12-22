@@ -51,6 +51,7 @@ import { workItemChainMessages } from '@/shared/i18n/workItemChainMessages.ts'
 import { workItemClosingMessages } from '@/shared/i18n/workItemClosingMessages.ts'
 import { workItemComposeMessages } from '@/shared/i18n/workItemComposeMessages.ts'
 import { workItemDividingMessages } from '@/shared/i18n/workItemDividingMessages.ts'
+import { workItemEvidenceMessages } from '@/shared/i18n/workItemEvidenceMessages.ts'
 import { workItemFacetMessages } from '@/shared/i18n/workItemFacetMessages.ts'
 import { workItemFactMessages } from '@/shared/i18n/workItemFactMessages.ts'
 import { workItemHeadMessages } from '@/shared/i18n/workItemHeadMessages.ts'
@@ -778,6 +779,7 @@ export const ru = {
     ...workItemFacetMessages.ru,
     ...workItemHeadMessages.ru,
     ...workItemFactMessages.ru,
+    evidence: workItemEvidenceMessages.ru,
     ...workItemNextStepMessages.ru,
     ...workItemWatchMessages.ru,
     filter: workFilterMessages.ru.filter,
@@ -871,9 +873,6 @@ export const ru = {
     create: 'Новая задача',
     cancel: 'Отмена',
     checklist: 'Условия',
-    reviewOpen: 'Не выполнено',
-    reviewConfirm: 'Нужна повторная отметка',
-    reviewUnchecked: 'Отмечено без проверки',
     reviewDescription: 'Описание задачи',
     reviewQuestions: 'Другие вопросы по задаче',
     reviewPartial: 'Прочитана только часть вопросов.',
@@ -881,9 +880,7 @@ export const ru = {
     reviewReworded: 'Изменённые условия',
     reviewMoved: 'Перенесено в {to}: {n}',
     checkEvidence: 'Проверка условий',
-    checkEmpty: 'Записанных проверок нет.',
     checkRuns: 'Последние запуски ({n})',
-    checkPaths: 'Изменённые файлы, не названные в итоге',
     checkIncomplete: 'Часть изменений не удалось прочитать.',
     checkRevision: 'редакция задачи {n}',
     checkExit: 'код выхода {n}',

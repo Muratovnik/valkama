@@ -1325,6 +1325,7 @@ it. It carries, in this order:
 | `reference`, `title`, `kind`, `priority` | as [The work model](#the-work-model) names them |
 | `state` | `key`, `name` and `category`; `null` for an accepted open goal or stage. `open` says whether the work is over |
 | `open`, `container_state`, `acceptance`, `started_at`, `waits_for`, `workable`, `withheld`, `left_with_summary` | as [The work model](#the-work-model) says |
+| `returned_from_review` | only on work the owner returned from review, until it enters review again or closes: `request_id`, `at`, `reason` (the owner's words, `cut: true` past 1500 characters) and `line_remarks` (how many remarks on lines came with it, only when there are any). The steps and the summary are from before the return |
 | `projects` | the projects the item changes, each with its `project_id`, `display_name` and `source`, as [The projects an item changes](#the-projects-an-item-changes) says |
 | `claim_ref`, `claim_state`, `last_claim_ref`, `lapsed_claim`, `closed_at` | who holds it and how the lease stands; who held it last; whose claim the sweep released, as [Claims are leases](#claims-are-leases) says; and when it closed, when it last entered its finished state as [A close ends the claims](#a-close-ends-the-claims) says, `null` while it is open |
 | `labels`, `source`, `revision`, `created_at`, `updated_at` | as in the full record |

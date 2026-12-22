@@ -139,7 +139,7 @@ async function asking(entries: InputRequestEntry[]) {
     props: { reread, item, target, writable: true },
     global: {
       plugins: [createAppI18n('en')],
-      stubs: { InspectorDescription: true, InspectorSummary: true },
+      stubs: { InspectorDescription: true, WorkItemOutcome: true },
     },
     attachTo: document.body,
   })

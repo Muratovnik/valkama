@@ -38,7 +38,8 @@
  * answered by its kind's row of buttons in the foot: one press
  * writes, through the same write as Send, what that answer says over what the form holds; an
  * answer that cannot be taken back asks first, as Don't answer does, and the answer that puts
- * the question off opens the choice of a day in place (`RequestLater`). One the server refuses
+ * the question off opens the choice of a day in place (`RequestLater`), and the one that returns
+ * work the field for what to fix (`RequestReturn`). One the server refuses
  * with the list of open work it would cancel shows that list in the foot and asks again, and
  * its confirmed retry confirms that list (`useKindAnswers`). Its history, a change of
  * its answer, its fold and what it left unsent are this frame's, whatever its kind. Where the
@@ -141,7 +142,7 @@ const titleId = useId()
 const deadlineId = useId()
 const outcomeId = useId()
 const warningId = useId()
-const laterId = useId()
+const partId = useId()
 // A path in a question belongs to that question's task, whichever task is open.
 provideDocumentLinks(() => ({
   space: planningSpaceEntity(props.entry.target.space_ref).resource_id,
@@ -242,16 +243,16 @@ const kind = useKindAnswers({
   answers: () => props.answers,
   entry: () => props.entry,
   draft: () => props.draft,
-  focusDay: () => foot.value?.focusDay(),
+  focusPart: () => foot.value?.focusPart(),
   kind: () => props.kind,
-  laterId,
+  partId,
   question: card,
   waiting,
   write: (draft) => emit('update:draft', draft),
   writes: { busy, declining, listed, requiresRefresh, resolve, sendDisabled, stepBack, writable },
 })
-const { asking, byAnswers, chooseDay, laterControl, offered, putOff } = kind
-const { press: pressAnswer, stepStands } = kind
+const { asking, byAnswers, chooseDay, fixControl, laterControl, offered, sendPart } = kind
+const { press: pressAnswer, stepStands, writeToFix } = kind
 /** Writes what another place filled, for several questions at once, and says how it ended. */
 const send = (draft: RequestDraft, right: FocusRight) => resolve('answer', { draft, right })
 /**
@@ -557,12 +558,14 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
       :refreshable="canRefresh"
       :stuck="answerFields?.structured ?? false"
       :undecided="answerFields?.undecided ?? 0"
+      :fix="fixControl"
       :later="laterControl"
       :listed="listed"
       :waiting="waiting"
       @answer="pressAnswer"
       @day="chooseDay"
-      @put-off="putOff"
+      @fix="writeToFix"
+      @send-part="sendPart"
       @start="emit('update:draft', withStartOnWord(draft, $event))"
       @discard="change.end"
       @dismiss="emit('dismiss', entry)"

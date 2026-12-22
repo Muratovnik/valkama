@@ -3,8 +3,10 @@
  * What a question of a kind other than a choice shows between its words and its answers: the
  * content its kind needs to be decided, each part under a quiet heading.
  *
- * A review shows the task's outcome under what to check, which is the question's own words. A
- * goal shows its description and conditions and how much open work stands under it; a task in a
+ * A review shows what to check, which is the question's own words, then the task's outcome, its
+ * conditions with what stands behind them (`WorkItemChecks`), the rest behind one press
+ * (`RequestReviewSources`), and last, over the answers, that the changes are no longer the ones
+ * the person marked read (`data-review-warning`). A goal shows its description and conditions and how much open work stands under it; a task in a
  * goal, its description and its goal by number and title with the goal's conditions. A group of findings shows the
  * goal it proposes, its findings with a box each, ticked at first (`RequestFindings`), which is
  * part of what the form holds (`draft`), and why the agent answers as it does. A condition shows what is
@@ -33,15 +35,16 @@ import type { QuestionKind } from '@/features/input-requests/utils/questionRecor
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
-import ReviewNoteDrafts from '@/entities/work-item/components/ReviewNoteDrafts.vue'
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
+import WorkItemOutcome from '@/entities/work-item/components/WorkItemOutcome.vue'
+import { useFileReview } from '@/entities/work-item/composables/useFileReview.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import RichText from '@/shared/ui/RichText.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -79,6 +82,17 @@ const { item: readItem, failed } = useQuestionItem(
   () => props.kind === 'review',
 )
 const item = computed(() => props.sourceItem ?? readItem.value)
+/** The question stands on its own task's card, which shows the rest of the task beside it. */
+const onCard = computed(() => props.sourceItem !== undefined)
+/** Whether the changes are still the ones the person marked read; nothing where none was marked. */
+const reading = useFileReview(
+  () => item.value ?? { work_item_id: props.entry.request.work_item_id },
+  () => planningSpaceEntity(props.entry.target.space_ref).resource_id,
+)
+const warning = computed(() =>
+  props.kind === 'review' && item.value ? reading.warning.value : null,
+)
+const warningText = computed(() => t(`commits.${warning.value ?? 'changed'}`))
 const goal = useQuestionGoal(
   () => props.entry,
   item,
@@ -259,31 +273,47 @@ const parts = computed(() => {
       </dl>
     </section>
     <template v-if="kind === 'review' && item">
-      <VDisclosure
+      <WorkItemOutcome
+        v-if="item.summary"
+        class="kind-outcome"
         heading="h4"
         data-kind-part="outcome"
-      >
-        <template #summary>{{ t('requests.kinds.outcome') }}</template>
-        <div class="kind-review-evidence">
-          <RichText :source="words(item.summary?.done) || t('requests.kinds.noOutcome')" />
-          <RequestReviewSources
-            :item="item"
-            :space="planningSpaceEntity(entry.target.space_ref).resource_id"
-            :related="related"
-            :partial="partial"
-            @condition="emit('condition', $event)"
-            @question="emit('question', $event)"
-          />
-          <WorkItemChecks :item="item" />
-        </div>
-      </VDisclosure>
-      <ReviewNoteDrafts
-        v-if="entry.target.writable"
-        :entry="entry"
         :item="item"
-        :note="draft.note"
-        :disabled="disabled"
       />
+      <p
+        v-else
+        class="kind-note"
+        data-kind-part="outcome"
+      >
+        {{ t('requests.kinds.noOutcome') }}
+      </p>
+      <WorkItemChecks
+        class="kind-evidence"
+        data-kind-part="evidence"
+        :item="item"
+        linked
+        @condition="emit('condition', $event)"
+      />
+      <RequestReviewSources
+        class="kind-evidence"
+        :item="item"
+        :on-card="onCard"
+        :related="related"
+        :partial="partial"
+        @question="emit('question', $event)"
+      />
+      <p
+        v-if="warning"
+        class="kind-warning"
+        role="status"
+        :data-review-warning="warning"
+      >
+        <VIcon
+          name="alert"
+          :size="14"
+        />
+        {{ warningText }}
+      </p>
     </template>
   </div>
 </template>
@@ -304,11 +334,22 @@ const parts = computed(() => {
   overflow-wrap: anywhere;
 }
 
-.kind-review-evidence {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  min-width: 0;
+/* The parts of a review's evidence are set as its other parts are, not as the card's sections. */
+.kind-outcome {
+  --font-outcome-title: var(--font-detail);
+}
+
+.kind-evidence {
+  font: var(--font-detail);
+}
+
+/* The last thing over the answers: accepting now would accept something not yet read. */
+.kind-warning {
+  display: flex;
+  gap: var(--space-1);
+  align-items: baseline;
+  margin: 0;
+  color: var(--color-warning);
   font: var(--font-detail);
 }
 

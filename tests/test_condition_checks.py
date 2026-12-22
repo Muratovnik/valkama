@@ -351,7 +351,9 @@ class ConditionChecksTests(unittest.TestCase):
         self.attach(empty, first, merge)
         with mock.patch.object(check_receipts, "git", wraps=check_receipts.git) as calls_to_git:
             result = self.apply(
-                update={"title": "Changed"}, checklist_ticks=[{"item_id": self.step}]
+                update={"title": "Changed"},
+                checklist_ticks=[{"item_id": self.step}],
+                summary={"done": "Read both", "next": "Review"},
             )
         self.assertEqual(["second", self.file.name], result["verification"]["unmentioned_paths"])
         self.assertFalse(result["verification"]["incomplete"])
@@ -421,6 +423,9 @@ class ConditionChecksTests(unittest.TestCase):
         self.assertEqual(run, self.check()["conditions"][self.step])
         for read in (service.get_work_item, service.get_work_item_brief):
             self.assertNotIn("proof", read(self.conn, self.ref)["checklist"][0])
+        # With no summary written there is nothing for a path to be missing from.
+        self.assertEqual([], self.check()["unmentioned_paths"])
+        self.apply(summary={"done": "Updated a file", "next": "Review"})
         self.assertEqual(["норма.txt"], self.check()["unmentioned_paths"])
         self.apply(summary={"done": "Updated норма.txt", "next": "Review"})
         self.assertEqual([], self.check()["unmentioned_paths"])

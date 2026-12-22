@@ -100,6 +100,8 @@ useDraftSource('description', () => editing.value && draft.value !== props.item.
   },
   forget,
 })
+/** Lines of it shown at first: fewer over conditions, whose start belongs on the first screen. */
+const held = computed(() => (props.item.checklist.length ? 8 : 12))
 const editLabel = computed(() =>
   t(props.item.description ? 'workItem.editDescription' : 'workItem.addDescription'),
 )
@@ -271,7 +273,7 @@ const draftTitle = computed(() =>
       v-else-if="item.description"
       class="description-copy"
       :text="item.description"
-      :lines="12"
+      :lines="held"
     />
     <DataEmptyState
       v-else

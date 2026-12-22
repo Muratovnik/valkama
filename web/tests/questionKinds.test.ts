@@ -87,8 +87,8 @@ describe('the kind of a question', () => {
 /** What each question's buttons say, the agent's proposal first where it has one. */
 const TABLE: Record<keyof typeof EVERY, Record<Locale, string[]>> = {
   'a review': {
-    en: ['Accept the result', 'Return to work'],
-    ru: ['Принять результат', 'Вернуть в работу'],
+    en: ['Accept the result', 'Return to work…'],
+    ru: ['Принять результат', 'Вернуть в работу…'],
   },
   'a group to do': {
     en: ['Approve: do (2)', 'Put off…', 'Don’t do…'],
@@ -208,7 +208,7 @@ describe('the answers of a question', () => {
 
   it('keep an option the server adds under its own label, after the known ones', () => {
     const review = asked('review', [answerField(null, 'hold', 'accept', 'return')])
-    expect(labels(review)).toEqual(['Accept the result', 'Return to work', 'Hold it'])
+    expect(labels(review)).toEqual(['Accept the result', 'Return to work…', 'Hold it'])
   })
 
   it('are none where the question has no field to answer them in: it stays a choice', () => {

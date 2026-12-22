@@ -1,8 +1,14 @@
 <script setup lang="ts">
+/**
+ * What the task came to: two lines of what was done, and the whole report behind the heading. On
+ * the card it stands in, and over the answers of its review, wherever that is read.
+ *
+ * `linked` offers the way to the same report in the card's discussion, where one is beside it.
+ */
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import InspectorReport from '@/widgets/work-item-inspector/components/InspectorReport.vue'
+import WorkReport from '@/entities/work-item/components/WorkReport.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
@@ -12,7 +18,14 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
-const props = defineProps<{ item: WorkItem }>()
+const props = withDefaults(
+  defineProps<{
+    item: Pick<WorkItem, 'summary' | 'summary_comment_id'>
+    heading?: 'h3' | 'h4'
+    linked?: boolean
+  }>(),
+  { heading: 'h3' },
+)
 const { t } = useI18n()
 /** Open, the report stands in full and its preview gives way to it. */
 const opened = ref(false)
@@ -34,11 +47,11 @@ function viewReport() {
     <VDisclosure
       v-model:open="opened"
       class="outcome-details"
-      heading="h3"
+      :heading="heading"
     >
       <template #summary>{{ t('workItem.outcome') }}</template>
       <div class="outcome-body">
-        <InspectorReport :report="item.summary" />
+        <WorkReport :report="item.summary" />
       </div>
     </VDisclosure>
     <div
@@ -57,7 +70,7 @@ function viewReport() {
       </p>
     </div>
     <VButton
-      v-if="item.summary_comment_id !== null"
+      v-if="linked && item.summary_comment_id !== null"
       class="outcome-link"
       variant="ghost"
       @click="viewReport"
@@ -70,18 +83,17 @@ function viewReport() {
 .outcome {
   display: grid;
   gap: var(--space-heading-content);
-  padding: var(--space-3);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
+  min-width: 0;
 }
 
 .outcome-link {
   justify-self: start;
 }
 
-/* The section's name is the toggle, in the type every section's heading is set in. */
+/* The section's name is the toggle, in the type every section's heading is set in, unless the
+   host sets another (`--font-outcome-title`). */
 .outcome-details {
-  --font-disclosure: var(--font-section-title);
+  --font-disclosure: var(--font-outcome-title, var(--font-section-title));
   --space-disclosure-gap: var(--space-heading-content);
 }
 

@@ -14,7 +14,6 @@ import { useI18n } from 'vue-i18n'
 
 import InspectorCommentMove from '@/widgets/work-item-inspector/components/InspectorCommentMove.vue'
 import InspectorEntrySteps from '@/widgets/work-item-inspector/components/InspectorEntrySteps.vue'
-import InspectorReport from '@/widgets/work-item-inspector/components/InspectorReport.vue'
 import InspectorStepsAction from '@/widgets/work-item-inspector/components/InspectorStepsAction.vue'
 import InspectorThreadFlags from '@/widgets/work-item-inspector/components/InspectorThreadFlags.vue'
 import InspectorThreadReplies from '@/widgets/work-item-inspector/components/InspectorThreadReplies.vue'
@@ -28,6 +27,7 @@ import {
 } from '@/widgets/work-item-inspector/utils/useThreadForms.ts'
 
 import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
+import WorkReport from '@/entities/work-item/components/WorkReport.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
@@ -152,7 +152,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
         :reset-key="root.id"
         :lines="10"
       >
-        <InspectorReport :report="root.report" />
+        <WorkReport :report="root.report" />
       </CollapsibleText>
     </template>
     <blockquote

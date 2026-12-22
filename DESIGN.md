@@ -3731,7 +3731,26 @@ current parent, the item and descendants. It writes the new parent at the
 revision the dialog read. A refusal keeps the chosen destination, and a
 newer revision requires reopening the dialog before a second move.
 
-Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
+While a task waits for its review, Overview opens with that question, before the description:
+what to check, the task's outcome, its conditions with what stands behind them, and the answers
+(the review among the kinds of question below). The outcome and the evidence stand there alone
+until it is answered, and the question then folds where it stands; the next opening of the card
+finds it in the discussion. The answers are not pinned to the window's edge: a press always in
+reach invites accepting without reading.
+Under the conditions one line says what stands behind them: «Условий 3: проверено запуском 0, со
+слов агента 3» («Conditions 3: checked by a run 0, on the agent's word 3»). Checked by a run is a
+recorded check that passed on the work as it is now. On the agent's word is a condition the agent
+ticked with no check, or skipped with a reason. Both are said even at none, since «3/3 done» over
+no check at all read as proof; a check that failed, went out of date or ended unknown, a tick the
+person made, one waiting for a second tick and a condition not done are counted only where there
+are any. The line opens the list of the conditions, each with its own mark and the check or the
+reason behind it. In the card's own list each done condition carries the same words after who did
+it. The changed files the outcome does not name are a number under the conditions, their list
+behind it, and only once an outcome is written: before that there is nothing to miss them from,
+and two hundred paths pushed the conditions out of sight. The description over conditions is held
+to eight lines, and to twelve where there are none, so that the conditions start on the first
+screen of a desktop window.
+Otherwise Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
 its words as a description reads, with no heading over one sentence. «Все условия» at the end
 of that line goes to the conditions and puts focus on their heading; the only condition has
@@ -3968,8 +3987,18 @@ width, and the card beside the day and the count went under them. What is chosen
 draft. Where the listing names the question's space and project, the head's first line says them
 around the task's number, the space before it and the project after. A question its task's
 closing withdrew folds on «Question withdrawn: MAIN-12 was closed».
-The kind follows the question's purpose: a review shows the task's outcome under what to check
-and answers Accept the result or Return to work; a group of findings shows the goal it proposes
+The kind follows the question's purpose: a review shows under what to check two lines of the
+task's outcome, its report behind them, then the line of what stands behind its conditions, the
+number of changed files the outcome does not name, and the description and the discussions behind
+one press, and answers Accept the result or Return to work…. That the changes are no longer the
+ones the person marked read, or are not all read, stands last, right over the answers: folded in
+the outcome, it was missed by whoever accepted at one press. «Return to work…» opens in place the
+field «What to fix», with the notes on lines under it, and the press there returns the work. The
+press waits for a word or a note, since a return with neither leaves the agent to guess; the
+server refuses such a return too. Every note shown goes with the return, and each can be taken off
+before it. While the field is closed, a line over the answers counts the notes and says that only a
+return carries them. While something is written in the field, Accept the result waits and says
+why, so what to fix is neither sent as praise nor lost. A group of findings shows the goal it proposes
 with its conditions, its findings and why, and a goal its description, conditions and how much
 open work stands under it, both answering Do, Put off… or Don't do…; an accepted goal or stage an
 agent asks to put off answers Don't put off, Another date… or Cancel the goal… beside the approved

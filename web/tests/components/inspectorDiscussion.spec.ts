@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import InspectorDescription from '@/widgets/work-item-inspector/components/InspectorDescription.vue'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
-import InspectorSummary from '@/widgets/work-item-inspector/components/InspectorSummary.vue'
+
+import WorkItemOutcome from '@/entities/work-item/components/WorkItemOutcome.vue'
 
 import {
   commentWorkItem,
@@ -286,8 +287,9 @@ describe('task description and discussion', () => {
         .findAll('.thread-entry button')
         .map((button) => button.attributes('aria-label') ?? button.text()),
     ).toEqual(['Reply'])
-    const outcome = mount(InspectorSummary, {
+    const outcome = mount(WorkItemOutcome, {
       props: {
+        linked: true,
         item: { ...item, summary_comment_id: 11, summary: { done: '<img src=x>', next: 'Review' } },
       },
       global: editingPlugins(),

@@ -32,7 +32,6 @@ export type ReviewNote = z.infer<typeof noteSchema>
  * to keep in step, and the schema above already reads what storage holds.
  */
 const bags = shallowReactive(new Map<string, ReviewNote[]>())
-const sending = shallowReactive(new Map<string, { batch: ReviewNote[]; request: string }>())
 const empty: ReviewNote[] = []
 const marker = '~~~valkama-review-v1\n'
 const storeKey = (key: string) => `valkama:review-notes:${key}`
@@ -71,7 +70,6 @@ export function notesFor(key: string) {
 
 function keep(key: string, rows: ReviewNote[]) {
   bags.set(key, rows)
-  sending.delete(key)
   try {
     if (rows.length) sessionStorage.setItem(storeKey(key), JSON.stringify(rows))
     else sessionStorage.removeItem(storeKey(key))
@@ -82,7 +80,7 @@ function keep(key: string, rows: ReviewNote[]) {
 
 export function addNote(key: string, note: ReviewNote) {
   const rows = [...notesFor(key), note]
-  if (!listSchema.safeParse(rows).success || withNotes('', rows).length > 8000) return false
+  if (!listSchema.safeParse(rows).success || !notesFit('', rows)) return false
   keep(key, rows)
   return true
 }
@@ -92,14 +90,10 @@ export function removeNote(key: string, index: number) {
     notesFor(key).filter((_, at) => at !== index),
   )
 }
-export function includeNotes(key: string, request: string, include: boolean) {
-  if (include) sending.set(key, { request, batch: notesFor(key) })
-  else sending.delete(key)
-}
-export function notesToSend(key: string, request: string) {
-  const saved = sending.get(key)
-  return saved?.request === request ? saved.batch : null
-}
+/** The longest answer the service takes, notes and words together. */
+const LONGEST = 8000
+export const notesFit = (note: string, rows: ReviewNote[]) =>
+  !rows.length || withNotes(note, rows).length <= LONGEST
 export function sentNotes(key: string, sent: ReviewNote[]) {
   const left = notesFor(key).filter((row) => !sent.includes(row))
   keep(key, left)

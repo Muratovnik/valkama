@@ -77,6 +77,11 @@ export interface KindAnswer {
   }
   /** It sends what is ticked in this field of ticks (`ticked`). */
   ticks?: Ticks
+  /**
+   * It returns work, so it needs the person's words on what to fix: its first press opens the
+   * field for them, whose own press sends them as the comment on the answer.
+   */
+  toFix?: true
   /** Its first press writes nothing and asks in place, as Don't answer does. */
   twoStep?: true
   /** Its words at their widest, with a group's whole count, where it can come to say one. */
@@ -90,6 +95,10 @@ export interface KindAnswer {
 export function answerKey(answer: KindAnswer): string {
   return answer.approves ? 'approve' : String(Object.values(answer.answer)[0])
 }
+
+/** Its first press opens in place what it still needs, and that part's own press sends it. */
+export const opensPart = (answer: KindAnswer): boolean =>
+  Boolean(answer.later) || answer.toFix === true
 
 /**
  * A field of ticks a kind shows in its content: its options stand ticked as the question

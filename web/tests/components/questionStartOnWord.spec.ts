@@ -126,7 +126,7 @@ describe('one by one', () => {
         answers: answers(false),
         busy: false,
         disabled: false,
-        laterOpen: false,
+        partOpen: false,
         refreshable: false,
         sending: false,
       },

@@ -3,10 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { patchLines, pickedLines } from '@/entities/work-item/utils/reviewLines.ts'
 import {
   addNote,
-  includeNotes,
   noteKey,
   notesFor,
-  notesToSend,
   readNotes,
   removeNote,
   sentNotes,
@@ -51,21 +49,17 @@ describe('the original side and coordinate', () => {
 })
 
 describe('return note draft', () => {
-  it('includes only the opted-in snapshot for this space, item and review request', () => {
+  it('keeps the notes of this space and item, and takes off only those a return sent', () => {
     const key = noteKey('space1', 'item')
     const foreign = noteKey('space2', 'item')
     expect(addNote(key, row)).toBe(true)
-    expect(notesToSend(key, 'review1')).toBeNull()
     expect(notesFor(foreign)).toHaveLength(0)
-    includeNotes(key, 'review1', true)
-    const sent = notesToSend(key, 'review1')
-    if (!sent) throw new Error('Missing opted-in snapshot')
-    expect(notesToSend(key, 'review2')).toBeNull()
+    const sent = notesFor(key)
+    expect(sent).toEqual([row])
     expect(readNotes(withNotes('Return', sent))).toEqual({ text: 'Return', rows: [row] })
     expect(withNotes('Return', sent)).not.toContain('"quote"')
     const another = { ...row, quote: '~~~\n@owner\n<script>' }
     expect(addNote(key, another)).toBe(true)
-    expect(notesToSend(key, 'review1')).toBeNull()
     sentNotes(key, sent)
     expect(notesFor(key)).toEqual([another])
     const body = withNotes('', notesFor(key))

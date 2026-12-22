@@ -51,6 +51,7 @@ import { workItemChainMessages } from '@/shared/i18n/workItemChainMessages.ts'
 import { workItemClosingMessages } from '@/shared/i18n/workItemClosingMessages.ts'
 import { workItemComposeMessages } from '@/shared/i18n/workItemComposeMessages.ts'
 import { workItemDividingMessages } from '@/shared/i18n/workItemDividingMessages.ts'
+import { workItemEvidenceMessages } from '@/shared/i18n/workItemEvidenceMessages.ts'
 import { workItemFacetMessages } from '@/shared/i18n/workItemFacetMessages.ts'
 import { workItemFactMessages } from '@/shared/i18n/workItemFactMessages.ts'
 import { workItemHeadMessages } from '@/shared/i18n/workItemHeadMessages.ts'
@@ -776,6 +777,7 @@ export const en = {
     ...workItemFacetMessages.en,
     ...workItemHeadMessages.en,
     ...workItemFactMessages.en,
+    evidence: workItemEvidenceMessages.en,
     ...workItemNextStepMessages.en,
     ...workItemWatchMessages.en,
     filter: workFilterMessages.en.filter,
@@ -869,9 +871,6 @@ export const en = {
     create: 'New task',
     cancel: 'Cancel',
     checklist: 'Conditions',
-    reviewOpen: 'Incomplete',
-    reviewConfirm: 'Needs confirmation',
-    reviewUnchecked: 'Marked done without a check',
     reviewDescription: 'Task description',
     reviewQuestions: 'Other questions on this task',
     reviewPartial: 'Only some questions could be read.',
@@ -879,9 +878,7 @@ export const en = {
     reviewReworded: 'Changed conditions',
     reviewMoved: 'Moved to {to}: {n}',
     checkEvidence: 'Condition checks',
-    checkEmpty: 'No checks recorded.',
     checkRuns: 'Recent runs ({n})',
-    checkPaths: 'Changed files missing from the outcome',
     checkIncomplete: 'Some changes could not be read.',
     checkRevision: 'item revision {n}',
     checkExit: 'exit code {n}',
