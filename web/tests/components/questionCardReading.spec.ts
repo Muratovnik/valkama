@@ -145,6 +145,19 @@ describe('the words of an open question', () => {
     expect(card).toContain(asks)
   })
 
+  it('say over a group’s reason what the agent proposes', async () => {
+    const group = groupAsked('later', '2099-02-01')
+    group.request.action = waitingWrite('finding', {
+      answer: 'later',
+      until: '2099-02-01',
+      why: 'the fork is not in use yet',
+    })
+    const wrapper = await open(group)
+    expect(wrapper.get('[data-kind-part="why"]').text()).toBe(
+      'Why the agent proposes “put off until February 1, 2099”the fork is not in use yet',
+    )
+  })
+
   it('keep every fact where the card carries none of it', async () => {
     const bare = conditions()
     delete bare.request.action
