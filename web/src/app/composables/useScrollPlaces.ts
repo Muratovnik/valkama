@@ -5,7 +5,7 @@
  * every panel anew, so as the page goes each scrolled part of a panel is written down by its
  * path through the panel, and every section keeps its place without saying anything about it.
  * Drawn again, a tab is brought back there as its reads fill it, until it holds or the reader
- * takes over. A path the new page does not have is simply not restored.
+ * takes over. An address opened anew shows its tab from the start. A path the new page does not have is simply not restored.
  *
  * A conversation read back from its end is counted from the end, since that is where it opens
  * and earlier messages arrive above it.
@@ -71,6 +71,15 @@ function bring(panel: Element, { path, left, top, fromEnd }: Place) {
   )
 }
 
+/** Whether the page was opened by its address, and not refreshed or returned to. */
+function openedAnew() {
+  return 'getEntriesByType' in performance
+    ? performance
+        .getEntriesByType('navigation')
+        .some((loaded) => 'type' in loaded && loaded.type === 'navigate')
+    : false
+}
+
 function readPlaces(): Record<string, Place[]> {
   try {
     return saved.parse(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}'))
@@ -112,9 +121,15 @@ export function useScrollPlaces(
     running.set(key, requestAnimationFrame(frame))
   }
 
+  // An address opened anew, unlike a refresh, may ask for a place of its own.
+  let asked = openedAnew()
   watch(
     visible,
     async (keys) => {
+      if (asked && keys.length) {
+        asked = false
+        for (const key of keys) stop(key)
+      }
       await nextTick()
       for (const key of keys) restore(key)
     },

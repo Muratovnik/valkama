@@ -94,6 +94,7 @@ async function asDesktop(page: Page) {
 
 const cardOf = (page: Page) => drawerOf(page).locator('.request-card')
 const scrollerOf = (page: Page) => drawerOf(page).locator('.drawer-frame-body')
+const goTo = (page: Page, y = 0) => scrollerOf(page).evaluate((node, at) => node.scrollTo(0, at), y)
 const scrolled = (page: Page) => scrollerOf(page).evaluate((element) => element.scrollTop)
 
 /** A read the server answers when the test says so. */
@@ -152,9 +153,16 @@ for (const [width, height] of [
     // The order is out of the address, and no part of it reads as a dropped query.
     await expect(page).toHaveURL(cardRoute(ASKED))
     await expect(page.getByText('Part of the address', { exact: false })).toHaveCount(0)
+    // A refresh keeps the reader's place, so they leave the question first: asked again, it
+    // would come back into view.
+    await goTo(page)
     await page.reload()
     await expect(page).toHaveURL(cardRoute(ASKED))
     await expectLeftAtItsTop(page)
+    // An address that asks anew wins over the place this window kept.
+    await goTo(page, 100)
+    await page.goto(askingRoute(ASKED))
+    await expectBroughtToQuestion(page)
   })
 }
 
@@ -286,7 +294,7 @@ test.describe('a page that is up', () => {
     await app.handOver(cardRoute(OTHER))
     await expect(drawerOf(page).locator('.head-reference')).toHaveText(OTHER)
     await expect(comment).toHaveValue('Half a thought')
-    const close = page.getByRole('button', { name: `Close ${OTHER}`, exact: true })
+    const close = page.getByRole('button', { name: `Close ${OTHER} · ` })
     await close.click()
     await expect(page.getByText('Unsaved changes will be lost: comment')).toBeVisible()
     await page.getByRole('button', { name: 'Keep editing', exact: true }).click()
