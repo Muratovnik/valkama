@@ -121,6 +121,35 @@ class StoredWaitsTests(UsageStore):
                     self.assertEqual(group["longest"][0]["at"], stamp(2))
                 self.assertLess(len(statements), 24)
 
+    def states(self, session: str, *rows: tuple[str, float, float, str | None]) -> None:
+        """A run of `session` in the states given, each from and to a second, on an item."""
+
+        self.segment(session, 0, 1)
+        run = self.runs[session, ""]
+        self.conn.execute(
+            "UPDATE usage_runs SET reading=?, last_at=? WHERE id=?", (READING, stamp(9000), run)
+        )
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds,"
+            " work_item_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (run, at, state, stamp(start), stamp(end), end - start, item)
+                for at, (state, start, end, item) in enumerate(rows)
+            ],
+        )
+
+    def test_a_run_whose_transcript_was_never_found_is_in_no_period(self) -> None:
+        self.states("read", (TOOL, 0, 10, None))
+        lost = self.add_run("lost")
+        self.conn.execute(
+            "UPDATE usage_runs SET status='missing', first_at=NULL, last_at=NULL WHERE id=?",
+            (lost,),
+        )
+        unread = self.add_run("unread")
+        self.conn.execute("UPDATE usage_runs SET first_at=NULL, last_at=NULL WHERE id=?", (unread,))
+        report = waits.read(self.conn, waits.query(usage.query(start=stamp(0), end=stamp(10))))
+        self.assertEqual(2, report["coverage"]["total"])
+
     def test_window_counts_clipped_holds_background_after_return_and_each_hook_once(self) -> None:
         self.segment("session", 0, 15)
         run = self.runs["session", ""]
