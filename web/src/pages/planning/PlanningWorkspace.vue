@@ -37,7 +37,6 @@ import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainSco
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilter.ts'
 import { usePlanningReturn } from '@/pages/planning/composables/usePlanningReturn.ts'
-import { useReviewEnd } from '@/pages/planning/composables/useReviewEnd.ts'
 import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
@@ -409,14 +408,6 @@ const stageReady = computed(() => !stageReading.value && !stagePanel.value?.wait
 
 /** A mark pressed outside the views — the card beside them — reaches the same filter. */
 const standingName = useStandingName()
-const triageQueue = computed(() =>
-  filter.value.triage
-    ? orderedWork(matchedItems.value, sort.value, standingName, {
-        locale: locale.value,
-        space: props.model.work_items,
-      }).map((item) => item.reference)
-    : null,
-)
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
 const restored = computed(() => wasRestored(props.routeState))
 const { field, retainedView, source, rememberFocus, returnToSource } = usePlanningReturn({
@@ -482,20 +473,23 @@ const showList = computed(
 const boardView = useTemplateRef<InstanceType<typeof WorkItemBoard>>('boardView')
 const revealFirst = () => boardView.value?.revealFirst()
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
-const { neighbours, remember, returnToList } = useListVisit({
-  focusField: () => bar.value?.focusField(),
-  list: () => listView.value,
-  place: () => [props.viewPlace, props.project, props.view],
-})
-function openFromList(reference: string) {
-  remember(reference)
+function openFromView(reference: string) {
+  visit.remember(reference)
   emit('open', reference)
 }
 const nothingMatches = useTemplateRef<InstanceType<typeof DataEmptyState>>('nothingMatches')
-const endReview = useReviewEnd(
-  () => nothingMatches.value?.$el as HTMLElement | undefined,
-  () => props.viewPlace,
-)
+const visit = useListVisit({
+  empty: () => nothingMatches.value?.$el as HTMLElement | undefined,
+  matched: () => matchedItems.value,
+  place: () => [props.viewPlace, props.project, props.view],
+  sorted: () =>
+    orderedWork(matchedItems.value, sort.value, standingName, {
+      locale: locale.value,
+      space: props.model.work_items,
+    }).map((item) => item.reference),
+  view: () => listView.value ?? boardView.value,
+  workspace: () => workspace.value,
+})
 const bulkAvailable = computed(
   () => canBulk.value && matchedItems.value.some((item) => !item.other_space),
 )
@@ -513,12 +507,9 @@ const hiddenDescription = computed(() =>
 )
 const scopeTarget = computed(() => bar.value?.scopeTarget ?? null)
 defineExpose({
-  endReview,
   scopeTarget,
   toggleFilter,
-  triageQueue,
-  neighbours,
-  returnToList,
+  visit,
   stageView,
 })
 </script>
@@ -711,7 +702,7 @@ defineExpose({
         :writable="writable && !boardPicking"
         @chain="(reference) => emit('show-chain', reference)"
         @filter="toggleFilter"
-        @open="(reference) => emit('open', reference)"
+        @open="openFromView"
         @place="(move) => emit('place', move)"
       />
       <WorkItemList
@@ -730,7 +721,7 @@ defineExpose({
         :sort="field.sort"
         :goal-volumes="writable && showList"
         @filter="toggleFilter"
-        @open="openFromList"
+        @open="openFromView"
         @sort="setSort"
       />
     </div>

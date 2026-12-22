@@ -6,14 +6,23 @@ import { useKeptTabs } from '@/app/composables/useKeptTabs.ts'
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 import { linkIdentity } from '@/app/composables/useTranscriptPanes.ts'
 import type { WorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
-import { boardKey, identifies, reads, workspaceTabs } from '@/app/composables/workspaceEntry.ts'
+import {
+  boardKey,
+  cardBeside,
+  identifies,
+  itemOf,
+  reads,
+  reordered,
+  sessionOf,
+  turnTo,
+  workspaceTabs,
+} from '@/app/composables/workspaceEntry.ts'
 import type { Content, Entry } from '@/app/composables/workspaceEntry.ts'
 import { useWorkspaceGroups } from '@/app/composables/workspaceGroups.ts'
 import type { GroupAction } from '@/app/composables/workspaceGroups.ts'
 
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
-import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import { sameScope } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { sessionStart } from '@/shared/lib/actor.ts'
@@ -61,15 +70,8 @@ export function useWorkspaceTabs({
   const { active, activeGroup, compact, containing, groups, layout, visibleKeys } = workspace
   const find = (key: string) => entries.value.find((row) => row.key === key)
   const current = computed(() => find(active.value))
-  const addressedItem = computed(() => {
-    const { entity, module_id, scope } = route.value
-    const space = module_id === 'planning' && scope.kind === 'space' ? scope.space_ref : undefined
-    const result = resolvePlanningRouteSelection(entity, space)
-    return result.status === 'ready' ? (result.work_item_ref ?? null) : null
-  })
-  const activeSession = computed(() =>
-    current.value?.kind === 'conversation' ? current.value.target.session_id : null,
-  )
+  const addressedItem = computed(() => itemOf(route.value))
+  const activeSession = computed(() => sessionOf(current.value))
   const selectedSpace = computed(() => {
     const tab = current.value
     if (tab?.kind !== 'module' && tab?.kind !== 'card') return null
@@ -99,21 +101,10 @@ export function useWorkspaceTabs({
   }
 
   function reorder(key: string, index: number) {
-    const order = entries.value.slice()
-    const from = order.findIndex((tab) => tab.key === key)
-    if (from < 0 || from === index || index < 0 || index >= order.length) return
-    const [row] = order.splice(from, 1)
-    if (row) order.splice(index, 0, row)
-    entries.value = order
+    entries.value = reordered(entries.value, key, index)
   }
-
-  function openCard(source: string) {
-    const matches = tabs.value.filter(
-      (tab) => tab.boardKey === source && visibleKeys.value.includes(tab.key),
-    )
-    const row = matches.find((tab) => tab.key === active.value) ?? matches[0]
-    return row?.kind === 'card' && visibleKeys.value.includes(source) ? row.reference : undefined
-  }
+  const openCard = (source: string) =>
+    cardBeside(tabs.value, source, { active: active.value, visible: visibleKeys.value })
 
   function show(key: string, from?: string) {
     const row = find(key)
@@ -174,6 +165,10 @@ export function useWorkspaceTabs({
     opening.navigate({ after: source, address })
   }
 
+  /** A view read card by card stays in one tab, and its end leads back to that view. */
+  const turnCard = (key: string, address?: PlatformRoute) =>
+    address ? opening.navigate({ address, into: key }) : remove(key, boardKeyFor(key))
+
   // Only an accepted navigation can select a routed tab. Back and Forward take
   // the same path as a press and can reopen a tab which has since been closed.
   let followed: PlatformRoute | undefined
@@ -204,8 +199,11 @@ export function useWorkspaceTabs({
         if (!entries.value.some((entry) => identifies(entry, board)))
           append({ kind: 'module', manifest: owner }, board)
       }
+      // Back and Forward walk the cards a tab went through in that tab, unless a draft is there.
+      const kin = returned && !cards.get(returned.key)?.dirty ? returned.key : undefined
       const row =
         entries.value.find((entry) => identifies(entry, next)) ??
+        turnTo(find(intent?.into ?? kin ?? ''), next, item?.reference) ??
         append(
           item ? { kind: 'card', reference: item.reference } : { kind: 'module', manifest: owner },
           next,
@@ -377,11 +375,11 @@ export function useWorkspaceTabs({
     else history?.step(markOf(next.key))
   }
 
-  function remove(key: string) {
+  function remove(key: string, to?: string) {
     const row = find(key)
     if (!row) return
     const wasActive = active.value === key
-    const nextKey = workspace.remove(key)
+    const nextKey = [to, workspace.remove(key)].find(Boolean)
     entries.value = entries.value.filter((tab) => tab !== row)
     kept.left(row)
     if (!wasActive) return
@@ -451,6 +449,7 @@ export function useWorkspaceTabs({
     resume,
     select,
     tabs,
+    turnCard,
     updateState,
   }
 }

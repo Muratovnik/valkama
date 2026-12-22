@@ -11,7 +11,7 @@ import { requireBackend } from './browserDoubles.ts'
 import { spaceRef, spaceScope, workItem } from './planningFixtures.ts'
 import { itemAnswer } from './servedAnswers.ts'
 
-function recordOf(item: Brief) {
+export function recordOf(item: Brief) {
   return {
     ...workItem,
     work_item_id: item.work_item_id,

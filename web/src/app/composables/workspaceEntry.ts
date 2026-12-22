@@ -2,6 +2,7 @@ import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 import { linkLabel } from '@/app/composables/useTranscriptPanes.ts'
 
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
+import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import { sameScope } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
@@ -39,6 +40,47 @@ export function identifies(tab: Entry, route: PlatformRoute) {
         route.entity?.kind !== 'work-item' &&
         tab.route.module_id === route.module_id &&
         (inScope || route.module_id !== 'planning')
+}
+
+/** The conversation a tab reads, by its session, or null. */
+export const sessionOf = (tab?: Entry) =>
+  tab?.kind === 'conversation' ? tab.target.session_id : null
+
+/** The task an address opens, or null. */
+export function itemOf({ entity, module_id, scope }: PlatformRoute) {
+  const space = module_id === 'planning' && scope.kind === 'space' ? scope.space_ref : undefined
+  const result = resolvePlanningRouteSelection(entity, space)
+  return result.status === 'ready' ? (result.work_item_ref ?? null) : null
+}
+
+/** The tabs with one moved to `index`; the same list for a move that leads nowhere. */
+export function reordered(entries: Entry[], key: string, index: number) {
+  const from = entries.findIndex((tab) => tab.key === key)
+  if (from < 0 || from === index || index < 0 || index >= entries.length) return entries
+  const order = entries.slice()
+  const [row] = order.splice(from, 1)
+  if (row) order.splice(index, 0, row)
+  return order
+}
+
+/** The card on show beside its visible board, the active one first. */
+export function cardBeside(
+  tabs: readonly (Entry & { boardKey?: string })[],
+  source: string,
+  { active, visible }: { active: string; visible: readonly string[] },
+) {
+  const matches = tabs.filter((tab) => tab.boardKey === source && visible.includes(tab.key))
+  const row = matches.find((tab) => tab.key === active) ?? matches[0]
+  return row?.kind === 'card' && visible.includes(source) ? row.reference : undefined
+}
+
+/** A card's tab goes on to another card of its scope, and keeps its place in the strip. */
+export function turnTo(tab: Entry | undefined, route: PlatformRoute, reference?: string) {
+  if (tab?.kind !== 'card' || !reference || !sameScope(tab.route.scope, route.scope))
+    return undefined
+  tab.reference = reference
+  tab.title = undefined
+  return tab
 }
 
 /** A conversation's tab reads this one. A client is compared only where both name it. */

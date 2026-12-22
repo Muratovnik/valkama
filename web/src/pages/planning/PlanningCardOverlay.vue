@@ -53,12 +53,14 @@ import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import {
   inPrimaryStore,
   planningSpaceEntity,
+  planningWorkItemEntity,
   resolvePlanningRouteSelection,
   sameSpace,
 } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 
 const props = defineProps<{
@@ -90,6 +92,8 @@ const emit = defineEmits<{
   /** The card's space could not be read, in the words the board says it with. */
   'notice': [message: string]
   'question-taken': []
+  /** Another card in this one's place, as the view behind is read on; none once it is read out. */
+  'turn': [entity?: EntityRef]
 }>()
 
 const { t } = useI18n()
@@ -238,6 +242,21 @@ function filterFromCard(token: WorkFilterToken) {
   })
 }
 
+function turnTo(reference: string | null) {
+  const at = space.value
+  if (!at) return
+  // Another space's card is read in its own space, so it cannot take this one's place.
+  if (reference && referenceSpaceKey(reference) !== at.space_key) show(reference)
+  else emit('turn', reference ? planningWorkItemEntity({ space_ref: at, reference }) : undefined)
+}
+/** The next card of the board's view, or of its triage review, shown in this card's own tab. */
+function visitFrom(board: NonNullable<typeof props.board>) {
+  return {
+    onVisit: (reference: string) => turnTo(board.visit.go(reference)),
+    onTriageDecided: (reference: string) => turnTo(board.visit.decide(reference)),
+  }
+}
+
 /** The work item whose card is on show, by the id a sender of alerts knows it by. */
 const selectedId = computed(() => openRecord.value?.work_item_id ?? null)
 
@@ -260,6 +279,7 @@ const shownCard = computed((): PlanningCardProps | null =>
         historyEvent: historyEvent.value,
         onChanged: readSpace,
         ...props.board?.inputs,
+        ...(props.board ? visitFrom(props.board) : {}),
         onChain: showChain,
         onFilter: filterFromCard,
         onQuestionTaken: () => emit('question-taken'),

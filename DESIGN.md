@@ -1088,7 +1088,10 @@ without moving the reader. Refresh the destination board when it returns.
 
 Open a new task in the group of the link, or in the active group for an
 external address. If the task is already open, select its existing tab and
-keep the draft. Only an explicit move or split puts a new task beside its
+keep the draft. A task read on from another, by the arrows of its place in the
+view or by a triage decision, takes over that task's tab instead of opening one:
+ten cards in a row leave one tab. Back and Forward walk them there, unless a
+draft in the tab would be lost. Only an explicit move or split puts a new task beside its
 board. When both are visible, give that card the
 selected surface tone and keep the text identifying it as open beside the board.
 When the board narrows to make room, keep the chosen tile in sight. Once
@@ -2538,8 +2541,16 @@ space never lists another space's views.
 
 The filter panel holds the period, common conditions and facets together.
 «Waiting for my answer» selects tasks where an open question prevents a claim.
-«Awaiting triage» selects unreviewed work on this space's triage stack. After the last finding is
-decided its card closes and focus goes to the words that say nothing matches, not to the page.
+«Awaiting triage» selects unreviewed work on this space's triage stack. Triage is read card by card
+from any board or list, with no screen of its own. The order is the view's, under its filter, as it
+stood when the card was opened. Every decision goes on to the next card still in triage: «Keep in
+Triage», which a card left by an earlier review offers again, and any write that takes the card out
+of triage, from a move to Ready to putting it off or cancelling it. A form closed without
+an answer, a refusal and an edit that leaves the card in triage stay on the card, and so does an
+unsaved draft until the reader answers for it. Focus lands on the next card's «Keep in Triage».
+A decided card keeps its count in the place («3 of 10») and is one step back. After the last one the
+tab closes, a notice says triage is done, and the view stands at the reader's place: on the last
+card, or on the words that say nothing matches, not on the page.
 A decision made on a card stands on the board as soon as the store confirms it: the tile goes to its
 new state or leaves the filter then, not when the space has been read again. A refused one leaves
 the tile where it is, with the reason on the card.

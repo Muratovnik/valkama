@@ -1,6 +1,6 @@
 import { shallowRef, watch } from 'vue'
 
-import { grantFocus } from '@/shared/lib/focusRight.ts'
+import { focusOnNothing, grantFocus } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
@@ -23,18 +23,30 @@ function onceReachable(target: HTMLElement, ready: () => void) {
 }
 
 /**
- * Where focus goes once the last finding of a triage review is decided. Its card closes onto the
- * tile it was opened from, and the board takes that tile away with the focus on it, so the words
- * that say nothing is left take the focus, unless the reader has moved it meanwhile.
+ * Where focus goes once the cards of a view have been gone through in a tab of their own. The view
+ * gives focus back to the tile the first card was opened from, which is behind the reader by then,
+ * and which a decision may have taken away.
  *
- * `empty` is that statement, while it is drawn. It can be drawn before the card has closed: the
- * board under a card in a tab of its own is inert, and a focus asked for then is lost. A change
- * of `place` ends the wait.
+ * `returnToView` lands on the card the reader went on to (`visit`), and `endReview` on the words
+ * that say nothing is left (`empty`) once the last finding is decided, unless the reader has moved
+ * focus meanwhile. The words can be drawn before the card has closed: the view under a card in a
+ * tab of its own is inert, and a focus asked for then is lost, so both wait. A change of `place`
+ * ends the wait.
  */
-export function useReviewEnd(empty: () => HTMLElement | undefined, place: () => unknown) {
+export function useReviewEnd(
+  view: {
+    empty: () => HTMLElement | undefined
+    returnToView: () => void
+    workspace: () => HTMLElement | null
+  },
+  place: () => unknown,
+) {
+  const { empty, workspace } = view
   const ended = shallowRef<FocusRight | null>(null)
+  const returning = shallowRef<FocusRight | null>(null)
   watch(place, () => {
     ended.value = null
+    returning.value = null
   })
   watch(
     [ended, empty],
@@ -48,7 +60,27 @@ export function useReviewEnd(empty: () => HTMLElement | undefined, place: () => 
     },
     { flush: 'post' },
   )
-  return () => {
-    ended.value = grantFocus()
+  /** The keyboard walking the tab strip stays there; the place waits for the next return. */
+  function land(right: FocusRight, root: HTMLElement) {
+    returning.value = null
+    if (!focusOnNothing() && !root.contains(document.activeElement)) return
+    const words = empty()
+    right.take(() => (words ? placeFocus(words) : view.returnToView()))
+  }
+  watch(
+    returning,
+    (right, _, onCleanup) => {
+      const root = workspace()
+      if (right && root) onCleanup(onceReachable(root, () => land(right, root)))
+    },
+    { flush: 'post' },
+  )
+  return {
+    endReview: () => {
+      ended.value = grantFocus()
+    },
+    returnToView: () => {
+      returning.value = grantFocus()
+    },
   }
 }
