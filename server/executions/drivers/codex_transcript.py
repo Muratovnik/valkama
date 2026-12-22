@@ -79,6 +79,27 @@ def transcript_identity(row: dict) -> tuple[str, str | None] | None:
     return (parent, thread) if thread_uuid(parent) else None
 
 
+def command_exit(row: dict) -> tuple[str, int | None] | None:
+    """A finished command's call id and exit code, None as the code when its record is unclear.
+
+    The journal is no stable interface for hooks, so a code counts only when the status
+    beside it says the same.
+    """
+
+    payload = row.get("payload")
+    if row.get("type") != "event_msg" or not isinstance(payload, dict):
+        return None
+    item = payload.get("item")
+    if payload.get("type") != "item_completed" or not isinstance(item, dict):
+        return None
+    call, code = item.get("id"), item.get("exit_code")
+    if item.get("type") != "CommandExecution" or not isinstance(call, str):
+        return None
+    if type(code) is not int or item.get("status") != ("failed" if code else "completed"):
+        return call, None
+    return call, code
+
+
 def transcript_filename(
     path: str, *, session_id: str, agent_id: str | None = None, allow_custom: bool = False
 ) -> bool:

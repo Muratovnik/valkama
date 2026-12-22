@@ -241,8 +241,12 @@ task's registered roots. `file_overlaps_omitted` counts overlaps past the first 
 
 ## Verification evidence
 
-After a foreground check while holding the item, read its card's `verification.runs`.
-Attach the matching run to the condition with `checklist_ticks: [{"item_id":"…","evidence":{"receipt":12}}]`.
+Run a check that proves a condition while you hold the item, in the foreground and alone on
+its line: `cd <root> && python -m unittest tests.test_x > tmp/x.log 2>&1`, and read the log in
+the next call. After a pipe (`| tail`), `; echo $?` or `|| true` the exit status is no longer
+the check's, and nothing is recorded. The hook then answers `receipt 12, passed`; the card's
+`verification.runs` lists the receipts too. Attach it to the condition with
+`checklist_ticks: [{"item_id":"…","evidence":{"receipt":12}}]`.
 Before review, repeat a stale or failed check and attach the new receipt.
 If the project's registered location changes or its worktree is removed, check the
 current checkout and attach the new receipt there. If a check cannot

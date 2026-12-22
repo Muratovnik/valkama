@@ -12,8 +12,9 @@ a resume or a compaction may answer with a note of the work the session holds
 (`held_note`). Before anything else, `post-tool-use` and Claude Code's
 `post-tool-use-failure` take into the store the commit records the Git hook left
 for their session (`commit_records`, `planning.commits`). After them, a Claude Code
-tool call that ends its agent's wait for a person records a `resume` (`turns`). Those
-are the two ways a tool hook writes the store, each only when there is something to
+tool call that ends its agent's wait for a person records a `resume` (`turns`), and a
+shell call that was one check leaves its receipt (`check_runs`). Those are the ways a
+tool hook writes the store, each only when there is something to
 record: otherwise a tool call reads one row.
 
 The hooks exit 0 and print only the notice, the note or the decision to discard
@@ -55,6 +56,8 @@ IDENTITY_EVENT = "pre-tool-use"
 IDENTITY_CLIENTS = frozenset({"claude"})
 #: `normalize.AGENT_TOOLS`, which a hook on any other tool does not load.
 _AGENT_TOOLS = frozenset({"Agent", "Task"})
+#: The tools whose call may be a check (`check_runs`), which another tool does not load.
+_SHELL_TOOLS = frozenset({"Bash", "PowerShell", "exec_command", "functions.exec_command"})
 #: The one event that reads where its session is open, ancestors included.
 SESSION_START = "session-start"
 #: The events after a shell call, which take the commit records the Git hook left
@@ -149,10 +152,11 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
     lines = None
     if event in COMMIT_EVENTS.get(client, frozenset()) and payload is not None:
         lines = _stage(_commits, client, payload)
-        if payload.get("tool_name") in ("Bash", "exec_command", "functions.exec_command"):
+        if payload.get("tool_name") in _SHELL_TOOLS:
             from . import check_runs
 
-            _stage(check_runs.record, client, event, payload)
+            checked = _stage(check_runs.record, client, event, payload)
+            lines = "\n".join(line for line in (lines, checked) if line) or None
     if event in RESUME_EVENTS and client == "claude" and payload is not None:
         _stage(_resume, event, payload)
     if event == FAILURE_EVENT:

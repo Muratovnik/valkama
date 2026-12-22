@@ -6,7 +6,7 @@ import os
 import re
 import sqlite3
 import stat
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -14,11 +14,14 @@ from typing import BinaryIO
 
 from . import sessions, transcript_roots
 from .executions import drivers
+from .executions.drivers import codex_transcript
 from .hooks.normalize import normalize_path
 from .planning import agents, calls
 from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Window, record
 
 _MAX_HEADER = 2 * 1024 * 1024
+#: How much of a journal's end is searched for a finished command.
+_COMMANDS_TAIL = 8 * 1024 * 1024
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _FIELDS = {
     "session_id",
@@ -320,6 +323,39 @@ def _verified(
             ),
             handle,
         )
+
+
+def command_exits(
+    conn: sqlite3.Connection, session: str, agent: str, calls: Collection[str]
+) -> dict[str, int]:
+    """The exit codes of these Codex calls, from the end of the journal the session reported.
+
+    A call the end does not hold, one with two different codes and one whose record is not
+    of the known shape are left out: their outcome stays unknown.
+    """
+
+    fields = {"session_id": session, "client": "codex"} | ({"agent_id": agent} if agent else {})
+    found: dict[str, set[int | None]] = {}
+    try:
+        with _verified(_resolve(conn, fields), conn) as (_, handle):
+            start = max(0, os.fstat(handle.fileno()).st_size - _COMMANDS_TAIL)
+            handle.seek(start)
+            lines = handle.read(_COMMANDS_TAIL).split(b"\n")
+    except OSError, ValueError, TypeError, RecursionError, OverflowError:
+        return {}
+    for line in lines[1:] if start else lines:
+        if b'"CommandExecution"' not in line:
+            continue
+        finished = codex_transcript.command_exit(record(line) or {})
+        if finished and finished[0] in calls:
+            found.setdefault(finished[0], set()).add(finished[1])
+    return {
+        call: code
+        for call, codes in found.items()
+        if len(codes) == 1
+        for code in codes
+        if code is not None
+    }
 
 
 def _children(conn: sqlite3.Connection, source: Source) -> list[dict]:
