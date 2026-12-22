@@ -3862,7 +3862,8 @@ ordinary buttons beside it, so deciding otherwise takes one press too. With «Do
 main one whatever the agent had proposed, a press meant as agreement took on work it had asked to
 drop. A question nobody proposes an answer to has no main button and nowhere says «Approve». The
 row holds three buttons, and an answer past them stands in the menu after them («More answers»):
-a fourth button went to a line of its own. A line over the buttons, ending where they do, says
+a fourth button went to a line of its own. Where the row wraps, the menu goes with the last
+answer, never to a line alone. A line over the buttons, ending where they do, says
 what comes of the proposal, or of the first answer, named, where there is none, and of putting
 off while its choice of a day stands open; every other button says what comes of it in its hint,
 and one that waits for a finding says only why.

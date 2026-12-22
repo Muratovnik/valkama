@@ -33,7 +33,7 @@
  * (`blockedId`, which the foot gives both).
  *
  * Wider together than a whole line, the buttons wrap among themselves inside it, each line ending
- * at the row's end: held to one line, a task's answers ran 121px past the record at 390px in
+ * at the row's end, the menu with the last answer: held to one line, a task's answers ran 121px past the record at 390px in
  * Russian, its last answer out of the window. What the host puts in the slot, the mark that leaves
  * the start of the work to the person's word and the check of a lost write, stands at the start of
  * their line.
@@ -277,21 +277,30 @@ defineExpose({ focusWayOut })
       :sending="sending"
       data-request-answers
     >
-      <RequestHeldButton
+      <div
         v-for="(box, at) in boxes"
         :key="at"
-        v-tooltip.detail="box.hint"
-        :class="{ 'request-way-out': box.away }"
-        :aria-controls="box.controls"
-        :aria-describedby="box.why"
-        :aria-disabled="busyMark"
-        :aria-expanded="box.expanded"
-        :disabled="disabled || box.blocked"
-        :room="box.room"
-        :variant="box.variant"
-        @click="press(at)"
-        >{{ box.word }}</RequestHeldButton
+        class="request-box"
       >
+        <RequestHeldButton
+          v-tooltip.detail="box.hint"
+          :class="{ 'request-way-out': box.away }"
+          :aria-controls="box.controls"
+          :aria-describedby="box.why"
+          :aria-disabled="busyMark"
+          :aria-expanded="box.expanded"
+          :disabled="disabled || box.blocked"
+          :room="box.room"
+          :variant="box.variant"
+          @click="press(at)"
+          >{{ box.word }}</RequestHeldButton
+        >
+        <VMenu
+          v-if="more.length && at === boxes.length - 1"
+          :entries="more"
+          :label="t('requests.kinds.more')"
+        />
+      </div>
       <VButton
         v-if="loneStep"
         variant="danger"
@@ -301,11 +310,6 @@ defineExpose({ focusWayOut })
         @click="emit('answer', asking ?? -1, true)"
         >{{ confirming }}</VButton
       >
-      <VMenu
-        v-if="more.length"
-        :entries="more"
-        :label="t('requests.kinds.more')"
-      />
     </RequestButtons>
     <div
       v-if="blockedRoom || blockedWhy"
@@ -383,6 +387,15 @@ defineExpose({ focusWayOut })
   flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+}
+
+/* An answer's box; the last one carries the menu of the rest, which alone on a line of its own
+   read as a control of something else. */
+.request-box {
+  display: flex;
+  gap: var(--space-2);
   align-items: center;
   min-width: 0;
 }

@@ -1,8 +1,8 @@
 /**
  * The row of answers of a question of a kind, in «Needs my answer». Every kind's answers stand
  * inside its record at the row's end, at the widths its layout changes at and in both languages,
- * wrapping inside the row where they are wider than its line, and an answer of the menu asks in
- * the same boxes. On a group an agent proposes to put off or to drop, the main button approves the
+ * wrapping inside the row where they are wider than its line, the menu beside the last answer, and
+ * an answer of the menu asks in the same boxes. On a group an agent proposes to put off or to drop, the main button approves the
  * agent's own day or its drop, named with its day or its count, and what comes of it is said over
  * the answers; doing the work against that proposal takes one press as well, and a drop asks first
  * even approved. Where the first answer takes a goal on, the box that leaves its start to the
@@ -27,16 +27,19 @@ const movedIn = () =>
     },
   })
 
-/** The record's answers inside its row, the last of them ending it. */
+const MENU = /^(?:Ещё ответы|More answers)$/u
+
+/** The record's answers inside its row, the last of them ending it and a menu beside an answer. */
 async function endsRow(record: Locator, what: string) {
   const row = record.locator('.request-actions')
   await expectInside(row, what)
-  const [rowBox, last] = await Promise.all([
-    row.boundingBox(),
-    record.locator('.request-pair').getByRole('button').last().boundingBox(),
-  ])
+  const buttons = record.locator('.request-pair').getByRole('button')
+  const [rowBox, last] = await Promise.all([row.boundingBox(), buttons.last().boundingBox()])
   if (!rowBox || !last) throw new Error(`${what}: the row or its last answer is not drawn`)
   expect(Math.abs(last.x + last.width - (rowBox.x + rowBox.width)), what).toBeLessThanOrEqual(1)
+  if ((await buttons.and(record.getByRole('button', { name: MENU })).count()) === 0) return
+  const beside = await buttons.nth(-2).boundingBox()
+  expect(beside?.y, `${what}: the menu on a line of its own`).toBe(last.y)
 }
 
 for (const locale of ['ru', 'en'] as const)
@@ -60,7 +63,7 @@ for (const locale of ['ru', 'en'] as const)
           .locator('.request-prompt')
           .getByText(/(?:moving this task into|перенести эту задачу в) MAIN-3\b/u),
       })
-      await moved.getByRole('button', { name: /^(?:Ещё ответы|More answers)$/u }).click()
+      await moved.getByRole('button', { name: MENU }).click()
       await page.getByRole('menuitem', { name: /^(?:Отменить задачу…|Cancel the task…)$/u }).click()
       await expect(moved.getByRole('alert')).toBeVisible()
       await endsRow(moved, `${locale} ${width}px, asking`)
