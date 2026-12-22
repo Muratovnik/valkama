@@ -24,7 +24,6 @@ import {
   provide,
   reactive,
   ref,
-  shallowRef,
   useTemplateRef,
   watch,
 } from 'vue'
@@ -32,11 +31,13 @@ import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
 
+import { useListVisit } from '@/pages/planning/composables/useListVisit.ts'
 import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensus.ts'
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilter.ts'
 import { usePlanningReturn } from '@/pages/planning/composables/usePlanningReturn.ts'
+import { useReviewEnd } from '@/pages/planning/composables/useReviewEnd.ts'
 import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
@@ -50,8 +51,6 @@ import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vu
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 import { tileSelectionKey } from '@/widgets/work-item-views/composables/useTileSelection.ts'
 import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
-import { visitNeighbours } from '@/widgets/work-item-views/utils/listVisit.ts'
-import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
 import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
@@ -481,26 +480,20 @@ const showList = computed(
 const boardView = useTemplateRef<InstanceType<typeof WorkItemBoard>>('boardView')
 const revealFirst = () => boardView.value?.revealFirst()
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
-const visit = shallowRef<ListVisit | null>(null)
+const { neighbours, remember, returnToList } = useListVisit({
+  focusField: () => bar.value?.focusField(),
+  list: () => listView.value,
+  place: () => [props.viewPlace, props.project, props.view],
+})
 function openFromList(reference: string) {
-  visit.value = listView.value?.captureVisit(reference) ?? null
+  remember(reference)
   emit('open', reference)
 }
-function neighbours(reference: string) {
-  return visit.value && listView.value
-    ? visitNeighbours(visit.value.references, listView.value.visitReferences, reference)
-    : null
-}
-function returnToList() {
-  const from = visit.value
-  visit.value = null
-  if (!from || !listView.value) return
-  if (listView.value.visitReferences.length) listView.value.restoreVisit(from)
-  else bar.value?.focusField()
-}
-watch([() => props.viewPlace, () => props.project, () => props.view], () => {
-  visit.value = null
-})
+const nothingMatches = useTemplateRef<InstanceType<typeof DataEmptyState>>('nothingMatches')
+const endReview = useReviewEnd(
+  () => nothingMatches.value?.$el as HTMLElement | undefined,
+  () => props.viewPlace,
+)
 const bulkAvailable = computed(
   () => canBulk.value && matchedItems.value.some((item) => !item.other_space),
 )
@@ -517,7 +510,15 @@ const hiddenDescription = computed(() =>
     : undefined,
 )
 const scopeTarget = computed(() => bar.value?.scopeTarget ?? null)
-defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList, stageView })
+defineExpose({
+  endReview,
+  scopeTarget,
+  toggleFilter,
+  triageQueue,
+  neighbours,
+  returnToList,
+  stageView,
+})
 </script>
 
 <template>
@@ -592,6 +593,8 @@ defineExpose({ scopeTarget, toggleFilter, triageQueue, neighbours, returnToList,
       >
         <DataEmptyState
           v-if="!matchedItems.length && filtered"
+          ref="nothingMatches"
+          tabindex="-1"
           :title="filteredTitle"
           :description="hiddenDescription"
         />

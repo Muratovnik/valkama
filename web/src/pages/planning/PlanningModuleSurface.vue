@@ -287,7 +287,10 @@ const triageFocus = ref<string | null>(null)
 function nextTriage(reference: string | null) {
   triageFocus.value = reference
   if (reference) openItem(reference)
-  else closeItem()
+  else {
+    workspace.value?.endReview()
+    closeItem()
+  }
 }
 watch(open, (reference) => {
   if (reference !== triageFocus.value) triageFocus.value = null
