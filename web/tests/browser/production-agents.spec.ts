@@ -212,7 +212,7 @@ test('with agents the tab stands last and the arrows reach it with no gap', asyn
   }
   await page.keyboard.press('ArrowRight')
   await expect(tabs(page).first()).toBeFocused()
-  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
   await expect(page.locator('.drawer .agents .agent')).toHaveCount(1)
 })
 
