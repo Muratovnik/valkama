@@ -104,6 +104,22 @@ class ClaudeTranscriptTests(unittest.TestCase):
         self.assertEqual(self.read(row), [result])
         self.assertEqual(self.read(claude("user", '{"agentId":"a9b5"}'))[0]["kind"], "user")
 
+    def test_a_tool_the_models_server_ran_has_its_result_in_the_reply(self):
+        def answered(content: dict) -> list[dict]:
+            part = {"type": "server_tool_use", "id": "s1", "name": "advisor", "input": {}}
+            came = {"type": "advisor_tool_result", "tool_use_id": "s1", "content": content}
+            return self.read(claude("assistant", [part, came]))
+
+        for content, status in (
+            ({"type": "advisor_redacted_result", "encrypted_content": "secret"}, "ok"),
+            ({"type": "advisor_tool_result_error", "error_code": "secret"}, "error"),
+        ):
+            call, result = answered(content)
+            self.assertEqual(call["call_id"], "s1")
+            self.assertEqual(
+                result, {"kind": "result", "status": status, "at": AT, "call_id": "s1"}
+            )
+
     def test_main_fork_and_sibling_content_do_not_mix(self):
         row = claude("assistant", "child reply", agentId="a1", isSidechain=True)
         self.assertEqual(self.driver.transcript_identity(row), (SESSION, "a1"))

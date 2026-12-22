@@ -1060,6 +1060,25 @@ class TranscriptTests(unittest.TestCase):
         last = self.read(session_id=OTHER, after=new["after"])
         self.assertEqual(["end"], [row["text"] for row in last["entries"]])
 
+    def test_a_claude_result_with_a_picture_is_no_skipped_record(self) -> None:
+        picture = "AAAA" * 50000
+        shown = {"type": "image", "source": {"type": "base64", "data": picture}}
+        part = {"type": "tool_result", "tool_use_id": "t1", "content": [shown]}
+        row = {
+            **message("ignored"),
+            "message": {"role": "user", "content": [part]},
+            "toolUseResult": {"type": "image", "file": {"base64": picture}},
+        }
+        asked = message("Покажи")
+        self.path.write_bytes(encoded(asked, row))
+        page = self.read()
+        self.assertEqual(0, page["skipped"])
+        self.assertEqual(["user", "result"], [entry["kind"] for entry in page["entries"]])
+        self.assertNotIn("AAAA", json.dumps(page))
+        # Words as long as the picture are no picture: the record stays skipped.
+        self.path.write_bytes(encoded(asked, {**row, "note": "слово " * 50000}))
+        self.assertEqual(1, self.read()["skipped"])
+
     def test_codex_image_fits_a_page_even_when_split_across_live_reads(self) -> None:
         path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
         self.add(OTHER, "codex", path)
