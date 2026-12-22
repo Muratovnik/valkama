@@ -4113,7 +4113,9 @@ the sessions answered, which may run long. A
 question of any
 other purpose, or without the field its kind answers in, stays a choice of options. What the
 question does not carry, as a card's outcome or description, is read from its card when the
-record first comes into view. A task's goal is read after that card, by the reference the card
+question is first on show, so a list of a hundred reads one. Until it is there the usual wait
+stands for the content and the answers under it: drawn first, they moved away from the hand as it
+arrived. A task's goal is read after that card, by the reference the card
 names it by beside its `parent_id` (`parent`), with the exact read of one item, since that read
 takes a reference and no id; where the read fails, or the task stands in no goal now, one line in
 the goal's place says so, and the question is answered all the same.

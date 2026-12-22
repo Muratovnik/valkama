@@ -298,6 +298,10 @@ const movedNothing = computed(
     warned.value ||
     (request.value.status === 'answered' && request.value.action?.outcome === 'dropped'),
 )
+/** What its kind shows over the answers is still being read: they stand once it is there. */
+const reading = ref(false)
+const wait = (waiting: boolean) => (reading.value = waiting)
+const awaited = computed(() => reading.value && inForm.value && byAnswers.value)
 const hasFoot = computed(() =>
   [inForm.value, canRefresh.value, props.standalone, error.value].some(Boolean),
 )
@@ -508,6 +512,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
         name="subject"
         :entry="entry"
         :disabled="fieldsDisabled"
+        :wait="wait"
       />
       <RequestAnswerFields
         v-else
@@ -547,6 +552,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     />
     <RequestFoot
       v-if="hasFoot"
+      v-show="!awaited"
       ref="foot"
       v-model:sequence-choice="sequenceChoice"
       :sequence-entry="sequenceEntry"

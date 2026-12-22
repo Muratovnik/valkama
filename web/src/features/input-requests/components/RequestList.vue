@@ -612,7 +612,7 @@ defineExpose({
                 @dismiss="dismiss"
                 @select="emit('select', $event)"
               >
-                <template #subject="{ disabled }">
+                <template #subject="{ disabled, wait }">
                   <RequestKindSubject
                     :entry="entry"
                     :kind="recordOf(entry).kind"
@@ -622,6 +622,7 @@ defineExpose({
                     :draft="draftFor(entry)"
                     @condition="emit('select', { ...entry.target, step: $event })"
                     @question="showRelated"
+                    @wait="wait"
                     @update:draft="emit('draft', key, $event)"
                   />
                 </template>
