@@ -113,8 +113,10 @@ for (const width of WIDTHS) {
     await expect(record('The review question').locator('.request-state')).toContainText(
       'You answered',
     )
-    // Cancel asks first: its first press writes nothing.
+    // Cancel asks first: its first press writes nothing. The pointer goes to it as a hand does: its
+    // button comes to stand where the last press was, and a press there with no move is dropped.
     const cancel = record('The cancel question')
+    await page.mouse.move(0, 0)
     await cancel.getByRole('button', { name: 'Approve: cancel (2)…', exact: true }).click()
     await expect(cancel.getByRole('alert')).toHaveText(
       'Confirm “Cancel (2)”: this work and the work listed above are cancelled.',
