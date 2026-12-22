@@ -538,10 +538,26 @@ the `until` of a put-off, the steps `removed` (`id`, `text`) and `rewritten`
 `cancel_list`, read as it stands, comes with `goal`, `cancel` and `triage`, and
 `consent` with `cancel_shared`. The compact form carries `purpose` and `action.point`.
 
+Once the owner answered, an agent's read of a question with an agent's proposal, whole
+from `get_work_item_request` or compact, adds `decided`, and the `question_answered`
+event an agent is told quotes it in place of the fields, followed by the owner's own
+variants, comments and note:
+
+- `The owner approved the proposal: put it off until 2027-02-01.`
+- `The owner approved the proposal with a change: put off 2 of 3 items until 2027-03-01,
+  not until 2027-02-01; left out, back to triage: MAIN-14.`
+- `The owner decided otherwise: the proposal was to put it off until 2027-02-01, the owner
+  chose to keep it accepted, not put off.`
+
+An answer to an action that ended `dropped` adds that it was not carried out. A question
+Valkama asked itself proposes nothing: it has no `decided`, and its answer is quoted by
+its fields. The HTTP reads the interface uses do not carry `decided`.
+
 The owner's answer makes the write, if it still applies, as the owner's: the
-basis it gives is `owner`, and the `accepted`, `opened`, `transitioned` and
-`checklist_replaced` events that record it end with `as asked by <asker>`, after
-`: ` behind a state key or a count alone and after `; ` behind a reason. The
+basis it gives is `owner`. Where the answer is what was proposed, the `accepted`,
+`opened`, `transitioned` and `checklist_replaced` events that record it end with `as
+asked by <asker>`, after `: ` behind a state key or a count alone and after `; ` behind
+a reason; another choice, or a put-off until another date, names nobody. The
 action ends `carried_out`, or `declined` for an answer that leaves the item as it
 was. One that no longer applies (the item moved, a step it changes was changed,
 the goal is no longer in `triage`) ends `dropped` and leaves an `action_dropped`
@@ -5528,6 +5544,16 @@ close through as it does every guard and records `overridden` with
 `transition.following` names an answered question leaves out that question's
 `question_answered` event: the guard reads the rest, so any other act of a person
 still refuses.
+
+What the owner's answer to a question on another item did on this one, such as
+accepting the tasks of a group with its goal, is left out of a completion by an agent
+whose session asked that question and which was told of the answer: its own last write
+on the question's item, or its hook's place there, is that answer's call or a later
+one. A cancel or a merge undoes what the answer did, so there it still refuses. The
+call that carried the answer decides this: whatever it wrote here is left out, and a
+write of any other call of a person still refuses. For the agent that asked, and the
+orchestrator of its session, the hook's place on the question's item counts even where
+the agent does not hold that item, because the answer is addressed to them.
 
 **What the agent has been told.** When the closing call proves its session and
 the client hook keeps a marks file for that session and agent (see

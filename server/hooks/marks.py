@@ -179,7 +179,12 @@ def write_marks(path: str, marks: dict[str, Mark], budget: Budget = NO_BUDGET) -
 
 
 def told_through(
-    store: str, session_id: str, agent_id: str | None, work_item_id: str
+    store: str,
+    session_id: str,
+    agent_id: str | None,
+    work_item_id: str,
+    *,
+    addressed: bool = False,
 ) -> int | None:
     """The last call through which this recipient's hook told it all a person did on an item.
 
@@ -188,10 +193,12 @@ def told_through(
     holds no place on this item that covers everything: the hook never read it, or
     last read it while the recipient did not hold it, and then it told only what
     was addressed to the recipient, so its place there says nothing about the rest.
+    `addressed` asks about something addressed to the recipient, such as the answer to
+    its own question, which any read told it: then that place counts too.
     """
 
     found = parse(path(directory(store), session_id, agent_id))
     if found is None:
         return None
     mark = found[0].get(work_item_id)
-    return mark[0] if mark is not None and mark[2] else 0
+    return mark[0] if mark is not None and (mark[2] or addressed) else 0

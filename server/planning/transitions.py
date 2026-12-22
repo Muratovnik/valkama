@@ -315,7 +315,13 @@ def findings(
     if undecided:
         refusals.append(("acceptance_question", undecided))
     if closing:
-        spoke = person_spoke(conn, item, reference, following=following)
+        spoke = person_spoke(
+            conn,
+            item,
+            reference,
+            following=following,
+            completing=target["category"] == "completed",
+        )
         if spoke:
             refusals.append(("person_spoke", spoke))
     if target["category"] == "completed" and entering and item["kind"] == model.CONTAINER_KIND:
@@ -469,6 +475,7 @@ def person_spoke(
     reference: str,
     *,
     following: str | None = None,
+    completing: bool = False,
     act: str = "close",
 ) -> str:
     """What a person did that the agent closing this item has not been told.
@@ -484,7 +491,10 @@ def person_spoke(
     has handed it (`hooks.marks`), whichever is later. That needs a confirmed
     session and a marks file for it; a call without either, a client with no hook
     or a damaged file, answers to the item's window instead, which any agent's
-    write ends.
+    write ends. What the owner's answer to a question on another item did here is left
+    out of a completion by the session that asked it and was told of the answer
+    (`_heard_answers`): the work the answer took on is done. A cancel or a merge
+    undoes what the answer did, so there it still refuses.
     """
 
     if not calls.from_agent():
@@ -493,13 +503,22 @@ def person_spoke(
     own_call = None if own is None else own[0]
     work_item_id = str(item["work_item_id"])
     told = _told_through(conn, work_item_id)
+    spared = _heard_answers(conn, work_item_id, own_call) if completing else frozenset()
     if told is None:
-        events = person_events.since_last_agent_write(conn, work_item_id, own_call=own_call)
+        events = person_events.since_last_agent_write(
+            conn, work_item_id, own_call=own_call, spared=spared
+        )
         since = "since an agent last wrote to it"
     else:
         identity, through = told
         events = person_events.since_told(
-            conn, work_item_id, identity[0], identity[1], through, own_call=own_call
+            conn,
+            work_item_id,
+            identity[0],
+            identity[1],
+            through,
+            own_call=own_call,
+            spared=spared,
         )
         since = "that you have not been told of"
     if following is not None:
@@ -520,6 +539,41 @@ def person_spoke(
         f" {act} in the next call: a comment sent in the same call as the {act} does not"
         f" count. Or pass force to {act} over it.{named}"
     )
+
+
+def _heard_answers(
+    conn: sqlite3.Connection, work_item_id: str, own_call: int | None
+) -> frozenset[int]:
+    """The calls that wrote on this item only by carrying out the owner's answer to a
+    question on another one, which the calling agent's session asked and the agent was
+    told of: a task the answer to its group took on is no news to who asked for it.
+
+    Told is the agent's place on the question's item: its own last write there, or its
+    hook's. The hook tells the answer to whoever asked, and to the asker's orchestrator,
+    even where they do not hold that item, so for these its place counts either way.
+    """
+
+    identity = calls.current()
+    if identity is None or identity.state != calls.CONFIRMED or not identity.session_id:
+        return frozenset()
+    session, agent = identity.session_id, identity.agent_id
+    store = store_metadata.database_file(conn)
+    heard = set()
+    for call, asked_on, question in person_events.carried_here(conn, work_item_id):
+        asker = person_events.author_of(conn, asked_on, {"request_id": question})
+        if asker is None or asker[0] != session:
+            continue
+        through = (
+            marks.told_through(
+                store, session, agent, asked_on, addressed=agent is None or agent == asker[1]
+            )
+            if store
+            else None
+        )
+        told = person_events.place(conn, asked_on, session, agent, through or 0, own_call=own_call)
+        if call <= told:
+            heard.add(call)
+    return frozenset(heard)
 
 
 def _told_through(

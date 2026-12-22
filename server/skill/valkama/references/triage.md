@@ -151,6 +151,23 @@ accepted work's `comments` and `links` parts hold what to count.
 
 ## What the owner's answer does
 
+The notice of the answer, and `decided` on the question when you read it, say what
+became of your proposal:
+
+- `The owner approved the proposal: cancel 6 items as not to be done.` It is done.
+  Do not ask again what it means or whether to go on; do what follows from it.
+- `The owner approved the proposal with a change: put off 2 of 3 items until
+  2027-03-01, not until 2027-02-01; left out, back to triage: MAIN-14.` The same, with
+  the owner's date and without the items left out.
+- `The owner decided otherwise: the proposal was to put off 3 items until 2027-02-01,
+  the owner chose to take on 3 items.` Carry the owner's choice out as given. Never
+  put off, cancel or move the items back on your own because you proposed it; when
+  new facts speak against the choice, ask with those facts.
+
+Told of the answer, you complete a task it moved without a comment first. To cancel
+or merge one, first write why as a comment on it; anything else the owner does on the
+task stops the close too.
+
 `do` accepts the goal and every task left ticked. `later` puts the goal off with
 the tasks under it until the date or the item. `drop` cancels the ticked tasks
 and the goal; when accepted work stands under the goal, the owner confirms its

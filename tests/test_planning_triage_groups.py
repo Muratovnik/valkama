@@ -590,6 +590,11 @@ class OwnerAnswerTests(GroupHarness):
             record["carried_out"],
         )
         self.assertEqual("dropped", self.action(action.id)["outcome"])
+        self.assertTrue(
+            self.told_of(question).endswith(
+                "It no longer applied when answered, so it was not carried out."
+            )
+        )
         self.assertEqual(
             ["finding: no item ticked lies under the goal in triage"],
             self.events(goal, "action_dropped"),
@@ -605,10 +610,11 @@ class OwnerAnswerTests(GroupHarness):
         record = self.owner_answers(question, "later", tasks, until=UNTIL)
         self.assertEqual({"answer": "later", "moved_out": [], "skipped": []}, record["carried_out"])
         self.assertEqual("carried_out", self.action(action.id)["outcome"])
-        # The owner's day stands over the agent's, with the owner's reason.
+        # The owner's day stands over the agent's, with the owner's reason, so the event is
+        # not what the agent asked for.
         self.assertEqual(("deferred", None, None), self.where(goal))
         self.assertEqual(
-            [f"deferred: until {UNTIL}: owner: later; {ASKED}"], self.events(goal, "transitioned")
+            [f"deferred: until {UNTIL}: owner: later"], self.events(goal, "transitioned")
         )
         for task in tasks:
             self.assertEqual(("triage", None, goal), self.where(task))
@@ -637,6 +643,100 @@ class OwnerAnswerTests(GroupHarness):
             self.events(goal, "transitioned"),
         )
 
+    def test_the_asker_is_told_what_became_of_its_proposal(self) -> None:
+        """What the agent proposed, what the owner answered, and what it is told, with the
+        events that name the agent only where the owner did what it asked."""
+
+        day = {"until": "2026-12-01"}
+        left = "; left out, back to triage: {last}"
+        cases = (
+            ("do", {}, "do", 0, {}, "approved the proposal: take on 3 items", True),
+            (
+                "drop",
+                {},
+                "drop",
+                0,
+                {},
+                "approved the proposal: cancel 3 items as not to be done",
+                True,
+            ),
+            (
+                "drop",
+                {},
+                "drop",
+                1,
+                {},
+                f"approved the proposal with a change: cancel 2 of 3 items as not to be done{left}",
+                True,
+            ),
+            (
+                "later",
+                day,
+                "later",
+                0,
+                {},
+                "approved the proposal: put off 3 items until 2026-12-01",
+                True,
+            ),
+            (
+                "later",
+                day,
+                "later",
+                1,
+                {"until": UNTIL},
+                f"approved the proposal with a change: put off 2 of 3 items until {UNTIL},"
+                f" not until 2026-12-01{left}",
+                False,
+            ),
+            (
+                "later",
+                day,
+                "do",
+                0,
+                {},
+                "decided otherwise: the proposal was to put off 3 items until 2026-12-01, the"
+                " owner chose to take on 3 items",
+                False,
+            ),
+            (
+                "do",
+                {},
+                "drop",
+                1,
+                {},
+                "decided otherwise: the proposal was to take on 3 items, the owner chose to"
+                f" cancel 2 of 3 items as not to be done{left}",
+                False,
+            ),
+        )
+        for proposed, group, given, unticked, more, said, asked in cases:
+            with self.subTest(proposed=proposed, given=given, unticked=unticked, more=more):
+                goal, tasks, question = self.waiting_group(3, proposed, group=group)
+                self.owner_answers(question, given, tasks[: 3 - unticked], **more)
+                self.assertEqual(
+                    f"The owner {said.format(last=tasks[-1])}.", self.told_of(question)
+                )
+                moved = self.events(goal, "transitioned" if given != "do" else "opened")
+                self.assertEqual(asked, moved[-1].endswith(ASKED), moved)
+
+    def test_the_owners_words_stay_beside_the_outcome(self) -> None:
+        _goal, tasks, question = self.waiting_group(2)
+        path = "/api/planning/request/answer"
+        self.person(
+            path,
+            id=question,
+            expected_revision=int(self.request(question)["revision"]),
+            answers={"answer": "do", "items": [task.lower() for task in tasks]},
+            field_notes={"answer": "before the release"},
+            note="Start with the first one",
+            author="user",
+        )
+        self.assertEqual(
+            "The owner approved the proposal: take on 2 items. Answer: Do (comment: before the"
+            " release). The owner's note: Start with the first one",
+            self.told_of(question),
+        )
+
     def test_drop_cancels_what_is_ticked(self) -> None:
         goal, tasks, question = self.waiting_group()
         [action] = self.waiting_on(goal)
@@ -648,7 +748,7 @@ class OwnerAnswerTests(GroupHarness):
         for task in tasks[:3]:
             self.assertEqual(("cancelled", None, goal), self.where(task))
             self.assertEqual(
-                [f"cancelled: owner: not to be done; {ASKED}"], self.events(task, "transitioned")
+                ["cancelled: owner: not to be done"], self.events(task, "transitioned")
             )
             self.assertEqual(
                 {"done": "Nothing: it is not to be done.", "next": "Nothing."},
@@ -660,9 +760,7 @@ class OwnerAnswerTests(GroupHarness):
             {"done": "Not needed: the owner answered not to do it", "next": "Nothing."},
             json.loads(self.row(goal)["summary"]),
         )
-        self.assertEqual(
-            [f"cancelled: owner: not to be done; {ASKED}"], self.events(goal, "transitioned")
-        )
+        self.assertEqual(["cancelled: owner: not to be done"], self.events(goal, "transitioned"))
 
     def test_drop_over_accepted_work_confirms_the_list(self) -> None:
         goal, tasks, question = self.waiting_group()
@@ -685,7 +783,7 @@ class OwnerAnswerTests(GroupHarness):
         )
         for task in (tasks[0], tasks[1], tasks[3]):
             self.assertEqual(
-                [f"cancelled: owner: not to be done; {ASKED}"], self.events(task, "transitioned")
+                ["cancelled: owner: not to be done"], self.events(task, "transitioned")
             )
         self.assertEqual("cancelled", self.where(tasks[2])[0], "cancelled by the list")
         self.assertEqual(("cancelled", None, None), self.where(goal))
