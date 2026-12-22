@@ -3036,7 +3036,8 @@ under every link of a goal; the map and its hundreds of rows had held Overview's
 screen between the next step and the description before that. The tab names it, so it has
 no heading of its own: it opens on its «Состав | С находками» switch and «На графе», and Back from
 the graph opens the card on this tab. A goal or a stage opens on «Состав», what it holds,
-and a task on «С находками», what grew from it. The switch stands only
+and a task on «С находками», what grew from it. The contents of a goal or a stage are read with the
+card whichever scope is shown, since the line under its title speaks of them. The switch stands only
 where the two answer differently, by the counts the chain read gives for both scopes: where
 the work grew nothing past the root's children the two are one list, and a task with no
 children has no contents to read. A goal or a stage with no children keeps it, since it
@@ -3637,7 +3638,22 @@ is on. The pin
 stood in the identity line between the link and the date, read as one more fact there. The
 link to copy stays beside the reference: it is the reference's twin, in the head as on the
 hover card, and what it did is said at the end of that line. The scroller holds the rest and moves it 1:1: the title, the facts, the
-tabs, the content. Keep 8px between facts and a fine rule with 8px on each side
+tabs, the content. On a goal or a stage one line stands between the title and the facts and
+answers how much is left and what is in the way: «Открыто 8 из 19 · начать можно 7 · ждёт
+MAIN-12 · мешает MAIN-9: держит 1 задачу». Its figures are the contents' own in «Связи», off the
+same read, and what waits is what «Первый шаг с препятствием» there is read from. An item that only waits
+is never called an obstacle: that word goes to an open item others are blocked by, with how
+many it holds. One item that waits is named and several are a number; of several
+obstacles the one that holds the most is named and the rest are «ещё 2 препятствия». Work put off,
+stopped by an outside cause or waiting for the owner's word waits too, and so does a stage whose
+finished work is to be confirmed. With nothing waiting the line ends in «ничего не мешает»; with
+all of it closed it says «Закрыто 19 из 19 · ждёт подтверждения», the second part only while the goal
+awaits that; an empty goal says «Внутри пока нет задач.». The first part opens the contents in
+«Связи», and a named item opens as a number in text does. The line keeps its height before its
+answer comes and shows no figure until then: a slow read says the wait's word, a failed one that
+the contents could not be read, with «Повторить», and a failed refresh keeps the last answer and says so.
+It stands on every tab, so choosing one moves nothing. An item of an attached store has no such line.
+Keep 8px between facts and a fine rule with 8px on each side
 between the properties and the people working on the item. On a blocked item,
 keep the state, reason and person responsible together before the other properties.
 Each row starts with its name in the quiet ink in
