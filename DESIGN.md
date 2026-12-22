@@ -1192,7 +1192,7 @@ the agents on it and where it belongs: «4199 · работает · 4 мин»,
 item or the folder for a session with a title of its own. A session names its folder only when
 that is not the main project of its space, since there it repeats the space. The line never
 wraps. What does not fit gives way whole, so a duration never parts from its unit: first where
-the row belongs, cut and then gone, then the agents, then how long, then the number. The state
+the row belongs, cut and then gone, then the agents, then the number, then how long. The state
 goes last, and only an ellipsis cuts it: at 260px none but the longest does, at 200px two. The
 hint on the line says all of it while any part is out of sight. How long is the largest whole
 unit («N мин», «N ч», «N дн.») or nothing under a minute; it counts from the session's `since`

@@ -201,13 +201,14 @@ async function waitingList(page: Page, width: number) {
   return space
 }
 
-// At 200 the number and the goal may give way; the title, the status and the time do not.
+// At 200 the number and the goal may give way, and on a phone, where the actions stand in the
+// line, the goal; the title, the status and the time do not.
 const KEPT = ['.nav-row-title', '.nav-row-state', '.nav-row-span']
 const WHOLE = [...KEPT, '.nav-row-number', '.detail-place']
 for (const [width, parts] of [
   [200, KEPT],
   [480, WHOLE],
-  [390, WHOLE],
+  [390, [...KEPT, '.nav-row-number']],
 ] as const) {
   test(`long waits show the task, status and elapsed time at ${width}`, async ({ page }) => {
     const space = await waitingList(page, width)

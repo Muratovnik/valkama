@@ -2,9 +2,9 @@
 /**
  * The one line under a row's title: the item's number, the state, how long, the agents on it and
  * where it belongs. It never wraps, and what does not fit gives way whole, so a number never
- * parts from its unit: first where it belongs, cut and then gone, then the agents, then how long,
- * then the item's number. The state goes last, and only an ellipsis cuts it, in a rail narrower
- * than the state's own words. The hint says the line whole while any of it is out of sight.
+ * parts from its unit: first where it belongs, cut and then gone, then the agents, then the
+ * item's number, then how long. The state goes last, and only an ellipsis cuts it, in a rail
+ * narrower than the state's own words. The hint says the line whole while any of it is out of sight.
  *
  * It is the row's drawing alone: the link's accessible name says all of it in a sentence.
  */
@@ -25,6 +25,8 @@ const number = computed(() => {
   return state || place ? `${own}${AFTER}` : own
 })
 const span = computed(() => `${BEFORE}${props.line.span}`)
+/** What the number gives way to: the state and how long, read by the style as one width. */
+const room = computed(() => `${props.line.state}${props.line.span ? span.value : ''}`)
 const place = computed(() => `${props.line.state ? BEFORE : ''}${props.line.place}`)
 </script>
 
@@ -39,32 +41,37 @@ const place = computed(() => `${props.line.state ? BEFORE : ''}${props.line.plac
       class="nav-row-number"
       >{{ number }}</span
     >
-    <span class="detail-rest">
-      <span
-        v-if="line.state"
-        class="nav-row-state one-line"
-        >{{ line.state }}</span
-      >
-      <span class="detail-tail">
+    <span
+      class="detail-rest"
+      :data-room="room"
+    >
+      <span class="detail-line">
         <span
-          v-if="line.span"
-          class="nav-row-span"
-          >{{ span }}</span
+          v-if="line.state"
+          class="nav-row-state one-line"
+          >{{ line.state }}</span
         >
-        <span
-          v-if="line.agents"
-          class="nav-row-meta"
-        >
-          <VIcon
-            name="agent"
-            :size="12"
-          />{{ line.agents }}
+        <span class="detail-tail">
+          <span
+            v-if="line.span"
+            class="nav-row-span"
+            >{{ span }}</span
+          >
+          <span
+            v-if="line.agents"
+            class="nav-row-meta"
+          >
+            <VIcon
+              name="agent"
+              :size="12"
+            />{{ line.agents }}
+          </span>
+          <span
+            v-if="line.place"
+            class="detail-place one-line"
+            >{{ place }}</span
+          >
         </span>
-        <span
-          v-if="line.place"
-          class="detail-place one-line"
-          >{{ place }}</span
-        >
       </span>
     </span>
   </span>
@@ -97,12 +104,29 @@ const place = computed(() => `${props.line.state ? BEFORE : ''}${props.line.plac
   white-space: pre;
 }
 
-/* As wide as the state asks, which is what decides whether the number stands beside it. */
+/* As wide as the state and how long ask, which is what decides whether the number stands beside
+   them. The tail below says nothing of its width, so words of no height say it here. */
 .detail-rest {
-  display: flex;
+  display: grid;
   flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
   max-inline-size: 100%;
+
+  &::before {
+    content: attr(data-room);
+    grid-area: 1/1;
+    block-size: 0;
+    white-space: pre;
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
+
+.detail-line {
+  display: flex;
+  grid-area: 1/1;
+  min-inline-size: 0;
 }
 
 .nav-row-state {
