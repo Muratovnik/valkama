@@ -90,3 +90,10 @@ it('rechecks the attachment after a rewrite and keeps only the deliberately quot
   expect(wrapper.findAll('pre').map((pre) => pre.text())).toEqual(['only this quotation'])
   wrapper.unmount()
 })
+
+it('keeps the lines a remark is on apart from the commit it was read at', () => {
+  vi.mocked(fetchWorkItem).mockResolvedValue(item)
+  const wrapper = mountNote()
+  expect(wrapper.get('li').text()).toContain(`5–5 · ${row.base.slice(0, 12)}`)
+  wrapper.unmount()
+})
