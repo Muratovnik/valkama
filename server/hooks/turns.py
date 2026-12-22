@@ -7,7 +7,9 @@ one thing:
 - `ASKS`: the client waits for the person in the middle of the turn, for a
   permission, an MCP elicitation, or the Enter that continues a task a usage limit
   paused. This is what a notice meant before the type was kept, so a row with no
-  type, written before or by a client that sends none, reads the same way;
+  type, written before or by a client that sends none, reads the same way. Claude Code
+  calls its question to the person a `permission_prompt` too, and the hook then keeps
+  `QUESTION` in the row's `source` (`asked`);
 - every other type, `other` included, says nothing of the turn: a sign-in, an
   automatic continuation, a mod's message, and `idle_prompt` too. That one comes a
   minute after the turn ended, when `Stop` has already recorded its `turn_end`, so it
@@ -59,6 +61,8 @@ ASKS = frozenset(
     {"permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "quota_auto_resume_stale"}
 )
 ATTENTION = "attention"
+#: The `source` of a `permission_prompt` notice whose prompt is a question (`asked`).
+QUESTION = "question"
 #: The kind a tool call records when it ends a wait for the person.
 RESUME = "resume"
 #: The one `source` of a session start that starts nothing (`sessions.COMPACTED_START`).

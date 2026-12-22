@@ -141,6 +141,8 @@ _FIELDS = frozenset(HookEvent.__dataclass_fields__)
 _PLACELESS_FIELDS = _FIELDS - frozenset(_PLACE_FIELDS)
 _SPOOL_ONLY = frozenset({"v", "spooled_at", "spool_reason"})
 _SESSION_START = "session_start"
+#: The one notice type that can stand for a question (`asked`).
+_PERMISSION = "permission_prompt"
 
 
 def timestamp(nanoseconds: int) -> str:
@@ -224,6 +226,7 @@ def lifecycle_event(
     event_uid: str,
     occurred_at: str,
     place: places.Place | None = None,
+    question: bool = False,
 ) -> HookEvent | None:
     """The kept fields of one lifecycle hook input, or nothing to record.
 
@@ -233,6 +236,8 @@ def lifecycle_event(
 
     `place` is where the hook found the session open. A session start keeps it;
     any other event ignores it, because only a start says where a session is.
+    `question` is what the hook found a permission notice to be (`asked`); no other
+    event keeps it.
     """
 
     if event not in CLIENT_EVENTS.get(client, frozenset()):
@@ -246,6 +251,8 @@ def lifecycle_event(
         # Kept in `reason`, which no notification otherwise fills: a documented
         # type, `other`, or nothing when the client sent none.
         fields["reason"] = turns.notification_type(payload.get("notification_type"))
+        if question and fields["reason"] == _PERMISSION:
+            fields["source"] = turns.QUESTION
     if kind == AGENT_LAUNCH:
         launched = _launched_agent(payload)
         if launched is None:
@@ -430,6 +437,12 @@ def read_spool_line(line: dict) -> tuple[HookEvent, str] | None:
         record.kind == turns.ATTENTION
         and record.reason is not None
         and record.reason != turns.notification_type(record.reason)
+    ):
+        return None
+    if (
+        record.kind == turns.ATTENTION
+        and record.source is not None
+        and (record.source, record.reason) != (turns.QUESTION, _PERMISSION)
     ):
         return None
     if record.kind == AGENT_LAUNCH and record.reason != _launch_status(record.reason):

@@ -41,6 +41,7 @@ const languages = [
     activity: 'Выполняет запрос',
     dependency: 'Ждёт ',
     tool: 'Читает файл',
+    signal: 'последний сигнал 2\u{A0}мин\u{A0}назад · ',
     waiting: 'ждёт разрешения',
     done: 'Ход завершён',
     agents: /Агент.*3/u,
@@ -54,6 +55,7 @@ const languages = [
     activity: 'Working on the request',
     dependency: 'Waiting on ',
     tool: 'Reading a file',
+    signal: 'last signal 2\u{A0}min\u{A0}ago · ',
     waiting: 'awaiting permission',
     done: 'Turn complete',
     agents: 'Agents 3',
@@ -206,6 +208,9 @@ for (const words of languages) {
   }
 }
 
+// A real call's name can be longer than a phone's holder row.
+const LONG_TOOL = 'mcp__example-service__apply_changes_to_every_listed_record'
+
 async function session(page: Page, locale: string, width: number) {
   await page.setViewportSize({ width, height: 800 })
   await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
@@ -220,6 +225,10 @@ async function session(page: Page, locale: string, width: number) {
   await page.route('**/api/session-transcript?**', (route) => {
     const params = new URL(route.request().url()).searchParams
     const ours = params.get('session_id') === IN_VSCODE && !params.has('agent_id')
+    if (params.get('progress') === 'signal') {
+      const at = new Date(Date.now() - 125_000).toISOString()
+      return route.fulfill({ json: { state: 'ready', at, tool: LONG_TOOL, silent: false } })
+    }
     return route.fulfill({
       json: {
         state: ours ? 'ready' : 'unavailable',
@@ -275,10 +284,14 @@ for (const words of languages)
       await expect(holder.getByRole('img', { name: 'Claude Code' })).toBeVisible()
       const activity = holder.locator('[data-session-activity]')
       await expect(activity).toHaveCount(0)
+      await expect(holder.locator('[data-session-signal]')).toHaveCount(0)
       await show({ state: 'working', since })
       await expect(activity).toHaveText(words.activity)
       await expect(activity).toBeInViewport({ ratio: 1 })
       await expect(id).toBeInViewport({ ratio: 1 })
+      const signal = holder.locator('[data-session-signal]')
+      await expect(signal).toHaveText(words.signal + LONG_TOOL)
+      await expect(signal).toBeInViewport({ ratio: 1 })
       const blocker = page.locator('.drawer [data-hindrance="link"]')
       const reason = words.dependency + blockedWorkItem.reference
       await expect(blocker).toContainText(reason)
@@ -330,6 +343,7 @@ for (const words of languages)
       await page.keyboard.press('Escape')
       await expect(id).toBeFocused()
       await expect(activity).toHaveText(words.waiting)
+      await expect(signal).toHaveCount(0)
       await expect(blocker).toContainText(reason)
       await expect(blocker).not.toContainText(words.waiting)
       await show({ state: 'waiting', since })

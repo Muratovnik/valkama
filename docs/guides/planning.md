@@ -284,7 +284,12 @@ or **Agent shares including subtasks** for each agent's contribution.
 shows the goal's timeline. The separate report link says when it covers
 only the goal itself.
 
-The **Agents** tab groups subagents by their parent session. The last activity
+The holder of an open item says when its session last gave a sign and with which
+tool, such as «last signal 2 min ago · Bash». The card asks again every ten seconds
+while it is on show. After fifteen minutes of silence, two hours for a subagent,
+«no activity seen» stands before the time.
+
+The **Agents** tab groups subagents by their parent session. The last signal
 shows when Valkama saw a sign of work. An agent may have stopped without
 reporting an end. For visible agents with an active session record, the tab can
 show up to three recent tool names and their descriptions. You can also

@@ -4120,6 +4120,15 @@ client with its glyph. The hint and accessible description name the destination
 once, even when it shares a name with the client. A neutral registration mark
 indicates registration only. Explain any setting overriding the opening destination.
 A place with no glyph stays a word.
+After the words of a turn that runs, the holder says when its session last wrote to its
+journal and with which tool, «последний сигнал 2 мин назад · Bash», in the same quiet ink;
+a parent at the head of its rows in «Agents» says it too. For an item a subagent holds the
+time is that subagent's, with no words for its parent's turn. The time moves once a minute
+and the journal is asked again every ten seconds while the holder is in sight. A silence too
+long for work, fifteen minutes for a session and two hours for a subagent, is said in the
+queue's own words before the time, «нет признаков работы · последний сигнал 20 мин назад ·
+Bash», and with no other mark. A session that waits for an answer or finished its turn
+shows no signal: its own words already say what it does.
 A name too long for the line ends in an ellipsis at twelve characters or takes a line of
 its own, and an action's own words are never cut. What the button says is the server's
 plan, read before any press and run by none, once for all the buttons of one session,

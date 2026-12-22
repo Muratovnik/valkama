@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from email.message import Message
 from pathlib import Path
 from unittest import mock
@@ -13,6 +14,7 @@ from urllib.parse import urlencode
 
 from server import http_security, http_surface, session_transcript, sessions, store
 from server.hooks import ingest, normalize
+from server.planning import leases
 from server.transcript_window import MAX_ANCESTORS, WINDOW
 
 SID = "765f4445-3eee-4733-8d57-e43724050ba3"
@@ -474,6 +476,47 @@ class TranscriptTests(unittest.TestCase):
         self.conn.execute("UPDATE sessions SET status='ended' WHERE id=?", (key,))
         with mock.patch("server.session_transcript.open", side_effect=AssertionError):
             self.assertEqual("unavailable", self.read(**query)["state"])
+
+    def test_a_signal_is_the_journals_last_write_and_its_latest_call(self) -> None:
+        def call(name: str) -> dict:
+            part = {"type": "tool_use", "name": name, "input": {"description": "private words"}}
+            return {**message("ignored", role="assistant"), "message": {"content": [part]}}
+
+        self.child_row("worker")
+        child = self.root / SID / "subagents" / "agent-worker.jsonl"
+        child.parent.mkdir(parents=True)
+        self.path.write_bytes(encoded(call("Read"), call("Bash"), message("private result")))
+        child.write_bytes(encoded({**call("Grep"), "agentId": "worker"}))
+        now = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+        unavailable = {"state": "unavailable", "at": None, "tool": None, "silent": False}
+        with mock.patch.object(leases, "utc_now", return_value=now):
+            for query, path, tool, minutes, silent in (
+                ({}, self.path, "Bash", 2, False),
+                ({}, self.path, "Bash", 15, False),
+                ({}, self.path, "Bash", 16, True),
+                ({"agent_id": "worker"}, child, "Grep", 16, False),
+                ({"agent_id": "worker"}, child, "Grep", 121, True),
+            ):
+                with self.subTest(query=query, minutes=minutes):
+                    at = now - timedelta(minutes=minutes)
+                    os.utime(path, (at.timestamp(), at.timestamp()))
+                    self.assertEqual(
+                        {
+                            "state": "ready",
+                            "at": at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                            "tool": tool,
+                            "silent": silent,
+                        },
+                        self.read(progress="signal", **query),
+                    )
+            self.path.write_bytes(encoded(message("no call yet")))
+            self.assertIsNone(self.read(progress="signal")["tool"])
+            self.assertEqual(400, self.request(progress="signal", before="token")[0])
+            self.assertEqual(400, self.request(progress="other")[0])
+            self.assertEqual(403, self.request(origin="cross-site", progress="signal")[0])
+            self.conn.execute("UPDATE sessions SET status='ended' WHERE id=?", (SID,))
+            self.assertEqual(unavailable, self.read(progress="signal"))
+            self.assertEqual(unavailable, self.read(progress="signal", agent_id="worker"))
 
     def test_live_progress_stops_at_three_complete_calls_within_the_tail(self) -> None:
         self.child_row("worker")

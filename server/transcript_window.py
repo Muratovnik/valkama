@@ -153,7 +153,20 @@ class Window:
             return None
 
     def progress(self) -> dict:
-        """Read only complete lines of the live tail. Do not produce detail tokens or results."""
+        """The latest calls of a live journal, at most three, without detail tokens or results."""
+
+        tools = self._latest_tools(3)
+        return {"state": "ready" if tools else "unrecognized", "tools": tools}
+
+    def last_tool(self) -> str | None:
+        """The name of the latest call alone."""
+
+        tools = self._latest_tools(1)
+        return tools[0]["name"] if tools else None
+
+    def _latest_tools(self, most: int) -> list[dict]:
+        """The last calls in complete lines of the tail, oldest first."""
+
         start = max(0, self.size - MAX_LINE)
         data = self._read(start, self.size - start)
         low = 0 if not start or self._read(start - 1, 1) == b"\n" else data.find(b"\n") + 1
@@ -171,10 +184,10 @@ class Window:
                 if "description" in block:
                     tool["description"] = block["description"].encode("utf-8", "replace").decode()
                 tools.append(tool)
-                if len(tools) == 3:
-                    return {"state": "ready", "tools": tools[::-1]}
+                if len(tools) == most:
+                    return tools[::-1]
             high = pos - 1
-        return {"state": "ready" if tools else "unrecognized", "tools": tools[::-1]}
+        return tools[::-1]
 
     def detail(self, token: str) -> dict:
         cursor, separator, signed = token.partition(":")
