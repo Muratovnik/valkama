@@ -201,7 +201,7 @@ def _writes_held(conn: sqlite3.Connection, backups: BackupLocation) -> Iterator[
 
 
 def snapshot(conn: sqlite3.Connection, backups: BackupLocation, label: str) -> str:
-    """One clean copy of the database, keeping the last 5 snapshots per label.
+    """One clean copy of the database, retiring the older ones (`_rotate`).
 
     VACUUM INTO rather than a file copy: with WAL journaling the latest commits
     may still live in the -wal file, and a copy of the main file alone would be
@@ -212,7 +212,7 @@ def snapshot(conn: sqlite3.Connection, backups: BackupLocation, label: str) -> s
     with _writes_held(conn, backups):
         names = _required_pictures(conn, backups.images)
         destination = _snapshot(conn, backups, label, names)
-        _rotate(conn, backups, label, destination)
+        _rotate(conn, backups, destination, UPGRADES)
         return destination
 
 
@@ -259,7 +259,9 @@ def standalone(path: Path) -> bool:
     )
 
 
-def _candidates(backups: BackupLocation, label: str) -> list[str]:
+def _candidates(backups: BackupLocation, label: str | None = None) -> list[str]:
+    """The generated copies under one label, or under any, the newest first."""
+
     try:
         names = os.listdir(backups.directory)
     except FileNotFoundError:
@@ -267,7 +269,8 @@ def _candidates(backups: BackupLocation, label: str) -> list[str]:
     paths = [
         os.path.join(backups.directory, name)
         for name in names
-        if snapshot_label(name, backups.prefix) == label
+        if (found := snapshot_label(name, backups.prefix)) is not None
+        and label in (None, found)
         and standalone(Path(backups.directory, name))
     ]
     return sorted(paths, key=os.path.getmtime, reverse=True)
@@ -288,18 +291,40 @@ def owner_identity(conn: sqlite3.Connection) -> tuple[str, str]:
     return metadata["owner_id"], metadata["data_scope_id"]
 
 
+class Retention(NamedTuple):
+    """How many generated copies of a store a directory keeps, whatever their labels."""
+
+    copies: int
+    #: Beyond them keep the way back from an upgrade (`_rotate`).
+    upgrades: bool
+
+
+UPGRADES = Retention(3, upgrades=True)
+#: One upgrade may take a copy before each of its steps. Those of a day stand together.
+_TOGETHER = 24 * 60 * 60
+
+
 def _rotate(
-    conn: sqlite3.Connection, backups: BackupLocation, label: str, destination: str
+    conn: sqlite3.Connection, backups: BackupLocation, destination: str, retention: Retention
 ) -> None:
-    """Keep the just-verified copy and the four newest earlier copies of this store."""
+    """Keep the just-verified copy and the newest earlier ones of this store.
+
+    A limit for each label would let a directory grow with every release, since each brings
+    a label of its own. Beyond the limit an upgrade keeps two things: the newest copy of an
+    earlier schema, and of the last day's copies the newest under each label.
+    """
 
     try:
         owner = owner_identity(conn)
+        schema = conn.execute("PRAGMA user_version").fetchone()[0]
     except ValueError:
         # Without metadata a snapshot cannot be attributed to a specific store.
         return
     kept = 1
-    for path in _candidates(backups, label):
+    earlier_kept = False
+    labels = {snapshot_label(os.path.basename(destination), backups.prefix)}
+    recent = utc.now().timestamp() - _TOGETHER
+    for path in _candidates(backups):
         if path == destination:
             continue
         try:
@@ -308,12 +333,20 @@ def _rotate(
             ) as other:
                 if owner_identity(other) != owner:
                     continue
+                earlier = other.execute("PRAGMA user_version").fetchone()[0] < schema
                 # The companion directory may since have been replaced or
                 # mixed with personal files. Never recursively remove either.
                 check_picture_links(other, images_beside(path))
         except OSError, RuntimeError, sqlite3.Error, ValueError:
             continue
-        if kept < 5:
+        label = snapshot_label(os.path.basename(path), backups.prefix)
+        way_back = retention.upgrades and (
+            (earlier and not earlier_kept)
+            or (label not in labels and os.path.getmtime(path) > recent)
+        )
+        earlier_kept = earlier_kept or earlier
+        labels.add(label)
+        if kept < retention.copies or way_back:
             kept += 1
         else:
             os.remove(path)
@@ -402,6 +435,7 @@ def verified_snapshot(
     locate: Callable[[], BackupLocation],
     timings: dict[str, float] | None = None,
     check_foreign_keys: bool = False,
+    retention: Retention = UPGRADES,
 ) -> tuple[str, str]:
     """Name one recovery point that holds exactly this logical source.
 
@@ -410,7 +444,7 @@ def verified_snapshot(
     working with the previous build in between, though, and then that copy names
     a store that no longer exists: restoring it would undo everything done since.
     So a snapshot is reused only while it still matches, the older copy stays on
-    disk under this label's retention, and this attempt takes its own.
+    disk under the directory's retention, and this attempt takes its own.
 
     A reusable snapshot that cannot be read at all -- half a file from a
     process killed during `VACUUM INTO` -- is set aside under `*.unverified`
@@ -453,7 +487,7 @@ def verified_snapshot(
         except BaseException:
             set_aside(destination)
             raise
-        _rotate(conn, backups, label, destination)
+        _rotate(conn, backups, destination, retention)
         return destination, source_identity
 
 

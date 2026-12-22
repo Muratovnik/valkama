@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server import daily_backups, housekeeping, store, store_backups
+from server import daily_backups, housekeeping, store, store_backups, utc
 from server.planning import images, service
 from tests.test_planning_images import png
 
@@ -439,6 +439,51 @@ class DailyBackupsTests(unittest.TestCase):
         self.assertTrue(Path(old).is_file())
         self.assertEqual(b"hand-made", extra.read_bytes())
         self.assertEqual(5, len(list(Path(result["directory"]).glob("*.sqlite3"))))
+
+    def _aged(self, label: str, days: float, *, path: str = "", schema: int | None = None) -> str:
+        """One copy taken before an upgrade, as it stands `days` later."""
+
+        with contextlib.closing(store.connect(path or self.path)) as conn:
+            copy = store_backups.snapshot(conn, store.backup_location(self.path), label)
+        if schema is not None:
+            with contextlib.closing(sqlite3.connect(copy)) as conn:
+                conn.execute(f"PRAGMA user_version={schema}")
+        taken = utc.now().timestamp() - days * 86400
+        os.utime(copy, (taken, taken))
+        return copy
+
+    def _left(self, *copies: str) -> list[bool]:
+        self.assertEqual(
+            [os.path.isfile(copy) for copy in copies],
+            [os.path.isdir(store_backups.images_beside(copy)) for copy in copies],
+        )
+        return [os.path.isfile(copy) for copy in copies]
+
+    def test_copies_of_every_label_share_one_limit(self) -> None:
+        other = str(self.root / "other.sqlite3")
+        store.connect(other).close()
+        foreign = self._aged("pre1.0", 40, path=other)
+        named = Path(foreign).with_name("valkama-before-the-move.sqlite3")
+        shutil.copyfile(foreign, named)
+        copies = [self._aged(f"pre1.{i}", 30 - i) for i in range(5)]
+        last = self._aged("pre2.0", 0)
+        self.assertEqual([False, False, False, True, True, True], self._left(*copies, last))
+        self.assertTrue(os.path.isfile(foreign))
+        self.assertTrue(named.is_file())
+
+    def test_the_way_back_from_the_last_migration_outlives_the_limit(self) -> None:
+        earlier = [self._aged("pre1.0", 30 - i, schema=1) for i in range(2)]
+        later = [self._aged(f"pre2.{i}", 20 - i) for i in range(4)]
+        last = self._aged("pre3.0", 0)
+        self.assertEqual(
+            [False, True, False, False, True, True, True], self._left(*earlier, *later, last)
+        )
+
+    def test_one_upgrade_keeps_a_copy_before_each_of_its_steps(self) -> None:
+        repeated = self._aged("step-0", 0.4)
+        steps = [self._aged(f"step-{i}", 0.3 - i / 20) for i in range(5)]
+        last = self._aged("step-5", 0)
+        self.assertEqual([False] + [True] * 6, self._left(repeated, *steps, last))
 
     def test_status_does_not_create_a_missing_database(self) -> None:
         absent = self.root / "missing.sqlite3"

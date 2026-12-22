@@ -260,7 +260,7 @@ class StoreAdoptionTests(unittest.TestCase):
             all(name.startswith(f"{store.DATA_PREFIX}-preupgrade-") for name in made), made
         )
         kept = sorted(name for name in os.listdir(backups) if name.endswith(".sqlite3"))
-        self.assertEqual(5, len(kept), f"retention did not collect its own files: {kept}")
+        self.assertEqual(3, len(kept), f"retention did not collect its own files: {kept}")
 
     def test_a_store_that_cannot_be_moved_refuses_loudly(self) -> None:
         """The failure mode this guards is an empty board that looks like data loss."""

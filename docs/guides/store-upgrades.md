@@ -325,8 +325,12 @@ Before changing a store, an upgrade takes a clean SQLite snapshot in the
 `backups/` directory beside the configured database. The generated filename
 begins `valkama-` and includes a migration label such as `pre3.2`. The
 [restore procedure](#restoring-a-snapshot) covers the matching images.
-Valkama retains the five newest generated snapshots per store identity and
-migration label. The doctor checks migration snapshots against the store
+For each store Valkama keeps the three newest generated snapshots, whatever
+their labels, and deletes older ones when it takes the next. Two kinds stay
+beyond that limit: the newest snapshot of an earlier schema, the way back from
+the last migration, and the last day's newest snapshot under each label, since
+one upgrade can take several. A copy under a name of your own is never deleted.
+The doctor checks migration snapshots against the store
 identity and source schema, runs SQLite integrity and foreign key checks and
 verifies their images. Other copies, such as daily backups, are tracked
 separately. These checks cannot confirm which items you expected to find.
