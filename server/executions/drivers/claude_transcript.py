@@ -151,6 +151,8 @@ def read_transcript_record(
             if isinstance(error, bool):
                 result["status"] = "error" if error else "ok"
             items.append(result)
+        elif role == "assistant" and isinstance(kind, str) and kind.endswith("_tool_result"):
+            items.append(_served(row, part, kind))
     detail = row.get("toolUseResult")
     if isinstance(detail, dict) and any(item["kind"] == "result" for item in items):
         child = detail.get("agentId")
@@ -159,6 +161,19 @@ def read_transcript_record(
             item["child"] = {"client": "claude", "session_id": session_id, "agent_id": child}
             items.append(item)
     return items
+
+
+def _served(row: dict, part: dict, kind: str) -> dict:
+    """The result of a tool the model's own server ran, which its reply carries.
+
+    What it holds is encrypted or a shape of its own, so only that it came and whether it
+    failed are said.
+    """
+    result = block("result", row, call_id=part.get("tool_use_id"))
+    content = part.get("content")
+    failed = isinstance(content, dict) and content.get("type") == f"{kind}_error"
+    result["status"] = "error" if failed else "ok"
+    return result
 
 
 def _message(role: str, row: dict, text: object, *, final: bool = False) -> list[dict]:

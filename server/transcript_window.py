@@ -29,8 +29,10 @@ WINDOW = 512 * 1024
 MAX_LINE = MESSAGE_LIMIT
 MAX_ROWS = 1024
 MAX_ANCESTORS = 8
-_IMAGE_URL = re.compile(
+# Codex keeps a picture as a data URL, Claude as bare base64, twice in one record.
+_IMAGE = re.compile(
     rb'("image_url"[ \t\r]*:[ \t\r]*")data:image/[a-zA-Z0-9.+-]{1,48};base64,[A-Za-z0-9+/]+={0,2}"'
+    rb'|("(?:data|base64)"[ \t\r]*:[ \t\r]*")[A-Za-z0-9+/]{1024,}={0,2}"'
 )
 _DIGEST_KEY = secrets.token_bytes(32)
 _TOKEN = re.compile(r"([0-9]{1,20})\.([0-9]{1,6})\.([0-9]{1,20})\.(-?[0-9]{1,21})\.([0-9a-f]{32})")
@@ -149,7 +151,7 @@ class Window:
         # Only strip opaque image values inside the bounded window. Keep all JSON
         # delimiters for validation and sign the original bytes for later detail reads.
         if len(raw) > MAX_LINE:
-            raw = _IMAGE_URL.sub(rb'\1"', raw)
+            raw = _IMAGE.sub(lambda found: (found[1] or found[2]) + b'"', raw)
         row = record(raw)
         if row is None:
             return None
