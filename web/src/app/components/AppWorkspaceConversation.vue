@@ -18,7 +18,12 @@ const props = defineProps<{
   openings?: number
   returnToQuestions?: boolean
 }>()
-const emit = defineEmits<{ details: []; link: [link: TranscriptLink]; questions: [] }>()
+const emit = defineEmits<{
+  details: []
+  link: [link: TranscriptLink]
+  named: [name: string]
+  questions: []
+}>()
 const { t } = useI18n()
 // Both visible panes keep their session choices, even when the other pane has focus.
 provideOverlayScope(() => !props.active)
@@ -38,6 +43,7 @@ useTranscriptLinks(
     :target="target"
     :active="active"
     inline
+    @named="(name) => emit('named', name)"
   >
     <template #reader-actions>
       <VButton

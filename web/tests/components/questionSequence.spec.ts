@@ -112,7 +112,7 @@ it('requires a separate send, shows the chosen effect and forgets the choice on 
       ],
       busy: false,
       disabled: false,
-      laterOpen: false,
+      partOpen: false,
       refreshable: false,
       sending: false,
     },

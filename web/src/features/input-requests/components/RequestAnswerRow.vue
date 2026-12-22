@@ -46,6 +46,7 @@ import { useI18n } from 'vue-i18n'
 import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
 import RequestHeldButton from '@/features/input-requests/components/RequestHeldButton.vue'
 import { answerRow, stepPlaces } from '@/features/input-requests/utils/answerRow.ts'
+import { opensPart } from '@/features/input-requests/utils/questionRecord.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
 import { dependentCount } from '@/entities/work-item/utils/cancelImpact.ts'
@@ -63,10 +64,10 @@ const props = defineProps<{
   blockedId: string
   busy: boolean
   disabled: boolean
-  /** The choice of a day the answer that puts off opens: its id, and whether it is open. */
-  later: { controls: string; open: boolean } | null
   /** What the last answer would cancel, as the server's refusal listed it to be confirmed. */
   listed: CancelList | null
+  /** What an answer opens before it is sent (`opensPart`): its id, and whether it is open. */
+  part: { controls: string; open: boolean } | null
   sending: boolean
 }>()
 const emit = defineEmits<{
@@ -118,13 +119,13 @@ const firstOtherwise = computed(() => {
   const answer = props.answers[0]
   return answer?.start ? firstTells({ ...answer, effect: answer.start.otherwise }) : ''
 })
-const laterEffect = computed(() => {
-  const later = props.answers.find((answer) => answer.later)
-  return later ? tellsOf(later) : ''
+const partEffect = computed(() => {
+  const opening = props.answers.find((answer) => opensPart(answer))
+  return opening ? tellsOf(opening) : ''
 })
-/** The line speaks of the answer that puts off, not of the first one. */
-const ofLater = computed(() => Boolean(props.later?.open && laterEffect.value))
-const effect = computed(() => (ofLater.value ? laterEffect.value : first.value))
+/** The line speaks of the answer whose part stands open, not of the first one. */
+const ofPart = computed(() => Boolean(props.part?.open && partEffect.value))
+const effect = computed(() => (ofPart.value ? partEffect.value : first.value))
 const askedWords = computed(() => (asked.value ? impact.value || askingOf(asked.value) : ''))
 /** Everything the line can come to say, each in its cell, so it is as tall as the tallest. */
 const effects = computed(() => [
@@ -132,7 +133,7 @@ const effects = computed(() => [
     [
       first.value,
       firstOtherwise.value,
-      laterEffect.value,
+      partEffect.value,
       impact.value,
       ...props.answers.map((answer) => (answer.twoStep ? askingOf(answer) : '')),
     ].filter(Boolean),
@@ -152,7 +153,7 @@ const blockedRoom = computed(() =>
 /** The reason stands here, unless the open choice of a day, which it blocks too, says it there. */
 const blockedWhy = computed(() => {
   const saidThere =
-    props.later?.open && props.answers.some((answer) => answer.later && answer.blocked)
+    props.part?.open && props.answers.some((answer) => answer.later && answer.blocked)
   return saidThere ? '' : (blockedBy.value?.blocked ?? '')
 })
 
@@ -179,8 +180,8 @@ const boxes = computed(() =>
       return { ...box, away: true, variant: 'secondary' as const, word: t('requests.back') }
     if (places.value?.confirm === at)
       return { ...box, variant: 'danger' as const, why: effectId, word: confirming.value }
-    const opens = answer.later ? props.later : null
-    const told = at === 0 && !ofLater.value && effect.value ? effectId : undefined
+    const opens = opensPart(answer) ? props.part : null
+    const told = at === 0 && !ofPart.value && effect.value ? effectId : undefined
     return {
       ...box,
       // Unavailable only while it says its own answer: lent to an asking, it confirms that.
@@ -190,8 +191,7 @@ const boxes = computed(() =>
       // One that waits says why alone, not what it would do.
       hint: told || answer.blocked ? '' : answer.effect,
       why: answer.blocked ? props.blockedId : told,
-      variant:
-        answer.approves && !props.later?.open ? ('primary' as const) : ('secondary' as const),
+      variant: answer.approves && !props.part?.open ? ('primary' as const) : ('secondary' as const),
       word: answer.label,
     }
   }),

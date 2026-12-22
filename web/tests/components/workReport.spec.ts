@@ -10,7 +10,7 @@ import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import InspectorReport from '@/widgets/work-item-inspector/components/InspectorReport.vue'
+import WorkReport from '@/entities/work-item/components/WorkReport.vue'
 
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
@@ -30,7 +30,7 @@ function shown(report: Report, locale: 'en' | 'ru' = 'en') {
       }))
     },
     render() {
-      return h(InspectorReport, { report })
+      return h(WorkReport, { report })
     },
   })
   return mount(Host, {

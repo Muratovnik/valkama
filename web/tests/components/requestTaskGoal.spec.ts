@@ -212,7 +212,11 @@ it('keeps the review decision available with the full outcome folded', async () 
   expect(details.isVisible()).toBe(true)
   expect(details.text()).toContain('The export includes each field.')
   expect(details.text()).toContain('The verification log records the result.')
-  expect(details.text()).toContain(condition)
+  const evidence = wrapper.get('[data-kind-part="evidence"]')
+  expect(evidence.get('[data-evidence-line]').text()).toBe(
+    'Conditions 1: checked by a run 0, on the agent’s word 0, not done 1',
+  )
+  expect(evidence.text()).toContain(condition)
   expect(answerInputRequest).not.toHaveBeenCalled()
 })
 

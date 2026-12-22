@@ -353,8 +353,11 @@ def review(conn: sqlite3.Connection, row: sqlite3.Row, steps: list[dict]) -> dic
     return {
         "runs": runs,
         "conditions": conditions,
+        # Until a summary is written there is none for a path to be missing from.
         "unmentioned_paths": sorted(
             p for p in paths if not re.search(r"(?<![\w./-])" + re.escape(p) + r"(?![\w./-])", text)
-        ),
+        )
+        if summary
+        else [],
         "incomplete": incomplete,
     }

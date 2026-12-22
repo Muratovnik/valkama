@@ -3,6 +3,10 @@
 Only the latest completed top-level turn per local session is offered. A receipt
 in the session's stream identifies the precise execution event the person opened.
 Neither reading the list nor opening a session elsewhere answers a question.
+
+A row is called what the live list calls the session (`live_sessions.names`), and says how the
+agent's last message begins, which is read from the end of the session's journal and stored
+nowhere.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from collections.abc import Mapping
 from ..reference_sql import human_id_sql
 from ..sqlite_snapshot import read_snapshot
 from ..store_identity.metadata import read_store_metadata
-from . import item_projects, model, questions, read_model, task_filter
+from . import item_projects, live_sessions, model, questions, read_model, task_filter
 
 LIMIT = 25
 _OPENED = "owner_result_opened"
@@ -26,7 +30,7 @@ _OWN_END = "e.kind = 'turn_end' AND COALESCE(e.agent_id, '') = ''"
 # client and this machine need not have identical clocks.
 _LATEST = (
     "WITH latest AS MATERIALIZED ("  # noqa: S608 - the event predicate is constant
-    " SELECT s.id AS session, s.work_item_id, s.client, s.label,"
+    " SELECT s.id AS session, s.work_item_id, s.client,"
     " (SELECT e.id FROM execution_events e WHERE e.session_id = s.id"
     f" AND e.session_id IS NOT NULL AND {_OWN_END}"
     " ORDER BY julianday(coalesce(e.occurred_at, e.received_at)) DESC, e.id DESC LIMIT 1)"
@@ -110,7 +114,7 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
     query = (
         f"{_LATEST} SELECT r.session, e.id AS event_id,"  # noqa: S608 - fixed SQL and bound filters
         " COALESCE(e.occurred_at, e.received_at) AS at,"
-        " r.client, COALESCE(i.title, NULLIF(trim(r.label), '')) AS title,"
+        " r.client, i.title AS task,"
         f" CASE WHEN i.number IS NOT NULL THEN {human_id_sql('p.key', 'i.number')} END"
         " AS reference FROM latest r JOIN execution_events e ON e.id = r.event_id"
         f" LEFT JOIN work_items i ON i.work_item_id = COALESCE(r.work_item_id, ({_ITEM_IN_TURN}))"
@@ -121,7 +125,23 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
         + " ORDER BY julianday(at) DESC, event_id DESC LIMIT ?"
     )
     rows = conn.execute(query, (_OPENED, *args, LIMIT + 1)).fetchall()
-    return {"items": [dict(row) for row in rows[:LIMIT]], "has_more": len(rows) > LIMIT}
+    return {"items": _named(conn, rows[:LIMIT]), "has_more": len(rows) > LIMIT}
+
+
+def _named(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
+    # The journal's reader stands on this package, so it cannot be imported with it.
+    from .. import session_transcript
+
+    names = live_sessions.names(conn, (row["session"] for row in rows))
+    return [
+        {
+            **dict(row),
+            "title": names[row["session"]].title,
+            "folder": names[row["session"]].folder,
+            "message": session_transcript.last_message(conn, row["session"]),
+        }
+        for row in rows
+    ]
 
 
 def changes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:

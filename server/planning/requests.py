@@ -1455,6 +1455,11 @@ def carry_out(
             f"[purpose] answer is {request_model.REVIEW_ACCEPT} or {request_model.REVIEW_RETURN}:"
             " an own variant carries nothing out; say more in note"
         )
+    if given == request_model.REVIEW_RETURN and not any(request_model.split_review_note(note)):
+        # Work returned with no word of what to fix leaves the next agent to guess.
+        raise model.PlanningError(
+            "[purpose] a return says what to fix, in note: words, line remarks or both"
+        )
     item = read_model.item_by_id(conn, str(row["work_item_id"]))
     gone = _review_gone(conn, row, item)
     if gone is not None:

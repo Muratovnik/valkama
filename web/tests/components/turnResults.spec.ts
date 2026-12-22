@@ -23,7 +23,10 @@ const row = (event: number, session: string): TurnResult => ({
   client: 'codex',
   at: '2024-01-05T18:00:00Z',
   reference: null,
+  task: null,
   title: null,
+  folder: '',
+  message: null,
 })
 const first = row(10, 'first-session')
 const second = row(11, 'second-session')
@@ -340,7 +343,7 @@ it('preserves the last good rows and session copy actions on an invalid reply wi
     '@/shared/api/turnResultApi.ts',
   )
   vi.mocked(fetchTurnResults).mockImplementation(actual.fetchTurnResults)
-  const linked = { ...first, reference: 'MAIN-2', title: 'Linked' }
+  const linked = { ...first, reference: 'MAIN-2', task: 'Linked' }
   const transport = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(Response.json({ items: [linked, second], has_more: false }))

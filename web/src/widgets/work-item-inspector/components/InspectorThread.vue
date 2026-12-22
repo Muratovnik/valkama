@@ -9,8 +9,9 @@
  * on a checklist step quotes the step as it stood, and says when the step has
  * changed or gone since.
  *
- * A question is the widget that answers it (`RequestCard`), which reads as a comment
- * here; a list an agent put under its comment stands in that comment (`CommentList`). What is
+ * A question is the widget that answers it (`InspectorQuestionThread`), which reads as a comment
+ * here, and the question of a review stands at the head of the card instead (`lead`), drawn from
+ * here all the same, since its draft and its replies are kept with the others'; a list an agent put under its comment stands in that comment (`CommentList`). What is
  * selected or written in either lives here, for as long as the card is open, and is a draft:
  * leaving asks first. A note still written when its question closed some
  * other way stays one, because it is the only copy of what was written.
@@ -34,7 +35,7 @@ import { useI18n } from 'vue-i18n'
 
 import InspectorCommentThread from '@/widgets/work-item-inspector/components/InspectorCommentThread.vue'
 import InspectorMentionLine from '@/widgets/work-item-inspector/components/InspectorMentionLine.vue'
-import InspectorThreadFlags from '@/widgets/work-item-inspector/components/InspectorThreadFlags.vue'
+import InspectorQuestionThread from '@/widgets/work-item-inspector/components/InspectorQuestionThread.vue'
 import InspectorThreadReplies from '@/widgets/work-item-inspector/components/InspectorThreadReplies.vue'
 import { mentionLines, olderMentions } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 import {
@@ -49,13 +50,11 @@ import { useAnswerDrafts } from '@/widgets/work-item-inspector/utils/useAnswerDr
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import {
   provideThreadForms,
-  replyAnchor,
   useThreadForms,
 } from '@/widgets/work-item-inspector/utils/useThreadForms.ts'
 
 import CommentList from '@/features/input-requests/components/CommentList.vue'
-import RequestCard from '@/features/input-requests/components/RequestCard.vue'
-import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
+import type RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useQuestionRecords } from '@/features/input-requests/composables/useQuestionRecords.ts'
 import { isCommentList, requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
@@ -63,7 +62,6 @@ import { isCommentList, requestIdentity } from '@/features/input-requests/utils/
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
-import EntryAction from '@/shared/ui/EntryAction.vue'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
 
 const props = defineProps<{
@@ -73,6 +71,8 @@ const props = defineProps<{
   suggest: InstanceType<typeof RequestCard>['$props']['suggest']
   writable: boolean
   answerReads?: Readonly<Record<string, AnswerRead>>
+  /** The question that stands at the head of the card instead of here, and where that is. */
+  lead?: { id: string; place: HTMLElement } | null
   questionsPartial?: boolean
   /** Reads the card again after a write, done once what it shows is the write's. */
   reread: () => Promise<unknown>
@@ -83,6 +83,7 @@ const emit = defineEmits<{
   refresh: []
   select: [commentId: number]
 }>()
+type QuestionRow = Extract<ThreadRow, { kind: 'question' }>
 const { t, d } = useI18n()
 
 const thread = ref<HTMLElement | null>(null)
@@ -125,8 +126,15 @@ watch(
   { immediate: true },
 )
 const rows = computed(() => threadRows(groups.value, kept.value, places.value))
+const leadRow = computed(() =>
+  rows.value.find(
+    (row): row is QuestionRow =>
+      row.kind === 'question' && row.entry.request.request_id === props.lead?.id,
+  ),
+)
+const listed = computed(() => rows.value.filter((row) => row !== leadRow.value))
 const mentions = computed(() => mentionLines(props.item.mentions ?? []))
-const shown = computed(() => amongThreads(rows.value, mentions.value, kept.value, places.value))
+const shown = computed(() => amongThreads(listed.value, mentions.value, kept.value, places.value))
 const older = computed(() => olderMentions(props.item))
 watch(rows, settleFocus, { flush: 'post' })
 
@@ -159,13 +167,45 @@ function tailFlags(row: ThreadRow) {
     ...(holdsWords(row.key) && !isOpen(row.key) ? [t('threads.draft')] : []),
   ]
 }
-function questionParent(row: Extract<ThreadRow, { kind: 'question' }>) {
-  return { reply_to_request: row.entry.request.request_id }
+/** What a question is drawn from, wherever it stands. */
+function questionProps(row: QuestionRow) {
+  const { entry } = row
+  return {
+    answerRead: props.answerReads?.[requestIdentity(entry)],
+    answers: answersOf(entry),
+    busy: busy.value,
+    draft: draftFor(entry),
+    flags: tailFlags(row),
+    item: props.item,
+    kind: recordOf(entry).kind,
+    open: isOpen(row.key),
+    partial: props.questionsPartial,
+    related: relatedQuestions(entry),
+    row,
+    suggest: props.suggest,
+    when,
+    writable: props.writable,
+  }
 }
 defineExpose({ revealQuestion })
 </script>
 
 <template>
+  <Teleport
+    v-if="leadRow"
+    :to="lead?.place"
+  >
+    <InspectorQuestionThread
+      :ref="(card) => (cards[leadRow!.key] = card as CardHandle | null)"
+      v-bind="questionProps(leadRow)"
+      @answered="emit('answered', $event)"
+      @condition="emit('condition', $event)"
+      @question="revealQuestion($event.request.request_id)"
+      @refresh="emit('refresh')"
+      @reply="show(leadRow.key, 'reply', $event)"
+      @update:draft="keepDraft(leadRow.entry, $event)"
+    />
+  </Teleport>
   <ol
     v-if="shown.length"
     ref="thread"
@@ -178,65 +218,18 @@ defineExpose({ revealQuestion })
     >
       <li
         v-if="row.kind === 'question'"
-        :id="row.key"
-        class="thread-question"
+        class="thread-row"
       >
-        <RequestCard
+        <InspectorQuestionThread
           :ref="(card) => (cards[row.key] = card as CardHandle | null)"
-          :data-thread="row.key"
-          :entry="row.entry"
-          :answer-read="answerReads?.[requestIdentity(row.entry)]"
-          :kind="recordOf(row.entry).kind"
-          :answers="answersOf(row.entry)"
-          :draft="draftFor(row.entry)"
-          :item-closed="!item.open"
-          :suggest="suggest"
+          v-bind="questionProps(row)"
+          @answered="emit('answered', $event)"
+          @condition="emit('condition', $event)"
+          @question="revealQuestion($event.request.request_id)"
+          @refresh="emit('refresh')"
+          @reply="show(row.key, 'reply', $event)"
           @update:draft="keepDraft(row.entry, $event)"
-          @updated="emit('answered', $event)"
-        >
-          <template #subject="{ disabled }">
-            <RequestKindSubject
-              :entry="row.entry"
-              :source-item="item"
-              :kind="recordOf(row.entry).kind"
-              :related="relatedQuestions(row.entry)"
-              :partial="questionsPartial"
-              :disabled="disabled"
-              :draft="draftFor(row.entry)"
-              @condition="emit('condition', $event)"
-              @question="revealQuestion($event.request.request_id)"
-              @update:draft="keepDraft(row.entry, $event)"
-            />
-          </template>
-          <template
-            v-if="writable"
-            #actions
-          >
-            <EntryAction
-              :id="replyAnchor(row.key)"
-              icon="reply"
-              :disabled="busy"
-              :label="t('threads.reply')"
-              @click="show(row.key, 'reply', $event)"
-            />
-          </template>
-        </RequestCard>
-        <div
-          v-if="row.replies.length || isOpen(row.key) || tailFlags(row).length"
-          class="thread-tail"
-        >
-          <InspectorThreadFlags :flags="tailFlags(row)" />
-          <InspectorThreadReplies
-            :busy="busy"
-            :parent="questionParent(row)"
-            :replies="row.replies"
-            :suggest="suggest"
-            :thread-key="row.key"
-            :when="when"
-            :writable="writable"
-            @refresh="emit('refresh')"
-          />
-        </div>
+        />
       </li>
       <li
         v-else-if="row.kind === 'comment'"
@@ -319,15 +312,7 @@ defineExpose({ revealQuestion })
   min-width: 0;
 }
 
-/* The widget is its own sheet, here and in the list of everything waiting. */
-.thread-question {
-  display: grid;
-  gap: var(--space-half);
-  min-width: 0;
-}
-
-/* What hangs under a question reads as the same sheet going on: its ground, and only the
-   hairline of a gap between them. */
+/* Replies whose root is not here stand on a sheet of their own. */
 .thread-tail {
   display: grid;
   gap: var(--space-2);
@@ -337,9 +322,8 @@ defineExpose({ revealQuestion })
   border-radius: var(--radius-card);
 }
 
-/* A forced palette clears the sheets, and with them where a thread ends. */
+/* A forced palette clears the sheet, and with it where the thread ends. */
 @media (forced-colors: active) {
-  .thread-question,
   .thread-row.thread-tail {
     border-radius: var(--radius-card);
     outline: 1px solid;

@@ -11,7 +11,8 @@
  *
  * A question of a kind other than a choice is answered by its kind's own row (`RequestAnswerRow`)
  * in the place of the two answers. The answer that puts the question off opens over that row the choice
- * of a day or a card (`RequestLater`), where the press that opened it is. An answer the server
+ * of a day or a card (`RequestLater`), where the press that opened it is, and the answer that
+ * returns work the field for what to fix with the notes on lines (`RequestReturn`). An answer the server
  * refused with the open work it would cancel has that list over the row (`RequestCancelList`),
  * where its asking stands again, and focus goes to the list's first line as it goes to an error.
  *
@@ -31,6 +32,7 @@ import RequestCancelList from '@/features/input-requests/components/RequestCance
 import RequestLater from '@/features/input-requests/components/RequestLater.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
 import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
+import RequestReturn from '@/features/input-requests/components/RequestReturn.vue'
 import RequestStartMark from '@/features/input-requests/components/RequestStartMark.vue'
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import type { AnswerProgress } from '@/features/input-requests/composables/useRequestWrites.ts'
@@ -70,6 +72,8 @@ const props = withDefaults(
     declinable?: boolean
     /** What the strip's way on says, where it discards something other than an answer. */
     discardWord?: string
+    /** The field the answer that returns work opens: its id, whether it is open, its words. */
+    fix?: { controls: string; entry: InputRequestEntry; open: boolean; value: string } | null
     /**
      * The choice the answer that puts off opens: its id, its question, whether it is open, and the
      * day or card it holds.
@@ -89,6 +93,7 @@ const props = withDefaults(
     cancelMessage: undefined,
     declinable: true,
     discardWord: undefined,
+    fix: null,
     later: null,
     listed: null,
     note: null,
@@ -100,11 +105,12 @@ const emit = defineEmits<{
   'day': [day: string]
   'discard': []
   'dismiss': []
+  'fix': [words: string]
   'keep': []
   'note': []
   'onward': []
-  'put-off': []
   'refresh': []
+  'send-part': []
   'start': [onWord: boolean]
   'way-out': []
 }>()
@@ -142,16 +148,20 @@ const sending = computed(
 const sendingLater = computed(
   () => sending.value && props.progress === 'postponing' && Boolean(props.later?.open),
 )
-const sendingAnswer = computed(() => sending.value && !sendingLater.value)
+/** The part an answer opened, whichever of the two it is. */
+const part = computed(() => props.later ?? props.fix)
+const sendingFix = computed(() => sending.value && Boolean(props.fix?.open))
+const sendingAnswer = computed(() => sending.value && !sendingLater.value && !sendingFix.value)
 /** Which edge of the scrolling panel it keeps to, for what moves focus clear of it. */
 const edge = computed(() => (props.stuck ? 'end' : undefined))
 const actions = ref<InstanceType<typeof RequestActions | typeof RequestAnswerRow> | null>(null)
 const errorLine = ref<HTMLElement | null>(null)
 const day = ref<InstanceType<typeof RequestLater> | null>(null)
+const fixing = ref<InstanceType<typeof RequestReturn> | null>(null)
 const list = ref<InstanceType<typeof RequestCancelList> | null>(null)
 
 defineExpose({
-  focusDay: () => day.value?.takeFocus(),
+  focusPart: () => (day.value ?? fixing.value)?.takeFocus(),
   focusError: () => (list.value ? list.value.takeFocus() : moveFocus(errorLine.value)),
   focusWayOut: () => actions.value?.focusWayOut(),
 })
@@ -191,8 +201,22 @@ defineExpose({
       :panel-id="later.controls"
       :sending="sendingLater"
       :value="later.value"
-      @put-off="emit('put-off')"
+      @put-off="emit('send-part')"
       @update:value="emit('day', $event)"
+    />
+    <RequestReturn
+      v-if="fix"
+      ref="fixing"
+      class="request-later-place"
+      :busy="busy"
+      :disabled="disabled"
+      :entry="fix.entry"
+      :open="fix.open"
+      :panel-id="fix.controls"
+      :sending="sendingFix"
+      :value="fix.value"
+      @send="emit('send-part')"
+      @update:value="emit('fix', $event)"
     />
     <RequestCancelList
       v-if="listed"
@@ -213,7 +237,7 @@ defineExpose({
       :answers="answers"
       :disabled="disabled"
       :busy="busy"
-      :later-open="!!later?.open"
+      :part-open="!!part?.open"
       :refreshable="refreshable"
       @answer="(index, confirmed) => emit('answer', index, confirmed)"
       @refresh="emit('refresh')"
@@ -227,7 +251,7 @@ defineExpose({
       :blocked-id="blockedId"
       :busy="busy"
       :disabled="disabled"
-      :later="later"
+      :part="part"
       :listed="listed"
       :sending="sendingAnswer"
       @answer="(index, confirmed) => emit('answer', index, confirmed)"

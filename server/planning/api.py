@@ -684,10 +684,11 @@ def _goal_volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]])
     }
 
 
+TURN_RESULTS = "/api/planning/turn-results"
 #: The reads under `/api/planning/` that name their scope exactly, by `data_scope_id` and
 #: `space_key`, and answer for the store this service writes. Every other read here
 #: takes no data scope.
-_OWNER_READS = frozenset({"/api/planning/turn-results", "/api/planning/space-changes"})
+_OWNER_READS = frozenset({TURN_RESULTS, "/api/planning/space-changes"})
 SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
 
 #: The item's usage read, the one read that takes a reader of the quota.
@@ -712,7 +713,7 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
     "/api/planning/requests": _requests,
     "/api/planning/request": _request,
     "/api/planning/held": _held,
-    "/api/planning/turn-results": owner_results.listing,
+    TURN_RESULTS: owner_results.listing,
     "/api/planning/space-changes": owner_results.changes,
     "/api/planning/participation": _participation,
     "/api/planning/decisions": _decisions,
@@ -727,7 +728,7 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
 
 # -- writes ------------------------------------------------------------------
 
-_TURN_OPENED = "/api/planning/turn-results/opened"
+_TURN_OPENED = f"{TURN_RESULTS}/opened"
 
 
 _INTENT_FIELDS = {

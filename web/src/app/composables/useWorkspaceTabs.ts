@@ -317,6 +317,11 @@ export function useWorkspaceTabs({
     else write(address)
   }
 
+  function nameConversation(key: string, name: string) {
+    const row = find(key)
+    if (row?.kind === 'conversation') row.title = name
+  }
+
   function navigateLink(key: string, link: TranscriptLink) {
     const row = find(key)
     if (row?.kind === 'link') row.link = link
@@ -424,6 +429,7 @@ export function useWorkspaceTabs({
     compact,
     current,
     followReader,
+    nameConversation,
     navigateLink,
     openCard,
     openConversation,

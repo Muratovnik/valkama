@@ -80,6 +80,9 @@ const ANSWERS: Record<Exclude<QuestionKind, 'choice'>, readonly string[]> = {
 /** The answers that cannot be taken back: each cancels work, so its first press only asks. */
 const ASKS_FIRST = new Set(['cancel', 'drop'])
 
+/** The answer of a review that returns the work, which says what to fix. */
+const RETURN = 'return'
+
 /** The kind a question is shown as: its purpose's, or a choice of options. */
 export function kindOf(entry: InputRequestEntry): QuestionKind {
   const { purpose } = entry.request
@@ -109,6 +112,8 @@ interface Offer {
   /** How many of its ticks stand ticked. */
   ticking: number
   ticks: Ticks | null
+  /** The person is writing what to fix, which only the return sends. */
+  toFix: boolean
   words: AnswerWords
 }
 
@@ -127,8 +132,12 @@ function countOf(option: string, { entry, ticks, ticking }: Offer, approves: boo
   return (approves && option !== LATER) || ticking < ticks.total ? ticking : null
 }
 
-/** Why an answer can come to be blocked, and why it is now: no finding ticked, or a day gone. */
-function blocksOf(option: string, { ticking, ticks, words }: Offer, day: string) {
+/**
+ * Why an answer can come to be blocked, and why it is now: no finding ticked, a day gone, or what
+ * to fix written beside an acceptance, which would have sent it as praise or dropped it.
+ */
+function blocksOf(option: string, { ticking, ticks, toFix, words }: Offer, day: string) {
+  if (toFix && option !== RETURN) return { blocked: words.toFixWritten() }
   const unticked = ticks && option !== TAKES_NONE ? words.tickFirst() : ''
   const blocked = (!ticking && unticked) || (day && words.passed(day))
   return { ...(unticked ? { blockable: unticked } : {}), ...(blocked ? { blocked } : {}) }
@@ -152,8 +161,9 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
   const another = !approves && picksDay && proposal?.option === LATER
   const deed = another ? words.otherDay() : words.deed(option, day) || label
   const twoStep = ASKS_FIRST.has(option)
-  // «…» says a press asks for more, a day or a second word, whoever proposed the answer.
-  const asksMore = picksDay || twoStep
+  const returns = option === RETURN
+  // «…» says a press asks for more, a day, what to fix or a second word, whoever proposed the answer.
+  const asksMore = picksDay || returns || twoStep
   const saying = (count: number | null) => {
     const said = count === null ? deed : words.counted(deed, count)
     const shown = asksMore ? words.opens(said) : said
@@ -179,6 +189,7 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
     ...(ticks ? { ticks } : {}),
     ...blocksOf(option, offer, day),
     ...(picksDay ? { later: { field: UNTIL_FIELD } } : {}),
+    ...(returns ? { toFix: true as const } : {}),
     ...(twoStep ? { twoStep: true as const } : {}),
   }
 }
@@ -207,7 +218,8 @@ export function kindRecord(
   const ticking = ticks ? ticked(ticks, draft).length : 0
   const proposal = proposalOf(entry.request)
   const onWord = asksStart(entry.request) ? startsOnWord(draft.answers) : null
-  const offer: Offer = { entry, fields, onWord, proposal, ticks, ticking, words }
+  const toFix = kind === 'review' && draft.note.trim() !== ''
+  const offer: Offer = { entry, fields, onWord, proposal, ticks, ticking, toFix, words }
   const order = ANSWERS[kind]
   const offered = [...field.options].sort((a, b) => rank(order, a.id) - rank(order, b.id))
   const proposed = offered.find(({ id }) => id === proposal?.option)

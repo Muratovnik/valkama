@@ -32,8 +32,8 @@ const POLL = 30_000
 const KINDS = [
   {
     prompt: 'The review question',
-    answers: ['Accept the result', 'Return to work'],
-    shows: 'Task outcome',
+    answers: ['Accept the result', 'Return to work…'],
+    shows: 'The task has no outcome written.',
   },
   {
     prompt: 'The triage question',

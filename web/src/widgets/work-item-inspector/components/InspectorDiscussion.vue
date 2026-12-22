@@ -11,7 +11,8 @@
  * comments, so a read of them that failed is said here: not knowing is not none.
  *
  * The heading counts what the list holds, one for each entry standing at its top level: a
- * question is one, a reply is part of the entry it answers. It is a bare number, as every
+ * question is one, a reply is part of the entry it answers, and the question of a review that
+ * stands at the head of the card is none. It is a bare number, as every
  * section of the card counts.
  *
  * A person writes comments here, in the shared markdown editor. Work reports are
@@ -62,6 +63,8 @@ const props = withDefaults(
     item: WorkItem
     writable: boolean
     answerReads?: Readonly<Record<string, AnswerRead>>
+    /** The question that stands at the head of the card, and where that is. */
+    lead?: InstanceType<typeof InspectorThread>['$props']['lead']
     questions?: readonly InputRequestEntry[]
     /** There are more than one read brings, so some that have ended are not here. */
     questionsCut?: boolean
@@ -70,7 +73,7 @@ const props = withDefaults(
     /** Reads the card again after a write, done once what it shows is the write's. */
     reread: () => Promise<unknown>
   }>(),
-  { questions: () => [], questionsCut: false, questionsUnread: false },
+  { lead: null, questions: () => [], questionsCut: false, questionsUnread: false },
 )
 const emit = defineEmits<{
   'answered': [entry: InputRequestEntry]
@@ -104,7 +107,10 @@ const waitingMove = computed(() => {
 })
 const outcomeForm = ref<InstanceType<typeof InspectorOutcomeForm> | null>(null)
 const thread = ref<InstanceType<typeof InspectorThread> | null>(null)
-const headingCount = computed(() => threadGroups(props.item.comments, props.questions).length || '')
+const headingCount = computed(() => {
+  const here = props.questions.filter(({ request }) => request.request_id !== props.lead?.id)
+  return threadGroups(props.item.comments, here).length || ''
+})
 
 /** The `@` list of every field here, and the tasks the comment tells when it is sent. */
 const mentions = useCommentMentions(props, note)
@@ -408,6 +414,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
     <InspectorThread
       ref="thread"
       :item="item"
+      :lead="lead"
       :pending="pending"
       :questions="questions"
       :answer-reads="answerReads"

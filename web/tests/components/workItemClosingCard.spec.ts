@@ -287,7 +287,7 @@ describe('put-off work beside its state and a marked step on Overview', () => {
         props: { reread, item: { ...task(), checklist: [marked] }, writable },
         global: {
           plugins: [i18n()],
-          stubs: { InspectorDescription: true, InspectorDiscussion: true, InspectorSummary: true },
+          stubs: { InspectorDescription: true, InspectorDiscussion: true, WorkItemOutcome: true },
         },
       })
     const wrapper = overview(true)

@@ -230,6 +230,7 @@ const {
   keepFocusedTab,
   layout,
   followReader,
+  nameConversation,
   navigateLink,
   openCard,
   openConversation,
@@ -718,6 +719,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 :target="tab.target"
                 :return-to-questions="fromQuestions(tab.key)"
                 :openings="tab.openings"
+                @named="(name) => nameConversation(tab.key, name)"
                 @questions="requestsReader = ''"
                 @details="
                   openSession(tab.target.session_id, { actor: tab.target, mode: 'details' })

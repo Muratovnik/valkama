@@ -779,7 +779,8 @@ TOOLS = [
         " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
         " cancelled items still linked to block it, only when there are any), workable,"
         " withheld, left_with_summary (only on an open task nobody holds that already has a"
-        " closing summary), projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
+        " closing summary), returned_from_review (what the owner said to fix, until it enters"
+        " review again), projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
         " url, description, checklist (each condition with its id) and summary, and parts:"
         " every other part it has, with count and size. parts names what to read: "
         + ", ".join(read_model.PARTS[:-2])

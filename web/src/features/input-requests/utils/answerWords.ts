@@ -100,6 +100,8 @@ export function answerWords(request: Request, { knows, passed, say, state, until
     otherDay: () => say(`${K}.otherDay`),
     /** Why the agent's day cannot be taken; empty while it can. */
     passed: (day: string) => (passed(day) ? say(`${K}.untilGone`) : ''),
+    /** Why a review cannot be accepted while its return is being written. */
+    toFixWritten: () => say(`${K}.toFixWritten`),
     tickFirst: () => say(`${K}.tickFirst`, { drop: capital(deed('drop')) }),
   }
 }

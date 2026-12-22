@@ -312,6 +312,64 @@ class TheOwnersAnswerTests(ReviewHarness):
         self.assertEqual(started, self.started_at(), "it stays started")
         self.assertEqual(("ready: The third case fails", "user"), self.last_move())
 
+    def test_a_return_without_what_to_fix_is_refused_and_writes_nothing(self) -> None:
+        asked = self.to_review()
+        for note in (None, "", " \n "):
+            with self.subTest(note=note):
+                body = self.answer(asked, answers={"answer": "return"}, note=note)
+                status, error = self.refused(PERSON, ANSWER, body)
+                self.assertEqual(400, status)
+                self.assertIn("what to fix", error["message"])
+                self.assertEqual("pending", self.request(asked)["status"])
+                self.assertEqual("review", self.state())
+
+    def test_the_reason_of_a_return_reaches_the_agent_that_reads_or_takes_the_work(self) -> None:
+        reason = "The third case fails"
+        asked = self.to_review()
+        self.assertNotIn("returned_from_review", self.card(B))
+        self.write(PERSON, ANSWER, self.answer(asked, answers={"answer": "return"}, note=reason))
+        returned = self.card(B)["returned_from_review"]
+        self.assertEqual((asked, reason), (returned["request_id"], returned["reason"]))
+        self.assertNotIn("line_remarks", returned)
+        taken = self.tool(B, "claim_work_item")
+        self.assertIn(reason, " ".join(entry["text"] for entry in taken["from_person"]))
+        self.assertEqual(reason, self.card(A)["returned_from_review"]["reason"], "still at work")
+
+        # Sent to review again, it is the next answer that counts.
+        again = str(
+            self.move(B, "review", to_check=TO_CHECK)["applied"]["transition"]["review_request_id"]
+        )
+        self.assertNotIn("returned_from_review", self.card(A))
+        remark = {
+            "project": "demo",
+            "commit": "a" * 40,
+            "base": "",
+            "path": "parser.py",
+            "side": "new",
+            "start": 2,
+            "end": 2,
+            "comment": "Name the case",
+        }
+        block = "~~~valkama-review-v1\n" + json.dumps([remark]) + "\n~~~"
+        self.write(PERSON, ANSWER, self.answer(again, answers={"answer": "return"}, note=block))
+        by_line = self.card(A)["returned_from_review"]
+        self.assertEqual(
+            ("", 1, again), (by_line["reason"], by_line["line_remarks"], by_line["request_id"])
+        )
+
+    def tool(self, agent: calls.Identity, name: str) -> dict:
+        """What a tool on the item answers an agent."""
+
+        found = mcp_surface.run_tool_call(
+            self.conn, name, {"id": self.ref}, meta={"sessionId": agent.session_id}
+        )
+        self.conn.commit()
+        assert isinstance(found, dict)
+        return found
+
+    def card(self, reader: calls.Identity) -> dict:
+        return self.tool(reader, "get_work_item")
+
     def test_line_remarks_share_one_answer_without_mentions_or_code_in_the_alert(self) -> None:
         from server.planning import person_events
 
@@ -380,7 +438,7 @@ class TheOwnersAnswerTests(ReviewHarness):
         status, error = self.refused(PERSON, DECLINE, self.answer(asked))
         self.assertEqual(400, status)
         self.assertIn("[purpose]", error["message"])
-        self.write(PERSON, ANSWER, self.answer(asked, answers={"answer": "return"}))
+        self.write(PERSON, ANSWER, self.answer(asked, answers={"answer": "return"}, note="Redo"))
         status, error = self.refused(
             PERSON, CHANGE, self.answer(asked, answers={"answer": "accept"})
         )

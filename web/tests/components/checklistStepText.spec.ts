@@ -51,7 +51,7 @@ function overview(writable: boolean, open = vi.fn()) {
       stubs: {
         InspectorDescription: true,
         InspectorDiscussion: true,
-        InspectorSummary: true,
+        WorkItemOutcome: true,
       },
     },
   })

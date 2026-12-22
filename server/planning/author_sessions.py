@@ -122,7 +122,12 @@ def name_askers(conn: sqlite3.Connection, visible: list[dict]) -> None:
     ]
     if not authors:
         return
-    names = live_sessions.titles(conn, (author["session_id"] for author in authors))
+    names = live_sessions.names(conn, (author["session_id"] for author in authors))
     for author in authors:
-        if name := names.get(author["session_id"]):
-            author["title"] = name
+        if (name := names.get(author["session_id"])) is None:
+            continue
+        # With no title the folder stands in, as it does in the live list.
+        if name.title:
+            author["title"] = name.title
+        elif name.folder:
+            author["folder"] = name.folder

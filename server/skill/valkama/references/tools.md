@@ -151,6 +151,12 @@ says what it is:
 - `left_with_summary: true`, on a card and a list row, marks an open task nobody
   holds that already has a closing summary: its work may be done. Read `summary`
   before taking it; the queue still gives it in its usual place.
+- `returned_from_review`, on a card, is what the owner said to fix when they last
+  returned the work: `reason` (`cut: true` past 1500 characters), `line_remarks`
+  (how many remarks on lines came with it), `at` and `request_id`. The ticks and
+  the summary are from before the return, so do what it asks first. Read cut words
+  and line remarks with `get_work_item_request`. It goes once the work enters
+  review again.
 - `lapsed_claim` (`holder`, `reason`, `at`) names whose claim the sweep released,
   why and when, until the next claim; a step marked `by_previous_holder` was
   ticked by that holder and waits for a tick that confirms it (see Claims).
@@ -257,8 +263,9 @@ Before review, repeat a stale or failed check and attach the new receipt.
 If the project's registered location changes or its worktree is removed, check the
 current checkout and attach the new receipt there. If a check cannot
 run or its client supplied no result, record the reason with `"evidence":{"skip":"…"}`.
-Name changed paths in the outcome when they belong to the work. A check may report changes
-from somebody else in the same working tree.
+Name changed paths in the outcome when they belong to the work. Once a summary is written,
+`verification.unmentioned_paths` lists the changed paths it does not name; before that it is
+empty. A check may report changes from somebody else in the same working tree.
 
 ## Writes that wait for the owner
 
@@ -569,7 +576,8 @@ answer with too: `reference`, `title`, `kind`, `priority`, `state` (`key`,
 `name`, `category`; null for an accepted open goal or stage), `open`,
 `container_state`, `start_on_word` (a goal's or stage's only), `acceptance`,
 `started_at`, `waits_for`, `cancelled_blockers` (only when there are any),
-`workable`, `withheld`, `left_with_summary` (only when it holds), `projects` (the
+`workable`, `withheld`, `left_with_summary` (only when it holds),
+`returned_from_review` (only until the next review), `projects` (the
 projects the item changes, each with its `project_id`, the
 registry's `display_name`, null while the registry does not record it, and its
 `source`: `named`, `commits` or `migrated`; a goal's or stage's are those of

@@ -17,6 +17,11 @@ class ReviewLineDeliveryTests(RewriteCase):
     def test_reports_individual_paths_and_limits_the_list(self) -> None:
         card = self.task("Describe changed paths", PROJECT)
         self.claim(card)
+        self.tool(
+            "apply_work_item_changes",
+            id=card,
+            summary={"done": "Started", "next": "Name the paths"},
+        )
         seen = []
         mentioned: list[str] = []
         for size in (1, 2, 128, 129):

@@ -13,8 +13,14 @@ const result = strictObject({
   session: z.string().min(1).max(128),
   client: z.string(),
   at: z.iso.datetime({ offset: true }),
+  /** The one task the turn worked on, and its title. */
   reference: z.string().nullable(),
+  task: z.string().nullable(),
+  /** The session's own title, and the folder that stands in for none (`conversationName`). */
   title: z.string().nullable(),
+  folder: z.string(),
+  /** How the agent's last message begins, in its markdown; null with no journal to read. */
+  message: z.string().nullable(),
 })
 const list = strictObject({ items: z.array(result).max(25), has_more: z.boolean() })
 const opened = strictObject({ event_id: eventId })

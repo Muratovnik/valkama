@@ -123,7 +123,9 @@ for (const locale of ['en', 'ru'] as const) {
 const rightOf = (box: Locator) => box.evaluate((node) => node.getBoundingClientRect().right)
 
 for (const width of [1440, 390])
-  test(`a long title in Turn results wraps inside its row at ${width}px`, async ({ page }) => {
+  test(`a long title and message in Turn results stay inside their row at ${width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 844 })
     const title = 'Keep every column of the imported table in step with its heading '.repeat(3)
     const turn = {
@@ -132,7 +134,10 @@ for (const width of [1440, 390])
       client: 'claude',
       at: '2026-10-24T10:30:00Z',
       reference: 'MAIN-71',
+      task: 'Import table',
       title: title.trim(),
+      folder: 'sample',
+      message: `See https://example.test/${'x'.repeat(180)}\n\n${'The columns follow. '.repeat(16)}`,
     }
     const opened = await openQuestion(page, [], async () => {
       await page.route('**/api/planning/turn-results*', (route) =>
@@ -146,9 +151,15 @@ for (const width of [1440, 390])
     await expect(dialog).toHaveCSS('transform', 'none')
     await dialog.getByRole('tab', { name: /^Turn results/u }).click()
     const row = dialog.getByRole('listitem').filter({ hasText: 'MAIN-71' })
-    const name = row.getByText('MAIN-71')
+    const name = row.getByText(title.trim())
     await expect(name).toBeVisible()
     expect(await rightOf(name)).toBeLessThanOrEqual(await rightOf(row))
+    const said = row.getByText(/^See https/u)
+    const lines = await said.evaluate(
+      (node) => node.clientHeight / Number.parseFloat(getComputedStyle(node).lineHeight),
+    )
+    expect(Math.round(lines)).toBe(2)
+    expect(await row.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
   })
 
 const activeTag = (page: Page) => page.evaluate(() => document.activeElement?.tagName ?? '')
