@@ -1489,7 +1489,10 @@ class _Scenario:
             # key its line was composed of, and every key the service composes.
             "decisions": self.http(f"/api/planning/decisions?{urlencode({'space': SPACE})}"),
             "composed-texts": {
-                "questions": {key: list(names) for key, names in composed.QUESTIONS.items()},
+                "questions": {
+                    key: [*names, *composed.READ_WITH.get(key, ())]
+                    for key, names in composed.QUESTIONS.items()
+                },
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
                 "watches": {key: list(names) for key, names in composed.WATCHES.items()},
                 "outcomes": {key: list(names) for key, names in composed.OUTCOMES.items()},

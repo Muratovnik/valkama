@@ -53,8 +53,7 @@ from dataclasses import dataclass
 #: - `cancel_consent`: asked of a session at work: another session's agent cancels it.
 #: - `confirm_asked`: all work under `reference` is closed (the sweep's question);
 #:   `confirm_agent`: an agent confirms it, quoting its `summary` or null;
-#:   `confirm_agent_empty`: an agent closes it with nothing under it. Each says what it
-#:   closes (`kind`, `goal` or `stage`) and lists its
+#:   `confirm_agent_empty`: an agent closes it with nothing under it. Each lists its
 #:   `cancelled` and `moved_out` children, each `{reference, reason}` with the reason
 #:   null where none is known, and its `steps`, as many as fit, and `hidden`
 #:   counts the lines of the English text that did not fit.
@@ -81,28 +80,21 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
         "unanswered",
     ),
     "cancel_consent": ("reference", "title", "reason"),
-    "confirm_asked": ("reference", "kind", "cancelled", "moved_out", "steps", "hidden"),
-    "confirm_agent": (
-        "reference",
-        "kind",
-        "summary",
-        "cancelled",
-        "moved_out",
-        "steps",
-        "hidden",
-    ),
-    "confirm_agent_empty": (
-        "reference",
-        "kind",
-        "summary",
-        "cancelled",
-        "moved_out",
-        "steps",
-        "hidden",
-    ),
+    "confirm_asked": ("reference", "cancelled", "moved_out", "steps", "hidden"),
+    "confirm_agent": ("reference", "summary", "cancelled", "moved_out", "steps", "hidden"),
+    "confirm_agent_empty": ("reference", "summary", "cancelled", "moved_out", "steps", "hidden"),
     "steps_asked": ("reference", "kind", "title", "removed", "rewritten", "reason"),
     "group_asked": ("count", "title"),
     "watch_fired": ("reference", "condition"),
+}
+#: The values a question's message gains when it is read, beside the stored ones: what the
+#: question to confirm closes, `kind`, `goal` or `stage` by where the item stands now.
+#: They are never stored, because the interface of an earlier build, to which an install
+#: can be rolled back, refuses a value it does not know.
+READ_WITH: Mapping[str, tuple[str, ...]] = {
+    "confirm_asked": ("kind",),
+    "confirm_agent": ("kind",),
+    "confirm_agent_empty": ("kind",),
 }
 
 #: What the summary of agent decisions says was decided, by key, each with its values.

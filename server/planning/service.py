@@ -3532,10 +3532,7 @@ def _close_asked(
             + " Confirm it, or leave it open."
         )
     key = "confirm_agent" if waits else "confirm_agent_empty"
-    # A stage the agent closes itself (`_goal_close`), so what waits here is always a goal.
-    return closing.prompt(
-        reference, part, steps, kind="goal", head=head, key=key, summary=done or None
-    )
+    return closing.prompt(reference, part, steps, head=head, key=key, summary=done or None)
 
 
 def _ask_about_close(

@@ -370,8 +370,7 @@ def _record(conn: sqlite3.Connection, identity: str) -> None:
 
 def _container(conn: sqlite3.Connection, identity: str) -> sqlite3.Row:
     found: sqlite3.Row = conn.execute(
-        "SELECT work_item_id, parent_id, checklist FROM work_items WHERE work_item_id = ?",
-        (identity,),
+        "SELECT work_item_id, checklist FROM work_items WHERE work_item_id = ?", (identity,)
     ).fetchone()
     return found
 
@@ -516,7 +515,7 @@ def ask(conn: sqlite3.Connection, identity: str) -> str:
             conn,
             identity,
             kind="question",
-            prompt=prompt(reference, part, steps, kind=container_word(container)),
+            prompt=prompt(reference, part, steps),
             fields=request_model.fields(list(request_model.CONFIRM_FIELDS)),
             author=AUTHOR,
             purpose=CONFIRM,
@@ -537,13 +536,11 @@ def prompt(
     part: dict,
     steps: list[str],
     *,
-    kind: str,
     head: str | None = None,
     key: str = "confirm_asked",
     summary: str | None = None,
 ) -> composed.Text:
-    """The question to confirm a goal or a stage (`kind`), at most `PROMPT_LIMIT` characters,
-    said by `key`.
+    """The question to confirm, at most `PROMPT_LIMIT` characters, said by `key`.
 
     `head` is its first line when an agent's confirmation waits on it, `key` then
     `confirm_agent` or `confirm_agent_empty` with the agent's `summary` as the line quotes
@@ -572,7 +569,6 @@ def prompt(
     kept = lines[:shown]
     values: dict[str, object] = {
         "reference": reference,
-        "kind": kind,
         **{
             name: [entry for _, section, entry in kept if section == name]
             for name in ("cancelled", "moved_out", "steps")

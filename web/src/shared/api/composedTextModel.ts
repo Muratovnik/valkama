@@ -40,8 +40,8 @@ const message = <K extends string, V extends z.ZodRawShape>(key: K, values: V) =
 
 const confirmation = {
   reference,
-  /** What closes; absent on a question asked before the service kept it. */
-  kind: z.enum(['goal', 'stage']).optional(),
+  /** What closes, by where the card stands when the question is read. */
+  kind: z.enum(['goal', 'stage']),
   cancelled: listed,
   moved_out: listed,
   steps: boundedList(step, 100),

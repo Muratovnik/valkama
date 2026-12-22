@@ -154,7 +154,7 @@ def _present(conn: sqlite3.Connection, row: sqlite3.Row, at: str) -> dict:
         "prompt": row["prompt"],
         # The key and values of a prompt the service composed; null on one an agent wrote,
         # on one stored before keys and on an attached store from before them.
-        "prompt_message": _prompt_message(row, columns),
+        "prompt_message": _prompt_message(row, columns, item),
         "fields": json.loads(row["fields_json"]),
         "answers": parts["answers"],
         "own": parts["own"],
@@ -193,10 +193,12 @@ def _present(conn: sqlite3.Connection, row: sqlite3.Row, at: str) -> dict:
     }
 
 
-def _prompt_message(row: sqlite3.Row, columns: Sequence[str]) -> dict | None:
+def _prompt_message(row: sqlite3.Row, columns: Sequence[str], item: sqlite3.Row) -> dict | None:
     if "prompt_key" not in columns or row["prompt_key"] is None:
         return None
-    return {"key": row["prompt_key"], "values": json.loads(row["prompt_values"])}
+    key = str(row["prompt_key"])
+    read = {"kind": closing.container_word(item)} if key in composed.READ_WITH else {}
+    return {"key": key, "values": {**json.loads(row["prompt_values"]), **read}}
 
 
 def _action_part(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
