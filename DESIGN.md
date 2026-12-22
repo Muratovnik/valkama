@@ -1046,7 +1046,8 @@ The workspace keeps boards, reports, cards, conversations and linked documents i
 tabs for the life of the window, a refresh included. Each group owns an ordered strip and
 its selected tab. Selecting an open tab restores its contents. A refresh brings back the tabs,
 their order and groups, with each panel's scroll position; the divider takes its middle again.
-An address opened anew shows its own tab from the start, or where the address asks.
+An address opened anew shows its own tab from the start, or where the address asks, and a kept
+position comes back only at the address it was left at.
 A tab nobody opens after a refresh reads nothing until it is opened. The list belongs to its
 window: two windows keep two lists, and closing one ends its own. A section the server no
 longer lists loses its tab. A card whose task is gone keeps its tab, which says so.

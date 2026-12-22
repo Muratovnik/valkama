@@ -5,7 +5,9 @@
  * every panel anew, so as the page goes each scrolled part of a panel is written down by its
  * path through the panel, and every section keeps its place without saying anything about it.
  * Drawn again, a tab is brought back there as its reads fill it, until it holds or the reader
- * takes over. An address opened anew shows its tab from the start. A path the new page does not have is simply not restored.
+ * takes over. A place belongs to the address it was read at: the tab opened at another section or
+ * filter shows it from the start, and so does an address opened anew, which may ask for a place of
+ * its own. A path the new page does not have is simply not restored.
  *
  * A conversation read back from its end is counted from the end, since that is where it opens
  * and earlier messages arrive above it.
@@ -16,6 +18,8 @@ import type { Ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 
 import { strictObject, z } from '@/shared/api/contract.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
 const STORAGE_KEY = 'valkama-workspace-places'
 /** Long enough for a slow read; a place reached holds for this many frames before it is let go. */
@@ -29,7 +33,15 @@ const place = strictObject({
   fromEnd: z.boolean(),
 })
 type Place = z.infer<typeof place>
-const saved = z.record(z.string(), z.array(place))
+const kept = strictObject({ address: z.string(), places: z.array(place) })
+type Kept = z.infer<typeof kept>
+const saved = z.record(z.string(), kept)
+
+interface Tab {
+  key: string
+  route?: PlatformRoute
+}
+const addressOf = (tab?: Tab) => (tab?.route ? serializePlatformRoute(tab.route) : '')
 
 const panelOf = (root: HTMLElement | null, key: string) =>
   root?.querySelector<HTMLElement>(`[data-workspace-panel][data-key="${CSS.escape(key)}"]`)
@@ -80,7 +92,7 @@ function openedAnew() {
     : false
 }
 
-function readPlaces(): Record<string, Place[]> {
+function readPlaces(): Record<string, Kept> {
   try {
     return saved.parse(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}'))
   } catch {
@@ -91,8 +103,8 @@ function readPlaces(): Record<string, Place[]> {
 
 export function useScrollPlaces(
   workspace: Readonly<Ref<HTMLElement | null>>,
-  tabs: () => readonly string[],
-  visible: () => readonly string[],
+  tabs: () => readonly Tab[],
+  visible: (key: string) => boolean,
 ) {
   const waiting = readPlaces()
   const running = new Map<string, number>()
@@ -104,19 +116,21 @@ export function useScrollPlaces(
   }
 
   function restore(key: string) {
-    const places = waiting[key]
-    if (!places || running.has(key)) return
+    const wanted = waiting[key]
+    if (!wanted || running.has(key)) return
     const until = performance.now() + PATIENCE_MS
     let held = 0
     const frame = () => {
+      if (addressOf(tabs().find((tab) => tab.key === key)) !== wanted.address) return stop(key)
       const panel = panelOf(workspace.value, key)
       // A hidden panel has no reader to bring anything back for. It goes on once shown again.
       if (panel && !panel.inert) {
-        const stands = places.map((one) => bring(panel, one)).every(Boolean)
+        const stands = wanted.places.map((one) => bring(panel, one)).every(Boolean)
         held = stands ? held + 1 : 0
       }
       if (held >= HELD_FRAMES || performance.now() > until) stop(key)
       else running.set(key, requestAnimationFrame(frame))
+      return undefined
     }
     running.set(key, requestAnimationFrame(frame))
   }
@@ -124,7 +138,10 @@ export function useScrollPlaces(
   // An address opened anew, unlike a refresh, may ask for a place of its own.
   let asked = openedAnew()
   watch(
-    visible,
+    () =>
+      tabs()
+        .map((tab) => tab.key)
+        .filter((key) => visible(key)),
     async (keys) => {
       if (asked && keys.length) {
         asked = false
@@ -149,15 +166,17 @@ export function useScrollPlaces(
     { capture: true, passive: true },
   )
   useEventListener(window, 'pagehide', () => {
-    const kept: Record<string, Place[]> = {}
-    for (const key of tabs()) {
+    const now: Record<string, Kept> = {}
+    for (const tab of tabs()) {
+      const { key } = tab
       const panel = panelOf(workspace.value, key)
+      const places = panel ? placesIn(panel) : []
       // A tab nobody has opened since the last refresh still has the place it had then.
-      const places = waiting[key] ?? (panel ? placesIn(panel) : [])
-      if (places.length) kept[key] = places
+      if (waiting[key]) now[key] = waiting[key]
+      else if (places.length) now[key] = { address: addressOf(tab), places }
     }
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(kept))
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(now))
     } catch {
       // Storage that refuses the write costs the place, not the tab.
     }

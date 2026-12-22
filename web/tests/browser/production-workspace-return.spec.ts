@@ -122,6 +122,27 @@ test('a space’s own list comes back under its filter and at its place', async 
   await expect(page).toHaveURL(filtered)
 })
 
+test('an address returned to does not take the place left at another one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 300 })
+  await serveSections(page)
+  const whole = firstSpace({ view: 'list' })
+  await page.goto(whole)
+  await page.goto(firstSpace({ view: 'list', query: 'MAIN' }))
+  await expect.poll(() => scrollSome(page)).toBe(true)
+  await page.goBack()
+  await expect(page).toHaveURL(whole)
+  // A place comes back as the reads fill the tab, so it has every frame it could come back in.
+  await expect.poll(() => scrollSome(page)).toBe(true)
+  await visibleWorkspace(page).evaluate((panel) => {
+    for (const node of panel.querySelectorAll('*')) node.scrollTop = 0
+  })
+  await page.evaluate(async () => {
+    for (let left = 40; left > 0; left--) await new Promise(requestAnimationFrame)
+  })
+  const { scrolled } = await place(page)
+  expect(scrolled).toEqual([])
+})
+
 test('a conversation survives a refresh and comes back by Forward, or by Back once closed', async ({
   page,
 }) => {

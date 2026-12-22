@@ -12,6 +12,7 @@
       openings?: number
       typeName?: string
       dirty?: boolean
+      route?: PlatformRoute
     }
   "
 >
@@ -41,6 +42,7 @@ import { withoutGroup, workspaceLeaves } from '@/app/composables/workspaceGroups
 import type { GroupAction, WorkspaceLayout } from '@/app/composables/workspaceGroups.ts'
 import { stripLabelParts, stripLayout } from '@/app/composables/workspaceStrip.ts'
 
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { WORKSPACE_PAIR_WIDTH } from '@/shared/lib/shellLayout.ts'
 import ChoiceStrip from '@/shared/ui/ChoiceStrip.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
@@ -492,11 +494,7 @@ function landing(group: VisibleGroup) {
 const carried = computed(() => options.value.find((tab) => tab.key === dragging.value?.key))
 const moving = (key: string) => carried.value?.key === key
 const sourceGroup = computed(() => dragging.value && byTab.value.get(dragging.value.key)?.id)
-useScrollPlaces(
-  workspace,
-  () => props.tabs.map((tab) => tab.key),
-  () => props.tabs.filter((tab) => visible(tab.key)).map((tab) => tab.key),
-)
+useScrollPlaces(workspace, () => props.tabs, visible)
 useWorkspaceFocus({
   workspace,
   headers,
