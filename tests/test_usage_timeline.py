@@ -646,6 +646,29 @@ class TimelineTest(unittest.TestCase):
         done = read(run.lines, run.target(), attention=[(20, "idle_prompt")])
         self.assertEqual(_relative(done.timeline.states()), [(0, 10, MODEL), (10, 60, TOOL)])
 
+    def test_a_notice_about_a_question_alone_is_the_question(self) -> None:
+        # Claude Code sends a `permission_prompt` some seconds after it asks. With another
+        # call open beside the question it may be about either and stays a permission.
+        question: tuple[str, str, dict] = ("ask", "AskUserQuestion", {"questions": []})
+        beside = ("run", "Bash", {"command": "ls"})
+        plan: tuple[str, str, dict] = ("plan", "ExitPlanMode", {})
+        for calls, reason, noticed in (
+            ((question,), "permission_prompt", HUMAN_QUESTION),
+            ((question,), None, HUMAN_NOTICE),
+            ((question, beside), "permission_prompt", HUMAN_PERMISSION),
+            ((beside,), "permission_prompt", HUMAN_PERMISSION),
+            ((plan,), "permission_prompt", HUMAN_PERMISSION),
+        ):
+            with self.subTest(calls=[call[1] for call in calls], reason=reason):
+                run = Claude()
+                run.prompt(0)
+                run.reply(10, *calls)
+                for call in calls:
+                    run.result(100, call[0])
+                done = read(run.lines, run.target(), attention=[(16, reason)])
+                *_, last = _relative(done.timeline.states())
+                self.assertEqual(last[1:], (100, noticed))
+
     def test_the_state_track_covers_every_state_and_the_clocks_whole_time(self) -> None:
         seen: set[str] = set()
         for _name, run, attention in both_runs():

@@ -11,8 +11,8 @@ clock reads them it knows what each call is. From these it divides the clock's t
 | `tool` | work while a call is open |
 | `compaction` | work while the context compacts, cut out of `model` and `tool` |
 | `human.prompt` | a person's pause with no call open: the turn ended |
-| `human.question` | a person's pause while only a question to them is open |
-| `human.permission` | a person's pause after a notice whose type waits for them (`ASKS`) |
+| `human.question` | a person's pause while only a question to them is open, a notice about that question included |
+| `human.permission` | a person's pause after a notice whose type waits for them (`ASKS`), about anything but a question |
 | `human.notice` | a person's pause after a notice with no such type |
 | `human.parent` | a child run's pause before a turn its main agent started |
 | `subagent`, `background`, `external`, `gap` | the clock's classes of the same names |
@@ -70,6 +70,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from ..hooks.asked import QUESTION_TOOL
 from ..hooks.turns import ASKS
 from ..intervals import joined, partition
 from .usage_clock import Clock
@@ -312,6 +313,11 @@ class Timeline:
     def _human(self) -> str:
         clock = self._clock
         if clock.asking:
+            # Claude Code calls its question a permission too, and only the open calls tell
+            # them apart, by the rule the live queue has (`hooks.asked`).
+            tools = {self._calls[ident].tool for ident in clock.open if ident in self._calls}
+            if self._reason == "permission_prompt" and tools == {QUESTION_TOOL}:
+                return HUMAN_QUESTION
             return HUMAN_PERMISSION if self._reason in ASKS else HUMAN_NOTICE
         # The clock counts a pause with calls open as a person's only when each waits
         # for one: a question.

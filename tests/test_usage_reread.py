@@ -26,9 +26,10 @@ from server.telemetry import (
     usage_prices,
     usage_rebuild,
     usage_reread,
+    usage_timeline,
 )
 from server.telemetry.usage_store import READING
-from tests.usage_fixtures import HOUR, ORG_A, Case, ClaudeRun, advised, usage
+from tests.usage_fixtures import HOUR, ORG_A, Case, ClaudeRun, advised, stamp, usage
 
 #: A pass's budget: at one second per run it starts three.
 BUDGET = 2.5
@@ -773,6 +774,58 @@ class ReadAllTests(RereadCase):
             self.lines[0],
         )
         self.assertEqual(2, len(self.stale()))
+
+
+class MisnamedQuestionTests(RereadCase):
+    """A run whose timeline calls a question a permission is read again, and no other."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.asked("question", "AskUserQuestion")
+        self.asked("gone", "AskUserQuestion")
+        self.asked("permission", "Bash")
+        # What the reader wrote before it told a question from a permission.
+        with mock.patch.object(usage_timeline, "QUESTION_TOOL", "no such tool"):
+            self.read()
+        for session in ("question", "gone", "permission"):
+            self.assertEqual("human.permission", self.waits(session)[-1])
+
+    def asked(self, session: str, tool: str) -> ClaudeRun:
+        run = self.session(session)
+        run.prompt(0)
+        run.reply(10, tools=(("t1", tool),))
+        run.result(610, "t1")
+        run.end_turn(620)
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " session_id, received_at, reason)"
+            " VALUES (?, 'attention', 'confirmed', 'hook', ?, ?, 'permission_prompt')",
+            (f"notice-{session}", session, stamp(16)),
+        )
+        self.conn.commit()
+        return run
+
+    def waits(self, session: str) -> list[str]:
+        return [
+            str(row[0])
+            for row in self.reader.execute(
+                "SELECT state FROM usage_run_states WHERE run_id = ? AND state LIKE 'human.%'"
+                " ORDER BY ordinal",
+                (self.run_row(session)["id"],),
+            )
+        ]
+
+    def test_only_runs_that_can_be_read_again_are_and_once(self) -> None:
+        os.unlink(self.run_row("gone")["path"])
+        for _ in range(2):
+            # Each reader is a start of its own.
+            drain(usage_reread.Reader(self.reader, self.store_path))
+        self.assertEqual([self.run_row("question")["id"]], self.attempts)
+        self.assertEqual(["human.question"], self.waits("question"))
+        self.assertEqual(["human.permission"], self.waits("permission"))
+        # A run whose transcript is gone keeps the timeline it has.
+        self.assertEqual(READING, self.run_row("gone")["reading"])
+        self.assertEqual("human.permission", self.waits("gone")[-1])
 
 
 #: A model the price table did not list when its tokens were read.
