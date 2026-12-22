@@ -63,7 +63,7 @@ for (const width of [1440, 390]) {
     await page.locator(`li[data-reference="${workItemRef.reference}"] .work-item-tile`).click()
     await page.getByRole('button', { name: /^Keep in/u }).press('Enter')
     await expect.poll(() => shownTiles(page)).toEqual([])
-    const over = page.locator('.workspace-stage').getByRole('status')
+    const over = page.locator('.workspace-stage .data-empty').and(page.getByRole('status'))
     await expect(over).toContainText('No work matches')
     await expect(over).toBeFocused()
     // The space read again says the same, and moves neither the board nor the focus.
