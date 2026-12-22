@@ -88,7 +88,7 @@ function ofKind(kind: 'cancel' | 'goal' | 'return'): InputRequestEntry {
 const KINDS = [
   { kind: 'goal', first: 'Don’t do…', word: 'Don’t do', option: 'drop' },
   { kind: 'return', first: 'Don’t do…', word: 'Don’t do', option: 'drop' },
-  { kind: 'cancel', first: 'Approve: cancel', word: 'Cancel', option: 'cancel' },
+  { kind: 'cancel', first: 'Approve: cancel…', word: 'Cancel', option: 'cancel' },
 ] as const
 
 const answered = (entry: InputRequestEntry, answers: Request['answers']) => ({
@@ -218,7 +218,7 @@ it('counts outside cards once across links even when no other open work closes',
     }),
   )
   const wrapper = list(entry)
-  await press(wrapper, 'Approve: cancel')
+  await press(wrapper, 'Approve: cancel…')
   await press(wrapper, 'Cancel')
   expect(wrapper.get('[data-cancel-list] [role="alert"]').text()).toBe(
     'No other open work will be cancelled.',

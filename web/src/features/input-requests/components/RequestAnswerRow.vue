@@ -3,7 +3,9 @@
  * The answers of a question of a kind other than a choice: a line that says what comes of one,
  * and under it a row of buttons (`data-request-answers`), one press each.
  *
- * What the agent proposes is the row's main button and stands first. A question nobody proposes
+ * What the agent proposes is the row's main button and stands first, but for while a day of the
+ * person's own is being chosen: then Put off is, or a press meant for that day went with the
+ * agent's. A question nobody proposes
  * an answer to has no main button, so none of its answers reads as the expected one. The row
  * holds three buttons, and an answer past them stands in the menu after them: a fourth button
  * went to a line of its own in a record of ordinary width.
@@ -188,7 +190,8 @@ const boxes = computed(() =>
       // One that waits says why alone, not what it would do.
       hint: told || answer.blocked ? '' : answer.effect,
       why: answer.blocked ? props.blockedId : told,
-      variant: answer.approves ? ('primary' as const) : ('secondary' as const),
+      variant:
+        answer.approves && !props.later?.open ? ('primary' as const) : ('secondary' as const),
       word: answer.label,
     }
   }),

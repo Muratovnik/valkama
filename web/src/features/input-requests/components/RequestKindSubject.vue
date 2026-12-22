@@ -25,8 +25,10 @@ import { useI18n } from 'vue-i18n'
 
 import RequestFindings from '@/features/input-requests/components/RequestFindings.vue'
 import RequestReviewSources from '@/features/input-requests/components/RequestReviewSources.vue'
+import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
 import { useQuestionGoal } from '@/features/input-requests/composables/useQuestionGoal.ts'
 import { useQuestionItem } from '@/features/input-requests/composables/useQuestionItem.ts'
+import { proposalOf } from '@/features/input-requests/utils/agentProposal.ts'
 import { closingRows } from '@/features/input-requests/utils/cancelRows.ts'
 import { ticksOf } from '@/features/input-requests/utils/questionKinds.ts'
 import type { QuestionKind } from '@/features/input-requests/utils/questionRecord.ts'
@@ -63,6 +65,7 @@ const emit = defineEmits<{
   'update:draft': [draft: RequestDraft]
 }>()
 const { t } = useI18n()
+const wordsOf = useAnswerWords()
 const uid = useId()
 /** The field a group's findings are ticked in, and what stands ticked at first. */
 const ticks = computed(() => {
@@ -100,6 +103,13 @@ const consentWord = (answer: string) =>
   ['agree', 'moved_out', 'object'].includes(answer)
     ? t(`requests.kinds.consentAnswers.${answer}`)
     : answer
+/** Over a group's reason, what the agent proposes: the group's own words say only what it is. */
+function whyProposed() {
+  const { request } = props.entry
+  const proposal = props.kind === 'triage' ? proposalOf(request) : null
+  const deed = proposal && wordsOf(request).deed(proposal.option, proposal.until)
+  return deed ? t('requests.kinds.whyProposed', { deed }) : undefined
+}
 /** The parts of the content, each a heading and its text, steps or rows; empty ones go. */
 const parts = computed(() => {
   const found = item.value
@@ -160,7 +170,7 @@ const parts = computed(() => {
         condition: words(action.value?.reason),
       }
       const reason = reasons[props.kind]
-      return reason ? { text: reason } : null
+      return reason ? { text: reason, label: whyProposed() } : null
     },
     summary: () => {
       const summary = proposed.value.summary
@@ -200,7 +210,7 @@ const parts = computed(() => {
         :id="`${uid}-${part.name}`"
         class="kind-label"
       >
-        {{ t(`requests.kinds.${part.heading}`) }}
+        {{ ('label' in part && part.label) || t(`requests.kinds.${part.heading}`) }}
       </p>
       <RequestFindings
         v-if="'ticked' in part"

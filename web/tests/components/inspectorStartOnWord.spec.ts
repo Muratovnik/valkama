@@ -92,7 +92,7 @@ describe('an accepted goal left to the person’s word', () => {
   it('is left so from the menu of its state, and then says since when it waits', async () => {
     const { wrapper, writes } = await card(goal(), waiting())
     expect(wait(wrapper).exists()).toBe(false)
-    expect(actions(wrapper)).toContain('Start on my word')
+    expect(actions(wrapper)).toContain('Start only on my word')
     await choose(wrapper, 'action:hold')
     expect(writes).toEqual([
       {
@@ -104,7 +104,7 @@ describe('an accepted goal left to the person’s word', () => {
       'Waits for your word since December 22. Agents take no work under it.',
     )
     // It waits already, so the menu does not offer it again.
-    expect(actions(wrapper)).not.toContain('Start on my word')
+    expect(actions(wrapper)).not.toContain('Start only on my word')
   })
 
   it('starts on the button beside the wait, which is then gone', async () => {
@@ -120,6 +120,6 @@ describe('an accepted goal left to the person’s word', () => {
   it('does not wait for a word while it awaits its close to be confirmed', async () => {
     const { wrapper } = await card(goal({ container_state: 'awaiting_confirmation' }))
     expect(actions(wrapper)).toContain('Confirm close')
-    expect(actions(wrapper)).not.toContain('Start on my word')
+    expect(actions(wrapper)).not.toContain('Start only on my word')
   })
 })

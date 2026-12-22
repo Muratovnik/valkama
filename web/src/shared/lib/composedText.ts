@@ -224,7 +224,8 @@ function promptText(
         say(`${Q}.steps_asked.${kind}`),
         ...removed.map((text) => `- ${say(REMOVED, { text })}`),
         ...rewritten.map((entry) => `- «${entry.from}» → «${entry.to}»`),
-        say(`${Q}.steps_asked.reason`, { reason: sentence(reason) }),
+        // Its own paragraph: right under the list it read as part of the last point.
+        ...(reason ? ['', say(`${Q}.steps_asked.reason`, { reason: sentence(reason) })] : []),
       ].join('\n')
     }
     case 'group_asked': {

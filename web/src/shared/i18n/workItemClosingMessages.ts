@@ -24,7 +24,7 @@ export const workItemClosingMessages = {
         stopped: 'Nothing: it was cancelled.',
       },
       action: {
-        hold: 'Start on my word',
+        hold: 'Start only on my word',
         defer: 'Put off…',
         cancel: 'Cancel…',
         confirm: 'Confirm close',
@@ -131,7 +131,7 @@ export const workItemClosingMessages = {
         stopped: 'Дальнейших действий нет. Работа отменена.',
       },
       action: {
-        hold: 'Начать по моему слову',
+        hold: 'Начать только по моему слову',
         defer: 'Отложить…',
         cancel: 'Отменить…',
         confirm: 'Подтвердить закрытие',

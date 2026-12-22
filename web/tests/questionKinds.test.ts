@@ -99,8 +99,8 @@ const TABLE: Record<keyof typeof EVERY, Record<Locale, string[]>> = {
     ru: ['Одобрить: отложить до 1 февраля', 'Делать', 'Другой срок…', 'Не делать…'],
   },
   'a group not to do': {
-    en: ['Approve: don’t do (2)', 'Do', 'Put off…'],
-    ru: ['Одобрить: не делать (2)', 'Делать', 'Отложить…'],
+    en: ['Approve: don’t do (2)…', 'Do', 'Put off…'],
+    ru: ['Одобрить: не делать (2)…', 'Делать', 'Отложить…'],
   },
   'a new goal': {
     en: ['Approve: do', 'Put off…', 'Don’t do…'],
@@ -150,12 +150,12 @@ const TABLE: Record<keyof typeof EVERY, Record<Locale, string[]>> = {
     ru: ['Одобрить изменение', 'Не менять условия'],
   },
   'a cancel of one task': {
-    en: ['Approve: cancel', 'Don’t cancel'],
-    ru: ['Одобрить: отменить', 'Не отменять'],
+    en: ['Approve: cancel…', 'Don’t cancel'],
+    ru: ['Одобрить: отменить…', 'Не отменять'],
   },
   'a cancel of a goal with work under it': {
-    en: ['Approve: cancel (3)', 'Don’t cancel'],
-    ru: ['Одобрить: отменить (3)', 'Не отменять'],
+    en: ['Approve: cancel (4)…', 'Don’t cancel'],
+    ru: ['Одобрить: отменить (4)…', 'Не отменять'],
   },
   'a goal an agent closes': {
     en: ['Approve: close the goal', 'Leave open'],
@@ -194,10 +194,10 @@ describe('the answers of a question', () => {
   })
 
   it('ask first before every cancel of work, the approved one too, and before nothing else', () => {
-    expect(asks(groupAsked('drop'))).toEqual(['Approve: don’t do (2)'])
+    expect(asks(groupAsked('drop'))).toEqual(['Approve: don’t do (2)…'])
     expect(asks(groupAsked('later', '2027-02-01'))).toEqual(['Don’t do…'])
     expect(asks(putOffAsked('goal', '2027-02-01'))).toEqual(['Cancel the goal…'])
-    expect(asks(EVERY['a cancel of one task']())).toEqual(['Approve: cancel'])
+    expect(asks(EVERY['a cancel of one task']())).toEqual(['Approve: cancel…'])
     expect(asks(EVERY['a review']())).toEqual([])
   })
 
@@ -231,7 +231,7 @@ describe('what an answer sends', () => {
 
   it('is its option with the findings ticked, whatever the agent proposed', () => {
     const later = groupAsked('later', '2027-02-01')
-    expect(sent(groupAsked('drop'), 'Approve: don’t do (2)')).toEqual({ answer: 'drop', items })
+    expect(sent(groupAsked('drop'), 'Approve: don’t do (2)…')).toEqual({ answer: 'drop', items })
     expect(sent(later, 'Do')).toEqual({ answer: 'do', items })
     expect(sent(groupAsked('do'), 'Don’t do…')).toEqual({ answer: 'drop', items })
   })
@@ -280,12 +280,12 @@ describe('when the work an answer takes on starts', () => {
     [
       'a group to do',
       'Цель будет принята, и агенты смогут сразу взять отмеченные находки.',
-      'Цель будет принята, но агенты не возьмут находки, пока вы не скажете начать.',
+      'Агенты не возьмут находки, пока вы не нажмёте «Начать» в карточке цели.',
     ],
     [
       'a new goal',
       'Цель будет принята, и агенты смогут сразу взять её задачи.',
-      'Цель будет принята, но агенты не возьмут её задачи, пока вы не скажете начать.',
+      'Агенты не возьмут задачи цели, пока вы не нажмёте «Начать» в её карточке.',
     ],
   ] as const)('%s warns that agents can take it at once, or says they wait', (name, now, word) => {
     expect(about(name)[0]).toMatchObject({ effect: now, start: { onWord: false } })

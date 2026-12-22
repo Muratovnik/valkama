@@ -20,7 +20,7 @@ export const answerWordMessages = {
     until: '{deed} until {until}',
     opens: '{deed}…',
     onWord: '{deed}, starting on your word',
-    startOnWord: 'Start on my word',
+    startOnWord: 'Start only on my word',
     otherDay: 'another date',
     more: 'More answers',
     tells: '“{deed}”: {effect}',
@@ -78,14 +78,14 @@ export const answerWordMessages = {
       },
       triage: {
         do: 'The goal is accepted, and agents can take the ticked findings at once.',
-        do_word: 'The goal is accepted, but agents do not take the findings until you say start.',
+        do_word: 'Agents do not take the findings until you press “Start” on the goal’s card.',
         later: 'The goal waits with the ticked findings until the date you choose.',
         later_by: 'The goal waits with the ticked findings until {until}.',
         drop: 'The goal and the ticked findings are cancelled.',
       },
       goal: {
         do: 'The goal is accepted, and agents can take its tasks at once.',
-        do_word: 'The goal is accepted, but agents do not take its tasks until you say start.',
+        do_word: 'Agents do not take the goal’s tasks until you press “Start” on its card.',
         later: 'The goal waits until the date you choose.',
         drop: 'The goal and the open work under it are cancelled.',
       },
@@ -107,8 +107,8 @@ export const answerWordMessages = {
       task_filed: {
         do: 'The task joins {goal}, and agents can take it at once.',
         do_word: 'The task joins {goal}, but agents do not take it until you say start.',
-        later: 'The task stays in {goal} and waits until the date you choose.',
-        out: 'The task leaves {goal} and goes back to triage.',
+        later: 'The task joins {goal} and waits until the date you choose.',
+        out: 'The task does not join {goal} and stays in triage.',
         drop: 'The task is cancelled.',
       },
       task_moved_in: {
@@ -148,7 +148,7 @@ export const answerWordMessages = {
     until: '{deed} до {until}',
     opens: '{deed}…',
     onWord: '{deed}, начать по вашему слову',
-    startOnWord: 'Начать по моему слову',
+    startOnWord: 'Начать только по моему слову',
     otherDay: 'другой срок',
     more: 'Ещё ответы',
     tells: '«{deed}»: {effect}',
@@ -211,14 +211,14 @@ export const answerWordMessages = {
       },
       triage: {
         do: 'Цель будет принята, и агенты смогут сразу взять отмеченные находки.',
-        do_word: 'Цель будет принята, но агенты не возьмут находки, пока вы не скажете начать.',
+        do_word: 'Агенты не возьмут находки, пока вы не нажмёте «Начать» в карточке цели.',
         later: 'Цель с отмеченными находками будет ждать выбранного срока.',
         later_by: 'Цель с отмеченными находками будет ждать до {until}.',
         drop: 'Цель и отмеченные находки будут отменены.',
       },
       goal: {
         do: 'Цель будет принята, и агенты смогут сразу взять её задачи.',
-        do_word: 'Цель будет принята, но агенты не возьмут её задачи, пока вы не скажете начать.',
+        do_word: 'Агенты не возьмут задачи цели, пока вы не нажмёте «Начать» в её карточке.',
         later: 'Цель будет ждать выбранного срока.',
         drop: 'Цель и открытая работа под ней будут отменены.',
       },
@@ -240,8 +240,8 @@ export const answerWordMessages = {
       task_filed: {
         do: 'Задача войдёт в {goal}, и агенты смогут сразу её взять.',
         do_word: 'Задача войдёт в {goal}, но агенты не возьмут её, пока вы не скажете начать.',
-        later: 'Задача останется в {goal} и будет ждать выбранного срока.',
-        out: 'Задача выйдет из {goal} и вернётся в разбор.',
+        later: 'Задача войдёт в {goal} и будет ждать выбранного срока.',
+        out: 'Задача не войдёт в {goal} и останется в разборе.',
         drop: 'Задача будет отменена.',
       },
       task_moved_in: {

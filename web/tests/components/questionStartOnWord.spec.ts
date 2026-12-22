@@ -1,5 +1,5 @@
 /**
- * The mark «Start on my word» on a question that takes work on. Beside the answer that does, it
+ * The mark «Start only on my word» on a question that takes work on. Beside the answer that does, it
  * says when agents may take the work: left alone, the line over the answers warns that they can at
  * once; marked, the same line says they wait, and the answer carries the wait. An answer that takes
  * nothing on never carries it. One by one the mark stands under that answer once it is chosen.
@@ -65,12 +65,12 @@ async function press(wrapper: VueWrapper, name: string) {
 const sent = () => vi.mocked(answerInputRequest).mock.calls.map(([, answers]) => answers)
 
 const AT_ONCE = 'Цель будет принята, и агенты смогут сразу взять её задачи.'
-const WAITS = 'Цель будет принята, но агенты не возьмут её задачи, пока вы не скажете начать.'
+const WAITS = 'Агенты не возьмут задачи цели, пока вы не нажмёте «Начать» в её карточке.'
 
 describe('a goal the owner is asked to take on', () => {
   it('warns that agents can start at once, and says they wait once it is marked', async () => {
     const wrapper = await asked(EVERY['a new goal']())
-    expect(wrapper.get('[data-start-mark]').text()).toBe('Начать по моему слову')
+    expect(wrapper.get('[data-start-mark]').text()).toBe('Начать только по моему слову')
     const line = () => wrapper.get('[data-request-effect]').text()
     expect(line()).toBe(AT_ONCE)
     // The line holds the room of both, so marking moves none of the buttons under it.

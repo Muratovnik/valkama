@@ -3926,7 +3926,7 @@ change of answer and unsent words, and puts its kind's content where the fields 
 kind's answers where Don't answer and Send do: a row of buttons, each writing at one press what it
 says, through the same write as Send. Nobody declines such a question. What the
 agent proposes is the row's main button and stands first, named by what it does: «Approve: put
-off until February 1», «Approve: don't do (6)». The day goes as the agent's own; once it has
+off until February 1», «Approve: don't do (6)…». The day goes as the agent's own; once it has
 come, by the server's clock, the button is unavailable and the reason stands under the answers. The other answers are
 ordinary buttons beside it, so deciding otherwise takes one press too. With «Do» first and the
 main one whatever the agent had proposed, a press meant as agreement took on work it had asked to
@@ -3937,14 +3937,20 @@ answer, never to a line alone. A line over the buttons, ending where they do, sa
 what comes of the proposal, or of the first answer, named, where there is none, and of putting
 off while its choice of a day stands open; every other button says what comes of it in its hint,
 and one that waits for a finding says only why.
-An answer that cancels work asks first, the approved one too, as Don't answer does: its own box
+While a day of the person's own is being chosen, the approved day is an ordinary button and Put
+off under the fields the main one: with both answers lit, a press meant for the new day went with
+the agent's. A question's own words leave out what its card shows in full under them, such as the
+conditions an agent changes with its reason.
+An answer that cancels work asks first, the approved one too, as Don't answer does, and every such
+answer ends in «…», whoever proposed it. The count on a cancel takes in the work itself with what
+its card lists. Asking, the answer's own box
 says Back, the box beside it says the answer in the danger's ink, and the line over them names it
 with what comes of it: «Confirm “Don't do”: the goal and the ticked findings are cancelled». The
 other answers wait meanwhile, since «Approve» alive beside «Go ahead?» read as the way to go
 ahead and gave the opposite answer. One from the menu asks in the two boxes before the
 menu. Each button and the line hold the room of all they can come to say, so asking moves nothing.
 An answer that takes a goal on lets agents take its work at once, and the line over the buttons
-says so. Where it stands first, a box at the start of the buttons' line, «Start on my word»,
+says so. Where it stands first, a box at the start of the buttons' line, «Start only on my word»,
 accepts the goal and holds its work until the person says to start; marked, the line says that
 agents wait, in the room it holds for both. Beside a proposal to put off or not to do, the box
 would read as part of that answer, so there the goal's card holds the start once it is taken on;

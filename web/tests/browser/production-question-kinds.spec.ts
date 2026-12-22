@@ -57,7 +57,7 @@ const KINDS = [
   },
   {
     prompt: 'The cancel question',
-    answers: ['Approve: cancel (1)', 'Don’t cancel'],
+    answers: ['Approve: cancel (2)…', 'Don’t cancel'],
     shows: 'MAIN-301',
   },
   {
@@ -113,11 +113,13 @@ for (const width of WIDTHS) {
     await expect(record('The review question').locator('.request-state')).toContainText(
       'You answered',
     )
-    // Cancel asks first: its first press writes nothing.
+    // Cancel asks first: its first press writes nothing. The pointer goes to it as a hand does: its
+    // button comes to stand where the last press was, and a press there with no move is dropped.
     const cancel = record('The cancel question')
-    await cancel.getByRole('button', { name: 'Approve: cancel (1)', exact: true }).click()
+    await page.mouse.move(0, 0)
+    await cancel.getByRole('button', { name: 'Approve: cancel (2)…', exact: true }).click()
     await expect(cancel.getByRole('alert')).toHaveText(
-      'Confirm “Cancel (1)”: this work and the work listed above are cancelled.',
+      'Confirm “Cancel (2)”: this work and the work listed above are cancelled.',
     )
     expect(requests.writes).toHaveLength(1)
     await expect(dialog.getByRole('tablist', { name: 'Kinds of question' })).toBeVisible()

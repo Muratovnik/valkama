@@ -71,14 +71,14 @@ for (const locale of ['ru', 'en'] as const)
 
 const START = {
   en: {
-    mark: 'Start on my word',
+    mark: 'Start only on my word',
     approve: 'Approve: do (3)',
-    waits: /until you say start\.$/u,
+    waits: /until you press “Start” on the goal’s card\.$/u,
   },
   ru: {
-    mark: 'Начать по моему слову',
+    mark: 'Начать только по моему слову',
     approve: 'Одобрить: делать (3)',
-    waits: /пока вы не скажете начать\.$/u,
+    waits: /пока вы не нажмёте «Начать» в карточке цели\.$/u,
   },
 } as const
 
@@ -112,7 +112,7 @@ for (const locale of ['ru', 'en'] as const)
 const PROPOSED = {
   en: {
     later: 'Approve: put off until February 1, 2099',
-    drop: 'Approve: don’t do (3)',
+    drop: 'Approve: don’t do (3)…',
     do: 'Do',
     otherDay: 'Another date…',
     dropNow: 'Don’t do (3)',
@@ -120,7 +120,7 @@ const PROPOSED = {
   },
   ru: {
     later: 'Одобрить: отложить до 1 февраля 2099',
-    drop: 'Одобрить: не делать (3)',
+    drop: 'Одобрить: не делать (3)…',
     do: 'Делать',
     otherDay: 'Другой срок…',
     dropNow: 'Не делать (3)',
