@@ -5,7 +5,7 @@ import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { CARD } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { box } from './editorPage.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { identity, spaceRef, workItem } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
@@ -42,6 +42,7 @@ test('the board, conversation and card share the workspace ground', async ({ pag
       liveSpace(spaceRef.space_key, [], { sessions: [liveSession(id, { title: 'Check import' })] }),
     ]),
   )
+  await unfoldConversations(page, spaceRef.space_key)
   await page.locator(`[data-nav-session="${id}"]`).press('Enter')
   await expect(page.locator('[data-transcript-active="true"]')).toBeVisible()
   expect({ card, conversation: await ground(pane) }).toEqual({ card: board, conversation: board })

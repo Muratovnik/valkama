@@ -1,9 +1,8 @@
 /**
  * The edges of the list of work going on now, measured on every row rather than looked
  * at, the quiet rows opened: a row's words start at one x whatever its number's length, a
- * keyboard ring is whole with nothing drawn over it, the pin under the pointer covers
- * neither the title's ellipsis nor the count and stands where a pinned row's pin does, an
- * goal at work says so in the sign column every row does, the empty list and the panel's
+ * keyboard ring is whole with nothing drawn over it, the pin under the pointer stays
+ * off the title and stands where a pinned row's pin does, a goal at work says so in the sign column every row does, the empty list and the panel's
  * heading start at an edge their surroundings have, and the panel's folds are a finger's
  * size.
  */
@@ -61,19 +60,20 @@ interface Box {
 }
 
 interface RowBoxes {
-  depth: string
-  meta: Box | null
+  compact: boolean
+  /** The pin's drawn mark; its target reaches a few pixels further. */
   pin: Box | null
   reference: string
   session: boolean
   sign: Box | null
-  stacked: boolean
+  /** Where the row starts after its lead: its title, or a compact row's number. */
+  start: Box
   title: Box
   /** Where the row's words start: its goal's title, or its own. */
   words: Box
 }
 
-/** Every row's parts as they stand: depth, sign, title, count and a pin in sight. */
+/** Every row's parts as they stand: sign, title and a pin in sight. */
 function rows(page: Page, within: string) {
   return page.locator(within).evaluate((root) =>
     [...root.querySelectorAll<HTMLElement>('.nav-row')].map((row) => {
@@ -81,8 +81,8 @@ function rows(page: Page, within: string) {
         sign: row.querySelector('.nav-row-sign, .nav-row-lead > :not(button)'),
         title: row.querySelector('.nav-row-title'),
         words: row.querySelector('.nav-row-goal, .nav-row-title'),
-        meta: row.querySelector('.nav-row-meta'),
-        pin: row.querySelector('.nav-row-pin'),
+        start: row.querySelector('.nav-row-compact .nav-row-number, .nav-row-title'),
+        pin: row.querySelector('.nav-row-pin svg'),
       }
       const boxes = Object.fromEntries(
         Object.entries(parts).map(([part, node]) => {
@@ -95,86 +95,55 @@ function rows(page: Page, within: string) {
         ...boxes,
         reference:
           row.querySelector('.nav-row-link')?.getAttribute('aria-label')?.split(' ')[0] ?? '',
-        depth: row.style.getPropertyValue('--nav-row-depth'),
+        compact: row.classList.contains('nav-row-compact'),
         session: row.querySelector('.nav-row-glyph') !== null,
-        stacked: row.classList.contains('nav-row-stacked'),
       }
     }),
   ) as Promise<RowBoxes[]>
 }
 
-function byLevel(all: RowBoxes[], pick: (row: RowBoxes) => number | null) {
-  const levels = new Map<string, { reference: string; value: number }[]>()
-  for (const row of all) {
-    const value = pick(row)
-    if (value === null) continue
-    levels.set(row.depth, [...(levels.get(row.depth) ?? []), { reference: row.reference, value }])
-  }
-  return levels
-}
-
 /** The closed row of the edges frame, which a phone draws without a lead. */
 const CLOSED_ROWS = new Set(['MAIN-7'])
 
-/** The lead's width and the gap after it, as an open row's grid gives them. */
+/** The lead's width, less the edge a closed row keeps in its place. */
 function leadRoom(page: Page, within: string) {
   return page.locator(within).evaluate((root) => {
-    const row = root.querySelector<HTMLElement>('.nav-row:not(.nav-row-leadless)')
-    if (row === null) throw new Error('no open row in the list')
-    const style = getComputedStyle(row)
-    return {
-      gap: Number.parseFloat(style.columnGap),
-      lead: Number.parseFloat(style.gridTemplateColumns.split(' ')[0]),
-    }
+    const lead = root.querySelector('.nav-row:not(.nav-row-leadless) .nav-row-lead')
+    if (lead === null) throw new Error('no open row in the list')
+    const inset = getComputedStyle(lead).getPropertyValue('--space-1')
+    return lead.getBoundingClientRect().width - Number.parseFloat(inset)
   })
 }
 
 /**
- * On a phone a closed row has no lead, so its words stand one lead and gap to the left of the
- * open rows of its level: each closed row is measured against an open row of its level, and the
- * difference must be the lead and gap an open row's grid gives. Elsewhere a level shares one edge.
+ * Items and sessions share one edge. On a phone a folded or pinned row starts with its number,
+ * and its words share an edge of their own whatever the number's length. A closed row there has
+ * no lead, so it stands one lead to the left of the open ones.
  */
-function titlesOneEdge(all: RowBoxes[], width: number, room: { gap: number; lead: number }) {
-  const sessions = all.filter((row) => row.session)
-  expect(sessions).toHaveLength(2)
-  oneEdge(sessions, (row) => row.words.left, 'session words')
-  const items = all.filter((row) => !row.session)
-  if (width > 760) {
-    oneEdge(items, (row) => row.words.left, 'task words')
-    return
-  }
-  const closed = items.filter((row) => CLOSED_ROWS.has(row.reference))
-  const open = items.filter((row) => !CLOSED_ROWS.has(row.reference))
+function titlesOneEdge(all: RowBoxes[], width: number, lead: number) {
+  expect(all.filter((row) => row.session)).toHaveLength(2)
+  const closed = all.filter((row) => width <= 760 && CLOSED_ROWS.has(row.reference))
+  const open = all.filter((row) => !closed.includes(row))
+  oneEdge(open, (row) => row.start.left, 'start')
+  if (width > 760) return
   expect(closed.length, 'closed rows in the frame').toBeGreaterThan(0)
-  oneEdge(
-    open.filter((row) => row.stacked),
-    (row) => row.words.left,
-    'active words',
-  )
-  oneEdge(
-    open.filter((row) => !row.stacked),
-    (row) => row.words.left,
-    'compact words',
-  )
-  for (const row of closed) {
-    const peer = open.find((other) => !other.stacked && other.depth === row.depth)
-    if (peer === undefined)
-      throw new Error(`no open row at level ${row.depth} for ${row.reference}`)
+  const compact = open.filter((row) => row.compact)
+  oneEdge(compact, (row) => row.words.left, 'compact words')
+  for (const row of closed)
     expect(
-      Math.abs(peer.words.left - row.words.left - (room.lead + room.gap)),
-      `${row.reference} words one lead and gap left of level ${row.depth}`,
+      Math.abs(compact[0].words.left - row.words.left - lead),
+      `${row.reference} words one lead left of the open rows`,
     ).toBeLessThanOrEqual(1)
-  }
 }
 
 function oneEdge(all: RowBoxes[], pick: (row: RowBoxes) => number | null, what: string) {
-  const levels = byLevel(all, pick)
-  expect(levels.size).toBeGreaterThan(0)
-  for (const [depth, values] of levels) {
-    const first = values[0].value
-    for (const { reference, value } of values)
-      expect(Math.abs(value - first), `${what} of ${reference} at level ${depth}`).toBeLessThan(0.5)
-  }
+  const values = all.flatMap((row) => {
+    const value = pick(row)
+    return value === null ? [] : [{ reference: row.reference, value }]
+  })
+  expect(values.length, what).toBeGreaterThan(1)
+  for (const { reference, value } of values)
+    expect(Math.abs(value - values[0].value), `${what} of ${reference}`).toBeLessThan(0.5)
 }
 
 for (const width of [1280, 390])
@@ -186,12 +155,16 @@ for (const width of [1280, 390])
     const numbers = await page
       .locator(within)
       .evaluate((root) =>
-        [...root.querySelectorAll('.nav-row-number')].map((node) => node.textContent?.length),
+        [...root.querySelectorAll('.nav-row-number')].map(
+          (node) => /^\d+/u.exec(node.textContent ?? '')?.[0].length,
+        ),
       )
-    // The fixture puts numbers of one, two and three digits side by side, and a goal's
-    // title before some rows' own.
+    // The fixture puts numbers of one, two and three digits side by side, and names a goal on
+    // some rows: before a compact row's title, and on the line under any other.
     expect(new Set(numbers)).toEqual(new Set([1, 2, 3]))
-    expect(await page.locator(`${within} .nav-row-goal`).count()).toBeGreaterThan(0)
+    expect(
+      await page.locator(`${within} :is(.nav-row-goal, .detail-place)`).count(),
+    ).toBeGreaterThan(0)
     titlesOneEdge(all, width, await leadRoom(page, within))
   })
 
@@ -274,7 +247,7 @@ for (const forcedColors of ['none', 'active'] as const)
 
 /**
  * Bring the pin up on every item's row of the rail with the pointer, and say where it covers
- * the title's end or the count, where the title is cut without an ellipsis, and where it
+ * the title, where the title is cut without an ellipsis, and where it
  * stands apart from the pinned row's pin. A session's own row has no pin.
  */
 async function pinsUnderThePointer(page: Page) {
@@ -292,10 +265,8 @@ async function pinsUnderThePointer(page: Page) {
       wrong.push(`${reference}: no pin in sight`)
       continue
     }
-    if (shown.title.top < pin.bottom && shown.title.right > pin.left + 0.5)
-      wrong.push(`${reference}: pin over the title`)
-    if (shown.meta && shown.meta.top < pin.bottom && shown.meta.right > pin.left)
-      wrong.push(`${reference}: pin over the count`)
+    // The actions lie over the end of the line under the title, never over the title.
+    if (shown.title.bottom > pin.top + 0.5) wrong.push(`${reference}: pin over the title`)
     const cut = await row.locator('.nav-row-title').evaluate((node) => ({
       over: node.scrollWidth > node.clientWidth,
       ellipsis: getComputedStyle(node).textOverflow,
@@ -309,7 +280,7 @@ async function pinsUnderThePointer(page: Page) {
   return wrong
 }
 
-test('the pin under the pointer leaves the title’s ellipsis and the count in sight, on every row', async ({
+test('the pin under the pointer leaves the title and its ellipsis in sight, on every row', async ({
   page,
 }) => {
   await open(page, 1280)

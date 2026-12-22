@@ -168,3 +168,41 @@ it('keeps a personal order without changing queue urgency, scope or selection', 
   expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
   expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/Release notes|first|second/u)
 })
+
+/** A space's conversations as the device remembers their fold. */
+const node = (key: string) => `chats:${SCOPE}-${key}`
+
+it('folds conversations to their number until the reader opens them, and remembers that', async () => {
+  const store = useLiveWorkStore()
+  const sessions = [liveSession('one'), liveSession('two')]
+  store.accept(liveFrame(['MAIN', 'KEPT', 'SHUT'].map((key) => liveSpace(key, [], { sessions }))))
+  // As written while every space started unfolded: a fold said so, and so could an opening.
+  localStorage.setItem(
+    'valkama-nav-open',
+    JSON.stringify({ [node('KEPT')]: true, [node('SHUT')]: false }),
+  )
+  let wrapper = mountRail('live')
+  const space = (key: string) => wrapper.get(`[data-nav-space="${key}"]`)
+  const shown = (key: string) =>
+    space(key)
+      .findAll('[data-nav-session]')
+      .map((row) => row.isVisible())
+  expect(['MAIN', 'KEPT', 'SHUT'].map((key) => shown(key))).toEqual([
+    [false, false],
+    [true, true],
+    [false, false],
+  ])
+  expect(space('MAIN').get('[data-nav-count]').text()).toBe('2')
+  const fold = () => space('MAIN').get('header button')
+  expect(fold().attributes('aria-description')).toBe('2 conversations')
+  const name = () => space('MAIN').get('header a').attributes('aria-current')
+  expect(name()).toBeUndefined()
+  await wrapper.setProps({ activeSession: 'one' })
+  expect(name()).toBe('location')
+  await fold().trigger('click')
+  expect(shown('MAIN')).toEqual([true, true])
+  expect(name()).toBeUndefined()
+  wrapper.unmount()
+  wrapper = mountRail('live')
+  expect(shown('MAIN')).toEqual([true, true])
+})

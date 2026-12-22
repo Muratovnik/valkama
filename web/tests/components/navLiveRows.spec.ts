@@ -15,7 +15,7 @@ import { FADING_MS } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { drawn, hintOf, rail, row, unmountRails } from '../support/navRail.ts'
+import { detailOf, drawn, hintOf, rail, row, unmountRails } from '../support/navRail.ts'
 import type { Rail } from '../support/navRail.ts'
 import {
   answerPlans,
@@ -50,9 +50,6 @@ afterEach(() => {
   vi.useRealTimers()
   restoreOutsideWorld()
 })
-
-const detailOf = (element: HTMLElement) =>
-  element.querySelector('.nav-row-detail')?.textContent ?? null
 
 /** One space whose rows a test names, and its sessions on no item. */
 const space = (
@@ -99,18 +96,22 @@ it('offers a new pin while a formerly pinned item fades under the pointer', asyn
 })
 
 describe('the second line', () => {
-  it('says each state in Russian, how long, and the goal or the folder after a dot', () => {
+  it('says the number, each state in Russian, how long, and the goal after a dot', () => {
     const { wrapper } = rail(states(), 'ru')
     expect(
       ['MAIN-1', 'MAIN-2', 'MAIN-3', 'Compare two exports'].map((name) =>
         detailOf(row(wrapper, name)),
       ),
     ).toEqual([
-      'работает 5\u{A0}мин · Structured answers',
-      'нужно участие 3\u{A0}мин',
-      'нет признаков работы 2\u{A0}ч',
-      'работает 25\u{A0}мин · example-project',
+      '1 · работает · 5\u{A0}мин · Structured answers',
+      '2 · нужно участие · 3\u{A0}мин',
+      '3 · нет признаков работы · 2\u{A0}ч',
+      'работает · 25\u{A0}мин',
     ])
+    // The agents stand on the same line, beside the time.
+    expect(row(wrapper, 'MAIN-3').querySelector('.nav-row-detail .nav-row-meta')?.textContent).toBe(
+      '2',
+    )
     // The goal leaves the first line of a row with two: the row says it once, on its second.
     const first = row(wrapper, 'MAIN-1')
     expect(first.textContent.split('Structured answers')).toHaveLength(2)
@@ -138,7 +139,7 @@ describe('the second line', () => {
     expect(session.querySelector('.session-sign-working')).toBeNull()
     expect(row(wrapper, 'MAIN-1')).toBe(item)
     expect(identity()).toBe(before)
-    expect(detailOf(row(wrapper, 'MAIN-1'))).toBe('Activity unavailable')
+    expect(detailOf(row(wrapper, 'MAIN-1'))).toBe('1 · Activity unavailable')
     store.accept(states())
     await flushPromises()
     expect(session.querySelector('.session-sign-working')).not.toBeNull()
@@ -152,10 +153,10 @@ describe('the second line', () => {
         detailOf(row(wrapper, name)),
       ),
     ).toEqual([
-      'working 5\u{A0}min · Structured answers',
-      'needs input 3\u{A0}min',
-      'no activity seen 2\u{A0}h',
-      'working 25\u{A0}min · example-project',
+      '1 · working · 5\u{A0}min · Structured answers',
+      '2 · needs input · 3\u{A0}min',
+      '3 · no activity seen · 2\u{A0}h',
+      'working · 25\u{A0}min',
     ])
   })
 
@@ -172,12 +173,12 @@ describe('the second line', () => {
       'ru',
     )
     expect(drawn(wrapper).map((name) => detailOf(row(wrapper, String(name))))).toEqual([
-      'нет признаков работы',
-      'нет признаков работы 1\u{A0}мин',
-      'нет признаков работы 59\u{A0}мин',
-      'нет признаков работы 1\u{A0}ч',
-      'нет признаков работы 41\u{A0}дн.',
-      'нет признаков работы',
+      '1 · нет признаков работы',
+      '2 · нет признаков работы · 1\u{A0}мин',
+      '3 · нет признаков работы · 59\u{A0}мин',
+      '4 · нет признаков работы · 1\u{A0}ч',
+      '5 · нет признаков работы · 41\u{A0}дн.',
+      '6 · нет признаков работы',
     ])
   })
 
@@ -194,11 +195,11 @@ describe('the second line', () => {
     expect(interval.mock.calls.filter(([, ms]) => ms === MINUTE_MS)).toHaveLength(1)
     const before = drawn(wrapper)
     const elements = before.map((name) => row(wrapper, String(name)))
-    expect(detailOf(elements[before.indexOf('MAIN-1')])).toBe('working')
+    expect(detailOf(elements[before.indexOf('MAIN-1')])).toBe('1 · working')
 
     await vi.advanceTimersByTimeAsync(MINUTE_MS)
-    expect(detailOf(row(wrapper, 'MAIN-1'))).toBe('working 1\u{A0}min')
-    expect(detailOf(row(wrapper, 'MAIN-12'))).toBe('working 12\u{A0}min')
+    expect(detailOf(row(wrapper, 'MAIN-1'))).toBe('1 · working · 1\u{A0}min')
+    expect(detailOf(row(wrapper, 'MAIN-12'))).toBe('12 · working · 12\u{A0}min')
     // The same rows in the same order, each the same element: only their words moved.
     expect(drawn(wrapper)).toEqual(before)
     expect(before.map((name) => row(wrapper, String(name)))).toEqual(elements)
@@ -233,9 +234,7 @@ describe('the sentence a row says', () => {
       'MAIN-8 Work MAIN-8: у сессии — сессия активна, по этой задаче нет признаков работы',
     )
     const session = row(wrapper, 'Compare two exports')
-    expect(session.querySelector('.nav-row-detail')?.textContent).toBe(
-      'нет признаков работы 2\u{A0}ч',
-    )
+    expect(detailOf(session)).toBe('нет признаков работы · 2\u{A0}ч')
     expect(session.querySelector('.nav-row-link')?.getAttribute('aria-label')).toBe(
       'Сессия «Compare two exports»: нет признаков работы уже 2\u{A0}ч',
     )
@@ -257,10 +256,15 @@ describe('the hint a row shows', () => {
 
   it('says a two-line row’s second line whole on its own hint, which says it only while cut', () => {
     const { wrapper } = rail(states())
-    const detail = row(wrapper, 'MAIN-1').querySelector('.nav-row-detail')
-    const whole = detail?.textContent?.trim()
-    expect(whole).toBeTruthy()
-    expect(detail && tooltipOf(detail)).toMatchObject({ clipped: true, text: whole })
+    const hint = (name: string) => {
+      const detail = row(wrapper, name).querySelector('.nav-row-detail')
+      return detail && tooltipOf(detail)
+    }
+    expect(hint('MAIN-1')).toMatchObject({
+      clipped: true,
+      text: '1 · working · 5\u{A0}min · Structured answers',
+    })
+    expect(hint('MAIN-3')).toMatchObject({ text: '3 · no activity seen · 2\u{A0}h · 2 agents' })
   })
 
   it('says a one-line row’s state in Russian, which the row does not draw', () => {
@@ -292,11 +296,10 @@ describe('a session’s row', () => {
     )
     expect(drawn(wrapper)).toEqual(['Compare two exports', 'tools', 'Сессия без названия'])
     // A session named by its folder does not say the folder twice.
-    expect(detailOf(row(wrapper, 'tools'))).toBe('нет признаков работы 2\u{A0}мин')
-    // The glyph of a session stands in the number's column, and the row has no card or pin.
+    expect(detailOf(row(wrapper, 'tools'))).toBe('нет признаков работы · 2\u{A0}мин')
+    // The client's glyph stands among the row's actions, and the row has no card or pin.
     const session = row(wrapper, 'tools')
-    expect(session.querySelector('.nav-row-numeral .nav-row-glyph')).not.toBeNull()
-    expect(session.querySelector('.nav-row-numeral')?.textContent?.trim()).toBe('')
+    expect(session.querySelector('.nav-row-actions .nav-row-glyph')).not.toBeNull()
     // No number, which an item's row carries (the first test above).
     expect(session.querySelector('.nav-row-number')).toBeNull()
     expect(session.querySelector('a')).toBeNull()

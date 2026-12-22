@@ -19,8 +19,8 @@ const LONG_TITLE =
   'Inspect the exported task list and confirm the last column contains the reference'
 
 /** The rail at its narrowest, holding a row whose title it cuts, from the Settings page. */
-export async function openRail(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 800 })
+export async function openRail(page: Page, width: number, height = 800) {
+  await page.setViewportSize({ width, height })
   await installBackend(page)
   const streams = await installLiveStreams(page)
   await page.goto(SETTINGS)

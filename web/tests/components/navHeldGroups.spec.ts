@@ -91,7 +91,6 @@ describe('spaces and conversations', () => {
     expect(rows()[0].text()).toBe('Build preview')
     expect(rows()[0].attributes('aria-description')).toContain('Pinned')
     const fold = wrapper.get('[data-nav-space="MAIN"] header button')
-    await fold.trigger('click')
     expect(rows()[0].isVisible()).toBe(false)
     expect(wrapper.emitted('go')).toBeUndefined()
     await wrapper.get('[data-nav-space="MAIN"] header a').trigger('click')
@@ -188,7 +187,7 @@ describe('spaces and conversations', () => {
     expect(wrapper.get('.nav-work-list').text()).toContain('Topic 6')
     await wrapper.get('.nav-entry-fold').trigger('click')
     expect(wrapper.get('.nav-work-list').isVisible()).toBe(false)
-    expect(rows()[0].isVisible()).toBe(true)
+    expect(wrapper.get('.nav-spaces').isVisible()).toBe(true)
   })
 
   it('keeps the preferred width when the window clamps a stationary grip', async () => {

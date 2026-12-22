@@ -13,7 +13,7 @@ import { FADING_MS } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { drawn, rail, row, unmountRails } from '../support/navRail.ts'
+import { detailOf, drawn, rail, row, unmountRails } from '../support/navRail.ts'
 import type { Rail } from '../support/navRail.ts'
 
 const STORAGE = 'valkama-nav-open'
@@ -85,9 +85,7 @@ describe('the order of the list', () => {
     })
     // The goal is no row of its own: its title is said on its item's second line.
     expect(drawn(wrapper)).not.toContain('MAIN-4')
-    expect(row(wrapper, 'MAIN-12').querySelector('.nav-row-detail')?.textContent).toMatch(
-      / · Earlier goal$/u,
-    )
+    expect(detailOf(row(wrapper, 'MAIN-12'))).toMatch(/ · Earlier goal$/u)
     expect(wrapper.findAll('.nav-tree-space-name').map((name) => name.text())).toEqual([
       'MAIN · MAIN space',
       'NEXT · NEXT space',
@@ -305,7 +303,7 @@ describe('a row the frame no longer has', () => {
     expect(row(wrapper, 'MAIN-5').classList).toContain('muted')
     expect(row(wrapper, 'MAIN-5').querySelector('.session-sign')).toBeNull()
     // Its second line says that the work ended, so the row has no hint of its own.
-    expect(row(wrapper, 'MAIN-5').querySelector('.nav-row-detail')?.textContent).toBe('work ended')
+    expect(detailOf(row(wrapper, 'MAIN-5'))).toBe('5 · work ended')
     expect(tooltipOf(row(wrapper, 'MAIN-5'))).toBeUndefined()
     vi.advanceTimersByTime(FADING_MS - 1)
     await flushPromises()

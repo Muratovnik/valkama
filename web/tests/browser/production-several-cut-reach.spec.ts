@@ -8,9 +8,10 @@
  * never read the row's own title.
  *
  * At 1440 and 1024 pixels, in both languages, on the rail at its narrowest: Tab onto a pinned
- * item's row whose goal and title it cuts lays «goal › title» at once, from the goal's place and
- * in its type; Escape takes it down and leaves focus on the row; the pointer on the goal lays the
- * goal alone where the key laid both, and on the title the title alone. At a phone's 390 and 320,
+ * item's row whose title it cuts, and whose goal on the line under it, lays the title and that
+ * line at once, from the title's place and in its type; Escape takes it down and leaves focus on
+ * the row; the pointer on the title lays the title alone where the key laid both, and on the goal
+ * its line alone. At a phone's 390 and 320,
  * in the panel, only that nothing breaks: the words in the window and no sideways scroll. Each run
  * prints what it measured.
  */
@@ -95,7 +96,9 @@ async function openRow(page: Page, lang: Lang, width: number) {
   await check(row).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   const link = row.locator('.nav-row-link')
-  return { link, goal: row.locator('.nav-row-goal'), title: row.locator('.nav-row-title') }
+  // The panel's compact row says the goal before the title, the rail's on the line under it.
+  const goal = row.locator(phone ? '.nav-row-goal' : '.detail-place')
+  return { link, goal, title: row.locator('.nav-row-title') }
 }
 
 /** Focus a key brings onto the link: from the control before it, by Tab. */
@@ -142,8 +145,9 @@ for (const lang of ['en', 'ru'] as const)
         expect(await isCut(title), 'and the title').toBe(true)
 
         await tabOnto(page, link)
-        await check(whole, 'the goal, the row’s mark and the title, whole').toHaveText(
-          `${GOAL} › ${TITLE}`,
+        const line = new RegExp(`2\\s·\\s${GOAL}$`, 'u')
+        await check(whole, 'the title and the line under it, whole').toHaveText(
+          new RegExp(`^${TITLE}.*${line.source}`, 'u'),
         )
         await check(whole, 'on one surface').toHaveCount(1)
         const keyed = await look(page)
@@ -153,15 +157,15 @@ for (const lang of ['en', 'ru'] as const)
         await check(whole, 'Escape takes them down').toBeHidden()
         await check(link, 'and leaves focus on the row').toBeFocused()
 
-        await goal.hover()
-        await check(whole, 'the pointer on the goal lays the goal alone').toHaveText(GOAL)
+        await title.hover()
+        await check(whole, 'the pointer on the title lays the title alone').toHaveText(TITLE)
         const pointed = await look(page)
         expect(pointed, 'where the key laid both, and in the same type').toEqual(keyed)
-        // The goal's whole words run on over the title and hold up under the pointer: away first.
+        // The title's whole words run on over the row and hold up under the pointer: away first.
         await page.mouse.move(width - 2, 842)
-        await check(whole, 'off the row, the goal’s words go').toBeHidden()
-        await title.hover()
-        await check(whole, 'and on the title the title alone').toHaveText(TITLE)
+        await check(whole, 'off the row, the title’s words go').toBeHidden()
+        await goal.hover()
+        await check(whole, 'and on the goal its line alone').toHaveText(line)
         await record(info, `rail ${lang} ${width}`, { keyed, pointed })
       })
     })

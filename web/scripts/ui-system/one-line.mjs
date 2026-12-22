@@ -37,10 +37,6 @@ const OWN_RULES = new Set(['.one-line', '.trimmed-word'])
  */
 export const ONE_LINE_COPIES = new Map([
   [
-    'widgets/app-nav/components/NavWorkLink.vue <span> class="trimmed-word"',
-    'the row’s count of agents beside its icon: the meta box never shrinks (flex: none), so its word is never cut and has nothing to say whole',
-  ],
-  [
     'widgets/work-item-inspector/components/InspectorIdentity.vue <span> class="identity-fact identity-updated trimmed-word"',
     'the card’s date in its bar of facts, where nothing shortens (flex: none) and what does not fit steps aside whole: the date is never cut',
   ],

@@ -33,16 +33,19 @@ export async function headsHold(page: Page, within: string, rowHeight: number) {
   for (const height of heads) expect(Math.abs(height - rowHeight)).toBeLessThanOrEqual(0.5)
 }
 
-/** The agent count used to take room from the title, even on a two-line row. */
+/** The title has the row's whole width, and the agent count stands on the line under it. */
 export async function titleOwnsTheLine(row: Locator) {
-  const title = await row.locator('.nav-row-title').boundingBox()
-  const count = await row.locator('.nav-row-meta').boundingBox()
-  const detail = await row.locator('.nav-row-detail').boundingBox()
-  if (!title || !count || !detail) throw new Error('an active row needs a title, count and status')
-  expect(count.y).toBeGreaterThan(title.y)
-  expect(title.x + title.width).toBeCloseTo(count.x + count.width, 0)
+  const parts = ['.nav-row-link', '.nav-row-title', '.nav-row-detail', '.nav-row-meta']
+  const [link, title, detail, count] = await Promise.all(
+    parts.map((part) => row.locator(part).boundingBox()),
+  )
+  if (!link || !title || !count || !detail)
+    throw new Error('an active row needs a title, count and status')
+  expect(title.x + title.width).toBeCloseTo(link.x + link.width, 0)
+  expect(detail.y).toBeGreaterThanOrEqual(title.y + title.height - 1)
   expect(detail.x).toBeCloseTo(title.x, 0)
-  expect(detail.x + detail.width).toBeLessThanOrEqual(count.x)
+  expect(count.y).toBeGreaterThanOrEqual(detail.y - 1)
+  expect(count.x + count.width).toBeLessThanOrEqual(detail.x + detail.width + 0.5)
 }
 
 export interface LiveStreams {
@@ -175,6 +178,16 @@ export async function servePins(page: Page, answer: (body: unknown) => LiveFrame
 export async function openFolds(page: Page, within: string) {
   for (const fold of await page.locator(`${within} .nav-fold-toggle`).all()) await fold.click()
   await page.mouse.move(0, 0)
+}
+
+/** Open the conversations of a space in the rail, which stand folded to their number. */
+export async function unfoldConversations(page: Page, space: string) {
+  const fold = page
+    .locator(`[data-nav-space="${space}"]`)
+    .getByRole('button', { name: /^(?:Conversations in|Беседы в)/u })
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
 }
 
 /** The rail's row of an item, by its reference, in the list or in the phone's panel. */
