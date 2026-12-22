@@ -1556,11 +1556,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/session-transcript":
             # A tab opened before an upgrade refuses a field its schema does not name, so
-            # each tab says what it reads: 1 for continuations, 2 for final answers as well.
+            # each tab says what it reads: 1 for continuations, 2 for final answers as well, 3
+            # for the session's name too.
             reads = self.headers.get("X-Valkama-Transcript-Continuation")
             self._send_private_read(
                 lambda conn, query: session_transcript.read(
-                    conn, query, continuation=reads in {"1", "2"}, finals=reads == "2"
+                    conn,
+                    query,
+                    continuation=reads in {"1", "2", "3"},
+                    finals=reads in {"2", "3"},
+                    named=reads == "3",
                 ),
                 parameters,
             )
@@ -1573,6 +1578,13 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in (_DOCUMENT_RESOLVE, _DOCUMENT_READ, _DOCUMENT_SEARCH):
             self._answer_document(url.path, parameters)
             return
+        if url.path == planning_api.TURN_RESULTS:
+            # Its rows quote the agents' last messages, so it is as private as a transcript.
+            try:
+                http_security.require_same_origin_fetch(self.headers, self.server.security_context)
+            except http_security.RequestRefusedError as error:
+                self._refuse(error)
+                return
         if url.path == "/api/open-places":
             self._send_open_places()
             return

@@ -16,12 +16,17 @@ from . import sessions, transcript_roots, utc_time
 from .executions import drivers
 from .executions.drivers import codex_transcript
 from .hooks.normalize import normalize_path
-from .planning import agents, calls, leases, live_work
+from .planning import agents, calls, leases, live_sessions, live_work
+from .telemetry.cache import FileIdentity, file_identity
 from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Window, record
 
 _MAX_HEADER = 2 * 1024 * 1024
 #: How much of a journal's end is searched for a finished command.
 _COMMANDS_TAIL = 8 * 1024 * 1024
+#: How much of a message its beginning is: two lines of the widest window, and to spare.
+_BEGINNING = 600
+#: How many journals' last messages are kept. A page of turn results names 25 sessions.
+_REMEMBERED = 256
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _FIELDS = {
     "session_id",
@@ -360,6 +365,46 @@ def command_exits(
     }
 
 
+_messages: dict[str, tuple[FileIdentity, str | None]] = {}
+
+
+def _beginning(text: str) -> str | None:
+    """The start of a message, printable, with its line breaks; cut at a word, «…» after it."""
+
+    clean = "".join(sign if sign.isprintable() or sign == "\n" else " " for sign in text).strip()
+    if len(clean) <= _BEGINNING:
+        return clean or None
+    kept = clean[:_BEGINNING]
+    words = kept.rsplit(None, 1)[0]
+    # One unbroken word, such as an address, is cut where it stands.
+    return (words if len(words) > _BEGINNING // 2 else kept) + "…"
+
+
+def last_message(conn: sqlite3.Connection, session: str) -> str | None:
+    """How the answer that ended this session's latest turn begins; None with none to read.
+
+    A journal that has not changed is not read again: the list this is for is read often.
+    """
+
+    try:
+        source = _resolve(conn, {"session_id": session})
+        identity = file_identity(os.stat(source.path))
+        known = _messages.get(source.path)
+        if known is not None and known[0] == identity:
+            return known[1]
+        with _verified(source, conn) as (verified, handle):
+            message = _beginning(Window(verified, handle).last_message())
+        # A turn that has written past what is searched has not taken back the last answer.
+        if message is None and known is not None and known[0][:2] == identity[:2]:
+            message = known[1]
+    except OSError, ValueError, TypeError, RecursionError, OverflowError, StaleError:
+        return None
+    if len(_messages) >= _REMEMBERED and source.path not in _messages:
+        _messages.clear()
+    _messages[source.path] = identity, message
+    return message
+
+
 def _children(conn: sqlite3.Connection, source: Source) -> list[dict]:
     """The conversation may start many pages after an agent was launched."""
     client = source.driver.capabilities().client
@@ -419,6 +464,7 @@ def read(
     *,
     continuation: bool = False,
     finals: bool = False,
+    named: bool = False,
 ) -> tuple[int, dict]:
     """Resolve both the client and the file again for every page, poll or detail."""
 
@@ -445,6 +491,10 @@ def read(
             # Tabs opened before an upgrade validate the page against a closed schema.
             if "children" in fields:
                 page["children"] = _children(conn, verified)
+            # A subagent's journal is no session of its own, and its parent's name is not its.
+            if named and "agent_id" not in fields and "before" not in fields:
+                name = live_sessions.names(conn, [verified.session])[verified.session]
+                page["name"] = {"title": name.title, "folder": name.folder}
             return 200, page
     except StaleError:
         return missing if "detail" in fields or "progress" in fields else (200, _empty("reset"))

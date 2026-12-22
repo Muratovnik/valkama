@@ -2,26 +2,38 @@
 
 from __future__ import annotations
 
+import json
+import os
 import uuid
+from unittest import mock
 
-from server import store
-from server.planning import api, model, requests
+from server import session_transcript, store, transcript_roots
+from server.planning import (
+    api,
+    author_sessions,
+    calls,
+    live_sessions,
+    model,
+    requests,
+)
 from server.store_identity.metadata import read_store_metadata
 from tests.test_planning_held import FIELD
 from tests.test_planning_live_sessions import SessionsCase
-from tests.test_planning_live_work import ago
+from tests.test_planning_live_work import ago, confirmed
 
 READ = "/api/planning/turn-results"
 OPEN = READ + "/opened"
 
 
-class OwnerResultsTests(SessionsCase):
+class ResultsCase(SessionsCase):
     def results(self, **filters: list[str]) -> list[dict]:
         response = api.handle_get(self.conn, READ, filters)
         self.assertIsNotNone(response)
         assert response is not None
         return response[1]["items"]
 
+
+class OwnerResultsTests(ResultsCase):
     def opened_result(self, row: dict) -> None:
         status, _ = api.handle_post(
             self.conn, OPEN, {"event_id": row["event_id"], "session": row["session"]}
@@ -83,7 +95,20 @@ class OwnerResultsTests(SessionsCase):
         self.hook(second, "stop", ago(minutes=7))
         latest, earlier = self.results()
         self.assertEqual([second, first], [latest["session"], earlier["session"]])
-        self.assertEqual({"event_id", "session", "at", "client", "title", "reference"}, set(latest))
+        self.assertEqual(
+            {
+                "event_id",
+                "session",
+                "at",
+                "client",
+                "title",
+                "folder",
+                "reference",
+                "task",
+                "message",
+            },
+            set(latest),
+        )
         self.opened_result(earlier)
         self.conn.commit()
         second_window = store.connect()
@@ -187,3 +212,139 @@ class OwnerResultsTests(SessionsCase):
         self.assertEqual([], self.results())
         self.hook(session, "stop", ago(minutes=2))
         self.assertEqual([session], [row["session"] for row in self.results()])
+
+
+def said(session: str, text: str, *, ends: bool = False) -> dict:
+    """One message of the agent in its journal; `ends` marks the answer that ended a turn."""
+
+    body = {"role": "assistant", "content": [{"type": "text", "text": text}]}
+    return {
+        "sessionId": session,
+        "type": "assistant",
+        "message": body | ({"stop_reason": "end_turn"} if ends else {}),
+        "timestamp": "2026-11-01T10:22:51Z",
+    }
+
+
+class NamedResultTests(ResultsCase):
+    """What a row calls the session and quotes of it, both from the session's own journal."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        session_transcript._messages.clear()
+        self.addCleanup(session_transcript._messages.clear)
+        self.enterContext(
+            mock.patch.object(transcript_roots, "read_roots", return_value=(self.directory,))
+        )
+
+    def ended(self, *records: dict, folder: str = "", session: str = "") -> tuple[str, str]:
+        """A session whose turn ended, with a journal that begins by proving whose it is."""
+
+        session = session or str(uuid.uuid4())
+        path = os.path.join(self.directory, f"{session}.jsonl")
+        self.write(path, said(session, "Starting."), *records)
+        self.hook(
+            session,
+            "session-start",
+            ago(minutes=30),
+            transcript_path=path,
+            **({"cwd": folder} if folder else {}),
+        )
+        self.hook(session, "user-prompt-submit", ago(minutes=9))
+        self.hook(session, "stop", ago(minutes=2))
+        self.conn.commit()
+        return session, path
+
+    def names(self, session: str) -> dict[str, tuple[str | None, str | None]]:
+        """The title and the folder every read a person sees gives this session."""
+
+        live = next(row for row in self.listed() if row["session"] == session)
+        result = next(row for row in self.results() if row["session"] == session)
+        with calls.bind(confirmed(session), "create_work_item_request"):
+            asked = requests.create(
+                self.conn, self.item(), kind="question", prompt="?", fields=[FIELD], author="claude"
+            )
+        payload = {"request": asked}
+        author_sessions.enrich(self.conn, payload)
+        author = payload["request"]["author_session"]
+        _, page = session_transcript.read(self.conn, {"session_id": [session]}, named=True)
+        return {
+            "live": (live["title"], live["folder"]),
+            "result": (result["title"], result["folder"]),
+            "question": (author.get("title"), author.get("folder")),
+            "conversation": (page["name"]["title"], page["name"]["folder"]),
+        }
+
+    def test_one_session_has_one_name_wherever_it_is_read(self) -> None:
+        folder = os.path.join(self.directory, "orchard")
+        named, _ = self.ended({"type": "ai-title", "aiTitle": "Build the demo"}, folder=folder)
+        found = self.names(named)
+        self.assertEqual({"Build the demo"}, {title for title, _ in found.values()}, found)
+
+        bare, _ = self.ended(folder=folder)
+        found = self.names(bare)
+        self.assertEqual({(None, "orchard")}, set(found.values()), found)
+
+    def test_a_task_the_turn_wrote_to_stands_beside_the_name_and_does_not_replace_it(self) -> None:
+        session, _ = self.ended({"type": "ai-title", "aiTitle": "Build the demo"})
+        ref = self.item()
+        self.conn.execute(
+            "UPDATE sessions SET work_item_id=? WHERE id=?", (self.identity(ref), session)
+        )
+        (row,) = self.results()
+        self.assertEqual("Build the demo", row["title"])
+        self.assertEqual(ref, row["reference"])
+        self.assertTrue(row["task"])
+
+    def test_a_row_quotes_the_answer_that_ended_the_turn_and_not_what_was_said_since(self) -> None:
+        session = str(uuid.uuid4())
+        self.ended(
+            said(session, "The demo is up.\n\nSee the port below.", ends=True),
+            said(session, "Looking at the next thing."),
+            # What its tools have read since: more than the page of a transcript holds.
+            *[{"sessionId": session, "type": "user", "content": "x" * 200_000}] * 4,
+            session=session,
+        )
+        (row,) = self.results()
+        self.assertEqual("The demo is up.\n\nSee the port below.", row["message"])
+
+    def test_a_journal_with_no_marked_answer_gives_its_latest_message(self) -> None:
+        session = str(uuid.uuid4())
+        self.ended(said(session, "Done."), session=session)
+        self.assertEqual("Done.", self.results()[0]["message"])
+
+    def test_a_long_message_is_cut_at_a_word_and_a_control_sign_is_dropped(self) -> None:
+        session = str(uuid.uuid4())
+        self.ended(said(session, "a\x07b " + "word " * 400, ends=True), session=session)
+        message = self.results()[0]["message"]
+        self.assertTrue(message.startswith("a b word word"))
+        self.assertTrue(message.endswith("word…"))
+        self.assertLessEqual(len(message), 601)
+
+    def test_a_journal_that_did_not_change_is_not_read_again(self) -> None:
+        session = str(uuid.uuid4())
+        _, path = self.ended(said(session, "First.", ends=True), session=session)
+        self.assertEqual("First.", self.results()[0]["message"])
+        with mock.patch.object(session_transcript, "Window") as window:
+            self.assertEqual("First.", self.results()[0]["message"])
+        window.assert_not_called()
+        self.write(path, said(session, "Second.", ends=True))
+        self.assertEqual("Second.", self.results()[0]["message"])
+
+    def test_a_missing_journal_and_one_outside_the_roots_say_nothing(self) -> None:
+        session = str(uuid.uuid4())
+        _, path = self.ended(said(session, "Kept private.", ends=True), session=session)
+        outside = os.path.join(self.directory, "other")
+        with mock.patch.object(transcript_roots, "read_roots", return_value=(outside,)):
+            (row,) = self.results()
+        self.assertIsNone(row["message"])
+        self.assertIsNone(row["title"])
+        os.remove(path)
+        live_sessions._titles.clear()
+        self.assertIsNone(self.results()[0]["message"])
+
+    def test_the_text_of_a_message_enters_no_table(self) -> None:
+        session = str(uuid.uuid4())
+        self.ended(said(session, "Nothing of this is stored.", ends=True), session=session)
+        self.assertTrue(self.results()[0]["message"])
+        self.assertNotIn("Nothing of this", json.dumps(list(self.conn.iterdump())))

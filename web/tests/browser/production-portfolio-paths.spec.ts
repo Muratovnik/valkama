@@ -172,6 +172,9 @@ test('retry saves the opened turn without reopening it or answering a question',
     client: 'claude',
     at: '2026-03-05T05:42:00Z',
     reference: 'MAIN-264',
+    task: 'Sample task',
+    folder: 'sample',
+    message: null,
   }
   const receipts: unknown[] = []
   await page.route('**/api/planning/turn-results**', (route) => {

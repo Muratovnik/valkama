@@ -18,7 +18,10 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
     client: 'claude',
     at: '2026-03-10T12:00:00Z',
     reference: workItemRef.reference,
-    title: 'Delivery check',
+    task: 'Delivery check',
+    title: 'Keep both channels',
+    folder: 'sample',
+    message: 'Both channels are kept.',
   }
   const done = 'The delivery log now keeps both channels.'
   const { dialog, requests, record } = await openKinds(page, [review], 390, {
@@ -45,7 +48,7 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
   expect(receipts).toHaveLength(0)
   await dialog
     .getByRole('listitem')
-    .filter({ hasText: 'Delivery check' })
+    .filter({ hasText: 'Keep both channels' })
     .getByRole('button', { name: /^Open /u })
     .click()
   await expect.poll(() => openedLinks(page)).toEqual(['claude://code/continue?session=local_1'])

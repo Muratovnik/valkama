@@ -17,6 +17,7 @@ import json
 import os
 import re
 import secrets
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import BinaryIO
 
@@ -28,6 +29,10 @@ PREVIEW_LIMIT = 3072
 WINDOW = 512 * 1024
 MAX_LINE = MESSAGE_LIMIT
 MAX_ROWS = 1024
+#: How far back the answer that ended a turn is looked for: a turn going on now stands after it,
+#: with every result its tools have read.
+_ANSWER_TAIL = 4 * 1024 * 1024
+_ANSWER_ROWS = 8 * MAX_ROWS
 MAX_ANCESTORS = 8
 _IMAGE_URL = re.compile(
     rb'("image_url"[ \t\r]*:[ \t\r]*")data:image/[a-zA-Z0-9.+-]{1,48};base64,[A-Za-z0-9+/]+={0,2}"'
@@ -180,27 +185,47 @@ class Window:
     def _latest_tools(self, most: int) -> list[dict]:
         """The last calls in complete lines of the tail, oldest first."""
 
-        start = max(0, self.size - MAX_LINE)
+        tools: list[dict] = []
+        for block in self._latest(tail=MAX_LINE, rows=MAX_ROWS, tools_only=True):
+            if "name" not in block:
+                continue
+            tool = {"name": block["name"]}
+            if "description" in block:
+                tool["description"] = block["description"].encode("utf-8", "replace").decode()
+            tools.append(tool)
+            if len(tools) == most:
+                break
+        return tools[::-1]
+
+    def last_message(self) -> str:
+        """The answer that ended the latest finished turn, or empty when the tail has none.
+
+        What the agent has said since, in a turn still going, is passed over for it. A journal
+        whose client marked no such answer gives the latest message.
+        """
+
+        latest = ""
+        for block in self._latest(tail=_ANSWER_TAIL, rows=_ANSWER_ROWS):
+            if block["kind"] != "assistant" or not (text := str(block.get("text", "")).strip()):
+                continue
+            if block.get("final"):
+                return text
+            latest = latest or text
+        return latest
+
+    def _latest(self, *, tail: int, rows: int, tools_only: bool = False) -> Iterator[dict]:
+        """The blocks in complete lines of the last `tail` bytes, newest first."""
+
+        start = max(0, self.size - tail)
         data = self._read(start, self.size - start)
         low = 0 if not start or self._read(start - 1, 1) == b"\n" else data.find(b"\n") + 1
         high = data.rfind(b"\n")
-        tools: list[dict] = []
-        for _ in range(MAX_ROWS):
+        for _ in range(rows):
             if high <= low:
-                break
+                return
             pos = max(low, data.rfind(b"\n", low, high) + 1)
-            blocks = self._blocks(data[pos:high], tools_only=True)
-            for block in reversed(blocks or []):
-                if "name" not in block:
-                    continue
-                tool = {"name": block["name"]}
-                if "description" in block:
-                    tool["description"] = block["description"].encode("utf-8", "replace").decode()
-                tools.append(tool)
-                if len(tools) == most:
-                    return tools[::-1]
+            yield from reversed(self._blocks(data[pos:high], tools_only=tools_only) or [])
             high = pos - 1
-        return tools[::-1]
 
     def detail(self, token: str) -> dict:
         cursor, separator, signed = token.partition(":")

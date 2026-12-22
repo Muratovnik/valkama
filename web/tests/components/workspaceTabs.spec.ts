@@ -164,6 +164,15 @@ describe('workspace destinations', () => {
     expect(parts).toEqual([label.slice(0, -end.length), end])
   })
 
+  it('calls a conversation what its session goes by now, whatever opened it', () => {
+    const state = workspace()
+    state.openTranscript({ client: 'codex', session_id: '01a29a4e-67c5-7000-8000-000000000001' })
+    const [opened] = state.tabs.value.slice(-1)
+    expect(opened.label).toBe('codex · 01a29a4e-67c5')
+    state.nameConversation(opened.key, 'Build the demo')
+    expect(state.tabs.value.at(-1)?.label).toBe('Build the demo')
+  })
+
   it('updates the same conversation and distinguishes equal titles from separate spaces', () => {
     const state = workspace()
     const first = { session_id: 'one' }

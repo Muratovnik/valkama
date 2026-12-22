@@ -4062,6 +4062,13 @@ cover a space's whole stack even when opened from a filtered report. The chip
 there names only the space, and the subtitle explains which filters were set
 aside. Results keep the task filters within the primary store. For an attached
 space, say that results are unavailable and offer all primary results.
+A result is called what the live queue calls its session, and so are the session that asked a
+question and the tab of a conversation, whatever opened it: its title, else its folder with the
+start of its id, «orchard · 01a29a4e-67c5», since several sessions stand in one folder. The queue
+adds an id to a folder only where two of its rows share one. Under the name stand two lines of
+the agent's last message, as words alone: it is quoted, so nothing in it can be pressed or
+loaded. The task the turn worked on comes after them, before the client and the time; it named
+the row before, and one session read as two.
 If any source failed, name it and offer another read alongside available
 questions and findings. Qualify counts as lower bounds. When none could be
 read, report a failed read and an unknown count.

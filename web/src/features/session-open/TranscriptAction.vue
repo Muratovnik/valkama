@@ -48,6 +48,7 @@ function show() {
     class="transcript-read"
     size="inline"
     variant="text"
+    :flush="Boolean(sessionTitle)"
     :aria-label="words"
     @click="show"
   >
@@ -56,7 +57,11 @@ function show() {
         name="message-square"
         :size="16"
       />
-      <span class="transcript-id">{{ shortId }}</span>
+      <span
+        class="transcript-id"
+        :class="{ 'is-name': sessionTitle }"
+        >{{ shortId }}</span
+      >
     </slot>
   </VButton>
   <VButton
@@ -96,5 +101,10 @@ function show() {
   text-align: start;
   overflow-wrap: anywhere;
   white-space: normal;
+
+  /* A name is words; only an identifier is set as code. */
+  &.is-name {
+    font-family: inherit;
+  }
 }
 </style>

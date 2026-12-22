@@ -157,7 +157,7 @@ class BrowserAuthorTests(AnswerCase):
             "space_key": ["QST"],
             "data_scope_id": [routing.metadata["data_scope_id"]],
         }
-        with mock.patch.object(live_sessions, "titles", wraps=live_sessions.titles) as read_names:
+        with mock.patch.object(live_sessions, "names", wraps=live_sessions.names) as read_names:
             listed = interactions.request_list(routing, {**scope, "limit": ["1"]})
         read_names.assert_called_once()
         self.assertEqual(2, listed["total"])

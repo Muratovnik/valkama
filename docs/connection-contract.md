@@ -2636,8 +2636,8 @@ The answer carries ids, the names and numbers a card already shows, times and co
 It holds no path and no folder. The one text from a transcript is an executor's
 `title`: Claude Code writes the name it shows for a session into the session's
 transcript, a name a person gave winning over the one it made, and the server reads it
-from the file's tail, where the live work reads it, and keeps it nowhere. Another
-client's transcript is not read, so a Codex session's `title` is `null`. A transcript is
+from the file's tail, where the live work reads it, and keeps it nowhere. A Codex session's
+comes from the index of thread names beside its rollouts. A transcript is
 read once per answer and again only after it changed, so a period of many sessions
 costs the status of their files once each has been read. Because a person can rename a
 session, the `title` is one of two values in the answer that two reads of the same rows may
@@ -3899,8 +3899,11 @@ ended or fell silent for more than a day leaves the frame.
 session's transcript, and the frame reads it from the end of that file: the name a
 person gave, or else the one the client made. It may say what the person asked for,
 so it is computed for the frame and kept nowhere: it never enters the store, a log
-or a diagnostic. Nothing else of a transcript's content is read for the frame, and
-another client's transcript is not read at all, so its sessions have `title: null`.
+or a diagnostic. Nothing else of a transcript's content is read for the frame. Codex keeps
+its thread names in an index beside its rollouts, which is read the same way; another client's
+files are not read. A session with no such name goes by the label the store has for it, else
+has `title: null`. Turn results, a question's `author_session` and an open transcript name a
+session from the same place.
 
 **Order.** Spaces by key. In a space, a row that is another row's parent is a
 group: the groups come first, by the place of their state in its workflow and
@@ -4649,12 +4652,17 @@ claims stay live. A `failed` session stays failed until a session start.
 
 `GET /api/planning/turn-results` lists the last completed top-level turn of each
 local session whose result has yet to be opened. `items` contains at most 25 rows,
-newest first, with `session`, `event_id`, `at`, `client` and nullable task `reference`
-and `title`. `has_more` indicates a further page after these results are opened. The
+newest first, with `session`, `event_id`, `at`, `client`, the nullable `reference` and
+title (`task`) of its one task, the session's own nullable `title`, its `folder` and
+`message`. The title and the folder are those of the live-work frame. `message` is how the
+answer that ended the turn begins, at most 600 characters of its markdown and «…» where it is
+cut, or `null` with no journal to read. `has_more` indicates a further page after these results are opened. The
 optional `data_scope_id` and `space_key` identify a space together. `project_id`,
 repeated `task_kind` and `task_label` narrow the list as they narrow its questions.
 A session without an unambiguous work item appears only in the unfiltered list.
-No transcript or local folder is read or returned by the result endpoints.
+The message is read from the end of the session's transcript at each change of the file and kept
+nowhere, so the list answers only a same-origin fetch of the web client, as a transcript does
+(403 otherwise). The folder is its last part alone, never a path.
 
 After an opening through Valkama, `POST /api/planning/turn-results/opened` takes the
 exact `{session, event_id}` and returns `{event_id}`. Repeating it has no effect on a

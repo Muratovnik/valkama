@@ -433,6 +433,16 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 else:
                     self.assertEqual(400, status)
 
+    def test_only_the_web_client_reads_what_the_turn_results_quote(self) -> None:
+        for site in ({}, {"Sec-Fetch-Site": "cross-site"}):
+            with self.subTest(site=site):
+                client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+                self.addCleanup(client.close)
+                client.request("GET", "/api/planning/turn-results", headers=site)
+                response = client.getresponse()
+                self.assertEqual(403, response.status)
+                self.assertNotIn("items", json.loads(response.read()))
+
     def test_only_local_discussion_links_to_a_session_even_with_colliding_ids(self) -> None:
         for name, path in (("primary", self.primary), ("attached", self.attached)):
             with mock.patch.dict(os.environ, {"VALKAMA_DB": str(path)}):
