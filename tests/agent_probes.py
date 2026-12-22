@@ -699,20 +699,22 @@ class Inputs:
     claude_md: Path
     codex_agents: Path
     coordinator: Path
+    #: Kept from the start of the run: importing the `tests` package on the way moves it.
+    home: Path = dataclasses.field(default_factory=Path.home)
 
     @property
     def claude_dir(self) -> Path:
         configured = os.environ.get("CLAUDE_CONFIG_DIR")
-        return Path(configured) if configured else Path.home() / CLAUDE_DIR
+        return Path(configured) if configured else self.home / CLAUDE_DIR
 
     @property
     def codex_dir(self) -> Path:
         configured = os.environ.get("CODEX_HOME")
-        return Path(configured) if configured else Path.home() / CODEX_DIR
+        return Path(configured) if configured else self.home / CODEX_DIR
 
     @property
     def agents_skills(self) -> Path:
-        return Path.home() / ".agents" / "skills"
+        return self.home / ".agents" / "skills"
 
 
 #: Windows' known folder of the user's profile, `FOLDERID_Profile`.

@@ -1092,6 +1092,7 @@ class CallerSessionTests(unittest.TestCase):
                 claude_md=paths["claude"] / "CLAUDE.md",
                 codex_agents=paths["codex"] / "AGENTS.md",
                 coordinator=paths["coordinator"],
+                home=user,
             )
             patched = {
                 "USERPROFILE": str(user),

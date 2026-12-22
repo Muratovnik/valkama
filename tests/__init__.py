@@ -19,9 +19,13 @@ step takes the commit records waiting there for an hour into its store and
 deletes them on the next pass. `tests/isolated.py gates` moved it for the gates
 only, and a fixture that set its own covered its own tests only; a targeted run
 of any other module reached the owner's registry. A module that sets
-`LOCALAPPDATA` itself still wins, since it does so after this has run. `HOME` and
-`USERPROFILE` stay: a test that commits needs the caller's Git identity, and the
-registry falls back to them only when `LOCALAPPDATA` is not set at all.
+`LOCALAPPDATA` itself still wins, since it does so after this has run.
+
+`HOME` and `USERPROFILE` move into an empty home of the suite's own, as
+`tests/isolated.py gates` moves them. The owner's settings are read from
+`~/.valkama/config.json`: a targeted run on a machine where that file existed took
+the owner's switches for its own, so a step the owner had turned on ran beside the
+one under test. The Git identity a commit needs comes from the file below.
 
 `GIT_CONFIG_GLOBAL` moves too, to a file of the suite's own that holds only the
 caller's identity and the directories it marked safe. `valkama git-hook install`
@@ -64,10 +68,16 @@ os.environ["VALKAMA_DB"] = SUITE_STORE
 # never be opened refuse rather than convert. Recorded here, before any test can
 # redirect the home directory. The isolated runner already moved HOME, so
 # preserve the path it recorded in the original profile.
-_PROFILE_STORE = os.path.join(os.path.expanduser("~"), ".valkama", "valkama.sqlite3")
-os.environ["VALKAMA_TEST_PROFILE_STORE"] = _PROFILE_STORE
+#: The store of the home the process was started with, read before the move below.
+PROFILE_STORE = os.path.join(os.path.expanduser("~"), ".valkama", "valkama.sqlite3")
 if not os.environ.get("VALKAMA_PROTECTED_STORE"):
-    os.environ["VALKAMA_PROTECTED_STORE"] = _PROFILE_STORE
+    os.environ["VALKAMA_PROTECTED_STORE"] = PROFILE_STORE
+#: The home of a test process: empty, as in a new profile.
+SUITE_HOME = os.path.join(_SUITE_ROOT, "home")
+os.makedirs(SUITE_HOME)
+# The default store of that home refuses too: a test that cleared `VALKAMA_DB` would
+# otherwise share it, unnoticed, with every other test that did.
+os.environ["VALKAMA_TEST_PROFILE_STORE"] = os.path.join(SUITE_HOME, ".valkama", "valkama.sqlite3")
 
 #: The `LOCALAPPDATA` the process was started with, read before the move below,
 #: and `None` where there was none. Only for what must find the machine's real
@@ -125,6 +135,14 @@ def _carried_git_settings() -> str:
 with open(SUITE_GIT_CONFIG, "w", encoding="utf-8", newline="\n") as _file:
     _file.write(_carried_git_settings() + SUITE_GIT_SETTINGS)
 os.environ["GIT_CONFIG_GLOBAL"] = SUITE_GIT_CONFIG
+
+#: The variables that name the home directory, as the process was started with them,
+#: and `None` for one that was not set. Only for a client the live commit check starts,
+#: which must find the logins of whoever runs it.
+CALLER_HOME = {name: os.environ.get(name) for name in ("HOME", "USERPROFILE")}
+# Moved after the Git settings above are read, since Git finds the caller's file through
+# the caller's home.
+os.environ.update(dict.fromkeys(CALLER_HOME, SUITE_HOME))
 # A test must never put an icon in the tray or reach a real user runtime root.
 os.environ["VALKAMA_NO_TRAY"] = "1"
 # Nor a toast on the desktop of whoever runs the suite: every process a test starts
