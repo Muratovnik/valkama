@@ -7,13 +7,19 @@
  * and wherever nothing can be, as in a test without layout — the answer is
  * empty and the stylesheet's own fallback track applies. Count every state, even folded ones.
  * Folding changes just one track, without rewrapping the neighbouring cards.
+ *
+ * The scroller is measured as it is mounted, and by the observer from then on. The observer's
+ * first answer can come a frame late, and the board was painted at the fallback width before
+ * it moved to its own.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
 
 import { columnWidth } from '@/widgets/work-item-views/utils/boardColumns.ts'
+
+const pixels = (value: string) => Number.parseFloat(value) || 0
 
 export function useColumnFit(
   scroller: Ref<HTMLElement | null>,
@@ -23,11 +29,21 @@ export function useColumnFit(
   const available = ref(0)
   const gap = ref(0)
 
-  useResizeObserver(scroller, ([entry]) => {
-    available.value = entry.contentRect.width
+  function measure(width: number) {
+    available.value = width
     const element = track.value
-    gap.value = element === null ? 0 : Number.parseFloat(getComputedStyle(element).columnGap) || 0
-  })
+    gap.value = element === null ? 0 : pixels(getComputedStyle(element).columnGap)
+  }
+  watch(
+    scroller,
+    (element) => {
+      if (element === null) return
+      const { paddingLeft, paddingRight } = getComputedStyle(element)
+      measure(Math.max(0, element.clientWidth - pixels(paddingLeft) - pixels(paddingRight)))
+    },
+    { immediate: true, flush: 'post' },
+  )
+  useResizeObserver(scroller, ([entry]) => measure(entry.contentRect.width))
 
   const width = computed(() => columnWidth(available.value, count(), gap.value))
   return {
