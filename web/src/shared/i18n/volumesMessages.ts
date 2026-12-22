@@ -20,8 +20,9 @@ export const volumesMessages = {
     },
     filter: {
       kind: 'Kind',
-      placeholder: 'Find kind or label',
-      field: 'Filter tasks',
+      goal: 'Goal',
+      placeholder: 'Find goal, kind or label',
+      field: 'Find a goal or filter tasks',
       empty: 'No labels in this scope',
       noMatch: 'No matches',
       full: 'Remove a filter before adding another.',
@@ -35,6 +36,15 @@ export const volumesMessages = {
     incomplete: 'Choose the first and the last day of the period.',
     ownStore:
       'Goals, work outside goals, the flow and the estimates count the main store’s spaces only.',
+    verdict: {
+      open: '{count} open task. | {count} open tasks.',
+      moved: 'In {days} days {created}, {closed}.',
+      quiet: 'In {days} days no task came and none closed.',
+      growing: 'The debt grows.',
+      converging: 'The debt shrinks.',
+      steady: 'The debt holds.',
+      ownStore: 'Main store only.',
+    },
     numbers: {
       previous: 'Previous snapshot',
       current: 'Current snapshot',
@@ -65,7 +75,7 @@ export const volumesMessages = {
       spent: 'Spent',
       spentAll: 'Including cancelled',
       measures:
-        'Spend covers agent time and new tokens over the goal’s lifetime. “Left” uses historical completed tasks.',
+        'Spend covers agent time, new tokens and their estimated API cost over the goal’s lifetime. “Spent” leaves out cancelled tasks; “Including cancelled” is the total the goal’s card and Analytics show. “Left” uses historical completed tasks.',
       tokensUnit: '{value} token | {value} tokens',
       remaining: 'Left',
       sortBy: 'Sort by {column}',
@@ -193,8 +203,9 @@ export const volumesMessages = {
     },
     filter: {
       kind: 'Тип',
-      placeholder: 'Найти тип или метку',
-      field: 'Фильтр задач',
+      goal: 'Цель',
+      placeholder: 'Найти цель, тип или метку',
+      field: 'Найти цель или отобрать задачи',
       empty: 'В этой выборке нет меток',
       noMatch: 'Совпадений нет',
       full: 'Чтобы добавить новое условие, снимите одно из выбранных.',
@@ -208,6 +219,15 @@ export const volumesMessages = {
     incomplete: 'Выберите первый и последний день периода.',
     ownStore:
       'Цели, работа вне целей, поток и оценки считают только пространства основного хранилища.',
+    verdict: {
+      open: 'Открыта {count} задача. | Открыто {count} задачи. | Открыто {count} задач.',
+      moved: 'За {days} дней {created}, {closed}.',
+      quiet: 'За {days} дней задачи не добавлялись и не закрывались.',
+      growing: 'Долг растёт.',
+      converging: 'Долг сокращается.',
+      steady: 'Долг держится.',
+      ownStore: 'Только основное хранилище.',
+    },
     numbers: {
       previous: 'Предыдущий срез',
       current: 'Срез на сейчас',
@@ -239,7 +259,7 @@ export const volumesMessages = {
       spent: 'Потрачено',
       spentAll: 'С отменёнными',
       measures:
-        'Расход за весь срок цели — время агентов и новые токены. Оценка остатка опирается на ранее выполненные задачи.',
+        'Расход за весь срок цели — время агентов, новые токены и оценка их цены по API. «Потрачено» не считает отменённые задачи, «С отменёнными» — итог, как в карточке цели и в «Аналитике». Оценка остатка опирается на ранее выполненные задачи.',
       tokensUnit: '{value} токен | {value} токена | {value} токенов',
       remaining: 'Осталось',
       sortBy: 'Сортировать по столбцу «{column}»',

@@ -2854,8 +2854,9 @@ the focused row moves focus to the folded row. The tree draws its window from
 300 rows it could show, folded rows included, not from the rows it shows. Its
 first column is as wide as the deepest reference needs after its indent, so
 neither a fold nor a scroll moves a column.
-A goal's or a stage's row says under its title what it spent, as its row on the Volumes page
-says it. «Spent» excludes cancelled work. «Including cancelled» appears only if time, token count
+A goal's or a stage's row says under its title what it spent, in the time and tokens its row on
+the Volumes page says; the cost stands there and on the card. «Spent» excludes cancelled work.
+«Including cancelled» appears only if time, token count
 or measurement coverage changes. Each shows agent time and the
 tokens processed anew, «—» with its hint where usage was not counted, never 0. The list,
 card and Volumes table compare the full amounts before rounding. If compact numbers hide
@@ -5253,7 +5254,12 @@ questions window says one it skipped, from the same list of sources and in the s
 and why («BETA: Store could not be opened»). A read with no work that left a source out shows its
 zeros under those words rather than «No work matches these filters». The
 period strip offers today, this week, the past four weeks or the reader's own
-dates. The facet filter and its chips work as on Work. A task matches any
+dates. The facet filter and its chips work as on Work. Its field finds a goal or a stage too, by
+its number or a word of its title among those the table holds: the menu names them under «Goal»,
+after the kinds and labels. A goal is no value of the filter, so a pick narrows nothing and sets
+no chip. It clears the text, shows the goals section, opens the folded rows over the goal and puts
+the focus on its row, in sight; Enter there opens the card. The filter panel offers kinds and
+labels alone. A task matches any
 selected kind and must have every selected label. The filter offers labels of
 counted tasks, even under a goal or stage, and labels from the estimates.
 It keeps labels already seen for this scope and period and the labels in the
@@ -5261,6 +5267,15 @@ link, so narrowing the result leaves other choices available. Only matching task
 and goal rows. A goal's count at acceptance covers the whole goal, so under
 a filter it shows «—» and the reason. A choice updates the period, dates,
 kinds and labels in the address. Older links with one kind or label still work.
+
+One line over the numbers answers whether the work is kept up with: «214 open tasks. In 7 days
++58, −41. The debt grows.» It is the recent pace the flow section says, from the same field of the
+same answer, so the two never differ: open tasks, not goals or stages, and the last seven days up
+to today, whatever period is chosen, under the chosen kinds and labels. The debt grows where more
+tasks came than closed, shrinks where fewer did and holds only where as many did. There is no
+margin: both counts stand beside the word, and the flow's forecast turns at the same point. With
+nothing open the line says nothing of a debt. It counts the main store, and says «Main store
+only.» while an attached store holds work the numbers count.
 
 At the top, the current snapshot groups open categories, «Waiting for me» and «Commits on no
 card». The second group names its date range and shows Done and Cancelled. The figures align
@@ -5328,10 +5343,15 @@ tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ 
 the rows, → opens a folded row, ← folds an open one or goes to its parent, and Enter or a press
 opens the card. A row says where the goal stands, «closed N of M», how many tasks stood under it
 at acceptance (or at the start of work, which its hint says), what its work spent without the
-cancelled and with them — agent time and the tokens processed anew, the server's sums of
+cancelled and with them — agent time, the tokens processed anew and their estimated cost at API
+prices, the server's sums of
 everything under it — and what its open tasks have left by their estimates, rounded and marked
 «≈», with the done tasks the estimate is judged by under it. The time and token count each
-carry their unit, in the estimate as in the actual figures. A heading sorts the rows that share
+carry their unit, in the estimate as in the actual figures. A cost is marked as on the card: «≈»,
+«(partial)» where some of its tokens have no price, whose count its hint says, or some of the work
+began before usage was counted, and «no price» where nothing had one. «Spent» leaves cancelled
+tasks out, while the goal's card and Analytics count them, as «Including cancelled» does; the note
+over the table says so. A heading sorts the rows that share
 a parent by its column. A row past the fifth level stands at the fifth indent and names its
 parent. A row's name is its reference over its title, and what the row says of itself, the
 parent it names among it, stands under the title on the title's edge; the words keep a width of
@@ -5339,7 +5359,8 @@ their own whatever the indent takes while the table has room for them, so a deep
 reads on lines as long as a shallow one's. Beside the reference, a goal six levels down kept some
 54px of a 276px column and broke into six lines, and its parent stood at the cell's start, 182px
 left of its title. Where the table is too narrow for its headings on one line, a spend stands on
-two, its time over its tokens, and the column of names takes the room that gives; where even that
+lines of its own, time over tokens over cost, and the column of names takes the room that gives;
+where even that
 leaves a column past the frame, the words come down to their longest word and the figures' words
 to theirs, so at 1280 every column stands in the frame (Rows and tables). If the columns
 still need more space, each goal shows its name over labelled values. It keeps its depth,

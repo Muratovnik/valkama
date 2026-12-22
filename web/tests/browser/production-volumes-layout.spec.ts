@@ -27,7 +27,7 @@ import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { expectGoalMeasures } from './volumesSpendPage.ts'
+import { bandsAroundVerdict, expectGoalMeasures } from './volumesSpendPage.ts'
 
 const WIDTHS = [1280, 1024, 760, 620, 390, 320] as const
 
@@ -296,18 +296,9 @@ for (const lang of ['en', 'ru'] as const)
         for (const past of periods.options) expect.soft(past).toBeLessThanOrEqual(0.5)
         expect.soft(periods.sideways).toBeLessThanOrEqual(0)
 
-        // No room held between the bar and the numbers for days nobody chose.
-        const band = await page.evaluate(() => {
-          const controls = [
-            ...document.querySelectorAll(
-              '.period-bar :is([role="radiogroup"], [role="combobox"], button)',
-            ),
-          ].map((one) => one.getBoundingClientRect().bottom)
-          const first =
-            document.querySelector('[data-count-window]')?.getBoundingClientRect().top ?? 0
-          return first - Math.max(...controls)
-        })
-        expect.soft(band).toBeLessThanOrEqual(BAND + 0.5)
+        // No room held for days nobody chose over the line on the numbers, nor under it.
+        const bands = await bandsAroundVerdict(page)
+        for (const band of bands) expect.soft(band).toBeLessThanOrEqual(BAND + 0.5)
 
         // «Attach to a card» in the commits' frame before any sideways scroll.
         await page.locator('[data-number="commits"]').click()
@@ -395,7 +386,7 @@ for (const lang of ['en', 'ru'] as const)
         await record(info, `volumes layout ${lang} ${width}`, {
           spreads,
           periods,
-          band,
+          bands,
           attachPast,
           goal,
           goalsFit,

@@ -24,7 +24,7 @@ export const workItemUsageMessages = {
       onTheSide: 'on the side',
       lineMeaning:
         'Time spent includes waiting for a script within a turn. It excludes waiting for background work after a turn, for a person or for a computer to come back online.',
-      lineChildren: 'With the work of its items.',
+      lineChildren: 'With the work of its items, cancelled ones included.',
       fullElapsed: 'Time spent before rounding down is {time}.',
       fullAgentTime: 'Agent time before rounding down is {time}.',
       lineDetails: 'Show usage details.',
@@ -123,7 +123,7 @@ export const workItemUsageMessages = {
       onTheSide: 'попутно',
       lineMeaning:
         'В затраченное время входит ожидание скриптов в ходе работы. Паузы до ответа человека, время при выключенном компьютере и ожидание фоновой работы после завершения хода не учитываются.',
-      lineChildren: 'Вместе с работой над составом.',
+      lineChildren: 'Вместе с работой над составом, включая отменённые задачи.',
       fullElapsed: 'Затраченное время без сокращения — {time}.',
       fullAgentTime: 'Сумма времени агентов без сокращения — {time}.',
       lineDetails: 'Показать подробности расходов.',

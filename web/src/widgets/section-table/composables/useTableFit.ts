@@ -43,7 +43,8 @@
  * Each step is read in its own layout, and the browser paints the chosen one. The layout is read
  * as the box is drawn, before the browser lays that frame out: left to the first call of the
  * resize observer, which comes after it, a table that stacks counted as moved, 0.49 of a phone's
- * window for Agent decisions. It is read again when what the table holds changes (`holds`), when a font arrives and when the box changes size.
+ * window for Agent decisions. It is read again when what the table holds changes (`holds`), when a
+ * font arrives and when the box changes size.
  * A table of seven hundred rows took some 40 ms to lay out again, so a failed step's width is
  * cached. A step is retried once a wider frame brings the cached overflow within reach of the
  * headings. Each step applies the table's give before checking its core.

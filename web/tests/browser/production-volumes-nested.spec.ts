@@ -42,7 +42,7 @@ test('the filter offers a label found only inside a stage and the link restores 
   await page.goto(serializePlatformRoute({ module_id: 'volumes', scope: spaceScope }))
   const ready = page.locator('[data-number="ready"] [data-part="figure"]')
   await expect(ready).toHaveText('3')
-  await page.getByRole('combobox', { name: 'Filter tasks' }).click()
+  await page.getByRole('combobox', { name: 'Find a goal or filter tasks' }).click()
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   const choice = page.getByRole('option', { name: nested, exact: true })
   await expect(choice).toBeVisible()
