@@ -19,7 +19,10 @@ const SEEN_AT = '2026-11-18T10:00:00Z'
 /** A space whose one finding waits for the review; `held` keeps its next read from answering. */
 async function openReview(page: Page) {
   let seen = false
-  const held = Promise.withResolvers<void>()
+  let answer: (() => void) | undefined
+  const held = new Promise<void>((resolve) => {
+    answer = resolve
+  })
   const finding = <Item extends object>(item: Item) => ({
     ...item,
     state: BACKLOG,
@@ -39,7 +42,7 @@ async function openReview(page: Page) {
   await page.route('**/api/planning/work-item/apply', async (route) => {
     seen = true
     await page.route('**/api/planning?*', async (read) => {
-      await held.promise
+      await held
       await read.fallback()
     })
     await route.fulfill({
@@ -51,7 +54,7 @@ async function openReview(page: Page) {
   })
   await page.goto(boardRoute({ triage: true }))
   await expect.poll(() => shownTiles(page)).toEqual([workItemRef.reference])
-  return held.resolve
+  return () => answer?.()
 }
 
 for (const width of [1440, 390]) {

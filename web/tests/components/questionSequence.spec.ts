@@ -120,7 +120,8 @@ it('requires a separate send, shows the chosen effect and forgets the choice on 
   })
   const select = wrapper.getComponent(ChoiceSelect)
   // Send is the second press, so an answer that asks in the list promises nothing more here.
-  expect(select.props('options').map(({ label }) => label)).toEqual(['Return', 'Accept'])
+  const { options } = select.props() as unknown as { options: { label: string }[] }
+  expect(options.map(({ label }) => label)).toEqual(['Return', 'Accept'])
   await select.vm.$emit('update:modelValue', 'accept')
   await nextTick()
   expect(wrapper.text()).toContain('Check the file first')

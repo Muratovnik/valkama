@@ -19,7 +19,6 @@ vi.mock('@/widgets/work-item-inspector/utils/memorySource.ts', () => ({
 it('keeps every tab where it was drawn when agents and usage are read later', async () => {
   const agents = ref<number | null>(null)
   const usage = ref(false)
-  let shown: () => string[] = () => []
   const wrapper = mount(
     defineComponent({
       setup() {
@@ -30,12 +29,15 @@ it('keeps every tab where it was drawn when agents and usage are read later', as
           scrollToStart: () => {},
           writable: () => true,
         })
-        shown = () => sections.value.map((section) => section.value)
-        return () => null
+        return { sections }
+      },
+      render() {
+        return null
       },
     }),
     { global: { plugins: [createPinia(), createAppI18n('en')] } },
   )
+  const shown = () => wrapper.vm.sections.map((section) => section.value)
   const first = shown()
   expect(first).toHaveLength(4)
 
