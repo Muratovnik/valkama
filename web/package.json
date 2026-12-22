@@ -21,7 +21,7 @@
     "test:unit:files": "node tests/unitFiles.ts",
     "test:browser": "playwright test",
     "test:browser:allowed": "node scripts/check-install.mjs && node tests/browser/allowedRun.ts",
-    "typecheck": "node tests/staticCheck.ts tsc --project tsconfig.native.json && node tests/staticCheck.ts vue-tsc --build",
+    "typecheck": "node tests/staticCheck.ts typecheck",
     "preview": "vite preview"
   },
   "dependencies": {
