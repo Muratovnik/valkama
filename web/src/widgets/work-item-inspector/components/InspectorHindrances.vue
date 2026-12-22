@@ -46,7 +46,7 @@ const blockerTone = semanticStatePresentation({
         :stroke-width="2"
       />
       <div class="blocker-text">
-        <span class="blocker-label">{{ t('workItem.head.blockReason') }}</span>
+        <span class="blocker-label">{{ `${t('workItem.head.blockReason')} ` }}</span>
         <RichText
           :source="reason"
           inline
@@ -120,8 +120,8 @@ const blockerTone = semanticStatePresentation({
   overflow-wrap: anywhere;
 }
 
+/* The space after it is a character, so the line keeps it when it is copied or read out. */
 .blocker-label {
-  margin-inline-end: var(--space-1);
   color: var(--color-text-muted);
   font: var(--font-detail);
 }

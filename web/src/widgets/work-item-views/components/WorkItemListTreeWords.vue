@@ -16,7 +16,7 @@ defineProps<{
   <span
     v-if="matching"
     class="list-matching"
-    >{{ matching }}</span
+    >{{ ` ${matching}` }}</span
   >
   <span
     v-if="parent"
@@ -26,9 +26,9 @@ defineProps<{
 </template>
 
 <style scoped>
-/* After the title, on its line. */
+/* After the title, on its line; the space before it is a character, so it is copied with it. */
 .list-matching {
-  margin-inline-start: var(--space-2);
+  margin-inline-start: var(--space-1);
   color: var(--color-text-muted);
   font: var(--font-detail);
   white-space: nowrap;

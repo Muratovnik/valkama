@@ -169,7 +169,7 @@ defineExpose({
             >
               {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
             </a>
-            <time :datetime="entry.at">{{ entry.date }}</time>
+            · <time :datetime="entry.at">{{ entry.date }}</time>
           </li>
         </ul>
         <VButton

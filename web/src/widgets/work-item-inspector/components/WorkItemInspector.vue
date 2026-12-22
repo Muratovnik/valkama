@@ -652,7 +652,7 @@ defineExpose({ close, openFrom, dirty })
             >
               <div class="brief-destination">
                 <span>{{
-                  t('workBrief.destination', { session: payload.claim.executor.session })
+                  `${t('workBrief.destination', { session: payload.claim.executor.session })} `
                 }}</span>
                 <ExecutorLink
                   :holder="payload.claim.holder"
