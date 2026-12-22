@@ -35,6 +35,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useAnsweredItems } from '@/pages/planning/composables/useAnsweredItems.ts'
 import { useOpenCardModel } from '@/pages/planning/composables/useOpenCardModel.ts'
 import { usePlanningCardTrail } from '@/pages/planning/composables/usePlanningCardTrail.ts'
 import {
@@ -170,7 +171,8 @@ watch([() => props.requestsOpen, () => props.suspended], ([open, hidden], [wasOp
  * copy the whole space into the panel's payload.
  */
 const resource = shallowRef(createResource<PlanningReadModel>())
-const model = computed(() => resource.value.data)
+/** The space as read, with what the store has since answered about its items. */
+const model = useAnsweredItems(computed(() => resource.value.data))
 usePlanningDownloads(view, model)
 const stale = computed(() => resource.value.status === 'refreshing')
 const planning = ref<PlatformUiState>(uiLoading())

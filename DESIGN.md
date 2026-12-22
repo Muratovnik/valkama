@@ -2475,6 +2475,9 @@ space never lists another space's views.
 The filter panel holds the period, common conditions and facets together.
 «Waiting for my answer» selects tasks where an open question prevents a claim.
 «Awaiting triage» selects unreviewed work on this space's triage stack.
+A decision made on a card stands on the board as soon as the store confirms it: the tile goes to its
+new state or leaves the filter then, not when the space has been read again. A refused one leaves
+the tile where it is, with the reason on the card.
 «From another space» includes cards held elsewhere. Negate it to exclude them.
 «Workable» and «Has an assignee» can both be selected.
 
