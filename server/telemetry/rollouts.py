@@ -105,6 +105,16 @@ def size(path: str) -> int:
     return total
 
 
+def holds(path: str, offset: int) -> bool:
+    """Whether the file read up to `offset`, compressed since or not, still has those bytes."""
+
+    found = located(path)
+    try:
+        return found is not None and size(found) >= offset
+    except (OSError, *DAMAGED):
+        return False
+
+
 def first_line(path: str, limit: int) -> bytes:
     """The file's first line, at most `limit` bytes of it."""
 

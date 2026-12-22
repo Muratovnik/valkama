@@ -57,6 +57,11 @@ A Codex rollout: every record has `timestamp` and `payload`. `task_started` and
 changed. Input there includes the cache, so it is made non-overlapping here. Its first
 record, `session_meta`, names the account that created the thread (`creator_account_id`)
 and the client (`originator`); a `turn_context` opens each turn with its `effort`.
+A thread forked from another (`forked_from_id`) may start with that thread's history,
+written at once as the fork was made: its `token_count` events are the other thread's
+requests, counted there, and are skipped. The copy ends at the first turn started after
+the thread was made, which the time in both ids tells. `subagent_history_start_ordinal`
+does not part them: Codex moves it past the thread's own turns when it rewrites the file.
 
 What a record puts into the model's context is a step's `sources` (`usage_sources`): its class,
 subject, part and characters. A record that is no step, such as an attachment the clock skips
@@ -213,6 +218,13 @@ _DISTRIBUTION = re.compile(r"[A-Za-z0-9._-]{1,64}")
 _MODEL_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 #: A client's version as a record names it: numbers with dots and an optional tag.
 _VERSION = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}(?:[-+][A-Za-z0-9.]{1,32})?")
+#: What a rollout's memo holds of the history its thread was forked with (`_copied`).
+COPY = "copy"
+#: How long after its first record a forked rollout's copied history is stamped, at most:
+#: Codex writes it in one go, and a request of its own takes longer to answer.
+COPY_SECONDS = 2.0
+#: The start of a version 7 UUID: its time, in milliseconds.
+_ID_TIME = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4})-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}")
 #: The class a launch description declares in front of a colon.
 _LAUNCH_CLASS = re.compile(r"([A-Za-z][A-Za-z0-9_-]{0,31}):")
 #: What a keep-warm wake's message starts with, as the hooks that send one write it.
@@ -981,11 +993,38 @@ def _codex_part(usage: Mapping[str, object], memo: Mapping[str, object], at: flo
     )
 
 
+def _id_time(ident: object) -> str:
+    """When a version 7 UUID was made, as text that sorts by time; empty for any other id."""
+
+    found = _ID_TIME.fullmatch(ident) if isinstance(ident, str) else None
+    return found.group(1) if found else ""
+
+
+def _forked(at: float, payload: Mapping[str, object]) -> dict | bool:
+    """What tells the history a thread was forked with from its own; False for no fork."""
+
+    if not payload.get("forked_from_id"):
+        return False
+    return {"made": _id_time(payload.get("id")), "until": at + COPY_SECONDS}
+
+
+def _copied(at: float, memo: dict) -> bool:
+    """Whether a record at `at` is of the history the thread was forked with."""
+
+    copy = memo.get(COPY)
+    if copy and at > copy["until"]:
+        copy = memo[COPY] = False
+    return bool(copy)
+
+
 def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step | None:
     kind = payload.get("type")
     if kind in ("task_started", "task_complete", "turn_aborted"):
         memo.pop("continued_at", None)
     if kind == "task_started":
+        copy = memo.get(COPY)
+        if copy and _id_time(payload.get("turn_id")) >= (copy["made"] or "~"):
+            memo[COPY] = False
         # A client that attributes turns names the agent that started one, whatever its
         # trigger says: a parent's turn in a child thread is triggered as a person's is.
         # One that writes no attribution (up to 0.162) names nobody, and in a child thread
@@ -1019,6 +1058,8 @@ def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step |
     if cumulative == previous:
         return None
     memo["cumulative"] = dict(cumulative)
+    if _copied(at, memo):
+        return None
     info = payload.get("info")
     last = info.get("last_token_usage") if isinstance(info, Mapping) else None
     if not isinstance(last, Mapping):
@@ -1104,6 +1145,8 @@ def _codex_record(
     """The step a Codex record is, before what it puts into the context."""
 
     if kind == "session_meta":
+        # A copied history brings the other thread's `session_meta` after the thread's own.
+        memo.setdefault(COPY, _forked(at, payload))
         surface = place.codex_place(payload.get("originator")).opened_in
         account = _word(payload.get("creator_account_id"), _ACCOUNT_ID)
         return Step(

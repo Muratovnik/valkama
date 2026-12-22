@@ -106,19 +106,11 @@ class _Holder:
         it was read from are still there. A run whose file is gone with no archive keeps
         being read in name only, since no reader finds it again.
 
-        The bytes are counted as reading gives them (`rollouts.size`), and a rollout Codex
-        compressed since is the same file (`rollouts.located`): `read_offset` counts the
-        decompressed stream."""
+        `read_offset` counts the decompressed stream, and so does `rollouts.holds`."""
 
-        if not self.readable or self.path is None:
-            return False
-        found = rollouts.located(self.path)
-        if found is None:
-            return False
-        try:
-            return rollouts.size(found) >= self.read_offset
-        except (OSError, *rollouts.DAMAGED):
-            return False
+        return (
+            self.readable and self.path is not None and rollouts.holds(self.path, self.read_offset)
+        )
 
 
 def _holder(conn: sqlite3.Connection, number: int) -> _Holder | None:

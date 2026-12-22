@@ -13,6 +13,14 @@ from server.telemetry.usage_steps import PEER, PROMPT, Step, codex_step
 from server.telemetry.usage_targets import CLAUDE, CODEX, Finder, Target
 from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
 
+#: Ids of version 7, which begin with their time: a thread, a turn it ran, two threads forked
+#: from it later and the turn each fork started after that.
+EARLIER_THREAD = "019f0000-0000-7000-8000-000000000001"
+EARLIER_TURN = "019f0000-1000-7000-8000-000000000002"
+FORK = "019f0001-0000-7000-8000-000000000003"
+FORK_REWRITTEN = "019f0001-0000-7000-8000-000000000004"
+OWN_TURN = "019f0001-0300-7000-8000-000000000005"
+
 
 class CodexCase(Case):
     def rollout(self, thread: str = "sess-1", folder: str = "2030/03/04", **meta: str) -> CodexRun:
@@ -131,6 +139,47 @@ class CodexTests(CodexCase):
         self.assertEqual(90 + 100, self.tokens("input_tokens"))
         self.assertEqual(110, self.tokens("cached_read_tokens"))
         self.assertEqual(3, self.tokens("output_tokens"))
+
+    def test_a_forked_thread_leaves_the_history_copied_into_it_to_its_own_thread(self) -> None:
+        # Codex stamps the whole copy with the fork's moment, under turns of the thread it
+        # came from: one with a made-up id, one with a random id, one started before.
+        copied = ("rollout-2", "3f0c2a51-7d2e-4c55-9a41-0b8f6c1d2e3f", EARLIER_TURN)
+        # The thread's own turn may have the same stamp: Codex rewrites a file under one time.
+        for name, own_at in (("later", 12.0), ("under the copy's time", 0.4)):
+            with self.subTest(case=name):
+                thread = FORK if own_at > 1 else FORK_REWRITTEN
+                run = self.rollout(thread, forked_from_id=EARLIER_THREAD)
+                run.meta(0.1, EARLIER_THREAD)
+                spent = 1_000_000
+                for turn in copied:
+                    run.started(0.2, turn=turn)
+                    spent += 50_000
+                    run.token_count(
+                        0.2,
+                        {"input_tokens": spent, "output_tokens": 500},
+                        {"input_tokens": 50_000, "output_tokens": 500},
+                    )
+                run.started(0.3, turn=OWN_TURN)
+                run.settings(0.3)
+                run.token_count(
+                    own_at,
+                    {"input_tokens": spent + 700, "output_tokens": 507},
+                    {"input_tokens": 700, "output_tokens": 7},
+                )
+                run.complete(own_at)
+                self.read()
+                self.assertEqual(700, self.tokens("input_tokens", thread))
+                self.assertEqual(7, self.tokens("output_tokens", thread))
+
+    def test_a_forked_thread_whose_turns_say_no_time_counts_what_follows_the_copy(self) -> None:
+        run = self.rollout(FORK, forked_from_id=EARLIER_THREAD)
+        run.settings(0.1)
+        run.started(0.1)
+        run.token_count(0.1, {"input_tokens": 900}, {"input_tokens": 900})
+        run.started(5)
+        run.token_count(15, {"input_tokens": 940}, {"input_tokens": 40})
+        self.read()
+        self.assertEqual(40, self.tokens("input_tokens", FORK))
 
     def test_a_rollout_with_records_ignores_its_token_counts(self) -> None:
         run = self.rollout()
