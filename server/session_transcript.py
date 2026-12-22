@@ -358,7 +358,11 @@ def _empty(state: str) -> dict:
 
 
 def read(
-    conn: sqlite3.Connection, parameters: Mapping[str, list[str]], *, continuation: bool = False
+    conn: sqlite3.Connection,
+    parameters: Mapping[str, list[str]],
+    *,
+    continuation: bool = False,
+    finals: bool = False,
 ) -> tuple[int, dict]:
     """Resolve both the client and the file again for every page, poll or detail."""
 
@@ -373,7 +377,7 @@ def read(
     try:
         source = _resolve(conn, fields)
         with _verified(source, conn) as (verified, handle):
-            window = Window(verified, handle, continuation=continuation)
+            window = Window(verified, handle, continuation=continuation, finals=finals)
             if "progress" in fields:
                 return 200, window.progress()
             if "detail" in fields:

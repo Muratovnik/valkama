@@ -9,7 +9,7 @@ import { drawnBox } from './edges.ts'
 export async function expectCallHeading(page: Page, entry: string, name: string) {
   const at = {
     root: `[data-transcript-entry="${entry}"]`,
-    texts: { name: 'strong' },
+    texts: { name: '[data-transcript-call]' },
     marks: { sign: '[data-dimension="transcript-result"]' },
   }
   const measured = await measure(page, at)

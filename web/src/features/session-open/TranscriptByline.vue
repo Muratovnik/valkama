@@ -1,4 +1,11 @@
 <script setup lang="ts">
+/**
+ * Who or what a row of the conversation is: a speaker, or a call with its number, its
+ * outcome and its time. A call is a line of the log, so its name, marked
+ * `data-transcript-call`, has the weight of the words around it, and a speaker's is strong.
+ * An outcome the reader may have to act on stands in words. One that went as expected is a
+ * dot with its words in a hint.
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -12,19 +19,23 @@ const props = defineProps<{
   at?: string
   callNumber?: number
   description?: string
-  result?: 'ok' | 'error' | 'received' | 'unknown'
+  result?: 'ok' | 'error' | 'received' | 'waiting' | 'unknown'
 }>()
 const { t } = useI18n()
 const messages = {
   ok: 'transcript.ok',
   error: 'transcript.error',
   received: 'transcript.returned',
+  waiting: 'transcript.waiting',
   unknown: 'transcript.noResult',
 } as const
-const variant = computed(() => (props.result === 'error' ? 'inline' : 'dot'))
-const hint = computed(() =>
-  props.result && props.result !== 'error' ? t(messages[props.result]) : '',
+const variant = computed(() =>
+  props.result === 'ok' || props.result === 'received' ? 'dot' : 'inline',
 )
+const hint = computed(() => {
+  if (props.result === 'unknown') return t('transcript.noResultHint')
+  return props.result && variant.value === 'dot' ? t(messages[props.result]) : ''
+})
 </script>
 
 <template>
@@ -45,8 +56,19 @@ const hint = computed(() =>
           :label="t(messages[result])"
         />
       </LineEnd>
-      <strong class="transcript-speaker">{{ speaker }}</strong>
-      <span v-if="callNumber">#{{ callNumber }}</span>
+      <template v-if="callNumber">
+        <span
+          class="transcript-speaker"
+          data-transcript-call
+          >{{ speaker }}</span
+        >
+        <span>#{{ callNumber }}</span>
+      </template>
+      <strong
+        v-else
+        class="transcript-speaker"
+        >{{ speaker }}</strong
+      >
     </span>
     <span v-if="description">{{ description }}</span>
     <slot />

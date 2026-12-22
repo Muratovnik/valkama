@@ -372,18 +372,17 @@ it('matches reversed results to calls on an earlier page by identity', async () 
     await region.trigger('scroll')
     await flushPromises()
     const rows = wrapper.findAll('li')
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(2)
     expect(rows[1]?.element).toBe(result.element)
     const marks = wrapper.findAll('[data-dimension="transcript-result"]')
-    expect(marks.map((mark) => mark.attributes('data-state'))).toEqual(['ok', 'error', 'ok'])
+    expect(marks.map((mark) => mark.attributes('data-state'))).toEqual(['ok', 'error'])
     expect(rows[1]?.text()).toContain(i18n.global.t('transcript.error'))
-    expect(rows[2]?.text()).toContain(i18n.global.t('transcript.ok'))
+    expect(rows[0]?.attributes('data-transcript-result')).toBe('result1')
     expect(rows[1]?.attributes('data-transcript-result')).toBe('result2')
     expect(rows[1]?.get('button').attributes('aria-expanded')).toBe('true')
     for (const [index, name, pair] of [
       [0, 'Read', first],
       [1, 'Search', second],
-      [2, 'Read', first],
     ] as const) {
       const row = rows[index]
       if (!row) throw new Error(`Missing transcript row ${index}`)

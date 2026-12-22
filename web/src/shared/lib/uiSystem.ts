@@ -179,6 +179,7 @@ export const STATE_PRESENTATION = {
     ok: { tone: 'success', emphasis: 'quiet' },
     error: { tone: 'danger', emphasis: 'strong' },
     received: { tone: 'info', emphasis: 'quiet' },
+    waiting: { tone: 'neutral', emphasis: 'quiet' },
     unknown: { tone: 'neutral', emphasis: 'quiet' },
   },
   // What a session is doing, as its sign draws it (`liveSign`, `SessionSign`). A session

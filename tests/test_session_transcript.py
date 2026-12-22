@@ -114,6 +114,22 @@ class TranscriptTests(unittest.TestCase):
         self.path.unlink()
         self.assertEqual(404, self.request(detail=first, continuation="1")[0])
 
+    def test_final_answer_arrives_whole_only_in_a_tab_that_names_it(self) -> None:
+        answer = "ответ " * 5000 + "Конец!"
+        ended = message(answer, role="assistant")
+        ended["message"]["stop_reason"] = "end_turn"
+        self.path.write_bytes(encoded(message(answer, role="assistant"), ended))
+        note, final = self.request(continuation="2")[1]["entries"]
+        self.assertTrue(final["final"])
+        self.assertEqual(answer, final["text"])
+        self.assertFalse(final["truncated"])
+        self.assertNotIn("final", note)
+        self.assertIn("continuation", note)
+        old = self.request(continuation="1")[1]["entries"][1]
+        self.assertNotIn("final", old)
+        self.assertIn("continuation", old)
+        self.assertLessEqual(len(old["text"].encode()), 3072)
+
     def test_fetch_is_origin_bound_read_only_and_never_accepts_a_path_or_prefix(self) -> None:
         before = self.conn.total_changes
         with mock.patch.object(http_surface.Handler, "_open_store", side_effect=AssertionError):

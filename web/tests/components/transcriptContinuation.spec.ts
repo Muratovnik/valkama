@@ -17,7 +17,7 @@ it('keeps a legacy preview readable without offering a missing continuation', as
   try {
     await flushPromises()
     const headers = new Headers(load.mock.calls[0]?.[1]?.headers)
-    expect(headers.get('X-Valkama-Transcript-Continuation')).toBe('1')
+    expect(headers.get('X-Valkama-Transcript-Continuation')).toBe('2')
     const row = wrapper.get('li')
     expect(row.text()).toContain('legacy')
     expect(row.text()).toContain('only a preview')
