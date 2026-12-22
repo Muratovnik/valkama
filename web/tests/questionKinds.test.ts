@@ -37,12 +37,12 @@ const DAYS = {
 } as const
 
 function answersOf(entry: InputRequestEntry, locale: Locale = 'en', draft = EMPTY_DRAFT) {
-  const { t, te } = createAppI18n(locale).global
+  const i18n = createAppI18n(locale).global
   const days: Record<string, string> = DAYS[locale]
   const say = (key: string, values: Record<string, unknown> = {}, count?: number) =>
-    count === undefined ? t(key, values) : t(key, values, count)
+    count === undefined ? i18n.t(key, values) : i18n.t(key, values, count)
   const words = answerWords(entry.request, {
-    knows: (key) => te(key),
+    knows: (key) => i18n.te(key),
     passed: (day) => untilCame(day, Date.parse(TODAY)),
     say,
     state: (key) => ({ ready: locale === 'ru' ? 'Готово к работе' : 'Ready' })[key] ?? key,
