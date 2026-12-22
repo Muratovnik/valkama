@@ -22,7 +22,7 @@ test.use({ timezoneId: 'UTC' })
 
 const scopeWords = {
   en: {
-    title: 'Open in Analytics',
+    title: 'Timeline',
     select: 'Choose a session, card, or goal',
     invalid: 'Enter the IDs or references for this scope',
     group: 'Group by',
@@ -41,7 +41,7 @@ const scopeWords = {
     states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
-    title: 'Открыть в аналитике',
+    title: 'Шкала',
     select: 'Выберите сессию, карточку или цель',
     invalid: 'Укажите идентификаторы или номера для выбранного охвата',
     group: 'Группировать по',

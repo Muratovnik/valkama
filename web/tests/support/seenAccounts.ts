@@ -50,6 +50,7 @@ const entry = (id: string): QuotaAccount => ({
   name: null,
   organization_name: null,
   no_source: false,
+  unread_time_share: null,
   windows: [],
 })
 

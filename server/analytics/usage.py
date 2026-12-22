@@ -42,6 +42,12 @@ are groups of their own too, and are not unknown: there is nothing to know. So i
 an item that names several projects: counted to one group rather than to each, so the
 groups still add up to the total. Nothing is collected here.
 
+A `work_item` filter that names a goal or a stage admits the work on everything under it now
+(`item_tree.work_tree`), the tree its card and its row in Volumes add up, so the three give one
+sum over one period: a stretch is on one item, so a session that worked on two items of the
+tree gives each its own stretches and the goal their sum. `work_item_scope` `item` admits the
+work on the items named alone. The rows still give each item its own work.
+
 A space narrows the read to the work it holds (`space_scope`): its board's items, as a
 project filter narrows them, and work on no item whose session stands in one of its
 projects.
@@ -81,7 +87,7 @@ from typing import Any, NamedTuple
 from urllib.parse import quote
 
 from .. import sessions, utc
-from ..planning import executors, item_projects, live_sessions
+from ..planning import executors, item_projects, item_tree, live_sessions
 from ..planning import usage as item_usage
 from ..planning.usage import MAX_STEPS, STEPS, UsageQueryError, Value
 from ..projects import project_registry
@@ -132,6 +138,7 @@ MAX_GROUPS = 2
 MAX_FILTER_VALUES = 100
 MAX_VALUE_LENGTH = 512
 _CLIENT_ENVIRONMENT = "client:"
+_ITEM_SCOPES = (item_usage.TREE_SCOPE, item_usage.ITEM_SCOPE)
 
 # The one read of the period's stretches, with what each dimension needs.
 _STARTED, _ENDED, _SECONDS, _QUALITY, _COST, _MODEL = range(6)
@@ -214,6 +221,8 @@ class UsageQuery:
     #: source groups, including the comparison and any work unplaced by account.
     listing: bool = False
     environment_by_client: bool = False
+    #: What an item the `work_item` filter names admits: everything under it too, or itself alone.
+    work_item_scope: str = item_usage.TREE_SCOPE
 
     @property
     def context_index(self) -> int | None:
@@ -263,6 +272,7 @@ def query(
     space: str | None = None,
     listing: bool = False,
     environment_detail: str | None = None,
+    work_item_scope: str | None = None,
 ) -> UsageQuery:
     """A request checked whole, or a refusal naming the first thing wrong in it; a space the
     store does not hold is refused when the request is read. `listing` asks for each skill's
@@ -280,6 +290,8 @@ def query(
         environment_detail != "client" or ENVIRONMENT not in grouped
     ):
         raise UsageQueryError("environment_detail takes client when grouping by environment")
+    if work_item_scope not in (None, *_ITEM_SCOPES):
+        raise UsageQueryError(f"work_item_scope is one of {', '.join(_ITEM_SCOPES)}")
     admitted: dict[str, set[Value]] = {}
     for dimension, values in (filters or {}).items():
         _dimensions([dimension], "a filter")
@@ -299,7 +311,26 @@ def query(
         space=space,
         listing=listing,
         environment_by_client=environment_detail == "client",
+        work_item_scope=work_item_scope or item_usage.TREE_SCOPE,
     )
+
+
+def admitted_values(
+    conn: sqlite3.Connection, request: UsageQuery
+) -> Mapping[str, frozenset[Value]]:
+    """The values each filter admits, each item the `work_item` filter names standing for its
+    whole tree unless the request takes it alone. An item the store no longer holds stays
+    admitted by its id. One statement, however many items stand under the ones named."""
+
+    named = _items_named(request)
+    if not named or request.work_item_scope == item_usage.ITEM_SCOPE:
+        return request.filters
+    under = item_tree.work_tree(conn, named).nodes
+    return {**request.filters, WORK_ITEM: request.filters[WORK_ITEM] | under.keys()}
+
+
+def _items_named(request: UsageQuery) -> list[str]:
+    return sorted(item for item in request.filters.get(WORK_ITEM, ()) if isinstance(item, str))
 
 
 # -- the pass ------------------------------------------------------------------
@@ -1009,7 +1040,9 @@ def track_windows(
     cursor = conn.cursor()
     cursor.row_factory = None
     static = {
-        key: values for key, values in request.filters.items() if key in _TRACK_LOCATION_DIMENSIONS
+        key: values
+        for key, values in admitted_values(conn, request).items()
+        if key in _TRACK_LOCATION_DIMENSIONS
     }
     dynamic = {key: values for key, values in request.filters.items() if key not in static}
     listing = (
@@ -1607,7 +1640,7 @@ def _collect_segments(
         project_reads,
         {
             dimension: admitted
-            for dimension, admitted in request.filters.items()
+            for dimension, admitted in admitted_values(conn, request).items()
             if dimension != SEAT
         },
     )
@@ -1849,6 +1882,14 @@ def _read(
         answer["listing"] = _listing_lines(found.listing)
     if background is not None:
         answer["background"] = background
+    if filtered := _items_named(request):
+        # Only items with work of their own in the period have a row, and a goal seldom has:
+        # a reader needs the name and the kind of what was filtered to say what the figures cover.
+        names = item_usage.item_names(conn, filtered)
+        answer["filter_items"] = [
+            {**item_usage.value(item), **_UNNAMED[WORK_ITEM], **names.get(item, {})}
+            for item in filtered
+        ]
     return answer
 
 
@@ -1860,6 +1901,7 @@ __all__ = [
     "STEPS",
     "UsageQuery",
     "UsageQueryError",
+    "admitted_values",
     "query",
     "read",
     "scoped_runs",

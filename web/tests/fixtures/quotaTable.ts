@@ -100,6 +100,7 @@ function account(
     name,
     organization_name: null,
     no_source: false,
+    unread_time_share: null,
     windows,
   }
 }

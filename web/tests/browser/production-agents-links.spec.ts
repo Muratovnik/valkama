@@ -117,7 +117,7 @@ for (const locale of ['ru', 'en'] as const) {
       await page.goto(CARD)
       const section = await openCardAnalytics(page)
       const taskTimeline = page.getByRole('link', {
-        name: ru ? 'Шкала задачи' : 'Task timeline',
+        name: ru ? 'Шкала' : 'Timeline',
         exact: true,
       })
       await expect(taskTimeline).toBeVisible()

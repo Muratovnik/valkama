@@ -391,6 +391,23 @@ def container_states_in_space(
     return {root: tree.container_state(root) for root in roots}
 
 
+def work_tree(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:
+    """The items whose work counts to the ones named: each with everything under it now, at
+    any depth, whatever its state.
+
+    Every read of what a goal or a stage took asks this: the card, Volumes, Analytics and
+    its timeline. A task has nothing under it and stands for itself. An item moved out of a
+    goal is under it no more, so its past work leaves with it. One statement, however many
+    items are named or stand under them.
+    """
+
+    named = json.dumps(sorted(set(identities)))
+    return Tree(
+        nodes={str(row[0]): _node(row) for row in conn.execute(_facts(conn, _BELOW), (named,))},
+        waits={},
+    )
+
+
 def below(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:
     """The items named and everything under them, with what blocks the items named.
 
@@ -401,10 +418,10 @@ def below(conn: sqlite3.Connection, identities: Iterable[str]) -> Tree:
     unique = sorted(set(identities))
     if not unique:
         return Tree(nodes={}, waits={})
-    named = json.dumps(unique)
-    nodes = {str(row[0]): _node(row) for row in conn.execute(_facts(conn, _BELOW), (named,))}
-    blockers = _waits(conn.execute(_WAITS_ON_ITEMS, (named,)))
-    return Tree(nodes=nodes, waits=blockers["waits"], cancelled=blockers["cancelled"])
+    blockers = _waits(conn.execute(_WAITS_ON_ITEMS, (json.dumps(unique),)))
+    return replace(
+        work_tree(conn, unique), waits=blockers["waits"], cancelled=blockers["cancelled"]
+    )
 
 
 #: An item and every item over it, nearest first: its id, its kind and its state's

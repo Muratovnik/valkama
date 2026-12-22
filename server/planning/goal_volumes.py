@@ -1,7 +1,7 @@
 """What a goal or a stage took: its rows in the Volumes read and in `goal-volumes`.
 
 A goal's bounds are the items under it now, at any depth, with the goal itself
-(`item_tree.below`). An item moved out or filed under another goal leaves with what
+(`item_tree.work_tree`). An item moved out or filed under another goal leaves with what
 it spent; a move between the goal's own stages changes nothing of the goal.
 
 A row gives what its bounds spent twice. `spent` leaves out every item that stands
@@ -165,7 +165,7 @@ def rows(
 
     if not roots:
         return []
-    tree = item_tree.below(conn, roots)
+    tree = item_tree.work_tree(conn, roots)
     filtered = matching is not None
     condition, values = ("1 = 1", ()) if matching is None else matching
     items = {

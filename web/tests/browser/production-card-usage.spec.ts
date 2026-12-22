@@ -75,7 +75,7 @@ test('the line says the time, the estimated cost and the tokens processed anew',
   expect(said).toContain('rebuilt from transcripts')
   expect(said).toContain('Agents worked in parallel')
 
-  const timeline = page.locator('.drawer').getByRole('link', { name: 'Task timeline', exact: true })
+  const timeline = page.locator('.drawer').getByRole('link', { name: 'Timeline', exact: true })
   await timeline.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()
@@ -372,7 +372,7 @@ test('at 1440×900 the tab shows the figures and the way to Analytics without a 
   )
   const head = section.locator('.work-usage')
   const figures = head.locator('.work-usage-figures')
-  const link = head.getByRole('link', { name: 'Open usage report' })
+  const link = head.getByRole('link', { name: 'Usage', exact: true })
   await expect(figures).toBeVisible()
   await expect(link).toBeVisible()
   expect(await figures.evaluate(standsInView), 'the figures stand in view').toBe(true)

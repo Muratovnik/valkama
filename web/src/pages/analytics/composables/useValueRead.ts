@@ -24,7 +24,13 @@ import { usePanelStanding } from '@/pages/analytics/composables/useReadStanding.
 import { useSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 import type { PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
-import type { Usage, UsageDimension, UsageFilters, UsageQuery } from '@/shared/api/analyticsApi.ts'
+import type {
+  Usage,
+  UsageDimension,
+  UsageFilters,
+  UsageQuery,
+  UsageReadFilters,
+} from '@/shared/api/analyticsApi.ts'
 
 /** The dimensions a value's panel breaks it down by, each read apart. */
 const VALUE_BREAKDOWNS = ['model', 'seat'] as const
@@ -47,12 +53,20 @@ export type ValueRead =
       status: 'ready'
     }
 
-/** The filters a value is read with: the page's, the value's dimension admitting it alone. */
+/**
+ * The filters a value is read with: the page's, the value's dimension admitting it alone. A goal's
+ * value is its own work, as the row it was opened from counts it, and not its tree's, which the
+ * panel's figures of all time say apart.
+ */
 export const valueFilters = (
   filters: UsageFilters,
   by: UsageDimension,
   value: string | null,
-): UsageFilters => ({ ...filters, [by]: [value] })
+): UsageReadFilters => ({
+  ...filters,
+  [by]: [value],
+  ...(by === 'work_item' && value !== null ? { itemsAlone: true } : {}),
+})
 
 /** The breakdowns of a value: the models and the accounts, but its own dimension's. */
 export const valueBreakdowns = (by: UsageDimension) =>

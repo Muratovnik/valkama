@@ -7,7 +7,8 @@
  * (`splitView.ts`): by project or by model the ranked bars (`RankedBars`) with the first five items
  * and one line for the rest, or a ring (`DonutChart`) of every item that folds its own rest, each
  * item in a hue of its rank there, a switch beside the breakdowns choosing and the ring first; a
- * person's choice stands until the page is left. By task, named by free text, it is a list only,
+ * person's choice stands until the page is left. An item with no price has no sector and is named
+ * under the ring's legend with its tokens. By task, named by free text, it is a list only,
  * with no switch: the bars of a list of free text (`RankedBars`'s `freeText`), the rest and work
  * with no task apart under a rule with their bars. Shown as its table (`shown`), it is the bars'
  * table, with no switch: the side panel's switch it stands under chose (`WindowDetail`). It stands
@@ -40,7 +41,7 @@ import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords
 import { useWindowSpend } from '@/pages/analytics/composables/useWindowSpend.ts'
 import { chartOptions, namedByText } from '@/pages/analytics/utils/splitView.ts'
 import type { SplitView } from '@/pages/analytics/utils/splitView.ts'
-import { drawnLines, measureOf } from '@/pages/analytics/utils/usageFigures.ts'
+import { drawnFigure, drawnLines } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
 import { shareOf, SPEND_BREAKDOWNS } from '@/pages/analytics/utils/windowSpend.ts'
 import type { SpendBy } from '@/pages/analytics/utils/windowSpend.ts'
@@ -203,7 +204,7 @@ function rowOf(held: NonNullable<typeof answer.value>, line: SpendingLine) {
     detail: words.valueDetail(held.by, line.value),
     kind: line.kind,
     quiet: line.kind === 'none' || line.kind === 'unknown',
-    value: measureOf('cost', line.spent) ?? 0,
+    ...drawnFigure('cost', line.spent),
   }
 }
 

@@ -36,7 +36,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from .. import utc
-from ..planning import item_tree, model, read_model
+from ..planning import model, read_model
 from ..planning import usage as item_usage
 from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_sources import UNATTRIBUTED
@@ -160,10 +160,10 @@ def read(
 
 
 def _read(conn: sqlite3.Connection, request: ContextQuery, max_characters: int | None) -> dict:
-    item, items = _item(conn, request.item)
+    item = _item(conn, request.item)
     filters: dict[str, frozenset[item_usage.Value]] = {}
-    if items is not None:
-        filters[usage.WORK_ITEM] = frozenset(items)
+    if item is not None:
+        filters[usage.WORK_ITEM] = frozenset({str(item["work_item_id"])})
     if request.session is not None:
         filters[usage.EXECUTOR] = frozenset({request.session})
     _, groups, windows = usage.tallies(
@@ -258,12 +258,12 @@ def characters(answer: Mapping) -> int:
     return len(json.dumps(answer, ensure_ascii=False, separators=(",", ":")))
 
 
-def _item(conn: sqlite3.Connection, reference: str | None) -> tuple[dict | None, set[str] | None]:
-    """The item a request names, as the answer gives it, and the items whose work it reads:
-    a goal's or a stage's whole tree, a task alone."""
+def _item(conn: sqlite3.Connection, reference: str | None) -> dict | None:
+    """The item a request names, as the answer gives it. The usage read's filter by it reads a
+    goal's or a stage's whole tree and a task alone, which `scope` says."""
 
     if reference is None:
-        return None, None
+        return None
     try:
         row = read_model.item_row(conn, reference)
     except model.WorkItemNotFoundError as error:
@@ -271,20 +271,16 @@ def _item(conn: sqlite3.Connection, reference: str | None) -> tuple[dict | None,
     except model.PlanningError as error:
         raise UsageQueryError(str(error)) from error
     root = str(row["work_item_id"])
-    kind = model.outward_kind(row["kind"], row["parent_id"])
-    tree = row["kind"] == model.CONTAINER_KIND
-    items = {root}
-    if tree:
-        below = item_tree.subtrees_in_space(conn, str(row["planning_space_id"]), [root])
-        items.update(below.descendants(root))
     named = item_usage.item_names(conn, [root])[root]
     return {
         "work_item_id": root,
         "reference": named["reference"],
         "title": named["title"],
-        "kind": kind,
-        "scope": "tree" if tree else "item",
-    }, items
+        "kind": named["kind"],
+        "scope": item_usage.TREE_SCOPE
+        if row["kind"] == model.CONTAINER_KIND
+        else item_usage.ITEM_SCOPE,
+    }
 
 
 def _measures(tally: usage.Tally) -> dict:

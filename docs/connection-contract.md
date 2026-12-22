@@ -2439,7 +2439,8 @@ leaves the read intact. An older server may finish the calculation either way.
 | `step` | `day` (the default), `hour` or `minute` |
 | `utc_offset` | the caller's offset from UTC in minutes, from `-840` to `840`; `0` by default. A day, an hour or a minute of the series starts at the caller's midnight, full hour or full minute. The server has no time-zone database: a period across a change of daylight saving time is cut at one offset, so a caller that minds asks for it in two |
 | `group_by` | none, one or two dimensions, separated by a comma: `account`, `project`, `work_item`, `executor`, `role`, `launch_class`, `model`, `effort`, `environment`, `seat`, `context`, `context_source`; at most one of the last two |
-| a dimension's name | a filter: the values admitted, separated by a comma, up to 100 of 1 to 512 characters; `role` takes only `main`, `subagent` and `advisor`, and `context` and `context_source` take no filter. A work item is named by its `work_item_id`, an executor by its session id, a project by its `project_id`, a seat by its `id` |
+| a dimension's name | a filter: the values admitted, separated by a comma, up to 100 of 1 to 512 characters; `role` takes only `main`, `subagent` and `advisor`, and `context` and `context_source` take no filter. A work item is named by its `work_item_id`, an executor by its session id, a project by its `project_id`, a seat by its `id`. A goal or a stage stands for everything under it now, at any depth, cancelled items too: the tree its card and `spent_with_cancelled` of `goal-volumes` add up, so the three agree over one period |
+| `work_item_scope` | `tree` (the default) reads each item a `work_item` filter names with everything under it, `item` each alone. A stretch of work is on one item, so a session that worked on two items of a goal counts once to each for what it spent there |
 | `none` | the dimensions, separated by a comma, whose missing value a filter admits: work on no item for `work_item`, a session's own run for `launch_class`, work on an item that names no project for `project`, an unknown value for the rest; neither `context` nor `context_source`. `none=launch_class` does not admit a subagent's run whose launch class is unknown, `none=project` does not admit work whose project is unknown, and `none=role` admits nothing, since every stretch has a role. Alone it keeps only the work with no value there |
 | `environment_detail` | `client` groups `environment` by recorded run client and segment surface. Requires `environment` in `group_by`. Omit it to group by surface alone |
 | `compare` | `true` adds the preceding period of the same length; `false` by default |
@@ -2512,6 +2513,7 @@ that name it in every space.
 | `skill_windows` | grouped by `context` or `context_source`, what the requests made while each skill ran spent, one line per skill, the most tokens first; in no other figure (see below). Absent grouped by neither |
 | `reading` | grouped by `context` or `context_source`, how far reading the runs again has come, over the whole store as `valkama doctor` counts it: `runs_current`, the runs the current reading wrote, and `runs_waiting`, the runs waiting to be read again, whose stretches stand as `unattributed` `not_reread` until they are. A run that cannot be read again is in neither. Absent grouped by neither |
 | `listing` | With `listing=true`, each skill's share of the skill listing's part, `context_source` `skill/*`, the most tokens first. Each line gives `skill` (the name as the client wrote it, or `null` if no shares were kept), `share` (its fraction of the listing's tokens to four places, or `null` for no tokens) and a context group's measures. The [listing split](#what-agent-works-context-held) uses the length of each skill's lines and keeps a valid reasoning count within the allocated output. The shares add up to the listing's row exactly and appear in no row, `total`, point or `comparison`. Absent otherwise. |
+| `filter_items` | each item the `work_item` filter names, in order of id, as a `work_item` group is written: `id`, `unknown`, `reference`, `title` and `kind`, the last three `null` for one the store no longer holds. A goal rarely has work of its own and so no row to name it. Absent when the filter names no item |
 | `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows`, `unplaced`, and `skill_windows` when the answer has it, of the preceding period of the same length; otherwise `null` |
 
 The measures are the reads' above: `agent_seconds`, `estimated_seconds`, `quality`
@@ -3178,7 +3180,7 @@ have no current timeline. `client_limits` names unavailable client measurements.
 
 `GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
 reference parameters, or reads across the period when the scope is omitted.
-It accepts the usage filters, `client`, `by` (`state` by default, `tool`,
+It accepts the usage filters, a goal's or a stage's with everything under it, `client`, `by` (`state` by default, `tool`,
 `class`, `program`, or `hook`) and `limit` (10 longest cases per group by
 default). The `waits` member gives coverage, state totals and the measured
 holding and running time of each group. A group's `median` and `p90` use the
@@ -3193,7 +3195,8 @@ A session can change work over an MCP bridge without leaving a local transcript.
 `GET /api/analytics/mcp-activity?from=2030-03-01&to=2030-03-08` reads the saved
 Planning calls in the service's own store. It accepts the usage read's `from`
 (inclusive), `to` (exclusive), `utc_offset`, `space`, `project`, `work_item`,
-`executor` and `none`. It rejects other dimensions. A filter on a model or account
+`executor` and `none`; a goal or a stage stands for everything under it, as in the
+usage read. It rejects other dimensions. A filter on a model or account
 would require a measurement that the caller may lack.
 
 The response holds `interface_version` `valkama-analytics-api` and `activity`.
@@ -3527,6 +3530,7 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
      {"account": "org-a/acct-a", "organization": "org-a", "account_uuid": "acct-a",
       "weekly_reset": "5T09:00Z", "shared": false, "plan": "Max",
       "name": null, "organization_name": "Work", "no_source": false,
+      "unread_time_share": null,
       "windows": [
         {"kind": "five_hour", "model": null, "state": "fresh",
          "resets_at": "2030-03-06T16:00:00.000+03:00",
@@ -3549,10 +3553,12 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
          "forecast": {"low_percent": 56.93, "high_percent": 61.2}}]},
      {"account": "org-b/", "organization": "org-b", "account_uuid": null,
       "weekly_reset": null, "shared": false, "plan": null,
-      "name": null, "organization_name": null, "no_source": true, "windows": []},
+      "name": null, "organization_name": null, "no_source": true,
+      "unread_time_share": 0.25, "windows": []},
      {"account": "org-c/weekly:5T09:00Z", "organization": "org-c", "account_uuid": null,
       "weekly_reset": "5T09:00Z", "shared": false, "plan": null,
       "name": null, "organization_name": null, "no_source": false,
+      "unread_time_share": null,
       "windows": [
         {"kind": "spend_limit", "model": null, "state": "silent", "resets_at": null,
          "latest": {"at": "2030-03-06T12:00:00.000+03:00", "source": "statusline"}}]}]}}
@@ -3573,6 +3579,7 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
 | `name` | the name the owner gave the account itself, as the next section says: by its key, or for an account known by its UUID by its weekly-reset key; `null` when none is set and for an organization with no sample |
 | `organization_name` | the name the owner gave the account's organization, or `null`. Every entry of one organization has it |
 | `no_source` | `true` for an organization whose work no quota source has read in the seven days; its `windows` are empty. An account with samples is `false` |
+| `unread_time_share` | how much of all agents' time of the seven days, from 0 to 1, the organization's work took, where `no_source` is `true`: a stretch that began before them counts by its part inside, and work of no known organization is in the whole. `null` where no work of the seven days has any time, and for an account with samples |
 | `windows` | the account's windows, in the kinds' order above, a model's week by model: one per `kind` and `model` its samples have |
 
 A window that is a share of a limit, `five_hour`, `week` or `week_model`, holds:

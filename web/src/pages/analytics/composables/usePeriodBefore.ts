@@ -18,7 +18,13 @@ import { onScopeDispose, shallowRef, watch } from 'vue'
 import { useSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 import type { PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
-import type { Usage, UsageFilters, UsageQuery, UsageStep } from '@/shared/api/analyticsApi.ts'
+import type {
+  Usage,
+  UsageFilters,
+  UsageQuery,
+  UsageReadFilters,
+  UsageStep,
+} from '@/shared/api/analyticsApi.ts'
 
 /** The steps of the period before, or that they are being read or could not be. */
 export type BeforeSteps = Usage['series'] | 'failed' | 'loading'
@@ -26,7 +32,7 @@ export type BeforeSteps = Usage['series'] | 'failed' | 'loading'
 /** The read of the period before, step by step, with the filters the answer was read with. */
 export const beforeStepsQuery = (
   compared: PeriodBounds,
-  filters: UsageFilters,
+  filters: UsageReadFilters,
   step: UsageStep,
 ): UsageQuery => ({ ...compared, groupBy: [], filters, compare: false, step })
 

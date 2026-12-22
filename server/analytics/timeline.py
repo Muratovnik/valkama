@@ -161,7 +161,7 @@ def resolve(conn: sqlite3.Connection, request: TimelineQuery) -> Scope:
     if request.scope == "goal":
         if rows[0]["kind"] != "container":
             raise UsageQueryError("goal must name a goal or stage")
-        identities = frozenset(item_tree.below(conn, identities).nodes)
+        identities = frozenset(item_tree.work_tree(conn, identities).nodes)
     return Scope(
         identities if visible is None else identities & visible, visible, projects, registry, roots
     )

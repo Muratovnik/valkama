@@ -88,21 +88,6 @@ export function extremeUsage() {
   })
 }
 
-/** Six items, which do not fit in the page's address, so the link opens the goal's own work. */
-export function sixItems(usage: ItemUsage): ItemUsage {
-  const [own] = usage.by_item
-  return {
-    ...usage,
-    by_item: [
-      own,
-      ...Array.from({ length: 5 }, (_, index) => ({
-        ...own,
-        work_item_id: `7d3e9a10-0000-4000-8000-00000000000${index + 1}`,
-      })),
-    ],
-  } as ItemUsage
-}
-
 /** What Analytics answers the tab's link: no work in the three days it opens on. */
 export const noWorkThisWeek = (query: URLSearchParams) =>
   analyticsAnswer({
@@ -140,7 +125,6 @@ export const routes: DrivenRoutes[] = [
   tab('emptySession()', (page) => serve(page, agentsUsageExample().item, emptySession())),
   tab('extremeUsage()', (page) => serve(page, extremeUsage())),
   tab('whoUsage()', (page) => serve(page, whoUsage())),
-  tab('sixItems(whoUsage())', (page) => serve(page, sixItems(whoUsage()))),
   tab('goalWhole()', (page) => serveGoal(page, goalWhole(), () => richUsage())),
 ]
 

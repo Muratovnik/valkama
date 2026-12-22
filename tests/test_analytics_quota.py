@@ -167,6 +167,32 @@ class StateTests(_Quota):
             )
         self.assertEqual(3, len(answer["accounts"]))
 
+    def test_an_unread_organization_says_its_share_of_the_time_and_a_read_account_none(
+        self,
+    ) -> None:
+        self.poll(ago(minutes=5), week(40))
+        self.working("s-a", ORG_A, ago(days=1))
+        # A minute that began half a minute before the span counts by the half inside it,
+        # and the work nobody can place, a minute and a half, is in the whole.
+        self.working("s-b", ORG_B, ago(days=7, seconds=30))
+        base = (ago(days=2) - START).total_seconds()
+        self.segment("s-none", base, base + 90)
+        # Before the span altogether.
+        self.working("s-c", ORG_C, ago(days=8))
+        answer = self.quota()
+
+        self.assertEqual(
+            {ORG_A, ORG_B}, {account["organization"] for account in answer["accounts"]}
+        )
+        self.assertIsNone(self.account(answer, ORG_A)["unread_time_share"])
+        self.assertAlmostEqual(30 / 180, self.account(answer, ORG_B)["unread_time_share"], places=5)
+
+    def test_an_unread_organization_whose_work_has_no_time_has_no_share(self) -> None:
+        base = (ago(days=1) - START).total_seconds()
+        self.segment("s-b", base, base, organization=ORG_B)
+        unread = self.account(self.quota(), ORG_B)
+        self.assertEqual((True, None), (unread["no_source"], unread["unread_time_share"]))
+
     def test_freshness_ends_where_the_alerts_stop_reading(self) -> None:
         # The alerts raise nothing on a reading older than fifteen minutes, so it is fresh
         # at fifteen minutes and silent a millisecond after.

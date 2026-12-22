@@ -13,7 +13,7 @@ import { computed } from 'vue'
 
 import { useLineMarks } from '@/pages/analytics/composables/useLineActions.ts'
 import type { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
-import { measureOf } from '@/pages/analytics/utils/usageFigures.ts'
+import { drawnFigure } from '@/pages/analytics/utils/usageFigures.ts'
 import type { SpendingLine } from '@/pages/analytics/utils/usageFigures.ts'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
@@ -48,7 +48,7 @@ export function useRankedLines(options: {
         labelRuns: words.lineRuns(by, line),
         detail: words.valueDetail(by, line.value),
         caption: words.valueDetail('work_item', task),
-        value: measureOf(options.measure(), line.spent) ?? 0,
+        ...drawnFigure(options.measure(), line.spent),
         valueText: words.lineFigure(options.measure(), line.spent),
         ...options.more?.(line),
         ...marks.markOf(line, label),

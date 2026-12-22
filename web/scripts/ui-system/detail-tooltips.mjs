@@ -87,6 +87,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'where steady use from the window start would stand now, which the bar draws only as a tick, and how old the latest reading is and who read it, where the line over the bar says only the share and the state',
   ],
   [
+    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="tile.note.detail"',
+    'that the accounts are without data because no source read their quota, and that the time is all agents’ time of the past 7 days, where the line says only how many and what part',
+  ],
+  [
     'pages/analytics/components/RailTile.vue <MiniShareBar> v-tooltip.detail="tile.shares.label"',
     'every part of the share bar with its share, work on no value and the rest among them, where the tile says only the first',
   ],

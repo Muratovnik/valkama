@@ -10,6 +10,9 @@
  * two lines even when the list fills a narrow screen. Executor names have two beside the report.
  * Every state reserves the same name and chart space, even before there are words or a chart, so a tile
  * never moves its neighbours when its figures arrive, change or say they could not be read.
+ * A note under the chart says what the figures leave out, as the accounts no source read: a tile
+ * with nothing to say there has no line for it, and one still read keeps the room of the note it
+ * said last, unseen.
  * Words that name no real value, and the words of a state, are in the quiet ink. While a new view
  * is read, figures of the last one are dimmed until the tile's own answer lands
  * (`readPending.css`).
@@ -119,6 +122,19 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
         compact
       />
     </span>
+    <span
+      v-if="tile.note && !shown"
+      v-tooltip.detail="tile.note.detail"
+      class="rail-tile-note"
+      data-rail-note
+      >{{ tile.note.text }}</span
+    >
+    <span
+      v-else-if="tile.noteRoom"
+      class="rail-tile-note rail-tile-note-room"
+      aria-hidden="true"
+      >{{ tile.noteRoom }}</span
+    >
   </span>
 </template>
 
@@ -175,6 +191,18 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
   &[data-chart='window'] {
     block-size: var(--space-3);
   }
+}
+
+.rail-tile-note {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+  text-wrap: balance;
+}
+
+.rail-tile-note-room {
+  visibility: hidden;
 }
 
 /* Reserve the same two lines and percentage column while loading, on failure and when

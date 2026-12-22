@@ -47,6 +47,7 @@ import type {
   Usage,
   UsageDimension,
   UsageFilters,
+  UsageGroupValue,
   UsageQuery,
   UsageRow,
 } from '@/shared/api/analyticsApi.ts'
@@ -166,6 +167,8 @@ export function useUsageRead(options: {
   const accounts = shallowRef<AccountsRead>('loading')
   /** The filters the shown answer was read with, its scope's project among them. */
   const readWith = shallowRef<UsageFilters>({})
+  /** The items the last answer's filter names, an empty period's too, for the filter's chips. */
+  const filterItems = shallowRef<readonly UsageGroupValue[]>([])
   /**
    * The period the shown answer's figures are compared with (`comparedBounds`), for whatever else
    * stands for the period before; null when it was not read.
@@ -349,6 +352,7 @@ export function useUsageRead(options: {
   function show(usage: Usage, byAccount: AccountsRead, answer: ShownAnswer) {
     accounts.value = byAccount
     readWith.value = answer.filters
+    filterItems.value = usage.filter_items ?? []
     comparedWith.value = answer.compared
     shownFor = answer.key
     bounds.value = answer.period
@@ -496,6 +500,7 @@ export function useUsageRead(options: {
     askedAt,
     bounds,
     comparedWith,
+    filterItems,
     filterValues,
     lastEventAt,
     offer,

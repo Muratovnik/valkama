@@ -1,10 +1,10 @@
 """An item's usage read and the analytics read say the same thing about the same rows.
 
 The card's Agents tab reads the item's usage and links to the Analytics page filtered to
-the items its figures cover; the page reads the analytics read. Both are read here over
+the item, a goal's with everything under it; the page reads the analytics read. Both are read here over
 one fixture of made-up rows, and compared figure by figure: who spent the work, with the
-class its run was launched with and the effort it ran at, and the whole an epic's tab
-shows against the page filtered to the epic and its children. Every time is a whole
+class its run was launched with and the effort it ran at, and what a goal's card, its row in
+Volumes and the page filtered to the goal say it took. Every time is a whole
 thousandth of a second and every cost a whole millionth of a dollar, so a figure the two
 reads round differently is a difference and not noise.
 
@@ -19,7 +19,8 @@ import random
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
-from server.planning import api, service
+from server.analytics import context
+from server.planning import api, service, split
 from tests.analytics_fixtures import UsageStore, day
 
 ITEM = "/api/planning/work-item/usage"
@@ -73,6 +74,13 @@ class ItemAndAnalyticsTests(UsageStore):
         self.assertEqual(200, status, body)
         return body["usage"]
 
+    def context(self, reference: str) -> dict:
+        """What the context read says the item's work took, which counts no time of its own."""
+
+        asked = context.query(since=day(0), until=day(1), item=reference)
+        total = context.read(self.conn, asked)["total"]
+        return {"agent_seconds": self.item_usage(reference, "tree")["agent_seconds"], **total}
+
     def test_who_spent_it_is_one_rule_in_both_reads(self) -> None:
         reference, item = self.item()
         self.session("s1")
@@ -123,35 +131,110 @@ class ItemAndAnalyticsTests(UsageStore):
                     },
                 )
 
-    def test_an_epics_tab_is_the_page_filtered_to_the_items_it_covers(self) -> None:
-        epic_reference, epic = self.item("Epic")
-        self.conn.execute(
-            "UPDATE work_items SET kind = 'container' WHERE work_item_id = ?", (epic,)
-        )
-        self.conn.commit()
-        children = [
-            str(
-                service.create_work_item(self.conn, space="MAIN", title=title, parent=epic)[
-                    "work_item_id"
-                ]
-            )
-            for title in ("First", "Second", "Third")
-        ]
-        self.conn.commit()
+    def test_a_goal_spent_the_same_on_its_card_in_volumes_and_in_analytics(self) -> None:
+        goal_reference, goal = self.item("Goal", kind="goal")
+        stage_reference, stage = self.item("Stage", kind="stage", parent=goal)
+        _, inner = self.item("Inner stage", kind="stage", parent=stage)
+        _, shallow = self.item("Under the goal", parent=goal)
+        _, deep = self.item("Under the inner stage", parent=inner)
+        dropped_reference, dropped = self.item("Cancelled", parent=stage)
+        moved_reference, moved = self.item("Moved out", parent=stage)
         _, outside = self.item("Outside")
         self.session("s1")
-        self.segment("s1", 0, 60, item=epic, cost=0.001)
-        self.segment("s1", 60, 180, item=children[0], cost=0.002)
-        self.segment("s1", 100, 400, agent="w1", launch_class="build", item=children[1])
-        self.segment("s1", 400, 450, item=children[1], cost=None, model="claude-new-9")
+        self.session("s2")
+        self.segment("s1", 0, 60, item=goal, cost=0.001)
+        # One session on two tasks of the goal, then on one outside it.
+        self.segment("s1", 60, 180, item=shallow, cost=0.002)
+        self.segment("s1", 100, 400, agent="w1", launch_class="build", item=deep, cost=0.004)
+        self.segment("s1", 400, 450, item=deep, cost=None, model="claude-new-9")
         self.segment("s1", 500, 900, item=outside, cost=0.5)
-        tab = self.item_usage(epic_reference, "tree")
-        covered = [line["work_item_id"] for line in tab["by_item"]]
-        self.assertEqual({epic, *children}, set(covered))
-        page = self.read(**PERIOD, work_item=",".join(covered))["total"]
-        # The epic's own work and its children's, and not the work outside it.
-        self.assertEqual((530_000, 13_000), figures(tab)[:2])
-        self.assertEqual(figures(tab), figures(page))
+        self.segment("s2", 0, 20, item=dropped, cost=0.008)
+        self.segment("s2", 20, 320, item=moved, cost=0.016)
+        split.move_out(self.conn, moved_reference, reason="It is another goal's work")
+        service.set_summary(self.conn, dropped_reference, {"done": "Nothing", "next": "Nothing"})
+        service.transition_work_item(self.conn, dropped_reference, "cancelled")
+        self.conn.commit()
+
+        def read(reference: str, identity: str) -> tuple[dict, dict, dict]:
+            volumes = api.handle_get(self.conn, "/api/planning/goal-volumes", {"id": [reference]})
+            assert volumes is not None
+            page = self.read(**PERIOD, group_by="work_item", work_item=identity)
+            return self.item_usage(reference, "tree"), volumes[1]["goals"][0], page
+
+        # The goal's own minute, both tasks at their depths and the cancelled one; the stage's
+        # without the goal and the task beside it. What moved out counts to neither.
+        for reference, identity, expected, items in (
+            (goal_reference, goal, (550_000, 15_000), {goal, shallow, deep, dropped}),
+            (stage_reference, stage, (370_000, 12_000), {deep, dropped}),
+        ):
+            card, volumes, page = read(reference, identity)
+            with self.subTest(reference=reference):
+                self.assertEqual(expected, figures(card)[:2])
+                self.assertEqual(figures(card), figures(volumes["spent_with_cancelled"]))
+                self.assertEqual(figures(card), figures(page["total"]))
+                rows = {row["group"]["work_item"]["id"]: figures(row) for row in page["rows"]}
+                self.assertEqual(items, set(rows))
+                # A session on two items gives each its own stretches, so the items add up.
+                self.assertEqual(expected[0], sum(row[0] for row in rows.values()))
+                self.assertEqual(expected, figures(self.context(reference))[:2])
+
+        # Without the cancelled task, as Volumes says beside it.
+        _, volumes, _ = read(goal_reference, goal)
+        self.assertEqual((530_000, 7_000), figures(volumes["spent"])[:2])
+        self.assertEqual(2, volumes["sessions"])
+        # The moved task keeps what it spent, on its own.
+        self.assertEqual(300.0, self.read(**PERIOD, work_item=moved)["total"]["agent_seconds"])
+
+    def test_a_filter_by_a_goal_names_it_and_can_take_it_alone(self) -> None:
+        reference, goal = self.item("Goal", kind="goal")
+        task_reference, task = self.item("Task", parent=goal)
+        self.session("s1")
+        self.segment("s1", 0, 60, item=goal)
+        self.segment("s1", 60, 180, item=task)
+        self.segment("s1", 180, 200, item="gone")
+        whole = self.read(**PERIOD, work_item=f"gone,{goal}")
+        self.assertEqual(200.0, whole["total"]["agent_seconds"])
+        named = {"unknown": False, "title": "Goal", "kind": "goal", "reference": reference}
+        self.assertEqual(
+            [
+                {"id": goal, **named},
+                {"id": "gone", **dict.fromkeys(("reference", "title", "kind")), "unknown": False},
+            ],
+            sorted(whole["filter_items"], key=lambda item: item["id"] == "gone"),
+        )
+        alone = self.read(**PERIOD, work_item=goal, work_item_scope="item")
+        self.assertEqual(60.0, alone["total"]["agent_seconds"])
+        only_task = self.read(**PERIOD, work_item=task)
+        self.assertEqual(120.0, only_task["total"]["agent_seconds"])
+        self.assertEqual(task_reference, only_task["filter_items"][0]["reference"])
+        self.assertNotIn("filter_items", self.read(**PERIOD, none="work_item"))
+        status, body = self.answer(**PERIOD, work_item=goal, work_item_scope="chain")
+        self.assertEqual(400, status)
+        self.assertEqual("work_item_scope is one of tree, item", body["error"]["message"])
+
+    def test_a_goal_of_hundreds_of_items_costs_the_statements_of_a_small_one(self) -> None:
+        def statements(tasks: int) -> int:
+            _, goal = self.item("Goal", kind="goal")
+            last = goal
+            for number in range(tasks):
+                _, last = self.item(f"Task {number}", parent=goal)
+            self.segment("s1", 0, 60, item=last)
+            count = 0
+
+            def trace(_statement: str) -> None:
+                nonlocal count
+                count += 1
+
+            self.conn.set_trace_callback(trace)
+            try:
+                read = self.read(**PERIOD, group_by="work_item", work_item=goal)
+            finally:
+                self.conn.set_trace_callback(None)
+            self.assertEqual(60.0, read["total"]["agent_seconds"])
+            return count
+
+        self.session("s1")
+        self.assertEqual(statements(2), statements(200))
 
     def test_the_item_read_rounds_a_sum_and_the_analytics_read_each_segment(self) -> None:
         reference, item = self.item()

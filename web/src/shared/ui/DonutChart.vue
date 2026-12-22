@@ -9,6 +9,8 @@
  * colour follows the value and not its place.
  * The rows of kind `other` are no part of the whole: they close the chart under its legend by name
  * and figure, slanted in the quiet ink, as the rows apart of a ranked chart do (`RankedBars`).
+ * A part the measure has no figure for (`unmeasured`) has no sector and no share, so it is named
+ * there too, with what is known of it: left out, a model with no price read as a model unused.
  *
  * A legend always names the parts beside the ring, in its order (`ChartLegend`), so no part is told
  * by its hue alone, and gives each its figure and its bare share in a column at its end, in the
@@ -35,7 +37,7 @@
  *
  * A report can list the rest's members under its last legend entry through the rest slot.
  * Presentational, and it moves nothing under the pointer. With no part above zero it is the
- * chart's empty state. Its table twin is `RankedBarsTable`, which the host shows instead.
+ * chart's empty state, or those names alone where there are any. Its table twin is `RankedBarsTable`, which the host shows instead.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -151,6 +153,23 @@ const figures = computed(
     ),
 )
 
+/** How many parts with no figure are named before the others are counted. */
+const ABSENT_NAMED = 5
+const noteOf = ({ key, label, valueText: value }: RankedRow) => ({ key, label, value })
+/** What closes the chart under its legend: the parts with no figure, then the rows apart. */
+const notes = computed(() => {
+  const { absent, notes: apart } = ring.value
+  const named = absent.length > ABSENT_NAMED + 1 ? absent.slice(0, ABSENT_NAMED) : absent
+  const others = absent.length - named.length
+  return [
+    ...named.map((row) => ({ ...noteOf(row), absent: true })),
+    ...(others
+      ? [{ key: ' absent', label: props.words.rest(others), value: '', absent: true }]
+      : []),
+    ...apart.map((row) => ({ ...noteOf(row), absent: undefined })),
+  ]
+})
+
 /** The part whose legend entry the pointer or the keyboard stands on, whose sector lifts. */
 const pointed = ref<string | null>(null)
 /** A sector lifted by its legend entry is marked; one that is not carries no mark at all. */
@@ -199,7 +218,7 @@ function walk(event: KeyboardEvent, sector: RingSector) {
     :aria-label="label"
   >
     <DataEmptyState
-      v-if="!drawn.length"
+      v-if="!drawn.length && !ring.absent.length"
       :title="words.empty"
       :description="words.emptyDescription"
       compact
@@ -208,7 +227,10 @@ function walk(event: KeyboardEvent, sector: RingSector) {
       v-else
       class="donut-body"
     >
-      <div class="donut-ring">
+      <div
+        v-if="drawn.length"
+        class="donut-ring"
+      >
         <svg
           ref="drawing"
           class="donut-drawing"
@@ -242,6 +264,7 @@ function walk(event: KeyboardEvent, sector: RingSector) {
       </div>
       <div class="donut-keys">
         <ChartLegend
+          v-if="legend.length"
           :series="legend"
           :figures="figures"
           @follow="(key, event) => emit('follow', key, event)"
@@ -255,17 +278,18 @@ function walk(event: KeyboardEvent, sector: RingSector) {
           :label="nameOf(rest)"
         />
         <ul
-          v-if="ring.notes.length"
+          v-if="notes.length"
           class="donut-notes"
         >
           <li
-            v-for="note in ring.notes"
+            v-for="note in notes"
             :key="note.key"
             class="donut-note"
             :data-key="note.key"
+            :data-absent="note.absent"
           >
             <span class="donut-note-name">{{ note.label }}</span>
-            <span class="donut-note-value">{{ note.valueText }}</span>
+            <span class="donut-note-value">{{ note.value }}</span>
           </li>
         </ul>
       </div>
@@ -359,16 +383,20 @@ function walk(event: KeyboardEvent, sector: RingSector) {
 
 .donut-note {
   display: flex;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
   justify-content: space-between;
 }
 
 .donut-note-name {
+  min-inline-size: 0;
   color: var(--color-text-tertiary);
   font-style: italic;
+  overflow-wrap: anywhere;
 }
 
 .donut-note-value {
+  margin-inline-start: auto;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
