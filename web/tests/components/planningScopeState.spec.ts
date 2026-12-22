@@ -89,7 +89,7 @@ const workspace = {
   name: 'PlanningWorkspaceProbe',
   props: ['model', 'reading', 'creating', 'stale', 'writable'],
   // These cards open from the route, with no visit to a list row.
-  methods: { neighbours: () => null },
+  data: () => ({ visit: { cardPlace: () => ({ neighbours: null }), shown() {} } }),
   template:
     '<div class="workspace-probe" :data-stale="stale" :data-reading="reading"><span v-for="item in model.work_items" :key="item.reference">{{ item.title }}</span><button v-if="writable" class="write-probe">Write</button></div>',
 }

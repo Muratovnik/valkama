@@ -111,7 +111,10 @@ async function openCard(prepare?: (fixture: Fixture) => void) {
     global: {
       plugins: [createPinia(), createAppI18n('en')],
       stubs: {
-        PlanningWorkspace: { template: '<div/>', methods: { neighbours: () => null } },
+        PlanningWorkspace: {
+          template: '<div/>',
+          data: () => ({ visit: { cardPlace: () => ({ neighbours: null }), shown() {} } }),
+        },
         PlanningCardDrawer: { template: '<div><slot/></div>' },
         DrawerFrame: drawerFrameStub,
         InspectorExecution: true,
