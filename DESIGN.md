@@ -1043,8 +1043,20 @@ frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.
 
 The workspace keeps boards, reports, cards, conversations and linked documents in
-tabs for the life of the window. Each group owns an ordered strip and its
-selected tab. Selecting an open tab restores its contents.
+tabs for the life of the window, a refresh included. Each group owns an ordered strip and
+its selected tab. Selecting an open tab restores its contents. A refresh brings back the tabs,
+their order and groups, with each panel's scroll position; the divider takes its middle again.
+A tab nobody opens after a refresh reads nothing until it is opened. The list belongs to its
+window: two windows keep two lists, and closing one ends its own. A section the server no
+longer lists loses its tab. A card whose task is gone keeps its tab, which says so.
+
+A space's board is a tab per space. Any other section is one tab: another space or project
+chosen in its bar shows in the same tab and keeps the period and what else means the same
+there, while a filter naming one space's labels, projects or tasks stays behind.
+
+Choosing a tab, opening one and closing the one on show are steps of the browser's history.
+Back returns to the section, its tab, its filter and its place, from another section and
+from a conversation alike, and opens a tab closed since again. Forward does the same.
 Give the active tab the ground of its panel. When several groups are visible,
 mark the selected tab of the current group with an accent along its top edge.
 Keep keyboard focus on the same strip after a local reorder, even when another
@@ -1057,7 +1069,9 @@ only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits.
 Escape closes the card when no popup or dialog has taken the key. A conversation
-and its documents keep their paths and session identifiers out of the address.
+and its documents keep their paths and session identifiers out of the address and out of the
+window's title, both of which the browser keeps in its history. The step such a tab
+makes repeats the address under it and carries the tab's number in this window's list.
 
 When a tab leaves both panes, hide its dialogs, release the keyboard and scrolling,
 and dismiss open menus and option lists. Preserve the form and return focus to the

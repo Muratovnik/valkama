@@ -15,6 +15,7 @@ import {
   writePeriod,
 } from '@/shared/lib/periodDays.ts'
 import type { PeriodView } from '@/shared/lib/periodDays.ts'
+import { stateAcrossScopes } from '@/shared/lib/routeState.ts'
 
 export interface DecisionsView extends PeriodView {
   /** The point the decisions are of; null for every point. */
@@ -32,6 +33,9 @@ export function readView(state: Readonly<Record<string, string | number | boolea
   const point = DECISION_POINTS.find((value) => value === state?.point) ?? null
   return { ...readPeriod(state, DEFAULT_PERIOD), point } satisfies DecisionsView
 }
+
+/** The period and the point mean the same in every scope; an open event does not. */
+export const decisionsAcrossScopes = stateAcrossScopes('period', 'from', 'to', 'point')
 
 /** The address of a view: only what differs from the default. */
 export function writeView(view: DecisionsView): Record<string, string> {

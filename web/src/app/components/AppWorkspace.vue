@@ -33,6 +33,7 @@ import WorkspaceDropTargets from '@/app/components/WorkspaceDropTargets.vue'
 import WorkspaceTabLabel from '@/app/components/WorkspaceTabLabel.vue'
 import { useWorkspaceDrag } from '@/app/composables/useWorkspaceDrag.ts'
 import { useWorkspaceFocus } from '@/app/composables/useWorkspaceFocus.ts'
+import { useScrollPlaces } from '@/app/composables/useScrollPlaces.ts'
 import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
 import { landingSize, minimumSize, workspaceGeometry } from '@/app/composables/workspaceGeometry.ts'
 import { withoutGroup, workspaceLeaves } from '@/app/composables/workspaceGroups.ts'
@@ -491,6 +492,11 @@ function landing(group: VisibleGroup) {
     .join(' ')
   const borderRadius = corners(box, edge)
   if (edge === 'join') return { inset, borderRadius }
+useScrollPlaces(
+  workspace,
+  () => props.tabs.map((tab) => tab.key),
+  () => props.tabs.filter((tab) => visible(tab.key)).map((tab) => tab.key),
+)
   const size = landingSize(box, edge, paired.value ? undefined : outerRatio)
   return { inset, borderRadius, ...size }
 }
