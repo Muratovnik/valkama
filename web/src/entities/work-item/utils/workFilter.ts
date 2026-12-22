@@ -142,7 +142,7 @@ export const isFlag = (
  * holds stands in that space's stack, not in this one's, so it is not taken here, as the
  * server's line counts a space's own stack alone.
  */
-const awaitsTriage = (item: WorkItemBrief) =>
+export const awaitsTriage = (item: WorkItemBrief) =>
   item.triage_stack !== undefined && item.triage_stack.seen_at === null && !item.other_space
 
 const ownReference: Lineage = (item) => [item.reference]

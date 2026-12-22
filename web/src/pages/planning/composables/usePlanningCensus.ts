@@ -4,7 +4,11 @@ import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardGrouping, SpaceProject } from '@/widgets/work-item-views/utils/boardLanes.ts'
 
-import { isWorkFilterEmpty, matchesWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
+import {
+  awaitsTriage,
+  isWorkFilterEmpty,
+  matchesWorkFilter,
+} from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 import { lineageIn } from '@/entities/work-item/utils/workTree.ts'
 
@@ -29,6 +33,24 @@ const isElsewhere = (item: WorkItemBrief) => Boolean(item.other_space)
 
 /** Items the view on the stage leaves out of its own counts, and why. */
 export type CensusExclusion = { count: number; kind: 'containers'; open: number }
+
+/** The cards of a filter that asks for triage, how many of them are new, and all in triage. */
+export type TriageCount = { fresh: number; matched: number; total: number }
+
+/** The filter asks for work in triage and for no other state. */
+const asksTriage = ({ category, triage }: WorkFilter) =>
+  triage === true || (category?.length === 1 && category[0] === 'triage')
+
+const inTriage = (item: WorkItemBrief) => item.state?.category === 'triage'
+
+function triageCount(matched: WorkItemBrief[], items: WorkItemBrief[]): TriageCount | null {
+  if (!matched.length) return null
+  return {
+    fresh: matched.filter((item) => awaitsTriage(item)).length,
+    matched: matched.length,
+    total: items.filter((item) => inTriage(item)).length,
+  }
+}
 
 /**
  * The one population every number above the stage counts, and what each view
@@ -94,6 +116,7 @@ export function usePlanningCensus(input: CensusInput) {
       matchedOpen: shownOpen,
       matchedClosed: own.length - shownOpen,
       elsewhere: shown.length - own.length,
+      triage: asksTriage(input().filter) ? triageCount(own, items) : null,
     }
   })
 

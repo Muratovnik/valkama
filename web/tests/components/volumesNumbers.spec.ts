@@ -85,6 +85,7 @@ describe('the Volumes page’s numbers', () => {
       volumesDouble(() =>
         volumesAnswer({
           categories: { triage: 4, active: 2, completed: 3 },
+          unreviewed: 3,
           waiting: 2,
           unattached: 5,
         }),
@@ -105,7 +106,8 @@ describe('the Volumes page’s numbers', () => {
       'completed',
       'cancelled',
     ])
-    expect(number(page, 'triage').text()).toBe('Triage42\u{A0}d')
+    expect(number(page, 'triage').text()).toBe('Triage43 new · 2\u{A0}d')
+    expect(number(page, 'triage').attributes('aria-description')).toContain('New ones have not')
     expect(number(page, 'active').text()).toBe('In progress22\u{A0}d')
     expect(number(page, 'active').attributes('aria-description')).toContain('oldest 2\u{A0}d')
     expect(number(page, 'completed').text()).toBe('Done3')

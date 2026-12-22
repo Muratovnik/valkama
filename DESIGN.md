@@ -2502,7 +2502,10 @@ these controls with the space and project picker, search and primary action
 at compact height. Where space runs short, search and the primary action
 continue on the next line, in keyboard order. Keep an ordinary reference
 readable beside the clear button. A long query scrolls to the caret during
-editing. The counts describe how much of the available work is shown.
+editing. The counts describe how much of the available work is shown. Where all of it is in
+triage, they name both numbers a reader meets there: every card in triage, and the new ones, which
+no triage review has marked: «324 in triage, 117 of them new». Narrowed to the new ones, the line
+says «117 new of 324 in triage».
 
 The board groups by goal, stage or project. The list groups by goal or
 project. Both offer «No grouping». The graph uses frames for grouping.
@@ -5385,8 +5388,9 @@ At the top, the current snapshot groups open categories, «Waiting for me» and 
 card». The second group names its date range and shows Done and Cancelled. The figures align
 at the top of each row. An age appears in short form below the category or question count, with
 its meaning in the hint. The figures wrap with their group on a narrow screen. A category's
-number counts tasks, goals and stages and the hint gives the breakdown. A task filter counts
-the matching tasks alone.
+number counts tasks, goals and stages and the hint gives the breakdown. Triage says beside its age
+how many of its cards are new, and its hint what «new» means and why
+the rest are not. A task filter counts the matching tasks alone.
 The cells share a height across groups. Opening the commits list preserves the
 position of the figures.
 

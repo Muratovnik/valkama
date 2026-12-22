@@ -52,6 +52,9 @@ export const volumesMessages = {
       questionAge: 'Oldest unanswered question',
       period: 'Closed · {range}',
       waiting: 'Waiting for me',
+      new: '{count} new',
+      newMeans:
+        'New ones have not been reviewed in triage yet. The rest were reviewed and left, or wait for an answer to a question or about their goal',
       commits: 'Commits on no card',
       oldestCard: 'oldest {age}',
       oldestQuestion: 'oldest {age}',
@@ -235,6 +238,9 @@ export const volumesMessages = {
       questionAge: 'Самый давний вопрос без ответа',
       period: 'Закрыто · {range}',
       waiting: 'Ждут меня',
+      new: '{count} новая | {count} новые | {count} новых',
+      newMeans:
+        'Новые ещё не смотрели при разборе. Остальные просмотрены и оставлены либо ждут ответа на вопрос или решения о своей цели',
       commits: 'Коммиты без карточки',
       oldestCard: 'старшей {age}',
       oldestQuestion: 'старшему {age}',

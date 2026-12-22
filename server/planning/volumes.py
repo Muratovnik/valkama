@@ -70,6 +70,7 @@ from . import (
     read_model,
     standing,
     task_filter,
+    triage,
     usage,
     volume_flow,
 )
@@ -78,6 +79,8 @@ from .volume_period import Period
 from .volume_period import period as period
 
 SCOPE_KINDS = ("global", "space")
+#: The category whose cards wait to be taken up, or not.
+_TRIAGE = "triage"
 UNKNOWN_SCOPE = "scope_kind must be global or space"
 SPACE_FIELDS_MISSING = "a space scope names data_scope_id and space_key"
 GLOBAL_NAMES_NOTHING = "a global scope names no space and no project"
@@ -301,9 +304,9 @@ def portfolio_numbers(
     scope = space_scope(conn, space, listing=listing)
     own = space_scope(conn, space, other_spaces=False, listing=listing)
     counted = category_counts(conn, scope)
-    triage = counted["triage"]
+    waiting = counted[_TRIAGE]
     return {
-        "triage": triage["tasks"] + triage["goals"] + triage["stages"],
+        "triage": waiting["tasks"] + waiting["goals"] + waiting["stages"],
         "ready": counted["ready"]["tasks"],
         "active": counted["active"]["tasks"],
         "waiting_owner": len(questions.open_on(conn, own.where(), own.parameters)),
@@ -417,12 +420,12 @@ def _counted(row: sqlite3.Row, period: Period | None) -> bool:
 def _categories(conn: sqlite3.Connection, request: Request, task_labels: set[str]) -> list[dict]:
     """The eight categories in the model's order, the longest-standing card of each open one.
 
+    Triage says how many of its cards no review has marked yet (`_unreviewed`), the others null.
     Under a filter only tasks match, and `goals` and `stages` are null rather than none.
     """
 
-    counted = category_counts(
-        conn, request.matching(), request.period, request.beside, task_labels=task_labels
-    )
+    scope = request.matching()
+    counted = category_counts(conn, scope, request.period, request.beside, task_labels=task_labels)
     filtered = request.work_filter is not None
     return [
         {
@@ -431,9 +434,30 @@ def _categories(conn: sqlite3.Connection, request: Request, task_labels: set[str
             "goals": None if filtered else counted[category]["goals"],
             "stages": None if filtered else counted[category]["stages"],
             "oldest": counted[category]["oldest"] if category in OPEN_CATEGORIES else None,
+            "unreviewed": _unreviewed(conn, scope, request.beside) if category == _TRIAGE else None,
         }
         for category in model.PUBLIC_CATEGORIES
     ]
+
+
+def _unreviewed(
+    conn: sqlite3.Connection, scope: Scope, beside: Sequence[sqlite3.Connection]
+) -> int:
+    """How many of the scope's cards in triage no triage review has marked: those of the triage
+    stack the Work filter «Awaiting triage» selects. The rest a review has left there, or an
+    answer decides them, their own question's or that of the goal over them."""
+
+    stores = [conn, *(store for store in beside if holds_the_work_model(store))]
+    where = f"{scope.where()} AND s.category = '{_TRIAGE}'"
+    query = (
+        "SELECT i.work_item_id FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"  # noqa: S608 - fixed SQL fragments, values bound separately
+        f" WHERE {where}"
+    )
+    return sum(
+        len(triage.listed(store, [str(row[0]) for row in rows], triage.UNSEEN))
+        for store in stores
+        if (rows := store.execute(query, scope.parameters).fetchall())
+    )
 
 
 def _waiting_owner(
