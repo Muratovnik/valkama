@@ -40,6 +40,11 @@ bound, and a transcript of hundreds of megabytes copied and flushed before
 nobody waits for it. A process that ends first leaves at most a `*.partial`,
 which a later sweep removes, and the copy stays owed.
 
+`start_archive_compression` has the file system compress the archive's copies where they
+lie, a couple of seconds of work at a time with a pause between. Only the listener on the
+owner's port runs it: Windows spreads one file's compression over several cores, and an
+MCP process starts with every session. It holds no lock and opens no store.
+
 `start_pulse` says this process is alive once a minute (`telemetry.liveness`), beside
 the store rather than in it, until the surface that started it ends. Both surfaces
 start it: an on-demand listener loads no server until its first connection, and an
@@ -64,7 +69,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from . import daily_backups, store, transcripts
+from . import daily_backups, file_compression, store, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
@@ -96,6 +101,14 @@ USAGE_START_SECONDS = 5.0
 USAGE_PAUSE_SECONDS = 60.0
 #: Between its passes while history remains, which keeps it to a small share of the time.
 USAGE_BACKLOG_PAUSE_SECONDS = 5.0
+#: The archive compressor's thread, by name.
+ARCHIVE_COMPRESSION_THREAD = "valkama-archive-compression"
+#: It waits this long before its first portion, and between two while copies still wait.
+ARCHIVE_COMPRESSION_BACKLOG_PAUSE_SECONDS = 30.0
+#: Between its looks for new copies once all are done.
+ARCHIVE_COMPRESSION_PAUSE_SECONDS = 600.0
+#: No new file is started once a portion has run this long.
+ARCHIVE_COMPRESSION_SECONDS = 2.0
 #: How long stopping a background loop waits for a round already under way. A tick
 #: gives up a busy liveness file after its own one-second timeout, and a sweep step a
 #: held store after `START_UP_BUSY_MS`, so this is a bound, not a pause.
@@ -316,6 +329,33 @@ def start_backups(report: Callable[[str], None]) -> Background | None:
             _say_once(said, "", f"daily backup failed: {_describe(error)}", report)
 
     return _periodic("daily-backups", PLANNING_SWEEP_SECONDS, backup)
+
+
+def start_archive_compression(report: Callable[[str], None]) -> Background | None:
+    """Compress the archive's copies in the background; None where the system cannot.
+
+    A copy that cannot be compressed stays plain and is not worth a line: it reads the same.
+    """
+
+    if not file_compression.available():
+        return None
+    compressor = transcripts.Compressor(transcripts.directory(store.db_path()))
+    said: dict[str, str] = {}
+
+    def compress() -> float | None:
+        try:
+            more = compressor.run(seconds=ARCHIVE_COMPRESSION_SECONDS)
+        except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
+            _say_once(said, "", f"archive compression did not run: {_describe(error)}", report)
+            return None
+        return ARCHIVE_COMPRESSION_BACKLOG_PAUSE_SECONDS if more else None
+
+    return _periodic(
+        ARCHIVE_COMPRESSION_THREAD,
+        ARCHIVE_COMPRESSION_PAUSE_SECONDS,
+        compress,
+        delay=ARCHIVE_COMPRESSION_BACKLOG_PAUSE_SECONDS,
+    )
 
 
 def start_pulse(report: Callable[[str], None]) -> Background:

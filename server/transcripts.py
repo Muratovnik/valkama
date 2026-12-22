@@ -22,6 +22,9 @@ larger, or anything the hook could not finish, stays pending -- an ended session
 with no later `transcript_archived` row -- and `sweep` copies it from a
 long-lived process.
 
+A copy keeps its name, size and content for good. On Windows a long-lived process has
+the file system compress it afterwards (`Compressor`), which no reader sees.
+
 A source outside the `transcript_roots` setting is never read
 (`server/transcript_roots.py`): its end stays pending, and `sweep` counts it.
 """
@@ -35,6 +38,7 @@ import sqlite3
 import stat
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass
 
 from . import atomic_files, store, utc
@@ -817,6 +821,54 @@ def _remove_orphans(root: str, purged_paths: set[str]) -> int:
     return removed
 
 
+class Compressor:
+    """Has the file system compress the archive's copies in place, a portion at a time.
+
+    One of these lives as long as the process that compresses, and works through a list
+    of the copies it read from the disk. It opens no store: which copies have rows does
+    not matter to it, and it never removes, renames or writes a file. A copy that fails
+    is left plain until the list is read again; one that would take no less room is not
+    tried again, since a copy's content never changes.
+    """
+
+    def __init__(self, root: str) -> None:
+        self._root = root
+        self._waiting: deque[str] = deque()
+        self._incompressible: set[str] = set()
+        self._unsupported = False
+
+    def run(self, *, seconds: float) -> bool:
+        """Compress until `seconds` have passed; whether copies of the list still wait.
+
+        A file already started runs to its end, so one large copy may take longer.
+        """
+
+        from . import file_compression
+
+        if self._unsupported:
+            return False
+        deadline = time.monotonic() + seconds
+        if not self._waiting:
+            self._waiting.extend(
+                path
+                for relative, path, _info in _files(self._root)
+                if relative.endswith(ARCHIVE_SUFFIX) and path not in self._incompressible
+            )
+        while self._waiting and time.monotonic() < deadline:
+            path = self._waiting.popleft()
+            try:
+                if file_compression.size_on_disk(path) < os.path.getsize(path):
+                    continue
+                if not file_compression.compress(path):
+                    self._incompressible.add(path)
+            except file_compression.UnsupportedError:
+                self._unsupported = True
+                self._waiting.clear()
+            except OSError:
+                continue
+        return bool(self._waiting)
+
+
 def before_argument(text: str) -> str:
     """An ISO date or UTC time as the stored timestamp format; `ValueError` otherwise.
 
@@ -990,18 +1042,30 @@ def render_purge(result: PurgeResult) -> str:
     return "\n".join(lines)
 
 
+def _disk_size(root: str, relative: str, size: int) -> int:
+    """What one copy takes on the disk; its size when the file system will not say."""
+
+    from . import file_compression
+
+    try:
+        return file_compression.size_on_disk(_absolute(root, relative))
+    except OSError:
+        return size
+
+
 def summary(conn: sqlite3.Connection, root: str) -> dict:
     """What `doctor` reports, read without writing anything.
 
-    `archived` and `bytes` count current copies whose file is there, `lost`
-    current copies whose file is not, `pending` copies still owed, and
-    `orphans` files under the root that no current row names -- which a sweep
+    `archived` and `bytes` count current copies whose file is there, `disk_bytes`
+    is what those take on the disk, less than `bytes` once compressed, `lost`
+    counts current copies whose file is not there, `pending` copies still owed,
+    and `orphans` files under the root that no current row names -- which a sweep
     removes only when their newest row is a purge or they are a partial.
     """
 
     archives = current(conn)
     files = {relative: info for relative, _path, info in _files(root)}
-    present = [files[path] for path in archives if path in files]
+    present = {path: files[path].st_size for path in archives if path in files}
     owed = pending(conn)
     oldest = None
     if owed:
@@ -1011,7 +1075,8 @@ def summary(conn: sqlite3.Connection, root: str) -> dict:
         ).fetchone()[0]
     return {
         "archived": len(present),
-        "bytes": sum(info.st_size for info in present),
+        "bytes": sum(present.values()),
+        "disk_bytes": sum(_disk_size(root, path, size) for path, size in present.items()),
         "lost": len(archives) - len(present),
         "pending": len(owed),
         "oldest_pending": oldest,
