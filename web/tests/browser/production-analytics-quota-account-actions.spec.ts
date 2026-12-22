@@ -73,7 +73,13 @@ test('«Rename» saves the name Settings shows on Enter, leaves it on Escape, an
   expect(backend.accountNameWrites).toHaveLength(writes)
 
   // Settings names the account by what was saved.
-  await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
+  await page.goto(
+    serializePlatformRoute({
+      module_id: 'settings',
+      scope: globalScope,
+      state: { section: 'accounts' },
+    }),
+  )
   await expect(page.getByRole('textbox', { name: `Name of account ${NIGHT_ID}` })).toHaveValue(
     'Night shift',
   )

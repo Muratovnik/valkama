@@ -22,11 +22,7 @@ function mountGeneral() {
   const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
   return mount(SettingsGeneral, {
     props: { locale: 'en' },
-    // The alerts and quota groups have their own specs, their own reads and their own controls.
-    global: {
-      plugins: [createPinia(), i18n],
-      stubs: { SettingsAlerts: true, SettingsQuota: true },
-    },
+    global: { plugins: [createPinia(), i18n] },
   })
 }
 

@@ -6,7 +6,7 @@ import type { QuotaSettings } from '@/shared/api/quotaApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 
 /**
- * General and Diagnostics unmount each other. Both wait for this tab's writes before
+ * The tab holding the quota switch and Diagnostics unmount each other. Both wait for this tab's writes before
  * reading the server again, even if the whole Settings page has closed in between.
  */
 export const useQuotaSettingsStore = defineStore('quotaSettings', () => {

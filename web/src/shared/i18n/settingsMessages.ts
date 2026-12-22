@@ -12,6 +12,8 @@ export const settingsMessages = {
       sectionLabel: 'Settings section',
       section: {
         general: 'General',
+        alerts: 'Notifications',
+        accounts: 'Accounts and quota',
         participation: 'Participation',
         diagnostics: 'Diagnostics',
       },
@@ -72,6 +74,8 @@ export const settingsMessages = {
       sectionLabel: 'Раздел настроек',
       section: {
         general: 'Общие',
+        alerts: 'Оповещения',
+        accounts: 'Аккаунты и квота',
         participation: 'Участие',
         diagnostics: 'Диагностика',
       },

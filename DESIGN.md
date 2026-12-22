@@ -5496,8 +5496,11 @@ its answer lands; a refresh that fails keeps what is shown and says «Could not 
 
 ### Settings
 
-The Settings tabs stay in reach when the workspace scrolls. General groups settings
-for this browser or app separately from settings for this Valkama installation.
+The Settings tabs stay in reach when the workspace scrolls: General, Notifications,
+Accounts and quota, Participation and Diagnostics. General holds the settings of this browser
+or app; Notifications and Accounts and quota hold those of this Valkama installation, each on
+a tab of its own, so none is two screens down. An address from when General held them opens
+the tab they moved to.
 The build defines the available modules. Each group reads label left and control right where there is room. Interface versions
 stay in the API. Installation health puts failed, warning and unknown checks under
 Needs attention. A disabled feature such as quota polling belongs under Not enabled.
@@ -5511,7 +5514,7 @@ client is unknown or unavailable. A fixed client or a custom command explains wh
 it changes beside that family. The list omits unsupported and uninstalled clients.
 A chosen client that becomes unavailable stays visible with the consequence beside it.
 The Windows notifications switch covers every selected event, including launch
-failures and quota warnings. Turning it off keeps the selected events. The group also
+failures and quota warnings. Turning it off keeps the selected events. The tab also
 shows how much text a notification reveals, readiness and a trial that sends a real
 notification. The quota switch names Anthropic as the recipient, the Claude Code
 sign-in it uses and the usual request intervals before the reader turns it on.
@@ -5522,7 +5525,9 @@ available when at least one colour is customized. A colour under 3:1 on the hove
 card is said beside its field in a quiet line and stays
 chosen. A goal and a stage share one row, «Цель и этап» («Goal and stage»), as they share
 one sign and one colour; a colour stored for a kind this build does not have is not read,
-so that row starts from the default. A plain task has no glyph anywhere, so its row is its word. Accounts holds a
+so that row starts from the default. A plain task has no glyph anywhere, so its row is its word.
+
+Accounts, under the quota switch on their tab, holds a
 row per organization the past year's work or the quota saw, the most agent time first, with
 its whole id and its share of that time, its work on no known account counted in, and under
 it, set in, a row per account of it, the most time first: its UUID, or when its week resets
@@ -5541,7 +5546,7 @@ A failed save keeps the draft, its reason and a retry beside the affected row. A
 account by that name, with no hint of its id, and a session by the title its client gave it,
 with the id in the hint.
 
-Participation, the tab between General and Diagnostics, says at which points an agent's
+Participation, the tab before Diagnostics, says at which points an agent's
 decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and
 «Пространство MAIN» («Space MAIN»), the space chosen in the context bar, which it starts on;
 with all spaces chosen there it has the shared segment alone and a line under it saying a

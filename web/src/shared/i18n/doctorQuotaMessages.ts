@@ -61,7 +61,7 @@ export const doctorQuotaMessages = {
     'quota-poll-off': {
       title: 'Automatic quota checks are off',
       detail:
-        'Valkama does not check the Claude Code quota automatically. You can change this in General under Subscription quota.',
+        'Valkama does not check the Claude Code quota automatically. You can change this in Settings under Accounts and quota.',
     },
     'quota-poll-not-running': {
       title: 'Quota checks have stopped',
@@ -94,12 +94,12 @@ export const doctorQuotaMessages = {
     'quota-poll-no-login': {
       title: 'No Claude Code sign-in',
       detail: 'Valkama needs a Claude Code sign-in on this machine to check the quota.',
-      fix: 'Sign in to Claude Code with /login or turn off automatic checks in General under Subscription quota.',
+      fix: 'Sign in to Claude Code or turn off automatic checks in Settings under Accounts and quota.',
     },
     'quota-poll-failing': {
       title: 'Quota unavailable',
       detail: 'Valkama could not get a Claude Code quota reading and will retry automatically.',
-      fix: 'If this continues, the undocumented API may have changed. You can turn off checks in General under Subscription quota.',
+      fix: 'If this continues, the undocumented API may have changed. You can turn off checks in Settings under Accounts and quota.',
     },
   },
   ru: {
@@ -157,7 +157,7 @@ export const doctorQuotaMessages = {
     'quota-poll-off': {
       title: 'Автопроверка квоты выключена',
       detail:
-        'Valkama не проверяет квоту Claude Code автоматически. Настройку можно изменить в разделе «Общие» в группе «Квота подписки».',
+        'Valkama не проверяет квоту Claude Code автоматически. Настройку можно изменить в настройках на вкладке «Аккаунты и квота».',
     },
     'quota-poll-not-running': {
       title: 'Проверка квоты остановлена',
@@ -190,12 +190,12 @@ export const doctorQuotaMessages = {
     'quota-poll-no-login': {
       title: 'Нужно войти в Claude Code',
       detail: 'Чтобы проверить квоту, Valkama использует вход в Claude Code на этом компьютере.',
-      fix: 'Войдите в Claude Code командой /login или выключите автопроверку в разделе «Общие» в группе «Квота подписки».',
+      fix: 'Войдите в Claude Code или выключите автопроверку в настройках на вкладке «Аккаунты и квота».',
     },
     'quota-poll-failing': {
       title: 'Квота недоступна',
       detail: 'Valkama не получила данные о квоте Claude Code и повторит запрос автоматически.',
-      fix: 'Если сбой повторяется, возможно, изменился недокументированный API. Автопроверку можно выключить в разделе «Общие» в группе «Квота подписки».',
+      fix: 'Если сбой повторяется, возможно, изменился недокументированный API. Автопроверку можно выключить в настройках на вкладке «Аккаунты и квота».',
     },
   },
 }

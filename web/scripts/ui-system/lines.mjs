@@ -105,7 +105,7 @@ export const LINE_BUDGET = new Map([
   // and one row family; a tab's sheet keeps its edge in a forced palette.
   // Diagnostics uses section and row dividers, plus status edges for
   // initial-load and refresh failures.
-  ['pages/settings/components/SettingsGeneral.vue', 1],
+  ['pages/settings/components/SettingsGroup.vue', 1],
   ['pages/settings/components/SettingsSheet.vue', 1],
   ['pages/settings/components/SettingsRow.vue', 1],
   ['pages/settings/components/installation-health.css', 1],

@@ -296,7 +296,7 @@ describe('InstallationHealth resource state', () => {
       await wrapper.get('.health-optional button').trigger('click')
       const details = wrapper.get('.health-optional').text()
       expect(details).toContain('Claude Code')
-      expect(details).toContain(locale === 'en' ? 'Subscription quota' : 'Квота подписки')
+      expect(details).toContain(locale === 'en' ? 'Accounts and quota' : 'Аккаунты и квота')
       wrapper.unmount()
     },
   )

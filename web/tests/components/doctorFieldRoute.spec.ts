@@ -119,7 +119,7 @@ describe('settings field named by the doctor', () => {
         await wrapper.get('.doctor-open-field').trigger('click')
         await flushPromises()
         expect(navigate).toHaveBeenLastCalledWith(
-          { section: 'general', query: 'quota-poll' },
+          { section: 'accounts', query: 'quota-poll' },
           'push',
         )
         expect(document.activeElement).toBe(wrapper.get('.settings-quota-switch').element)
