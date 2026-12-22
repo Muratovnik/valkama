@@ -664,6 +664,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     <slot
       name="help"
       :open="helpOpen"
+      :rail="!across"
       :close="closeHelp"
     />
     <OverlayResizer

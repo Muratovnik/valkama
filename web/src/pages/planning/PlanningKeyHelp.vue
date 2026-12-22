@@ -1,4 +1,24 @@
+<script lang="ts">
+/** What the window has now for the keys of its navigation and its tabs to act on. */
+interface ShellKeys {
+  /** Two tabs or more stand in one strip. */
+  beside: boolean
+  closable: boolean
+  /** Two groups of tabs are on show. */
+  panes: boolean
+  /** The navigation stands at the side, where its edge can be moved. */
+  rail: boolean
+  /** The tab on show is a card, a conversation or a document, not a section. */
+  reader: boolean
+}
+</script>
+
 <script setup lang="ts">
+/**
+ * The keys that work now: those of the view on show, then, opened from the navigation, those of
+ * the panel and the tabs. A key that has nothing to act on is left out. `data-key-group` names
+ * each group.
+ */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -9,12 +29,14 @@ import type { WorkCommandId } from '@/entities/work-item/utils/workCommands.ts'
 
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
   open: boolean
   writable: boolean
-  paired?: boolean
+  /** Which of the shell's own keys do something now; absent in a guide a task opened. */
+  shell?: ShellKeys
   view?: PlanningViewMode
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -37,7 +59,6 @@ const order: readonly WorkCommandId[] = [
   'open',
   'create',
   'find',
-  'panes',
   'findInList',
   'nextMatch',
   'previousMatch',
@@ -50,31 +71,57 @@ const LIST_ONLY: ReadonlySet<WorkCommandId> = new Set([
   'previousMatch',
 ])
 
+/** The keys of the navigation and of the tabs, in the order of the screen, by what each needs. */
+const SHELL: readonly (readonly [WorkCommandId, (keys: ShellKeys) => boolean])[] = [
+  ['railMove', () => true],
+  ['railWidth', ({ rail }) => rail],
+  ['railFold', ({ rail }) => rail],
+  ['tabWalk', ({ beside }) => beside],
+  ['tabMove', ({ beside }) => beside],
+  ['tabClose', ({ closable }) => closable],
+  ['readerClose', ({ reader }) => reader],
+  ['panes', ({ panes }) => panes],
+]
+
 const symbols: Record<string, string> = {
   ArrowUp: '↑',
   ArrowDown: '↓',
   ArrowLeft: '←',
   ArrowRight: '→',
 }
+const drawn = (key: string) => key.replace(/Arrow(?:Up|Down|Left|Right)$/u, (name) => symbols[name])
 function keys(id: WorkCommandId) {
   return id === 'create' && locale.value === 'ru'
     ? [WORK_COMMANDS.create.keys[0], 'Т']
-    : WORK_COMMANDS[id].keys.map((key) => symbols[key] ?? key)
+    : WORK_COMMANDS[id].keys.map((key) => drawn(key))
 }
 const shortcuts = (id: WorkCommandId) => keys(id).join(' / ')
 
-const commands = computed(() => {
-  const search = termOf(query.value)
-  const shortcut = search.replaceAll(' ', '')
-  return order.filter((id) => {
+const search = computed(() => termOf(query.value))
+function found(id: WorkCommandId) {
+  if (holdsTerm(t(WORK_COMMANDS[id].label), search.value)) return true
+  const shortcut = search.value.replaceAll(' ', '')
+  return [...WORK_COMMANDS[id].keys, ...keys(id)].some((key) => holdsTerm(key, shortcut))
+}
+const commands = computed(() =>
+  order.filter((id) => {
     if (id === 'create' && !props.writable) return false
-    if (id === 'panes' && !props.paired) return false
-    if (!props.view && id !== 'find' && id !== 'panes') return false
+    if (!props.view && id !== 'find') return false
     if (LIST_ONLY.has(id) && props.view !== 'list') return false
     if (id === 'horizontal' && props.view === 'list') return false
-    if (holdsTerm(t(WORK_COMMANDS[id].label), search)) return true
-    return [...WORK_COMMANDS[id].keys, ...keys(id)].some((key) => holdsTerm(key, shortcut))
-  })
+    return found(id)
+  }),
+)
+const groups = computed(() => {
+  const { shell } = props
+  return [
+    { key: 'view', heading: '', ids: commands.value },
+    {
+      key: 'shell',
+      heading: t('workCommands.shell'),
+      ids: shell ? SHELL.flatMap(([id, works]) => (works(shell) && found(id) ? [id] : [])) : [],
+    },
+  ].filter(({ ids }) => ids.length)
 })
 </script>
 
@@ -91,18 +138,30 @@ const commands = computed(() => {
       v-model="query"
       :label="t('workCommands.filter')"
     />
-    <dl
-      v-if="commands.length"
-      class="key-guide"
-    >
-      <template
-        v-for="id in commands"
-        :key="id"
+    <template v-if="groups.length">
+      <section
+        v-for="group in groups"
+        :key="group.key"
+        class="key-group"
+        :data-key-group="group.key"
       >
-        <dt>{{ t(WORK_COMMANDS[id].label) }}</dt>
-        <dd class="key-guide-keys">{{ shortcuts(id) }}</dd>
-      </template>
-    </dl>
+        <SectionHeading
+          v-if="group.heading"
+          as="h3"
+          rank="group"
+          >{{ group.heading }}</SectionHeading
+        >
+        <dl class="key-guide">
+          <template
+            v-for="id in group.ids"
+            :key="id"
+          >
+            <dt>{{ t(WORK_COMMANDS[id].label) }}</dt>
+            <dd class="key-guide-keys">{{ shortcuts(id) }}</dd>
+          </template>
+        </dl>
+      </section>
+    </template>
     <p
       v-else
       role="status"
@@ -113,11 +172,21 @@ const commands = computed(() => {
 </template>
 
 <style scoped>
+.key-group {
+  display: grid;
+  gap: var(--space-heading-content);
+  margin-block-start: var(--space-3);
+
+  & + & {
+    margin-block-start: var(--space-5);
+  }
+}
+
 .key-guide {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2) var(--space-4);
-  margin: var(--space-3) 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 

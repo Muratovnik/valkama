@@ -2528,8 +2528,10 @@ action bar below the work. Distinguish cards on screen, all matches and
 the selection. Changing the filter ends the previous selection. Preview
 the changes before applying them. The list keeps its selection dialog.
 
-«Keyboard shortcuts» in navigation describes actions for the current view.
-A focused task also opens the guide with the question mark key.
+«Keyboard shortcuts» in navigation describes actions for the current view, then those of
+the panel and the tabs under a heading of their own. It lists only the keys that work as the
+page stands: closing a tab where one can be closed, moving between panes where two are open.
+A focused task also opens the guide with the question mark key, for the view's keys alone.
 On opening a board, reveal the first populated open column when work
 would otherwise be out of view. Respect subsequent manual scrolling.
 «Save view…» keeps the address's state —

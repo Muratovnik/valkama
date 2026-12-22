@@ -55,11 +55,37 @@ describe('task commands', () => {
     const shown = () => guide.findAll('dd').map((key) => key.text())
     expect(shown()).toEqual(['Ctrl+K / ⌘K'])
     expect(guide.text()).not.toContain('плитка')
-    await guide.setProps({ paired: true })
-    expect(shown()).toEqual(['Ctrl+K / ⌘K', 'F6 / Shift+F6'])
-    await guide.setProps({ paired: false, view: 'kanban' })
+    await guide.setProps({ view: 'kanban' })
     expect(shown()).toContain('?')
     expect(guide.text()).toContain('плитка')
+    guide.unmount()
+  })
+
+  it('lists a key of the panel and the tabs only while it has something to act on', async () => {
+    const nothing = { beside: false, closable: false, panes: false, rail: false, reader: false }
+    const guide = mount(PlanningKeyHelp, {
+      props: { open: true, writable: true, shell: nothing },
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'ru', messages })],
+        stubs: { teleport: true },
+      },
+    })
+    const shell = () => guide.findAll('[data-key-group="shell"] dd').map((key) => key.text())
+    const order = 'Alt+Shift+↑ / Alt+Shift+↓'
+    expect(guide.get('[data-key-group="shell"] h3').text()).toBe('Панель и вкладки')
+    expect(shell()).toEqual([order])
+    await guide.setProps({ shell: { ...nothing, rail: true } })
+    expect(shell()).toEqual([order, '← / →', 'Enter'])
+    await guide.setProps({ shell: { ...nothing, beside: true, closable: true } })
+    expect(shell()).toEqual([order, '← / →', 'Alt+Shift+← / Alt+Shift+→', 'Delete'])
+    await guide.setProps({ shell: { ...nothing, closable: true, panes: true, reader: true } })
+    expect(shell()).toEqual([order, 'Delete', 'Esc', 'F6 / Shift+F6'])
+    // The search of a board's guide reaches this group too.
+    await guide.setProps({ view: 'kanban' })
+    await guide.get('input').setValue('F6')
+    expect(guide.findAll('dt').map((term) => term.text())).toEqual([
+      'Перейти в другую группу вкладок',
+    ])
     guide.unmount()
   })
 
