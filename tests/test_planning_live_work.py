@@ -12,8 +12,8 @@ it until the transcript is written again, and the session `asks` meanwhile. A se
 item `working`: of those it holds, the one its own write named last, and holding
 none, the one it wrote to since its last prompt. A live subagent makes `working` the
 item it wrote to since it last started, holds an open step of, names by number in
-its label or first in its packet, or, with no such sign, the one item its session
-holds. A session's other items are `held`. A live subagent is an active row started
+its label or first in its packet while that item is in work or its session holds it,
+or, with no such sign, the one item its session holds. A session's other items are `held`. A live subagent is an active row started
 since the session really started, not silent past `SUBAGENT_SILENT` by its transcript.
 
 Every case reads `planning_payload`, so the key is checked where views take it.
@@ -758,11 +758,69 @@ class SubagentWorkTests(LiveWorkCase):
                 self.assertEqual(HELD, self.state_of(item))
                 self.hook(session, "subagent-stop", ago(seconds=1), agent=agent)
 
-    def test_a_label_moves_an_item_nobody_holds(self) -> None:
-        held, named = self.item(), self.item()
-        session = self.coordinator(held)
-        self.subagent(session, "a1", f"look at {named}")
-        self.assertEqual((HELD, WORKING), (self.state_of(held), self.state_of(named)))
+    def standing_in(self, category: str) -> str:
+        """An item nobody holds, in the workflow's state of this category."""
+
+        reference = self.item()
+        if category not in ("triage", "deferred"):
+            # Taken and handed back, it is accepted, as an item in any other state is.
+            service.claim_work_item(self.conn, reference, author="someone")
+            service.claim_work_item(self.conn, reference, author="someone", release=True)
+        return self.put_in(reference, category)
+
+    def put_in(self, reference: str, category: str) -> str:
+        self.conn.execute(
+            "UPDATE work_items SET state_id = (SELECT s.state_id FROM workflow_states s"
+            " JOIN workflows f ON f.workflow_id = s.workflow_id"
+            " WHERE f.planning_space_id = work_items.planning_space_id AND s.category = ?"
+            " ORDER BY s.position LIMIT 1) WHERE work_item_id = ?",
+            (category, self.identity(reference)),
+        )
+        return reference
+
+    def test_a_mention_moves_an_item_in_work_and_in_no_other_state(self) -> None:
+        for sign in ("label", "packet"):
+            for category, moves in (
+                ("active", True),
+                ("review", False),
+                ("triage", False),
+                ("deferred", False),
+                ("ready", False),
+                ("blocked", False),
+                ("completed", False),
+                ("cancelled", False),
+            ):
+                with self.subTest(sign=sign, category=category):
+                    held, named = self.item(), self.standing_in(category)
+                    session = self.coordinator(held)
+                    self.subagent(session, "a1", f"like {named}" if sign == "label" else "tests")
+                    if sign == "packet":
+                        self.packet(session, "a1", named)
+                    self.assertEqual(
+                        (WORKING, HELD) if moves else (None, WORKING),
+                        (self.state_of(named), self.state_of(held)),
+                        "a mention passed over leaves it on its session's one item",
+                    )
+
+    def test_a_mention_moves_an_item_the_same_session_holds_in_any_state(self) -> None:
+        for category in ("ready", "blocked"):
+            for by in ("claim", "step", "a sibling's step"):
+                with self.subTest(category=category, by=by):
+                    named, other = self.item(["step"]), self.item()
+                    session = self.coordinator(other, *([named] if by == "claim" else []))
+                    if by != "claim":
+                        sibling = "a2" if by == "a sibling's step" else None
+                        self.hold_step(named, session, agent=sibling)
+                    self.put_in(named, category)
+                    self.subagent(session, "a1", f"build {named}")
+                    self.assertEqual(WORKING, self.state_of(named))
+
+    def test_a_label_is_read_on_past_a_mention_that_places_nobody(self) -> None:
+        reviewed, worked = self.standing_in("review"), self.item()
+        self.claim(worked, _session())
+        session = self.coordinator(self.item(), self.item())
+        self.subagent(session, "a1", f"as in {reviewed}, build {worked}")
+        self.assertEqual((None, WORKING), (self.state_of(reviewed), self.state_of(worked)))
 
     def test_a_label_moves_nothing_once_its_subagent_stopped_or_was_cut_off(self) -> None:
         reference = self.item()
@@ -838,6 +896,7 @@ class SubagentWorkTests(LiveWorkCase):
 
     def test_a_packet_on_another_item_leaves_the_parents_only_item_still(self) -> None:
         held, other = self.item(), self.item()
+        self.claim(other, _session())
         session = self.coordinator(held)
         self.subagent(session, "a1", "tests")
         self.packet(session, "a1", other)
@@ -847,6 +906,7 @@ class SubagentWorkTests(LiveWorkCase):
         held = self.item()
         service.create_planning_space(self.conn, name="Far", key="FAR")
         there = service.create_work_item(self.conn, space="FAR", title="Far")
+        self.claim(str(there["reference"]), _session())
         session = self.coordinator(held)
         self.subagent(session, "a1", f"build {there['reference']}")
         self.assertEqual(HELD, self.state_of(held))

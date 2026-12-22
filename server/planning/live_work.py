@@ -18,8 +18,8 @@ An item takes its state from the sessions behind it:
 | at work in a turn of its own, and this is the item it stands on | `working` |
 | at work, and a live subagent of it wrote to this item since that subagent last started | `working` |
 | at work, and a live subagent of it holds an open step of this item | `working` |
-| at work, and the label of a live subagent of it names this item by its number | `working` |
-| at work, and a live subagent of it with no write and no step was given this item's number first in its packet | `working` |
+| at work, this item is in work or held by the session, and the label of a live subagent of it names it by its number | `working` |
+| at work, this item is in work or held by the session, and a live subagent of it with no write and no step was given its number first in its packet | `working` |
 | at work, and a live subagent of it with no other sign is under a session holding this item and no other | `working` |
 | at work, and none of those | `held` |
 | otherwise: the turn ended, it waits for a person, or it was opened with no prompt | `waiting`, `long` once `last_seen` is older than `WAITING_LONG`, `asks` while a notice stands in its open turn, with its reason and time |
@@ -76,10 +76,18 @@ started, it holds an open step, the packet it was given or the label its launch 
 names the item's number, as `mentions` reads a number in an agent's prose, or else its
 parent holds this one item. A parent holding several places it on none: `agents` may say
 a subagent stands on each item its parent held when it started and how many those were,
-but as a reason to move they would move them all. The packet's number comes from the
-usage reader's pass over the subagent's transcript, so it arrives up to a pass late, and
-until then that subagent has only its lower signs. A session at work only through its
-subagents, its own turn over, stands nowhere itself: its items move by them alone.
+but as a reason to move they would move them all.
+
+A number in a label or a packet is a mention: it can be the work, and it can be an
+example, a neighbour or the goal the work belongs to. It places a subagent only on an
+item in an `active` state of its workflow, or on one the same session holds, by a claim
+or by an open step of its own or of its subagents. A mention of any other item, in
+review, triage, deferred, blocked, closed, or ready with no such holder, moves nothing
+and is passed over: the next number of the label is asked, and then the parent's one
+item. The packet's number comes from the usage reader's pass over the subagent's
+transcript, so it arrives up to a pass late, and until then that subagent has only its
+lower signs. A session at work only through its subagents, its own turn over, stands
+nowhere itself: its items move by them alone.
 
 A live subagent is a subagent row of the session that is `active`, started since the
 session's last real start and not fallen silent. A compacted context is reported as a
@@ -110,28 +118,27 @@ transcript, whose time is read as `agents` reads it. So a subagent runs for
 to read, time since its start says nothing about its work, and only the day a silent
 session gets stops it.
 
-What the rule cannot see: a client that died in the middle of a turn reads as at
-work for `TURN_SILENT` more, and one step of a turn that writes nothing for longer
-reads `waiting` until it writes. A message a person queues while a notice waits is
-written to the transcript too, and reads as the turn going on. A session that went on
-to another item it holds stands on the one before until it writes to the new one. A
-subagent that fell moves its items for up to `SUBAGENT_SILENT` more, and one in a
-single step that writes nothing for longer stops moving until it writes. A label
-says what its launch meant and not what the subagent does, so one that names an item
-it only reads moves that item. A link moves only its source item, the one its call
-names. A session that is not at work puts nothing in the map for an item it only
-wrote to.
+What the rule cannot see: a client that died in the middle of a turn reads as at work
+for `TURN_SILENT` more, and one step of a turn that writes nothing for longer reads
+`waiting` until it writes. A message a person queues while a notice waits is written to
+the transcript too, and reads as the turn going on. A session that went on to another
+item it holds stands on the one before until it writes to the new one. A subagent that
+fell moves its items for up to `SUBAGENT_SILENT` more, and one in a single step that
+writes nothing for longer stops moving until it writes. A label says what its launch
+meant and not what the subagent does, so one that names an item in work that it only
+reads moves that item. A link moves only its source item, the one its call names. A
+session that is not at work puts nothing in the map for an item it only wrote to.
 
-The map is at most seven reads, whatever the number of items: what the store holds,
-the claims, the sessions, their lifecycle, who holds an open step, what the sessions
-at work hold with where each last wrote, and the attempts. The lifecycle is read only
-with a session heard from within `LIVE_QUIET`, and the two reads of what is held only
-with a session at work. It asks the status
-of one file for each session whose open turn is not a prompt within `TURN_SILENT`, and
-for each live subagent started longer ago than `SUBAGENT_SILENT`. A live subagent with
-no write of its own and a label whose number no listed item answers to adds one read
-for that number. A store an earlier build wrote may lack what they ask for, and then
-the map is empty rather than an error.
+The map is at most eight reads, whatever the number of items: what the store holds, the
+claims, the sessions, their lifecycle, who holds an open step, what the sessions at work
+hold with where each last wrote, which of the items their subagents mention are in work,
+and the attempts. The lifecycle is read only with a session heard from within
+`LIVE_QUIET`, and the two reads of what is held only with a session at work. It asks the
+status of one file for each session whose open turn is not a prompt within
+`TURN_SILENT`, and for each live subagent started longer ago than `SUBAGENT_SILENT`. A
+live subagent with no write of its own adds one read for each number its label names. A
+store an earlier build wrote may lack what they ask for, and then the map is empty
+rather than an error.
 
 `placed` is the same read, and the map it gives is this one. Beside it, it says where
 each live subagent stands, on one item by `ladder`'s order, which session each item's
@@ -327,6 +334,12 @@ _HOLDS = (
     " FROM (SELECT DISTINCT session_id FROM held) s"
 )
 
+#: Which of these items are in work: in an active state of their workflow.
+_IN_WORK = (
+    "SELECT w.work_item_id FROM work_items w JOIN workflow_states s ON s.state_id = w.state_id"
+    " WHERE w.work_item_id IN (SELECT value FROM json_each(?)) AND s.category = 'active'"
+)
+
 #: The items an attempt is running on.
 _ATTEMPTS = (
     "SELECT DISTINCT work_item_id FROM executions"
@@ -375,8 +388,10 @@ class _Unwritten:
 class _SeenOn:
     """What a session heard from within `LIVE_QUIET` is seen doing, at work or not."""
 
-    #: The items its live subagents are seen on, by their writes and their labels.
+    #: The items its live subagents wrote to.
     items: set[str]
+    #: The listed items their labels name, whether or not a mention places anyone there.
+    named: set[str]
     #: Its live subagents, each spelled as a holder's label spells it.
     agents: set[str]
     #: What its own turn says before subagents contribute to the item state.
@@ -448,10 +463,21 @@ class _Holds:
 
 
 @dataclass(frozen=True)
+class _Mentions:
+    """The items that numbers in labels and packets place live subagents on."""
+
+    #: By session, every listed item a label of its subagents names.
+    items: dict[str, set[str]]
+    #: By session and agent, for one with no write and no step: its packet's item, else
+    #: the first its label names.
+    first: dict[tuple[str, str], str]
+
+
+@dataclass(frozen=True)
 class _LowerSigns:
     """What `_lower_signs` finds for subagents with no write of their own."""
 
-    #: The items the map moves for them, each with the session that moves it: a packet's
+    #: The items the map moves for them, each with the session that moves it: a mentioned
     #: item, or a parent's single hold.
     moved: dict[str, str]
     #: Where each stands, by session and agent, as `ladder` orders the signs.
@@ -620,6 +646,7 @@ def _states(
     seen_on: dict[str, _SeenOn] = {}
     for session, read in _lifecycle(conn, awake).items():
         items: set[str] = set()
+        named_items: set[str] = set()
         running: set[str] = set()
         unwritten: dict[str, _Unwritten] = {}
         last_written: dict[str, str] = {}
@@ -632,7 +659,8 @@ def _states(
                 agent, label = str(row["agent_id"]), str(row["label"] or "")
                 running.add(calls.label_id(agent))
                 written = read.by_agent.get(agent, set())
-                items |= written | _named_by(label, references)
+                items |= written
+                named_items |= _named_by(label, references)
                 if written:
                     last_written[calls.label_id(agent)] = read.last_by_agent[agent]
                 else:
@@ -660,6 +688,7 @@ def _states(
             own = {"state": WAITING, "since": stamp}
         seen_on[session] = _SeenOn(
             items=items,
+            named=named_items,
             agents=running,
             turn=own,
             wrote_last=read.wrote_last,
@@ -722,39 +751,63 @@ def _stands(session: str, seen: _SeenOn, holds: _Holds) -> str | None:
     return next(iter(own)) if len(own) == 1 else None
 
 
-def _lower_signs(
+def _mentioned(
     conn: sqlite3.Connection,
-    states: Mapping[str, dict],
+    at_work: list[str],
     seen_on: Mapping[str, _SeenOn],
     holds: _Holds,
+) -> _Mentions:
+    """Where the numbers in labels and packets place subagents; see the module's rule."""
+
+    ordered: dict[tuple[str, str], list[str]] = {}
+    named: dict[str, set[str]] = {}
+    for session in at_work:
+        named[session] = set(seen_on[session].named)
+        for agent, known in seen_on[session].unwritten.items():
+            signs = [] if known.packet_item is None else [known.packet_item]
+            signs.extend(ladder.named_items(conn, known.label))
+            ordered[(session, agent)] = signs
+            named[session].update(signs)
+    asked = sorted(set().union(*named.values()))
+    in_work = (
+        {str(row[0]) for row in conn.execute(_IN_WORK, (json.dumps(asked),))} if asked else set()
+    )
+    counted = {
+        session: items & (in_work | holds.every[session]) for session, items in named.items()
+    }
+    first: dict[tuple[str, str], str] = {}
+    for key, signs in ordered.items():
+        item = next((sign for sign in signs if sign in counted[key[0]]), None)
+        if item is not None:
+            first[key] = item
+    return _Mentions(
+        {session: items & seen_on[session].named for session, items in counted.items()}, first
+    )
+
+
+def _lower_signs(
+    at_work: list[str], seen_on: Mapping[str, _SeenOn], holds: _Holds, mentions: _Mentions
 ) -> _LowerSigns:
     """What subagents with no write of their own stand on, by the rest of `ladder`'s order.
 
     A step it holds, wherever that is, leaves nothing to add to the map: `placed`
     moves a listed one, and an unlisted one still says this subagent is on it and not
-    on its parent's. A label's number moves nothing here either, since `_states` has
-    moved every listed item a label names; it only places the subagent.
+    on its parent's.
     """
 
     found = _LowerSigns({}, {})
-    for session, seen in seen_on.items():
-        if states[session]["state"] != WORKING:
-            continue
-        for agent, known in seen.unwritten.items():
-            step = holds.steps.get((session, agent))
+    for session in at_work:
+        for agent in seen_on[session].unwritten:
+            key = (session, agent)
+            step = holds.steps.get(key)
             if step is not None:
-                found.placed[(session, agent)] = step
-                continue
-            if known.packet_item is not None:
-                found.moved[known.packet_item] = session
-                found.placed[(session, agent)] = known.packet_item
-                continue
-            named = ladder.first_named_item(conn, known.label)
-            if named is not None:
-                found.placed[(session, agent)] = named
+                found.placed[key] = step
+            elif key in mentions.first:
+                found.moved[mentions.first[key]] = session
+                found.placed[key] = mentions.first[key]
             elif len(holds.every[session]) == 1:
                 found.moved.update(dict.fromkeys(holds.every[session], session))
-                found.placed[(session, agent)] = next(iter(holds.every[session]))
+                found.placed[key] = next(iter(holds.every[session]))
     return found
 
 
@@ -800,7 +853,8 @@ def placed(
     One read for both: the map is the graph's, unchanged, and the rest is what the
     live-work frame lists. A subagent stands where `ladder` places it: the item of
     its latest write since it last started, else an open step it holds, the item its
-    packet names first, the first item its label names, or its session's one hold.
+    packet names first, the first item its label names, or its session's one hold. A
+    number counts only for an item in work or held by the same session.
 
     `settings` is the read's snapshot of the participation setting, which gives the
     common quiet period a session is live within (`leases.quiet_period`).
@@ -825,6 +879,7 @@ def placed(
     )
     at_work = sorted(session for session in seen_on if states[session]["state"] == WORKING)
     holds = _holds(conn, at_work, own_steps, held_steps)
+    mentions = _mentioned(conn, at_work, seen_on, holds)
     found: dict[str, dict] = {}
     shown_by: dict[str, str] = {}
     for identity, holders in behind.items():
@@ -843,7 +898,7 @@ def placed(
     stands: dict[str, str] = {}
     for session in at_work:
         seen = seen_on[session]
-        moved = set(seen.items)
+        moved = seen.items | mentions.items[session]
         running = seen.turn is not None and seen.turn["state"] == WORKING
         own = _stands(session, seen, holds) if running else None
         if own is not None:
@@ -852,7 +907,7 @@ def placed(
         for identity in moved & mapped:
             found[identity] = {"state": WORKING}
             shown_by[identity] = session
-    lower = _lower_signs(conn, states, seen_on, holds)
+    lower = _lower_signs(at_work, seen_on, holds, mentions)
     for identity, session in lower.moved.items():
         if identity in mapped:
             found[identity] = {"state": WORKING}
@@ -879,7 +934,7 @@ def placed(
                     standing[agent] = item
             for item in standing.values():
                 agents[item] = agents.get(item, 0) + 1
-            work |= seen.items | set(standing.values())
+            work |= seen.items | mentions.items[session] | set(standing.values())
             if session in stands:
                 work.add(stands[session])
         known[session] = SessionWork(

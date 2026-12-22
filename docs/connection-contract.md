@@ -3750,7 +3750,7 @@ transcript or falling silent, and with a session's title. Attached stores are no
 | `reference`, `title`, `kind` | the item |
 | `parent` | the reference of the item's parent, which is then a row of the same space, or `null` |
 | `state` | the live state: `working`, `held`, `waiting`, `quiet`, or `null` for a row with no live work |
-| `agents` | the live subagents placed on this item, by the order usage counts by (see [How much work an item took](#how-much-work-an-item-took)), each on one item; a session's own run is not counted, since `state` already says it |
+| `agents` | the live subagents placed on this item, by the order usage counts by (see [How much work an item took](#how-much-work-an-item-took)), each on one item; a number in a label or a packet counts here only for an item in work or held by the same session; a session's own run is not counted, since `state` already says it |
 | `long` | for a `waiting` row, whether its session has been silent for more than 4 hours; `false` for any other row. It turns once and is no time |
 | `asks` | whether a client notice in an open turn is still waiting for the person |
 | `wait_reason` | only while `asks`: `permission` for a permission prompt, `question` for a client elicitation, `quota` when continuation after a usage limit needs confirmation, or `unknown` when the notice supplied no type. `since` dates that notice. The planning read model carries the same reason in `live_work` and dates it with `asked_at`. |

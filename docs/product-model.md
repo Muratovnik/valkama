@@ -268,8 +268,11 @@ session log. A later prompt or stop takes effect even before that pass.
   own Planning write named last (a claim, a step, a comment, a link, which names its source
   item); holding none, the one it wrote to since its last prompt. A live subagent of a
   session at work is on the item it wrote to since it last started, holds an open step of,
-  or was launched with a description or a packet that names its number; with no such sign
-  it is on the one item its session holds, and on none when the session holds several. An
+  or was launched with a description or a packet that names its number. That number counts
+  only while the item is in an active state or the same session holds it: an item in review,
+  triage, deferred, blocked, closed or ready with no such holder can be named as an example.
+  With no such sign the subagent is on the one item its session holds, and on none when the
+  session holds several. An
   attempt Valkama runs on the item, starting or running, is `working` with no session.
 - `held`: the session is at work, but not on this item as far as the record shows. A
   session holding several items moves only the one it stands on and those its subagents
