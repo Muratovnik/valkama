@@ -6291,6 +6291,11 @@ keys more, and its `answer` holds only what says more than a verdict does:
 
 A question without a verdict field has neither key and reads as above.
 
+A `request_id` the store holds no question by, as after its item was deleted, is `not_found`
+(404) wherever a call names one, so a reader tells a question that is gone from a read that
+failed. A question asked on an item since merged into another is read under the survivor's
+`reference` and `work_item_id`.
+
 The whole form -- `get_work_item_request`, the list with `full: true`, an export and
 the interface's reads (`GET /api/modules/planning/request` and
 `GET /api/modules/planning/requests`) -- carries, since 2.5, `own`, `field_notes`,
