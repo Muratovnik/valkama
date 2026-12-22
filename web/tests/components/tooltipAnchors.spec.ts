@@ -132,7 +132,7 @@ describe('v-tooltip for assistive technology', () => {
     values.detail.value = ''
     await nextTick()
     expect(tooltipOf(span)).toMatchObject({
-      kind: 'detail',
+      kind: 'clipped',
       clipped: true,
       text: 'docs/a/long/path.md',
       words: '',

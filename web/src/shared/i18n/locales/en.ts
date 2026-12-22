@@ -183,6 +183,7 @@ export const en = {
   },
   navigation: {
     home: 'Go to Spaces',
+    diagnosticsNew: 'New remarks in diagnostics: {count}',
     resize: 'Navigation width',
   },
   language: {

@@ -15,6 +15,7 @@ import type { SettingsSection } from '@/pages/settings/utils/settingsSections.ts
 
 import type { DoctorReport } from '@/shared/api/doctorApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { useDiagnosticsStore } from '@/shared/stores/diagnosticsStore.ts'
 import { useQuotaSettingsStore } from '@/shared/stores/quotaSettingsStore.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
@@ -33,9 +34,17 @@ const emit = defineEmits<{
   state: [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 const { t } = useI18n()
+const diagnostics = useDiagnosticsStore()
 const activeSection = computed(() => settingsSection(props.section, props.query) ?? 'general')
 const sectionOptions = computed(() =>
-  SETTINGS_SECTIONS.map((value) => ({ value, label: t(`settings.section.${value}`) })),
+  SETTINGS_SECTIONS.map((value) => ({
+    value,
+    label: t(`settings.section.${value}`),
+    signal:
+      value === 'diagnostics' && diagnostics.unseen
+        ? t('navigation.diagnosticsNew', { count: diagnostics.unseen })
+        : undefined,
+  })),
 )
 /**
  * The sections are tabs over the page. Diagnostics runs the installation's checks when it is

@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
@@ -37,7 +38,7 @@ export const report: DoctorReport = {
 
 export function mountHealth(locale = 'en') {
   const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
-  return mount(InstallationHealth, { global: { plugins: [i18n] } })
+  return mount(InstallationHealth, { global: { plugins: [createPinia(), i18n] } })
 }
 
 export function reportWithMissingPrices(): DoctorReport {

@@ -183,6 +183,7 @@ export const ru = {
   },
   navigation: {
     home: 'К разделу «Пространства»',
+    diagnosticsNew: 'Новых замечаний в диагностике: {count}',
     resize: 'Ширина навигации',
   },
   language: {

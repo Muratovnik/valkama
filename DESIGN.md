@@ -1164,6 +1164,13 @@ the foot of every page; connecting is the moment a page opens, and showing it wo
 flash. Lost, the foot holds the state, the reason in its hint and the refresh above Settings,
 with a rule over them; connected, it draws no rule. Beside Settings stand «?», which opens
 «Keyboard shortcuts», and the rail's fold: a row of its own took the height of a space's name.
+While diagnostics holds a remark the reader has not looked at, Settings carries a dot in the
+warning colour, and so does the button that opens the sections where the rail is a bar; its
+hint and its accessible description say how many remarks are new. Opening Diagnostics takes
+the dot off, a remark that is new or got worse brings it back, and other figures in the same
+remark do not. The page asks for a check by itself only while it is in sight, a minute after
+it opened and then at most once in six hours for all windows of one browser or app, since a
+check reads the whole store.
 
 The live queue's filter matches tasks and sessions in the loaded frame, including
 collapsed groups. Clearing it restores the previous expansion state.
@@ -2136,7 +2143,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   same row given tab ids from `useTabIds`, and `TabPanel` around what it shows,
   naming the tab back. Only Left, Right, Home and End walk a row of tabs; the
   arrows show a panel as they reach its tab where it shows at once, and only
-  move focus where showing it starts slow work, as Settings' diagnostics do. A
+  move focus where showing it starts slow work, as Settings' diagnostics do. An
+  option whose panel holds something new carries a dot in its own padding, so no
+  tab moves as it comes and goes, and says it in its hint and description. A
   row of `aria-pressed` buttons, `radio` or `tab` roles styled locally is the
   same control built again, and `check:ui-system` rejects one. A row that
   scrolls sideways where its room is narrower than it — a card's sections, the
