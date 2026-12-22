@@ -347,8 +347,16 @@ class PlanningExactApiTests(unittest.TestCase):
                     "title": "Example Space",
                     "work_item_count": 1,
                     # Its one item was filed and waits in triage.
-                    "numbers": {"triage": 1, "ready": 0, "active": 0, "waiting_owner": 0},
+                    "numbers": {
+                        "triage": 1,
+                        "ready": 0,
+                        "active": 0,
+                        "review": 0,
+                        "blocked": 0,
+                        "waiting_owner": 0,
+                    },
                     "numbers_absent": None,
+                    "changed_at": self.item["updated_at"],
                     "default_project": "example-project",
                     "projects": [
                         {"project_id": "example-project", "display_name": "Example Board"}
@@ -358,8 +366,16 @@ class PlanningExactApiTests(unittest.TestCase):
                     "space_ref": {**self.space_ref, "space_key": "SEC"},
                     "title": "Second Space",
                     "work_item_count": 0,
-                    "numbers": {"triage": 0, "ready": 0, "active": 0, "waiting_owner": 0},
+                    "numbers": {
+                        "triage": 0,
+                        "ready": 0,
+                        "active": 0,
+                        "review": 0,
+                        "blocked": 0,
+                        "waiting_owner": 0,
+                    },
                     "numbers_absent": None,
+                    "changed_at": None,
                     "default_project": None,
                     "projects": [],
                 },
@@ -567,9 +583,20 @@ class PlanningExactApiTests(unittest.TestCase):
                     ),
                 )
                 self.assertEqual(space_ref, kept["space_ref"])
+                self.assertIsNone(kept["changed_at"])
                 own = spaces[f"{self.data_scope_id}:EXA"]
                 self.assertEqual(
-                    ({"triage": 1, "ready": 0, "active": 0, "waiting_owner": 0}, None),
+                    (
+                        {
+                            "triage": 1,
+                            "ready": 0,
+                            "active": 0,
+                            "review": 0,
+                            "blocked": 0,
+                            "waiting_owner": 0,
+                        },
+                        None,
+                    ),
                     (own["numbers"], own["numbers_absent"]),
                 )
 
@@ -593,7 +620,19 @@ class PlanningExactApiTests(unittest.TestCase):
         key = f"{far['data_scope_id']}:FAR"
         readable = self.directory()[key]
         self.assertEqual(
-            ("Far Space", 1, {"triage": 1, "ready": 0, "active": 0, "waiting_owner": 0}, None),
+            (
+                "Far Space",
+                1,
+                {
+                    "triage": 1,
+                    "ready": 0,
+                    "active": 0,
+                    "review": 0,
+                    "blocked": 0,
+                    "waiting_owner": 0,
+                },
+                None,
+            ),
             (
                 readable["title"],
                 readable["work_item_count"],
@@ -607,6 +646,7 @@ class PlanningExactApiTests(unittest.TestCase):
             "work_item_count": None,
             "numbers": None,
             "numbers_absent": "unreadable",
+            "changed_at": None,
             "default_project": "example-project",
             "projects": [{"project_id": "example-project", "display_name": "example-project"}],
         }
@@ -614,8 +654,16 @@ class PlanningExactApiTests(unittest.TestCase):
             "space_ref": self.space_ref,
             "title": "Example Space",
             "work_item_count": 1,
-            "numbers": {"triage": 1, "ready": 0, "active": 0, "waiting_owner": 0},
+            "numbers": {
+                "triage": 1,
+                "ready": 0,
+                "active": 0,
+                "review": 0,
+                "blocked": 0,
+                "waiting_owner": 0,
+            },
             "numbers_absent": None,
+            "changed_at": self.item["updated_at"],
             "default_project": None,
             "projects": [],
         }
@@ -719,7 +767,8 @@ class PortfolioNumberTests(unittest.TestCase):
         main, alpha = Tree(self.conn, "MAIN"), Tree(self.conn, "ALPHA")
         # MAIN: in triage a goal, a stage under it, a task under the stage and a loose task;
         # two tasks ready; one at work, and one at work under an accepted goal, which itself
-        # stands in no category the card counts; one done and one put off, counted by none.
+        # stands in no category the card counts; one in review; one done and one put off,
+        # counted by none.
         main.add("g", kind="goal")
         main.add("s", kind="stage", parent="g")
         main.add("t1", parent="s")
@@ -729,14 +778,25 @@ class PortfolioNumberTests(unittest.TestCase):
         main.add("a1", state="dev", started=True)
         main.add("G2", kind="goal", state="container")
         main.add("w", state="dev", started=True, parent="G2")
+        main.add("v", state="review", started=True)
         main.add("d", state="done", started=True)
         main.add("x", state="deferred")
-        # ALPHA: a task in triage and one ready that name `app`, so MAIN's board holds them
-        # too, and a task in triage that names nothing.
+        # ALPHA: a task in triage, one ready and one blocked that name `app`, so MAIN's board
+        # holds them too, and a task in triage that names nothing, the last one changed.
         alpha.add("k")
         alpha.add("m", state="ready")
+        alpha.add("b", state="blocked", started=True)
         alpha.add("o")
-        for name in ("k", "m"):
+        for item, moment in (
+            (None, "2026-11-01T09:00:00Z"),
+            (alpha.ids["b"], "2026-11-06T09:00:00Z"),
+            (alpha.ids["o"], "2026-11-07T09:00:00Z"),
+        ):
+            self.conn.execute(
+                "UPDATE work_items SET updated_at = ? WHERE ? IS NULL OR work_item_id = ?",
+                (moment, item, item),
+            )
+        for name in ("k", "m", "b"):
             self.conn.execute(
                 "INSERT INTO work_item_projects(work_item_id, project_id, source)"
                 " VALUES (?, 'app', 'named')",
@@ -760,28 +820,48 @@ class PortfolioNumberTests(unittest.TestCase):
             )
         self.conn.commit()
 
-    def test_a_space_carries_its_four_numbers(self) -> None:
+    def test_a_space_carries_its_numbers_and_its_last_change(self) -> None:
         routing = PlanningRouting(self.conn, self.db, registry_reader=self.registry_path.read_bytes)
         answer = exact_api.planning_payload(
             routing, {"scope_kind": ["global"], "directory_only": ["true"]}
         )
         spaces = {
-            space["space_ref"]["space_key"]: (space["numbers"], space["numbers_absent"])
+            space["space_ref"]["space_key"]: (space["numbers"], space["changed_at"])
             for space in answer["state"]["payload"]["spaces"]
         }
         self.assertEqual(
             {
                 # g, s, t1, t2 and ALPHA's k; r1, r2 and ALPHA's m; a1 and w; the questions on t2
-                # and on ALPHA's k, which MAIN's board holds.
-                "MAIN": ({"triage": 5, "ready": 3, "active": 2, "waiting_owner": 2}, None),
-                # k and o; m; none at work; k's and o's.
-                "ALPHA": ({"triage": 2, "ready": 1, "active": 0, "waiting_owner": 2}, None),
+                # and on ALPHA's k, which MAIN's board holds; v; ALPHA's b, its last change.
+                "MAIN": (
+                    {
+                        "triage": 5,
+                        "ready": 3,
+                        "active": 2,
+                        "review": 1,
+                        "blocked": 1,
+                        "waiting_owner": 2,
+                    },
+                    "2026-11-06T09:00:00Z",
+                ),
+                # k and o; m; none at work; none in review; b; k's and o's; o changed last.
+                "ALPHA": (
+                    {
+                        "triage": 2,
+                        "ready": 1,
+                        "active": 0,
+                        "review": 0,
+                        "blocked": 1,
+                        "waiting_owner": 2,
+                    },
+                    "2026-11-07T09:00:00Z",
+                ),
             },
             spaces,
         )
         # The tool's answer is what it was: each space's own items, `open` all but the done.
         self.assertEqual(
-            {"MAIN": (11, 10, 2, 1), "ALPHA": (3, 3, 0, 0)},
+            {"MAIN": (12, 11, 2, 1), "ALPHA": (4, 4, 0, 0)},
             {
                 space["key"]: (
                     space["work_items"],

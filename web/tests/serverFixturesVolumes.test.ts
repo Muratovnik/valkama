@@ -66,6 +66,8 @@ describe('the server fixtures of volumes', () => {
       triage: (triage?.tasks ?? 0) + (triage?.goals ?? 0) + (triage?.stages ?? 0),
       ready: at('ready')?.tasks,
       active: at('active')?.tasks,
+      review: at('review')?.tasks,
+      blocked: at('blocked')?.tasks,
       waiting_owner: waiting_owner.count,
     })
     const withSpace = (changed: Record<string, unknown>) => {
@@ -75,11 +77,20 @@ describe('the server fixtures of volumes', () => {
       Object.assign(shown.state.payload.spaces[0] ?? {}, changed)
       return () => validatePlatformPlanningPayload(shown)
     }
-    const unread = { numbers: null, numbers_absent: 'unreadable', work_item_count: null }
+    expect(Date.parse(space?.changed_at ?? '')).not.toBeNaN()
+    const unread = {
+      changed_at: null,
+      numbers: null,
+      numbers_absent: 'unreadable',
+      work_item_count: null,
+    }
     expect(withSpace(unread)).not.toThrow()
-    expect(withSpace({ numbers: null, numbers_absent: 'old_store' })).not.toThrow()
+    expect(
+      withSpace({ changed_at: null, numbers: null, numbers_absent: 'old_store' }),
+    ).not.toThrow()
     // Numbers or why not, never both and never neither; no count only for a store not read.
     expect(withSpace({ numbers: null })).toThrow()
+    expect(withSpace({ numbers: null, numbers_absent: 'old_store' })).toThrow()
     expect(withSpace({ numbers_absent: 'old_store' })).toThrow()
     expect(withSpace({ ...unread, work_item_count: 3 })).toThrow()
     expect(withSpace({ work_item_count: null })).toThrow()

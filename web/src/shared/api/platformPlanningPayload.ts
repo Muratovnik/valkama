@@ -72,19 +72,27 @@ const workItemSummarySchema = strictObject({
 })
 
 /**
- * The four numbers of a space's card, counted as the space's Volumes page counts them:
- * every card in triage, the tasks ready and at work, and the questions open for the owner.
+ * The numbers of a space's card, counted as the space's Volumes page counts them: every card in
+ * triage, the tasks ready, at work, in review and blocked, and what waits for the owner.
  */
 const portfolioNumbersSchema = strictObject({
   triage: positiveInt(true),
   ready: positiveInt(true),
   active: positiveInt(true),
+  review: positiveInt(true),
+  blocked: positiveInt(true),
   waiting_owner: positiveInt(true),
 })
 
 /** A space has numbers, or says why not; one whose store was not read has no count either. */
-const counted = (space: { numbers: unknown; numbers_absent: unknown; work_item_count: unknown }) =>
+const counted = (space: {
+  changed_at: unknown
+  numbers: unknown
+  numbers_absent: unknown
+  work_item_count: unknown
+}) =>
   (space.numbers === null) !== (space.numbers_absent === null) &&
+  (space.numbers !== null || space.changed_at === null) &&
   (space.work_item_count === null) === (space.numbers_absent === 'unreadable')
 
 /** A space as the directory lists it: its name, its projects and how many items it holds. */
@@ -97,6 +105,8 @@ const spaceSummarySchema = strictObject({
   numbers: portfolioNumbersSchema.nullable(),
   /** Why `numbers` is null: an earlier build wrote the store, or it could not be read. */
   numbers_absent: enumField(PORTFOLIO_NUMBERS_ABSENT).nullable(),
+  /** When a card its board holds last changed; null for an empty board and without numbers. */
+  changed_at: boundedText(ISO, 96).nullable(),
   /** Null when the registry binds no project to the space. */
   default_project: boundedText(PROJECT_ID, 160).nullable(),
   /** The default one first, then by id. */

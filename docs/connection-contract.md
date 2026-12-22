@@ -3171,19 +3171,19 @@ tasks, without the work of its goals and stages, and carries no count at accepta
 #### A space's card in the portfolio
 
 The directory of spaces, `GET /api/platform/planning` at global scope, which «All
-spaces» reads with `directory_only=true`, lists each space with `numbers`: the four
-numbers of its card. The three category counts open the corresponding board filters.
+spaces» reads with `directory_only=true`, lists each space with `numbers`, those of its
+card, and `changed_at`. The category counts open the corresponding board filters.
 Like the unfiltered Volumes read, they include cards from other spaces that name a
 project bound to this space. The categories cover only part of the board, so their
 sum can be above or below `work_item_count`. The count of what waits for the owner is of the
 same scope, so it opens the questions window narrowed to the space's board. The directory also counts spaces in attached stores because
-none of the four numbers needs usage data.
+none of the numbers needs usage data.
 
 ```json
 {"space_ref": {"data_scope_id": "6f1c2a8e-0000-4000-8000-000000000001", "space_key": "MAIN"},
  "title": "Main work", "work_item_count": 412,
- "numbers": {"triage": 41, "ready": 20, "active": 5, "waiting_owner": 12},
- "numbers_absent": null,
+ "numbers": {"triage": 41, "ready": 20, "active": 5, "review": 2, "blocked": 3, "waiting_owner": 12},
+ "numbers_absent": null, "changed_at": "2030-03-05T12:00:00Z",
  "default_project": "app", "projects": [{"project_id": "app", "display_name": "App"}]}
 ```
 
@@ -3191,9 +3191,10 @@ none of the four numbers needs usage data.
 | --- | --- |
 | `work_item_count` | all of the space's own tasks, goals and stages, including closed cards. The value is `null` when its store could not be read |
 | `numbers.triage` | every card of the space's scope in triage: its tasks, goals and stages |
-| `numbers.ready`, `numbers.active` | the scope's tasks in `ready` and in `active` |
+| `numbers.ready`, `numbers.active`, `numbers.review`, `numbers.blocked` | the scope's tasks in each of these categories |
 | `numbers.waiting_owner` | what waits for the owner in the space's scope: `waiting.count` of the questions read for the space with `other_spaces=true`, and `counts.waiting_owner.count` of its Volumes read |
 | `numbers_absent` | why `numbers` is `null`, or `null` when they are given |
+| `changed_at` | when a card of the space's scope last changed, its latest `updated_at`; `null` for a scope with no card and where `numbers` is `null` |
 
 | `numbers_absent` | When |
 | --- | --- |

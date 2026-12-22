@@ -124,7 +124,7 @@ async function waitingLast(page: Page) {
     work_item_count: 0,
     default_project: null,
     projects: [],
-    numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 0 },
+    numbers: { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
   }))
   const contextSpaces = [
     ...idle.map((space) => ({
@@ -148,6 +148,8 @@ async function waitingLast(page: Page) {
       triage: 1,
       ready: 0,
       active: 2,
+      review: 0,
+      blocked: 0,
       waiting_owner: Number(pending.request.status === 'pending'),
     }
     return route.fulfill({
@@ -291,6 +293,27 @@ for (const size of [
     await expect(filter).toHaveValue('MAIN-264')
   })
 }
+
+test('«Awaiting answer» on a card opens the window on that space and a zero takes no row', async ({
+  page,
+}) => {
+  const requests = await waitingLast(page)
+  const main = page.getByRole('article').first()
+  await expect(main.locator('[data-number]')).toHaveCount(4)
+  await expect(page.getByRole('article').nth(1).locator('[data-number]')).toHaveCount(3)
+  const row = main.locator('[data-number="waiting_owner"]')
+  await expect(row).toHaveAccessibleName('Awaiting answer (1) · Open what waits for you in MAIN')
+  await row.press('Enter')
+  const hub = page.getByRole('dialog', { name: 'Needs my answer' })
+  await expect(hub.getByText('On the board of Main')).toBeVisible()
+  await expect(hub.getByRole('tab', { selected: true })).toHaveText('Answer 1')
+  const read = requests.reads
+    .map((raw) => new URLSearchParams(raw))
+    .find((query) => query.get('scope_kind') === 'space')
+  expect([read?.get('space_key'), read?.get('other_spaces')]).toEqual(['MAIN', 'true'])
+  await page.keyboard.press('Escape')
+  await expect(row).toBeFocused()
+})
 
 test('a card unfolds alone and the others keep the height they rest at', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })

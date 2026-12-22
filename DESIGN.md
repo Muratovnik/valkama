@@ -887,10 +887,15 @@ keep them at the end of the context bar. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
-within each group. The question inbox filters by space. Its own-card filter
-shows a question only in the space that owns the card.
-Show triage, ready and in progress as separate rows, counted as on the space's Volumes
-page. Keep zero counts visible. Each row opens the space's board filtered by that category.
+within each group. Show triage, ready and in progress as separate rows, counted as on the
+space's Volumes page. Keep zero counts visible. Each row opens the space's board filtered by
+that category. Over them stand «Awaiting answer», «Review» and «Blocked», each only while it is
+not zero: a card where nothing asks for the owner gives them no room. They stand first, so the
+three constant rows stay level across cards. «Awaiting answer» is the number of the rail, of
+Volumes and of the window for this space's board, and opens the window narrowed to it; the
+window's own-card filter narrows further, to the cards the space owns. «Review» and «Blocked»
+open the board. Under the key a card says when a card of its board last changed; an empty space
+and one without figures say nothing there.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
 Align the status rows across cards and give every card the height of the fullest one

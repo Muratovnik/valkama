@@ -105,8 +105,9 @@ const listed = (title = 'Space', projects = [project(0)]) => ({
   space_ref: spaceRef,
   title,
   work_item_count: 0,
-  numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 0 },
+  numbers: { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
   numbers_absent: null,
+  changed_at: null,
   default_project: projects[0]?.project_id ?? null,
   projects,
 })

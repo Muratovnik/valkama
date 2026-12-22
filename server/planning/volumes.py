@@ -300,8 +300,8 @@ def portfolio_numbers(
     """The numbers a space's card in the portfolio shows, or None for a store of before.
 
     Each is the number the space's Volumes page shows, on the items the space's board
-    holds: every card in `triage`, tasks, goals and stages; the tasks `ready` and
-    `active`; and `waiting_owner`, what waits for the owner there
+    holds: every card in `triage`, tasks, goals and stages; the tasks `ready`, `active`,
+    in `review` and `blocked`; and `waiting_owner`, what waits for the owner there
     (`awaiting`), its sessions out of `waiting`, which one read of the portfolio takes once.
     """
 
@@ -317,8 +317,26 @@ def portfolio_numbers(
         "triage": triage["tasks"] + triage["goals"] + triage["stages"],
         "ready": counted["ready"]["tasks"],
         "active": counted["active"]["tasks"],
+        "review": counted["review"]["tasks"],
+        "blocked": counted["blocked"]["tasks"],
         "waiting_owner": awaiting.tally(_purposes(asked), len(sessions))["count"],
     }
+
+
+def changed_at(
+    conn: sqlite3.Connection,
+    space: sqlite3.Row,
+    *,
+    listing: project_registry.RegistryResult | None = None,
+) -> str | None:
+    """When a card the space's board holds last changed; None for a space that holds none."""
+
+    scope = space_scope(conn, space, listing=listing)
+    row = conn.execute(
+        f"SELECT MAX(i.updated_at) FROM work_items i WHERE {scope.where()}",  # noqa: S608 - fixed conditions
+        scope.parameters,
+    ).fetchone()
+    return None if row[0] is None else str(row[0])
 
 
 def _purposes(asked: Iterable[sqlite3.Row]) -> list[object]:

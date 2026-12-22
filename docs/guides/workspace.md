@@ -18,8 +18,10 @@ worked is in [Kanban planning](planning.md).
 
 Select **Spaces** or the Valkama logo to open the overview. Spaces with questions come first.
 Spaces with work in progress come next. Open **Needs my answer** and
-select a space to see questions on its own cards. Choose the board option
-to include questions from shared projects.
+select a space in its menu to see what waits on that space's board, with
+questions from shared projects. **Awaiting answer** on a space's card opens the
+same list. To leave out cards of other spaces, choose **Only this space's own
+cards** in the menu.
 
 Choose **Open space** to resume an open board with its filter or open that
 space's board. Select a project to see its tasks. For longer lists, open
@@ -29,8 +31,8 @@ main store is writable.
 Expand **Space contents** to see how many cards belong to the space,
 including closed tasks, goals and stages. The board can also include cards
 from other spaces on shared projects. Choose a state to open its board
-filter. **Triage** counts tasks, goals and stages. **Ready** and **In progress**
-count tasks only.
+filter. **Triage** counts tasks, goals and stages. The other states count tasks
+only. **Review** and **Blocked** appear only while they hold a task.
 
 On a board, select **Space and project** beside the filter. In a narrow pane
 look for the space key and arrow. Choose a project to narrow the board and

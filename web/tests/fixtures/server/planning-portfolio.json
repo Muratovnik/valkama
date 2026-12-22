@@ -19,9 +19,12 @@
             "triage": 10,
             "ready": 2,
             "active": 5,
+            "review": 0,
+            "blocked": 0,
             "waiting_owner": 2
           },
           "numbers_absent": null,
+          "changed_at": "2026-01-02T03:04:05Z",
           "default_project": "example-project",
           "projects": [
             {

@@ -6,8 +6,13 @@
  * it. The work states open the board with that category selected. The total includes
  * only the space’s own cards. Board filters also cover shared projects.
  *
- * Each state carries `data-number` (`triage`, `ready`, `active`), its name and figure `data-part`
- * `label` and `figure`. Missing data `data-part="absent"`.
+ * Over the states stand the rows that ask for the owner, each only while its number is not zero:
+ * what waits for an answer, which opens the questions window on the space (`requests`), the tasks
+ * in review and the blocked ones. They stand first, so the constant rows stay level across cards.
+ * Under the key the card says when its work last changed (`data-part="changed"`).
+ *
+ * Each row carries `data-number` (`waiting_owner`, `review`, `blocked`, `triage`, `ready`,
+ * `active`), its name and figure `data-part` `label` and `figure`. Missing data `data-part="absent"`.
  *
  * Above the cards «New space» opens the space window empty, and each card of the main store
  * has its sign «Configure space» beside its name, which opens the window on that space; a
@@ -26,11 +31,14 @@ import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 
 import { filterRouteState } from '@/entities/work-item/utils/workFilter.ts'
 
+import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
+import { agoWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
+import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -41,9 +49,14 @@ const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
   'open-space': [space: PlanningSpaceRef]
+  /** Open the questions window on what waits for the owner on this space's board. */
+  'requests': [scope: QuestionScope]
 }>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
 const { t, n } = useI18n()
+const now = useMinuteClock()
+const changed = (at: string) =>
+  t('platform.planning.changed', { ago: agoWords(Date.parse(at), now.value, spanWordsOf(t)) })
 const spaceWindow = useSpaceWindow()
 /** Whether a space can be created here, which only the main store's writer can. */
 const creatable = computed(() => spaceWindow?.creatable() ?? false)
@@ -74,26 +87,35 @@ const { open: unfolded, setOpen } = useRestingCards(
 )
 const isUnfolded = (space: PortfolioSpace) => unfolded.value.has(cardKey(space))
 
-const NUMBERS = ['triage', 'ready', 'active'] as const
-function board(space: PortfolioSpace, category: (typeof NUMBERS)[number]) {
+/** The rows of a card, in order: a row of the first three is drawn only when it is not zero. */
+const ASKING = ['waiting_owner', 'review', 'blocked'] as const
+const STATES = ['triage', 'ready', 'active'] as const
+type NumberKey = (typeof ASKING)[number] | (typeof STATES)[number]
+function openNumber({ space_ref }: PortfolioSpace, category: NumberKey) {
+  if (category === 'waiting_owner') {
+    emit('requests', { space: space_ref, project: null, kinds: [], labels: [] })
+    return
+  }
   emit('go', {
     module_id: 'planning',
-    scope: { kind: 'space', space_ref: space.space_ref },
+    scope: { kind: 'space', space_ref },
     state: filterRouteState({ text: '', category: [category] }),
   })
 }
 
 const ABSENT = '—'
 
-/** The space's state counts as drawn, each «—» where the read gives none. */
+/** The space's counts as drawn, each state «—» where the read gives none. */
 function numbersOf(space: PortfolioSpace) {
   const title = keyOf(space)
-  return NUMBERS.map((key) => {
-    const label = t(`workItem.category.${key}`)
-    const figure = space.numbers === null ? ABSENT : n(space.numbers[key])
-    const name = space.numbers
-      ? t('platform.planning.openStatus', { space: title, label, count: figure })
-      : undefined
+  const { numbers } = space
+  const asking = ASKING.filter((key) => (numbers?.[key] ?? 0) > 0)
+  return [...asking, ...STATES].map((key: NumberKey) => {
+    const waits = key === 'waiting_owner'
+    const label = waits ? t('platform.planning.waiting') : t(`workItem.category.${key}`)
+    const figure = numbers === null ? ABSENT : n(numbers[key])
+    const opens = waits ? 'platform.planning.openWaiting' : 'platform.planning.openStatus'
+    const name = numbers ? t(opens, { space: title, label, count: figure }) : undefined
     return { key, label, figure, name }
   })
 }
@@ -145,6 +167,13 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
       <header class="space-head">
         <strong class="space-title">{{ space.title }}</strong>
         <small class="space-key">{{ keyOf(space) }}</small>
+        <time
+          v-if="space.changed_at"
+          class="space-changed"
+          data-part="changed"
+          :datetime="space.changed_at"
+          >{{ changed(space.changed_at) }}</time
+        >
         <VButton
           v-if="configurable(space)"
           v-tooltip.name="configureName(space)"
@@ -249,7 +278,7 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
           :data-number="number.key"
           :disabled="!space.numbers"
           :aria-label="number.name"
-          @click="board(space, number.key)"
+          @click="openNumber(space, number.key)"
         >
           <span data-part="label">{{ number.label }}</span>
           <strong
@@ -353,7 +382,8 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 }
 
 .space-title,
-.space-key {
+.space-key,
+.space-changed {
   grid-column: 1;
   overflow-wrap: anywhere;
 }
@@ -367,7 +397,8 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
   font: var(--font-name);
 }
 
-.space-key {
+.space-key,
+.space-changed {
   color: var(--color-text-muted);
   font: var(--font-detail);
 }

@@ -221,6 +221,7 @@ defineExpose({
     @state="(state) => emit('state', state)"
     @notice="(message, kind) => emit('notice', message, kind)"
     @open-space="(space) => emit('open-space', space)"
+    @requests="(asked) => emit('requests', asked)"
   />
 
   <ModuleFrame

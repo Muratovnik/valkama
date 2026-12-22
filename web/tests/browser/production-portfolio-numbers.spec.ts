@@ -3,7 +3,8 @@
  * 1920px, in English and in Russian. The oracle is the
  * portfolio's contract in DESIGN.md («Work», the context bar's «All spaces») and the
  * directory's in the connection contract («A space's card in the portfolio»): each card shows
- * the cards in triage, the tasks ready and in progress;
+ * the cards in triage, the tasks ready and in progress, under the rows that ask for the owner,
+ * which a card shows only while they are not zero;
  * a space without numbers marks missing states «—» and says why; no word of a number is cut and nothing
  * runs past the page's width. The rows the cards stand in at 1440 and 1024px are the ones they
  * stood in before the cards were held to a phone's frame. Each run prints what it measured and
@@ -38,20 +39,23 @@ const SIZES = [
 const WORDS = {
   en: {
     labels: ['Triage', 'Ready', 'In progress'],
+    asking: ['Awaiting answer', 'Review', 'Blocked'],
+    changed: /^Changed /u,
     own: 'Own cards: 412',
-    board: 'Board filters',
+    board: 'Work by state',
     guide: 'Space contents',
-    detail: 'Triage includes tasks, goals and stages. Ready and In progress count tasks only.',
+    detail: 'Triage includes tasks, goals and stages; the other states count tasks only.',
     oldStore: 'No data: an earlier build wrote this space’s store.',
     unreadable: 'The space could not be read.',
   },
   ru: {
     labels: ['Не разобрано', 'Готово к работе', 'В работе'],
+    asking: ['Ждут ответа', 'Проверка', 'Заблокировано'],
+    changed: /^Изменено /u,
     own: 'Своих карточек: 412',
-    board: 'Фильтры доски',
+    board: 'Работа по состояниям',
     guide: 'Состав пространства',
-    detail:
-      'в «Не разобрано» входят задачи, цели и этапы, в «Готово к работе» и «В работе» — только задачи.',
+    detail: 'В «Не разобрано» входят задачи, цели и этапы, в остальных состояниях — только задачи.',
     oldStore: 'Нет данных: хранилище пространства записано прежней сборкой.',
     unreadable: 'Пространство не прочитано.',
   },
@@ -69,6 +73,7 @@ const space = (
   work_item_count: absent === 'unreadable' ? null : 412,
   numbers,
   numbers_absent: absent,
+  changed_at: numbers ? '2026-01-05T12:00:00Z' : null,
   default_project: null,
   projects: [
     {
@@ -80,7 +85,12 @@ const space = (
 
 const PREFIX = 'ПроектированиеРаспределённыхИнформационныхСистемДляУправленияДокументами'
 const SPACES = [
-  space('MAIN', `${PREFIX}Восток`, { triage: 283, ready: 293, active: 4, waiting_owner: 12 }, null),
+  space(
+    'MAIN',
+    `${PREFIX}Восток`,
+    { triage: 283, ready: 293, active: 4, review: 3, blocked: 30, waiting_owner: 12 },
+    null,
+  ),
   space('OLD', `${PREFIX}Запад`, null, 'old_store'),
   space('FAR', 'FAR', null, 'unreadable'),
 ]
@@ -166,7 +176,10 @@ for (const size of SIZES) {
             ]),
           )
       expect(await read(0)).toEqual(
-        words.labels.map((label, index) => [label, ['283', '293', '4'][index]]),
+        [...words.asking, ...words.labels].map((label, index) => [
+          label,
+          ['12', '3', '30', '283', '293', '4'][index],
+        ]),
       )
       expect(await read(1)).toEqual(words.labels.map((label) => [label, '—']))
       expect(await read(2)).toEqual(words.labels.map((label) => [label, '—']))
@@ -175,9 +188,10 @@ for (const size of SIZES) {
           const box = card.getBoundingClientRect()
           return {
             height: Math.round(box.height),
+            // The three rows every card has, level whatever stands over them.
             offsets: Array.from(card.querySelectorAll('[data-part="figure"]'), (figure) =>
               Math.round(figure.getBoundingClientRect().top - box.top),
-            ),
+            ).slice(-3),
           }
         }),
       )
@@ -186,6 +200,8 @@ for (const size of SIZES) {
       expect(geometry[1]).toEqual(geometry[0])
       expect(geometry[2]).toEqual(geometry[0])
       await expect(cards.nth(0).locator('[data-part="absent"]')).toHaveCount(0)
+      await expect(first.locator('[data-part="changed"]')).toHaveText(words.changed)
+      await expect(cards.locator('[data-part="changed"]')).toHaveCount(1)
       await expect(cards.nth(1).locator('[data-part="absent"]')).toHaveText(words.oldStore)
       await expect(cards.nth(2).locator('[data-part="absent"]')).toHaveText(words.unreadable)
 
@@ -194,7 +210,7 @@ for (const size of SIZES) {
         page,
         '[data-scroll-owner="planning-portfolio"] article [data-number] [data-part]',
       )
-      expect(parts).toHaveLength(18)
+      expect(parts).toHaveLength(24)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       const sideways = await page.evaluate(() => {
         const frame = document.querySelector('[data-scroll-owner="planning-portfolio"]')
@@ -252,7 +268,12 @@ for (const count of [6, 15, 19]) {
       display_name: `Example project with a long descriptive name ${index + 1}`,
     }))
     const full = {
-      ...space('MAIN', 'Main', { triage: 0, ready: 0, active: 0, waiting_owner: 0 }, null),
+      ...space(
+        'MAIN',
+        'Main',
+        { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
+        null,
+      ),
       projects,
     }
     await page.route('**/api/platform/planning?*', (route) =>

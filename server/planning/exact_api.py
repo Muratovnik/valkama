@@ -101,8 +101,8 @@ def _waiting(routing: PlanningRouting) -> list[awaiting.Session]:
 def _planning_space(
     routing: PlanningRouting, space_ref: dict, waiting: Sequence[awaiting.Session]
 ) -> dict:
-    """One space as the directory lists it: its name, its projects, how many items, and the
-    numbers of its card.
+    """One space as the directory lists it: its name, its projects, how many items, and what its
+    card says of the work: the numbers and when that work last changed.
 
     A store that no longer opens, or does not answer, costs its own spaces alone: each is
     listed by what is known without the store, its key for a name and no count, and the
@@ -119,12 +119,14 @@ def _planning_space(
                 " WHERE p.key = ? GROUP BY p.planning_space_id",
                 (space_ref["space_key"],),
             ).fetchone()
-            numbers = None
+            numbers = changed_at = None
             if row is not None:
                 listing = routing.projects_result
                 numbers = volumes.portfolio_numbers(
                     store, row, listing=listing, waiting=waiting if store is routing.conn else ()
                 )
+                if numbers is not None:
+                    changed_at = volumes.changed_at(store, row, listing=listing)
     except _UNREADABLE:
         row = None
     if row is None:
@@ -134,6 +136,7 @@ def _planning_space(
             "work_item_count": None,
             "numbers": None,
             "numbers_absent": "unreadable",
+            "changed_at": None,
             **projects,
         }
     return {
@@ -144,6 +147,7 @@ def _planning_space(
         "work_item_count": int(row["held"]),
         "numbers": numbers,
         "numbers_absent": "old_store" if numbers is None else None,
+        "changed_at": changed_at,
         **projects,
     }
 
