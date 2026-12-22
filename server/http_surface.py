@@ -1555,9 +1555,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send_private_read(analytics_api.read_skill_profile, parameters)
             return
         if url.path == "/api/session-transcript":
-            continuation = self.headers.get("X-Valkama-Transcript-Continuation") == "1"
+            # A tab opened before an upgrade refuses a field its schema does not name, so
+            # each tab says what it reads: 1 for continuations, 2 for final answers as well.
+            reads = self.headers.get("X-Valkama-Transcript-Continuation")
             self._send_private_read(
-                lambda conn, query: session_transcript.read(conn, query, continuation=continuation),
+                lambda conn, query: session_transcript.read(
+                    conn, query, continuation=reads in {"1", "2"}, finals=reads == "2"
+                ),
                 parameters,
             )
             return

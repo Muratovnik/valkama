@@ -19,11 +19,10 @@ const props = defineProps<{
   entry: TranscriptEntry
   target: TranscriptTarget
   callNumber?: number
-  outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
   sameDay?: boolean
-  toolName?: string
+  waiting?: boolean
 }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement]; inspect: [] }>()
 const { t, d } = useI18n()
@@ -74,15 +73,16 @@ const files = computed(() =>
 )
 const body = computed(() => files.value?.request ?? message.value)
 const original = ref(false)
+/** What the reader came for stands open: the answer that ended a turn, and a text read to its end. */
+const whole = computed(() => props.entry.final || showingRest.value)
 const toolMessage = computed(() => props.entry.kind === 'tool' || props.entry.kind === 'result')
 const speaker = computed(() => {
   if (userMessage.value && !props.entry.name) return ''
   if (props.entry.kind === 'result') {
-    const tool = props.toolName ?? props.entry.name
+    const tool = props.entry.name
     return tool ? `${t('transcript.result')} · ${tool}` : t('transcript.result')
   }
-  const name = props.entry.name || t(`transcript.${props.entry.kind}`)
-  return props.toolName && props.toolName !== name ? `${name} · ${props.toolName}` : name
+  return props.entry.name || t(`transcript.${props.entry.kind}`)
 })
 
 const parts = computed(() =>
@@ -127,9 +127,10 @@ const timestamp = computed(() => formatTime(false))
 const hasDetails = computed(
   () => detailLabel.value || (toolMessage.value && (pair.value || timestamp.value)),
 )
-const fallback = computed<'unknown' | 'received' | undefined>(() => {
+const fallback = computed<'waiting' | 'unknown' | 'received' | undefined>(() => {
   if (props.entry.kind === 'result' || props.result) return 'received'
-  return props.entry.kind === 'tool' ? 'unknown' : undefined
+  if (props.entry.kind !== 'tool') return undefined
+  return props.waiting ? 'waiting' : 'unknown'
 })
 const byline = computed(() => ({
   callNumber: props.callNumber,
@@ -137,7 +138,7 @@ const byline = computed(() => ({
   at: props.entry.at,
   timestamp: props.repeatTime && !timedCall.value ? '' : formatTime(Boolean(props.sameDay)),
   description: props.entry.kind === 'tool' ? props.entry.text?.trim() : undefined,
-  result: props.entry.status ?? props.result?.status ?? props.outcome ?? fallback.value,
+  result: props.entry.status ?? props.result?.status ?? fallback.value,
 }))
 const inlineHeading = computed(() => hasDetails.value && !props.entry.child)
 const childLabel = computed(() => {
@@ -186,7 +187,7 @@ function openChild(event: MouseEvent) {
       </VButton>
     </TranscriptByline>
     <RichText
-      v-if="showingRest && body"
+      v-if="whole && body"
       class="transcript-text"
       :source="body"
       keep-table-words
@@ -326,7 +327,7 @@ function openChild(event: MouseEvent) {
 }
 
 .transcript-text {
-  line-height: var(--line-height-reading);
+  font: var(--font-editor);
 }
 
 .transcript-disclosure {

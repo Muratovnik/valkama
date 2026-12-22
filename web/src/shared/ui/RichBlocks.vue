@@ -308,11 +308,13 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 
 /* A wide table scrolls inside its own frame rather than widening the card. The reading
    profile holds words whole and scrolls sooner: a table squeezed to fit broke them mid-word. Each
-   column there is as wide as its words ask, up to a measure a line of prose reads at: one
-   floor for every column set them all equal, short ones with room to spare and long ones
-   wrapped into rows of empty space. A word longer than the measure — an identifier, a
-   name — widens its column instead of breaking, as a table on a code host does: broken
-   mid-word it read as two words and copied as none, and the frame scrolls already. */
+   column there asks for as much as its words take on one line and gives way only down to a
+   measure a line of prose reads at, so the measure holds only in a table with no room for
+   more: held always, it wrapped the words beside the empty half of their own column. A
+   shorter column keeps its words' width, since one floor for every column set them all
+   equal. A word longer than the measure — an identifier, a name — widens its column instead
+   of breaking, as a table on a code host does: broken mid-word it read as two words and
+   copied as none, and the frame scrolls already. */
 .rich-table-frame {
   max-width: 100%;
   overflow-x: auto;
@@ -322,11 +324,17 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 
     & .rich-cell-words {
       --rich-inline-wrap: normal;
+      --rich-cell-measure: 32ch;
 
       display: block;
-      width: max-content;
-      min-width: min-content;
-      max-width: 32ch;
+      min-width: calc-size(max-content, min(size, var(--rich-cell-measure)));
+
+      /* A browser without `calc-size` holds every column to the measure. */
+      @supports not (width: calc-size(auto, size)) {
+        width: max-content;
+        min-width: min-content;
+        max-width: var(--rich-cell-measure);
+      }
     }
 
     & .rich-cell.single {
@@ -337,7 +345,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
        every column after it: beside others a column takes at most part of the text's
        width. A longer word still widens it. */
     & .rich-cell:not(:only-child) > .rich-cell-words {
-      max-width: min(32ch, 60cqi);
+      --rich-cell-measure: min(32ch, 60cqi);
     }
   }
 }

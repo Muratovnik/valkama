@@ -1209,6 +1209,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 
 ## Shared component grammar
 
+- **Table in a text:** a table in a conversation, a comment or a document keeps each cell on
+  one line while the table fits its text's column. Where it does not, a column gives way down
+  to 32 characters, and beside other columns to 60% of the text's width, and past that the
+  table scrolls inside its own frame. An identifier is never broken.
 - **Rows and tables:** repeated comparable records use aligned columns. The
   whole row is the disclosure target when it opens a detail surface. A row's
   action stands under the words that name the row, in the columns read first,
@@ -4479,7 +4483,17 @@ quota spend and dimension reports. Ordered pause bins keep the same count scale 
 Pointing to or focusing a period legend entry outlines that series across the plot, so a
 reader can follow the same value even when neighbouring colours are close.
 
-Fold a run of adjacent, uniquely paired calls and results into one expandable
+The answer leads the conversation and the calls are its log. The answer that ended a turn
+stands whole, by the client's own record of the turn's end and never by its place in the
+list, so an answer arriving opens once and nothing that follows it folds it. A record that
+does not say so, as older ones do not, folds like any long message, at 16 lines. Messages
+are set at 15/24 (`--font-editor`), as a card's description and a question are.
+
+A call and its result are one row, at the call's place, even when other calls stand between
+them. A row is 28px high with no gap to the next, its name in the regular weight of the
+words around it, and it opens to both the input and the result. A failed call, one waiting
+for its result and one with no result say so in words. The other outcomes are a dot with a hint.
+Fold a run of adjacent calls that have their results into one expandable
 summary with the count and names. Keep failures, unmatched calls, child
 navigation and messages visible. Expanding a group reads no input or output.
 Hold an opened or focused row in place as results arrive. When a previous
@@ -4492,7 +4506,8 @@ limited to 18 lines or 38% of the viewport height, whichever is smaller.
 
 Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
-the outcome unknown. A result can arrive without a known success or failure.
+the outcome unknown. While the session is live and its end is loaded, a call made after the
+last message waits for its result. A result can arrive without a known success or failure.
 Show the request and filenames for a recognised attachment list. Keep the original
 message available and show unfamiliar formats in full. An activity indicator follows
 the last entry in a short conversation and stays in view while a long one scrolls.

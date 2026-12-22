@@ -4,12 +4,11 @@ import { textPreview } from '@/shared/lib/textPreview.ts'
 interface ConversationRow {
   entry: TranscriptEntry
   key: string
+  waiting: boolean
   callNumber?: number
-  outcome?: TranscriptEntry['status'] | 'received' | 'unknown'
   repeatTime?: boolean
   result?: TranscriptEntry
   sameDay?: boolean
-  toolName?: string
 }
 
 interface RowGroup {
@@ -41,32 +40,44 @@ function compatible(call: TranscriptEntry, result: TranscriptEntry) {
   )
 }
 
-// Keep the event order. A short display id, a name or adjacent timestamps cannot
-// establish a pair. A repeated id can occur across imported or resumed threads.
+/**
+ * One row for each entry, and one for a call with its result, at the call's place however
+ * many entries stand between them: calls made together get their results only after the last
+ * of them. A short display id, a name or adjacent timestamps cannot establish a pair, and a
+ * repeated id can occur across imported or resumed threads.
+ *
+ * `current` says that the entries reach the end of a conversation still being written. A call
+ * there with no result after the last message still waits for one. Anywhere else a missing
+ * result stays unknown.
+ */
 export function transcriptRows(
   entries: readonly TranscriptEntry[],
+  current = false,
   previous: readonly ConversationRow[] = [],
 ): ConversationRow[] {
   const { calls, results } = uniquePairs(entries)
+  const resultOf = (entry: TranscriptEntry) => {
+    const result = entry.pair_id && calls.get(entry.pair_id) === entry && results.get(entry.pair_id)
+    return result && compatible(entry, result) ? result : undefined
+  }
+  const paired = new Set(entries.flatMap((entry) => resultOf(entry) ?? []))
+  const spoken = entries.map((entry) => entry.kind).lastIndexOf('assistant')
   // Keep the mounted row when a prepend supplies the call for a focused result.
   const mounted = new Set(previous.map((row) => row.key))
   const rows: ConversationRow[] = []
   for (const [index, entry] of entries.entries()) {
+    if (paired.has(entry)) continue
+    const result = resultOf(entry)
     const id = entry.pair_id
-    const result = id ? results.get(id) : undefined
-    const call = id ? calls.get(id) : undefined
-    if (call === entry && result && result === entries[index + 1] && compatible(entry, result)) {
-      const key = mounted.has(result.id) ? result.id : entry.id
-      rows.push({ entry, key, result })
-    } else if (rows.at(-1)?.result !== entry) {
-      rows.push(separateRow(entry, call, result))
-    }
+    const waiting = current && index > spoken && Boolean(id && calls.get(id) && !results.has(id))
+    rows.push({
+      entry,
+      key: result && mounted.has(result.id) ? result.id : entry.id,
+      result,
+      waiting,
+    })
   }
-  numberCalls(rows, previous, (entry) => {
-    const call = entry.pair_id && calls.get(entry.pair_id)
-    const result = entry.pair_id && results.get(entry.pair_id)
-    return call && result && compatible(call, result) ? [call.id, result.id] : [entry.id]
-  })
+  numberCalls(rows, previous)
   return rows
 }
 
@@ -82,41 +93,17 @@ function knownCalls(previous: readonly ConversationRow[]) {
   return { known, latest }
 }
 
-function numberCalls(
-  rows: ConversationRow[],
-  previous: readonly ConversationRow[],
-  pairKeys: (entry: TranscriptEntry) => [string, string?],
-) {
+function numberCalls(rows: ConversationRow[], previous: readonly ConversationRow[]) {
   const { known, latest } = knownCalls(previous)
   let next = latest + 1
-  const assigned = new Map<string, number>()
+  // A repeated id can part a call from its result, and both then remember one number.
   const used = new Set<number>()
   for (const row of rows) {
-    const entry = row.entry
+    const { entry, result } = row
     if (entry.kind !== 'tool' && entry.kind !== 'result') continue
-    const [key, result] = pairKeys(entry)
-    let number = assigned.get(key)
-    if (!number) {
-      const old = known.get(key) ?? (result && known.get(result))
-      number = old && !used.has(old) ? old : next++
-      used.add(number)
-      assigned.set(key, number)
-    }
-    row.callNumber = number
-  }
-}
-
-function separateRow(
-  entry: TranscriptEntry,
-  call: TranscriptEntry | null | undefined,
-  result: TranscriptEntry | null | undefined,
-): ConversationRow {
-  if (call && result && !compatible(call, result)) return { entry, key: entry.id }
-  return {
-    entry,
-    key: entry.id,
-    toolName: result === entry ? call?.name : undefined,
-    outcome: call === entry && result ? (result.status ?? 'received') : undefined,
+    const old = known.get(entry.id) ?? (result && known.get(result.id))
+    row.callNumber = old && !used.has(old) ? old : next++
+    used.add(row.callNumber)
   }
 }
 

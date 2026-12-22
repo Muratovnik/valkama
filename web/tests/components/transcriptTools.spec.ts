@@ -133,7 +133,7 @@ it('distinguishes consecutive exec calls without opening their private input', a
   }
 })
 
-it('keeps the tool of a non-adjacent result even if the short identifiers coincide', async () => {
+it('pairs a non-adjacent result by its whole identifier even if the short ones coincide', async () => {
   const first = 'a'.repeat(24)
   const second = first.slice(0, 8) + 'b'.repeat(16)
   const name = `tool_${'long_name_'.repeat(20)}`
@@ -146,16 +146,15 @@ it('keeps the tool of a non-adjacent result even if the short identifiers coinci
   ])
   try {
     const rows = wrapper.findAll('li')
-    expect(rows).toHaveLength(5)
+    expect(rows).toHaveLength(4)
     expect(rows[0]?.text()).toContain(name)
-    expect(rows[2]?.text()).toContain(name)
-    expect(rows[2]?.text()).not.toContain('Sleep')
-    expect(rows[4]?.text()).not.toContain('Read')
-    expect(rows[4]?.attributes('aria-description')).toBeUndefined()
+    expect(rows[0]?.attributes('data-transcript-result')).toBe('3')
+    expect(rows[3]?.attributes('data-transcript-entry')).toBe('5')
+    expect(rows[3]?.text()).not.toContain('Read')
     const states = rows.map((row) =>
       row.get('[data-dimension="transcript-result"]').attributes('data-state'),
     )
-    expect(states).toEqual(['received', 'unknown', 'received', 'unknown', 'received'])
+    expect(states).toEqual(['received', 'unknown', 'unknown', 'received'])
   } finally {
     wrapper.unmount()
   }

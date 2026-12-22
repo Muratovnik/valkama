@@ -52,22 +52,21 @@ export function useTranscriptHistory(
   const away = ref(false)
   const verifiedOnly = ref(false)
   const skipped = ref(0)
+  /** The newest page or one after it skipped a record. A skip in an earlier page hides no result. */
+  const tailGap = ref(false)
   const live = ref(false)
   const hasNewer = ref(false)
   const busy = ref(false)
   const failed = ref<Read | null>(null)
   const now = useMinuteClock()
   const tailReadAt = ref(0)
-  // A partial, skipped or paused tail cannot establish that the call still has no result.
+  // A partial, skipped or paused tail cannot establish that a call still has no result.
+  const tailRead = computed(
+    () => !failed.value && !hasNewer.value && !tailGap.value && unread.value < FOLLOW_WINDOW,
+  )
+  const current = computed(() => live.value && tailRead.value)
   const tool = computed(() => {
-    if (
-      !tailReadAt.value ||
-      failed.value ||
-      hasNewer.value ||
-      skipped.value ||
-      unread.value >= FOLLOW_WINDOW
-    )
-      return null
+    if (!tailReadAt.value || !tailRead.value) return null
     const entry = entries.value.at(-1)
     if (entry?.kind !== 'tool' || entry.status || !entry.at) return null
     const at = Date.parse(entry.at)
@@ -277,6 +276,7 @@ export function useTranscriptHistory(
       before = page.before
       after = page.after
       skipped.value = page.skipped
+      tailGap.value = page.skipped > 0
       await nextTick()
       if (!signal.aborted) scrollEnd()
       return
@@ -288,6 +288,7 @@ export function useTranscriptHistory(
       await prepend(page, fresh, signal)
       return
     }
+    if (page.skipped) tailGap.value = true
     const follow = following()
     after = page.after
     entries.value = [...entries.value, ...fresh]
@@ -418,6 +419,7 @@ export function useTranscriptHistory(
   return {
     entries,
     live,
+    current,
     tool,
     children,
     state,

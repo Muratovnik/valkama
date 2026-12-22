@@ -178,6 +178,15 @@ def _child(row: dict, parent: str, child: object) -> list[dict]:
     return [item]
 
 
+def _answer(row: dict, message: dict, part: str) -> list[dict]:
+    answer = block("assistant", row, text_parts(message.get("content"), (part,)))
+    if "text" not in answer:
+        return []
+    if message.get("phase") == "final_answer":
+        answer["final"] = True
+    return [answer]
+
+
 def _event(row: dict, payload: dict, thread: str, thread_only: bool) -> list[dict]:
     kind = payload.get("type")
     if kind == "user_message":
@@ -191,8 +200,7 @@ def _event(row: dict, payload: dict, thread: str, thread_only: bool) -> list[dic
     if kind != "item_completed" or not isinstance(item, dict):
         return []
     if thread_only and item.get("type") == "AgentMessage":
-        answer = block("assistant", row, text_parts(item.get("content"), ("Text",)))
-        return [answer] if "text" in answer else []
+        return _answer(row, item, "Text")
     if thread_only and item.get("type") == "CommandExecution":
         command = command_block(row, item, name="local_shell", call_id=item.get("id"))
         output = item.get("aggregated_output")
@@ -264,8 +272,7 @@ def read_transcript_record(
         return []
     kind = payload.get("type")
     if kind == "message" and payload.get("role") == "assistant":
-        answer = block("assistant", row, text_parts(payload.get("content"), ("output_text",)))
-        return [answer] if "text" in answer else []
+        return _answer(row, payload, "output_text")
     if kind == "function_call":
         args = _arguments(payload.get("arguments"))
         return [

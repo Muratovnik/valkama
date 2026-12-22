@@ -4,6 +4,10 @@ A cursor identifies a boundary in one source. It carries a byte offset and the
 number of preceding blocks inside the boundary line, never message text. Signing
 also covers neighbouring bytes so truncation or replacement invalidates an old
 view. Details bind the exact line, including the part that was not displayed.
+
+An entry marked `final` is the answer that ended a turn, as the client's own
+record says. It arrives with its whole text, up to the size of one detail read,
+since it is what the reader came for. Any other message arrives as a preview.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from .executions.drivers.contract import ExecutionDriver
 from .executions.drivers.transcript_text import MESSAGE_LIMIT, TEXT_LIMIT
 
 PAGE_BLOCKS = 30
+PREVIEW_LIMIT = 3072
 WINDOW = 512 * 1024
 MAX_LINE = MESSAGE_LIMIT
 MAX_ROWS = 1024
@@ -71,8 +76,16 @@ def _short(text: str, limit: int) -> tuple[str, bool]:
 class Window:
     """Pinned to one already-open file and its length at the start of this GET."""
 
-    def __init__(self, source: Source, handle: BinaryIO, *, continuation: bool = False):
+    def __init__(
+        self,
+        source: Source,
+        handle: BinaryIO,
+        *,
+        continuation: bool = False,
+        finals: bool = False,
+    ):
         self.continuation = continuation
+        self.finals = finals
         self.source = source
         self.handle = handle
         info = os.fstat(handle.fileno())
@@ -216,7 +229,8 @@ class Window:
         return {"text": text, "truncated": cut or bool(block.get("truncated"))}
 
     def _message(self, block: dict, pos: int, part: int, raw: bytes, start: int = 0) -> dict:
-        text, cut = _short(block["text"][start:], TEXT_LIMIT if start else 3072)
+        whole = start or (self.finals and block.get("final"))
+        text, cut = _short(block["text"][start:], TEXT_LIMIT if whole else PREVIEW_LIMIT)
         chunk = {"text": text, "truncated": cut or bool(block.get("truncated"))}
         if cut:
             cursor = start + len(text)
@@ -256,9 +270,11 @@ class Window:
         elif text and self.continuation and kind in {"user", "assistant"}:
             item.update(self._message(block, pos, part, raw))
         elif text:
-            item["text"], item["truncated"] = _short(text, 3072)
+            item["text"], item["truncated"] = _short(text, PREVIEW_LIMIT)
         if block.get("truncated"):
             item["truncated"] = True
+        if self.finals and block.get("final"):
+            item["final"] = True
         return item
 
     def page(self, before: str, after: str) -> dict:

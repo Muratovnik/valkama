@@ -24,6 +24,8 @@ const entry = strictObject({
   continuation: key.optional(),
   child: target.optional(),
   truncated: z.boolean().optional(),
+  // The answer that ended a turn, by the client's own record. Older records carry no mark.
+  final: z.literal(true).optional(),
 })
 const child = strictObject({
   target: strictObject({ ...targetFields, agent_id: key }),
@@ -80,7 +82,7 @@ async function read(
   if (cursor) for (const [name, value] of Object.entries(cursor)) params.set(name, value)
   const { payload, response } = await readJsonResponse(`/api/session-transcript?${params}`, {
     cache: 'no-store',
-    headers: { 'X-Valkama-Transcript-Continuation': '1' },
+    headers: { 'X-Valkama-Transcript-Continuation': '2' },
     signal,
   })
   if (!response.ok) throw new Error('Transcript unavailable')
