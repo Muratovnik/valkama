@@ -13,7 +13,9 @@
  * closes an open `#` list first and the dialog only after.
  *
  * The fields follow the card's order (`COMPOSER_ROWS`): the kind and the priority, the project
- * and the labels, the parent, and the description last. A goal chosen with a parent is a
+ * and the labels, the parent, the description, and the conditions the work closes on last, as
+ * they stand under it there: a line is a condition (`conditionLines`), and they are written in
+ * the same write as the item. A goal chosen with a parent is a
  * stage, and the kind's field names it so (`composerKinds`). The project is the space's: the
  * one the workspace is narrowed to, else its default. A goal or stage holds the work of any
  * project and names none, so for one the field says so and takes no choice; the server
@@ -35,6 +37,7 @@ import {
   triageState,
 } from '@/features/work-item-compose/composerChoices.ts'
 import type { ComposerField } from '@/features/work-item-compose/composerChoices.ts'
+import { conditionLines } from '@/features/work-item-compose/conditionLines.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
@@ -92,6 +95,7 @@ const labelError = useLabelError()
 
 const title = ref('')
 const description = ref('')
+const conditions = ref('')
 const kind = ref<string>('task')
 const priority = ref<string>('medium')
 const labels = ref<string[]>([])
@@ -140,6 +144,7 @@ watch(
     intent = crypto.randomUUID()
     title.value = ''
     description.value = ''
+    conditions.value = ''
     kind.value = 'task'
     priority.value = 'medium'
     labels.value = []
@@ -260,23 +265,38 @@ const triageLabel = computed(() =>
 const addLabel = (label: string) => t('compose.addLabel', { label })
 const removeLabel = (label: string) => t('compose.removeLabel', { label })
 
+const asked = computed(() => conditionLines(conditions.value))
+const conditionsIssue = computed(() => {
+  const issue = asked.value.issue
+  if (!issue) return ''
+  return t(issue.kind === 'long' ? 'compose.conditionLong' : 'compose.conditionsMany', { ...issue })
+})
+const conditionsHint = computed(() =>
+  asked.value.conditions.length
+    ? t('compose.conditionsCount', asked.value.conditions.length)
+    : t('compose.conditionsHint'),
+)
+
 const titleNeeded = computed(() => !title.value.trim())
 const submitNote = computed(() =>
   [
     titleNeeded.value ? t('compose.titleRequired') : '',
     parentUnavailable.value ? t('compose.chooseOpenParent') : '',
+    conditionsIssue.value,
   ]
     .filter(Boolean)
     .join(' '),
 )
 const noteId = useId()
 const titleDescription = computed(() => (titleNeeded.value ? noteId : undefined))
+const conditionsDescription = computed(() => (conditionsIssue.value ? noteId : undefined))
 const submitDescription = computed(() => (submitNote.value ? noteId : undefined))
 const submittable = computed(
   () =>
     Boolean(destinationName.value) &&
     !titleNeeded.value &&
     !parentUnavailable.value &&
+    !conditionsIssue.value &&
     !busy.value &&
     !unconfirmed.value,
 )
@@ -293,6 +313,7 @@ function packet() {
     kind: kind.value,
     priority: priority.value,
     description: description.value,
+    ...(asked.value.conditions.length ? { checklist: asked.value.conditions } : {}),
     labels: [...labels.value],
     ...(parent.value ? { parent: parent.value } : {}),
     ...(projectSent.value ? { projects: [projectSent.value] } : {}),
@@ -330,6 +351,13 @@ async function verify() {
       }
     },
   )
+}
+
+/** Ctrl+Enter creates from the conditions as it does from the description above them. */
+function conditionsKey(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.isComposing || !(event.ctrlKey || event.metaKey)) return
+  event.preventDefault()
+  void submit()
 }
 
 async function submit() {
@@ -485,6 +513,16 @@ async function submit() {
         @click="insertExample"
         >{{ t('compose.insertBugExample') }}</VButton
       >
+      <VTextInput
+        v-model="conditions"
+        :label="t('compose.conditions')"
+        :hint="conditionsHint"
+        :rows="3"
+        :disabled="busy"
+        :invalid="Boolean(conditionsIssue)"
+        :describedby="conditionsDescription"
+        @keydown="conditionsKey"
+      />
     </div>
 
     <template #footer>

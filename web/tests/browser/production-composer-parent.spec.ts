@@ -46,6 +46,7 @@ const WORDS = {
     newGoal: 'Новая цель',
     newStage: 'Новый этап',
     title: 'Название',
+    description: 'Описание',
     kind: 'Тип',
     goal: 'Цель',
     stage: 'Этап',
@@ -66,6 +67,7 @@ const WORDS = {
     newGoal: 'New goal',
     newStage: 'New stage',
     title: 'Title',
+    description: 'Description',
     kind: 'Kind',
     goal: 'Goal',
     stage: 'Stage',
@@ -257,7 +259,9 @@ for (const { width, locale } of [
       await parent.click()
       await page.keyboard.type('Stage 1005')
       await page.keyboard.press('Enter')
-      await dialog.locator('textarea').fill('Steps in the runbook.')
+      await dialog
+        .getByRole('textbox', { name: words.description, exact: true })
+        .fill('Steps in the runbook.')
       await dialog.getByRole('button', { name: words.create, exact: true }).click()
 
       const reason = dialog.getByRole('alert')
@@ -266,7 +270,9 @@ for (const { width, locale } of [
       expect(sent).toHaveLength(1)
       await expect(title).toHaveValue('Rehearse the restore')
       await expect(parent).toHaveValue(DEEPEST)
-      await expect(dialog.locator('textarea')).toHaveValue('Steps in the runbook.')
+      await expect(
+        dialog.getByRole('textbox', { name: words.description, exact: true }),
+      ).toHaveValue('Steps in the runbook.')
       // The reason stands below the fields, inside the window, whole.
       const [reasonBox, windowBox] = await Promise.all([reason.boundingBox(), dialog.boundingBox()])
       expect(reasonBox).not.toBeNull()

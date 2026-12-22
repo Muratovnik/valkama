@@ -120,13 +120,30 @@ const startOnWordField = () =>
     since: boundedText(ISO, 96),
   })
 
+/** What the server holds a checklist to: how many steps, and how long the text of one. */
+export const MAX_STEPS = 100
+export const MAX_STEP_TEXT = 1000
+
+/** The server counts code points, so the text of one may take twice as many UTF-16 units. */
+export const stepText = () => boundedText(/^[^\u{0}]{1,1000}$/u, 2 * MAX_STEP_TEXT)
+
+/** What a creation says it wrote beside the item: the steps of the checklist sent with it. */
+const appliedField = () =>
+  strictObject({
+    checklist: boundedList(
+      strictObject({ item_id: boundedText(UUID, 36), text: stepText(), done: z.boolean() }),
+      MAX_STEPS,
+    ),
+  })
+
 /**
  * What a record says of the conditions the item waits on, each only while it holds: why it waits
  * while put off and why it came back, the person's word an accepted goal or stage starts on, which
  * is null while it waits for none, what became of steps taken off, reworded or moved to another
- * item, and the watches waiting on it.
+ * item, the ones a creation wrote with it, and the watches waiting on it.
  */
 export const waitingShape = {
+  applied: appliedField().optional(),
   deferred: deferredField().optional(),
   returned: returnedField().optional(),
   start_on_word: startOnWordField().nullable().optional(),

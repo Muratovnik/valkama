@@ -349,6 +349,8 @@ export type CreateWorkItem = {
   space: string
   title: string
   author?: string
+  /** What it closes on, in order; each becomes a step of its checklist in the same write. */
+  checklist?: string[]
   description?: string
   intent_id?: string
   kind?: string

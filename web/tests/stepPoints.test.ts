@@ -11,10 +11,10 @@ import { describe, expect, it } from 'vitest'
 import {
   checklistWith,
   listPoints,
-  MAX_STEP_TEXT,
   standings,
 } from '@/features/discussion-thread/utils/stepPoints.ts'
 
+import { MAX_STEP_TEXT } from '@/shared/api/planningRecordRules.ts'
 import { parseRichText } from '@/shared/lib/richText.ts'
 
 const LIST = [

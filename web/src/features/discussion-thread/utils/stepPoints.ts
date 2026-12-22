@@ -1,9 +1,6 @@
+import { MAX_STEP_TEXT } from '@/shared/api/planningRecordRules.ts'
 import { parseRichText, plainText } from '@/shared/lib/richText.ts'
 import type { RichBlock } from '@/shared/lib/richText.ts'
-
-/** What the server holds a checklist to: how many steps, and how long the text of one. */
-export const MAX_STEPS = 100
-export const MAX_STEP_TEXT = 1000
 
 /** One point of a list in what an entry says. */
 export interface ListPoint {

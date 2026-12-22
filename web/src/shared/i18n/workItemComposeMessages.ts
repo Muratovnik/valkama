@@ -17,6 +17,13 @@ export const workItemComposeMessages = {
       noGoal: 'No goal',
       parentsEmpty: 'No parent matches',
       titleRequired: 'Enter a title.',
+      conditions: 'Conditions',
+      conditionsHint:
+        'What the work closes on, one condition per line. List marks such as “- [ ]” are dropped.',
+      conditionsCount: 'Will add {n} condition. | Will add {n} conditions.',
+      conditionsMany: 'At most {max} conditions: take {over} out.',
+      conditionLong:
+        'Line {line} of the conditions is over {max} characters: shorten it by {over}.',
       chooseOpenParent: 'Choose an open parent or clear the parent field.',
       project: 'Project',
       anyProject: 'Any project',
@@ -53,6 +60,13 @@ export const workItemComposeMessages = {
       noGoal: 'Без цели',
       parentsEmpty: 'Такого родителя нет',
       titleRequired: 'Укажите название.',
+      conditions: 'Условия',
+      conditionsHint:
+        'По ним работа закроется: каждая строка — условие. Значки списка вроде «- [ ]» убираются.',
+      conditionsCount:
+        'Будет добавлено {n} условие. | Будет добавлено {n} условия. | Будет добавлено {n} условий.',
+      conditionsMany: 'Условий может быть не больше {max}: уберите {over}.',
+      conditionLong: 'Строка {line} в условиях длиннее {max} знаков: сократите на {over}.',
       chooseOpenParent: 'Выберите открытого родителя или очистите поле «Родитель».',
       project: 'Проект',
       anyProject: 'Любой проект',

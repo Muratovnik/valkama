@@ -742,6 +742,7 @@ _INTENT_FIELDS = {
         "parent",
         "projects",
         "state",
+        "checklist",
     },
     "/api/planning/work-item/comment": {
         "id",
@@ -759,8 +760,8 @@ def _prior_write(
 ) -> dict | None:
     """Read back a new work item or message after an interrupted response.
 
-    Only plain creations and comments use this contract. A composite write can
-    have other results which cannot be reconstructed from the item alone.
+    Only creations, with their conditions, and comments use this contract. Any other
+    composite write can have results which cannot be reconstructed from the item alone.
     """
 
     allowed = _INTENT_FIELDS.get(path)
