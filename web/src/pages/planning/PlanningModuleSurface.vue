@@ -122,7 +122,6 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
-  /** Open the questions window on what waits for the owner in this scope. */
   'requests': [scope: QuestionScope]
   'state': [state: Record<string, string | number | boolean>]
 }>()
@@ -523,9 +522,7 @@ const {
 
 async function refresh() {
   if (portfolioShown.value) {
-    await directory.load()
-    if (!['empty', 'ready'].includes(directory.state.value.status))
-      throw new Error('Planning directory refresh failed')
+    await directory.refresh()
     return
   }
   await loadPlanning(true)
