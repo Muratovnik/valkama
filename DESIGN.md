@@ -1370,7 +1370,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   does on an open. A panel opened by no input, from an address or a reload, holds
   focus on what it is read with until a Tab, so that no control stands ringed for
   something nobody pressed and the keys that scroll work at once. That Tab goes on to
-  the first control, on a card the first of Back, «…» and Close its bar holds. A card an
+  the first control that can be pressed, on a card the first of the arrows to its neighbours,
+  Back, «…» and Close its bar holds. A card an
   address opens does not wait for its space: it reads its own record beside the
   space's read, and what it takes from the space — the states it may move to,
   its parent's reference — comes in later into places already held for it, the
@@ -3587,7 +3588,8 @@ in one tertiary line — the kind (glyph and word, in its own colour), the refer
 when it last changed and, where the item has one, its plan anchor as an icon, whose
 whole path stands in Relations with the item's other references, both opening the
 document at the anchor — and on its right
-Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
+the arrows to its neighbours in the board or the list it was opened from, with its place between
+them, Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
 what changes what the item is part of, only where its place allows it (see «Dividing work from
 its card»), then the pin that keeps it in the side panel's «Работа», a setting checked while it
 is on. The pin
