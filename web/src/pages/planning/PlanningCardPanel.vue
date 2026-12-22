@@ -48,8 +48,8 @@ export type PlanningCardProps = Pick<
   | 'resourceRef'
   | 'neighbours'
   | 'timing'
-  | 'triageQueue'
   | 'triageFocus'
+  | 'triagePlace'
   | 'spaceReading'
   | 'workflow'
   | 'writable'
@@ -58,7 +58,8 @@ export type PlanningCardProps = Pick<
   forcedRead?: number
   /** The card's `question-taken`, by a name a host's object can write without quotes. */
   onQuestionTaken?: InspectorProps['onQuestion-taken']
-  onTriageNext?: InspectorProps['onTriage-next']
+  onTriageDecided?: InspectorProps['onTriage-decided']
+  onVisit?: InspectorProps['onVisit']
 }
 
 const props = defineProps<{
@@ -168,10 +169,10 @@ defineExpose({ close, openFrom, dirty, requestMove, pendingMove })
       :timing="card.timing"
       :neighbours="card.neighbours"
       :question-asked="card.questionAsked"
-      :triage-queue="card.triageQueue"
+      :triage-place="card.triagePlace"
       :triage-focus="card.triageFocus"
       :transition-request="requestedState"
-      @triage-next="card.onTriageNext"
+      @triage-decided="card.onTriageDecided"
       @transition-request-taken="takeMove"
       @back="trail.goBack"
       @changed="card.onChanged"
@@ -180,6 +181,7 @@ defineExpose({ close, openFrom, dirty, requestMove, pendingMove })
       @filter="card.onFilter"
       @open="openRelated"
       @question-taken="card.onQuestionTaken"
+      @visit="card.onVisit"
     />
   </PlanningCardDrawer>
 </template>

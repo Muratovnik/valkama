@@ -14,10 +14,13 @@ import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{
   busy: boolean
   item: WorkItem
-  queue: readonly string[]
+  /** Where the card stands among those the review goes through. */
+  place: { position: number; total: number } | null
+  /** The bar above already says that place. */
+  placed?: boolean
   takeFocus?: boolean
 }>()
-const emit = defineEmits<{ changed: []; next: [reference: string | null] }>()
+const emit = defineEmits<{ changed: []; decided: [] }>()
 const { t } = useI18n()
 const stateName = useStateName()
 const failureText = useFailureText()
@@ -31,9 +34,14 @@ onBeforeUnmount(() => {
   active = false
 })
 
-const position = computed(() => props.queue.indexOf(props.item.reference))
+// A card an earlier review left can be left again: the mark then says when it was last seen.
 const offered = computed(
-  () => position.value >= 0 && props.item.triage_stack?.seen_at === null && !saved.value,
+  () => props.place !== null && props.item.triage_stack !== undefined && !saved.value,
+)
+const position = computed(() =>
+  props.placed || !props.place
+    ? ''
+    : t('triageReview.position', { reference: props.item.reference, ...props.place }),
 )
 watch([() => props.item.work_item_id, () => props.item.revision], ([id], [prior]) => {
   if (id !== prior) visit++
@@ -58,10 +66,8 @@ function preventRepeat(event: KeyboardEvent) {
 
 async function keep() {
   if (sending.value || props.busy || !offered.value) return
-  const { reference, revision, work_item_id } = props.item
+  const { revision, work_item_id } = props.item
   const current = visit
-  const at = position.value
-  const following = [...props.queue.slice(at + 1), ...props.queue.slice(0, at)]
   sending.value = true
   error.value = ''
   try {
@@ -77,10 +83,7 @@ async function keep() {
   }
   if (!active || visit !== current || props.item.work_item_id !== work_item_id) return
   saved.value = true
-  // The stream may have removed another item while this decision was in flight.
-  const remaining = new Set(props.queue.filter((entry) => entry !== reference))
-  const next = following.find((entry) => remaining.has(entry)) ?? [...remaining][0] ?? null
-  emit('next', next)
+  emit('decided')
   emit('changed')
 }
 </script>
@@ -90,15 +93,7 @@ async function keep() {
     v-if="offered || sending || error"
     class="triage-decision"
   >
-    <span v-if="position >= 0">
-      {{
-        t('triageReview.position', {
-          reference: item.reference,
-          position: position + 1,
-          total: queue.length,
-        })
-      }}
-    </span>
+    <span v-if="position">{{ position }}</span>
     <VButton
       ref="action"
       size="compact"

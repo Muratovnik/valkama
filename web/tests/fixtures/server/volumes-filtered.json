@@ -46,14 +46,16 @@
             "work_item_id": "00000000-0000-4000-8000-000000000058",
             "reference": "MAIN-27",
             "since": "2026-01-02T03:04:05Z"
-          }
+          },
+          "unreviewed": 1
         },
         {
           "category": "deferred",
           "tasks": 0,
           "goals": null,
           "stages": null,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "ready",
@@ -64,42 +66,48 @@
             "work_item_id": "00000000-0000-4000-8000-000000000040",
             "reference": "MAIN-13",
             "since": "2026-01-02T03:04:05Z"
-          }
+          },
+          "unreviewed": null
         },
         {
           "category": "active",
           "tasks": 0,
           "goals": null,
           "stages": null,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "review",
           "tasks": 0,
           "goals": null,
           "stages": null,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "completed",
           "tasks": 0,
           "goals": null,
           "stages": null,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "blocked",
           "tasks": 0,
           "goals": null,
           "stages": null,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         },
         {
           "category": "cancelled",
           "tasks": 0,
           "goals": null,
           "stages": null,
-          "oldest": null
+          "oldest": null,
+          "unreviewed": null
         }
       ],
       "task_labels": [

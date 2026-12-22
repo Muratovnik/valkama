@@ -65,8 +65,8 @@ const oldestSchema = strictObject({
 /**
  * One category: its tasks and its goals and stages. An open category counts what stands in
  * it now and names its oldest card; completed and cancelled count what came to stand there
- * inside the period, and name none. Under a filter only tasks match, and the goals and stages
- * are null.
+ * inside the period, and name none. Triage says how many of its cards no review has marked, the
+ * others null. Under a filter only tasks match, and the goals and stages are null.
  */
 const categorySchema = strictObject({
   category: enumField(STATE_CATEGORIES),
@@ -74,6 +74,9 @@ const categorySchema = strictObject({
   goals: count().nullable(),
   stages: count().nullable(),
   oldest: oldestSchema.nullable(),
+  unreviewed: count().nullable(),
+}).refine((row) => (row.unreviewed === null) === (row.category !== 'triage'), {
+  message: 'expected the unreviewed cards of triage alone',
 })
 
 /**

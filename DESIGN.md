@@ -1105,7 +1105,10 @@ without moving the reader. Refresh the destination board when it returns.
 
 Open a new task in the group of the link, or in the active group for an
 external address. If the task is already open, select its existing tab and
-keep the draft. Only an explicit move or split puts a new task beside its
+keep the draft. A task read on from another, by the arrows of its place in the
+view or by a triage decision, takes over that task's tab instead of opening one:
+ten cards in a row leave one tab. Back and Forward walk them there, unless a
+draft in the tab would be lost. Only an explicit move or split puts a new task beside its
 board. When both are visible, give that card the
 selected surface tone and keep the text identifying it as open beside the board.
 When the board narrows to make room, keep the chosen tile in sight. Once
@@ -1402,7 +1405,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   does on an open. A panel opened by no input, from an address or a reload, holds
   focus on what it is read with until a Tab, so that no control stands ringed for
   something nobody pressed and the keys that scroll work at once. That Tab goes on to
-  the first control, on a card the first of Back, «…» and Close its bar holds. A card an
+  the first control that can be pressed, on a card the first of the arrows to its neighbours,
+  Back, «…» and Close its bar holds. A card an
   address opens does not wait for its space: it reads its own record beside the
   space's read, and what it takes from the space — the states it may move to,
   its parent's reference — comes in later into places already held for it, the
@@ -2536,7 +2540,10 @@ these controls with the space and project picker, search and primary action
 at compact height. Where space runs short, search and the primary action
 continue on the next line, in keyboard order. Keep an ordinary reference
 readable beside the clear button. A long query scrolls to the caret during
-editing. The counts describe how much of the available work is shown.
+editing. The counts describe how much of the available work is shown. Where all of it is in
+triage, they name both numbers a reader meets there: every card in triage, and the new ones, which
+no triage review has marked: «324 in triage, 117 of them new». Narrowed to the new ones, the line
+says «117 new of 324 in triage».
 
 The board groups by goal, stage or project. The list groups by goal or
 project. Both offer «No grouping». The graph uses frames for grouping.
@@ -2577,8 +2584,16 @@ space never lists another space's views.
 
 The filter panel holds the period, common conditions and facets together.
 «Waiting for my answer» selects tasks where an open question prevents a claim.
-«Awaiting triage» selects unreviewed work on this space's triage stack. After the last finding is
-decided its card closes and focus goes to the words that say nothing matches, not to the page.
+«Awaiting triage» selects unreviewed work on this space's triage stack. Triage is read card by card
+from any board or list, with no screen of its own. The order is the view's, under its filter, as it
+stood when the card was opened. Every decision goes on to the next card still in triage: «Keep in
+Triage», which a card left by an earlier review offers again, and any write that takes the card out
+of triage, from a move to Ready to putting it off or cancelling it. A form closed without
+an answer, a refusal and an edit that leaves the card in triage stay on the card, and so does an
+unsaved draft until the reader answers for it. Focus lands on the next card's «Keep in Triage».
+A decided card keeps its count in the place («3 of 10») and is one step back. After the last one the
+tab closes, a notice says triage is done, and the view stands at the reader's place: on the last
+card, or on the words that say nothing matches, not on the page.
 A decision made on a card stands on the board as soon as the store confirms it: the tile goes to its
 new state or leaves the filter then, not when the space has been read again. A refused one leaves
 the tile where it is, with the reason on the card.
@@ -3612,7 +3627,8 @@ in one tertiary line — the kind (glyph and word, in its own colour), the refer
 when it last changed and, where the item has one, its plan anchor as an icon, whose
 whole path stands in Relations with the item's other references, both opening the
 document at the anchor — and on its right
-Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
+the arrows to its neighbours in the board or the list it was opened from, with its place between
+them, Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
 what changes what the item is part of, only where its place allows it (see «Dividing work from
 its card»), then the pin that keeps it in the side panel's «Работа», a setting checked while it
 is on. The pin
@@ -5444,8 +5460,9 @@ At the top, the current snapshot groups open categories, «Waiting for me» and 
 card». The second group names its date range and shows Done and Cancelled. The figures align
 at the top of each row. An age appears in short form below the category or question count, with
 its meaning in the hint. The figures wrap with their group on a narrow screen. A category's
-number counts tasks, goals and stages and the hint gives the breakdown. A task filter counts
-the matching tasks alone.
+number counts tasks, goals and stages and the hint gives the breakdown. Triage says beside its age
+how many of its cards are new, and its hint what «new» means and why
+the rest are not. A task filter counts the matching tasks alone.
 The cells share a height across groups. Opening the commits list preserves the
 position of the figures.
 

@@ -1,7 +1,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
+import type {
+  CensusExclusion,
+  TriageCount,
+} from '@/pages/planning/composables/usePlanningCensus.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 
 import type { ClosedPeriod } from '@/entities/work-item/utils/closedPeriod.ts'
@@ -15,6 +18,7 @@ type LineInput = () => {
     matchedOpen: number
     open: number
     total: number
+    triage?: TriageCount | null
   }
   /** What the current view leaves outside its columns. */
   exclusion: CensusExclusion | null
@@ -35,7 +39,7 @@ export function useWorkBarLine(input: LineInput, range: () => ClosedPeriod | und
   /** «319 открытых из 1267», or what the filter let through of the open work. */
   const counts = computed(() => {
     const {
-      counts: { matchedOpen, matchedClosed, open, total },
+      counts: { matchedOpen, matchedClosed, open, total, triage },
       filtered,
     } = input()
     const period = range()
@@ -45,6 +49,11 @@ export function useWorkBarLine(input: LineInput, range: () => ClosedPeriod | und
       return period.event === 'created'
         ? t('workItem.filter.createdCount', { count })
         : t('workItem.filter.closedCount', { count })
+    }
+    // The cards in triage and the new ones among them are two numbers, told apart by name.
+    if (triage) {
+      const allNew = triage.fresh === triage.matched && triage.matched < triage.total
+      return t(`workItem.filter.${allNew ? 'triagedNew' : 'triaged'}`, triage, triage.fresh)
     }
     return filtered
       ? t('workItem.filter.matched', { matched: matchedOpen, open }, open)

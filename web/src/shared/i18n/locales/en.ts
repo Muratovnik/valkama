@@ -84,8 +84,8 @@ export const en = {
   },
   workBrief: workBriefMessages.en,
   listVisit: {
-    previous: 'Previous list item',
-    next: 'Next list item',
+    previous: 'Previous item',
+    next: 'Next item',
     position: '{position} of {total}',
     gone: 'Item no longer matches',
     changed: 'Some items no longer match',
@@ -93,6 +93,7 @@ export const en = {
   workTiming: workItemFactMessages.en.workTiming,
   triageReview: {
     keep: 'Keep in {state}',
+    ended: 'Triage is done: this view holds nothing else to decide.',
     position: '{reference} · {position} of {total}',
     failed: 'Could not mark this item as reviewed.',
   },

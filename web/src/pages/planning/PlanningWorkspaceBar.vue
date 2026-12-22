@@ -13,7 +13,10 @@
 import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { CensusExclusion } from '@/pages/planning/composables/usePlanningCensus.ts'
+import type {
+  CensusExclusion,
+  TriageCount,
+} from '@/pages/planning/composables/usePlanningCensus.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { useWorkBarLine } from '@/pages/planning/composables/useWorkBarLine.ts'
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
@@ -57,6 +60,7 @@ const props = defineProps<{
     matchedOpen: number
     open: number
     total: number
+    triage?: TriageCount | null
   }
   /** What the graph leaves out of its own counts. */
   exclusion: CensusExclusion | null

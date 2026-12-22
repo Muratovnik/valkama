@@ -42,7 +42,7 @@ import { useLandedCells } from '@/widgets/work-item-views/composables/useLandedC
 import { useLaneClearance } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import { useLaneCollapse } from '@/widgets/work-item-views/composables/useLaneCollapse.ts'
 import { columnSummary } from '@/widgets/work-item-views/utils/boardColumns.ts'
-import { outOfSight } from '@/widgets/work-item-views/utils/boardLanes.ts'
+import { drawnInCell, outOfSight } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardLane, HeldIn } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { laneTitle } from '@/widgets/work-item-views/utils/laneTitle.ts'
@@ -241,7 +241,25 @@ function reveal(lane: BoardLane, state: WorkflowState) {
   if (isFolded(lane)) toggle(lane, props.filtered)
   if (state.is_terminal) revealCell(lane, state)
 }
-defineExpose({ reveal })
+/** What the open lanes hold, lane after lane, each in the order of its open columns. */
+const readingOrder = computed(() =>
+  props.lanes
+    .filter((lane) => isOpen(lane))
+    .flatMap((lane) =>
+      props.states
+        .filter((state) => !isFoldedState(state))
+        .flatMap((state) => inState(lane, state).map((item) => item.reference)),
+    ),
+)
+/** Opens the cell that holds this card where the card stands past what the cell draws. */
+function drawTo(reference: string) {
+  for (const lane of props.lanes)
+    for (const state of props.states) {
+      const at = inState(lane, state).findIndex((item) => item.reference === reference)
+      if (at >= drawnInCell(state)) revealCell(lane, state)
+    }
+}
+defineExpose({ drawTo, readingOrder, reveal })
 </script>
 
 <template>

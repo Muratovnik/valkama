@@ -759,56 +759,64 @@
               "work_item_id": "00000000-0000-4000-8000-000000000072",
               "reference": "ALPHA-8",
               "since": "2026-01-02T03:04:05Z"
-            }
+            },
+            "unreviewed": 1
           },
           {
             "category": "deferred",
             "tasks": 0,
             "goals": 0,
             "stages": 0,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "ready",
             "tasks": 0,
             "goals": 0,
             "stages": 0,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "active",
             "tasks": 0,
             "goals": 0,
             "stages": 0,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "review",
             "tasks": 0,
             "goals": 0,
             "stages": 0,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "completed",
             "tasks": 3,
             "goals": 1,
             "stages": 0,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "blocked",
             "tasks": 0,
             "goals": 0,
             "stages": 0,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "cancelled",
             "tasks": 1,
             "goals": 0,
             "stages": 0,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           }
         ],
         "task_labels": [
@@ -1111,56 +1119,64 @@
             "tasks": 0,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": 0
           },
           {
             "category": "deferred",
             "tasks": 0,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "ready",
             "tasks": 0,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "active",
             "tasks": 0,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "review",
             "tasks": 0,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "completed",
             "tasks": 2,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "blocked",
             "tasks": 0,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           },
           {
             "category": "cancelled",
             "tasks": 1,
             "goals": null,
             "stages": null,
-            "oldest": null
+            "oldest": null,
+            "unreviewed": null
           }
         ],
         "task_labels": [

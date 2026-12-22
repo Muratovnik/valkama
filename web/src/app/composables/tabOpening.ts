@@ -7,6 +7,8 @@ interface Opening {
   address: PlatformRoute
   /** The tab it was opened from, which the new one stands after. */
   after?: string
+  /** The card's tab that shows it instead of a new one. */
+  into?: string
   /** Where a drag or a menu put it. */
   move?: Extract<GroupAction, { kind: 'move' }>
 }

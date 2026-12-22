@@ -251,6 +251,7 @@ const {
   resume,
   select,
   tabs,
+  turnCard,
   visibleKeys,
   updateState,
 } = useWorkspaceTabs({
@@ -406,15 +407,15 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   switchScope,
 })
 
+const withEntity = (source: PlatformRoute, entity?: EntityRef): PlatformRoute => ({
+  module_id: source.module_id,
+  scope: source.scope,
+  ...(entity ? { entity } : {}),
+  state: stateForEntity(source),
+})
 function openEntity(source: PlatformRoute, entity?: EntityRef, origin?: string) {
-  const next = {
-    module_id: source.module_id,
-    scope: source.scope,
-    ...(entity ? { entity } : {}),
-    state: stateForEntity(source),
-  }
-  if (origin) openFromWorkspace(origin, next)
-  else writeRoute(next)
+  if (origin) openFromWorkspace(origin, withEntity(source, entity))
+  else writeRoute(withEntity(source, entity))
 }
 
 const { openSession, sessionContext, sessionActor, detailsOnly, sessionTranscriptAllowed } =
@@ -713,6 +714,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 @go="(next) => writeRoute(next)"
                 @notice="(message) => say(message, 'refused')"
                 @question-taken="cardQuestionTaken"
+                @turn="(entity) => turnCard(tab.key, entity && withEntity(tab.route, entity))"
               />
               <AppWorkspaceConversation
                 v-else-if="tab.kind === 'conversation'"

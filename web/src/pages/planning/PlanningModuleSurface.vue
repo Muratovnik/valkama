@@ -32,10 +32,11 @@
  * and only the stage under it waits. It used to give way to a page that said
  * «Loading», which took the view away for as long as the read ran.
  */
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useAnsweredItems } from '@/pages/planning/composables/useAnsweredItems.ts'
+import { cardVisit } from '@/pages/planning/composables/useListVisit.ts'
 import { useOpenCardModel } from '@/pages/planning/composables/useOpenCardModel.ts'
 import { usePlanningCardTrail } from '@/pages/planning/composables/usePlanningCardTrail.ts'
 import {
@@ -61,6 +62,7 @@ import PlanningPortfolioFrame from '@/pages/planning/PlanningPortfolioFrame.vue'
 import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
 import { moveFailure } from '@/pages/planning/utils/moveFailure.ts'
+import { oneReadAtATime } from '@/pages/planning/utils/oneReadAtATime.ts'
 import { readingModel } from '@/pages/planning/utils/readingModel.ts'
 import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
 
@@ -287,23 +289,12 @@ const { openRecord, parent } = useOpenCardModel(model, open)
 const panel = useTemplateRef<InstanceType<typeof PlanningCardPanel>>('panel')
 /** The workspace owns the filter; the card's label chips reach it here. */
 const workspace = useTemplateRef<InstanceType<typeof PlanningWorkspace>>('workspace')
-const triageFocus = ref<string | null>(null)
-function nextTriage(reference: string | null) {
-  triageFocus.value = reference
-  if (reference) openItem(reference)
-  else {
-    workspace.value?.endReview()
-    closeItem()
-  }
-}
-watch(open, (reference) => {
-  if (reference !== triageFocus.value) triageFocus.value = null
-})
-watch(open, (reference, previous) => {
-  if (!reference && previous)
-    nextTick(() => {
-      if (!open.value) workspace.value?.returnToList()
-    })
+const visit = cardVisit(
+  () => workspace.value?.visit,
+  () => emit('notice', t('triageReview.ended'), 'done'),
+)
+watch([() => props.suspended, () => props.openCard, open], ([hidden, beside, here]) => {
+  if (!hidden && !beside && !here) workspace.value?.visit.shown()
 })
 const filterFromCard = (token: WorkFilterToken) => workspace.value?.toggleFilter(token)
 
@@ -315,22 +306,22 @@ const shownCardId = computed(
     null,
 )
 
+/** Each read of the space after a card's write is a whole one, so they never overlap. */
+const cardChanged = oneReadAtATime(() => loadPlanning())
 /** A detached card still belongs to the board that supplies its workflow and actions. */
 function forCard(reference: string) {
   return {
     model: model.value,
     move: panel.value?.pendingMove,
+    visit,
     inputs: {
       refreshToken: cardVersion.value,
       board: model.value,
       forcedRead: forcedRead.value,
       spaceReading: reading.value,
       agentsToken: agentsVersion.value,
-      neighbours: workspace.value?.neighbours(reference),
-      triageQueue: writable.value ? workspace.value?.triageQueue : null,
-      triageFocus: reference === triageFocus.value,
-      onTriageNext: nextTriage,
-      onChanged: loadPlanning,
+      ...workspace.value?.visit.cardPlace(reference, writable.value),
+      onChanged: cardChanged,
       onChain: showChain,
       onFilter: filterFromCard,
     },
@@ -353,6 +344,8 @@ const shownCard = computed((): PlanningCardProps | null =>
         timing: openRecord.value?.timing,
         questionAsked: props.questionAsked,
         onQuestionTaken: () => emit('question-taken'),
+        onTriageDecided: (reference: string) => show(visit.decide(reference)),
+        onVisit: (reference: string) => show(visit.go(reference)),
       }
     : null,
 )
