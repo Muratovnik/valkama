@@ -22,8 +22,11 @@ export type NavNode =
   | `long:${string}`
   | `quiet:${string}`
 
-/** The folded work starts folded: the list is there for the work going on now. */
-const foldedFirst = (node: NavNode) => /^(?:related|held|long|quiet|more):/u.test(node)
+/**
+ * What starts folded: the work the queue keeps out of the way, and a space's conversations, since
+ * the ones at work stand in the queue already.
+ */
+const foldedFirst = (node: NavNode) => /^(?:chats|related|held|long|quiet|more):/u.test(node)
 
 /** Whether each node of the list is open, and the way to fold or open one. */
 export interface NavOpen {
@@ -36,9 +39,11 @@ export interface NavOpen {
  *
  * A node nobody folded is open, so a space arriving with its first work is seen at once;
  * only a fold is written, and opening a node again takes its entry out, so what is kept is
- * what the reader closed and nothing else. A space's folded work is the other way round: each
- * fold starts folded, and only an opening is written, each on its own. One instance serves the rail and the
- * phone's panel alike, since two readers of one key in a window would not hear each other.
+ * what the reader closed and nothing else. A space's folded work and its conversations are the
+ * other way round: each starts folded, and only an opening is written, each on its own. An entry
+ * says open or folded outright, so one written while a node still started the other way keeps
+ * its meaning. One instance serves the rail and the phone's panel alike, since two readers of
+ * one key in a window would not hear each other.
  */
 export function useNavOpen(): NavOpen {
   const folded = useStorage<Record<string, boolean>>(

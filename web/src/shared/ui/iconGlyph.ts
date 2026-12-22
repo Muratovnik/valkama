@@ -74,6 +74,7 @@ import {
   Locate,
   Menu,
   MessageSquare,
+  MessagesSquare,
   Minus,
   Monitor,
   Network,
@@ -245,6 +246,8 @@ const ICONS: Record<string, Component> = {
   // A drag handle that also opens the move commands.
   'grip-vertical': GripVertical,
   'message-square': MessageSquare,
+  // The rail's list of conversations. One square alone is the questions waiting for an answer.
+  'conversations': MessagesSquare,
   // Zooming the timeline's tracks out, beside its «+».
   'minus': Minus,
   // A menu of what else can be done to what it stands beside: a card's «…».

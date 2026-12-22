@@ -7,7 +7,7 @@ import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { serveTask } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -44,6 +44,7 @@ async function start(page: Page) {
   await streams.live(
     liveFrame([liveSpace(spaceRef.space_key, [], { sessions: [liveSession(session, { title })] })]),
   )
+  await unfoldConversations(page, spaceRef.space_key)
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
   return {
     decision,

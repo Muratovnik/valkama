@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
+import NavListHeading from '@/widgets/app-nav/components/NavListHeading.vue'
 import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
@@ -51,7 +52,6 @@ import {
 } from '@/shared/lib/shellLayout.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
-import CountBadge from '@/shared/ui/CountBadge.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
@@ -113,7 +113,7 @@ const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities'
 const destinations = computed(() =>
   GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
 )
-const spacesIcon = computed(
+const planningIcon = computed(
   () =>
     destinations.value.find((module) => module.module_id === 'planning')?.icon_key ??
     'layout-dashboard',
@@ -135,10 +135,10 @@ const overview = computed(() => props.active === 'planning' && !props.currentSpa
 const queueAction = computed(() =>
   t(liveExpanded.value ? 'liveWork.hideQueue' : 'liveWork.showQueue'),
 )
-const queueArrow = computed(() => (liveExpanded.value ? 'chevron-down' : 'chevron-right'))
 const liveStore = useLiveWorkStore()
 const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
 const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.queue')))
+const liveCount = computed(() => (liveStore.stale ? 0 : liveStore.count))
 const liveName = computed(() =>
   liveStore.stale || !liveStore.frame
     ? liveLabel.value
@@ -227,13 +227,13 @@ const sections = computed(() => {
   const order = arrange('sections', DEFAULT_SECTIONS, (key) => key)
   const expanded = !folded.value && !across.value
   return (expanded ? order.rows : DEFAULT_SECTIONS).map((key, index) => {
-    const label = t(key === 'work' ? 'liveWork.queue' : 'liveWork.spaces')
+    const label = t(key === 'work' ? 'liveWork.queue' : 'liveWork.chats')
     const controls = expanded ? order.controls(index, label) : undefined
     return {
       key,
       controls,
       shortcut: controls?.shortcut,
-      moveLabel: key === 'spaces' ? t('liveWork.moveSpaces') : t('liveWork.move', { name: label }),
+      moveLabel: t('liveWork.move', { name: label }),
     }
   })
 })
@@ -493,31 +493,20 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @go="go"
               >
                 <template #heading>
-                  <VButton
+                  <NavListHeading
                     :id="liveFoldId"
-                    v-tooltip.clipped="liveLabel"
                     class="nav-entry-fold"
-                    size="inline"
-                    variant="text"
-                    :aria-label="liveName"
-                    :aria-description="queueAction"
-                    :aria-expanded="liveExpanded"
-                    :aria-controls="liveControls"
+                    icon="live-work"
+                    :label="liveLabel"
+                    :name="liveName"
+                    :action="queueAction"
+                    :count="liveCount"
+                    :expanded="liveExpanded"
+                    :controls="liveControls"
                     :aria-keyshortcuts="section.controls?.keys"
                     @keydown="section.shortcut"
                     @click="toggleLive"
-                  >
-                    <VIcon
-                      :name="queueArrow"
-                      :size="16"
-                    />
-                    <span class="one-line">{{ liveLabel }}</span>
-                    <CountBadge
-                      v-if="liveStore.count && !liveStore.stale"
-                      placement="inline"
-                      :value="liveStore.count"
-                    />
-                  </VButton>
+                  />
                 </template>
                 <template #order>
                   <OrderGrip
@@ -543,7 +532,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 :shown="liveShown"
                 :target="liveTarget"
                 :touch="across"
-                @home="home"
                 @go="go"
                 @open-session="openSession"
               >
@@ -585,7 +573,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                     icon
                   >
                     <VIcon
-                      :name="spacesIcon"
+                      :name="planningIcon"
                       :size="20"
                     />
                   </VButton>
@@ -602,7 +590,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                 @click="showSpaces"
               >
                 <VIcon
-                  :name="spacesIcon"
+                  name="conversations"
                   :size="20"
                 />
               </VButton>
@@ -794,7 +782,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
 .nav-live-group {
   --nav-label-start: calc(2 * var(--space-3) + var(--nav-section-icon-width));
-  --nav-activity-share: 62%;
 
   display: flex;
   flex-direction: column;
@@ -803,20 +790,11 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 .nav-live {
-  flex: 1 1 var(--nav-activity-share);
+  flex: 1 1 50%;
   max-height: max-content;
 
   &.nav-live-folded {
     flex: none;
-  }
-
-  & .nav-entry-fold {
-    flex: 1;
-    gap: var(--space-2);
-    justify-content: flex-start;
-    min-inline-size: 0;
-    padding-inline: var(--space-2);
-    font-weight: 600;
   }
 }
 
@@ -883,11 +861,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   .app-nav:not(.app-nav-compact),
   .nav-utility {
     padding-inline: var(--space-1);
-  }
-
-  .nav-live .nav-entry-fold {
-    gap: var(--space-1);
-    padding-inline-start: var(--space-1);
   }
 }
 

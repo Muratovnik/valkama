@@ -868,7 +868,7 @@ the board and the graph 46px down for as long as the server
 was away; a card read that never reached the server names the connection the
 same way, not a record that could not be loaded.
 
-The logo and «Spaces» in navigation lead to the same overview and tab. Its grid
+The logo and the section «Spaces» in navigation lead to the same overview and tab. Its grid
 replaces the scope picker. Keep its page heading visible in compact layouts and
 available to screen readers at every width. Offer creation once above the cards.
 The board opens both labelled scope choices from «Space and project» beside its filter.
@@ -1000,23 +1000,34 @@ within its list. Release over a peer to take its position. Escape or release
 outside the list cancels the move. Press the same grip to open its menu.
 
 The desktop rail shows current activity across spaces and the conversation list
-together. Each section folds independently. Start with current work above
-spaces and let the reader swap the two sections on this device. The Spaces
-heading opens the overview. Its arrow folds the list. A space without conversations occupies
-one line. The information button beside Spaces explains that each session appears
-once, including sessions folded away in the queue. The arrow beside a populated space folds its conversations. The name
-opens its board, and a
-conversation opens its transcript. A session attached to several tasks has one row.
-The search finds it by any of those task names or references. Each group shows the
-first five conversations plus pinned and selected ones. The reader can expand the
-rest. Keep the reader's order for spaces and for conversations in each space
-on this device. Reveal move handles on hover or keyboard focus and keep
+together, so each session is read once at rest: the queue names it, and the list
+«Chats», «Беседы» in Russian, holds the spaces with the number of conversations in
+each. The list carries that name and two speech squares, apart from the section
+«Spaces» and its board, and from the single square of the questions waiting for an
+answer. Both headings are one control: the list's icon, its name, its count if it has
+one, and an arrow, and a press anywhere on it folds the list. Start with current work
+above the conversations and let the reader swap the two sections on this device.
+Each takes the height its content needs and at most half of what the rail has for
+both, unless the other leaves some over. The information button beside «Chats»
+explains the numbers and that each session appears once, including sessions folded
+away in the queue.
+
+A space's conversations start folded to their number, which stands beside the name
+like every count. The arrow before the name opens them, and the space stays open on
+this device until the reader folds it. A fold or an opening the device already keeps
+means what it meant. The name opens the space's board, and it carries the mark of the
+place on screen while the space is folded over the open conversation. A space without
+conversations has no number and no arrow. A conversation opens its transcript. A session
+attached to several tasks has one row. The search finds it by any of those task names or
+references, under a folded space too. An open space shows the first five conversations
+plus pinned and selected ones. The reader can expand the rest. Keep the reader's order
+for spaces and for conversations in each space on this device. Reveal move handles on hover or keyboard focus and keep
 them available on touch screens. In an unfiltered list, support dragging,
 the move menu and Alt+Shift+Up or Alt+Shift+Down. Keep the live queue in
 activity order. An editable space's
 own menu configures that space or adds a project to it,
 even while another board is selected. Outside the overview the plus beside
-Spaces creates a space.
+«Chats» creates a space.
 Both sections use the latest live
 frame. The shell opens its own stream at startup and closes it when a visible
 board delivers the frame. A board gives up its stream while both it and its cards are hidden.
@@ -1104,7 +1115,7 @@ rail. Dragging its edge stops where the pair needs the remaining width.
 Return the rail when space permits or the reader joins the panes.
 Beside a pair that leaves no room for the open rail, «Show spaces» on the folded rail opens the
 spaces as a menu beside the rail and leaves the rail folded, its stored width and both panes as
-they were; with room it opens the rail on its spaces.
+they were; with room it opens the rail on its conversations, and its icon is theirs.
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.

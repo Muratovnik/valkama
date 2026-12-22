@@ -3,12 +3,15 @@
  * A space name opens its board, independently of the fold beside it. data-nav-space
  * identifies a space and data-nav-session the conversation opened by a row in it.
  * data-nav-spaces is the scrollable list, separate from the live queue.
+ * A space starts folded to the number of its conversations, which stands beside its name
+ * (`data-nav-count`), and while it is folded over the conversation on screen its name is marked.
  * Searching temporarily reveals matches beyond both folds and the preview limit.
  */
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavList from '@/widgets/app-nav/components/NavList.vue'
+import NavListHeading from '@/widgets/app-nav/components/NavListHeading.vue'
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
 import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
@@ -27,6 +30,7 @@ import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import CountBadge from '@/shared/ui/CountBadge.vue'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
@@ -47,7 +51,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
-  'home': []
   'open-session': [target: TranscriptTarget, title: string, space: string]
 }>()
 
@@ -63,7 +66,9 @@ const expanded = computed(() => props.touch || props.open.isOpen('spaces'))
 const spaceAction = computed(() =>
   t(expanded.value ? 'liveWork.hideChats' : 'workspace.showSpaces'),
 )
-const toggleSpaces = () => props.open.set('spaces', !expanded.value)
+function toggleSpaces() {
+  if (!props.touch) props.open.set('spaces', !expanded.value)
+}
 const list = useTemplateRef<InstanceType<typeof NavList>>('list')
 const words = ref('')
 const query = computed(() => termOf(words.value))
@@ -119,6 +124,8 @@ const visible = computed(() =>
             complete: row.status === 'turnComplete',
           })),
         expanded: query.value ? !folded.value.has(id) : props.open.isOpen(`chats:${id}`),
+        holdsActive: rows.some((row) => row.target.session_id === props.activeSession),
+        count: rows.length,
         more: query.value ? 0 : preview.filter(({ shown }) => !shown).length,
         all,
       },
@@ -133,8 +140,11 @@ function toggle(id: string, expanded: boolean) {
 }
 
 const arrow = (expanded: boolean) => (expanded ? 'chevron-down' : 'chevron-right')
-const markedSpace = (group: SpaceGroup) =>
-  group.current && !props.activeSession ? 'location' : undefined
+/** The space on screen, or the one folded over the conversation on screen. */
+const markedSpace = (group: SpaceGroup & { expanded: boolean; holdsActive: boolean }) =>
+  (group.current && !props.activeSession) || (group.holdsActive && !group.expanded)
+    ? 'location'
+    : undefined
 const currentSession = (id: string) => (props.activeSession === id ? 'page' : undefined)
 const moreLabel = (all: boolean, count: number) =>
   t(all ? 'liveWork.less' : 'liveWork.more', { count }, count)
@@ -157,7 +167,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   <section
     class="spaces-panel"
     :class="{ 'spaces-panel-touch': touch, 'spaces-folded': !expanded }"
-    :aria-label="t('liveWork.spaces')"
+    :aria-label="t('liveWork.chats')"
   >
     <NavList
       ref="list"
@@ -168,36 +178,18 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
       :touch="touch"
     >
       <template #heading>
-        <VButton
-          v-if="!touch"
-          v-tooltip.name="spaceAction"
+        <NavListHeading
           class="spaces-toggle"
-          variant="text"
-          size="inline"
-          :aria-label="spaceAction"
-          :aria-expanded="expanded"
-          :aria-controls="prefix"
+          icon="conversations"
+          :label="t('liveWork.chats')"
+          :action="spaceAction"
+          :expanded="expanded"
+          :controls="prefix"
+          :fixed="touch"
           :aria-keyshortcuts="sectionOrder?.keys"
-          icon
           @keydown="shortcut($event, sectionOrder)"
           @click="toggleSpaces"
-        >
-          <VIcon
-            :name="arrow(expanded)"
-            :size="16"
-          />
-        </VButton>
-        <VButton
-          v-tooltip.clipped="t('liveWork.spaces')"
-          class="spaces-overview"
-          variant="text"
-          :size="actionSize"
-          :aria-label="t('navigation.home')"
-          :aria-keyshortcuts="sectionOrder?.keys"
-          @keydown="shortcut($event, sectionOrder)"
-          @click="emit('home')"
-          ><span class="one-line">{{ t('liveWork.spaces') }}</span></VButton
-        >
+        />
       </template>
       <template #actions>
         <InfoTip :label="t('liveWork.chatScope')">
@@ -260,6 +252,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
             class="space-fold"
             type="button"
             :aria-label="t('liveWork.conversations', { name: group.label })"
+            :aria-description="t('liveWork.chatCount', { count: group.count }, group.count)"
             :aria-controls="`${prefix}-${group.id}`"
             :aria-expanded="group.expanded"
             @click="toggle(group.id, group.expanded)"
@@ -272,21 +265,37 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
           <a
             v-if="group.route"
             v-tooltip.clipped="group.label"
-            class="space-name one-line"
+            class="space-name"
             :aria-keyshortcuts="group.order?.keys"
             :href="serializePlatformRoute(group.route)"
             :aria-current="markedSpace(group)"
             @keydown="shortcut($event, group.order)"
             @click="takeLinkPress($event) && emit('go', group.route)"
             @auxclick="takeLinkPress($event) && emit('go', group.route)"
-            >{{ group.label }}</a
           >
+            <span class="one-line">{{ group.label }}</span>
+            <CountBadge
+              v-if="group.count"
+              placement="inline"
+              aria-hidden="true"
+              :value="group.count"
+              data-nav-count
+            />
+          </a>
           <span
             v-else
             v-tooltip.clipped="group.label"
-            class="space-name one-line"
-            >{{ group.label }}</span
+            class="space-name"
           >
+            <span class="one-line">{{ group.label }}</span>
+            <CountBadge
+              v-if="group.count"
+              placement="inline"
+              aria-hidden="true"
+              :value="group.count"
+              data-nav-count
+            />
+          </span>
           <OrderGrip
             v-if="group.actions.length"
             :class="{ reveal: group.order?.drag }"
@@ -372,33 +381,19 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   --nav-row-height: var(--size-control-inline);
 
   display: flex;
-  flex: 1 1 calc(100% - var(--nav-activity-share));
+  flex: 1 1 50%;
   flex-direction: column;
-  min-height: calc(3 * var(--size-control-height));
+  min-height: 0;
+  max-height: max-content;
 }
 
 .spaces-folded,
 .spaces-panel-touch {
   flex: none;
-  min-height: 0;
-}
-
-.spaces-panel .spaces-overview {
-  flex: 1;
-  justify-content: flex-start;
-  min-width: 0;
-  padding-inline: var(--space-1);
-  font-weight: 600;
 }
 
 .spaces-panel-touch {
   --nav-row-height: var(--size-control-target);
-}
-
-@container nav (150px <= width < 248px) {
-  .spaces-panel .spaces-overview {
-    padding-inline: 0;
-  }
 }
 
 .space-head,
@@ -449,8 +444,10 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
 }
 
 .space-name {
+  display: flex;
   flex: 1;
-  align-content: center;
+  gap: var(--space-2);
+  align-items: center;
   min-width: 0;
   padding-inline: var(--space-1);
 

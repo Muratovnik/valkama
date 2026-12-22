@@ -177,6 +177,16 @@ export async function openFolds(page: Page, within: string) {
   await page.mouse.move(0, 0)
 }
 
+/** Open the conversations of a space in the rail, which stand folded to their number. */
+export async function unfoldConversations(page: Page, space: string) {
+  const fold = page
+    .locator(`[data-nav-space="${space}"]`)
+    .getByRole('button', { name: /^(?:Conversations in|Беседы в)/u })
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+}
+
 /** The rail's row of an item, by its reference, in the list or in the phone's panel. */
 export const liveRow = (page: Page, reference: string, within = '.nav-work-list') =>
   page.locator(`${within} .nav-row`, {

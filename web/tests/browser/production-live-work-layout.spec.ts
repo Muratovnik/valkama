@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { busyFrame, liveRow as frameRow } from '../support/liveFrame.ts'
+import { busyFrame, liveRow as frameRow, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { settled } from './documentBeside.ts'
 import {
@@ -28,19 +28,19 @@ import { test } from './test.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
 
-/** The busy frame and twenty more items at work under a third space, enough to scroll a rail. */
+/**
+ * The busy frame, twenty more items at work under a third space and twelve spaces with nothing
+ * in them: enough to scroll the queue, and the conversations beside it, which fold to a row each.
+ */
 function tallFrame() {
   const frame = busyFrame()
-  frame.spaces.push({
-    key: 'ZED',
-    name: 'Long list',
-    projects: [{ project_id: 'example-project', display_name: 'Example project' }],
-    default_project: 'example-project',
-    rows: Array.from({ length: 20 }, (_, index) =>
-      frameRow(`ZED-${index + 1}`, { state: index % 2 ? 'waiting' : 'working', agents: index % 3 }),
-    ),
-    sessions: [],
-  })
+  const rows = Array.from({ length: 20 }, (_, index) =>
+    frameRow(`ZED-${index + 1}`, { state: index % 2 ? 'waiting' : 'working', agents: index % 3 }),
+  )
+  frame.spaces.push(
+    liveSpace('ZED', rows, { name: 'Long list' }),
+    ...Array.from({ length: 12 }, (_, index) => liveSpace(`IDLE${index + 1}`, [])),
+  )
   return frame
 }
 
