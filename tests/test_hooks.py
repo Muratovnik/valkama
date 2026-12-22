@@ -33,6 +33,7 @@ sys.path.insert(0, ROOT)
 from server import housekeeping, mcp_surface, sessions, store, transcripts
 from server.hooks import entry, held_note, ingest, normalize, pairs, spool
 from server.planning import service
+from tests import PROFILE_STORE
 
 UID_A = "00000000-0000-4000-8000-00000000000a"
 UID_B = "00000000-0000-4000-8000-00000000000b"
@@ -1453,8 +1454,6 @@ class EntryProcessTests(unittest.TestCase):
             self.assertNotIn(surface, lifecycle_modules)
 
 
-#: The store a test must never touch: the default one, read before a test moves the home.
-LIVE_STORE = os.path.join(os.path.expanduser("~"), ".valkama", "valkama.sqlite3")
 NOTE_SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 
 
@@ -1466,7 +1465,7 @@ class SessionStartNoteCase(StoreCase):
         patch = mock.patch.dict(
             os.environ,
             {
-                "VALKAMA_PROTECTED_STORE": LIVE_STORE,
+                "VALKAMA_PROTECTED_STORE": PROFILE_STORE,
                 # No registry there: the note reads no project root of this machine.
                 "LOCALAPPDATA": os.path.join(self.home.name, "local"),
             },

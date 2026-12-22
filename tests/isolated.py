@@ -220,8 +220,20 @@ def store_path(home: Path) -> Path:
     return home / store.DATA_ROOT / f"{store.DATA_PREFIX}.sqlite3"
 
 
+def _caller_store() -> str:
+    """The one store no child may open: where the default puts it in the caller's profile.
+
+    Importing the package `tests` moves the home directory and keeps this path as it
+    was before the move.
+    """
+
+    suite = sys.modules.get("tests")
+    if suite is not None and os.path.expanduser("~") == getattr(suite, "SUITE_HOME", None):
+        return str(suite.PROFILE_STORE)
+    return str(Path(store.data_root()) / f"{store.DATA_PREFIX}.sqlite3")
+
+
 def _moved(home: Path) -> dict[str, str]:
-    real_store = Path(store.data_root()) / f"{store.DATA_PREFIX}.sqlite3"
     return {
         "HOME": str(home),
         "USERPROFILE": str(home),
@@ -231,7 +243,7 @@ def _moved(home: Path) -> dict[str, str]:
         "VALKAMA_DB": str(store_path(home)),
         "VALKAMA_NO_TRAY": "1",
         "VALKAMA_NO_ALERTS": "1",
-        "VALKAMA_PROTECTED_STORE": str(real_store),
+        "VALKAMA_PROTECTED_STORE": _caller_store(),
         "PYTHONUTF8": "1",
     }
 

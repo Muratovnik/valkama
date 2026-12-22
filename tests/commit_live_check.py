@@ -44,7 +44,7 @@ sys.path.insert(0, str(ROOT))
 
 from server import git_worktrees, processes, store
 from server.hooks import git_hook
-from tests import CALLER_LOCAL_APP_DATA
+from tests import CALLER_HOME, CALLER_LOCAL_APP_DATA
 from tests.registry_fixtures import project_entry, registry_bytes
 
 PROJECT = "live-check"
@@ -100,9 +100,9 @@ def _sha256(path: str) -> str:
 def _clean_environment() -> dict[str, str]:
     """The caller's environment for a client or Git, as the caller started this process.
 
-    Importing the `tests` package moved `LOCALAPPDATA` into the suite's directory, which
-    goes when this process ends; a client keeps the caller's. Its hooks are given the
-    set's own registry explicitly.
+    Importing the `tests` package moved the home directory and `LOCALAPPDATA` into the
+    suite's directory, which goes when this process ends; a client keeps the caller's.
+    Its hooks are given the set's own registry explicitly.
     """
 
     environment = {
@@ -112,6 +112,10 @@ def _clean_environment() -> dict[str, str]:
     }
     if CALLER_LOCAL_APP_DATA is not None:
         environment["LOCALAPPDATA"] = CALLER_LOCAL_APP_DATA
+    for name, value in CALLER_HOME.items():
+        environment.pop(name, None)
+        if value is not None:
+            environment[name] = value
     return environment
 
 
@@ -126,7 +130,8 @@ def real_global_file() -> str:
     for line in listing.splitlines():
         if line.startswith("file:"):
             return line[len("file:") :].split("\t", 1)[0]
-    return os.path.join(os.path.expanduser("~"), ".gitconfig")
+    with mock.patch.dict(os.environ, _clean_environment(), clear=True):
+        return os.path.join(os.path.expanduser("~"), ".gitconfig")
 
 
 def _paths(set_dir: Path) -> dict[str, Path]:
