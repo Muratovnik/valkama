@@ -74,6 +74,8 @@ const props = defineProps<{
   /** The planning space the views are saved in. */
   viewPlace: string
   writable: boolean
+  /** Which store can be written is not read yet, so the bar claims neither answer. */
+  accessPending?: boolean
   bulk?: boolean
   creating?: boolean
   filterProject?: string
@@ -260,10 +262,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         </template>
       </FacetFilter>
       <VButton
-        v-if="writable"
+        v-if="writable || accessPending"
         v-tooltip.detail="createHint"
         class="workspace-action"
         variant="primary"
+        :class="{ 'workspace-action-awaited': !writable }"
         :aria-disabled="creatingMark"
         :aria-busy="creatingMark"
         reach
@@ -404,7 +407,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
         {{ t('workItem.filter.incomplete') }}
       </p>
       <p
-        v-if="!writable"
+        v-if="!writable && !accessPending"
         class="workspace-note"
         role="status"
         data-state="unavailable"
@@ -469,6 +472,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 .workspace-action {
   min-height: var(--size-control-height-compact);
   margin-inline-start: auto;
+}
+
+/* Holds its place, out of reach, until the store says whether it can be written. */
+.workspace-action-awaited {
+  visibility: hidden;
 }
 
 /* What the filter lets through, the way out of it, and what the view leaves

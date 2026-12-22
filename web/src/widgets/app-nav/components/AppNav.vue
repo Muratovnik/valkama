@@ -460,6 +460,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
             @requests="openCommand('requests')"
           />
           <NavModuleList
+            :class="{ 'nav-awaiting': !destinations.length }"
             :active="active"
             :badges="badges"
             :compact="!across"
@@ -790,6 +791,11 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   & > .nav-live-group {
     flex: 1 1 auto;
   }
+}
+
+/* The room of the four built-in destinations, so the lists below do not drop when they arrive. */
+.nav-awaiting {
+  min-height: calc(4 * var(--size-control-height-compact) + 3 * var(--space-half));
 }
 
 .nav-live-group {

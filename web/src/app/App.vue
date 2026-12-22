@@ -567,24 +567,26 @@ const { resumeScope } = usePlatformEntryRestore({
 
     <div class="app-main">
       <AppBuildNotice />
-      <AppContextBar
-        v-if="!workspaceReady"
-        ref="contextBar"
-        :class="{ 'awaiting-workspace': workspacePending }"
-        :title="contextTitle"
-        :scope="barScope"
-        :hide-scopes="hidesScopes(route)"
-        :hide-projects="hidesProjects(route)"
-        :primary-only="primaryReport(route.module_id, contextReady)"
-        :spaces="barSpaces"
-        @scope="switchScope"
-      />
       <div
         id="main-content"
         ref="mainContent"
         class="workspace-main"
         tabindex="-1"
       >
+        <!-- Inside the workspace box, where the bar of an open tab stands: outside, the box would
+             start under this bar and jump up once the tab brings its own. -->
+        <AppContextBar
+          v-if="!workspaceReady"
+          ref="contextBar"
+          :class="{ 'awaiting-workspace': workspacePending }"
+          :title="contextTitle"
+          :scope="barScope"
+          :hide-scopes="hidesScopes(route)"
+          :hide-projects="hidesProjects(route)"
+          :primary-only="primaryReport(route.module_id, contextReady)"
+          :spaces="barSpaces"
+          @scope="switchScope"
+        />
         <div
           v-if="!workspaceReady"
           class="module-stage"

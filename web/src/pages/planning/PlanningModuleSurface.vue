@@ -101,6 +101,8 @@ const props = defineProps<{
   /** The planning manifest's bound on the route state. */
   stateBytes: number
   composerSuspended?: boolean
+  /** The context has not answered yet, so no store is known to be writable or not. */
+  contextLoading?: boolean
   /** Card shown beside this exact board by the workspace. */
   openCard?: string
   /** An address asked the open card to go to its waiting question. */
@@ -571,6 +573,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       :version="version"
       :view="view"
       :writable="writable"
+      :access-pending="contextLoading"
       @chain-closed="setChainClosed"
       @retry-chain="retryChain"
       @create="openComposer"

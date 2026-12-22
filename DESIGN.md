@@ -681,6 +681,13 @@ and only fades the end of a strip that scrolls on past it.
   names the operation immediately and a failure keeps the recovery actions. Neither page
   draws a row of content, a count or a word of what the workspace will show: loading the
   code is not a read, and the board's own read wait is the rule above, unchanged.
+- Once the application mounts, a late answer never moves what is already drawn. The context
+  bar of an address still being restored stands inside the workspace box, where the open tab
+  draws its own. The rail keeps the room of its four built-in destinations until the module
+  list arrives. Until the context says which store can be written, the board's bar keeps the
+  place of its action empty and does not say that a right is missing.
+  `web/tests/browser/production-open-shift.spec.ts` opens the board and the settings on slow
+  answers and bounds the layout shift.
   `web/tests/startupSkeleton.test.ts` holds the two pages to one set of rules, and
   `production-first-launch.spec.ts` holds each part to the shell's box within half a pixel.
 - The first screen downloads what the shell and the board draw, and nothing else. The

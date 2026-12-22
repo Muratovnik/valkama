@@ -83,6 +83,8 @@ const props = defineProps<{
   /** The planning space whose saved views the bar offers. */
   viewPlace: string
   writable: boolean
+  /** Which store can be written is not read yet. */
+  accessPending?: boolean
   /** The chain the views are narrowed to, when the owner asked to see one. */
   chain?: WorkItemChain | null
   /** The branch of the chain the graph is framed on: a goal's reference, `''` for no goal. */
@@ -555,6 +557,7 @@ defineExpose({
       :filter-project="project"
       :view="view"
       :writable="writable"
+      :access-pending="accessPending"
       @return="returnToSource"
       @reveal="revealFirst"
       @bulk="bulkOpen = !bulkOpen"
