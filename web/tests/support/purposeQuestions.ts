@@ -58,7 +58,7 @@ export function asked(
 }
 
 /** The write that waits for the answer; the agent's unless it is said to be Valkama's. */
-export function waitingWrite(
+function waitingWrite(
   point: NonNullable<Request['action']>['point'],
   proposed: NonNullable<Request['action']>['proposed'] = {},
   change: Partial<NonNullable<Request['action']>> = {},
