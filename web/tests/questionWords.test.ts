@@ -145,9 +145,11 @@ describe.each(LOCALES)('the words of the answers in %s', (locale) => {
       ({ about, option }) =>
         !/_(?:goal|stage)$/u.test(option) && (about !== 'task' || option === 'drop'),
     )
-    const missing = plain.filter(
-      ({ about, option }) => !(effects as Record<string, Record<string, string>>)[about]?.[option],
-    )
+    const kinds: Record<string, Partial<Record<string, string>> | string> = effects
+    const missing = plain.filter(({ about, option }) => {
+      const words = kinds[about]
+      return typeof words !== 'object' || !words[option]
+    })
     expect(plain.length).toBeGreaterThan(25)
     expect(missing).toEqual([])
   })

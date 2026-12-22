@@ -242,7 +242,7 @@ const wait = (): Request => ({
 describe('the wait for the reader’s word, once they started the work', () => {
   it('reads in the reader’s words, its question too', () => {
     const { t } = i18n('ru').global
-    expect(promptShown(wait(), (key) => t(key))).toBe(
+    expect(promptShown(wait(), (key) => t(key), String)).toBe(
       'Работа принята, начать её нужно по вашему слову.',
     )
     const { text } = reply(wait(), { start_on_word: 'start' })
