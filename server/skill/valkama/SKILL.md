@@ -72,6 +72,8 @@ splitting one or a part off it, or handing items to other agents.
    atomic and refuses naming the holder when someone else has the item. It also
    starts the work, moving a triage, deferred or ready task to the first active
    state (the acknowledgement's `started` says so): send no transition to start.
+   `started.left_with_summary` means it already had a closing summary: read it and
+   check what is left before doing the work again.
    Read each `project_roots` directory's instructions before editing. Coordinate `file_overlaps`
    with their holders. A goal or stage is never claimed: claim a task under it.
 

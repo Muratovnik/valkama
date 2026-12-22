@@ -25,13 +25,13 @@ export const ROW_FACETS = {
   PRIORITY: ['priority'],
   STATE: ['state'],
   STEPS: ['steps'],
-  /** An open blocker and the labels, under the title of a wide list. */
-  UNDER: ['readiness', 'labels'],
+  /** An open blocker, an outcome already written and the labels, under the title of a wide list. */
+  UNDER: ['readiness', 'outcome', 'labels'],
 } as const satisfies Record<string, readonly FacetId[]>
 
-/** The state, where its column folded, and an open blocker, on the line of facts. */
+/** The line of facts: the state, where its column folded, an open blocker, an outcome written. */
 export function factsOf(fit: Fit): readonly FacetId[] {
-  return isFolded(fit, 'state') ? ['state', 'readiness'] : ['readiness']
+  return isFolded(fit, 'state') ? ['state', 'readiness', 'outcome'] : ['readiness', 'outcome']
 }
 
 /** How a row reads at the list's width and in its language. */

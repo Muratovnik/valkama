@@ -198,6 +198,7 @@
         "estimated_tokens": 400,
         "attribution": "mixed"
       },
+      "provisional": false,
       "classes": [
         {
           "class": "tool",
@@ -333,8 +334,7 @@
           "attribution": "measured",
           "provisional": false
         }
-      ],
-      "provisional": false
+      ]
     }
   }
 }

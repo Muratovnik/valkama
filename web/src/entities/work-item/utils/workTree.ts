@@ -59,3 +59,15 @@ export function ancestorsOf(
   }
   return found
 }
+
+/**
+ * The references of an item and of every goal or stage over it, which «Goal or stage»
+ * matches against; the item's own alone where nothing reads the tree.
+ */
+export type Lineage = (item: WorkItemBrief) => readonly string[]
+
+/** The lineage of every item of a space, read over the whole of it. */
+export function lineageIn(space: readonly WorkItemBrief[]): Lineage {
+  const byId = new Map(space.map((item) => [item.work_item_id, item]))
+  return (item) => [item.reference, ...ancestorsOf(item, byId).map((parent) => parent.reference)]
+}

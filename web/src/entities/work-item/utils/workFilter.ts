@@ -15,7 +15,8 @@ import {
   readsClosedPeriod,
 } from '@/entities/work-item/utils/closedPeriod.ts'
 import type { ClosedPeriod } from '@/entities/work-item/utils/closedPeriod.ts'
-import { ancestorsOf } from '@/entities/work-item/utils/workTree.ts'
+import { isSummarized } from '@/entities/work-item/utils/summarized.ts'
+import type { Lineage } from '@/entities/work-item/utils/workTree.ts'
 
 import { PRIORITIES, STATE_CATEGORIES, WORK_ITEM_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -77,6 +78,8 @@ export interface WorkFilter extends FacetValues {
   not?: FacetValues
   /** Startable right now, as the server answers it. */
   ready?: true
+  /** Open and held by nobody, with its outcome already written (`isSummarized`). */
+  summarized?: true
   /**
    * A card of the space's own triage stack that no review has marked (`awaitsTriage`): what the
    * line «time to triage» of «Needs my answer» counts for the space.
@@ -93,6 +96,7 @@ export type WorkFilterToken =
   | { facet: 'held' }
   | { facet: 'asked' }
   | { facet: 'triage' }
+  | { facet: 'summarized' }
   | { closed: ClosedPeriod; facet: 'closed' }
   | { facet: 'elsewhere'; value: Elsewhere; not?: true }
   | { facet: 'category'; value: StateCategory; not?: true }
@@ -124,9 +128,9 @@ const LIST_FACETS: readonly ListFacet[] = [
   'goal',
 ]
 /** The conditions with no value, in the order the menu, the chips and the address take them. */
-const FLAG_FACETS: readonly FlagFacet[] = ['ready', 'held', 'asked', 'triage']
+const FLAG_FACETS: readonly FlagFacet[] = ['ready', 'held', 'asked', 'triage', 'summarized']
 
-/** A condition that is on or off, with no value: startable, held, asked, awaiting triage. */
+/** A condition that is on or off, with no value: startable, held, asked, awaiting triage, summarized. */
 export const isFlag = (
   token: WorkFilterToken,
 ): token is Extract<WorkFilterToken, { facet: FlagFacet }> =>
@@ -141,18 +145,7 @@ export const isFlag = (
 const awaitsTriage = (item: WorkItemBrief) =>
   item.triage_stack !== undefined && item.triage_stack.seen_at === null && !item.other_space
 
-/**
- * The references of an item and of every goal or stage over it, which «Goal or stage»
- * matches against; the item's own alone where nothing reads the tree.
- */
-export type Lineage = (item: WorkItemBrief) => readonly string[]
 const ownReference: Lineage = (item) => [item.reference]
-
-/** The lineage of every item of a space, read over the whole of it. */
-export function lineageIn(space: readonly WorkItemBrief[]): Lineage {
-  const byId = new Map(space.map((item) => [item.work_item_id, item]))
-  return (item) => [item.reference, ...ancestorsOf(item, byId).map((parent) => parent.reference)]
-}
 
 export const EMPTY_WORK_FILTER: WorkFilter = Object.freeze({ text: '' })
 
@@ -243,8 +236,8 @@ function textHolds(item: WorkItemBrief, typed: string): boolean {
 /**
  * The conditions: completed or cancelled in the period, at `now`; startable now, as the server
  * answers it; held and not finished; a question waiting for the owner's answer, the reason the
- * queue gives the server; a card of the space's triage stack no review has marked; and a card
- * of another space.
+ * queue gives the server; a card of the space's triage stack no review has marked; an open task
+ * left with its outcome written; and a card of another space.
  */
 function conditionsHold(item: WorkItemBrief, filter: WorkFilter, now: Date): boolean {
   if (filter.closed && !closedWithin(item, filter.closed, now)) return false
@@ -252,6 +245,7 @@ function conditionsHold(item: WorkItemBrief, filter: WorkFilter, now: Date): boo
   if (filter.held && (item.claim_ref === '' || !item.open)) return false
   if (filter.asked && !item.withheld.includes('question')) return false
   if (filter.triage && !awaitsTriage(item)) return false
+  if (filter.summarized && !isSummarized(item)) return false
   return !filter.elsewhere?.length || Boolean(item.other_space)
 }
 
@@ -359,7 +353,8 @@ export function setLabelsMatch(filter: WorkFilter, match: LabelsMatch): WorkFilt
 /**
  * The conditions no facet's values say: startable right now, held by somebody and
  * not yet finished, a question waiting for the owner's answer, a card of the space's
- * triage stack no review has marked, and a card another space holds. The filter's
+ * triage stack no review has marked, an open task left with its outcome written, and a
+ * card another space holds. The filter's
  * menu offers them first, as values of their own, and a chip says each; nothing beside
  * the field stands for them. The last is a value, so its chip turns it over: «≠» keeps
  * every card of another space out.
@@ -385,6 +380,7 @@ export const WORK_FILTER_STATE_KEYS = {
   held: 'held',
   asked: 'asked',
   triage: 'triage',
+  summarized: 'summarized',
   // «Closed in a period», by the keys the period pages write theirs with.
   closed: 'period',
   closedFrom: 'from',

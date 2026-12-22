@@ -176,6 +176,8 @@ const workItemBriefShape = {
   workable: z.boolean(),
   /** Why the queue does not give it, each reason once, in the server's one order. */
   withheld: withheldField(),
+  /** Only on an open task nobody holds that already has its closing summary: true. */
+  left_with_summary: z.literal(true).optional(),
   /** Whose claim the lease sweep released, until the next claim. */
   lapsed_claim: lapsedClaimField(),
   /**
@@ -343,10 +345,10 @@ const claimSchema = strictObject({
 })
 
 /** Where a claim or a release moved an item: the state keys before and after. */
-const stateMoveSchema = strictObject({
-  from: boundedText(STATE_KEY, 32),
-  to: boundedText(STATE_KEY, 32),
-})
+const stateMove = { from: boundedText(STATE_KEY, 32), to: boundedText(STATE_KEY, 32) }
+const stateMoveSchema = strictObject(stateMove)
+/** A claim's start, which also says that the task had a closing summary before it. */
+const startSchema = strictObject({ ...stateMove, left_with_summary: z.literal(true).optional() })
 
 /** An agent on an item: only the card's read carries the list. */
 const workItemAgentSchema = strictObject({
@@ -428,7 +430,7 @@ const workItemShape = {
   warnings: z.array(serverText()).optional(),
   overridden: uniqueList(boundedText(ID, 64), 16).optional(),
   // A claim that started the item, and a release that put it back in the queue.
-  started: stateMoveSchema.optional(),
+  started: startSchema.optional(),
   requeued: stateMoveSchema.optional(),
   // The holder whose claim a close ended.
   released: holderField().optional(),

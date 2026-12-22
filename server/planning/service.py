@@ -4028,6 +4028,8 @@ class _Start:
     current: sqlite3.Row | None = None
     target: sqlite3.Row | None = None
     gives: str | None = None
+    #: The task had a closing summary before this claim (`queue.left_with_summary`).
+    summarized: bool = False
 
 
 def _starting(
@@ -4079,7 +4081,9 @@ def _starting(
     transitions.refuse(refusals, False)
     parameters.append(str(target["state_id"]))
     updates = ["state_id = ?", *_accepting(row, target, gives, parameters)]
-    return _Start(updates, parameters, current, target, gives)
+    # Nobody holds it: a claim that starts a task finds it unheld.
+    summarized = queue.left_with_summary(row, str(current["category"]), held=False)
+    return _Start(updates, parameters, current, target, gives, summarized)
 
 
 def _started(
@@ -4116,11 +4120,17 @@ def _started(
 def _say_started(
     conn: sqlite3.Connection, answer: dict, start: _Start, settings: participation.Settings
 ) -> None:
-    """Name in a claim's answer where it started the item from and went, and its warnings."""
+    """Name in a claim's answer where it started the item from and went, and its warnings.
+
+    `left_with_summary` beside them says the task had a closing summary already, which
+    whoever took it reads before doing the work again.
+    """
 
     if start.target is None or start.current is None:
         return
     answer["started"] = {"from": str(start.current["key"]), "to": str(start.target["key"])}
+    if start.summarized:
+        answer["started"]["left_with_summary"] = True
     row = read_model.item_by_id(conn, str(answer["work_item_id"]))
     warning = transitions.lease_warning(conn, row, str(answer["reference"]), settings=settings)
     if warning:

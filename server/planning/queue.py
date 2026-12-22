@@ -151,6 +151,24 @@ def withheld(
     return found
 
 
+def left_with_summary(row: sqlite3.Row, category: str, *, held: bool) -> bool:
+    """Whether a task nobody is at already has a closing summary: its work may be done.
+
+    `category` is its state's, and `held` whether somebody holds it or a step of it. Only
+    a task a claim would start is asked (`states.STARTABLE`): a summary on work under way
+    or in review is the ordinary way to close it. The queue gives such a task all the
+    same and in the same place; the mark is for whoever chooses work to read the summary
+    first. A reopened task keeps its summary, so it is marked too.
+    """
+
+    return (
+        row["kind"] != model.CONTAINER_KIND
+        and category in states.STARTABLE
+        and not held
+        and bool(row["summary"])
+    )
+
+
 def _startable(conn: sqlite3.Connection, row: sqlite3.Row, loaded: bool | None) -> bool:
     """Whether a claim can start the item where it stands: what a read loaded, or asked now."""
 

@@ -15,6 +15,10 @@ export const workItemFacetMessages = {
       asked: 'Waiting for my answer',
       // A card of the space's triage stack no review has marked, as «time to triage» counts it.
       triage: 'Awaiting triage',
+      // An open task nobody holds whose outcome is written: the mark and the filter, then the hint.
+      summarized: 'Has an outcome',
+      outcome:
+        'The task is open, but its outcome is already written: the work may be done. Read “Task outcome” on its card first',
       elsewhere: 'From another space',
       notElsewhere: 'Not from another space',
       heldBy: 'Held by {holder}',
@@ -83,6 +87,9 @@ export const workItemFacetMessages = {
       held: 'Есть исполнитель',
       asked: 'Ждёт моего ответа',
       triage: 'Ждёт разбора',
+      summarized: 'Есть итог',
+      outcome:
+        'Задача открыта, но итог уже записан: возможно, работа сделана. Сначала прочитайте «Итог задачи» в карточке',
       elsewhere: 'Из другого пространства',
       notElsewhere: 'Не из другого пространства',
       heldBy: 'Держит {holder}',

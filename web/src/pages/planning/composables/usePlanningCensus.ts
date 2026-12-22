@@ -4,12 +4,9 @@ import { standsAsTile } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { boardLanes } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardGrouping, SpaceProject } from '@/widgets/work-item-views/utils/boardLanes.ts'
 
-import {
-  isWorkFilterEmpty,
-  lineageIn,
-  matchesWorkFilter,
-} from '@/entities/work-item/utils/workFilter.ts'
+import { isWorkFilterEmpty, matchesWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
+import { lineageIn } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'

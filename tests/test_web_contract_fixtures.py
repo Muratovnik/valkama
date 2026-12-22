@@ -1058,7 +1058,9 @@ class _Scenario:
             nested = item("Tree nested stage", kind="stage", parent=stage)
             # The goal and both stages above it read this project from it.
             item("Tree work in the nested stage", parent=nested, projects=[PROJECT])
-            item("Tree work under the stage", parent=stage)
+            # Left ready with its outcome written: the board reads its mark.
+            left = item("Tree work under the stage", parent=stage)
+            service.set_summary(conn, left, {"done": "Written.", "next": "Nothing."})
             finished = item("Tree work finished under the goal", parent=goal)
             service.set_summary(conn, finished, {"done": "Finished.", "next": "Nothing."})
             service.transition_work_item(conn, finished, "done", acceptance="assignment")
