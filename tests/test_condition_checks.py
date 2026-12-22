@@ -159,7 +159,8 @@ class ConditionChecksTests(unittest.TestCase):
         return json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
 
     def journal(self, *rows: dict) -> Path:
-        path = self.repo.parent / f"rollout-2026-11-01T10-10-10-{SESSION}.jsonl"
+        # A journal is read only by its canonical path, and TEMP may be a short name.
+        path = self.repo.parent.resolve() / f"rollout-2026-11-01T10-10-10-{SESSION}.jsonl"
         header = {"type": "session_meta", "payload": {"id": SESSION, "history_mode": "paginated"}}
         path.write_text("".join(json.dumps(row) + "\n" for row in (header, *rows)))
         sessions.touch(
