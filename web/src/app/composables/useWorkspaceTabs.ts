@@ -7,6 +7,7 @@ import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 import { linkIdentity } from '@/app/composables/useTranscriptPanes.ts'
 import type { WorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
 import {
+  asks,
   boardKey,
   cardBeside,
   identifies,
@@ -47,6 +48,7 @@ export function useWorkspaceTabs({
   route,
   manifest,
   manifests = () => [],
+  moduleDirty = () => false,
   moduleHoldsDialog,
   ready,
   history,
@@ -59,6 +61,8 @@ export function useWorkspaceTabs({
   history?: WorkspaceHistory
   /** Every section the server lists. The kept tabs are read back once there are any. */
   manifests?: () => readonly ModuleManifest[]
+  /** Something written in a section is not sent; closing its tab loses none of it. */
+  moduleDirty?: (route: PlatformRoute) => boolean
   moduleHoldsDialog?: (key: string) => boolean
   spaces?: () => readonly SpaceName[]
   translate: (manifest: ModuleManifest, board?: boolean) => string
@@ -86,7 +90,7 @@ export function useWorkspaceTabs({
     workspaceTabs(entries.value, translate, spaces?.()).map((tab) => ({
       ...tab,
       asleep: kept.asleep.has(tab.key),
-      dirty: cards.get(tab.key)?.dirty ?? false,
+      dirty: tab.kind === 'module' ? moduleDirty(tab.route) : (cards.get(tab.key)?.dirty ?? false),
     })),
   )
 
@@ -125,8 +129,9 @@ export function useWorkspaceTabs({
       showHere(key)
       return
     }
-    const paired = groups.value.find(({ selected }) => {
+    const paired = groups.value.find(({ id, selected }) => {
       if (!selected) return false
+      if (asks(find(origin))) return id !== source.id
       if (reader) return selected === boardKeyFor(origin)
       return boardKeyFor(selected) === origin
     })
@@ -348,7 +353,7 @@ export function useWorkspaceTabs({
       return
     }
     opening.drop()
-    if (origin) showRelated(key, origin.key, origin.kind === 'card')
+    if (origin) showRelated(key, origin.key, origin.kind === 'card' || asks(origin))
     else showHere(key)
   }
 
@@ -391,13 +396,10 @@ export function useWorkspaceTabs({
   function close(key: string) {
     const view = cards.get(key)
     const held = view?.suspendedDialog || moduleHoldsDialog?.(key)
-    if (!held && !view?.dirty) {
-      remove(key)
-      return
-    }
     // Return to an open dialog before asking about the editor underneath it.
-    select(key)
-    if (!held) view?.close()
+    if (held || view?.dirty) select(key)
+    else remove(key)
+    if (!held && view?.dirty) view.close()
   }
 
   function registerCard(key: string, value: Card | null) {
@@ -431,6 +433,7 @@ export function useWorkspaceTabs({
     close,
     compact,
     current,
+    entries,
     followReader,
     nameConversation,
     navigateLink,

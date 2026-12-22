@@ -318,6 +318,13 @@ export function useInputRequests(
     })
   }
 
+  /** A question no list brought, read by its address: it is held as one a read dropped is. */
+  function bring(entry: InputRequestEntry) {
+    const key = requestIdentity(entry)
+    resolved.value[key] = entry
+    if (entry.request.status !== 'pending') settled.value[key] = true
+  }
+
   /** The person is done with a question that no longer waits: it leaves the list. */
   function dismiss(entry: InputRequestEntry) {
     delete answerReads.value[requestIdentity(entry)]
@@ -396,6 +403,7 @@ export function useInputRequests(
     sessions,
     settled,
     waits,
+    bring,
     refresh,
     readAgain,
     changed,

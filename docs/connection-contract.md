@@ -1924,10 +1924,11 @@ gets the app page with `404`. It reads no store. Its route is
 `/modules/planning/global?panel=questions`, and it reaches the desktop app and the
 browser under the same conditions as a card.
 
-`panel=questions` is an order to the page, not part of a route. The page opens the panel
-and takes the parameter out of the address, so a reload or Back does not open it again
-after it was closed. A window already showing a current page opens the panel over what
-it shows and does not move, so a draft stays where it is.
+`panel=questions` is an order to the page, not part of a route. The panel is the page's
+«Needs my answer» section: the page opens it and puts the section's own address,
+`/modules/requests/global`, in place of the order, so a reload stays there. A window
+already showing a current page opens the section in its one tab, as it was left, and
+keeps the other tabs with their drafts.
 
 The panel holds the questions that wait for a person. A
 [list on a comment](#a-list-on-a-comment) waits for nobody, so the panel neither
@@ -3181,7 +3182,7 @@ card, and `changed_at`. The category counts open the corresponding board filters
 Like the unfiltered Volumes read, they include cards from other spaces that name a
 project bound to this space. The categories cover only part of the board, so their
 sum can be above or below `work_item_count`. The count of what waits for the owner is of the
-same scope, so it opens the questions window narrowed to the space's board. The directory also counts spaces in attached stores because
+same scope, so it opens «Needs my answer» narrowed to the space's board. The directory also counts spaces in attached stores because
 none of the numbers needs usage data.
 
 ```json

@@ -1,28 +1,35 @@
 <script setup lang="ts">
 /**
- * The questions of one scope, with the state of reading them.
+ * The questions of one scope: the list to choose one from (`RequestIndex`) and beside it the one
+ * on show, with what its task has come to (`RequestItemContext`). Where there is no room for both
+ * (`narrow`) they stand in turn, and so they do for a person who answers one at a time
+ * (`sequence`), who is never shown the list.
  *
- * Answering or declining a question removes the buttons that were focused, and
- * focus used to fall to the page under the dialog. The list moves it on: to the
- * next open question, or, with none left, to how the one just answered ended.
- * It went to the count line at the top once, which scrolled a long list away
- * from the card the reader was in. It moves on only from the question focus is
- * in: a reader who went elsewhere while the answer was out stays there, as the
- * question itself leaves them (`grantFocus`), and a reader who moved it to another control of the
- * same question while the answer was out stays on that control.
+ * Which question is on show is the host's to keep (`chosen`, `choose`). With none the first that
+ * waits is put there, in place of the address that named none; a person's own choice is a step of
+ * the history. On a narrow screen nobody chooses for them: the list is what stands first.
+ *
+ * Answering or declining a question puts the next open one on show, with focus on it, as long as
+ * the reader is still where the answer left them: one who went elsewhere while the answer was out
+ * stays there, as the question itself leaves them (`grantFocus`), and one who moved it to another
+ * control of the same question stays on that control. The answered one also stays on show where
+ * there is something to read in how it ended: a changed answer, one that carried nothing out, one
+ * whose status was asked for, and any while they are answered one at a time. With none left open
+ * it stays, and focus goes to how it ended.
  *
  * A refresh the reader asked for that fails puts focus on the sentence saying
  * so, unless they have moved focus since they asked; one the poll started leaves
  * focus where it is.
  *
- * A question that stopped waiting can be removed from here. Focus goes to the question
- * after it, or the one before, and with none left to the way to read the list again.
+ * A question that stopped waiting can be removed from here. The one after it comes on show, or
+ * the one before, and with none left focus goes to the way to read the list again.
  *
  * What stopped waiting and was put aside, with the person's other answers of the last day
- * (`answered`), stands folded under «Answered in a day (N)» after the rest, and opens in place,
- * where each can be read and changed. Its cards are drawn from the first time it is opened. What
- * waits carries its identity as `data-request-waiting`, which
- * is what the way through the list in the dialog's head counts and goes to.
+ * (`answered`), stands folded under «Answered in a day (N)» after the rest, where each can be
+ * chosen, read and changed. What waits carries its identity as `data-request-waiting`.
+ *
+ * Every question keeps its record in the page while it is in the list, drawn or not, so a write
+ * under way goes on and lands when another question is on show.
  *
  * Where the list is told to (`recommendAll`), it offers to accept what is recommended in all its
  * blocks that wait (`RequestRecommendedAll`), and each of them is filled and written by its own
@@ -34,25 +41,27 @@
  * answer that takes a group of findings on names how many go once some are unticked
  * (`answersOver`).
  *
- * It shows one tab of the window at a time (`waitingTab`): the results to accept, or every other
- * question. Where the latter are of more than one kind, the window's menu shows all of them or
- * one kind's (`useKindTabs`). The list holds only the questions shown, so the way through it in
- * the dialog's head counts those, and focus moves on within it. What the menu needs to know of
- * the list, the kinds, whether several wait and its own actions, it reads from here.
+ * It shows one tab of the section at a time (`waitingTab`): the results to accept, or every other
+ * question. Where the latter are of more than one kind, the section's menu shows all of them or
+ * one kind's (`useKindTabs`), and the way through them and focus moving on keep to those shown.
+ * What the menu and that way need to know of the list, the kinds, whether several wait, its own
+ * actions and the place of the one on show, they read from here.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { whenever } from '@vueuse/core'
+import { until, whenever } from '@vueuse/core'
 
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
+import RequestIndex from '@/features/input-requests/components/RequestIndex.vue'
+import RequestItemContext from '@/features/input-requests/components/RequestItemContext.vue'
 import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
 import RequestListNotes from '@/features/input-requests/components/RequestListNotes.vue'
 import RequestRecommendedAll from '@/features/input-requests/components/RequestRecommendedAll.vue'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useKindTabs } from '@/features/input-requests/composables/useKindTabs.ts'
 import { useQuestionRecords } from '@/features/input-requests/composables/useQuestionRecords.ts'
-import { useQuestionSequence } from '@/features/input-requests/composables/useQuestionSequence.ts'
+import { useQuestionWay } from '@/features/input-requests/composables/useQuestionWay.ts'
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useUnderReader } from '@/features/input-requests/composables/useUnderReader.ts'
 import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
@@ -62,7 +71,7 @@ import type {
   QuestionRecord,
   RecommendedAnswer,
 } from '@/features/input-requests/utils/questionRecord.ts'
-import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+import { requestIdentity, targetIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -73,8 +82,6 @@ import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
-import { useStagedRows } from '@/shared/ui/useStagedRows.ts'
-import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = withDefaults(
@@ -90,18 +97,40 @@ const props = withDefaults(
     result: InputRequestList | null
     /** The identities of the questions still waiting. */
     waiting: ReadonlySet<string>
+    /** The section is on the screen: nothing is put on show in one that is not. */
+    active?: boolean
     /** How the day's answers were read: any of them left out makes their number a floor. */
     answeredRead?: 'failed' | 'partial' | 'unread' | 'whole'
     answerReads?: Readonly<Record<string, AnswerRead>>
+    /** The question on show. */
+    chosen?: InputRequestEntry | undefined
+    /** The address names a question, which is on show or looked for (`seeking`). */
+    named?: boolean
+    /** The list and the question stand in turn: there is no room for both. */
+    narrow?: boolean
     /** It offers to accept what is recommended in all the blocks that wait. */
     recommendAll?: boolean
+    /** How the read of a question no list brought goes. */
+    seeking?: 'failed' | 'missing' | 'reading' | null
+    /** One question at a time. */
     sequence?: boolean
     /** How many sessions wait over the questions to answer, so that none is not said of both. */
     sessions?: number
   }>(),
-  { answeredRead: 'whole', recommendAll: false, sequence: false, sessions: 0 },
+  {
+    active: true,
+    answeredRead: 'whole',
+    chosen: undefined,
+    named: false,
+    narrow: false,
+    recommendAll: false,
+    seeking: null,
+    sequence: false,
+    sessions: 0,
+  },
 )
 const emit = defineEmits<{
+  choose: [entry: InputRequestEntry | null, mode: 'push' | 'replace']
   dismiss: [entry: InputRequestEntry]
   draft: [key: string, value: RequestDraft]
   empty: []
@@ -112,11 +141,19 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const tab = defineModel<WaitingTab>('waitingTab', { default: 'answer' })
 const kindTab = defineModel<string>('kindTab', { default: 'all' })
-const pinnedRequest = defineModel<string>('pinnedRequest', { default: '' })
 // A poll runs every half minute. Once there is an answer it stays on screen
 // while the next one is read, so neither the empty message nor a "checking"
 // line blinks in and out of the layout on every poll; `aria-busy` says it.
 const all = computed(() => [...props.entries, ...props.answered])
+/**
+ * One card per question in an order of its own. A question put aside moves in the list, and a
+ * card that moved with it in the page would drop the focus inside it.
+ */
+const standing = computed(() =>
+  all.value
+    .map((entry) => ({ entry, key: requestIdentity(entry) }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1)),
+)
 const ofTab = (entry: InputRequestEntry) => waitingTab(entry) === tab.value
 const inPlace = computed(() => props.entries.filter((entry) => ofTab(entry)))
 const empty = computed(
@@ -153,6 +190,12 @@ const drafted = computed(() =>
 const { shown: firstShown, held: firstHeld } = useLoadingPresence(
   () => props.loading && !props.result,
 )
+/** What the reading of a question no list brought came to, said in its place. */
+const { shown: seekingShown } = useLoadingPresence(() => props.seeking === 'reading')
+const seekingText = computed(() => {
+  if (props.seeking === 'reading') return seekingShown.value ? t('platform.states.loading') : ''
+  return props.seeking ? t(`requests.hub.question.${props.seeking}`) : ''
+})
 const { recordOf, answersOf, relatedQuestions } = useQuestionRecords(() => all.value, draftFor)
 /** The kinds are of what to answer whichever tab is up, so the kind chosen outlives a visit. */
 const kinds = useKindTabs(
@@ -173,38 +216,96 @@ const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
 const cards: Record<string, CardHandle | null> = {}
 const {
-  pinned,
-  queue,
-  index,
-  visible,
-  waiting: shownWaiting,
+  after,
+  at,
+  chosenKey,
   multiple,
+  queue,
   sequenceActive,
-} = useQuestionSequence(shown, props, pinnedRequest)
-// Draw the forms that fill the first screen before those below the fold.
-// Every card owns its writes and its draft until the question leaves the list.
-const root = ref<HTMLElement | null>(null)
-const opening = useStagedRows({
-  columns: [],
-  root: () => document.documentElement,
-  rows: () => visible.value,
-  visible: () => root.value?.checkVisibility?.({ opacityProperty: true }) !== false,
-})
-// The list can open before its first read arrives. A later poll never stages it again.
-whenever(() => !firstHeld.value && visible.value.length > 0, opening.stage, {
-  immediate: true,
-  once: true,
-})
-const staging = computed(() => opening.rows.value.length < visible.value.length)
-const busyMark = computed(() => props.loading || staging.value || undefined)
-const visibleEntries = computed(() => new Set(opening.rows.value))
-const isVisible = (entry: InputRequestEntry) => visibleEntries.value.has(entry)
-async function step(by: number) {
-  const next = queue.value[index.value + by]
-  if (!next) return
-  pinned.value = requestIdentity(next)
+  waiting: shownWaiting,
+} = useQuestionWay(shown, props)
+const reader = ref<HTMLElement | null>(null)
+const index = ref<HTMLElement | null>(null)
+const rows = ref<InstanceType<typeof RequestIndex> | null>(null)
+const answeredRows = ref<InstanceType<typeof RequestIndex> | null>(null)
+const rowOf = (key: string) => rows.value?.rowOf(key) ?? answeredRows.value?.rowOf(key)
+
+/** The list and the question stand in turn, and which of the two stands now. */
+const inTurn = computed(() => props.narrow && !sequenceActive.value)
+const onQuestion = computed(() => props.chosen !== undefined || props.seeking !== null)
+const listShown = computed(() => !sequenceActive.value && !(inTurn.value && onQuestion.value))
+/** Sessions alone wait: they are read in the list, and there is no question to stand beside it. */
+const sessionsAlone = computed(
+  () => tab.value === 'answer' && Boolean(props.sessions) && !shownWaiting.value.length,
+)
+const readerShown = computed(() => onQuestion.value || !(inTurn.value || sessionsAlone.value))
+
+/** The first that waits goes on show where the address names none and nobody has to choose. */
+const opening = computed(() =>
+  props.active && !firstHeld.value && !inTurn.value && !props.named
+    ? shownWaiting.value[0]
+    : undefined,
+)
+whenever(opening, (entry) => emit('choose', entry, 'replace'), { immediate: true })
+/** An address may name a question of another kind than the one shown, which then gives way. */
+watch(
+  () => props.chosen,
+  (entry) => {
+    if (entry && ofTab(entry) && !inTab(entry)) kinds.chosen.value = 'all'
+  },
+)
+watch(kinds.tab, async () => {
   await nextTick()
-  cards[pinned.value]?.takeFocus()
+  const { chosen } = props
+  if (!chosen || !ofTab(chosen) || inTab(chosen)) return
+  const first = shownWaiting.value[0] ?? shown.value[0]
+  emit('choose', (!inTurn.value && first) || null, 'replace')
+})
+
+/** The question focus goes to once it is on show, under the right of what sends it there. */
+let landing: { key: string; right: FocusRight } | null = null
+function arrive() {
+  if (landing?.key !== chosenKey.value) return
+  const { key, right } = landing
+  landing = null
+  right.take(() => cards[key]?.takeFocus())
+}
+function showNext(entry: InputRequestEntry, right: FocusRight, mode: 'push' | 'replace') {
+  landing = { key: requestIdentity(entry), right }
+  if (landing.key === chosenKey.value) arrive()
+  else emit('choose', entry, mode)
+}
+watch(
+  chosenKey,
+  async (key, before) => {
+    if (before && reader.value) reader.value.scrollTop = 0
+    arrive()
+    if (key || !before || !inTurn.value) return
+    // Back in the list: what held focus went with the question, so its row takes it.
+    await nextTick()
+    NO_FOCUS_RIGHT.take(() => moveFocus(rowOf(before)))
+  },
+  { flush: 'post' },
+)
+/** A row chosen beside the question keeps focus; one that gives way to it hands focus over. */
+function choose(entry: InputRequestEntry) {
+  if (inTurn.value || requestIdentity(entry) === chosenKey.value)
+    showNext(entry, grantFocus(), 'push')
+  else emit('choose', entry, 'push')
+}
+function go(place: number) {
+  const next = queue.value[place]
+  if (next) emit('choose', next, 'push')
+}
+/** Where a question is answered, before the comment's press that ends its label. */
+const ANSWER = 'input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled])'
+const CONTROL = 'button:not([disabled]):not([tabindex="-1"]), [tabindex="0"]'
+function toAnswer() {
+  const block = cards[chosenKey.value]?.$el
+  if (!(block instanceof HTMLElement)) return
+  moveFocus(
+    block.querySelector<HTMLElement>(ANSWER) ?? block.querySelector<HTMLElement>(CONTROL) ?? block,
+  )
 }
 const answeredLabel = computed(() => {
   const { length } = shownAnswered.value
@@ -221,13 +322,8 @@ type CardHandle = {
   send: (draft: RequestDraft, right: FocusRight) => Promise<Outcome>
   takeFocus: () => void
 }
-async function showRelated(entry: InputRequestEntry) {
-  opening.showAll()
-  tab.value = waitingTab(entry)
-  if (!inTab(entry)) kinds.chosen.value = 'all'
-  if (sequenceActive.value) pinned.value = requestIdentity(entry)
-  await nextTick()
-  cards[requestIdentity(entry)]?.takeFocus()
+function showRelated(entry: InputRequestEntry) {
+  showNext(entry, grantFocus(), 'push')
 }
 const errorLine = ref<HTMLElement | null>(null)
 /** A refresh the reader pressed is still running; its failure is theirs to hear about. */
@@ -248,29 +344,30 @@ watch(
   },
 )
 async function dismiss(entry: InputRequestEntry) {
-  const drawn = answeredOpen.value ? [...shown.value, ...shownAnswered.value] : shown.value
-  const at = drawn.findIndex((candidate) => requestIdentity(candidate) === requestIdentity(entry))
-  const neighbour = drawn[at + 1] ?? drawn[at - 1]
+  const key = requestIdentity(entry)
+  const place = shown.value.findIndex((candidate) => requestIdentity(candidate) === key)
+  const neighbour = place < 0 ? shown.value[0] : (shown.value[place + 1] ?? shown.value[place - 1])
+  const right = grantFocus()
   emit('dismiss', entry)
+  if (neighbour) {
+    showNext(neighbour, right, 'replace')
+    return
+  }
+  emit('choose', null, 'replace')
   await nextTick()
-  if (neighbour) cards[requestIdentity(neighbour)]?.takeFocus()
-  else emit('empty')
+  emit('empty')
 }
 /** Whether the keyboard is inside this question, which the list must not take away. */
 function holdsFocus(entry: InputRequestEntry) {
   return cards[requestIdentity(entry)]?.holdsFocus() ?? false
 }
-const movesUnderReader = useUnderReader(root)
+const movesUnderReader = useUnderReader(index)
 /** Whether putting this question aside now would move something from under the reader. */
 function holdsReader(entry: InputRequestEntry) {
-  const block = cards[requestIdentity(entry)]?.$el
-  return block instanceof Element && movesUnderReader(block)
+  return movesUnderReader(rowOf(requestIdentity(entry)))
 }
 /** Folded until opened, and then open as the person left it while more is put aside. */
 const answeredOpen = defineModel<boolean>('answeredOpen', { default: false })
-/** A day can hold dozens of answers, each a whole form: none is drawn before it is asked for. */
-const answeredDrawn = ref(false)
-whenever(answeredOpen, () => (answeredDrawn.value = true), { immediate: true })
 /** What an opened fold says while it holds no card: that it is read, failed, or is empty. */
 const { shown: dayShown } = useLoadingPresence(
   () => answeredOpen.value && props.answeredRead === 'unread',
@@ -280,19 +377,16 @@ const dayText = computed(() => {
   if (props.answeredRead === 'unread') return dayShown.value ? t('platform.states.loading') : ''
   return shownAnswered.value.length ? '' : t('requests.hub.answeredNone')
 })
-const visibleAnswers = computed(() => {
-  const folded = answeredOpen.value && !sequenceActive.value ? shownAnswered.value : []
-  return new Set(
-    [...visible.value, ...folded]
-      .filter((entry) => entry.request.status === 'answered')
-      .map((entry) => requestIdentity(entry)),
-  )
-})
+/** The answer on show, whose latest version is read again before it can be changed. */
+const answerShown = computed(() =>
+  readerShown.value && props.chosen?.request.status === 'answered' ? chosenKey.value : '',
+)
 function seesAnswer(entry: InputRequestEntry) {
-  return visibleAnswers.value.has(requestIdentity(entry))
+  return requestIdentity(entry) === answerShown.value
 }
-watch([answeredOpen, kindTab, sequenceActive, tab], () => {
-  if (visibleAnswers.value.size) emit('refresh')
+// One put on show: an answer that lands on the question shown has just been read.
+watch([chosenKey, readerShown], () => {
+  if (answerShown.value) emit('refresh')
 })
 function draftFor(entry: InputRequestEntry) {
   return props.drafts[requestIdentity(entry)] ?? EMPTY_DRAFT
@@ -302,6 +396,9 @@ const waitingRecords = computed(() => shownWaiting.value.map((entry) => recordOf
 const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
 // The number stands on the tab. A line repeating it held the first question lower down, so it
 // is said only to a screen reader, which hears it change.
+/** Absent once the list is read: a false one is still a state a reader hears. */
+const busyMark = computed(() => props.loading || undefined)
+const onShow = (key: string) => key === chosenKey.value
 const announcedOnly = computed(() => waiting.value > 0 && !props.failed && !firstHeld.value)
 const statusText = computed(() => {
   if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
@@ -310,10 +407,26 @@ const statusText = computed(() => {
   if (!count && !inPlace.value.length) return ''
   if (incomplete.value) return t('requests.countIncomplete', { count })
   if (!count) return t('requests.noneWaiting')
-  return sequenceActive.value ? '' : t('requests.count', { count })
+  return t('requests.count', { count })
 })
 const review = ref<InstanceType<typeof RequestRecommendedAll> | null>(null)
-const menuEntries = computed(() => review.value?.entries ?? [])
+/** It opens over the list, so a question standing in the list's turn gives way to it. */
+const menuEntries = computed(() =>
+  (review.value?.entries ?? []).map((entry) =>
+    entry.kind === 'action'
+      ? {
+          ...entry,
+          select: async () => {
+            if (!listShown.value) {
+              emit('choose', null, 'push')
+              await until(listShown).toBe(true)
+            }
+            entry.select()
+          },
+        }
+      : entry,
+  ),
+)
 const held = (record: QuestionRecord) => cards[requestIdentity(record.entry)]?.holdsAnswer ?? true
 /**
  * One block accepted as filled: the form holds what goes, so a write that fails keeps it, and
@@ -325,47 +438,34 @@ async function sendFilled({ draft, record }: RecommendedAnswer): Promise<Outcome
   emit('draft', key, draft)
   return (await cards[key]?.send(draft, NO_FOCUS_RIGHT)) ?? 'held'
 }
-/** What waits names itself to the way through the list in the head; nothing else does. */
-function waitingMark(entry: InputRequestEntry) {
-  const key = requestIdentity(entry)
-  return props.waiting.has(key) ? key : undefined
-}
-/**
- * Moves focus on from the question once its answer has landed, under the answer's own right: a
- * person who has moved focus since the answer began keeps it where they put it.
- */
-async function updated(entry: InputRequestEntry, right: FocusRight) {
+/** What stands on this question's form that is not sent, as its row says it. */
+const draftedKeys = computed(
+  () =>
+    new Set(
+      all.value
+        .filter((entry) => holdsDraft(entry.request, props.drafts[requestIdentity(entry)]))
+        .map((entry) => requestIdentity(entry)),
+    ),
+)
+/** An answer has landed: the next open question comes on show, or how this one ended is read. */
+async function updated(entry: InputRequestEntry, right: FocusRight, reread: boolean) {
+  // The last answer but one ends the way one at a time, and is read as the others were.
+  const single = sequenceActive.value
   emit('updated', entry)
   const key = requestIdentity(entry)
-  // A form still open keeps the keyboard, and a changed answer is still this question's.
-  if (
-    sequenceActive.value ||
-    entry.request.status === 'pending' ||
-    props.drafts[key]?.changing != null
-  )
-    return
-  if (!cards[key]?.holdsFocus()) return
+  const { action, answer_version: version, status, warnings } = entry.request
+  if (key !== chosenKey.value || !cards[key]?.holdsFocus()) return
+  // A form still open keeps the keyboard.
+  if (status === 'pending' || props.drafts[key]?.changing != null) return
+  const toRead = reread || version > 1 || Boolean(warnings?.length) || action?.outcome === 'dropped'
+  let stands = false
+  right.take(() => (stands = true))
+  if (single || !stands) return
   await nextTick()
-  if (entry.request.answer_version > 1) {
-    right.take(() => cards[key]?.focusOutcome())
-    return
-  }
-  const list = shown.value
-  const at = list.findIndex((candidate) => requestIdentity(candidate) === key)
-  const next = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find((candidate) =>
-    props.waiting.has(requestIdentity(candidate)),
-  )
-  right.take(() => {
-    if (next) cards[requestIdentity(next)]?.takeFocus()
-    else cards[key]?.focusOutcome()
-  })
+  const next = toRead ? undefined : after(entry)
+  if (next) showNext(next, right, 'replace')
+  else right.take(() => cards[key]?.focusOutcome())
 }
-const firstQuestion = computed(() => index.value === 0)
-const lastQuestion = computed(() => index.value + 1 >= queue.value.length)
-/** Reserve the row with the first screen, even for a list drawn in batches. */
-const navigationCount = computed(() =>
-  firstHeld.value || sequenceActive.value ? 0 : shownWaiting.value.length,
-)
 defineExpose({
   expectRefresh,
   holdsFocus,
@@ -373,14 +473,20 @@ defineExpose({
   kindOptions,
   menuEntries,
   multiple,
-  navigationCount,
   seesAnswer,
+  sequenceActive,
+  toAnswer,
+  go,
+  way: computed(() => ({
+    at: at.value,
+    left: props.waiting.has(chosenKey.value) ? null : shownWaiting.value.length,
+    total: queue.value.length,
+  })),
 })
 </script>
 
 <template>
   <div
-    ref="root"
     class="request-list"
     :aria-busy="busyMark"
   >
@@ -389,7 +495,7 @@ defineExpose({
     <div
       v-if="statusText || firstHeld || waiting"
       class="request-toolbar"
-      :class="{ 'visually-hidden': announcedOnly && !sequenceActive }"
+      :class="{ 'visually-hidden': announcedOnly }"
     >
       <p
         v-if="failed"
@@ -407,90 +513,49 @@ defineExpose({
       >
         {{ statusText }}
       </p>
-      <div
-        v-if="sequenceActive"
-        class="sequence-nav"
-        role="group"
-        :aria-label="t('requests.kinds.sequence')"
-      >
-        <VButton
-          size="compact"
-          :disabled="firstQuestion"
-          @click="step(-1)"
-          >{{ t('requests.hub.previous') }}</VButton
-        >
-        <span role="status">{{ t('requests.hub.place', { n: index + 1, m: queue.length }) }}</span>
-        <VButton
-          size="compact"
-          :disabled="lastQuestion"
-          @click="step(1)"
-          >{{ t('requests.hub.next') }}</VButton
-        >
-      </div>
     </div>
     <!-- What the first read found is held back while its wait is shown. -->
     <template v-if="!firstHeld">
       <RequestListNotes :result="result" />
-      <DataEmptyState
-        v-if="empty"
-        :title="emptyLabel"
-        compact
-      />
       <div
-        class="request-panel"
-        data-hint-walk
+        class="request-split"
+        :class="{ 'is-one': !listShown || !readerShown }"
       >
-        <RequestRecommendedAll
-          v-if="recommendAll && !sequenceActive"
-          ref="review"
-          :scope="recommendedScope"
-          :draft-of="recordDraft"
-          :records="waitingRecords"
-          :held="held"
-          :send="sendFilled"
-        />
-        <RequestCard
-          v-for="entry in entries"
-          :key="requestIdentity(entry)"
-          :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
-          :shown="isVisible(entry)"
-          :answer-read="answerReads?.[requestIdentity(entry)]"
-          :sequence="sequenceActive && isVisible(entry)"
-          :entry="entry"
-          :draft="draftFor(entry)"
-          :kind="recordOf(entry).kind"
-          :answers="answersOf(entry)"
-          :data-request-waiting="waitingMark(entry)"
-          standalone
-          @update:draft="emit('draft', requestIdentity(entry), $event)"
-          @updated="updated"
-          @dismiss="dismiss"
-          @select="emit('select', $event)"
+        <div
+          v-show="listShown"
+          ref="index"
+          class="request-pane"
         >
-          <template #subject="{ disabled }">
-            <RequestKindSubject
-              :entry="entry"
-              :kind="recordOf(entry).kind"
-              :related="relatedQuestions(entry)"
-              :partial="incomplete || failed"
-              :disabled="disabled"
-              :draft="draftFor(entry)"
-              @condition="emit('select', { ...entry.target, step: $event })"
-              @question="showRelated"
-              @update:draft="emit('draft', requestIdentity(entry), $event)"
-            />
-          </template>
-        </RequestCard>
-        <VDisclosure
-          v-if="result"
-          v-show="!sequenceActive"
-          v-model:open="answeredOpen"
-        >
-          <template #summary>{{ answeredLabel }}</template>
-          <div
-            v-if="answeredDrawn"
-            class="request-answered"
+          <RequestRecommendedAll
+            v-if="recommendAll && !sequenceActive"
+            ref="review"
+            :scope="recommendedScope"
+            :draft-of="recordDraft"
+            :records="waitingRecords"
+            :held="held"
+            :send="sendFilled"
+          />
+          <slot name="sessions" />
+          <DataEmptyState
+            v-if="empty && inTurn"
+            :title="emptyLabel"
+            compact
+          />
+          <RequestIndex
+            v-if="shown.length"
+            ref="rows"
+            :chosen="chosenKey"
+            :drafted="draftedKeys"
+            :entries="shown"
+            :label="t('requests.hub.questions')"
+            :waiting="props.waiting"
+            @choose="choose"
+          />
+          <VDisclosure
+            v-if="result"
+            v-model:open="answeredOpen"
           >
+            <template #summary>{{ answeredLabel }}</template>
             <p
               v-if="dayText"
               class="request-status"
@@ -498,52 +563,156 @@ defineExpose({
             >
               {{ dayText }}
             </p>
-            <RequestCard
-              v-for="entry in answered"
-              :key="requestIdentity(entry)"
-              :ref="(card) => (cards[requestIdentity(entry)] = card as CardHandle | null)"
-              :shown="!sequenceActive && inTab(entry)"
-              :answer-read="answerReads?.[requestIdentity(entry)]"
-              :entry="entry"
-              :draft="draftFor(entry)"
-              standalone
-              @update:draft="emit('draft', requestIdentity(entry), $event)"
-              @updated="updated"
-              @dismiss="dismiss"
-              @select="emit('select', $event)"
+            <RequestIndex
+              v-if="answeredOpen && shownAnswered.length"
+              ref="answeredRows"
+              :chosen="chosenKey"
+              :drafted="draftedKeys"
+              :entries="shownAnswered"
+              :label="answeredLabel"
+              :waiting="props.waiting"
+              @choose="choose"
+            />
+          </VDisclosure>
+        </div>
+        <div
+          v-show="readerShown"
+          ref="reader"
+          class="request-pane request-reader"
+          data-hint-walk
+        >
+          <p
+            v-if="seeking"
+            class="request-status"
+            role="status"
+          >
+            {{ seekingText }}
+          </p>
+          <DataEmptyState
+            v-else-if="readerShown && !chosen && !shownWaiting.length && result && !failed"
+            :title="emptyLabel"
+            compact
+          />
+          <div class="request-desk">
+            <div class="request-question">
+              <RequestCard
+                v-for="{ entry, key } in standing"
+                :key="key"
+                :ref="(card) => (cards[key] = card as CardHandle | null)"
+                :shown="onShow(key)"
+                :answer-read="answerReads?.[key]"
+                :sequence="sequenceActive"
+                :entry="entry"
+                :draft="draftFor(entry)"
+                :kind="recordOf(entry).kind"
+                :answers="answersOf(entry)"
+                standalone
+                @update:draft="emit('draft', key, $event)"
+                @updated="updated"
+                @dismiss="dismiss"
+                @select="emit('select', $event)"
+              >
+                <template #subject="{ disabled, wait }">
+                  <RequestKindSubject
+                    :entry="entry"
+                    :kind="recordOf(entry).kind"
+                    :related="relatedQuestions(entry)"
+                    :partial="incomplete || failed"
+                    :disabled="disabled"
+                    :draft="draftFor(entry)"
+                    @condition="emit('select', { ...entry.target, step: $event })"
+                    @question="showRelated"
+                    @wait="wait"
+                    @update:draft="emit('draft', key, $event)"
+                  />
+                </template>
+              </RequestCard>
+            </div>
+            <RequestItemContext
+              v-if="chosen"
+              :key="targetIdentity(chosen.target)"
+              :entry="chosen"
+              :kind="recordOf(chosen).kind"
+              @condition="emit('select', { ...chosen.target, step: $event })"
             />
           </div>
-        </VDisclosure>
+        </div>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.sequence-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-/* The column is the list's width, whatever a card holds that will not break. */
 .request-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-block-size: 0;
+}
+
+/* The list keeps to its column and the question takes the rest; each scrolls by itself, so
+   neither loses its place to the other. */
+.request-split {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: clamp(16rem, 28%, 20rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  min-block-size: 0;
+
+  &.is-one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.request-pane {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  align-content: start;
   min-width: 0;
+  padding-block: var(--space-2);
+
+  /* The insets leave a focus ring its room and end the words where they would with no scrollbar:
+     its room is paid for out of the section's inset, so that one arriving moves nothing. */
+  padding-inline: var(--space-2) calc(var(--space-dialog-inset) - var(--size-scrollbar));
+  margin-inline: calc(-1 * var(--space-2)) calc(-1 * var(--space-dialog-inset));
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+
+  .request-split:not(.is-one) > &:first-child {
+    padding-inline-end: var(--space-2);
+    margin-inline-end: calc(-1 * var(--space-2));
+  }
 }
 
-/* The questions of the tab shown, and what was put aside, stand at the list's own step. */
-.request-panel,
-.request-answered {
+/* What sticks in the question stands at the pane's own edges: the inset for a focus ring let the
+   text show over the head and under the foot. */
+.request-reader {
+  --size-stuck-top: calc(-1 * var(--space-2));
+  --size-stuck-bottom: calc(-1 * var(--space-2));
+
+  container-type: inline-size;
+}
+
+/* The question keeps a line that reads, and what its task has come to stands beside it. */
+.request-desk {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-4);
+  align-items: start;
+
+  @container (width >= 48rem) {
+    grid-template-columns: minmax(0, 46rem) minmax(16rem, 1fr);
+  }
 }
 
-/* The way through the questions one at a time sits with their failure. */
+.request-question {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* How the reading stands, over the list and over what the day's answers hold. */
 .request-toolbar {
   display: flex;
   flex-wrap: wrap;

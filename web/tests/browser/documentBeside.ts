@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { aCardAsking, LINK } from './documentBackend.ts'
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { requestedShot, shotsRequested } from './keptShots.ts'
 
 /** What the journeys of a document beside what it was opened from measure and press. */
@@ -89,6 +90,20 @@ export async function samePlace(scroller: Locator, before: Awaited<ReturnType<ty
       return now.text === before.text && Math.abs(now.below - before.below) <= 1
     })
     .toBe(true)
+}
+
+/**
+ * «Needs my answer» on its question, with the card left: the link is the one in the question's own
+ * words, since what its task has come to can name documents as well.
+ */
+export async function openTheQuestion(page: Page, width = WINDOW.width) {
+  await page.setViewportSize({ width, height: WINDOW.height })
+  const { drawer, requests } = await aCardAsking(page, `Read \`${LINK}\` first.`)
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  const section = await firstOnShow(await openRequests(page))
+  const link = section.locator('.request-prompt .rich-reference').first()
+  return { section, link, requests }
 }
 
 export async function openBesideCard(page: Page, prompt = `Read \`${LINK}\` first.`) {

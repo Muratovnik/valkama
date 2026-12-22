@@ -12,7 +12,6 @@ import { defineComponent, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
@@ -24,6 +23,7 @@ import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 import { chooseInMenu, inboxMenu, inboxTab } from '../support/inboxMenu.ts'
 import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -81,13 +81,13 @@ const wrappers: ReturnType<typeof mount>[] = []
 function hub(locale: 'en' | 'ru', scope: QuestionScope | null) {
   const counts: unknown[] = []
   const Root = defineComponent({
-    components: { InputRequestsHub },
+    components: { RequestsHost },
     setup() {
       provideSpaceNames(ref(SPACES))
       return { scope: ref(scope), counted: (value: unknown) => counts.push(value) }
     },
     template:
-      '<InputRequestsHub :open="true" :scope="scope" @narrow="scope = $event" @count="counted" />',
+      '<RequestsHost :open="true" :scope="scope" @narrow="scope = $event" @count="counted" />',
   })
   const wrapper = mount(Root, {
     attachTo: document.body,

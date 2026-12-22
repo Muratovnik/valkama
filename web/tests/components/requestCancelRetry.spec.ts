@@ -25,6 +25,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import proposed from '../fixtures/server/request-proposed-goal.json'
 import { firstAnswer, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
+import { keepsChoice } from '../support/requestsHost.ts'
 import { card, open, unmountAll } from '../support/threadCard.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -105,7 +106,7 @@ const answered = (entry: InputRequestEntry, answers: Request['answers']) => ({
   },
 })
 
-function list(entry: InputRequestEntry) {
+async function list(entry: InputRequestEntry) {
   const wrapper: Wrapper = mount(RequestList, {
     props: {
       answered: [],
@@ -116,6 +117,7 @@ function list(entry: InputRequestEntry) {
       partial: false,
       result: requestList([entry]),
       waiting: new Set([requestIdentity(entry)]),
+      ...keepsChoice(() => wrapper),
       onDraft: (key: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [key]: draft } })
@@ -125,6 +127,7 @@ function list(entry: InputRequestEntry) {
     global: { plugins: [createAppI18n('en')] },
   })
   wrappers.push(wrapper)
+  await flushPromises()
   return wrapper
 }
 /** The last button of that name: once its asking stands, the box beside it says it too. */
@@ -151,7 +154,7 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
     vi.mocked(answerInputRequest)
       .mockRejectedValueOnce(refusal(listed('refused-token', ['MAIN-31'])))
       .mockResolvedValueOnce(answered(entry, { answer: one.option }))
-    const wrapper = list(entry)
+    const wrapper = await list(entry)
     // It asks first, then writes, and the refusal hands back its list.
     await press(wrapper, one.first)
     expect(answerInputRequest).not.toHaveBeenCalled()
@@ -180,7 +183,8 @@ describe.each(KINDS)('the $kind question’s $word over work it did not ask abou
         .mockRejectedValueOnce(refusal(listed('first-token', ['MAIN-31'])))
         .mockRejectedValueOnce(refusal(listed('second-token', ['MAIN-31', 'MAIN-32'])))
         .mockResolvedValueOnce(answered(entry, { answer: one.option }))
-      const wrapper = surface === 'queue' ? list(entry) : open(card([]), { questions: [entry] })
+      const wrapper =
+        surface === 'queue' ? await list(entry) : open(card([]), { questions: [entry] })
       expect(wrapper.text()).not.toContain('Decline')
       await press(wrapper, one.first)
       await press(wrapper, one.word)
@@ -217,7 +221,7 @@ it('counts outside cards once across links even when no other open work closes',
       ],
     }),
   )
-  const wrapper = list(entry)
+  const wrapper = await list(entry)
   await press(wrapper, 'Approve: cancel…')
   await press(wrapper, 'Cancel')
   expect(wrapper.get('[data-cancel-list] [role="alert"]').text()).toBe(
@@ -228,6 +232,7 @@ it('counts outside cards once across links even when no other open work closes',
   const next = ofKind('goal')
   next.request.request_id = 'next-question'
   await wrapper.setProps({
+    chosen: next,
     entries: [next],
     result: requestList([next]),
     waiting: new Set([requestIdentity(next)]),

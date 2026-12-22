@@ -1,6 +1,6 @@
 /**
  * The shell's way to a place a surface over the module asks for: the route is written and the
- * finder and «Needs my answer» give way to it, as they do to a task opened from either.
+ * finder gives way to it, as it does to a task opened from it.
  */
 import { defineComponent, ref } from 'vue'
 
@@ -23,7 +23,7 @@ function shell(shown = () => true) {
   const wrapper = mount(
     defineComponent({
       setup() {
-        actions = useGlobalWorkActions(writeRoute, ref(0), ref(false), {
+        actions = useGlobalWorkActions(writeRoute, ref(false), {
           inPlace: noCardInPlace,
           canFind: shown,
         })
@@ -65,37 +65,9 @@ describe('the finder shortcut', () => {
   })
 })
 
-describe('opening questions while reading a conversation', () => {
-  const portfolio = {
-    space: spaceRef,
-    project: null,
-    kinds: [],
-    labels: [],
-    ownQuestionsOnly: true,
-  }
-  it.each([
-    ['the global inbox', null],
-    ['another space', { ...portfolio, space: { ...spaceRef, space_key: 'BETA' } }],
-    ['a filtered board', { ...portfolio, ownQuestionsOnly: false, labels: ['review'] }],
-  ] as const)('opens %s instead of resuming the previous queue', (_, requested) => {
-    const { actions, wrapper } = shell()
-    try {
-      actions.openRequests(portfolio)
-      actions.requestsReader.value = 'conversation'
-      expect(actions.requestsVisible.value).toBe(false)
-      actions.openRequests(requested)
-      expect(actions.requestsVisible.value).toBe(true)
-      expect(actions.requestsScope.value).toEqual(requested)
-    } finally {
-      wrapper.unmount()
-    }
-  })
-})
-
 describe('a place asked for over the module', () => {
-  it('is written, and the questions and the finder close for it', () => {
+  it('is written, and the finder closes for it', () => {
     const { actions, writeRoute, wrapper } = shell()
-    actions.requestsOpen.value = true
     actions.finderOpen.value = true
     const board: PlatformRoute = {
       module_id: 'planning',
@@ -106,13 +78,13 @@ describe('a place asked for over the module', () => {
     actions.openRoute(board)
 
     expect(writeRoute.mock.calls).toEqual([[board]])
-    expect([actions.requestsOpen.value, actions.finderOpen.value]).toEqual([false, false])
+    expect(actions.finderOpen.value).toBe(false)
     wrapper.unmount()
   })
 
-  it('is where a task opened from the questions goes too, on its board', () => {
+  it('is where a task opened from the finder goes too, on its board', () => {
     const { actions, writeRoute, wrapper } = shell()
-    actions.requestsOpen.value = true
+    actions.finderOpen.value = true
 
     actions.openTarget({ space_ref: spaceRef, reference: 'ALPHA-3', writable: true })
 
@@ -121,7 +93,7 @@ describe('a place asked for over the module', () => {
       module_id: 'planning',
       scope: { kind: 'space', space_ref: spaceRef },
     })
-    expect(actions.requestsOpen.value).toBe(false)
+    expect(actions.finderOpen.value).toBe(false)
     wrapper.unmount()
   })
 })

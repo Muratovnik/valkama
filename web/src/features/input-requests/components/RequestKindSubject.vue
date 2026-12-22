@@ -15,14 +15,16 @@
  * return say all they need in their own words: a confirmation adds the outcome the agent wrote.
  *
  * What the question does not carry is read from its card (`useQuestionItem`) when it first comes
- * into view; until it arrives that part takes no room, and a read that fails says so in place. A
+ * into view, and a read that fails says so in place. A
  * task's goal is read after its card, by the reference the card names it by (`useQuestionGoal`);
  * where that read fails or the task stands in no goal now, a line says so in the goal's place.
+ * Until all of it has arrived the usual wait stands for the content and for the answers under it
+ * (`wait`, which the question hides them by): arriving later, it moved them under the pointer.
  *
  * The root names its kind (`data-kind-subject`) and each part its name (`data-kind-part`), the
  * hooks a check selects them by.
  */
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestFindings from '@/features/input-requests/components/RequestFindings.vue'
@@ -45,6 +47,7 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { holderName } from '@/shared/lib/actor.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -66,6 +69,8 @@ const emit = defineEmits<{
   'condition': [id: string]
   'question': [entry: InputRequestEntry]
   'update:draft': [draft: RequestDraft]
+  /** Whether some of the content is still being read. */
+  'wait': [waiting: boolean]
 }>()
 const { t } = useI18n()
 const wordsOf = useAnswerWords()
@@ -109,6 +114,17 @@ const goalPart = () => {
     return { heading: 'inGoal', rows: [[read.item.reference, read.item.title]] }
   return { note: t(read.status === 'gone' ? 'requests.kinds.noGoal' : 'requests.kinds.goalUnread') }
 }
+const goalUnread = computed(
+  () => props.kind === 'task' && goal.value === null && item.value?.parent !== undefined,
+)
+const { held, shown: waitShown } = useLoadingPresence(() =>
+  item.value ? goalUnread.value : readsCard.value && !failed.value,
+)
+watch(held, (waiting) => emit('wait', waiting), { immediate: true })
+const readNote = computed(() => {
+  if (!held.value) return t('requests.kinds.unread')
+  return waitShown.value ? t('platform.states.loading') : ''
+})
 const action = computed(() => props.entry.request.action)
 const proposed = computed(() => action.value?.proposed ?? {})
 const words = (text: string | undefined | null) => text?.trim() ?? ''
@@ -198,6 +214,7 @@ const parts = computed(() => {
     return shown ? [{ name, heading: name, ...shown }] : []
   })
 })
+const shownParts = computed(() => (held.value ? [] : parts.value))
 </script>
 
 <template>
@@ -207,14 +224,14 @@ const parts = computed(() => {
     :data-kind-subject="kind"
   >
     <p
-      v-if="failed"
+      v-if="held || failed"
       class="kind-note"
       role="status"
     >
-      {{ t('requests.kinds.unread') }}
+      {{ readNote }}
     </p>
     <section
-      v-for="part in parts"
+      v-for="part in shownParts"
       :key="part.name"
       class="kind-part"
       :data-kind-part="part.name"
@@ -282,7 +299,7 @@ const parts = computed(() => {
         </template>
       </dl>
     </section>
-    <template v-if="kind === 'review' && item">
+    <template v-if="kind === 'review' && item && !held">
       <WorkItemOutcome
         v-if="item.summary"
         class="kind-outcome"

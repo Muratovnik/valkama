@@ -1,14 +1,18 @@
 /**
- * «Needs my answer» opens without moving what it has drawn: the way through the questions, which
- * has a row of its own in a narrow head, used to come after the tabs and push them down, under a
- * pointer already on its way to a question.
+ * «Needs my answer» opens without moving what it has drawn: the way through the questions used to
+ * come after the tabs and push them down, under a pointer already on its way to a question.
  */
 import { expect } from '@playwright/test'
 
+import { requestsRow, requestsSection } from './inboxPage.ts'
 import { asked, openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 
-for (const width of [1280, 390] as const)
+// In a narrow section the way through is the question's, whose list stands first.
+for (const { width, steps } of [
+  { width: 1280, steps: ['Question 1 of 3'] },
+  { width: 390, steps: [] },
+])
   for (const delay of [0, 400])
     test(`the tabs stand still from their first frame as the list and its steps come, at ${width}px with the list’s code ${delay}ms late`, async ({
       page,
@@ -28,29 +32,28 @@ for (const width of [1280, 390] as const)
       const opened = await openQuestion(page, questions)
       await page.keyboard.press('Escape')
       await expect(opened.drawer).toHaveCount(0)
-      const rail = page.getByRole('button', { name: /^Needs my answer/u })
+      const rail = requestsRow(page)
       await expect(rail).toContainText('3')
       await page.evaluate(() => {
         const frames: { question: boolean; steps: boolean; top: number }[] = []
         Object.assign(globalThis, { inboxFrames: frames })
         const record = () => {
-          const dialog = document.querySelector('[role="dialog"]')
-          const tabs = dialog?.querySelector('[role="tablist"]')
-          if (dialog && tabs)
+          const section = document.querySelector('.inbox')
+          const tabs = section?.querySelector('[role="tablist"]')
+          if (section && tabs)
             frames.push({
-              // Against the dialog, which opens with a move of its own.
-              top: tabs.getBoundingClientRect().top - dialog.getBoundingClientRect().top,
-              question: Boolean(dialog.querySelector('[data-request-waiting]')),
-              steps: Boolean(dialog.querySelector('.request-navigator-now')),
+              top: tabs.getBoundingClientRect().top - section.getBoundingClientRect().top,
+              question: Boolean(section.querySelector('[data-request-waiting]')),
+              steps: Boolean(section.querySelector('.request-navigator-now')),
             })
           requestAnimationFrame(record)
         }
         requestAnimationFrame(record)
       })
       await rail.click()
-      const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-      await expect(dialog.locator('.request-navigator-now')).toHaveText('Question 1 of 3')
-      await expect(dialog.locator('[data-request-waiting]')).toHaveCount(3)
+      const section = requestsSection(page)
+      await expect(section.locator('[data-request-waiting]')).toHaveCount(3)
+      await expect(section.locator('.request-navigator-now')).toHaveText(steps)
       const frames = await page.evaluate(
         () =>
           (
@@ -61,7 +64,7 @@ for (const width of [1280, 390] as const)
       )
       // Without a frame of the tabs alone the late case would not have been met.
       expect(delay === 0 || frames.some(({ question }) => !question)).toBe(true)
-      expect(frames.some(({ question, steps }) => question && steps)).toBe(true)
+      expect(frames.at(-1)).toMatchObject({ question: true, steps: steps.length > 0 })
       const tops = frames.map(({ top }) => top)
       expect(Math.max(...tops) - Math.min(...tops), JSON.stringify(frames)).toBeLessThan(1)
     })

@@ -6,6 +6,7 @@ import {
   analyticsView,
   decisionsView,
   reportModule,
+  requestsView,
   settingsView,
   volumesView,
 } from '@/app/moduleViews.ts'
@@ -18,6 +19,7 @@ import { provideUsageReach } from '@/widgets/work-item-inspector/utils/useWorkIt
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
@@ -49,7 +51,6 @@ const props = defineProps<{
   dialogsSuspended?: boolean
   /** Only the card visible beside this particular board, including its project scope. */
   openCard?: string
-  requestsOpen?: boolean
   suspended?: boolean
 }>()
 const emit = defineEmits<{
@@ -62,8 +63,10 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
-  /** The questions window, asked for by a page: narrowed to the page's scope, or not at all. */
+  /** «Needs my answer», asked for by a page: narrowed to the page's scope, or not at all. */
   'requests': [scope: QuestionScope | null]
+  /** A task's card, asked for by a question on it, with the condition to stand at. */
+  'select': [target: PlanningTarget & { step?: string }]
   'state': [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 /**
@@ -76,6 +79,7 @@ provideUsageReach(() =>
 const suspendedDialog = provideOverlayScope(() =>
   Boolean(props.suspended || props.dialogsSuspended),
 )
+const RequestsView = requestsView.component
 const SettingsView = settingsView.component
 const AnalyticsView = analyticsView.component
 const DecisionsView = decisionsView.component
@@ -211,7 +215,6 @@ defineExpose({
     :context-loading="contextLoading"
     :primary-write-scope-id="primaryWriteScopeId"
     :question-asked="questionAsked"
-    :requests-open="requestsOpen"
     :state-bytes="stateBytes"
     @question-taken="emit('question-taken')"
     @connection="(state) => emit('connection', state)"
@@ -223,6 +226,18 @@ defineExpose({
     @open-space="(space) => emit('open-space', space)"
     @requests="(asked) => emit('requests', asked)"
   />
+
+  <ModuleFrame
+    v-else-if="activeModule === 'requests'"
+    module="requests"
+    :label="moduleTitle"
+  >
+    <RequestsView
+      :primary-scope-id="context?.primary.data_scope_id"
+      @open="(next) => emit('go', next)"
+      @select="(target) => emit('select', target)"
+    />
+  </ModuleFrame>
 
   <ModuleFrame
     v-else-if="report"

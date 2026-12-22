@@ -27,16 +27,15 @@ const NAMES = {
 // The actions must work without the scrollbar that a desktop pointer might otherwise use.
 test.use({ launchOptions: { args: ['--hide-scrollbars'] } })
 
-/** A wide screen still caps the dialog. Four kinds fit there, six need another scroll. */
 async function openQueue(page: Page, locale: keyof typeof NAMES) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const { dialog } = await openKinds(page, [ofPurpose(null)], 320)
+  const { section } = await openKinds(page, [ofPurpose(null)], 320)
   // The numbers come with the reads and widen the tabs.
-  await expect(inboxTab(dialog, 'news')).toHaveText(/ 0$/u)
+  await expect(inboxTab(section, 'news')).toHaveText(/ 0$/u)
   return {
-    strip: dialog.locator('[data-choice-strip]'),
-    frame: dialog.locator('[data-choice-strip-frame]'),
+    strip: section.locator('[data-choice-strip]'),
+    frame: section.locator('[data-choice-strip-frame]'),
   }
 }
 

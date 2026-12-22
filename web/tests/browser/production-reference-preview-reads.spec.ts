@@ -77,9 +77,9 @@ test('in the open space the card comes from what the page holds, with no request
 })
 
 test('outside the open space one brief request draws it, with its space', async ({ page }) => {
-  const { dialog, reads } = await openHub(page)
+  const { section, reads } = await openHub(page)
   const seen = apiRequests(page)
-  await rest(page, reference(dialog, 'MAIN-12'))
+  await rest(page, reference(section, 'MAIN-12'))
   const shown = card(page)
   await expect(shown).toContainText('Keep the reader in place when a card closes')
   await expect(shown.locator('.preview-space')).toHaveText('Main')
@@ -90,14 +90,14 @@ test('outside the open space one brief request draws it, with its space', async 
   // Looked at again at once, it is read from memory.
   await page.mouse.move(5, 5)
   await expect(shown).toHaveCount(0)
-  await rest(page, reference(dialog, 'MAIN-12'))
+  await rest(page, reference(section, 'MAIN-12'))
   await expect(shown).toContainText('Keep the reader in place when a card closes')
   expect(reads.asked).toHaveLength(1)
 })
 
 test('passing by reads nothing: the read starts when the card would open', async ({ page }) => {
-  const { dialog, reads } = await openHub(page)
-  await rest(page, reference(dialog, 'MAIN-12'))
+  const { section, reads } = await openHub(page)
+  await rest(page, reference(section, 'MAIN-12'))
   await page.mouse.move(5, 5)
   expect(await cardsAfterTheDelay(page)).toBe(0)
   expect(reads.asked).toEqual([])
@@ -109,7 +109,7 @@ test('a quick answer never says it is reading; a slow one does, then replaces it
   // On the wall clock a loaded machine made the quick answer slow, and the card was
   // right to say it was reading. The page's own time, installed in `beforeEach`, moves here
   // only when the test moves it, so a quick answer is one that comes before the wait ends.
-  const { dialog, reads } = await openHub(page)
+  const { section, reads } = await openHub(page)
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
   await page.evaluate(() => {
     const words: string[] = []
@@ -119,7 +119,7 @@ test('a quick answer never says it is reading; a slow one does, then replaces it
       if (text) words.push(text)
     }).observe(document.body, { childList: true, subtree: true, characterData: true })
   })
-  await rest(page, reference(dialog, 'MAIN-12'))
+  await rest(page, reference(section, 'MAIN-12'))
   await page.clock.runFor(PAST_THE_DELAY_MS)
   await expect(card(page)).toContainText('Keep the reader')
   const said = await page.evaluate(
@@ -136,7 +136,7 @@ test('a quick answer never says it is reading; a slow one does, then replaces it
   // moment after that, opens at once.
   await page.clock.runFor(PAST_THE_GRACE_MS)
   await expect(card(page)).toHaveCount(0)
-  await rest(page, reference(dialog, 'MAIN-13'))
+  await rest(page, reference(section, 'MAIN-13'))
   await expect.poll(() => unanswered.length).toBe(1)
   await page.clock.runFor(PAST_THE_DELAY_MS)
   await expect(card(page)).toContainText('MAIN-13')
@@ -157,7 +157,7 @@ test('a quick answer never says it is reading; a slow one does, then replaces it
 })
 
 test('leaving while the read is out cancels it and shows nothing', async ({ page }) => {
-  const { dialog, reads } = await openHub(page)
+  const { section, reads } = await openHub(page)
   const failed: string[] = []
   page.on('requestfailed', (request) => {
     if (request.url().includes('brief=true')) failed.push(request.failure()?.errorText ?? '')
@@ -166,19 +166,19 @@ test('leaving while the read is out cancels it and shows nothing', async ({ page
   reads.answer(async () => {
     await page.mouse.move(5, 5)
   })
-  await rest(page, reference(dialog, 'MAIN-12'))
+  await rest(page, reference(section, 'MAIN-12'))
   await expect.poll(() => failed).toEqual(['net::ERR_ABORTED'])
   expect(await cardsAfterTheDelay(page)).toBe(0)
 })
 
 test('closing the card cancels the read it was still waiting for', async ({ page }) => {
-  const { dialog, reads } = await openHub(page)
+  const { section, reads } = await openHub(page)
   const failed: string[] = []
   page.on('requestfailed', (request) => {
     if (request.url().includes('brief=true')) failed.push(request.failure()?.errorText ?? '')
   })
   reads.answer(() => new Promise(() => {}))
-  await rest(page, reference(dialog, 'MAIN-12'))
+  await rest(page, reference(section, 'MAIN-12'))
   await expect(card(page)).toContainText('Loading')
   await page.keyboard.press('Escape')
   await expect(card(page)).toHaveCount(0)
@@ -191,40 +191,40 @@ for (const [name, answer, words] of [
   ['a broken answer', { json: { interface_version: 'wrong' } }, 'Could not read the work item.'],
 ] as const)
   test(`${name} says so in a line, and the next look asks again`, async ({ page }) => {
-    const { dialog, reads } = await openHub(page)
+    const { section, reads } = await openHub(page)
     reads.answer((route) => route.fulfill(answer))
-    await rest(page, reference(dialog, 'MAIN-12'))
+    await rest(page, reference(section, 'MAIN-12'))
     await expect(card(page)).toContainText(words)
     await expect(card(page)).toContainText('MAIN-12')
     // The reference stays the link it was.
-    await expect(reference(dialog, 'MAIN-12')).toBeVisible()
+    await expect(reference(section, 'MAIN-12')).toBeVisible()
 
     await page.mouse.move(5, 5)
     await expect(card(page)).toHaveCount(0)
     reads.answer((route) => route.fulfill(briefAnswer(ITEM)))
     await coolDown(page)
-    await rest(page, reference(dialog, 'MAIN-12'))
+    await rest(page, reference(section, 'MAIN-12'))
     await expect(card(page)).toContainText('Keep the reader in place')
     expect(reads.asked).toHaveLength(2)
   })
 
 test('a connection that breaks reads as a failure', async ({ page }) => {
-  const { dialog, reads } = await openHub(page)
+  const { section, reads } = await openHub(page)
   reads.answer((route) => route.abort('connectionfailed'))
-  await rest(page, reference(dialog, 'MAIN-12'))
+  await rest(page, reference(section, 'MAIN-12'))
   await expect(card(page)).toContainText('Could not read the work item.')
 })
 
 test('two stores with one key: the primary is asked first, a 404 asks the other', async ({
   page,
 }) => {
-  const { dialog, reads } = await openHub(page, [], { includeAttachedDuplicate: true })
+  const { section, reads } = await openHub(page, [], { includeAttachedDuplicate: true })
   reads.answer((route, wanted) =>
     reads.asked.length === 1
       ? route.fulfill(refusal(404))
       : route.fulfill(briefAnswer(held(12, `Attached: ${wanted}`), attachedSpaceRef)),
   )
-  await rest(page, reference(dialog, 'MAIN-12'))
+  await rest(page, reference(section, 'MAIN-12'))
   await expect(card(page)).toContainText('Attached: MAIN-12')
   expect(reads.asked.map((read) => read.scope)).toEqual([dataScopeId, attachedDataScopeId])
 })

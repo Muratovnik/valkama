@@ -28,7 +28,7 @@
  * after a key the ring goes round it, as round a thread that folds. A deadline passing does
  * the same, with the question described by its deadline, and so does the list moving on to
  * the next question, which its title names. What is held belongs to the
- * host, which outlives this while a dialog closes and opens and which the draft guard asks.
+ * host, which outlives this while its section closes and opens and which the draft guard asks.
  * Folding also lifts what stands below it, so a press that lands here only because of that
  * reaches nothing: it was meant for another question.
  *
@@ -128,7 +128,8 @@ const emit = defineEmits<{
   'dismiss': [entry: InputRequestEntry]
   'select': [target: PlanningTarget]
   'update:draft': [draft: RequestDraft]
-  'updated': [entry: InputRequestEntry, right: FocusRight]
+  /** `reread`: the person asked how it stands, rather than wrote. */
+  'updated': [entry: InputRequestEntry, right: FocusRight, reread: boolean]
 }>()
 provide(
   editorSubmitAllowed,
@@ -208,7 +209,7 @@ const {
   settled: async (result, reread, right) => {
     await nextTick()
     right.take(reread ? reveal : focusOutcome)
-    emit('updated', result, right)
+    emit('updated', result, right, reread)
   },
 })
 
@@ -297,6 +298,10 @@ const movedNothing = computed(
     warned.value ||
     (request.value.status === 'answered' && request.value.action?.outcome === 'dropped'),
 )
+/** What its kind shows over the answers is still being read: they stand once it is there. */
+const reading = ref(false)
+const wait = (waiting: boolean) => (reading.value = waiting)
+const awaited = computed(() => reading.value && inForm.value && byAnswers.value)
 const hasFoot = computed(() =>
   [inForm.value, canRefresh.value, props.standalone, error.value].some(Boolean),
 )
@@ -406,8 +411,11 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
 </script>
 
 <template>
+  <!-- A picture still on its way goes with its editor, so until it lands the question is only
+       hidden when another comes on show. -->
   <article
-    v-if="shown"
+    v-if="shown || uploading"
+    v-show="shown"
     ref="card"
     class="request-card"
     tabindex="-1"
@@ -504,6 +512,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
         name="subject"
         :entry="entry"
         :disabled="fieldsDisabled"
+        :wait="wait"
       />
       <RequestAnswerFields
         v-else
@@ -543,6 +552,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     />
     <RequestFoot
       v-if="hasFoot"
+      v-show="!awaited"
       ref="foot"
       v-model:sequence-choice="sequenceChoice"
       :sequence-entry="sequenceEntry"

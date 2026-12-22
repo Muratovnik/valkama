@@ -12,6 +12,7 @@ import { installDocuments } from './documentBackend.ts'
 import { settledBox } from './editorPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { inSightClear } from './heldWrite.ts'
+import { firstOnShow, openRequests, requestsSection } from './inboxPage.ts'
 import { installInputRequestBackend } from './inputRequestBackend.ts'
 import { heldCard, IN_VSCODE, openPlanFor, threeAgents } from './openSessionFixtures.ts'
 import { now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
@@ -32,9 +33,7 @@ const commit = {
 }
 
 const questionsPanel = (page: Page) =>
-  page
-    .getByRole('dialog', { name: 'Needs my answer', exact: true })
-    .getByRole('tabpanel', { name: /^Answer/u })
+  requestsSection(page).getByRole('tabpanel', { name: /^Answer/u })
 
 async function openReader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 840 })
@@ -99,7 +98,7 @@ async function openReader(page: Page, width: number) {
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  await page.getByRole('button', { name: /^Needs my answer/ }).click()
+  await firstOnShow(await openRequests(page))
   const questions = questionsPanel(page)
   await questions.getByRole('radio', { name: 'No', exact: true }).check()
   await questions.getByRole('button', { name: 'Conversation actions' }).click()

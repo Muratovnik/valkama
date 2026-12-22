@@ -13,7 +13,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { present } from '../support/present.ts'
-import { chooseInMenu, inboxMenu, offeredInMenu } from './inboxPage.ts'
+import { chooseInMenu, inboxMenu, offeredInMenu, rowOf, showList, toList } from './inboxPage.ts'
 import { mixedField } from './questionBackend.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
@@ -28,7 +28,7 @@ const WORDS = {
   en: {
     list: 'List',
     single: 'One at a time',
-    steps: 'One question at a time',
+    received: 'Answer received',
     choices: 'Choice 2',
     goals: 'Goals 1',
     one: 'Question 1 of 1',
@@ -51,7 +51,7 @@ const WORDS = {
   ru: {
     list: 'Список',
     single: 'По одному',
-    steps: 'По одному вопросу',
+    received: 'Ответ получен',
     choices: 'Выбор варианта 2',
     goals: 'Цели 1',
     one: 'Вопрос 1 из 1',
@@ -116,29 +116,33 @@ for (const { width, locale } of CASES) {
     page,
   }) => {
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-    const { dialog } = await openKinds(
+    const { section } = await openKinds(
       page,
       [recommending('First', 'Adapter'), recommending('Second', 'Window'), ofPurpose('goal')],
       width,
     )
-    const steps = dialog.getByRole('group', { name: words.steps, exact: true })
-    const chip = dialog.locator('[data-part="kind"]')
-    const waiting = dialog.locator('[data-request-waiting]')
-    await chooseInMenu(dialog, 'kind', words.choices)
-    expect(await offeredInMenu(dialog, 'view')).toEqual([words.list, words.single])
-    await chooseInMenu(dialog, 'view', words.single)
-    await expect(steps).toBeVisible()
-    await chooseInMenu(dialog, 'kind', words.goals)
+    // One at a time the question stands alone, and the list otherwise beside it or in its turn.
+    const list = section.locator('.request-index')
+    const chip = section.locator('[data-part="kind"]')
+    const waiting = section.locator('[data-request-waiting]')
+    await chooseInMenu(section, 'kind', words.choices)
+    expect(await offeredInMenu(section, 'view')).toEqual([words.list, words.single])
+    await chooseInMenu(section, 'view', words.single)
+    await expect(section.locator('.request-card')).toBeVisible()
+    await expect(list).toBeHidden()
+    await expect(toList(section)).toHaveCount(0)
+    await chooseInMenu(section, 'kind', words.goals)
     await expect(chip).toHaveText(words.goals)
     await expect(waiting).toHaveCount(1)
-    expect(await offeredInMenu(dialog, 'view')).toEqual([])
-    await expect(steps).toHaveCount(0)
-    await expect(dialog).not.toContainText(words.one)
-    await chooseInMenu(dialog, 'kind', words.choices)
-    await expect(steps).toBeVisible()
-    await chooseInMenu(dialog, 'view', words.list)
+    expect(await offeredInMenu(section, 'view')).toEqual([])
+    await expect(list).toBeVisible()
+    await expect(section).not.toContainText(words.one)
+    await chooseInMenu(section, 'kind', words.choices)
+    await expect(list).toBeHidden()
+    await chooseInMenu(section, 'view', words.list)
+    await showList(section)
     await expect(waiting).toHaveCount(2)
-    // The chip over the list says the narrowing, inside the window, and removes it.
+    // The chip over the list says the narrowing, inside the section, and removes it.
     const narrowed = present(await chip.boundingBox(), 'chip')
     expect(narrowed.x + narrowed.width).toBeLessThanOrEqual(width)
     await chip.click()
@@ -149,27 +153,27 @@ for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} «Review recommendations» lists what would go and sends only on «Accept N»; what did not go stays filled with its reason`, async ({
     page,
   }, testInfo) => {
-    const { dialog, record, requests, ids } = await openBlocks(page, locale, width)
-    const menu = inboxMenu(dialog)
+    const { section, requests, show, ids } = await openBlocks(page, locale, width)
+    const menu = inboxMenu(section)
     await expect(menu).toHaveAttribute('aria-haspopup', 'menu')
-    await expect(dialog.getByText(words.acceptAll, { exact: true })).toHaveCount(0)
-    await expect(dialog.locator('.request-card').first()).toBeInViewport()
-    await expect(dialog).toHaveCSS('transform', 'none')
-    const bar = present(await dialog.getByRole('tablist').boundingBox(), 'tabs')
+    await expect(section.getByText(words.acceptAll, { exact: true })).toHaveCount(0)
+    const rows = section.locator('.request-row')
+    await expect(rows.first()).toBeInViewport()
+    const bar = present(await section.getByRole('tablist').boundingBox(), 'tabs')
     const buttons = present(await menu.boundingBox(), 'question menu')
     expect(Math.abs(bar.y + bar.height / 2 - buttons.y - buttons.height / 2)).toBeLessThanOrEqual(1)
     expect(buttons.x + buttons.width).toBeLessThanOrEqual(width)
-    await dialog.screenshot({ path: testInfo.outputPath(`questions-list-${width}-${locale}.png`) })
+    await section.screenshot({ path: testInfo.outputPath(`questions-list-${width}-${locale}.png`) })
     const offer = page.getByRole('menuitem', { name: words.acceptAll, exact: true })
-    await chooseInMenu(dialog, 'view', words.single)
-    await expect(dialog.locator('.request-card')).toHaveCount(1)
+    await chooseInMenu(section, 'view', words.single)
+    await expect(rows.first()).toBeHidden()
     await menu.click()
     await expect(page.getByRole('menuitemradio', { name: words.list, exact: true })).toBeVisible()
     await expect(offer).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await chooseInMenu(dialog, 'view', words.list)
-    await expect(dialog.locator('.request-card')).toHaveCount(4)
-    const list = dialog.getByRole('region', { name: words.reviewTitle })
+    await chooseInMenu(section, 'view', words.list)
+    await expect(rows).toHaveCount(4)
+    const list = section.getByRole('region', { name: words.reviewTitle })
     await menu.press('Enter')
     await expect(offer).toBeVisible()
     await offer.press('Enter')
@@ -180,7 +184,7 @@ for (const { width, locale } of CASES) {
     await menu.click()
     await offer.click()
     await expect(list).toBeVisible()
-    await dialog.screenshot({
+    await section.screenshot({
       path: testInfo.outputPath(`questions-preview-${width}-${locale}.png`),
     })
     const lines = list.getByRole('listitem')
@@ -198,8 +202,9 @@ for (const { width, locale } of CASES) {
     expect(button?.y ?? 0).toBeGreaterThanOrEqual((last?.y ?? 0) + (last?.height ?? 0))
     // Listing chose nothing and sent nothing.
     for (const prompt of ['The first block', 'The second block', 'The third block'])
-      await expect(chosenIn(record(prompt))).not.toBeChecked()
+      await expect(chosenIn(await show(prompt))).not.toBeChecked()
     expect(requests.writes).toHaveLength(0)
+    await showList(section)
 
     // The server refuses the second block; the other two go.
     const refused: unknown[] = []
@@ -210,7 +215,7 @@ for (const { width, locale } of CASES) {
       return route.fulfill({ status: 409, json: {} })
     })
     await accept.click()
-    await expect(dialog.getByRole('status').filter({ hasText: words.sentPart })).toBeVisible()
+    await expect(section.getByRole('status').filter({ hasText: words.sentPart })).toBeVisible()
     expect(requests.writes.map((write) => [write.body.id, write.body.answers])).toEqual(
       expect.arrayContaining([
         [ids[0], { route: 'keep' }],
@@ -222,18 +227,19 @@ for (const { width, locale } of CASES) {
     await expect(list).toHaveCount(0)
 
     // The ones that went fold to how they ended; the refused one keeps its choice and says why.
-    for (const prompt of ['The first block', 'The third block']) {
-      await expect(record(prompt).locator('.request-state')).toContainText(words.answered)
-      await expect(record(prompt).getByRole('radio')).toHaveCount(0)
-    }
-    const failed = record('The second block')
+    for (const prompt of ['The first block', 'The third block'])
+      await expect(rowOf(section, prompt)).toContainText(words.received)
+    const gone = await show('The first block')
+    await expect(gone.locator('.request-state')).toContainText(words.answered)
+    await expect(gone.getByRole('radio')).toHaveCount(0)
+    const failed = await show('The second block')
     await expect(chosenIn(failed)).toBeChecked()
     await expect(failed.locator('.request-foot').getByRole('alert')).toHaveText(words.conflict)
     const send = failed.getByRole('button', { name: words.send, exact: true })
     await expect(send).toBeVisible()
     await expect(send).toBeDisabled()
-    await chooseInMenu(dialog, 'view', words.single)
-    await chooseInMenu(dialog, 'view', words.list)
+    await chooseInMenu(section, 'view', words.single)
+    await chooseInMenu(section, 'view', words.list)
     await expect(failed.getByRole('alert')).toHaveText(words.conflict)
     await expect(chosenIn(failed)).toBeChecked()
     await expect(send).toBeDisabled()
@@ -242,39 +248,38 @@ for (const { width, locale } of CASES) {
     await expect(chosenIn(failed)).toBeChecked()
     expect(refused).toHaveLength(1)
     await send.click()
-    await expect(failed.locator('.request-state')).toContainText(words.answered)
+    await expect(rowOf(section, 'The second block')).toContainText(words.received)
     expect(requests.writes.map((write) => write.body.id)).toHaveLength(3)
     expect(requests.writes.map((write) => write.body.id)).toEqual(
       expect.arrayContaining(ids.slice(0, 3)),
     )
     // What no recommendation answers was left as it was.
-    await expect(
-      record('The block with no advice').getByRole('radio', { checked: true }),
-    ).toHaveCount(0)
+    const silentOne = await show('The block with no advice')
+    await expect(silentOne.getByRole('radio', { checked: true })).toHaveCount(0)
   })
 
   test(`at ${width}px in ${locale} an answer and a read of the list that cross leave every question once`, async ({
     page,
   }) => {
-    const { dialog, record, requests } = await openBlocks(page, locale, width)
-    const cards = dialog.locator('.request-card')
-    await expect(cards).toHaveCount(4)
+    const { section, requests, show } = await openBlocks(page, locale, width)
+    const rows = section.locator('.request-row')
+    await expect(rows).toHaveCount(4)
 
     // A read lands while an answer is out: the server has not taken the answer yet, so the read
     // still lists the question, and it brings a question asked meanwhile.
     const write = held()
     requests.holdWrites(write.promise)
-    const first = record('The first block')
+    const first = await show('The first block')
     await chosenIn(first).check()
     await first.getByRole('button', { name: words.send, exact: true }).click()
     await expect.poll(() => requests.writes.length).toBe(1)
     requests.entries.push(recommending('A block asked meanwhile', 'Tray delivery adapter'))
     await readAgain(page)
-    await expect(record('A block asked meanwhile')).toHaveCount(1)
+    await expect(rowOf(section, 'A block asked meanwhile')).toHaveCount(1)
     // The answer still out is still what the person chose.
     await expect(chosenIn(first)).toBeChecked()
-    await chooseInMenu(dialog, 'view', words.single)
-    await chooseInMenu(dialog, 'view', words.list)
+    await chooseInMenu(section, 'view', words.single)
+    await chooseInMenu(section, 'view', words.list)
     await expect(first).toHaveAttribute('aria-busy', 'true')
     await expect(chosenIn(first)).toBeChecked()
     write.settle()
@@ -287,16 +292,17 @@ for (const { width, locale } of CASES) {
       await route.fallback().catch(() => {})
     })
     await readAgain(page)
-    const second = record('The second block')
+    const second = await show('The second block')
     await chosenIn(second).check()
     await second.getByRole('button', { name: words.send, exact: true }).click()
-    await expect(second.locator('.request-state')).toContainText(words.answered)
+    await expect(rowOf(section, 'The second block')).toContainText(words.received)
     read.settle()
 
     // Every question once: the first put aside, the second where it was, the rest waiting, the
     // new one in.
-    await dialog.getByRole('button', { name: words.day }).click()
-    await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(words.count(3))
+    await showList(section)
+    await section.getByRole('button', { name: words.day }).click()
+    await expect(section.locator('.request-toolbar .request-status')).toHaveText(words.count(3))
     for (const prompt of [
       'The first block',
       'The second block',
@@ -304,9 +310,9 @@ for (const { width, locale } of CASES) {
       'The block with no advice',
       'A block asked meanwhile',
     ])
-      await expect(record(prompt)).toHaveCount(1)
-    await expect(cards).toHaveCount(5)
-    await expect(first.locator('.request-state')).toContainText(words.answered)
-    await expect(second.locator('.request-state')).toContainText(words.answered)
+      await expect(rowOf(section, prompt)).toHaveCount(1)
+    await expect(rows).toHaveCount(5)
+    for (const prompt of ['The first block', 'The second block'])
+      await expect(rowOf(section, prompt)).toContainText(words.received)
   })
 }

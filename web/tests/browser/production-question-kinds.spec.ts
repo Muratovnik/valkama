@@ -13,7 +13,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { chooseInMenu, inboxTab, offeredInMenu } from './inboxPage.ts'
+import { chooseInMenu, firstOnShow, inboxTab, offeredInMenu, rowOf, showList } from './inboxPage.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { WORDS } from './questionGroupsPage.ts'
 import { everyKind, ofPurpose, openKinds } from './questionKindsPage.ts'
@@ -77,49 +77,50 @@ for (const width of WIDTHS) {
   test(`at ${width}px each kind shows its content and answers, and one press writes its option`, async ({
     page,
   }) => {
-    const { dialog, record, requests } = await openKinds(page, everyKind(), width)
+    const { section, requests, show } = await openKinds(page, everyKind(), width)
     // The choice of options keeps its form.
-    const choice = record('Where should the comments go?')
+    const choice = await show('Where should the comments go?')
     await expect(choice.getByRole('radio')).toHaveCount(3)
     await expect(choice.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
     for (const kind of KINDS) {
-      const one = record(kind.prompt)
-      await inboxTab(dialog, kind.prompt === 'The review question' ? 'accept' : 'answer').click()
-      // What a kind reads from its card is read once its record comes into view.
-      await one.scrollIntoViewIfNeeded()
+      await showList(section)
+      await inboxTab(section, kind.prompt === 'The review question' ? 'accept' : 'answer').click()
+      const one = await show(kind.prompt)
       await expect(one.getByRole('radio')).toHaveCount(0)
       await expect(one.locator('.request-pair').getByRole('button')).toHaveText(kind.answers)
       await expect(one.locator('[data-kind-subject]')).toContainText(kind.shows)
     }
-    await expect(record('The return question').locator('[data-kind-subject]')).toHaveText('')
+    const back = await show('The return question')
+    await expect(back.locator('[data-kind-subject]')).toHaveText('')
     // A condition says what each rewritten step was and becomes, and why.
-    const condition = record('The condition question').locator('[data-kind-subject]')
+    const asksCondition = await show('The condition question')
+    const condition = asksCondition.locator('[data-kind-subject]')
     await expect(condition.locator('[data-kind-part="removed"]')).toContainText('Sound is checked')
     await expect(condition.locator('[data-kind-part="rewritten"]')).toContainText(
       'Checked on three channels',
     )
     await expect(condition.locator('[data-kind-part="why"]')).toContainText('third channel')
     // A cancel names who holds what closes, and what the sessions at work answered.
-    const subject = record('The cancel question').locator('[data-kind-subject]')
+    const asksCancel = await show('The cancel question')
+    const subject = asksCancel.locator('[data-kind-subject]')
     await expect(subject.locator('[data-kind-part="closes"]')).toContainText('codex · 71aa0000')
     await expect(subject.locator('[data-kind-part="consent"]')).toContainText(
       'objects: Two thirds are done.',
     )
 
-    await inboxTab(dialog, 'accept').click()
-    await record('The review question')
-      .getByRole('button', { name: 'Accept the result', exact: true })
-      .click()
+    await showList(section)
+    await inboxTab(section, 'accept').click()
+    const review = await show('The review question')
+    await review.getByRole('button', { name: 'Accept the result', exact: true }).click()
     await expect
       .poll(() => requests.writes.map((write) => write.body.answers))
       .toEqual([{ answer: 'accept' }])
-    await expect(record('The review question').locator('.request-state')).toContainText(
-      'You answered',
-    )
+    await expect(review.locator('.request-state')).toContainText('You answered')
     // Cancel asks first: its first press writes nothing. The pointer goes to it as a hand does: its
     // button comes to stand where the last press was, and a press there with no move is dropped.
-    const cancel = record('The cancel question')
-    await inboxTab(dialog, 'answer').click()
+    await showList(section)
+    await inboxTab(section, 'answer').click()
+    const cancel = await show('The cancel question')
     await page.mouse.move(0, 0)
     await cancel.getByRole('button', { name: 'Approve: cancel (2)…', exact: true }).click()
     await expect(cancel.getByRole('alert')).toHaveText(
@@ -134,9 +135,9 @@ for (const width of WIDTHS) {
     const byDay = ofPurpose('return', { prompt: 'Put off by a day' })
     const byCard = ofPurpose('goal', { prompt: 'Put off by a card' })
     const byBoth = ofPurpose('return', { prompt: 'Put off by comments' })
-    const { record, requests } = await openKinds(page, [byDay, byCard, byBoth], width)
+    const { requests, show } = await openKinds(page, [byDay, byCard, byBoth], width)
 
-    const day = record('Put off by a day')
+    const day = await show('Put off by a day')
     await day.getByRole('button', { name: 'Put off again…', exact: true }).click()
     const putOff = day.getByRole('button', { name: 'Put off', exact: true })
     await expect(putOff).toBeDisabled()
@@ -146,7 +147,7 @@ for (const width of WIDTHS) {
     await day.getByLabel('Until a day').fill('2099-03-01')
     await putOff.click()
 
-    const card = record('Put off by a card')
+    const card = await show('Put off by a card')
     await card.getByRole('button', { name: 'Put off…', exact: true }).click()
     const combo = card.getByRole('combobox', { name: 'Until a card closes' })
     await combo.click()
@@ -158,7 +159,7 @@ for (const width of WIDTHS) {
     await expect(combo).toHaveValue('MAIN-320 Tray delivery adapter')
     await card.getByRole('button', { name: 'Put off', exact: true }).click()
 
-    const both = record('Put off by comments')
+    const both = await show('Put off by comments')
     await both.getByRole('button', { name: 'Put off again…', exact: true }).click()
     await both.getByLabel('New comments').fill('3')
     await expect(both.locator('[data-until="either"]')).toHaveCount(0)
@@ -196,7 +197,7 @@ for (const width of WIDTHS) {
       last,
     ].join('\n\n')
     const choice = ofPurpose(null)
-    const { dialog, record, requests } = await openKinds(
+    const { section, requests, show } = await openKinds(
       page,
       [choice, ofPurpose('review', { prompt, prompt_message: null })],
       width,
@@ -215,12 +216,12 @@ for (const width of WIDTHS) {
           }),
       },
     )
-    const queue = dialog.locator('[data-request-waiting]')
-    await inboxTab(dialog, 'accept').click()
+    const queue = section.locator('[data-request-waiting]')
+    await inboxTab(section, 'accept').click()
     await expect(queue).toHaveCount(1)
     await expect(queue.first().getByText(prompt, { exact: true })).toBeVisible()
 
-    const review = record(prompt)
+    const review = await show(prompt)
     const outcome = review.getByRole('button', { name: 'Task outcome', exact: true })
     await expect(outcome).toHaveAttribute('aria-expanded', 'false')
     await expect(review.getByText(prompt, { exact: true })).toBeInViewport()
@@ -238,8 +239,8 @@ for (const width of WIDTHS) {
     page,
   }) => {
     const withdrawn = ofPurpose('goal', { prompt: 'Withdrawn by a close' })
-    const { record, requests } = await openKinds(page, [withdrawn, ofPurpose('review')], width)
-    const one = record('Withdrawn by a close')
+    const { requests, show } = await openKinds(page, [withdrawn, ofPurpose('review')], width)
+    const one = await show('Withdrawn by a close')
     await one.getByRole('button', { name: 'Put off…', exact: true }).click()
     await one.getByLabel('Until a day').fill('2099-03-01')
 
@@ -270,25 +271,28 @@ for (const width of WIDTHS) {
       ofPurpose('goal', { prompt: 'A goal' }),
       ofPurpose('review'),
     ]
-    const { dialog, record, requests } = await openKinds(page, entries, width)
+    const { section, record, requests } = await openKinds(page, entries, width)
+    await firstOnShow(section)
     // An entry per kind the tab holds, with how many of it wait; none for a kind it does not.
-    expect(await offeredInMenu(dialog, 'kind')).toEqual([
+    expect(await offeredInMenu(section, 'kind')).toEqual([
       'All',
       'Choice 1',
       'Goals 1',
       'Tasks in goals 2',
     ])
-    const place = dialog.locator('.request-navigator-now')
+    const place = section.locator('.request-navigator-now')
     await expect(place).toHaveText('Question 1 of 4')
 
-    await chooseInMenu(dialog, 'kind', 'Tasks in goals')
-    const chip = dialog.locator('[data-part="kind"]')
+    await chooseInMenu(section, 'kind', 'Tasks in goals')
+    const chip = section.locator('[data-part="kind"]')
     await expect(chip).toHaveText('Tasks in goals 2')
-    await expect(dialog.locator('.request-card')).toHaveCount(2)
-    await expect(record('A goal')).toHaveCount(0)
+    await expect(section.locator('.request-row')).toHaveCount(2)
+    await expect(rowOf(section, 'A goal')).toHaveCount(0)
+    await firstOnShow(section)
     await expect(place).toHaveText('Question 1 of 2')
 
-    // Both are answered in another window, and nobody here touched them: the kind empties.
+    // Both are answered in another window: the one on show stays and says so, and with it
+    // removed the kind is empty.
     for (const task of tasks)
       requests.settle(task.request.request_id, {
         status: 'answered',
@@ -298,10 +302,14 @@ for (const width of WIDTHS) {
         resolved_at: '2026-10-24T11:00:00Z',
       })
     await page.clock.runFor(POLL)
-    await expect(record('First task')).toHaveCount(0)
+    await expect(rowOf(section, 'First task')).toHaveCount(0)
+    const kept = record('Second task')
+    await expect(kept.locator('.request-state')).toContainText('You answered')
+    await kept.getByRole('button', { name: 'Remove from list', exact: true }).click()
     await expect(chip).toHaveCount(0)
-    expect(await offeredInMenu(dialog, 'kind')).toEqual(['All', 'Choice 1', 'Goals 1'])
-    await expect(record('A goal')).toHaveCount(1)
+    expect(await offeredInMenu(section, 'kind')).toEqual(['All', 'Choice 1', 'Goals 1'])
+    await expect(rowOf(section, 'A goal')).toHaveCount(1)
+    await firstOnShow(section)
     await expect(place).toHaveText('Question 1 of 2')
   })
 }
@@ -313,12 +321,12 @@ for (const locale of ['ru', 'en'] as const)
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       const words = WORDS[locale]
-      const { record, requests } = await openKinds(
+      const { requests, show } = await openKinds(
         page,
         [ofPurpose('return', { prompt: 'Put off by both' })],
         width,
       )
-      const both = record('Put off by both')
+      const both = await show('Put off by both')
       const later = both.getByRole('button', { name: words.again, exact: true })
       await later.click()
       const day = both.getByLabel(words.day)
@@ -359,10 +367,10 @@ for (const locale of ['ru', 'en'] as const)
     })
 
 test('a list of one kind offers no kinds: All would be that kind again', async ({ page }) => {
-  const { dialog, record } = await openKinds(page, [ofPurpose(null), ofPurpose(null)], 1280)
-  await expect(record('Where should the comments go?')).toHaveCount(2)
-  expect(await offeredInMenu(dialog, 'view')).toHaveLength(2)
-  expect(await offeredInMenu(dialog, 'kind')).toEqual([])
+  const { section } = await openKinds(page, [ofPurpose(null), ofPurpose(null)], 1280)
+  await expect(rowOf(section, 'Where should the comments go?')).toHaveCount(2)
+  expect(await offeredInMenu(section, 'view')).toHaveLength(2)
+  expect(await offeredInMenu(section, 'kind')).toEqual([])
 })
 
 /** The goal the task of the questions stands in, as its brief read answers it. */
@@ -418,11 +426,10 @@ for (const { width, locale } of [
     const words = GOAL_WORDS[locale]
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
     const task = ofPurpose('task', { prompt: 'The task in its goal' })
-    const { record } = await openKinds(page, [task], width, {
+    const { show } = await openKinds(page, [task], width, {
       prepare: () => serveGoal(page),
     })
-    const one = record('The task in its goal')
-    await one.scrollIntoViewIfNeeded()
+    const one = await show('The task in its goal')
     const subject = one.locator('[data-kind-subject="task"]')
     const goal = subject.locator('[data-kind-part="goal"]')
     await expect(goal).toContainText(words.inGoal)

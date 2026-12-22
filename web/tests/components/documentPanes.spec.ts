@@ -84,55 +84,32 @@ afterEach(async () => {
 describe('where a document stands', () => {
   it('beside the surface on top when it fits, and over it when it does not', async () => {
     const { panes } = shell()
-    panes.stand('card', FITS)
+    panes.stand(FITS)
     panes.open(TARGET)
-    expect(panes.where.value).toBe('card')
-    panes.stand('card', { active: true, fits: false })
+    expect(panes.where.value).toBe('beside')
+    panes.stand({ active: true, fits: false })
     expect(panes.where.value).toBe('over')
-    panes.stand('card', FITS)
-    expect(panes.where.value).toBe('card')
-    await flushPromises()
-  })
-
-  it('beside the questions when they lie over the card, whichever came first', async () => {
-    const { panes } = shell()
-    panes.stand('card', { active: false, fits: true })
-    panes.stand('hub', FITS)
-    panes.open(TARGET)
-    expect(panes.where.value).toBe('hub')
+    panes.stand(FITS)
+    expect(panes.where.value).toBe('beside')
     await flushPromises()
   })
 
   it('over a surface that is itself covered: by a dialog on it, say', async () => {
     const { panes } = shell()
-    panes.stand('card', { active: false, fits: true })
+    panes.stand({ active: false, fits: true })
     panes.open(TARGET)
     expect(panes.where.value).toBe('over')
     expect(panes.owned()).toBe(false)
     await flushPromises()
   })
 
-  it('stays with the surface it was opened from while another comes and goes', async () => {
+  it('goes when that surface goes', async () => {
     const { panes, view } = shell()
-    panes.stand('card', FITS)
+    panes.stand(FITS)
     panes.open(TARGET)
-    panes.stand('card', { active: false, fits: true })
-    panes.stand('hub', FITS)
-    expect(panes.where.value).toBe('card')
-    panes.stand('hub', null)
-    expect(panes.where.value).toBe('card')
+    panes.stand({ active: false, fits: true })
     expect(view.place.value).not.toBeNull()
-    await flushPromises()
-  })
-
-  it('goes when that surface goes, and only that one', async () => {
-    const { panes, view } = shell()
-    panes.stand('card', FITS)
-    panes.stand('hub', { active: false, fits: true })
-    panes.open(TARGET)
-    panes.stand('hub', null)
-    expect(view.place.value).not.toBeNull()
-    panes.stand('card', null)
+    panes.stand(null)
     expect(view.place.value).toBeNull()
     expect(panes.where.value).toBeNull()
     await flushPromises()
@@ -142,14 +119,14 @@ describe('where a document stands', () => {
 describe('a host handed over', () => {
   it('asks the host being left where the reader is before the page changes', async () => {
     const { panes, view } = shell()
-    panes.stand('card', FITS)
+    panes.stand(FITS)
     panes.open(TARGET)
     await flushPromises()
     const place = { block: 4, focus: 2, marked: [2], missing: '', within: 0.5 }
     const leave = vi.fn(() => place)
     view.attachReader({ hold: NOTHING_HELD, leave, link: NO_LINK, position: AT_NOTHING })
 
-    panes.stand('card', { active: true, fits: false })
+    panes.stand({ active: true, fits: false })
     await nextTick()
     expect(leave).toHaveBeenCalledOnce()
     expect(view.takeOver()).toBe(place)
@@ -159,7 +136,7 @@ describe('a host handed over', () => {
 
   it('leaves a reader that has already taken over alone when the old one detaches', async () => {
     const { panes, view } = shell()
-    panes.stand('card', FITS)
+    panes.stand(FITS)
     panes.open(TARGET)
     await flushPromises()
     const leavingPlace = { block: 1, focus: 'outside', marked: [], missing: '', within: 0 } as const
@@ -176,7 +153,7 @@ describe('a host handed over', () => {
       position: AT_NOTHING,
     })
     old()
-    panes.stand('card', { active: true, fits: false })
+    panes.stand({ active: true, fits: false })
     await nextTick()
     expect(view.takeOver()?.block).toBe(2)
   })
@@ -185,7 +162,7 @@ describe('a host handed over', () => {
     const { panes, view } = shell()
     const leave = vi.fn(() => null)
     view.attachReader({ hold: NOTHING_HELD, leave, link: NO_LINK, position: AT_NOTHING })
-    panes.stand('card', FITS)
+    panes.stand(FITS)
     panes.open(TARGET)
     await flushPromises()
     view.close()
@@ -198,7 +175,7 @@ describe('what a surface is told', () => {
   it('with no shell above it there is no document to hold', () => {
     let held: ReturnType<typeof useDocumentPane> | undefined
     within(() => {
-      held = useDocumentPane('card', CARD_TITLE)
+      held = useDocumentPane(CARD_TITLE)
     })
     expect(held?.view).toBeNull()
     expect(held?.pane).toBeNull()
@@ -217,7 +194,7 @@ function appDocuments() {
     () =>
       h(Part, {
         run: () => {
-          held = useDocumentPane('card', CARD_TITLE)
+          held = useDocumentPane(CARD_TITLE)
         },
       }),
   )

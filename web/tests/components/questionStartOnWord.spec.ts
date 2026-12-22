@@ -13,7 +13,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import { useItemQuestions } from '@/features/input-requests/composables/useItemQuestions.ts'
@@ -27,6 +26,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import { kindAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { EVERY, groupAsked, waitField } from '../support/purposeQuestions.ts'
+import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -47,7 +47,7 @@ afterEach(() => {
 
 async function asked(entry: InputRequestEntry) {
   vi.mocked(fetchInputRequests).mockResolvedValue(requestList([entry]))
-  const wrapper = mount(InputRequestsHub, {
+  const wrapper = mount(RequestsHost, {
     props: { open: true },
     attachTo: document.body,
     global: { plugins: [createAppI18n('ru')], stubs: { teleport: true } },

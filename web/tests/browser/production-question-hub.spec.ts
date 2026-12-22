@@ -10,7 +10,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
 import { heldWrites } from './heldWrite.ts'
-import { inboxTab } from './inboxPage.ts'
+import { firstOnShow, inboxTab, openRequests, rowOf, showQuestion } from './inboxPage.ts'
 import { asked, question, routeField, send, wordsField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -35,17 +35,15 @@ const POLL = 30_000
 const listed = (id: string, prompt: string, created: string, fields = [routeField]) =>
   asked({ request_id: id, prompt, created_at: created, fields })
 
-/** The list open over the board, with the clock under the test's hand from the first load. */
+/** The section open on its first question, with the clock under the test's hand from the first load. */
 async function openList(page: Page, entries: InputRequestEntry[]) {
   await page.clock.install()
   const opened = await openQuestion(page, entries)
   await page.keyboard.press('Escape')
   await expect(opened.drawer).toHaveCount(0)
-  // In either language, for the tests that set one.
-  await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
-  const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
-  const card = (prompt: string) => dialog.locator('.request-card').filter({ hasText: prompt })
-  return { ...opened, dialog, card }
+  const section = await firstOnShow(await openRequests(page))
+  const card = (prompt: string) => section.locator('.request-card').filter({ hasText: prompt })
+  return { ...opened, section, card }
 }
 
 for (const locale of ['en', 'ru'] as const) {
@@ -81,19 +79,17 @@ for (const locale of ['en', 'ru'] as const) {
     })
     await page.keyboard.press('Escape')
     await expect(opened.drawer).toHaveCount(0)
-    await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
-    const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
-    const news = inboxTab(dialog, 'news')
+    const section = await openRequests(page)
+    const news = inboxTab(section, 'news')
     // What the other list found is the least there is while this one is unread.
     await expect(news).toHaveText(/ 0\+$/u)
-    await expect(dialog).toHaveCSS('transform', 'none')
-    const refresh = dialog.getByRole('button', { name: words.refresh, exact: true })
+    const refresh = section.getByRole('button', { name: words.refresh, exact: true })
     await expect(refresh).toHaveAccessibleDescription(words.lists)
     const position = await refresh.boundingBox()
-    await inboxTab(dialog, 'answer').focus()
+    await inboxTab(section, 'answer').focus()
     for (const tab of ['accept', 'findings'] as const) {
       await page.keyboard.press('ArrowRight')
-      await expect(inboxTab(dialog, tab)).toBeFocused()
+      await expect(inboxTab(section, tab)).toBeFocused()
       await expect(refresh).toHaveAccessibleDescription(words.lists)
       expect(await refresh.boundingBox()).toEqual(position)
     }
@@ -101,14 +97,14 @@ for (const locale of ['en', 'ru'] as const) {
     await expect(news).toBeFocused()
     await expect(refresh).toHaveAccessibleDescription(words.news)
     expect(await refresh.boundingBox()).toEqual(position)
-    await expect(dialog.getByRole('button', { name: words.retry, exact: true })).toBeVisible()
+    await expect(section.getByRole('button', { name: words.retry, exact: true })).toBeVisible()
     await refresh.press('Enter')
-    await expect(dialog.getByText(words.empty, { exact: true })).toBeVisible()
+    await expect(section.getByText(words.empty, { exact: true })).toBeVisible()
     await expect(news).toHaveAttribute('aria-selected', 'true')
     await expect(news).toHaveText(/ 0$/u)
     expect(reads).toBe(2)
     expect(
-      await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+      await section.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1)
   })
 }
@@ -139,11 +135,9 @@ for (const width of [1440, 390])
     })
     await page.keyboard.press('Escape')
     await expect(opened.drawer).toHaveCount(0)
-    await page.getByRole('button', { name: /^Needs my answer/u }).click()
-    const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-    await expect(dialog).toHaveCSS('transform', 'none')
-    await inboxTab(dialog, 'news').click()
-    const row = dialog.getByRole('listitem').filter({ hasText: 'MAIN-71' })
+    const section = await openRequests(page)
+    await inboxTab(section, 'news').click()
+    const row = section.getByRole('listitem').filter({ hasText: 'MAIN-71' })
     const name = row.getByText(title.trim())
     await expect(name).toBeVisible()
     expect(await rightOf(name)).toBeLessThanOrEqual(await rightOf(row))
@@ -160,20 +154,21 @@ const activeTag = (page: Page) => page.evaluate(() => document.activeElement?.ta
 test('Answered reads the other window’s choice before editing and holds a newer conflict for review', async ({
   page,
 }) => {
-  const { card, dialog, requests } = await openList(page, [
+  const { card, section, requests } = await openList(page, [
     listed(TOUCHED, 'Earlier decision', '2026-10-24T10:03:00Z'),
     listed(NEIGHBOUR, 'Still waiting', '2026-10-24T10:02:00Z'),
   ])
   const here = card('Earlier decision')
   await here.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
   await send(here).click()
-  await expect(here.locator('.request-state')).toContainText('You answered')
-  const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true })
+  await expect(card('Still waiting')).toBeVisible()
+  const refresh = section.getByRole('button', { name: 'Refresh', exact: true })
   await refresh.click()
-  const fold = dialog.getByRole('button', { name: /^Answered in the last day/u })
+  const fold = section.getByRole('button', { name: /^Answered in the last day/u })
   await expect(fold).toHaveText('Answered in the last day (1+)')
   requests.changeAnswer(TOUCHED, { route: 'move' }, 'Made in another window')
   await fold.click()
+  await showQuestion(section, 'Earlier decision')
   await expect(here.locator('.request-option.is-chosen')).toContainText('Move them')
   await here.getByRole('button', { name: 'Change answer', exact: true }).click()
   await expect(here.getByRole('radio', { name: 'Move them', exact: true })).toBeChecked()
@@ -194,9 +189,9 @@ test('Answered reads the other window’s choice before editing and holds a newe
   await save.click()
   await expect(here.locator('.request-option.is-chosen')).toContainText('Drop them')
   expect(requests.writes.at(-1)?.body.expected_revision).toBe(4)
-  await fold.click()
+  await showQuestion(section, 'Still waiting')
   await expect(card('Still waiting').getByRole('radio').first()).toBeVisible()
-  await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
+  await expect(section.locator('.request-toolbar .request-status')).toHaveText(
     'Waiting for an answer: 1',
   )
 })
@@ -204,7 +199,7 @@ test('Answered reads the other window’s choice before editing and holds a newe
 test('a question answered elsewhere while this window wrote in it stays, saying how it ended', async ({
   page,
 }) => {
-  const { card, dialog, requests } = await openList(page, [
+  const { card, section, requests } = await openList(page, [
     listed(TOUCHED, 'The touched question', '2026-10-24T10:02:00Z'),
     listed(UNTOUCHED, 'The untouched question', '2026-10-24T10:01:00Z'),
   ])
@@ -220,7 +215,7 @@ test('a question answered elsewhere while this window wrote in it stays, saying 
   await page.clock.runFor(POLL)
 
   // The one nobody touched leaves, as a question that stopped waiting does.
-  await expect(card('The untouched question')).toHaveCount(0)
+  await expect(rowOf(section, 'The untouched question')).toHaveCount(0)
   // The touched one is still there, folded to what the other window said, with the words.
   await expect(touched).toHaveCount(1)
   await expect(touched.locator('.request-state')).toContainText('You answered')
@@ -238,7 +233,7 @@ test('a question answered elsewhere while this window wrote in it stays, saying 
   expect(await activeTag(page)).not.toBe('BODY')
   // Nothing waits any more, and the list says so of the question it kept, not that there is
   // none: «No questions need your answer» stood over a question.
-  await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
+  await expect(section.locator('.request-toolbar .request-status')).toHaveText(
     'Waiting for an answer: 0 — the blocks of questions below have closed.',
   )
   // It stays across the next read too, until the person removes it.
@@ -246,22 +241,20 @@ test('a question answered elsewhere while this window wrote in it stays, saying 
   await expect(touched).toHaveCount(1)
 })
 
-test('a pending answer covers just its buttons and keeps the next question in place', async ({
+test('a pending answer covers just its buttons, and the next question can be answered meanwhile', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const { card, requests } = await openList(page, [
+  const { card, section, requests } = await openList(page, [
     listed(TOUCHED, 'Client colors', '2026-10-24T10:02:00Z'),
     listed(UNTOUCHED, 'Transport labels', '2026-10-24T10:01:00Z'),
   ])
   const first = card('Client colors')
-  const next = card('Transport labels')
   await first.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
   const buttons = first.locator('.request-pair')
   const submit = first.getByRole('button', { name: 'Send', exact: true })
   const row = await buttons.boundingBox()
-  const below = await next.boundingBox()
   const waiting = await heldWrites(page, '/api/modules/planning/request/answer', (route) =>
     route.fallback(),
   )
@@ -272,26 +265,28 @@ test('a pending answer covers just its buttons and keeps the next question in pl
     await expect(indicator.locator('svg')).toBeVisible()
     await expect(indicator.locator('svg')).toHaveCSS('animation-name', 'none')
     expect(await indicator.boundingBox()).toEqual(row)
-    expect(await next.boundingBox()).toEqual(below)
     await expect(submit).toBeDisabled()
+    const next = await showQuestion(section, 'Transport labels')
     await expect(next.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
   } finally {
     waiting.release()
   }
-  await expect(first.locator('.request-state')).toContainText('You answered')
+  // The reader went on while it was out, and stays where they are.
+  await expect(card('Transport labels')).toBeVisible()
+  await expect(rowOf(section, 'Client colors')).toContainText('Answer received')
   expect(requests.writes).toHaveLength(1)
 })
 
 test('a choice made here and never sent is said when the question closes elsewhere', async ({
   page,
 }) => {
-  const { card, dialog, requests } = await openList(page, [
+  const { card, section, requests } = await openList(page, [
     listed(TOUCHED, 'The touched question', '2026-10-24T10:02:00Z'),
   ])
   const touched = card('The touched question')
   await touched.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
   // Away from the question, so what holds it is the choice and not the keyboard.
-  await dialog.getByRole('button', { name: 'Refresh', exact: true }).focus()
+  await section.getByRole('button', { name: 'Refresh', exact: true }).focus()
   requests.settle(TOUCHED, answeredThere)
   await page.clock.runFor(POLL)
 
@@ -345,7 +340,7 @@ test('a question the keyboard is in stays when answered elsewhere, even with not
 test('removing a question that stopped waiting takes focus to its neighbour, or to the list', async ({
   page,
 }) => {
-  const { card, dialog, requests } = await openList(page, [
+  const { card, section, requests } = await openList(page, [
     listed(TOUCHED, 'The touched question', '2026-10-24T10:02:00Z'),
     question({
       request_id: NEIGHBOUR,
@@ -371,8 +366,8 @@ test('removing a question that stopped waiting takes focus to its neighbour, or 
   await neighbour.getByRole('radio', { name: 'Drop them', exact: true }).check()
   await send(neighbour).click()
   await neighbour.getByRole('button', { name: 'Remove from list', exact: true }).click()
-  await expect(dialog.locator('.request-card')).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Refresh', exact: true })).toBeFocused()
+  await expect(section.locator('.request-card')).toHaveCount(0)
+  await expect(section.getByRole('button', { name: 'Refresh', exact: true })).toBeFocused()
 })
 
 test('the task number above a question opens that task, as a number does everywhere', async ({
@@ -398,15 +393,15 @@ test('the task number above a question opens that task, as a number does everywh
 test('a refresh that fails rings its sentence clear of the words, as the list rings the rest', async ({
   page,
 }) => {
-  const { dialog } = await openList(page, [
+  const { section } = await openList(page, [
     listed(TOUCHED, 'The touched question', '2026-10-24T10:02:00Z'),
   ])
   await page.route('**/api/modules/planning/requests?*', (route) =>
     route.fulfill({ status: 500, json: {} }),
   )
   // From the keyboard, which rings it: the owner chose no ring after a pointer action.
-  await dialog.getByRole('button', { name: 'Refresh', exact: true }).press('Enter')
-  const failure = dialog.locator('.request-toolbar .request-error')
+  await section.getByRole('button', { name: 'Refresh', exact: true }).press('Enter')
+  const failure = section.locator('.request-toolbar .request-error')
   await expect(failure).toBeFocused()
   await expect(failure).toHaveCSS('outline-style', 'solid')
   // The 4px a failed send keeps its ring at too; 2px touched the letters.

@@ -110,7 +110,6 @@ const props = defineProps<{
   openCard?: string
   /** An address asked the open card to go to its waiting question. */
   questionAsked?: boolean | string
-  requestsOpen?: boolean
   suspended?: boolean
 }>()
 
@@ -169,9 +168,12 @@ const portfolioShown = computed(() => props.scope.kind === 'global' || missingSp
 const directory = usePlanningPortfolio()
 
 // After an answer or a visit to a board the waiting counts may have changed.
-watch([() => props.requestsOpen, () => props.suspended], ([open, hidden], [wasOpen, wasHidden]) => {
-  if (!open && !hidden && (wasOpen || wasHidden) && portfolioShown.value) void directory.load()
-})
+watch(
+  () => props.suspended,
+  (hidden) => {
+    if (!hidden && portfolioShown.value) void directory.load()
+  },
+)
 /**
  * The panel reads the status. Keep the model beside it so status changes do not
  * copy the whole space into the panel's payload.

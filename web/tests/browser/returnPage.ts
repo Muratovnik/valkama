@@ -14,10 +14,12 @@ import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { goalRow, volumesAnswer } from '../support/volumesDouble.ts'
 import { NOW, WORLD } from './analyticsPage.ts'
+import { requestsRow } from './inboxPage.ts'
 import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import type { LiveStreams } from './liveWorkPage.ts'
 import { identity, planningReadModel, spaceRef, spaceScope, workItem } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
+import { asked, installQuestions } from './questionBackend.ts'
 import { itemAnswer } from './servedAnswers.ts'
 import { serveTwoSpaces } from './twoSpaces.ts'
 import { visibleWorkspace } from './workspacePage.ts'
@@ -36,7 +38,7 @@ export const CARDS = Array.from({ length: 12 }, (_, index) => ({
 export const openTabs = (page: Page) =>
   page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
 export const destination = (page: Page, module: ModuleId) =>
-  page.locator(`.nav-item.module-${module}`)
+  module === 'requests' ? requestsRow(page) : page.locator(`.nav-item.module-${module}`)
 const conversationRow = (page: Page) => page.locator(`[data-nav-session="${SESSION}"]`)
 
 export async function choose(page: Page, name: RegExp | string) {
@@ -72,6 +74,19 @@ export async function serveSections(page: Page) {
         })
       : route.fallback()
   })
+  await installQuestions(
+    page,
+    CARDS.map(({ work_item_id, reference, title }, index) => ({
+      ...asked({
+        request_id: identity(1000 + index),
+        work_item_id,
+        reference,
+        title,
+        prompt: `What of part ${index + 1}?`,
+      }),
+      target: { space_ref: spaceRef, reference, writable: true },
+    })),
+  )
   const decisions = decisionsDouble(decisionsBack(60, NOW))
   await page.route('**/api/planning/decisions?*', (route) =>
     route.fulfill({ json: decisions.read(new URL(route.request().url()).searchParams) }),

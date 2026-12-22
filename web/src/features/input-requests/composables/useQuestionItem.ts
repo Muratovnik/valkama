@@ -13,7 +13,8 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
  * The card a question is about, for a kind whose content is the card itself: a review's outcome,
  * a goal's description and conditions, a task's description. The question carries none of them.
  *
- * It is read when the question first comes into view. A visible review also reads again with a
+ * It is read when the question first comes into view, and the question's answers wait for it
+ * (`RequestKindSubject`). A visible review also reads again with a
  * refreshed queue entry, since other edits can invalidate its runs. A list of a hundred questions
  * reads the cards of those the person reaches and not every one at its opening. A read that fails
  * says so in the content; the question can still be answered from its own words.

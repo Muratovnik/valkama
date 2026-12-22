@@ -7,6 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installAlerts, READINESS_CASES } from './alertsFixtures.ts'
 import { installBackend } from './backend.ts'
+import { requestsRow, requestsSection } from './inboxPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { REFUSED_TRIAL } from './served/alerts.ts'
@@ -213,9 +214,11 @@ test('a page reports the open card by its id and the open list, then that neithe
   await expect.poll(() => heard.at(-1)?.work_item_id).toBeNull()
 
   await page.goto(BOARD)
-  await page.getByRole('button', { name: /^Needs my answer/ }).click()
+  await requestsRow(page).click()
   await expect.poll(() => heard.at(-1)?.hub_open).toBe(true)
   await page.keyboard.press('Escape')
+  await expect(requestsSection(page)).toBeVisible()
+  await page.getByRole('button', { name: 'Close Needs my answer', exact: true }).click()
   await expect.poll(() => heard.at(-1)?.hub_open).toBe(false)
 })
 

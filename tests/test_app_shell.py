@@ -289,7 +289,7 @@ class AppShellTests(unittest.TestCase):
         status, modules = app_shell.handle_get(self.conn, self.db, app_shell.MODULES_PATH, {})
         self.assertEqual(200, status)
         self.assertEqual(
-            ["analytics", "decisions", "memory", "planning", "settings", "volumes"],
+            ["analytics", "decisions", "memory", "planning", "requests", "settings", "volumes"],
             [item["manifest"]["module_id"] for item in modules["modules"]],
         )
         with self.assertRaises(ui_state.PlatformHttpError):

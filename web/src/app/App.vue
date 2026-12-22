@@ -7,7 +7,6 @@ import AppContextBar from '@/app/components/AppContextBar.vue'
 import AppDocumentPage from '@/app/components/AppDocumentPage.vue'
 import AppModuleStage from '@/app/components/AppModuleStage.vue'
 import AppNotice from '@/app/components/AppNotice.vue'
-import AppRequestsHub from '@/app/components/AppRequestsHub.vue'
 import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
 import AppTranscriptReader from '@/app/components/AppTranscriptReader.vue'
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
@@ -27,6 +26,7 @@ import { usePlatformEntryRestore } from '@/app/composables/usePlatformEntryResto
 import { usePlatformLiveFeed } from '@/app/composables/usePlatformLiveFeed.ts'
 import { DEFAULT_ROUTE, usePlatformNavigation } from '@/app/composables/usePlatformNavigation.ts'
 import { usePlatformReadModels } from '@/app/composables/usePlatformReadModels.ts'
+import { useRequestsSection } from '@/app/composables/useRequestsSection.ts'
 import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
 import { useShellKeys } from '@/app/composables/useShellKeys.ts'
 import { useShellNotice } from '@/app/composables/useShellNotice.ts'
@@ -37,12 +37,13 @@ import { useWorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
 import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
 import {
+  barless,
   hidesProjects,
   hidesScopes,
   isBoard,
-  overview,
   prefetchModule,
   primaryReport,
+  readsBeside,
   reportModule,
 } from '@/app/moduleViews.ts'
 
@@ -53,6 +54,7 @@ import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.vue'
 
 import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
+import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
 import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 import SessionContext from '@/features/session-open/SessionContext.vue'
 import SpaceWindow from '@/features/space-window/SpaceWindow.vue'
@@ -121,27 +123,19 @@ const {
 watch(activeModule, prefetchModule, { immediate: true })
 
 // A task opened from the finder, the questions or a text: see the composable.
-const {
-  finderOpen,
-  finderText,
-  findText,
-  requestsOpen,
-  requestsReader,
-  requestsVisible,
-  requestsScope,
-  openRequests,
-  pendingRequestCount,
-  openRoute,
-  openTarget,
-} = useGlobalWorkActions(writeRoute, questionsAsked, cardQuestionAsked, {
-  inPlace: (target) =>
-    cardInPlace(
-      activeManifest.value,
-      { ...route.value, state: stateForEntity(route.value) },
-      target,
-    ),
-  canFind: () => documentPage.value === null,
-})
+const { finderOpen, finderText, findText, openTarget } = useGlobalWorkActions(
+  writeRoute,
+  cardQuestionAsked,
+  {
+    inPlace: (target) =>
+      cardInPlace(
+        activeManifest.value,
+        { ...route.value, state: stateForEntity(route.value) },
+        target,
+      ),
+    canFind: () => documentPage.value === null,
+  },
+)
 const mainContent = ref<HTMLElement | null>(null)
 const focusMainContent = () => placeFocus(mainContent.value)
 
@@ -233,6 +227,7 @@ const {
   close,
   compact,
   current,
+  entries,
   groupAction,
   keepFocusedTab,
   layout,
@@ -261,10 +256,28 @@ const {
   ready: workspaceReady,
   manifests: () => modules.value,
   history: useWorkspaceHistory(repeatRoute),
+  moduleDirty: (address) => requests.dirty(address),
   moduleHoldsDialog: (key) => moduleViews.get(key)?.suspendedDialog ?? false,
   write: writeRoute,
   translate: moduleName,
 })
+// What waits for an answer, in its own tab and counted in the navigation: see the composable.
+const requests = useRequestsSection({
+  active,
+  ready: workspaceReady,
+  resume,
+  select,
+  tabs: entries,
+  updateState,
+  visible: visibleKeys,
+  write: writeRoute,
+})
+// Asked for by the desktop app, whose window may have the finder open.
+watch(questionsAsked, () => {
+  finderOpen.value = false
+  openRequests()
+})
+const { count: pendingRequestCount, followed: fromQuestions, open: openRequests } = requests
 const workspaceMinimum = computed(() => minimumSize(layout.value).width)
 const pairedWorkspace = computed(() => workspaceReady.value && layout.value.kind === 'split')
 const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
@@ -282,7 +295,7 @@ function boardVisible(key: string) {
 const openCardId = computed(() => card.value?.selectedId ?? moduleStage.value?.openCardId ?? null)
 useAlertPresence(
   () => openCardId.value,
-  () => requestsVisible.value,
+  () => requests.shown.value,
 )
 const planningConnection = computed(
   () =>
@@ -301,8 +314,11 @@ function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
   if (entity) openEntity(address, entity, key)
   else remove(key)
 }
-const navigateModule = (module_id: ModuleId) =>
-  module_id === 'planning' ? goHome() : resume({ module_id, scope: operatingScope.value })
+function navigateModule(module_id: ModuleId) {
+  if (module_id === 'planning') goHome()
+  else if (module_id === REQUESTS_MODULE) openRequests()
+  else resume({ module_id, scope: operatingScope.value })
+}
 const openFromRail = (next: PlatformRoute) =>
   next.entity ? writeRoute(next) : resume(next, resumeScope)
 function readSession(target: TranscriptTarget, title: string, space: string) {
@@ -434,27 +450,18 @@ const { openSession, sessionContext, sessionActor, detailsOnly, sessionTranscrip
 const { documentView, openDocument } = useAppDocuments([
   activeModule,
   () => JSON.stringify(route.value.entity),
-  requestsOpen,
 ])
 useDocumentOpening(say, (document) => {
-  if (
-    overlayTop() !== null ||
-    requestsVisible.value ||
-    sessionContext.value ||
-    transcript.value ||
-    !workspaceReady.value
-  )
+  if (overlayTop() !== null || sessionContext.value || transcript.value || !workspaceReady.value)
     return openDocument(document)
-  const editor = window.document.activeElement?.closest<HTMLElement>('[data-workspace-card]')
-  openLink({ kind: 'document', document }, editor?.dataset.workspaceCard)
+  const from = window.document.activeElement?.closest<HTMLElement>('[data-reads-beside]')
+  openLink({ kind: 'document', document }, from?.dataset.readsBeside)
   return true
 })
 provideOpenNotice(say)
 function followTranscript(target: TranscriptSelection, source?: string) {
   if (!workspaceReady.value) return false
-  const suspend = requestsVisible.value
-  openTranscript(target, overlayTop() === null ? source : undefined)
-  if (suspend) requestsReader.value = active.value
+  requests.follow(() => openTranscript(target, overlayTop() === null ? source : undefined))
   return true
 }
 async function expandPreview(target: TranscriptTarget) {
@@ -462,11 +469,6 @@ async function expandPreview(target: TranscriptTarget) {
   await nextTick()
   followTranscript(target)
 }
-const fromQuestions = (key: string) => requestsReader.value === key
-watch(tabs, (rows) => {
-  if (requestsReader.value && !rows.some((row) => row.key === requestsReader.value))
-    requestsReader.value = ''
-})
 const transcript = provideTranscriptOpening(
   (actor, source, preview) =>
     void openSession(actor.session_id, { actor, source, mode: preview ? 'preview' : 'read' }),
@@ -492,7 +494,6 @@ useAppReferenceLinks({
     activeGroup.value,
     sessionContext.value,
     transcript.value,
-    requestsVisible.value,
     documentView.place.value,
   ],
   spaces: () => contextReady.value?.spaces ?? [],
@@ -626,7 +627,7 @@ const { resumeScope } = usePlatformEntryRestore({
             <template v-if="tab.asleep" />
             <template v-else-if="tab.kind === 'module'">
               <h1
-                v-if="overview(tab.route)"
+                v-if="barless(tab.route)"
                 class="visually-hidden"
               >
                 {{ moduleName(tab.manifest) }}
@@ -649,6 +650,7 @@ const { resumeScope } = usePlatformEntryRestore({
               <div
                 class="module-stage"
                 :class="{ 'report-stage': reportModule(tab.route.module_id) }"
+                :data-reads-beside="readsBeside(tab)"
               >
                 <AppModuleStage
                   :ref="(view) => registerModule(tab.key, view as ModuleView | null)"
@@ -657,7 +659,6 @@ const { resumeScope } = usePlatformEntryRestore({
                   :suspended="!boardVisible(tab.key)"
                   :dialogs-suspended="!visible || !workspaceReady"
                   :active-tab="active"
-                  :requests-open="requestsVisible"
                   :question-asked="false"
                   :module-title="moduleName(tab.manifest)"
                   :scope="tab.route.scope"
@@ -680,6 +681,7 @@ const { resumeScope } = usePlatformEntryRestore({
                       )
                   "
                   @requests="openRequests"
+                  @select="(target) => openTarget(target)"
                   @state="(state, mode) => updateState(tab.key, state, mode)"
                   @locale="selectLocale"
                 />
@@ -690,6 +692,7 @@ const { resumeScope } = usePlatformEntryRestore({
               class="module-stage"
               :data-workspace-reader="tab.key"
               :data-workspace-card="tab.cardKey"
+              :data-reads-beside="tab.cardKey"
               :data-workspace-link="tab.linkKey"
             >
               <PlanningCardOverlay
@@ -721,7 +724,7 @@ const { resumeScope } = usePlatformEntryRestore({
                 :return-to-questions="fromQuestions(tab.key)"
                 :openings="tab.openings"
                 @named="(name) => nameConversation(tab.key, name)"
-                @questions="requestsReader = ''"
+                @questions="requests.back"
                 @details="
                   openSession(tab.target.session_id, { actor: tab.target, mode: 'details' })
                 "
@@ -776,18 +779,6 @@ const { resumeScope } = usePlatformEntryRestore({
     @navigate="navigateFromFinder"
     @close="finderOpen = false"
     @select="openTarget"
-  />
-  <AppRequestsHub
-    v-if="documentPage === null"
-    :open="requestsOpen"
-    :suspended="Boolean(requestsReader)"
-    :primary-scope-id="contextReady?.primary.data_scope_id"
-    :scope="requestsScope"
-    @narrow="requestsScope = $event"
-    @close="requestsOpen = false"
-    @select="openTarget"
-    @open="openRoute"
-    @count="(count) => (pendingRequestCount = count)"
   />
   <DocumentDrawer
     v-if="documentPage === null"

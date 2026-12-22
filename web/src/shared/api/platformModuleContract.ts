@@ -6,6 +6,7 @@ export const DEFAULT_MODULE_STATE_BYTES = 2048
 
 export const PLATFORM_MODULE_IDS = [
   'planning',
+  'requests',
   'analytics',
   'decisions',
   'volumes',

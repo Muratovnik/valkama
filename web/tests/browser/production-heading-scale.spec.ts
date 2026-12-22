@@ -23,6 +23,7 @@ import { REVIEW_PROMPT, reviewFields } from '../support/reviewQuestion.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
@@ -204,13 +205,11 @@ test("a question's groups stand under the card's discussion and in the questions
   ])
 
   await page.keyboard.press('Escape')
-  await page.locator('.app-nav .work-action').filter({ hasText: 'Ждут моего ответа' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Ждут моего ответа' })
-  await expect(dialog.locator('.request-group-title').first()).toBeVisible()
-  await expectScale(page, "the questions' dialog", [
-    ["the dialog's name", '[role=dialog] .overlay-header-name', 'module'],
-    ['a task asking', '[role=dialog] .request-title', 'section'],
-    ["a question's group", '[role=dialog] .request-group-title', 'group'],
+  const section = await firstOnShow(await openRequests(page))
+  await expect(section.locator('.request-group-title').first()).toBeVisible()
+  await expectScale(page, 'the questions that wait', [
+    ['a task asking', '.inbox .request-title', 'section'],
+    ["a question's group", '.inbox .request-group-title', 'group'],
   ])
 })
 

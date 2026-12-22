@@ -148,8 +148,8 @@ test('a reference in a question shows the kind at 4.5:1 on the hover card, the l
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const { dialog } = await openHub(page, [held(12, 'A goal to read', { kind: 'goal' })])
-  await rest(page, reference(dialog, 'MAIN-12'))
+  const { section } = await openHub(page, [held(12, 'A goal to read', { kind: 'goal' })])
+  await rest(page, reference(section, 'MAIN-12'))
   const mark = card(page).locator('[data-facet="kind"]')
   await expect(mark.locator('.facet-glyph')).toHaveCSS('color', DEFAULTS.goal)
   await expect(mark.locator('.facet-word')).toHaveCSS('color', DEFAULTS.goal)

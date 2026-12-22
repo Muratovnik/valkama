@@ -1,38 +1,47 @@
+/** The way through the questions: which place each press and each key asks for. */
 import { mount } from '@vue/test-utils'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 
 import RequestNavigator from '@/features/input-requests/components/RequestNavigator.vue'
 
-import { i18n } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
-it('steps to the inside edge even when native scrolling leaves room for focus', async () => {
-  const scroller = document.createElement('div')
-  scroller.style.scrollPaddingTop = '5px'
-  Object.defineProperties(scroller, {
-    clientTop: { value: 1 },
-    clientHeight: { value: 300 },
-    scrollHeight: { value: 900 },
+let wrapper: ReturnType<typeof navigator> | undefined
+afterEach(() => wrapper?.unmount())
+
+function navigator(at: number, total: number, left: number | null = null) {
+  return mount(RequestNavigator, {
+    props: { at, left, total },
+    global: { plugins: [createAppI18n('en')] },
   })
-  scroller.getBoundingClientRect = () => new DOMRect(0, 20, 400, 300)
-  const scroll = vi.fn()
-  scroller.scrollTo = scroll
-  const block = document.createElement('div')
-  block.dataset.requestWaiting = ''
-  block.style.scrollMarginTop = '16px'
-  block.getBoundingClientRect = () => new DOMRect(0, 320, 400, 80)
-  Object.defineProperty(block, 'getClientRects', { value: () => [block.getBoundingClientRect()] })
-  scroller.append(block)
-  document.body.append(scroller)
-  const wrapper = mount(RequestNavigator, {
-    props: { scroller, total: 1 },
-    global: { plugins: [i18n] },
-  })
-  try {
-    await new Promise(requestAnimationFrame)
-    await wrapper.get('button').trigger('keydown', { key: 'Home' })
-    expect(scroll).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 299 }))
-  } finally {
-    wrapper.unmount()
-    scroller.remove()
-  }
+}
+
+it('steps by its arrows, the keys from any of its controls, and stops at both ends', async () => {
+  wrapper = navigator(1, 3)
+  expect(wrapper.get('[aria-live]').text()).toBe('Question 2 of 3')
+  const count = wrapper.get('button')
+  await wrapper.get('button[aria-label="Previous question"]').trigger('click')
+  await wrapper.get('button[aria-label="Next question"]').trigger('click')
+  for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End']) await count.trigger('keydown', { key })
+  expect(wrapper.emitted('go')).toEqual([[0], [2], [0], [2], [0], [2]])
+  await wrapper.setProps({ at: 2 })
+  await wrapper.get('button[aria-label="Next question"]').trigger('click')
+  await count.trigger('keydown', { key: 'End' })
+  await count.trigger('keydown', { key: 'Home', ctrlKey: true })
+  expect(wrapper.emitted('go')).toHaveLength(6)
+  await count.trigger('click')
+  expect(wrapper.emitted('answer')).toHaveLength(1)
+})
+
+it('says how many wait over a question that does not, and steps on from its place', async () => {
+  wrapper = navigator(1, 3, 2)
+  expect(wrapper.get('[aria-live]').text()).toBe('Waiting for an answer: 2')
+  await wrapper.get('button[aria-label="Next question"]').trigger('click')
+  expect(wrapper.emitted('go')).toEqual([[2]])
+  wrapper.unmount()
+  // One opened from the day's answers has no place on the way.
+  wrapper = navigator(-1, 2, 2)
+  expect(wrapper.get('[aria-live]').text()).toBe('Waiting for an answer: 2')
+  await wrapper.get('button[aria-label="Next question"]').trigger('click')
+  expect(wrapper.emitted('go')).toEqual([[0]])
 })

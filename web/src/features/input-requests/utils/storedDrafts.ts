@@ -1,0 +1,27 @@
+/** A question's draft as the window keeps it over a refresh, on a card and in the queue alike. */
+import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
+
+import { strictObject, z } from '@/shared/api/contract.ts'
+
+const field = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/u)
+const text = z.string().max(8000)
+const pending = strictObject({
+  note: text,
+  comments: z.record(field, text),
+  answers: z.record(field, z.union([text, z.boolean(), z.array(z.string().max(64)).max(20)])),
+  changing: z.null(),
+})
+
+/** The draft's text for the storage; null for one it does not keep, a change of a given answer. */
+export const storedDraft = (draft: RequestDraft) =>
+  pending.safeParse(draft).success ? JSON.stringify(draft) : null
+
+export function readStoredDraft(source: string | undefined): RequestDraft | null {
+  if (!source) return null
+  try {
+    return pending.safeParse(JSON.parse(source)).data ?? null
+  } catch {
+    // Corrupt tab state must never prevent opening the original question.
+    return null
+  }
+}
