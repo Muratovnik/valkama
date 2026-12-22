@@ -378,11 +378,6 @@ defineExpose({ show })
     vertical-align: middle;
     padding-block: var(--space-3);
   }
-
-  &:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
-  }
 }
 
 .volumes-goal-progress {

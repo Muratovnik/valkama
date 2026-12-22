@@ -791,11 +791,6 @@ const showTable = () => table.value?.reveal()
   vertical-align: top;
 }
 
-.context-row:focus-visible {
-  outline: var(--size-focus-ring) solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-
 .context-name {
   color: var(--color-text);
   font: inherit;

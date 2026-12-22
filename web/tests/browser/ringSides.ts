@@ -90,3 +90,48 @@ export async function ringMissing(page: Page, name: string, ringed = page.locato
     ? Object.entries(sides).flatMap(([side, count]) => (count > 0 ? [] : [`${name} ${side}`]))
     : [`${name} unread`]
 }
+
+/**
+ * The sides at which the screen shows none of a ring drawn inside a box's own edge, by the pixel
+ * at each side's middle: a cell held over a scrolled row hides the row's own outline there.
+ */
+export async function insetRingMissing(page: Page, ringed: Locator) {
+  const { box, color } = await ringed.evaluate((mark) => {
+    const probe = document.createElement('i')
+    probe.style.color = 'var(--color-focus-ring)'
+    document.body.append(probe)
+    const { color } = getComputedStyle(probe)
+    probe.remove()
+    const { bottom, left, right, top } = mark.getBoundingClientRect()
+    return { box: { bottom, left, right, top }, color }
+  })
+  const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+  const sides = {
+    bottom: { x: middle.x, y: box.bottom - 1 },
+    left: { x: box.left + 1, y: middle.y },
+    right: { x: box.right - 1, y: middle.y },
+    top: { x: middle.x, y: box.top + 1 },
+  }
+  const missing: string[] = []
+  for (const [side, { x, y }] of Object.entries(sides)) {
+    const clip = { height: 1, width: 1, x: Math.floor(x), y: Math.floor(y) }
+    const picture = await page.screenshot({ clip })
+    const off = await page.evaluate(
+      async ({ color, source }) => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${source}`
+        await image.decode()
+        const brush = document.createElement('canvas').getContext('2d')
+        if (!brush) return Number.POSITIVE_INFINITY
+        brush.drawImage(image, 0, 0)
+        brush.fillStyle = color
+        brush.fillRect(1, 0, 1, 1)
+        const { data } = brush.getImageData(0, 0, 2, 1)
+        return [0, 1, 2].reduce((sum, at) => sum + Math.abs(data[at] - data[at + 4]), 0)
+      },
+      { color, source: picture.toString('base64') },
+    )
+    if (off >= 60) missing.push(side)
+  }
+  return missing
+}
