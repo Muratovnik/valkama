@@ -11,6 +11,7 @@
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
+import { motionsEnded } from './frames.ts'
 import { inboxTab } from './inboxPage.ts'
 import { everyKind, groupProposing, ofPurpose, openKinds } from './questionKindsPage.ts'
 import { expectInside } from './requestRow.ts'
@@ -30,17 +31,26 @@ const movedIn = () =>
 
 const MENU = /^(?:Ещё ответы|More answers)$/u
 
-/** The record's answers inside its row, the last of them ending it and a menu beside an answer. */
+/**
+ * The record's answers inside its row, the last of them ending it and a menu beside an answer. The
+ * boxes are read in one frame: a record reads the rest of its content once in view, and its growth
+ * between two reads would look like an answer on another line.
+ */
 async function endsRow(record: Locator, what: string) {
   const row = record.locator('.request-actions')
   await expectInside(row, what)
-  const buttons = record.locator('.request-pair').getByRole('button')
-  const [rowBox, last] = await Promise.all([row.boundingBox(), buttons.last().boundingBox()])
-  if (!rowBox || !last) throw new Error(`${what}: the row or its last answer is not drawn`)
-  expect(Math.abs(last.x + last.width - (rowBox.x + rowBox.width)), what).toBeLessThanOrEqual(1)
-  if ((await buttons.and(record.getByRole('button', { name: MENU })).count()) === 0) return
-  const beside = await buttons.nth(-2).boundingBox()
-  expect(beside?.y, `${what}: the menu on a line of its own`).toBe(last.y)
+  const { end, tops } = await row.evaluate((node) => {
+    const boxes = [...node.querySelectorAll<HTMLElement>('.request-pair button')]
+      .filter((button) => button.getClientRects().length > 0)
+      .map((button) => button.getBoundingClientRect())
+    const gap = node.getBoundingClientRect().right - (boxes.at(-1)?.right ?? Number.NaN)
+    return { end: Math.abs(gap), tops: boxes.map(({ top }) => top) }
+  })
+  expect(tops.length, `${what}: the answers are drawn`).toBeGreaterThan(0)
+  expect(end, what).toBeLessThanOrEqual(1)
+  const menu = record.locator('.request-pair').getByRole('button', { name: MENU })
+  if ((await menu.count()) === 0) return
+  expect(tops.at(-2), `${what}: the menu on a line of its own`).toBe(tops.at(-1))
 }
 
 for (const locale of ['ru', 'en'] as const)
@@ -103,6 +113,8 @@ for (const locale of ['ru', 'en'] as const)
       const approve = group.getByRole('button', { name: words.approve, exact: true })
       const mark = group.getByRole('checkbox', { name: words.mark })
       await approve.scrollIntoViewIfNeeded()
+      // The window slides into place as it opens and takes the question with it.
+      await motionsEnded(group)
       const places = () => Promise.all([approve.boundingBox(), mark.boundingBox()])
       const before = await places()
       await group.getByText(words.mark, { exact: true }).click()
