@@ -139,11 +139,20 @@ From a writable board or list, choose **Bulk edit tasks…**.
   every open local match and drops selections outside the filter. **Replace
   with all matches, closed too** adds the closed ones.
 
-Choose the change, enter its value and preview the old and new values.
-The Apply count excludes tasks already at that value.
+Choose what to change: labels to add, labels to remove, a priority, or all
+of them in one pass. The preview says how many tasks each part changes and
+shows the old and new values of each task.
+The Apply count excludes tasks already at those values.
 You can pause after the current task. Continue in the same dialog to apply
 the remaining changes. Each row has its own revision and result. If it changed meanwhile, read the current version and decide whether
 to apply that row again. A label that would also accept the task is refused.
+
+**Undo all** returns the whole pass at once. It stands in the results and,
+after you close the window or reload the page, in a strip under the board or
+list for 24 hours or until your next bulk edit. The pass is remembered in the
+browser where you made it. Undo returns only what the pass changed: a priority
+someone changed later stays, and so do later edits of other fields. The window
+lists each task it left and why.
 
 ## Several changes in one call
 

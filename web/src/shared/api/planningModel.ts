@@ -33,6 +33,7 @@ import { eventSchema } from '@/shared/api/planningEventActions.ts'
 import {
   lapsedClaimField,
   recordObject,
+  stepText,
   waitingShape,
   withheldField,
 } from '@/shared/api/planningRecordRules.ts'
@@ -107,7 +108,6 @@ const workflowStateSchema = strictObject({ ...stateShape, position: positiveInt(
 export const CLAIM_STATES = ['live', 'stale', 'unconfirmed'] as const
 const claimStateField = () => enumField(CLAIM_STATES).nullable()
 
-const stepText = () => boundedText(/^[^\u{0}]{1,1000}$/u, 1000)
 const checklistStepSchema = strictObject({
   id: boundedText(UUID, 36),
   text: stepText(),

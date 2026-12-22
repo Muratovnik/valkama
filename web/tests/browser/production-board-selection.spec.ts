@@ -11,9 +11,11 @@ import { test } from './test.ts'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 async function preview(page: Page) {
-  await button(page, 'Add label').click()
+  await page.getByRole('button', { name: /^Choose action/u }).click()
   const dialog = page.getByRole('dialog', { name: 'Bulk edit tasks' })
-  await dialog.getByRole('textbox', { name: 'Label', exact: true }).fill('delivery')
+  await expect(dialog.getByRole('combobox', { name: 'Add labels', exact: true })).toBeFocused()
+  // Typed and not chosen from the list: the press on Preview keeps it.
+  await page.keyboard.type('delivery')
   await dialog.getByRole('button', { name: /^Preview/u }).click()
   return dialog
 }

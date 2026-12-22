@@ -109,6 +109,10 @@ test('an item is created with a goal found by search, a label the space has and 
   await expect(offered).toHaveCount(0)
   await expect(dialog).toBeVisible()
 
+  const conditions = dialog.getByRole('textbox', { name: 'Conditions', exact: true })
+  await conditions.fill('- [ ] It opens\n\n- It closes')
+  await expect(conditions).toHaveAccessibleDescription('Will add 2 conditions.')
+
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).not.toHaveProperty('state')
@@ -116,6 +120,7 @@ test('an item is created with a goal found by search, a label the space has and 
     title: 'Ship the parser',
     labels: ['platform', labelAtLimit],
     parent: 'MAIN-12',
+    checklist: ['It opens', 'It closes'],
   })
 })
 

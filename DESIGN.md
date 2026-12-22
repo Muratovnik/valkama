@@ -456,13 +456,20 @@ and only fades the end of a strip that scrolls on past it.
   `production-choice-marks.spec.ts` compares each row with its button.
 - **A form asks in the order the card reads.** The new-task dialog asks for the title,
   then the kind and the priority, then the project and the labels, then the parent on a
-  row of its own, and the description last: its rows come from `FACET_ORDER`
-  (`COMPOSER_ROWS`), the order every surface reads an item's facets in, the project before
-  the labels as what the work changes before how it is marked, and the description follows
-  the facts as it does on the card. The project and the labels share a row where each has
-  240px and stand one under the other on a phone, where a chip and the input took two lines
-  in half the dialog; the project is named above its input as the labels are, so the two
-  inputs stand level. It used to ask for the description between the two pairs.
+  row of its own, then the description, and the conditions last: its rows come from
+  `FACET_ORDER` (`COMPOSER_ROWS`), the order every surface reads an item's facets in, the
+  project before the labels as what the work changes before how it is marked, and the
+  description follows the facts, and the conditions the description, as they do on the
+  card. The project and the labels share a row where each has 240px and stand one under
+  the other on a phone, where a chip and the input took two lines in half the dialog; the
+  project is named above its input as the labels are, so the two inputs stand level. It
+  used to ask for the description between the two pairs.
+- **A line is a condition.** «Условия» in the new-task dialog is a plain text field: each line
+  becomes a step of the new item's checklist, in order, in the same write as the item. An empty
+  line is none, and the mark of a pasted list («-», «- [ ]», «1.») is dropped, so the hint under
+  the field says how many conditions the text makes. The server's limits, 100 conditions of 1000
+  characters, are said over the dialog's foot while the text breaks one, naming the line and by
+  how much, and the create button waits; the text is never cut (`conditionLines`).
 - **Keep the whole label.** In the new item, on the card, in a bulk change and in
   participation settings, a label can have 64 Unicode code points after trimming.
   Leave longer text available to edit and explain the limit before a change.
@@ -1152,6 +1159,17 @@ and its button stay in the top bar, reachable without opening either panel.
 Selecting tasks in bulk takes open work: «Открытые на экране» and «Открытые по фильтру» name how many
 open tasks each takes, and closed ones are added only by «Вместе с закрытыми», which stands where the
 filter matches any.
+One pass changes the labels and the priority: «К действию» opens one step with the labels to add, the
+labels to take off, offered from those the selected tasks carry, and the priority, «Не менять» until
+one is chosen. Focus starts in the labels to add, and a label typed there and not chosen from the
+list is kept when focus leaves the field. The preview leads with what each part changes and on how
+many tasks, then says each task's old and new values; a task is written in one write.
+«Вернуть все» takes the whole pass back in one press, from its results and, once its window has
+closed and after a reload, from a strip under the view that says how many tasks it changed and until
+when it can be returned: a day, or until the next pass, in this browser. Putting the strip away
+drops the offer. The return takes back only what the pass set. A priority somebody has changed since,
+a label whose return would accept the task or has no room, and a task that is gone stay as they are,
+each named with its reason; a write whose answer never came is offered again (`useBulkPass`).
 On the narrow Work bar the current view keeps its name. The bulk edit
 button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
