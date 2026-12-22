@@ -57,7 +57,7 @@ const KINDS = [
   },
   {
     prompt: 'The cancel question',
-    answers: ['Approve: cancel (1)', 'Don’t cancel'],
+    answers: ['Approve: cancel (2)…', 'Don’t cancel'],
     shows: 'MAIN-301',
   },
   {
@@ -115,9 +115,9 @@ for (const width of WIDTHS) {
     )
     // Cancel asks first: its first press writes nothing.
     const cancel = record('The cancel question')
-    await cancel.getByRole('button', { name: 'Approve: cancel (1)', exact: true }).click()
+    await cancel.getByRole('button', { name: 'Approve: cancel (2)…', exact: true }).click()
     await expect(cancel.getByRole('alert')).toHaveText(
-      'Confirm “Cancel (1)”: this work and the work listed above are cancelled.',
+      'Confirm “Cancel (2)”: this work and the work listed above are cancelled.',
     )
     expect(requests.writes).toHaveLength(1)
     await expect(dialog.getByRole('tablist', { name: 'Kinds of question' })).toBeVisible()

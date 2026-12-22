@@ -221,8 +221,8 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         reason: 'the export changed',
       },
     },
-    'An agent proposes changing the conditions of this goal.\n- remove «Old step»\n- «Write it» → «Write every field»\nIts reason: the export changed.',
-    'Агент предлагает изменить условия этой цели.\n- снять «Old step»\n- «Write it» → «Write every field»\nПричина: the export changed.',
+    'An agent proposes changing the conditions of this goal.\n- remove «Old step»\n- «Write it» → «Write every field»\n\nIts reason: the export changed.',
+    'Агент предлагает изменить условия этой цели.\n- снять «Old step»\n- «Write it» → «Write every field»\n\nПричина: the export changed.',
   ],
   [
     { key: 'group_asked', values: { count: 2, title: 'Export findings' } },

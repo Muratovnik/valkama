@@ -68,6 +68,7 @@ import { useUncoveredFocus } from '@/features/input-requests/composables/useUnco
 import { ANSWER_VERSION_LIMIT, unsentWords } from '@/features/input-requests/utils/answerChange.ts'
 import { unsentChoices, versionLines } from '@/features/input-requests/utils/answerDisplay.ts'
 import { crowdedOptions } from '@/features/input-requests/utils/optionDescriptions.ts'
+import { promptBeside } from '@/features/input-requests/utils/promptBeside.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
@@ -212,9 +213,10 @@ const {
 
 const waiting = computed(() => request.value.status === 'pending')
 const inForm = computed(() => waiting.value || changing.value)
-/** The prompt in the reader's language where the service composed it, else as written. */
+/** The prompt in the reader's language where the service composed it, else as written, without
+    what its kind's content says under it. */
 const composed = useComposedText()
-const prompt = computed(() => composed.prompt(request.value))
+const prompt = computed(() => composed.prompt(promptBeside(request.value)))
 /** What the form offers, a purpose's answer named as its buttons name it, which its prompt names. */
 const fields = computed(() => answeredFields(request.value, t, wordsOf(request.value)))
 /** The decision the draft would replace, also after a conflict was checked. */

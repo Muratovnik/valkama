@@ -114,11 +114,15 @@ interface Offer {
 
 /**
  * How many pieces of work an answer names beside its deed: the ticked findings of a group, where
- * the agent proposes to do or drop them or where some are unticked, and what else an agent's
- * cancel closes. None on the choice of another day, which writes nothing by itself.
+ * the agent proposes to do or drop them or where some are unticked, and all an agent's cancel
+ * takes, the work itself with what its card lists. None on the choice of another day, which writes
+ * nothing by itself.
  */
 function countOf(option: string, { entry, ticks, ticking }: Offer, approves: boolean) {
-  if (option === CANCEL) return entry.request.action?.cancel_list?.cancels.length || null
+  if (option === CANCEL) {
+    const others = entry.request.action?.cancel_list?.cancels.length
+    return others ? others + 1 : null
+  }
   if (!ticks || (option === LATER && !approves)) return null
   return (approves && option !== LATER) || ticking < ticks.total ? ticking : null
 }
@@ -148,8 +152,8 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
   const another = !approves && picksDay && proposal?.option === LATER
   const deed = another ? words.otherDay() : words.deed(option, day) || label
   const twoStep = ASKS_FIRST.has(option)
-  // «…» says a press asks for more; the agent's proposal to drop work says only what it approves.
-  const asksMore = picksDay || (twoStep && option !== CANCEL && !approves)
+  // «…» says a press asks for more, a day or a second word, whoever proposed the answer.
+  const asksMore = picksDay || twoStep
   const saying = (count: number | null) => {
     const said = count === null ? deed : words.counted(deed, count)
     const shown = asksMore ? words.opens(said) : said
