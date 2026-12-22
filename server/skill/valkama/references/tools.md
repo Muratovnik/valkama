@@ -686,10 +686,10 @@ An agent's move to a completed or cancelled state is also refused with
 neither its own last write on the item nor a notice from its Valkama hook, read
 while it held the item, came after the act. Without the hook, any agent's write
 counts. The refusal names what they did. The answer a cancel's
-`transition.following` names is left out, and so is what the owner's answer to a
-question on another item did here, such as accepting the tasks of a group, when your
-session asked that question and you were told of the answer; any other act still
-refuses it. A
+`transition.following` names is left out. So is, when you complete the item, what the
+owner's answer to a question on another item did here, such as accepting the tasks of a
+group, if your session asked that question and you were told of the answer; a cancel or
+a merge of such an item, and any other act, still refuse. A
 `comment` sent in the same `apply_work_item_changes` call does not lift it: write
 the comment in a call of its own, then close in the next. An agent's move that completes an
 item or takes it out of review is refused with `question` while a question to the

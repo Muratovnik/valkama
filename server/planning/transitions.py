@@ -315,7 +315,13 @@ def findings(
     if undecided:
         refusals.append(("acceptance_question", undecided))
     if closing:
-        spoke = person_spoke(conn, item, reference, following=following)
+        spoke = person_spoke(
+            conn,
+            item,
+            reference,
+            following=following,
+            completing=target["category"] == "completed",
+        )
         if spoke:
             refusals.append(("person_spoke", spoke))
     if target["category"] == "completed" and entering and item["kind"] == model.CONTAINER_KIND:
@@ -469,6 +475,7 @@ def person_spoke(
     reference: str,
     *,
     following: str | None = None,
+    completing: bool = False,
     act: str = "close",
 ) -> str:
     """What a person did that the agent closing this item has not been told.
@@ -485,7 +492,9 @@ def person_spoke(
     session and a marks file for it; a call without either, a client with no hook
     or a damaged file, answers to the item's window instead, which any agent's
     write ends. What the owner's answer to a question on another item did here is left
-    out for the session that asked it and was told of the answer (`_heard_answers`).
+    out of a completion by the session that asked it and was told of the answer
+    (`_heard_answers`): the work the answer took on is done. A cancel or a merge
+    undoes what the answer did, so there it still refuses.
     """
 
     if not calls.from_agent():
@@ -494,7 +503,7 @@ def person_spoke(
     own_call = None if own is None else own[0]
     work_item_id = str(item["work_item_id"])
     told = _told_through(conn, work_item_id)
-    spared = _heard_answers(conn, work_item_id, own_call)
+    spared = _heard_answers(conn, work_item_id, own_call) if completing else frozenset()
     if told is None:
         events = person_events.since_last_agent_write(
             conn, work_item_id, own_call=own_call, spared=spared

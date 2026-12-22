@@ -305,17 +305,22 @@ class AnsweredGroupTests(Harness):
         self.owner_answers()
         self.assertIn("The owner approved the proposal: take on 2 items.", self.hook())
         before = self.writes()
-        for task, state in zip(self.tasks, ("done", "cancelled"), strict=True):
-            answer = self.agent("apply_work_item_changes", **self.closing(task, state))
-            self.assertEqual(state, answer["state"]["key"])
+        for task in self.tasks:
+            answer = self.agent("apply_work_item_changes", **self.closing(task))
+            self.assertEqual("done", answer["state"]["key"])
             self.assertNotIn("overridden", answer)
         self.assertEqual(before + 2, self.writes())
 
-    def test_a_merge_of_a_task_the_answer_took_on_goes_through(self) -> None:
+    def test_a_cancel_or_a_merge_of_a_task_the_answer_took_on_refuses(self) -> None:
         self.owner_answers()
         self.hook()
         kept, merged = self.tasks
-        self.agent("merge_work_items", id=kept, items=[merged])
+        for refused in (
+            self.refused("apply_work_item_changes", **self.closing(merged, "cancelled")),
+            self.refused("merge_work_items", id=kept, items=[merged]),
+        ):
+            self.assertIn("[person_spoke]", refused)
+            self.assertIn(f"accepted with {self.goal}", refused)
 
     def test_a_later_write_on_the_goal_shows_the_asker_was_told_without_the_hook(self) -> None:
         os.remove(self.marks_file())
@@ -345,7 +350,7 @@ class AnsweredGroupTests(Harness):
         for said, (act, payload) in acts.items():
             with self.subTest(act=act):
                 self.person(f"/api/planning/work-item/{act}", payload)
-                message = self.refused("apply_work_item_changes", **self.closing(task, "cancelled"))
+                message = self.refused("apply_work_item_changes", **self.closing(task))
                 self.assertIn("[person_spoke]", message)
                 self.assertIn(said, message)
                 # Only the new act is quoted, and it holds its own task alone.

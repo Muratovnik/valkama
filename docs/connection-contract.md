@@ -5546,9 +5546,10 @@ close through as it does every guard and records `overridden` with
 still refuses.
 
 What the owner's answer to a question on another item did on this one, such as
-accepting the tasks of a group with its goal, is left out for a closing agent whose
-session asked that question and which was told of the answer: its own last write on the
-question's item, or its hook's place there, is that answer's call or a later one. The
+accepting the tasks of a group with its goal, is left out of a completion by an agent
+whose session asked that question and which was told of the answer: its own last write
+on the question's item, or its hook's place there, is that answer's call or a later
+one. A cancel or a merge undoes what the answer did, so there it still refuses. The
 call that carried the answer decides this: whatever it wrote here is left out, and a
 write of any other call of a person still refuses. For the agent that asked, and the
 orchestrator of its session, the hook's place on the question's item counts even where

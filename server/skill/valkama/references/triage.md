@@ -160,8 +160,9 @@ became of your proposal:
   put off, cancel or move the items back on your own because you proposed it; when
   new facts speak against the choice, ask with those facts.
 
-Told of the answer, you close or merge a task it moved without a comment first.
-Anything else the owner does on the task still stops the close.
+Told of the answer, you complete a task it moved without a comment first. To cancel
+or merge one, first write why as a comment on it; anything else the owner does on the
+task stops the close too.
 
 `do` accepts the goal and every task left ticked. `later` puts the goal off with
 the tasks under it until the date or the item. `drop` cancels the ticked tasks
