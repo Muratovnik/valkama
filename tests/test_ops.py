@@ -483,6 +483,27 @@ class DoctorBackupTests(unittest.TestCase):
         shutil.copyfile(before, self.path)
         self.assertEqual("backups-history-unknown", self.check()["presentation"]["code"])
 
+    def test_an_unchanged_snapshot_is_read_whole_once_a_day(self) -> None:
+        schema25.build(self.path)
+        point = pathlib.Path(store.migrate_release_3_1()["recovery_point"])
+        reading = store_backups.integrity_check
+        with (
+            mock.patch.object(store_backups, "integrity_check", side_effect=reading) as read,
+            mock.patch.object(doctor.time, "monotonic", return_value=1000.0) as clock,
+        ):
+            for _ in range(3):
+                self.assertEqual("backups-available", self.check()["presentation"]["code"])
+            self.assertEqual(1, read.call_count)
+            clock.return_value += 24 * 60 * 60
+            self.assertEqual("backups-available", self.check()["presentation"]["code"])
+            self.assertEqual(2, read.call_count)
+            # A changed file is read again, and one found damaged at every report.
+            os.utime(point, ns=(0, point.stat().st_mtime_ns + 1_000_000_000))
+            read.side_effect = RuntimeError("snapshot integrity check failed")
+            for _ in range(2):
+                self.assertEqual("backups-unreadable", self.check()["presentation"]["code"])
+            self.assertEqual(4, read.call_count)
+
     def test_a_quarantined_copy_is_not_a_recovery_point(self) -> None:
         schema25.build(self.path)
         report = store.migrate_release_3_1()

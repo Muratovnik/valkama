@@ -1104,13 +1104,32 @@ def _migration_label(conn: sqlite3.Connection) -> str | None:
     return None
 
 
+#: The snapshots this process read whole and found sound: size, time of change and when it
+#: read them. Nothing writes to a finished snapshot, and reading one takes seconds for each
+#: gigabyte, so the listener reads an unchanged file once a day and not for every report.
+_sound_snapshots: dict[str, tuple[int, int, float]] = {}
+_SOUND_SECONDS = 24 * 60 * 60
+
+
+def _read_snapshot_whole(path: str, conn: sqlite3.Connection) -> None:
+    """Raise when a page or a row of the snapshot is damaged; a refusal is never remembered."""
+
+    found = os.stat(path)
+    size, changed, read_at = _sound_snapshots.get(path, (-1, -1, 0.0))
+    now = time.monotonic()
+    if (size, changed) == (found.st_size, found.st_mtime_ns) and now - read_at < _SOUND_SECONDS:
+        return
+    store_backups.integrity_check(conn, source="snapshot")
+    if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise RuntimeError("snapshot has invalid foreign keys")
+    _sound_snapshots[path] = (found.st_size, found.st_mtime_ns, now)
+
+
 def _verify_migration_copy(path: str, label: str, owner: tuple[str, str]) -> None:
     with store.read_only(path, immutable=True) as conn:
         if store_backups.owner_identity(conn) != owner or _migration_label(conn) != label:
             raise RuntimeError("snapshot does not match the store or migration")
-        store_backups.integrity_check(conn, source="snapshot")
-        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
-            raise RuntimeError("snapshot has invalid foreign keys")
+        _read_snapshot_whole(path, conn)
         conn.execute("SELECT work_item_id, title FROM work_items LIMIT 0")
     store_backups.verify_pictures(path)
 
