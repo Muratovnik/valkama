@@ -18,6 +18,7 @@ const props = withDefaults(
   defineProps<{
     /** The holder as it was written. */
     holder: string
+    /** Say what a session holding it does now, and when it or a subagent last gave a sign. */
     activity?: boolean
     detail?: string
     executor?: Executor | null
@@ -49,6 +50,7 @@ const lines = computed(() => [props.holder, props.detail].filter(Boolean).join('
     :name="name"
     :actor="actor"
     :activity="activity"
+    :signal="props.activity"
     :detail="lines"
     :size="size"
     :variant="variant"

@@ -35,6 +35,15 @@ const progress = strictObject({
   state: z.enum(['ready', 'unavailable', 'unrecognized']),
   tools: z.array(strictObject({ name: key, description: key.optional() })).max(3),
 })
+const lastSign = strictObject({
+  state: z.enum(['ready', 'unavailable']),
+  /** When the journal was last written; null with none to read. */
+  at: key.nullable(),
+  /** The latest call's tool; null when the journal's end holds none. */
+  tool: key.nullable(),
+  /** Too long ago for work to be going on, by the limit the live queue uses. */
+  silent: z.boolean(),
+})
 const page = strictObject({
   state: z.enum(['ready', 'unavailable', 'reset']),
   entries: z.array(entry),
@@ -54,6 +63,7 @@ const detail = strictObject({
 
 export type TranscriptTarget = z.infer<typeof target>
 export type TranscriptEntry = z.infer<typeof entry>
+export type SessionSignal = z.infer<typeof lastSign>
 export type TranscriptChild = z.infer<typeof child>
 type Cursor = { before: string } | { after: string } | { detail: string }
 
@@ -82,6 +92,10 @@ export async function agentProgress(
   signal: AbortSignal,
 ) {
   return progress.parse(await read(target, { progress: 'tools' }, signal))
+}
+
+export async function sessionSignal(target: TranscriptTarget, signal: AbortSignal) {
+  return lastSign.parse(await read(target, { progress: 'signal' }, signal))
 }
 
 export async function transcriptPage(

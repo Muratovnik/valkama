@@ -12,10 +12,10 @@ from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO
 
-from . import sessions, transcript_roots
+from . import sessions, transcript_roots, utc_time
 from .executions import drivers
 from .hooks.normalize import normalize_path
-from .planning import agents, calls
+from .planning import agents, calls, leases, live_work
 from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Window, record
 
 _MAX_HEADER = 2 * 1024 * 1024
@@ -58,8 +58,8 @@ def _query(parameters: Mapping[str, list[str]]) -> dict[str, str]:
     ):
         raise InvalidQueryError
     if "progress" in fields and (
-        fields["progress"] != "tools"
-        or "agent_id" not in fields
+        fields["progress"] not in ("tools", "signal")
+        or (fields["progress"] == "tools" and "agent_id" not in fields)
         or fields.keys() & {"before", "after", "detail", "via"}
     ):
         raise InvalidQueryError
@@ -199,6 +199,8 @@ def _resolve(conn: sqlite3.Connection, fields: dict[str, str]) -> Source:
     root = parents[0]
     source, recorded = _root_source(conn, root, fields.get("client"))
     if "agent_id" not in fields:
+        if "progress" in fields and not source.live:
+            raise ValueError
         return source
     driver = source.driver
     client = driver.capabilities().client
@@ -357,6 +359,24 @@ def _empty(state: str) -> dict:
     }
 
 
+def _signal(window: Window) -> dict:
+    """When this live session or subagent last wrote to its journal, and its latest call.
+
+    The time is the file's, as `agents` reads a subagent's last sign. A session's own
+    `last_seen` says less: its subagents' hooks move it while its own turn hangs.
+    `silent` is `live_work`'s limit past which a turn, or a subagent, no longer runs.
+    """
+
+    now = int(leases.utc_now().timestamp() * 1_000_000_000)
+    limit = live_work.SUBAGENT_SILENT if window.source.agent else live_work.TURN_SILENT
+    return {
+        "state": "ready",
+        "at": utc_time.timestamp(window.modified),
+        "tool": window.last_tool(),
+        "silent": now - window.modified > limit.total_seconds() * 1_000_000_000,
+    }
+
+
 def read(
     conn: sqlite3.Connection, parameters: Mapping[str, list[str]], *, continuation: bool = False
 ) -> tuple[int, dict]:
@@ -370,12 +390,15 @@ def read(
     )
     if "progress" in fields:
         missing = 200, {"state": "unavailable", "tools": []}
+        if fields["progress"] == "signal":
+            missing = 200, {"state": "unavailable", "at": None, "tool": None, "silent": False}
     try:
         source = _resolve(conn, fields)
         with _verified(source, conn) as (verified, handle):
             window = Window(verified, handle, continuation=continuation)
             if "progress" in fields:
-                return 200, window.progress()
+                signal = fields["progress"] == "signal"
+                return 200, _signal(window) if signal else window.progress()
             if "detail" in fields:
                 return 200, window.detail(fields["detail"])
             page = window.page(fields.get("before", ""), fields.get("after", ""))

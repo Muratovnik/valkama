@@ -37,6 +37,7 @@ import {
   openWords,
 } from '@/features/session-open/openView.ts'
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
+import SessionSignal from '@/features/session-open/SessionSignal.vue'
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
@@ -75,6 +76,8 @@ const props = withDefaults(
     name?: string
     /** A list may need more than the usual start to distinguish its sessions. */
     sessionLabel?: string
+    /** Say when its holder last gave a sign, the executor's subagent where it names one. */
+    signal?: boolean
     size?: 'compact' | 'default' | 'inline'
     transcript?: boolean
     variant?: 'ghost' | 'primary' | 'text'
@@ -149,11 +152,19 @@ const shortId = computed(() => {
   return props.actor ? (props.sessionLabel ?? sessionStart(props.session)) : props.name
 })
 const actor = computed(() => (shortId.value ? props.actor : undefined))
-const ownTurn = computed(() => {
+const live = computed(() => {
   const state = plan.value?.state ?? props.executor?.state
-  return state === 'live' || state === 'headless' ? reader.turn(props.session) : undefined
+  return state === 'live' || state === 'headless'
 })
+const ownTurn = computed(() => (live.value ? reader.turn(props.session) : undefined))
 const turn = computed(() => (props.activity ? ownTurn.value : undefined))
+/** Whose last sign stands after the words; nobody's while the session's own turn waits. */
+const signalled = computed(() => {
+  if (!live.value || !reader.available(props.session, client.value)) return null
+  const agent = props.activity ? undefined : (props.executor?.agent ?? undefined)
+  if (props.activity ? turn.value?.state === 'waiting' : !(props.signal && agent)) return null
+  return { session_id: props.session, client: client.value, agent_id: agent }
+})
 const explains = computed(() => props.destination && view.value.running)
 const copies = computed(
   () =>
@@ -397,6 +408,13 @@ watch(
       class="open-turn"
       :turn="turn"
     />
+    <SessionSignal
+      v-if="signalled"
+      class="open-signal"
+      :region="root"
+      :target="signalled"
+      :turn="turn"
+    />
     <OpenPanel
       v-if="panel"
       :actions="panel.actions"
@@ -425,7 +443,8 @@ watch(
   max-width: 100%;
 }
 
-.open-turn {
+.open-turn,
+.open-signal {
   padding-inline-start: var(--space-fill-inset);
 }
 
