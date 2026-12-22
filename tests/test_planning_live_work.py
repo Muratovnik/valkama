@@ -1167,6 +1167,17 @@ class TurnTests(LiveWorkCase):
         self.assertEqual(WAITING, self.state_of(other))
 
 
+def _calls(message: str, *calls: tuple[str, str]) -> tuple[str, dict]:
+    """One transcript row of a message that calls these tools, each by its id."""
+
+    parts = [{"type": "tool_use", "id": key, "name": name, "input": {}} for key, name in calls]
+    return "assistant", {"id": message, "role": "assistant", "content": parts}
+
+
+def _ran(call: str) -> tuple[str, dict]:
+    return "user", {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call}]}
+
+
 class ResumeTests(LiveWorkCase):
     """A tool call after a notice that waits for a person, through the real hook entry.
 
@@ -1199,6 +1210,66 @@ class ResumeTests(LiveWorkCase):
         moment = int(NOW.timestamp()) * 1_000_000_000
         with mock.patch("time.time_ns", return_value=moment):
             entry.main(["claude", hook], io.BytesIO(json.dumps(payload).encode()), io.BytesIO())
+
+    def prompted(self, *rows: tuple[str, dict], **fields: str) -> dict | None:
+        """The state after a permission notice of a session whose transcript holds `rows`."""
+
+        transcript = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "s.jsonl")
+        with open(transcript, "w", encoding="utf-8") as handle:
+            for kind, message in rows:
+                print(json.dumps({"type": kind, "message": message}), file=handle)
+        self.conn.commit()
+        payload = {
+            "session_id": self.session,
+            "transcript_path": transcript,
+            "hook_event_name": "Notification",
+            "message": "Claude needs your permission",
+            "notification_type": "permission_prompt",
+            **fields,
+        }
+        moment = int(NOW.timestamp()) * 1_000_000_000
+        with mock.patch("time.time_ns", return_value=moment):
+            entry.main(
+                ["claude", "notification"], io.BytesIO(json.dumps(payload).encode()), io.BytesIO()
+            )
+        return self.state()
+
+    def test_a_question_the_client_asks_is_no_permission(self) -> None:
+        asked = _calls("m1", ("t1", "AskUserQuestion"))
+        ran = _calls("m1", ("t2", "Bash"))
+        for name, expected, rows in (
+            ("a question alone", "question", [asked]),
+            ("a question after an answered call beside it", "question", [ran, asked, _ran("t2")]),
+            (
+                "a question before a logged request that repeats an old call",
+                "question",
+                [asked, ("api-request-blob", _calls("m0", ("t0", "Bash"))[1])],
+            ),
+            ("a call that needs leave", "permission", [ran]),
+            ("a call beside an open question", "permission", [asked, ran]),
+            (
+                "a call after an answered question",
+                "permission",
+                [asked, _ran("t1"), _calls("m2", ("t3", "Bash"))],
+            ),
+            (
+                "a call after a question a closed client left open",
+                "permission",
+                [asked, _calls("m2", ("t3", "Bash"))],
+            ),
+            ("a plan to approve", "permission", [_calls("m1", ("t1", "ExitPlanMode"))]),
+            ("nothing open", "permission", [asked, _ran("t1")]),
+            ("no call at all", "permission", []),
+        ):
+            with self.subTest(name):
+                self.hook(self.session, "user-prompt-submit", ago(seconds=5))
+                self.assertEqual(ask_state(expected, second()), self.prompted(*rows))
+
+    def test_a_notice_that_names_no_readable_transcript_stays_a_permission(self) -> None:
+        for path in ("", "s.jsonl", os.path.join(tempfile.gettempdir(), "no-such-session.jsonl")):
+            with self.subTest(path=path):
+                state = self.prompted(transcript_path=path)
+                self.assertEqual(ask_state("permission", second()), state)
 
     def resumes(self) -> int:
         query = "SELECT COUNT(*) FROM execution_events WHERE kind = 'resume'"

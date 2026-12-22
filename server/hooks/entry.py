@@ -57,6 +57,8 @@ IDENTITY_CLIENTS = frozenset({"claude"})
 _AGENT_TOOLS = frozenset({"Agent", "Task"})
 #: The one event that reads where its session is open, ancestors included.
 SESSION_START = "session-start"
+#: The event whose prompt can be a question, which only the session's transcript tells.
+NOTIFICATION = "notification"
 #: The events after a shell call, which take the commit records the Git hook left
 #: for their session (`commit_records`). Claude Code runs `PostToolUse` only after a
 #: call that succeeded, and `PostToolUseFailure` after one that did not; Codex runs
@@ -339,6 +341,14 @@ def _place(client: str) -> place.Place:
     return place.classify(client, place.whitelisted(os.environ), ancestors)
 
 
+def _question(payload: dict) -> bool:
+    """Whether a permission notice reports a question; a read that fails costs only that word."""
+
+    from . import asked
+
+    return bool(_stage(asked.question, payload))
+
+
 def _lifecycle(client: str, event: str, payload: dict | None) -> None:
     import time
     import uuid
@@ -359,6 +369,7 @@ def _lifecycle(client: str, event: str, payload: dict | None) -> None:
             event_uid=str(uuid.uuid4()),
             occurred_at=normalize.timestamp(occurred_ns),
             place=_place(client) if event == SESSION_START else None,
+            question=event == NOTIFICATION and _question(payload),
         )
         if record is not None:
             _deliver(record, occurred_ns)

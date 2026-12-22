@@ -302,6 +302,17 @@ prompt and the other types in its row wait; an idle prompt never does.
 A type Claude Code adds later is kept as `other` until this list names it. The
 notification's text and title are never read.
 
+**A question under a permission's name.** Claude Code sends `permission_prompt` for its
+`AskUserQuestion` too, and the input does not name the tool. The transcript it names
+does: the client writes the call there when it opens the prompt, about six seconds
+before the notification. So the hook reads the last 512 KiB of that file, only the names
+and ids of tool calls and results. When every unanswered call of the newest message that
+calls tools is `AskUserQuestion`, the row keeps `question` in `source`, and the live
+reading gives the reason `question` instead of `permission`. With another call open
+beside it, for a subagent, or with no transcript to read, the reason stays `permission`.
+Rows written before this keep the reason they had. Codex needs no such read: its
+question is seen in the session's log ([Product model](product-model.md)).
+
 **The tool call after a wait.** A permission granted, the tool runs and its
 `PostToolUse` arrives, or `PostToolUseFailure` when it failed: the agent is at work
 again. So `valkama hook claude post-tool-use` and `post-tool-use-failure` read the

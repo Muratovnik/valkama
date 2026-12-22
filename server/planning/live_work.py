@@ -50,7 +50,8 @@ file's time is within `TURN_SILENT`. After a notice the turn runs again once the
 transcript is written later than the notice, which is the person's answer arriving:
 of 156 recorded notices in the middle of a turn, the next line the client wrote to the
 transcript was the person's answer in 154, and the client's own record of a hook or a
-request in two. With no file written during this turn, including a file left by an
+request in two. A `permission_prompt` whose row says it was a question (`hooks.asked`)
+has the reason `question`. With no file written during this turn, including a file left by an
 earlier turn, when the session was last heard from stands in for the file's
 time: its own hooks, a launch of a subagent among them, its subagents' hooks and every
 call to Planning move that, and no other tool does. A notice then stops the
@@ -189,6 +190,7 @@ _RUNS = "runs"
 _ASKS = "asks"
 _WAIT_REASONS = {
     "permission_prompt": "permission",
+    turns.QUESTION: "question",
     "elicitation_dialog": "question",
     "elicitation_url_dialog": "question",
     "quota_auto_resume_stale": "quota",
@@ -279,7 +281,9 @@ _LIFECYCLE = (
     " COALESCE(t.occurred_at, t.received_at) AS turn_at,"
     " (SELECT COALESCE(s.occurred_at, s.received_at) FROM execution_events s"
     "  WHERE s.id = l.last_start) AS started, l.last_prompt IS NOT NULL AS prompted,"
-    " NULL AS written, '' AS agent_id, 0 AS happened, a.reason AS notice_type,"
+    " NULL AS written, '' AS agent_id, 0 AS happened,"
+    f" CASE WHEN a.kind = '{turns.ATTENTION}' AND a.source = '{turns.QUESTION}'"
+    " THEN a.source ELSE a.reason END AS notice_type,"
     " CASE WHEN t.client = 'codex' AND (t.kind = 'prompt'"
     "   OR (t.kind = 'session_start' AND t.source = 'resume'))"
     " THEN (SELECT CASE WHEN json_valid(u.state)"
