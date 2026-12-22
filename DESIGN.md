@@ -3588,7 +3588,7 @@ Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
 8px between the state and its reasons and 12px before the next fact, including
 in a split pane and when a reason wraps. Deferred work shows the return condition
-and the reason for the wait beside the state. When a state change and a single
+and the whole reason for the wait beside the state, with nothing to press to read it. When a state change and a single
 comment were recorded in the same call on this item, the comment also shows
 the change and its reason. Expand the numbered event there to read the original
 record, then collapse it to continue reading. All changes remain in System events.
