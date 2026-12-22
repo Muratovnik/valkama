@@ -249,6 +249,13 @@ for (const size of [
     await page.screenshot(shot(info, `waiting-${width}.png`))
     await inbox.press('Enter')
     const hub = requestsSection(page)
+    await expect(hub).toBeVisible()
+    // The rail stays beside the tab it opened, and so does the keyboard on it, there and back.
+    await expect(inbox).toBeFocused()
+    await page.goBack()
+    await expect(details).toBeVisible()
+    await expect(inbox).toBeFocused()
+    await inbox.press('Enter')
     const selected = hub.getByRole('tab', { selected: true })
     await expect(selected).toHaveText('Answer 1')
     await chooseInMenu(hub, 'space', 'Main')
@@ -323,8 +330,12 @@ test('«Awaiting answer» on a card opens the questions of that space and a zero
     .map((raw) => new URLSearchParams(raw))
     .find((query) => query.get('scope_kind') === 'space')
   expect([read?.get('space_key'), read?.get('other_spaces')]).toEqual(['MAIN', 'true'])
-  await page.goBack()
-  await expect(row).toBeVisible()
+  // The keyboard's place went out of sight with the page, so its own tab takes it, and the page's
+  // tab gives it back to what opened the section.
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  await expect(tabs.getByRole('tab', { name: /^Needs my answer/u })).toBeFocused()
+  await tabs.getByRole('tab', { name: 'Spaces', exact: true }).click()
+  await expect(row).toBeFocused()
 })
 
 test('a card unfolds alone and the others keep the height they rest at', async ({ page }) => {
