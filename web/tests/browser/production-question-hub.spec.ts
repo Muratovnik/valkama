@@ -10,6 +10,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
 import { heldWrites } from './heldWrite.ts'
+import { inboxTab } from './inboxPage.ts'
 import { asked, question, routeField, send, wordsField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -51,25 +52,17 @@ for (const locale of ['en', 'ru'] as const) {
   const words =
     locale === 'ru'
       ? {
-          questions: 'Вопросы',
-          findings: 'Находки',
-          failed: 'Итоги ходов · Ошибка',
-          results: 'Итоги ходов',
           retry: 'Повторить',
           refresh: 'Обновить',
           lists: 'Обновить вопросы и находки',
-          turns: 'Обновить итоги ходов',
+          news: 'Обновить новое',
           empty: 'Нет непросмотренных итогов ходов.',
         }
       : {
-          questions: 'Questions',
-          findings: 'Findings',
-          failed: 'Turn results · Error',
-          results: 'Turn results',
           retry: 'Retry',
           refresh: 'Refresh',
           lists: 'Refresh questions and findings',
-          turns: 'Refresh turn results',
+          news: 'Refresh what is new',
           empty: 'No unopened turn results.',
         }
 
@@ -90,29 +83,29 @@ for (const locale of ['en', 'ru'] as const) {
     await expect(opened.drawer).toHaveCount(0)
     await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
     const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
-    const questions = dialog.getByRole('tab', { name: words.questions, exact: true })
-    await expect(dialog.getByRole('tab', { name: words.failed })).toBeVisible()
+    const news = inboxTab(dialog, 'news')
+    // What the other list found is the least there is while this one is unread.
+    await expect(news).toHaveText(/ 0\+$/u)
     await expect(dialog).toHaveCSS('transform', 'none')
     const refresh = dialog.getByRole('button', { name: words.refresh, exact: true })
     await expect(refresh).toHaveAccessibleDescription(words.lists)
     const position = await refresh.boundingBox()
-    await questions.focus()
-    await questions.press('ArrowRight')
-    const findings = dialog.getByRole('tab', { name: words.findings, exact: true })
-    await expect(findings).toBeFocused()
-    await expect(refresh).toHaveAccessibleDescription(words.lists)
-    expect(await refresh.boundingBox()).toEqual(position)
-    await findings.press('ArrowRight')
-    await expect(dialog.getByRole('tab', { name: words.failed })).toBeFocused()
-    await expect(refresh).toHaveAccessibleDescription(words.turns)
+    await inboxTab(dialog, 'answer').focus()
+    for (const tab of ['accept', 'findings'] as const) {
+      await page.keyboard.press('ArrowRight')
+      await expect(inboxTab(dialog, tab)).toBeFocused()
+      await expect(refresh).toHaveAccessibleDescription(words.lists)
+      expect(await refresh.boundingBox()).toEqual(position)
+    }
+    await page.keyboard.press('ArrowRight')
+    await expect(news).toBeFocused()
+    await expect(refresh).toHaveAccessibleDescription(words.news)
     expect(await refresh.boundingBox()).toEqual(position)
     await expect(dialog.getByRole('button', { name: words.retry, exact: true })).toBeVisible()
     await refresh.press('Enter')
     await expect(dialog.getByText(words.empty, { exact: true })).toBeVisible()
-    await expect(dialog.getByRole('tab', { name: words.results, exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
+    await expect(news).toHaveAttribute('aria-selected', 'true')
+    await expect(news).toHaveText(/ 0$/u)
     expect(reads).toBe(2)
     expect(
       await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
@@ -123,7 +116,7 @@ for (const locale of ['en', 'ru'] as const) {
 const rightOf = (box: Locator) => box.evaluate((node) => node.getBoundingClientRect().right)
 
 for (const width of [1440, 390])
-  test(`a long title and message in Turn results stay inside their row at ${width}px`, async ({
+  test(`a long title and message of a turn stay inside their row at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 })
@@ -149,7 +142,7 @@ for (const width of [1440, 390])
     await page.getByRole('button', { name: /^Needs my answer/u }).click()
     const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
     await expect(dialog).toHaveCSS('transform', 'none')
-    await dialog.getByRole('tab', { name: /^Turn results/u }).click()
+    await inboxTab(dialog, 'news').click()
     const row = dialog.getByRole('listitem').filter({ hasText: 'MAIN-71' })
     const name = row.getByText(title.trim())
     await expect(name).toBeVisible()
@@ -177,8 +170,8 @@ test('Answered reads the other window’s choice before editing and holds a newe
   await expect(here.locator('.request-state')).toContainText('You answered')
   const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true })
   await refresh.click()
-  const fold = dialog.getByRole('button', { name: 'Answered (1)', exact: true })
-  await expect(fold).toBeVisible()
+  const fold = dialog.getByRole('button', { name: /^Answered in the last day/u })
+  await expect(fold).toHaveText('Answered in the last day (1+)')
   requests.changeAnswer(TOUCHED, { route: 'move' }, 'Made in another window')
   await fold.click()
   await expect(here.locator('.request-option.is-chosen')).toContainText('Move them')
@@ -203,7 +196,9 @@ test('Answered reads the other window’s choice before editing and holds a newe
   expect(requests.writes.at(-1)?.body.expected_revision).toBe(4)
   await fold.click()
   await expect(card('Still waiting').getByRole('radio').first()).toBeVisible()
-  await expect(dialog.locator('.request-status')).toHaveText('Waiting for an answer: 1')
+  await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
+    'Waiting for an answer: 1',
+  )
 })
 
 test('a question answered elsewhere while this window wrote in it stays, saying how it ended', async ({
@@ -243,7 +238,7 @@ test('a question answered elsewhere while this window wrote in it stays, saying 
   expect(await activeTag(page)).not.toBe('BODY')
   // Nothing waits any more, and the list says so of the question it kept, not that there is
   // none: «No questions need your answer» stood over a question.
-  await expect(dialog.locator('.request-status')).toHaveText(
+  await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
     'Waiting for an answer: 0 — the blocks of questions below have closed.',
   )
   // It stays across the next read too, until the person removes it.

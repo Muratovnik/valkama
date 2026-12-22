@@ -26,6 +26,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
+import { chooseInMenu } from '../support/inboxMenu.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { heldAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
@@ -209,10 +210,10 @@ describe('answering while the list is read again', () => {
     await current().get('input[value="merge"]').setValue(true)
     await press(wrapper, 'Send')
     expect(current().get('[role="alert"]').text()).toContain('draft is kept')
-    await press(wrapper, 'One at a time')
+    await chooseInMenu(wrapper, 'view', 'One at a time')
     await press(wrapper, 'Next question')
     await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)
-    await press(wrapper, 'List')
+    await chooseInMenu(wrapper, 'view', 'List')
     expect(current().get('[role="alert"]').text()).toContain('draft is kept')
     expect(checkedLabels(current())).toEqual(['Merge'])
     await press(wrapper, 'Send')
@@ -236,7 +237,7 @@ describe('answering while the list is read again', () => {
     await cardOf(wrapper, 'First question').get('input[value="merge"]').setValue(true)
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
-    await press(wrapper, 'One at a time')
+    await chooseInMenu(wrapper, 'view', 'One at a time')
     expect(cardOf(wrapper, 'First question').attributes('aria-busy')).toBe('true')
     await press(wrapper, 'Next question')
     expect(titles(wrapper)).toEqual(['Second question'])

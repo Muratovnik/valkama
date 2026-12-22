@@ -53,7 +53,9 @@ async function openList(page: Page, entries: InputRequestEntry[], width: number)
   if (entries.length > 1) await expect(navigation).toBeVisible()
   else {
     await expect(navigation).toHaveCount(0)
-    await expect(dialog.locator('.request-status')).toHaveText('Waiting for an answer: 1')
+    await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
+      'Waiting for an answer: 1',
+    )
   }
   const scroller = dialog.locator('.dialog-frame-body')
   return { ...opened, dialog, scroller }

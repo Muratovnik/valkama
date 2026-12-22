@@ -40,6 +40,42 @@ class SpaceChangesTests(CardCase):
         with self.assertRaises(model.PlanningError):
             self.page(data_scope_id="mismatch")
 
+    def everywhere(self, **parameters: str) -> dict:
+        named = {key: [value] for key, value in parameters.items()}
+        response = api.handle_get(self.conn, "/api/planning/space-changes", named)
+        assert response is not None
+        return response[1]
+
+    def test_every_space_is_read_at_once_from_a_day_back(self) -> None:
+        service.create_planning_space(self.conn, name="Other", key="NOT")
+        here = self.item("Here")
+        there = str(service.create_work_item(self.conn, space="NOT", title="There")["reference"])
+        for prompt, ref in (("Old", here), ("New", here), ("Beside", there)):
+            requests.create(self.conn, ref, kind="question", prompt=prompt, fields=[FIELD])
+        self.conn.execute(
+            "UPDATE work_item_events SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days')"
+            " WHERE id <= (SELECT MIN(id) FROM work_item_events WHERE action = 'request_created')"
+        )
+        page = self.everywhere(recent="1", anchored="1")
+        self.assertEqual([here, there], [entry["reference"] for entry in page["items"]])
+        self.assertFalse(page["reset"])
+        # One space's read of the same day keeps its own alone.
+        self.assertEqual([here], [entry["reference"] for entry in self.page(recent="1")["items"]])
+        # The position goes on for every space, and nothing is listed twice.
+        requests.create(self.conn, there, kind="question", prompt="Later", fields=[FIELD])
+        resumed = self.everywhere(after=str(page["cursor"]), anchor=page["anchor"])
+        self.assertEqual([there], [entry["reference"] for entry in resumed["items"]])
+
+    def test_a_recent_read_takes_no_position_and_half_a_space_is_refused(self) -> None:
+        for parameters in (
+            {"recent": "1", "after": "1"},
+            {"recent": "0"},
+            {"space_key": "CRD"},
+            {"project_id": "app"},
+        ):
+            with self.subTest(parameters=parameters), self.assertRaises(model.PlanningError):
+                self.everywhere(**parameters)
+
     def test_changing_membership_does_not_make_old_questions_new(self) -> None:
         earlier = self.item("Originally outside the filter")
         requests.create(self.conn, earlier, kind="question", prompt="Old", fields=[FIELD])

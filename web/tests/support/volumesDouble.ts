@@ -231,6 +231,7 @@ export function volumesAnswer(input: VolumesInput = {}) {
           input.taskLabels ?? (input.outside?.byLabel ?? []).flatMap((row) => row.label ?? []),
         waiting_owner: {
           count: input.waiting ?? 0,
+          sessions: 0,
           oldest: input.waiting ? { request_id: uuid(2), reference: 'MAIN-1', since: SINCE } : null,
         },
         unattached_commits: input.unattached === undefined ? 0 : input.unattached,

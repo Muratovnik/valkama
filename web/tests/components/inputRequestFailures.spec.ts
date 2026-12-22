@@ -17,6 +17,7 @@ import {
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
+import { inboxTab } from '../support/inboxMenu.ts'
 import { answered, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels, radios } from '../support/radioAnswers.ts'
@@ -115,23 +116,19 @@ function otherAnswer() {
 // dropped focus to the page under the dialog, where Escape no longer reached it,
 // and its sentence promised a kept draft whether or not anything was typed.
 describe('a question that could not be read or sent', () => {
-  it('checks the visible draft on return to Questions when a new answer was announced on Findings', async () => {
+  it('checks the visible draft on return to its tab when a new answer was announced on Triage', async () => {
     const wrapper = await withAnswer()
-    const section = (label: string) =>
-      present(
-        wrapper.findAll('[role="tab"]').find((tab) => tab.text() === label),
-        label,
-      )
+    const section = (label: string) => inboxTab(wrapper, label)
     await button(wrapper, 'Change answer').trigger('click')
     await answer(wrapper, 'No')
-    await section('Findings').trigger('click')
+    await section('Triage').trigger('click')
     await flushPromises()
-    expect(section('Findings').attributes('aria-selected')).toBe('true')
+    expect(section('Triage').attributes('aria-selected')).toBe('true')
     otherAnswer()
     await flushPromises()
-    await section('Questions').trigger('click')
+    await section('Answer').trigger('click')
     await flushPromises()
-    expect(section('Questions').attributes('aria-selected')).toBe('true')
+    expect(section('Answer').attributes('aria-selected')).toBe('true')
     expect(wrapper.get('[data-current-answer]').text()).toContain('New answer')
     expect(button(wrapper, 'Save change').attributes('disabled')).toBeDefined()
   })

@@ -16,8 +16,9 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 
 /**
- * The questions still waiting, and whether they are all of them: a source that
- * could not be read, or a list cut at its first page, makes `value` a floor.
+ * What still waits for the owner, questions and sessions alike as the server counts them, and
+ * whether it is all of it: a source that could not be read, sessions among them, or a list cut
+ * at its first page, makes `value` a floor.
  * `unknown` is a read that failed outright, which says nothing about the count.
  */
 export type PendingCount = { incomplete: boolean; value: number } | 'unknown'
@@ -45,14 +46,26 @@ export function announceRequestWrite() {
 
 /**
  * What a reader reads: one card's questions, those waiting on what one space's board holds,
- * narrowed to a project or not, those waiting everywhere, or nothing at all.
+ * narrowed to a project or not, those waiting everywhere, the answers of the last day, or
+ * nothing at all.
  */
-export type RequestSource = PlanningTarget | QuestionScope | 'all' | null
+export type RequestSource = PlanningTarget | QuestionScope | AnswersOfDay | 'all' | null
+
+/** The answers in force given within the last day, in one scope or everywhere. */
+interface AnswersOfDay {
+  answered: QuestionScope | 'all'
+}
+const DAY = 24 * 60 * 60 * 1000
 
 function requestFilters(chosen: NonNullable<RequestSource>) {
-  if (chosen === 'all') return { selected: undefined, scope: undefined }
-  if ('space' in chosen) return { selected: undefined, scope: chosen }
-  return { selected: chosen, scope: undefined }
+  if (chosen !== 'all' && 'answered' in chosen) {
+    const scope = chosen.answered === 'all' ? undefined : chosen.answered
+    const answeredAfter = new Date(Date.now() - DAY).toISOString()
+    return { selected: undefined, scope, status: 'answered' as const, answeredAfter }
+  }
+  if (chosen === 'all') return { selected: undefined, scope: undefined, status: 'pending' as const }
+  if ('space' in chosen) return { selected: undefined, scope: chosen, status: 'pending' as const }
+  return { selected: chosen, scope: undefined, status: 'all' as const }
 }
 
 /**
@@ -122,11 +135,16 @@ export function useInputRequests(
   const count = computed<PendingCount | null>(() => {
     if (failed.value) return 'unknown'
     if (!result.value) return null
+    const { items, has_more: more, waiting } = result.value
+    // What was answered here since the read is still in the server's number.
+    const closed = items.filter((entry) => !waits(entry)).length
     return {
-      value: entries.value.filter((entry) => waits(entry)).length,
-      incomplete: partial.value || result.value.has_more,
+      value: waiting ? waiting.count - closed : items.length - closed,
+      incomplete: partial.value || more || waiting?.sessions === null,
     }
   })
+  /** The sessions waiting in their client, as the last read found them. */
+  const sessions = computed(() => result.value?.waiting?.sessions ?? [])
 
   /**
    * Whether a question still waits, as the last read said. One held here after a read no
@@ -177,7 +195,7 @@ export function useInputRequests(
     const chosen = source()
     if (loading.value || (chosen !== 'all' && document.visibilityState === 'hidden')) return
     if (chosen === null) return
-    const { selected, scope } = requestFilters(chosen)
+    const { selected, ...filters } = requestFilters(chosen)
     const current = ++generation
     controller = new AbortController()
     checkRetained(confirmed)
@@ -185,8 +203,7 @@ export function useInputRequests(
     try {
       const response = await fetchInputRequests({
         target: selected,
-        scope,
-        status: selected ? 'all' : 'pending',
+        ...filters,
         signal: controller.signal,
       })
       if (generation !== current) return
@@ -342,6 +359,7 @@ export function useInputRequests(
     () => {
       const selected = source()
       if (selected === null || selected === 'all') return String(selected)
+      if ('answered' in selected) return `answered:${JSON.stringify(selected.answered)}`
       if ('space' in selected) return `scope:${JSON.stringify(selected)}`
       return `${targetIdentity(selected)}:${selected.writable}`
     },
@@ -375,6 +393,7 @@ export function useInputRequests(
     partial,
     entries,
     count,
+    sessions,
     settled,
     waits,
     refresh,

@@ -252,17 +252,8 @@ def _shown(items: Iterable[_Item], live: Mapping[str, dict]) -> set[str]:
     return shown
 
 
-@read_model.whole_store_read()
-def for_reader(conn: sqlite3.Connection, *, turns: bool) -> dict:
-    """Keep the original strict frame for pages open across a service update."""
-    data = frame(conn)
-    if turns or "turns" not in data:
-        return data
-    return {key: value for key, value in data.items() if key != "turns"}
-
-
-def frame(conn: sqlite3.Connection) -> dict:
-    """The live-work frame of the primary store `conn` opens; see the module's rule."""
+def _placed(conn: sqlite3.Connection) -> tuple[list[_Item], live_work.Placement]:
+    """Every item the frame could draw, and what each session is doing and on which of them."""
 
     rows = conn.execute(_ITEMS).fetchall()
     items = [_item(row) for row in rows]
@@ -278,6 +269,70 @@ def frame(conn: sqlite3.Connection) -> dict:
             if step["claimed_by"] and not step["done"]:
                 held[step["claimed_by"]] = item.identity
     placement = live_work.placed(conn, records, settings=participation.load(conn), held_steps=held)
+    return items, placement
+
+
+@dataclass(frozen=True)
+class Asking:
+    """A session whose own turn stands until a person answers it in its client."""
+
+    session: str
+    #: Why its client waits, as `live_work` reads the notice: `question`, `permission`,
+    #: `quota` or `unknown`.
+    reason: str
+    since: str
+    #: The open item it works on, the one a write reached last where it has several; None
+    #: for a session on no item.
+    work_item_id: str | None
+    reference: str | None
+    title: str | None
+
+
+def asking(conn: sqlite3.Connection) -> list[Asking]:
+    """The sessions that wait for a person in their client, the longest wait first.
+
+    By a session's own turn, so one whose subagents work on while it asks is here too,
+    and from the read the frame is made of, so the side panel and the count of what waits
+    for the owner never disagree.
+    """
+
+    items, placement = _placed(conn)
+    known = {item.identity: item for item in items if not item.is_terminal}
+    found = []
+    for session, work in placement.sessions.items():
+        if work.turn is None or "wait_reason" not in work.turn:
+            continue
+        on = max(
+            (known[identity] for identity in work.items if identity in known),
+            key=lambda item: (item.updated_at, item.identity),
+            default=None,
+        )
+        found.append(
+            Asking(
+                session,
+                work.turn["wait_reason"],
+                work.turn["since"],
+                None if on is None else on.identity,
+                None if on is None else on.reference,
+                None if on is None else on.title,
+            )
+        )
+    return sorted(found, key=lambda entry: (entry.since, entry.session))
+
+
+@read_model.whole_store_read()
+def for_reader(conn: sqlite3.Connection, *, turns: bool) -> dict:
+    """Keep the original strict frame for pages open across a service update."""
+    data = frame(conn)
+    if turns or "turns" not in data:
+        return data
+    return {key: value for key, value in data.items() if key != "turns"}
+
+
+def frame(conn: sqlite3.Connection) -> dict:
+    """The live-work frame of the primary store `conn` opens; see the module's rule."""
+
+    items, placement = _placed(conn)
     shown = _shown(items, placement.live)
     # An unreadable registry places no session and names no project.
     listing = project_registry.read_registry()

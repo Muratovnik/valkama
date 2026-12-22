@@ -2119,7 +2119,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   row of `aria-pressed` buttons, `radio` or `tab` roles styled locally is the
   same control built again, and `check:ui-system` rejects one. A row that
   scrolls sideways where its room is narrower than it — a card's sections, the
-  sections of «Needs my answer» or the kinds of question — scrolls in a `ChoiceStrip`, which
+  tabs of «Needs my answer» — scrolls in a `ChoiceStrip`, which
   fades the end a choice is cut at and keeps the chosen one, and the one the
   keyboard reaches, clear of that fade: the strip of its own faded nothing and
   kept the chosen by the browser's nearest edge. A segment not
@@ -3860,10 +3860,10 @@ leaves room to read the question with its answer. In the head, leave 8px between
 Let long titles wrap. Leave 12px between the head, prompt, fields and actions. The comment
 control beside a field label reaches into the gap without pushing the label away from the prompt.
 
-Refresh stays beside Close above all three sections. Its hint names the data it reads.
-Questions and Findings share a read. Results reads the primary store and includes the space's
-changes only while their list is expanded. In an attached store Results explains the restriction
-and offers no refresh. A retry in one of the result lists reads that list alone.
+Refresh stays beside Close above all the tabs. Its hint names the data it reads, that of
+the tab on show: Answer, Accept and Triage share a read, and New reads the turn results and the
+changes of the primary store. In an attached store New explains the restriction and offers no
+refresh. A retry in one of the lists of New reads that list alone.
 
 When several blocks wait, the way from block to block stands in the dialog's head. It shares
 the title's line where the head is wide. A narrow head gives it a row with the count at the
@@ -3879,10 +3879,15 @@ its widest number, so nothing beside it moves as a number gains a digit, and und
 a phone's width each of the three answers across 44px (`reach.css`). A rail of a bar per question
 stood in the start inset before, and needed decoding: it counted answered questions too, and had
 more bars than the list said were waiting. A block answered while the list is open folds where it
-stands; it goes under «Answered (N)», after those waiting and opening in place, at a later read than
-the one its own answer started, and only once it holds no typed or chosen words, no open change and
-no focus, and neither the pointer nor focus stands in it or after it in the list, which its leaving
-would move from under them. Opening «Answered» checks the answers in view.
+stands; it goes under «Answered in the last day», after those waiting and opening in place, at a later
+read than the one its own answer started, and only once it holds no typed or chosen words, no open change
+and no focus, and neither the pointer nor focus stands in it or after it in the list, which its leaving
+would move from under them. That fold also holds what the owner answered elsewhere within the last
+day, the newest answer first, each in the tab its question stood in, so a slip can be read and
+corrected without looking for the card. An agent's own answers are not among them: they are read
+in Agent decisions. The day is read when the fold is opened, and only then does the fold say how
+many it holds; before that, a number with a plus counts those answered here. Opening it checks the
+answers in view.
 Refresh and changes announced by another window check them again. While the check
 is pending or has failed, the last confirmed answer stays visible and cannot be
 changed. Refresh retries a failed check.
@@ -3893,6 +3898,7 @@ choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. In «Needs my answer»,
 «Review recommendations» appears in the question actions menu only in list view, when
 several questions wait in the current tab and a recommendation can answer at least one of them.
+That menu stands at the end of the row of tabs.
 Switching views and stepping between questions keep each block's answers, including
 unticked options and its own date. A new revision clears the single-question action.
 The group action is available in list view. Its preview names the task, question
@@ -4062,14 +4068,31 @@ row scrolls away only if keeping it would still hide them. Scrolling back reveal
 Confirmation sends the token of the list just shown. The original question's token covers only
 the findings it listed. If the work has changed again, the server sends back the new list for
 another reading.
-«Needs my answer» opens on Questions for all spaces and includes the Results tab.
-A space card opens Questions for that space alone. Name the scope beside the
-question count and offer a return to all spaces. From Volumes, Questions keep
-the board, project, kind and label filters. Findings
-cover a space's whole stack even when opened from a filtered report. The chip
-there names only the space, and the subtitle explains which filters were set
-aside. Results keep the task filters within the primary store. For an attached
-space, say that results are unavailable and offer all primary results.
+«Needs my answer» holds everything that waits for the owner and everything new, over all
+spaces, under one row of tabs, each with its number: Answer, the questions and decisions and the
+sessions stopped in their client; Accept, the results in review; Triage, the findings due for it;
+New, the turn results not opened yet and the changes in the spaces. It opens on Answer, or on
+Accept when nothing waits for an answer and a result does; from then on the tab is the reader's.
+A number that is not the whole carries a plus, a tab whose read failed a question mark, and one
+not read yet no number. The rail counts Answer and Accept together, never Triage or New, since
+nobody waits for those. The server adds that number up in one place (`awaiting.py`), so the rail,
+the window, a space's card and «Waiting for me» on Volumes say one number of one scope.
+Between the head and the first question stands that row alone. Everything that changes how the
+questions are shown is in the one menu at its end: the list or one question at a time, the kind,
+«Review recommendations», the space, and with a space chosen only that space's own cards. An entry
+stands there only while it has something to choose. A narrowing in force is said on a chip under
+the tabs, which removes it; without one there is no such row. The count of what waits is not
+repeated over the list: only a screen reader hears it change.
+A row of a waiting session stands over the questions, the longest wait first. It names the session
+as the live queue does, says why it waits, «awaiting an answer» or «awaiting permission», and for
+how long, opens the session and links the task it works on. The answer itself is given in the
+client, and the row leaves as soon as the live stream says so. A session is of one space: that of
+the open task it works on, the one changed last where there are several, else of its folder's
+project. When the sessions could not be read, a line says so and the number carries a plus.
+Opened from a place narrowed to a space, the window is narrowed to it too. From Volumes it keeps
+the board, project, kind and label filters. Findings cover a space's whole stack even then, and a
+line over them says that the filters do not apply. What is new keeps the task filters within the
+primary store. For an attached space, say that it is unavailable.
 A result is called what the live queue calls its session, and so are the session that asked a
 question and the tab of a conversation, whatever opened it: its title, else its folder with the
 start of its id, «orchard · 01a29a4e-67c5», since several sessions stand in one folder. The queue
@@ -4080,18 +4103,17 @@ the row before, and one session read as two.
 If any source failed, name it and offer another read alongside available
 questions and findings. Qualify counts as lower bounds. When none could be
 read, report a failed read and an unknown count.
-The arrow keys switch sections. Drafts and the selected
-kind of question survive a switch. Only Questions offers answer navigation.
-Where the list holds more than one kind, tabs over it offer All and each kind it holds.
-The heading gives the total once. Each specific tab names its count. A single kind needs
-no tabs. A tab shows only its kind's questions, the answered ones
+The arrow keys switch tabs. Drafts and the selected
+kind of question survive a switch. Only Answer and Accept offer answer navigation.
+Where Answer holds questions of more than one kind, the menu offers All and each kind it holds
+with its count. The list then shows only that kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
-its last question is answered elsewhere, the tab goes and the list falls back to All.
-Offer list and single-question views together in the queue toolbar for several questions
-waiting in the displayed tab. With fewer waiting, show the list without the view selector,
+its last question is answered elsewhere, the list falls back to All.
+The menu offers the list and one question at a time for several questions waiting in the list on
+show. With fewer waiting, show the list without that choice,
 steps or bulk action. Keep the outcome readable and dismissible beside any remaining
 question. Returning to a tab with several questions resumes the previous view.
-Findings counts cards due for review. It shows a reminder for each space whose
+Triage counts cards due for review. It shows a reminder for each space whose
 stack has grown past the owner's thresholds. «Main · ждут разбора 120, старшая — 3 дн. 4 ч»
 gives the count of unmarked cards and the age of the oldest. For one card it gives
 the wait directly, «Alpha · 1 карточка ждёт разбора 2 ч 5 мин». Time runs from entry
@@ -4104,12 +4126,15 @@ triage», the cards the line counts. The space is the line's own, in the store t
 in, whatever scope the window was opened over, «All spaces» included; its accessible name adds
 the space's name, since every line's word is the same.
 
-Results lists unopened turns and, in a space, offers the changes in that space.
-An empty list of questions says nothing about either of the other sections.
+New opens with one line of what changed in the spaces since the reader last marked it read,
+how many questions, answers and commits, so the digest of every space is two presses away; opened,
+the line lists each change with the way to its card. Before the first mark it starts a day back.
+Only the press moves the mark, and it is kept for each scope apart. Under it stand the turns not
+opened yet. An empty list of questions says nothing about the other tabs.
 While the window is open, a timer, focus or a return to the page can refresh
-results. Concurrent background triggers share the pending read. A failed
-refresh keeps the previous results, marks their tab and offers the reason
-and retry in the panel. Only a successful session opening starts saving a
+the results. Concurrent background triggers share the pending read. A failed
+refresh keeps the previous results and offers the reason
+and retry in the panel; the tab keeps what the other list found, with a plus. Only a successful session opening starts saving a
 receipt for that turn. A failed save can be retried without opening it again.
 
 A review's point is one row: a chevron and the point's label, which are one press that opens the
@@ -5336,14 +5361,16 @@ came to a close in the period, so they open the Work list of the same scope, ung
 the category, the selected kinds and labels, and the filter's condition «Closed in a period» for the
 page's period, which keeps exactly the cards they count and names the period on its chip. At the
 top they stay figures, as every category does there. «Waiting for me» counts
-questions, two questions on one card being two, so it opens the questions window, in a space
+questions, two questions on one card being two, and the sessions waiting in their client, so it
+opens the window of what waits, in a space
 and at the top alike, rather than the board, where two questions on one card would be one row.
-The window lists exactly the questions the number counts, read narrowed so by the server.
+The window lists exactly what the number counts, read narrowed so by the server. The age beside
+the number is the oldest question's.
 Opened from a space, those on the cards the space's board holds, its own and other spaces'
 cards that name one of its projects; opened from a project, those of them on the cards that
 name the project. The window also takes the selected kinds and labels and keeps the
-questions on the matching tasks alone, by the one rule the number counts by, so a question on
-a goal or a stage is never among them; at the top, where it otherwise lists every space's,
+questions on the matching tasks alone, and the sessions at work on them, by the one rule the
+number counts by, so a question on a goal or a stage is never among them; at the top, where it otherwise lists every space's,
 the selected kinds and labels narrow every space's questions the same way, an attached store's as the
 number counts them. Its subtitle says the scope
 and the filter («…, only on tasks of kind Bug with the label ui»), and a chip over the list

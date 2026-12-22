@@ -18,8 +18,10 @@
  * A question that stopped waiting can be removed from here. Focus goes to the question
  * after it, or the one before, and with none left to the way to read the list again.
  *
- * What stopped waiting and was put aside (`answered`) stands folded under «Answered (N)» after
- * the rest, and opens in place. What waits carries its identity as `data-request-waiting`, which
+ * What stopped waiting and was put aside, with the person's other answers of the last day
+ * (`answered`), stands folded under «Answered in a day (N)» after the rest, and opens in place,
+ * where each can be read and changed. Its cards are drawn from the first time it is opened. What
+ * waits carries its identity as `data-request-waiting`, which
  * is what the way through the list in the dialog's head counts and goes to.
  *
  * Where the list is told to (`recommendAll`), it offers to accept what is recommended in all its
@@ -30,10 +32,13 @@
  * form, or a kind its server purpose names, which shows its own content (`RequestKindSubject`)
  * and is answered by its kind's buttons, which say what they send over what the form holds: the
  * answer that takes a group of findings on names how many go once some are unticked
- * (`answersOver`). Where the list holds questions of more than one kind,
- * tabs over it (`useKindTabs`) show all of them or one kind's; the list holds only the questions
- * of the tab shown, so the way through the list in the dialog's head counts that tab's, and focus
- * moves on within it.
+ * (`answersOver`).
+ *
+ * It shows one tab of the window at a time (`waitingTab`): the results to accept, or every other
+ * question. Where the latter are of more than one kind, the window's menu shows all of them or
+ * one kind's (`useKindTabs`). The list holds only the questions shown, so the way through it in
+ * the dialog's head counts those, and focus moves on within it. What the menu needs to know of
+ * the list, the kinds, whether several wait and its own actions, it reads from here.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -51,6 +56,8 @@ import { useQuestionSequence } from '@/features/input-requests/composables/useQu
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useUnderReader } from '@/features/input-requests/composables/useUnderReader.ts'
 import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
+import { waitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
+import type { WaitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
 import type {
   QuestionRecord,
   RecommendedAnswer,
@@ -66,17 +73,13 @@ import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
-import { useTabIds } from '@/shared/ui/tabIds.ts'
-import TabPanel from '@/shared/ui/TabPanel.vue'
-import TabStrip from '@/shared/ui/TabStrip.vue'
 import { useStagedRows } from '@/shared/ui/useStagedRows.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
-import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** What stopped waiting and was put aside, folded after the rest. */
+    /** What stopped waiting and was put aside, and the day's answers, folded after the rest. */
     answered: InputRequestEntry[]
     drafts: Record<string, RequestDraft>
     /** What stands in its place: what waits, and what stopped waiting while it was read. */
@@ -87,12 +90,16 @@ const props = withDefaults(
     result: InputRequestList | null
     /** The identities of the questions still waiting. */
     waiting: ReadonlySet<string>
+    /** How the day's answers were read: any of them left out makes their number a floor. */
+    answeredRead?: 'failed' | 'partial' | 'unread' | 'whole'
     answerReads?: Readonly<Record<string, AnswerRead>>
-    recommendAll?: boolean
     /** It offers to accept what is recommended in all the blocks that wait. */
+    recommendAll?: boolean
     sequence?: boolean
+    /** How many sessions wait over the questions to answer, so that none is not said of both. */
+    sessions?: number
   }>(),
-  { recommendAll: false, sequence: false },
+  { answeredRead: 'whole', recommendAll: false, sequence: false, sessions: 0 },
 )
 const emit = defineEmits<{
   dismiss: [entry: InputRequestEntry]
@@ -103,22 +110,35 @@ const emit = defineEmits<{
   updated: [entry: InputRequestEntry]
 }>()
 const { t } = useI18n()
+const tab = defineModel<WaitingTab>('waitingTab', { default: 'answer' })
 const kindTab = defineModel<string>('kindTab', { default: 'all' })
 const pinnedRequest = defineModel<string>('pinnedRequest', { default: '' })
 // A poll runs every half minute. Once there is an answer it stays on screen
 // while the next one is read, so neither the empty message nor a "checking"
 // line blinks in and out of the layout on every poll; `aria-busy` says it.
 const all = computed(() => [...props.entries, ...props.answered])
-const empty = computed(() => Boolean(props.result) && !props.failed && !all.value.length)
+const ofTab = (entry: InputRequestEntry) => waitingTab(entry) === tab.value
+const inPlace = computed(() => props.entries.filter((entry) => ofTab(entry)))
+const empty = computed(
+  () =>
+    Boolean(props.result) &&
+    !props.failed &&
+    !inPlace.value.length &&
+    !(tab.value === 'answer' && props.sessions),
+)
 const emptyLabel = computed(() => {
   if (props.result?.has_more) return t('requests.countIncomplete', { count: 0 })
+  if (tab.value === 'accept')
+    return t(props.partial ? 'requests.hub.partialNothingToAccept' : 'requests.hub.nothingToAccept')
   return t(props.partial ? 'requests.partialEmpty' : 'requests.empty')
 })
 /**
- * The questions still waiting, which the rail's badge and the head's count say too. Answered
- * ones stay on screen with their outcome, so counting the cards said 2 beside a rail's 1.
+ * The questions of this tab still waiting. Answered ones stay on screen with their outcome, so
+ * counting the cards said 2 beside a rail's 1.
  */
-const waiting = computed(() => props.waiting.size)
+const waiting = computed(
+  () => inPlace.value.filter((entry) => props.waiting.has(requestIdentity(entry))).length,
+)
 /** The same condition the rail's count carries as its plus: a source or a page was not read. */
 const incomplete = computed(() => props.partial || Boolean(props.result?.has_more))
 /** Whether a question here holds anything typed or chosen that a failed read must not cost. */
@@ -134,19 +154,23 @@ const { shown: firstShown, held: firstHeld } = useLoadingPresence(
   () => props.loading && !props.result,
 )
 const { recordOf, answersOf, relatedQuestions } = useQuestionRecords(() => all.value, draftFor)
-const tabIds = useTabIds()
+/** The kinds are of what to answer whichever tab is up, so the kind chosen outlives a visit. */
 const kinds = useKindTabs(
-  () => props.entries.map((entry) => recordOf(entry)),
+  () =>
+    props.entries.filter((entry) => waitingTab(entry) === 'answer').map((entry) => recordOf(entry)),
   () => props.waiting,
   kindTab,
 )
-/** The panel is named by its tab only while tabs stand over it. */
-const panelTabs = computed(() => (kinds.offered.value ? tabIds : null))
-const inTab = (entry: InputRequestEntry) => kinds.shows(recordOf(entry).kind)
+const kindOptions = computed(() =>
+  tab.value === 'answer' && kinds.offered.value ? kinds.options.value : [],
+)
+const inTab = (entry: InputRequestEntry) =>
+  ofTab(entry) && (tab.value === 'accept' || kinds.shows(recordOf(entry).kind))
+/** Whose blocks the one acceptance of what is recommended covers: a change of it starts afresh. */
+const recommendedScope = computed(() => `${tab.value}:${kinds.tab.value}`)
 /** What stands in the tab shown, and what was put aside of it, and how many that is. */
 const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
-const shownAll = computed(() => [...shown.value, ...shownAnswered.value])
 const cards: Record<string, CardHandle | null> = {}
 const {
   pinned,
@@ -182,9 +206,13 @@ async function step(by: number) {
   await nextTick()
   cards[pinned.value]?.takeFocus()
 }
-const answeredLabel = computed(() =>
-  t('requests.hub.answered', { count: shownAnswered.value.length }),
-)
+const answeredLabel = computed(() => {
+  const { length } = shownAnswered.value
+  if (props.answeredRead === 'whole') return t('requests.hub.answered', { count: length })
+  return length
+    ? t('requests.hub.answered', { count: `${length}+` })
+    : t('requests.hub.answeredUnread')
+})
 type CardHandle = {
   $el: Element | null
   holdsAnswer: boolean
@@ -195,6 +223,7 @@ type CardHandle = {
 }
 async function showRelated(entry: InputRequestEntry) {
   opening.showAll()
+  tab.value = waitingTab(entry)
   if (!inTab(entry)) kinds.chosen.value = 'all'
   if (sequenceActive.value) pinned.value = requestIdentity(entry)
   await nextTick()
@@ -219,10 +248,9 @@ watch(
   },
 )
 async function dismiss(entry: InputRequestEntry) {
-  const at = shownAll.value.findIndex(
-    (candidate) => requestIdentity(candidate) === requestIdentity(entry),
-  )
-  const neighbour = shownAll.value[at + 1] ?? shownAll.value[at - 1]
+  const drawn = answeredOpen.value ? [...shown.value, ...shownAnswered.value] : shown.value
+  const at = drawn.findIndex((candidate) => requestIdentity(candidate) === requestIdentity(entry))
+  const neighbour = drawn[at + 1] ?? drawn[at - 1]
   emit('dismiss', entry)
   await nextTick()
   if (neighbour) cards[requestIdentity(neighbour)]?.takeFocus()
@@ -239,7 +267,19 @@ function holdsReader(entry: InputRequestEntry) {
   return block instanceof Element && movesUnderReader(block)
 }
 /** Folded until opened, and then open as the person left it while more is put aside. */
-const answeredOpen = ref(false)
+const answeredOpen = defineModel<boolean>('answeredOpen', { default: false })
+/** A day can hold dozens of answers, each a whole form: none is drawn before it is asked for. */
+const answeredDrawn = ref(false)
+whenever(answeredOpen, () => (answeredDrawn.value = true), { immediate: true })
+/** What an opened fold says while it holds no card: that it is read, failed, or is empty. */
+const { shown: dayShown } = useLoadingPresence(
+  () => answeredOpen.value && props.answeredRead === 'unread',
+)
+const dayText = computed(() => {
+  if (props.answeredRead === 'failed') return t('requests.hub.answeredFailed')
+  if (props.answeredRead === 'unread') return dayShown.value ? t('platform.states.loading') : ''
+  return shownAnswered.value.length ? '' : t('requests.hub.answeredNone')
+})
 const visibleAnswers = computed(() => {
   const folded = answeredOpen.value && !sequenceActive.value ? shownAnswered.value : []
   return new Set(
@@ -251,7 +291,7 @@ const visibleAnswers = computed(() => {
 function seesAnswer(entry: InputRequestEntry) {
   return visibleAnswers.value.has(requestIdentity(entry))
 }
-watch([answeredOpen, kindTab, sequenceActive], () => {
+watch([answeredOpen, kindTab, sequenceActive, tab], () => {
   if (visibleAnswers.value.size) emit('refresh')
 })
 function draftFor(entry: InputRequestEntry) {
@@ -260,23 +300,20 @@ function draftFor(entry: InputRequestEntry) {
 /** The blocks that wait in the tab shown, as the records of their kinds. */
 const waitingRecords = computed(() => shownWaiting.value.map((entry) => recordOf(entry)))
 const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
-// In a tab with one waiting question there are no navigation controls. Keep the
-// total across tabs distinct from the number on the selected tab.
-const announcedOnly = computed(
-  () => multiple.value && !incomplete.value && !props.failed && !firstHeld.value,
-)
+// The number stands on the tab. A line repeating it held the first question lower down, so it
+// is said only to a screen reader, which hears it change.
+const announcedOnly = computed(() => waiting.value > 0 && !props.failed && !firstHeld.value)
 const statusText = computed(() => {
   if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
   if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
   const count = waiting.value
-  if (incomplete.value && (count || all.value.length))
-    return t('requests.countIncomplete', { count })
-  if (!count) return all.value.length ? t('requests.noneWaiting') : ''
-  if (sequenceActive.value) return ''
-  if (kinds.offered.value) return multiple.value ? '' : t('requests.kinds.total', { count })
-  return t('requests.count', { count })
+  if (!count && !inPlace.value.length) return ''
+  if (incomplete.value) return t('requests.countIncomplete', { count })
+  if (!count) return t('requests.noneWaiting')
+  return sequenceActive.value ? '' : t('requests.count', { count })
 })
 const review = ref<InstanceType<typeof RequestRecommendedAll> | null>(null)
+const menuEntries = computed(() => review.value?.entries ?? [])
 const held = (record: QuestionRecord) => cards[requestIdentity(record.entry)]?.holdsAnswer ?? true
 /**
  * One block accepted as filled: the form holds what goes, so a write that fails keeps it, and
@@ -329,7 +366,16 @@ const lastQuestion = computed(() => index.value + 1 >= queue.value.length)
 const navigationCount = computed(() =>
   firstHeld.value || sequenceActive.value ? 0 : shownWaiting.value.length,
 )
-defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnswer })
+defineExpose({
+  expectRefresh,
+  holdsFocus,
+  holdsReader,
+  kindOptions,
+  menuEntries,
+  multiple,
+  navigationCount,
+  seesAnswer,
+})
 </script>
 
 <template>
@@ -343,6 +389,7 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
     <div
       v-if="statusText || firstHeld || waiting"
       class="request-toolbar"
+      :class="{ 'visually-hidden': announcedOnly && !sequenceActive }"
     >
       <p
         v-if="failed"
@@ -357,14 +404,9 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
         v-else-if="statusText || firstHeld"
         class="request-status"
         role="status"
-        :class="{ 'visually-hidden': announcedOnly }"
       >
         {{ statusText }}
       </p>
-      <slot
-        name="mode"
-        :multiple="multiple"
-      />
       <div
         v-if="sequenceActive"
         class="sequence-nav"
@@ -385,15 +427,6 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
           >{{ t('requests.hub.next') }}</VButton
         >
       </div>
-      <div
-        v-if="review?.entries.length"
-        class="request-actions"
-      >
-        <VMenu
-          :label="t('requests.record.menu')"
-          :entries="review.entries"
-        />
-      </div>
     </div>
     <!-- What the first read found is held back while its wait is shown. -->
     <template v-if="!firstHeld">
@@ -403,24 +436,14 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
         :title="emptyLabel"
         compact
       />
-      <TabStrip
-        v-if="kinds.offered.value"
-        :model-value="kinds.tab.value"
-        :label="t('requests.kinds.label')"
-        :sections="kinds.options.value"
-        :tabs="tabIds"
-        @update:model-value="(tab) => (kinds.chosen.value = tab)"
-      />
-      <TabPanel
+      <div
         class="request-panel"
-        :tabs="panelTabs"
-        :value="kinds.tab.value"
         data-hint-walk
       >
         <RequestRecommendedAll
           v-if="recommendAll && !sequenceActive"
           ref="review"
-          :scope="kinds.tab.value"
+          :scope="recommendedScope"
           :draft-of="recordDraft"
           :records="waitingRecords"
           :held="held"
@@ -459,12 +482,22 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
           </template>
         </RequestCard>
         <VDisclosure
-          v-if="answered.length"
-          v-show="!sequenceActive && shownAnswered.length"
+          v-if="result"
+          v-show="!sequenceActive"
           v-model:open="answeredOpen"
         >
           <template #summary>{{ answeredLabel }}</template>
-          <div class="request-answered">
+          <div
+            v-if="answeredDrawn"
+            class="request-answered"
+          >
+            <p
+              v-if="dayText"
+              class="request-status"
+              role="status"
+            >
+              {{ dayText }}
+            </p>
             <RequestCard
               v-for="entry in answered"
               :key="requestIdentity(entry)"
@@ -481,7 +514,7 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
             />
           </div>
         </VDisclosure>
-      </TabPanel>
+      </div>
     </template>
   </div>
 </template>
@@ -510,7 +543,7 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
   gap: var(--space-3);
 }
 
-/* Controls specific to questions sit with their count or failure. */
+/* The way through the questions one at a time sits with their failure. */
 .request-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -518,14 +551,7 @@ defineExpose({ expectRefresh, holdsFocus, holdsReader, navigationCount, seesAnsw
   align-items: center;
 }
 
-.request-actions {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  margin-inline-start: auto;
-}
-
-.request-status:not(.visually-hidden),
+.request-status,
 .request-error {
   flex: 1 1 10ch;
   min-width: min(10ch, 100%);

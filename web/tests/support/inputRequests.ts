@@ -4,6 +4,7 @@ import type {
   InputAnswers,
   InputRequestEntry,
   InputRequestList,
+  WaitingSession,
 } from '@/shared/api/inputRequestModel.ts'
 
 /** An answer of a kind's row, named so and saying what comes of it, with what else it carries. */
@@ -70,6 +71,34 @@ export function requestList(items = [requestEntry()]): InputRequestList {
     total: items.length,
     has_more: false,
     triage_due: [],
+    waiting: waitingOf(items),
+  }
+}
+
+/** What waits in a scope holding these questions and sessions, as the server adds it up. */
+export function waitingOf(
+  items: readonly InputRequestEntry[],
+  sessions: WaitingSession[] = [],
+): NonNullable<InputRequestList['waiting']> {
+  const asked = items.filter((entry) => entry.request.status === 'pending')
+  const accept = asked.filter((entry) => entry.request.purpose === 'review').length
+  const answer = asked.length - accept + sessions.length
+  return { count: answer + accept, answer, accept, sessions }
+}
+
+/** A session stopped by a question of its client, on the task of `requestEntry`. */
+export function waitingSession(more: Partial<WaitingSession> = {}): WaitingSession {
+  return {
+    session: '77777777-7777-4777-8777-777777777777',
+    client: 'claude',
+    title: 'Rename the export',
+    folder: 'orchard',
+    reason: 'question',
+    since: '2026-10-24T11:54:00Z',
+    reference: 'TASK-7',
+    task: 'Confirm deployment',
+    space_ref: requestEntry().target.space_ref,
+    ...more,
   }
 }
 

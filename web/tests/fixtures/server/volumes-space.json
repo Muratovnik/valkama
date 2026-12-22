@@ -108,6 +108,7 @@
       ],
       "waiting_owner": {
         "count": 2,
+        "sessions": 0,
         "oldest": {
           "request_id": "00000000-0000-4000-8000-000000000007",
           "reference": "MAIN-1",

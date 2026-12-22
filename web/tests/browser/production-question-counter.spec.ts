@@ -2,7 +2,7 @@
  * The way through «Needs my answer» in the dialog's head: «Question N of M», M counting the
  * blocks still waiting and N the one being read, and the steps to the one before and after,
  * which bring that block's head up to the top of the list. A block answered here folds where it
- * stands and goes under «Answered (N)» only at a read that moves nothing from under the reader.
+ * stands and goes under «Answered in the last day» only at a read that moves nothing from under the reader.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -10,6 +10,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
 import { box } from './editorPage.ts'
+import { inboxTab } from './inboxPage.ts'
 import { asked, routeField, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -141,7 +142,7 @@ const missesAcross44 = (control: Locator) =>
   })
 
 for (const locale of ['en', 'ru'] as const) {
-  test(`one visible total, then no navigation for a single question, ${locale}`, async ({
+  test(`the count stands on the tab, with no navigation for a single question, ${locale}`, async ({
     page,
   }) => {
     const { dialog, group, place, requests, words } = await openList(
@@ -150,17 +151,27 @@ for (const locale of ['en', 'ru'] as const) {
       390,
       locale,
     )
-    const status = dialog.locator('.request-status[role="status"]')
+    const status = dialog.locator('.request-toolbar .request-status[role="status"]')
+    const line = dialog.locator('.request-toolbar')
+    const first = dialog.locator('[data-request-waiting]').first()
+    const below = async () => {
+      const tabs = await box(dialog.getByRole('tablist'))
+      const question = await box(first)
+      return question.y - tabs.y - tabs.height
+    }
+    await expect(inboxTab(dialog, 'answer')).toHaveText(/ 2$/u)
     await expect(place).toHaveText(`${words.place} 1 ${words.of} 2`)
-    await expect(status).toHaveCSS('clip-path', 'inset(50%)')
-    const announcement = await box(status)
-    expect(announcement.height).toBeLessThanOrEqual(1)
+    await expect(line).toHaveCSS('clip-path', 'inset(50%)')
+    const gap = await below()
+    // Nothing stands between the tabs and the first question, seen or not.
+    expect(gap).toBeLessThanOrEqual(16)
     requests.settle(id(1), { status: 'answered', answers: { f0: 'move' }, answered_by: 'user' })
     await page.clock.runFor(POLL)
     await expect(group).toHaveCount(0)
     await expect(status).toHaveText(locale === 'ru' ? 'Ждут ответа: 1' : 'Waiting for an answer: 1')
-    await expect(status).toHaveCSS('clip-path', 'none')
-    await expect(status).toBeInViewport()
+    await expect(line).toHaveCSS('clip-path', 'inset(50%)')
+    await expect(inboxTab(dialog, 'answer')).toHaveText(/ 1$/u)
+    expect(await below()).toBe(gap)
   })
 
   for (const width of [1280, 390] as const) {
@@ -325,7 +336,7 @@ test('an answered block folds where it stands and goes under «Answered» at a r
   const { dialog, place } = await openList(page, blocks(3, 1))
   const first = block(dialog, 'Block 1')
   const second = block(dialog, 'Block 2')
-  const status = dialog.locator('.request-status')
+  const status = dialog.locator('.request-toolbar .request-status')
   await expect(place).toHaveText('Question 1 of 3')
   // Answered here, by the pointer.
   await second.getByRole('radio').first().check()
@@ -342,13 +353,14 @@ test('an answered block folds where it stands and goes under «Answered» at a r
   // The next read, with the pointer still resting on it: it stays.
   await page.clock.runFor(POLL)
   expect(await inList(second)).toMatchObject({ y: top })
-  const fold = dialog.getByRole('button', { name: 'Answered (1)', exact: true })
-  await expect(fold).toHaveCount(0)
+  const fold = dialog.getByRole('button', { name: /^Answered in the last day/u })
+  await expect(fold).toHaveText('Answered in the last day')
 
   // A read the person asks for from above the blocks: it goes, and nothing above it moves.
   await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
-  await expect(fold).toBeVisible()
-  await expect(second).toBeHidden()
+  // Until the day is read, what was answered here is the least there is.
+  await expect(fold).toHaveText('Answered in the last day (1+)')
+  await expect(second).toHaveCount(0)
   expect(await inList(first)).toEqual(above)
   await expect(place).toHaveText(/ of 2$/u)
   // It opens in place: the press stays where it was and the block stands under it.
@@ -358,8 +370,10 @@ test('an answered block folds where it stands and goes under «Answered» at a r
   const pressInList = await inList(fold)
   await fold.click()
   await expect(second).toBeVisible()
-  expect(await box(fold)).toEqual(press)
-  expect(await inList(fold)).toEqual(pressInList)
+  await expect(fold).toHaveText('Answered in the last day (1)')
+  const { x, y, height } = press
+  expect(await box(fold)).toMatchObject({ x, y, height })
+  expect(await inList(fold)).toMatchObject({ y: pressInList.y })
   const opened = await box(second)
   expect(opened.y).toBeGreaterThan(press.y + press.height)
   await expect(fold).toHaveAttribute('aria-expanded', 'true')
@@ -375,12 +389,16 @@ test('a block answered elsewhere while it holds a choice here no longer counts, 
   await page.clock.runFor(POLL)
   await expect(first.locator('.request-state')).toContainText('Answered')
   await expect(place).toHaveText('Question 1 of 2')
-  await expect(dialog.locator('.request-status')).toHaveText('Waiting for an answer: 2')
+  await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
+    'Waiting for an answer: 2',
+  )
   // A read from above it does not put it aside: it holds what was chosen and never sent.
   await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
   await page.clock.runFor(POLL)
   await expect(first).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /^Answered/u })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /^Answered/u })).toHaveText(
+    'Answered in the last day',
+  )
 })
 
 test('a read while the keyboard stands after an answered block leaves it where it is', async ({
@@ -397,7 +415,9 @@ test('a read while the keyboard stands after an answered block leaves it where i
   await page.clock.runFor(POLL)
   await page.clock.runFor(POLL)
   await expect(second).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /^Answered/u })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /^Answered/u })).toHaveText(
+    'Answered in the last day',
+  )
 })
 
 test('no rail of bars is left at the start edge', async ({ page }) => {

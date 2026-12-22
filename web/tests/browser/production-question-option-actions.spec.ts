@@ -9,6 +9,7 @@ import { expect } from '@playwright/test'
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import type { OptionAction } from '@/shared/api/optionActionModel.ts'
 
+import { chooseInMenu } from './inboxPage.ts'
 import { answerMark, asked } from './questionBackend.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
@@ -79,10 +80,9 @@ test('the grouped preview names the recipient and selected writes before any ans
   const choice = () =>
     record('Retain the alternative').getByRole('radio', { name: 'Move them', exact: true })
   await choice().check()
-  const view = dialog.getByRole('radiogroup', { name: 'Question view' })
-  await view.getByRole('radio', { name: 'One at a time' }).click()
+  await chooseInMenu(dialog, 'view', 'One at a time')
   await expect(choice()).toBeChecked()
-  await view.getByRole('radio', { name: 'List' }).click()
+  await chooseInMenu(dialog, 'view', 'List')
   await expect(choice()).toBeChecked()
   await dialog.getByRole('button', { name: 'Question actions' }).click()
   await page.getByRole('menuitem', { name: 'Review recommendations' }).click()

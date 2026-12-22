@@ -23,7 +23,10 @@ import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope | null }>()
-const emit = defineEmits<{ summary: [label: string] }>()
+const emit = defineEmits<{
+  /** How many there are; a null value could not be read, and null is still being read. */
+  count: [value: { incomplete: boolean; value: number | null } | null]
+}>()
 const { t, d } = useI18n()
 const items = ref<TurnResult[]>([])
 const more = ref(false)
@@ -37,15 +40,11 @@ const { shown, held } = useLoadingPresence(() => !loaded.value && !failure.value
 const loading = computed(() => (shown.value ? t('platform.states.loading') : ''))
 const reason = computed(() => (failure.value ? t(failureMessageKey(failure.value)) : ''))
 
-const summary = computed(() => {
-  if (failure.value) return t('requests.hub.resultsProblem')
-  return items.value.length
-    ? t('requests.hub.resultsCount', {
-        count: more.value ? `${items.value.length}+` : items.value.length,
-      })
-    : t('requests.hub.resultsTab')
+const count = computed(() => {
+  if (failure.value) return { value: null, incomplete: true }
+  return loaded.value ? { value: items.value.length, incomplete: more.value } : null
 })
-watch(summary, (label) => emit('summary', label), { immediate: true })
+watch(count, (value) => emit('count', value), { immediate: true })
 
 // Restoring an older store may reuse an event id for a different turn.
 function turnKey(row: TurnResult) {

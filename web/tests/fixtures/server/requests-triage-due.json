@@ -76,5 +76,11 @@
       "count": 2,
       "oldest_at": "2026-01-02T03:04:05Z"
     }
-  ]
+  ],
+  "waiting": {
+    "count": 1,
+    "answer": 1,
+    "accept": 0,
+    "sessions": []
+  }
 }

@@ -1,9 +1,10 @@
 /** The latest locally reported result for a session, and the receipt for that exact turn. */
-import { strictObject, z } from '@/shared/api/contract.ts'
+import { boundedText, strictObject, z } from '@/shared/api/contract.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { eventSchema } from '@/shared/api/planningEventActions.ts'
+import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { readRefusal } from '@/shared/api/planningRefusal.ts'
-import { planningTargetRoute, planningTargetSchema } from '@/shared/api/planningTarget.ts'
+import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 
@@ -74,7 +75,8 @@ const changes = strictObject({
     .array(
       strictObject({
         event_id: eventId,
-        reference: z.string().min(1).max(18),
+        // A bad page must fail the read before a link is rendered or a cursor is saved.
+        reference: boundedText(WORK_ITEM_REFERENCE, 20),
         at: z.iso.datetime({ offset: true }),
         action: z.enum([
           'request_created',
@@ -92,26 +94,27 @@ const changes = strictObject({
   has_more: z.boolean(),
 })
 
+/** The changes after a position, of one space or of every one; with no position, of the last day. */
 export async function fetchSpaceChanges(
-  scope: QuestionScope,
+  scope: QuestionScope | null,
   after: number | null,
   signal: AbortSignal,
   anchor?: string,
 ) {
-  const space = scope.space
-  if (!space) throw new Error('Choose a space')
   const query = resultFilters(scope)
   query.set('anchored', '1')
-  if (after !== null) query.set('after', String(after))
+  if (after === null) query.set('recent', '1')
+  else query.set('after', String(after))
   if (anchor) query.set('anchor', anchor)
   const { payload, response } = await readJsonResponse(`/api/planning/space-changes?${query}`, {
     signal,
   })
   if (!response.ok) throw new Error('Could not read activity')
   const page = changes.parse(payload)
-  // A bad page must fail the read before a link is rendered or a cursor is saved.
-  for (const { reference } of page.items)
-    planningTargetSchema.parse({ reference, space_ref: space, writable: true })
+  // A card of another space than the one asked for would be linked and counted under this one.
+  const key = scope?.space?.space_key
+  if (key && page.items.some(({ reference }) => !reference.startsWith(`${key}-`)))
+    throw new Error('Unexpected space in the activity')
   return page
 }
 

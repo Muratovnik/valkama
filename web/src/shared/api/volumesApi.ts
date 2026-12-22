@@ -76,15 +76,20 @@ const categorySchema = strictObject({
   oldest: oldestSchema.nullable(),
 })
 
-/** The questions waiting for the owner on the scope's items, and the one asked first. */
+/**
+ * What waits for the owner in the scope, as the questions window counts it: the questions, and
+ * the sessions waiting in their client, `sessions` of `count`. `oldest` is the question asked
+ * first.
+ */
 const waitingOwnerSchema = strictObject({
   count: count(),
+  sessions: count(),
   oldest: strictObject({
     request_id: boundedText(UUID, 36),
     reference: reference(),
     since: boundedText(ISO, 96),
   }).nullable(),
-}).refine((waiting) => (waiting.count === 0) === (waiting.oldest === null), {
+}).refine((waiting) => (waiting.count === waiting.sessions) === (waiting.oldest === null), {
   message: 'expected the first question exactly when one waits',
 })
 

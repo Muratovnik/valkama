@@ -771,8 +771,9 @@ class PortfolioNumberTests(unittest.TestCase):
         }
         self.assertEqual(
             {
-                # g, s, t1, t2 and ALPHA's k; r1, r2 and ALPHA's m; a1 and w; only t2's question.
-                "MAIN": ({"triage": 5, "ready": 3, "active": 2, "waiting_owner": 1}, None),
+                # g, s, t1, t2 and ALPHA's k; r1, r2 and ALPHA's m; a1 and w; the questions on t2
+                # and on ALPHA's k, which MAIN's board holds.
+                "MAIN": ({"triage": 5, "ready": 3, "active": 2, "waiting_owner": 2}, None),
                 # k and o; m; none at work; k's and o's.
                 "ALPHA": ({"triage": 2, "ready": 1, "active": 0, "waiting_owner": 2}, None),
             },

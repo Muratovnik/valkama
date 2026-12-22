@@ -1,22 +1,26 @@
 <script setup lang="ts">
 /**
- * The questions waiting for an answer, every space's or one scope's (`scope`), with a document
- * opened from one standing beside them.
+ * What waits for the owner, every space's or one scope's (`scope`), with a document opened from
+ * one question standing beside them. It joins the questions with what the sessions bring: those
+ * waiting in their client, their results not opened yet, and what changed in the spaces.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import DocumentViewer from '@/widgets/document-viewer/components/DocumentViewer.vue'
 import { useDocumentPane } from '@/widgets/document-viewer/composables/useDocumentPanes.ts'
 
 import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
+import type { TabCount } from '@/features/input-requests/components/RequestInbox.vue'
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 import SpaceChanges from '@/features/session-open/SpaceChanges.vue'
 import TurnResults from '@/features/session-open/TurnResults.vue'
+import WaitingSessions from '@/features/session-open/WaitingSessions.vue'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import { provideOverlayScope } from '@/shared/ui/overlayScope.ts'
 
 const props = defineProps<{
@@ -26,35 +30,65 @@ const props = defineProps<{
   suspended?: boolean
 }>()
 const emit = defineEmits<{
-  all: []
   close: []
   count: [value: PendingCount | null]
-  narrow: [scope: QuestionScope]
+  narrow: [scope: QuestionScope | null]
   open: [route: PlatformRoute]
   select: [target: PlanningTarget]
 }>()
 
 provideOverlayScope(() => Boolean(props.suspended))
 const { t } = useI18n()
+const liveWork = useLiveWorkStore()
+/** The sessions that ask a person now, as `useInbox` names those its last read brought. */
+const asking = computed(() => {
+  const turns = liveWork.frame?.turns
+  return turns
+    ? Object.entries(turns)
+        .flatMap(([session, turn]) =>
+          turn.state === 'waiting' && turn.wait_reason
+            ? [`${session} ${turn.wait_reason} ${turn.since}`]
+            : [],
+        )
+        .sort()
+        .join('\n')
+    : null
+})
 // Neither the journal nor the turn receipts can be read for an attached store.
 const outside = computed(() =>
   Boolean(props.scope?.space && props.scope.space.data_scope_id !== props.primaryScopeId),
 )
 const boardScope = computed(() => {
   const scope = props.scope
-  if (!scope?.ownQuestionsOnly) return scope
+  if (!scope?.ownQuestionsOnly) return scope ?? null
   const { space, project, labels, kinds } = scope
   return { space, project, labels, kinds }
 })
-const resultLabel = ref('')
+const resultCount = ref<TabCount | null>(null)
+const changeCount = ref<TabCount | null>(null)
 const results = ref<InstanceType<typeof TurnResults> | null>(null)
 const changes = ref<InstanceType<typeof SpaceChanges> | null>(null)
-function refreshResults() {
+function refreshNews() {
   results.value?.refresh()
   changes.value?.refresh()
 }
-const summary = computed(() =>
-  outside.value ? t('requests.hub.resultsUnavailable') : resultLabel.value,
+/** Both together; with one of them unread, what the other found is the least there is. */
+const news = computed<TabCount | null>(() => {
+  if (outside.value) return { value: null, incomplete: true }
+  if (!resultCount.value || !changeCount.value) return null
+  const parts = [resultCount.value, changeCount.value]
+  const read = parts.flatMap(({ value }) => (value === null ? [] : [value]))
+  return {
+    value: read.length ? read.reduce((sum, value) => sum + value, 0) : null,
+    incomplete: read.length < parts.length || parts.some(({ incomplete }) => incomplete),
+  }
+})
+watch(
+  () => props.open,
+  () => {
+    resultCount.value = null
+    changeCount.value = null
+  },
 )
 const documentBeside = useDocumentPane('hub', () => t('requests.title'))
 </script>
@@ -63,38 +97,47 @@ const documentBeside = useDocumentPane('hub', () => t('requests.title'))
   <InputRequestsHub
     :open="open"
     :scope="scope"
-    :results-label="summary"
-    :results-outside="outside"
+    :asking="asking"
+    :news="news"
+    :news-outside="outside"
     :pane="documentBeside.pane"
-    @all="emit('all')"
     @narrow="emit('narrow', $event)"
     @close="emit('close')"
     @select="(target) => emit('select', target)"
     @open="(route) => emit('open', route)"
     @count="(count) => emit('count', count)"
-    @refresh-results="refreshResults"
+    @refresh-news="refreshNews"
     @pane-close="documentBeside.close"
     @pane-fit="documentBeside.stand"
   >
-    <template #results>
+    <template #sessions="{ sessions }">
+      <WaitingSessions
+        :sessions="sessions"
+        @select="(target) => emit('select', target)"
+      />
+    </template>
+    <template #news>
       <p
         v-if="outside"
         role="status"
       >
-        {{ t('requests.hub.resultsOnlyPrimary') }}
+        {{ t('requests.hub.newsOnlyPrimary') }}
       </p>
-      <SpaceChanges
-        v-if="open && !outside && boardScope?.space"
-        ref="changes"
-        :scope="boardScope"
-        @open="(route) => emit('open', route)"
-      />
-      <TurnResults
-        v-if="open && !outside"
-        ref="results"
-        :scope="boardScope ?? null"
-        @summary="resultLabel = $event"
-      />
+      <template v-else-if="open">
+        <SpaceChanges
+          v-if="primaryScopeId"
+          ref="changes"
+          :scope="boardScope"
+          :store="primaryScopeId"
+          @count="changeCount = $event"
+          @open="(route) => emit('open', route)"
+        />
+        <TurnResults
+          ref="results"
+          :scope="boardScope"
+          @count="resultCount = $event"
+        />
+      </template>
     </template>
     <template #pane>
       <DocumentViewer

@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 
+import { inboxTab } from './inboxPage.ts'
 import { IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
 import { openedLinks } from './openSessionPage.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
@@ -44,7 +45,7 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
     },
   })
   await page.setViewportSize({ width: 390, height: 844 })
-  await dialog.getByRole('tab', { name: /^Turn results/u }).click()
+  await inboxTab(dialog, 'news').click()
   expect(receipts).toHaveLength(0)
   await dialog
     .getByRole('listitem')
@@ -61,7 +62,7 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
   const receipt = { event_id: 57, session: IN_DESKTOP }
   expect(receipts).toEqual([receipt, receipt])
   expect(await openedLinks(page)).toEqual(['claude://code/continue?session=local_1'])
-  await dialog.getByRole('tab', { name: /^Questions/u }).click()
+  await inboxTab(dialog, 'accept').click()
   const question = record('The review question')
   await expect(question.getByText(done).filter({ visible: true })).toBeInViewport()
   expect(requests.writes).toHaveLength(0)

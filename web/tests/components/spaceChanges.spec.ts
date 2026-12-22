@@ -6,12 +6,15 @@ import SpaceChanges from '@/features/session-open/SpaceChanges.vue'
 import { fetchSpaceChanges } from '@/shared/api/turnResultApi.ts'
 import { i18n } from '@/shared/i18n/index.ts'
 
+import { present } from '../support/present.ts'
 import { requestUrl } from '../support/request.ts'
 
 vi.mock('@/shared/api/turnResultApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/turnResultApi.ts')>()),
   fetchSpaceChanges: vi.fn(),
 }))
+
+const store = '12345678-1234-4234-8234-123456789abc'
 
 it('moves the reading position only by explicit action and keeps equal times apart', async () => {
   const scope = {
@@ -25,13 +28,6 @@ it('moves the reading position only by explicit action and keeps equal times apa
   localStorage.removeItem(key)
   const at = '2026-01-02T00:00:00Z'
   api
-    .mockResolvedValueOnce({
-      items: [],
-      cursor: 5,
-      anchor: 'a'.repeat(64),
-      reset: false,
-      has_more: false,
-    })
     .mockResolvedValueOnce({
       items: [
         { reference: 'DEMO-2', event_id: 6, action: 'request_created', at },
@@ -49,18 +45,14 @@ it('moves the reading position only by explicit action and keeps equal times apa
       reset: false,
       has_more: false,
     })
-  const view = mount(SpaceChanges, { props: { scope }, global: { plugins: [i18n] } })
+  const view = mount(SpaceChanges, { props: { scope, store }, global: { plugins: [i18n] } })
   try {
-    expect(api).not.toHaveBeenCalled()
-    const click = async (index: number) => {
-      const button = view.findAll('button').at(index)
-      if (!button) throw new Error('Button missing')
-      await button.trigger('click')
-      await flushPromises()
-    }
-    await click(0)
-    expect(localStorage.getItem(key)).toBeNull()
-    await click(1)
+    await flushPromises()
+    // The numbers stand on the closed line, and opening it writes no mark.
+    const line = view.get('button[aria-expanded="false"]')
+    expect(line.text()).toBe('Changes in the spaces (2): new questions 1, commits 1')
+    expect(view.emitted('count')?.at(-1)).toEqual([{ value: 2, incomplete: false }])
+    await line.trigger('click')
     expect(view.findAll('li')).toHaveLength(2)
     // The event and its day are two texts of one line, apart when it is copied or read out.
     expect(view.get('li').text()).toMatch(/New question · \S/u)
@@ -77,10 +69,15 @@ it('moves the reading position only by explicit action and keeps equal times apa
     })
     await second.trigger('click')
     expect(view.emitted('open')?.[1]).toEqual(view.emitted('open')?.[0])
-    expect(localStorage.getItem(key)).toBe(`5.${'a'.repeat(64)}`)
-    await click(1)
+    expect(localStorage.getItem(key)).toBeNull()
+    await present(
+      view.findAll('button').find((button) => button.text() === 'Mark as read'),
+      'Mark as read',
+    ).trigger('click')
+    await flushPromises()
     expect(localStorage.getItem(key)).toBe(`7.${'b'.repeat(64)}`)
-    expect(api.mock.calls.map((call) => call[1])).toEqual([null, 5, 7])
+    expect(api.mock.calls.map((call) => call[1])).toEqual([null, 7])
+    expect(view.text()).toBe('No new questions, decisions or commits.')
   } finally {
     vi.unstubAllGlobals()
     view.unmount()
@@ -124,9 +121,8 @@ it('waits for confirmation to replay the journal after a restore and saves the l
       reset: false,
       has_more: false,
     })
-  const view = mount(SpaceChanges, { props: { scope }, global: { plugins: [i18n] } })
+  const view = mount(SpaceChanges, { props: { scope, store }, global: { plugins: [i18n] } })
   try {
-    await view.get('button').trigger('click')
     await flushPromises()
     expect(localStorage.getItem(key)).toBe(saved)
     expect(api.mock.calls[0]?.[1]).toBe(42)
@@ -137,7 +133,7 @@ it('waits for confirmation to replay the journal after a restore and saves the l
     expect(api.mock.calls[1]?.[1]).toBe(0)
     const buttons = view.findAll('button')
     expect(buttons).toHaveLength(2)
-    await view.get('ul + button').trigger('click')
+    await present(buttons.at(-1), 'Mark as read').trigger('click')
     await flushPromises()
     expect(localStorage.getItem(key)).toBe(`4.${'c'.repeat(64)}`)
     expect(api.mock.calls[2]?.[1]).toBe(4)
@@ -162,9 +158,8 @@ it('keeps the newer position when a second window confirms a replay first', asyn
     .mockReset()
     .mockResolvedValueOnce({ ...position, cursor: 0, reset: true })
     .mockResolvedValueOnce(position)
-  const view = mount(SpaceChanges, { props: { scope }, global: { plugins: [i18n] } })
+  const view = mount(SpaceChanges, { props: { scope, store }, global: { plugins: [i18n] } })
   try {
-    await view.get('button').trigger('click')
     await flushPromises()
     expect(api.mock.calls[0]?.[1]).toBe(42)
     expect(api.mock.calls[0]?.[3]).toBeUndefined()
@@ -210,21 +205,19 @@ it('rejects a foreign event and keeps the previous cursor for a valid retry', as
     .mockResolvedValueOnce(page('DEMO-3'))
   const view = mount(SpaceChanges, {
     attachTo: document.body,
-    props: { scope },
+    props: { scope, store },
     global: { plugins: [i18n] },
   })
   try {
-    await view.get('button').trigger('click')
     await flushPromises()
     expect(localStorage.getItem(key)).toBe(saved)
-    const toggle = view.get('[aria-expanded]').element
+    const panel = view.get('section').element
     for (let attempt = 0; attempt < 2; attempt++) {
       const retry = view.get<HTMLButtonElement>('[role="status"] button')
       retry.element.focus()
       await retry.trigger('click')
-      expect(document.activeElement).toBe(toggle)
+      expect(document.activeElement).toBe(panel)
       await flushPromises()
-      expect(document.activeElement).toBe(toggle)
     }
     expect(view.get('li a').text()).toContain('DEMO-3')
     expect(localStorage.getItem(key)).toBe(saved)
@@ -246,5 +239,43 @@ it('rejects a foreign event and keeps the previous cursor for a valid retry', as
     view.unmount()
     transport.mockRestore()
     localStorage.removeItem(key)
+  }
+})
+
+it('reads every space at once, a day back before the first mark, and links each card to its own', async () => {
+  localStorage.removeItem('valkama.activity.1.null')
+  const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
+    '@/shared/api/turnResultApi.ts',
+  )
+  vi.mocked(fetchSpaceChanges).mockReset().mockImplementation(actual.fetchSpaceChanges)
+  const at = '2026-01-02T00:00:00Z'
+  const transport = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    Response.json({
+      items: [
+        { reference: 'DEMO-3', event_id: 6, action: 'request_answered', at },
+        { reference: 'OTHER-4', event_id: 7, action: 'commit_attached', at },
+      ],
+      cursor: 7,
+      anchor: 'b'.repeat(64),
+      reset: false,
+      has_more: true,
+    }),
+  )
+  const view = mount(SpaceChanges, { props: { scope: null, store }, global: { plugins: [i18n] } })
+  try {
+    await flushPromises()
+    expect(new URL(requestUrl(transport.mock.calls[0]?.[0]), 'https://t.example').search).toBe(
+      '?anchored=1&recent=1',
+    )
+    // One page of what is new is a floor, and says so.
+    expect(view.text()).toContain('Changes in the spaces (2+): answers 1, commits 1')
+    expect(view.emitted('count')?.at(-1)).toEqual([{ value: 2, incomplete: true }])
+    await view.get('li:last-child a').trigger('click')
+    expect(view.emitted('open')?.[0]?.[0]).toMatchObject({
+      scope: { space_ref: { data_scope_id: store, space_key: 'OTHER' } },
+    })
+  } finally {
+    view.unmount()
+    transport.mockRestore()
   }
 })

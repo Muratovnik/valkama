@@ -12,6 +12,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import RequestList from '@/features/input-requests/components/RequestList.vue'
+import { waitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -120,6 +121,7 @@ function list(entry: InputRequestEntry) {
       partial: false,
       result: requestList([entry]),
       waiting: new Set([requestIdentity(entry)]),
+      waitingTab: waitingTab(entry),
       onDraft: (key: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [key]: draft } })

@@ -1969,8 +1969,34 @@ board holds it, and not with `reference`. A kind that is no task's, an empty val
 carries keeps nothing and is not refused, since a read of every source reads several
 stores, while the Volumes read refuses a label no store it counts holds.
 
-The MCP tool `list_work_item_requests` takes none of these four parameters: its
-`space` reads the space's own cards.
+`answered_after`, an ISO 8601 time with an offset, goes with `status=answered` alone and
+keeps the questions whose answer in force was given after it, whenever they were asked;
+the MCP tool's parameter of that name reads the same. With any other `status`, or as
+anything but such a time, it is refused with `invalid_request` (400).
+
+The MCP tool `list_work_item_requests` takes none of the four parameters that read a
+space's board or filter by task: its `space` reads the space's own cards.
+
+The first page of a read of what waits, `status=pending` without `reference`, carries
+`waiting`: everything that waits for the owner in the scope read, by the one rule
+`counts.waiting_owner` of the Volumes read and `numbers.waiting_owner` of the directory of
+spaces count by. It is `null` on every other page and read.
+
+| Field of `waiting` | What it holds |
+| --- | --- |
+| `count` | `answer` and `accept` together, the number the side panel shows |
+| `answer` | the questions to the owner but those of purpose `review`, and the sessions |
+| `accept` | the questions of purpose `review`: results to accept or return |
+| `sessions` | the agent sessions stopped in the middle of a turn until a person answers them in their client, the longest wait first; `null` when they could not be read, and the numbers are then of the questions alone |
+
+A session has `session`, `client`, `title` and `folder` (as a turn result names it),
+`reason` (`question`, `permission`, `quota` or `unknown`, the `wait_reason` of the
+[live-work frame](#the-live-work-frame)), `since`, and `reference`, `task` and `space_ref` of the
+open item it works on, the one changed last where there are several; all three are `null`
+for a session on none. A read of one space holds the sessions whose item is on its board,
+or whose folder is of one of its projects when they work on no item; `task_kind` and
+`task_label` keep those whose item matches. The answer is given in the client: nothing in
+this read answers a session.
 
 Beside the questions, every answer of that read carries `triage_due`: one line
 for each space read whose work waiting for a triage review has grown past the
@@ -2868,7 +2894,7 @@ of another space that the space's items name keeps only the space's own.
 | `attached_work` | `true` when a `global` read counts a store attached beside the one this service writes that holds at least one work item: its work is in `counts.categories` and `counts.waiting_owner`, and not in the sections below them. `false` otherwise, and always for a `space` read |
 | `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages` and `oldest`; under a filter `goals` and `stages` are `null` |
 | `counts.task_labels` | sorted, distinct labels of the tasks counted in `categories`, including tasks under goals and stages. The same scope, period and filters apply. A goal or stage contributes no labels of its own. |
-| `counts.waiting_owner` | the questions to the owner still open on the scope's items: `count`, and `oldest`, the one asked first, with `request_id`, the `reference` of its item and its `created_at` as `since`, or `null` when none waits |
+| `counts.waiting_owner` | what waits for the owner in the scope, as `waiting` of [the read of the questions](#reading-a-question) adds it up: `count`, the questions still open on the scope's items and the sessions waiting in their client; `sessions`, how many of them are sessions; and `oldest`, the question asked first, with `request_id`, the `reference` of its item and its `created_at` as `since`, or `null` when no question waits |
 | `counts.unattached_commits` | how many commits stand on no card: the `total` of [Commits on no card](#commits-on-no-card) read by the project, by the space, or, for `global`, of the whole store; `null` when that list refuses the scope, a project only items name or a space or project read while the projects registry cannot be read, and the rest of the answer stands |
 | `goals` | the scope's open goals and the goals that came to be completed or cancelled inside the period, by space key and number, each a [goal's row](#a-goals-row) |
 | `outside` | the scope's tasks under no goal: `tasks`, how many, and the rows `by_project` and `by_label` (see below) |
@@ -3135,7 +3161,7 @@ tasks, without the work of its goals and stages, and carries no count at accepta
 | Part | Under a filter |
 | --- | --- |
 | `counts.categories` | `tasks` counts the tasks that match and `oldest` is the one of them that came to stand there first; `goals` and `stages` are `null`, not `0` |
-| `counts.waiting_owner` | the questions to the owner on the tasks that match |
+| `counts.waiting_owner` | the questions to the owner on the tasks that match, and the sessions waiting at work on them |
 | `counts.unattached_commits` | as without a filter: a commit on no card has no task whose kind and labels could match, and the number opens the list a commit is attached from |
 | `goals` | the goals, and in `children` the stages, with a task that matches under them; the others have no row. A row is the rows of its stages and its tasks that match: `spent`, `spent_with_cancelled`, `sessions`, `commits`, `tasks` and `remaining` count those tasks alone, never the work of a goal or stage itself. `baseline` is `null` with `baseline_absent` `filtered`: the count was taken of every task, and how many of them were of a kind or carried a label then is not known. What each task has left is what it has left without a filter, since the groups it is judged by are read across the store; the filter only chooses whose estimates add up |
 | `outside` | the tasks that match with no parent; with a `label` named, `by_label` holds the rows of the labels named alone, since a row of another label would only show where it meets the filter |
@@ -3149,8 +3175,8 @@ spaces» reads with `directory_only=true`, lists each space with `numbers`: the 
 numbers of its card. The three category counts open the corresponding board filters.
 Like the unfiltered Volumes read, they include cards from other spaces that name a
 project bound to this space. The categories cover only part of the board, so their
-sum can be above or below `work_item_count`. The question count opens only questions
-on the space's own cards. The directory also counts spaces in attached stores because
+sum can be above or below `work_item_count`. The count of what waits for the owner is of the
+same scope, so it opens the questions window narrowed to the space's board. The directory also counts spaces in attached stores because
 none of the four numbers needs usage data.
 
 ```json
@@ -3166,7 +3192,7 @@ none of the four numbers needs usage data.
 | `work_item_count` | all of the space's own tasks, goals and stages, including closed cards. The value is `null` when its store could not be read |
 | `numbers.triage` | every card of the space's scope in triage: its tasks, goals and stages |
 | `numbers.ready`, `numbers.active` | the scope's tasks in `ready` and in `active` |
-| `numbers.waiting_owner` | open questions for the owner on the space's own cards, as in the questions read for the space without `other_spaces=true` |
+| `numbers.waiting_owner` | what waits for the owner in the space's scope: `waiting.count` of the questions read for the space with `other_spaces=true`, and `counts.waiting_owner.count` of its Volumes read |
 | `numbers_absent` | why `numbers` is `null`, or `null` when they are given |
 
 | `numbers_absent` | When |
@@ -4674,13 +4700,15 @@ exact `{session, event_id}` and returns `{event_id}`. Repeating it has no effect
 newer result. Opening the list, copying a command or declining a session launch leaves
 the result in the list. Pending questions and review decisions retain their own lifecycle.
 
-### Changes in one planning space
+### Changes in the planning spaces
 
-`GET /api/planning/space-changes` requires the primary store's `data_scope_id`
-and `space_key`. Optional `project_id`, `task_kind` and `task_label` narrow the
+`GET /api/planning/space-changes` reads every space of the primary store, or one
+with that store's `data_scope_id` and `space_key`, which go together. Optional
+`project_id`, of a space, `task_kind` and `task_label` narrow the
 feed. It includes changes to requests addressed to the owner and newly attached
 commits. A first request without `after` returns an empty page at the current
-position. Use `after=0` to read from the beginning. Each page contains up to
+position; `recent=1` starts it a day back instead, and is refused beside `after`.
+Use `after=0` to read from the beginning. Each page contains up to
 25 items in increasing event ID order. While `has_more` is true, fetch the next
 page with the returned `cursor` as `after`.
 

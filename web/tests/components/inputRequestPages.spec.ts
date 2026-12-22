@@ -8,7 +8,7 @@ import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
-import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { requestEntry, requestList, waitingOf } from '../support/inputRequests.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
 const wrappers: ReturnType<typeof mount>[] = []
@@ -53,6 +53,7 @@ function serveInPages(entries: InputRequestEntry[]) {
         limit,
         total: newest.length,
         has_more: offset + limit < newest.length,
+        waiting: offset ? null : waitingOf(newest),
       }
       return new Response(JSON.stringify(body))
     }),

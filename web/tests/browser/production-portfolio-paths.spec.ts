@@ -6,6 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { chooseInMenu, inboxMenu, inboxTab } from './inboxPage.ts'
 import { IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
 import { openedLinks } from './openSessionPage.ts'
 import {
@@ -30,7 +31,7 @@ test.describe('space ownership across a shared project', () => {
       space: 'Разработка и сопровождение клиентских приложений',
       title: 'Ждут моего ответа',
       own: 'Вопросы в пространстве «Разработка и сопровождение клиентских приложений»',
-      all: 'Вопросы во всех пространствах',
+      only: 'Только карточки этого пространства',
       back: /Показать вопросы всех пространств/u,
     },
     {
@@ -41,12 +42,12 @@ test.describe('space ownership across a shared project', () => {
       space: 'Development and maintenance of customer applications',
       title: 'Needs my answer',
       own: 'Questions in Development and maintenance of customer applications',
-      all: 'Questions in all spaces',
+      only: 'Only this space’s own cards',
       back: /Show every space’s questions/u,
     },
   ] as const) {
     test(`${sample.locale} keeps each question in its own space`, async ({ page }) => {
-      const { locale, width, height, theme, space, title, own, all, back } = sample
+      const { locale, width, height, theme, space, title, own, only, back } = sample
       await page.setViewportSize({ width, height })
       await page.emulateMedia({ colorScheme: theme })
       await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
@@ -91,18 +92,21 @@ test.describe('space ownership across a shared project', () => {
       await page.goto(portfolio)
       const hub = page.getByRole('dialog', { name: title })
       await page.getByRole('button', { name: new RegExp(title, 'u') }).tap()
-      await hub.getByRole('combobox', { name: all }).tap()
-      await page.getByRole('option', { name: own }).tap()
+      await expect(hub.locator('[data-request-waiting]')).toHaveCount(2)
+      await chooseInMenu(hub, 'space', space)
+      await expect(hub.locator('[data-request-waiting]')).toHaveCount(2)
+      await inboxMenu(hub).tap()
+      await page.getByRole('menuitemcheckbox', { name: only }).tap()
       await expect(hub.getByText(own)).toBeVisible()
       await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
       await expect(hub.getByText('Keep original?')).toBeVisible()
       expect(await hub.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
       await hub.getByRole('button', { name: back }).tap()
-      await expect(hub.getByText(all)).toBeVisible()
+      await expect(hub.getByText(own)).toHaveCount(0)
       await expect(hub.locator('[data-request-waiting]')).toHaveCount(2)
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: new RegExp(title, 'u') }).click()
-      await expect(hub.getByText(all)).toBeVisible()
+      await expect(hub.locator('[data-part="scope"]')).toHaveCount(0)
       await expect(hub.getByText('Choose another?')).toBeVisible()
     })
   }
@@ -193,8 +197,8 @@ test('retry saves the opened turn without reopening it or answering a question',
   await page.goto(portfolio)
   await page.getByRole('button', { name: /^Needs my answer/u }).click()
   const hub = page.getByRole('dialog', { name: 'Needs my answer' })
-  await expect(hub.getByText('Questions in all spaces')).toBeVisible()
-  await hub.getByRole('tab', { name: 'Turn results (1)' }).click()
+  await expect(inboxTab(hub, 'news')).toHaveText('New 1')
+  await inboxTab(hub, 'news').click()
   const first = hub.getByRole('listitem').filter({ hasText: 'First turn' })
   await first.getByRole('button', { name: /^Open /u }).press('Enter')
   await first.getByRole('button', { name: 'Mark as read' }).click()
@@ -204,8 +208,8 @@ test('retry saves the opened turn without reopening it or answering a question',
   expect(await openedLinks(page)).toHaveLength(1)
   const receipt = { event_id: 31, session: IN_DESKTOP }
   expect(receipts).toEqual([receipt, receipt])
-  await hub.getByRole('tab', { name: 'Questions', exact: true }).click()
-  await expect(hub.getByText('Questions in all spaces')).toBeVisible()
+  await inboxTab(hub, 'answer').click()
+  await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
   expect(requests.writes).toHaveLength(0)
 })
 
@@ -215,7 +219,7 @@ for (const size of [
 ]) {
   const { width } = size
 
-  test(`the menu opens a space’s questions with results one tab away at ${width}`, async ({
+  test(`the menu narrows the window to a space, with what is new one tab away at ${width}`, async ({
     page,
   }, info) => {
     await page.setViewportSize(size)
@@ -235,9 +239,8 @@ for (const size of [
     await inbox.press('Enter')
     const hub = page.getByRole('dialog', { name: 'Needs my answer' })
     const selected = hub.getByRole('tab', { selected: true })
-    await expect(selected).toHaveText('Questions')
-    await hub.getByRole('combobox', { name: 'Questions in all spaces' }).click()
-    await page.getByRole('option', { name: 'Questions in Main' }).click()
+    await expect(selected).toHaveText('Answer 1')
+    await chooseInMenu(hub, 'space', 'Main')
     const choice = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
     await expect(choice).toBeVisible()
     const scope = requests.reads
@@ -245,17 +248,15 @@ for (const size of [
       .find((query) => query.get('scope_kind') === 'space')
     expect(scope?.get('data_scope_id')).toBe(spaceRef.data_scope_id)
     expect(scope?.get('space_key')).toBe('MAIN')
-    expect(scope?.has('other_spaces')).toBe(false)
-    await expect(hub.getByText('Questions in Main')).toBeVisible()
-    await hub.getByRole('tab', { name: 'Turn results', exact: true }).click()
-    await expect(
-      hub.getByText('Turn results from the primary store. On the board of Main'),
-    ).toBeVisible()
-    await hub.getByRole('tab', { name: 'Questions', exact: true }).click()
+    expect(scope?.get('other_spaces')).toBe('true')
+    await expect(hub.getByText('On the board of Main')).toBeVisible()
+    await inboxTab(hub, 'news').click()
+    await expect(hub.getByText('No unopened turn results.')).toBeVisible()
+    await inboxTab(hub, 'answer').click()
     await hub
       .getByRole('button', { name: 'Show every space’s questions, not only those of Main' })
       .click()
-    await expect(hub.getByText('Questions in all spaces')).toBeVisible()
+    await expect(hub.locator('[data-part="scope"]')).toHaveCount(0)
     expect(scope?.has('project_id')).toBe(false)
     await choice.check()
     await send(hub).click()
@@ -266,22 +267,20 @@ for (const size of [
     await expect(inbox).toBeFocused()
     const resume = main.getByRole('button', { name: 'Open space MAIN' })
     await inbox.click()
-    await expect(selected).toHaveText('Questions')
-    await expect(hub.getByText('Questions in all spaces')).toBeVisible()
-    await hub.getByRole('tab', { name: 'Turn results', exact: true }).click()
-    await expect(selected).toHaveText('Turn results')
-    await expect(hub.getByText('Turn results from the primary store.')).toBeVisible()
+    await expect(selected).toHaveText('Answer 0')
+    await inboxTab(hub, 'news').click()
+    await expect(selected).toHaveText('New 0')
     await expect(hub.getByText('No unopened turn results.')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(inbox).toBeFocused()
     await page.getByRole('button', { name: /^Needs my answer/u }).click()
-    await expect(selected).toHaveText('Questions')
+    await expect(selected).toHaveText('Answer 0')
     await page.keyboard.press('Escape')
     await resume.click()
     const filter = page.getByRole('combobox', { name: 'Filter work' })
     await filter.fill('MAIN-264')
     await inbox.click()
-    await expect(hub.getByText('Questions in all spaces')).toBeVisible()
+    await expect(hub).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(filter).toHaveValue('MAIN-264')
     await page
