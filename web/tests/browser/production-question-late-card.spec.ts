@@ -33,10 +33,19 @@ for (const purpose of ['goal', 'review', 'task'] as const) {
       arrive = resolve
     })
     const reads: string[] = []
-    const others = Array.from({ length: 12 }, (_, index) =>
-      ofPurpose(purpose, { prompt: `Another ${index}`, created_at: '2026-10-01T00:00:00Z' }),
-    )
-    const { section } = await openKinds(page, [ofPurpose(purpose), ...others], 1280, {
+    const shown = ofPurpose(purpose)
+    // Each on a task of its own, so that reading the card of any of them shows among the reads.
+    const others = Array.from({ length: 99 }, (_, index) => {
+      const reference = `MAIN-${500 + index}`
+      const entry = ofPurpose(purpose, {
+        reference,
+        prompt: `Another ${index}`,
+        created_at: '2026-10-01T00:00:00Z',
+      })
+      entry.target.reference = reference
+      return entry
+    })
+    const { section } = await openKinds(page, [shown, ...others], 1280, {
       nativeClock: true,
       press: async (rail) => {
         await page.route('**/api/modules/planning/work-item?*', async (route) => {
@@ -64,6 +73,7 @@ for (const purpose of ['goal', 'review', 'task'] as const) {
     }
     await expect.poll(frames).toBeGreaterThan(30)
     expect(new Set(await tops()).size).toBe(1)
-    expect(reads.length).toBeLessThanOrEqual(2)
+    expect(reads).not.toEqual([])
+    expect(reads.filter((url) => !url.includes(shown.target.reference))).toEqual([])
   })
 }
