@@ -427,9 +427,11 @@ defineExpose({
   }
 }
 
+/* Cut sideways only: a word trimmed to its capitals (`.trimmed-word`) fills its box from the
+   baseline to the capitals' tops, so a cut up and down took the tail of «д» and the breve of «й». */
 .choice-value {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip visible;
 }
 
 /* What the host draws stands in a box and not on a line of text, where an inline box hangs from
