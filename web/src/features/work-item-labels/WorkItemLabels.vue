@@ -15,18 +15,14 @@
  * This says what the labels should become and nothing more: the host writes it and shows a
  * write that failed. Closing the picker hands focus to the «+».
  */
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { nextTick, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { injectSpaceLabels } from '@/features/work-item-labels/spaceLabels.ts'
+import LabelPicker from '@/features/work-item-labels/LabelPicker.vue'
 
 import LabelChip from '@/entities/work-item/components/LabelChip.vue'
-import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 
-import { MAX_LABELS } from '@/shared/api/planningModel.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
-import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -43,31 +39,12 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const labelError = useLabelError()
 const plus = useTemplateRef<InstanceType<typeof VButton>>('plus')
 const field = useTemplateRef<{ show: () => void }>('field')
 
 const editing = ref(false)
-const known = injectSpaceLabels()
-const offered = ref<readonly string[]>([])
-/**
- * The space's labels, and any the item carries that the space's read does not hold yet. What
- * the picker opened with stays in its place while it is open: a label taken off its last item
- * leaves the space's labels at once, and the press that would put it back needs its row.
- */
-const options = computed<ChoiceOption[]>(() =>
-  [...new Set([...offered.value, ...known.value, ...props.labels])].map((label) => ({
-    value: label,
-    label,
-  })),
-)
-/** The picker's model is the item's labels, so each one stands checked in its list. */
-const chosen = computed(() => [...props.labels])
-const removeLabel = (label: string) => t('compose.removeLabel', { label })
-const createLabel = (label: string) => t('compose.addLabel', { label })
 
 async function openPicker() {
-  offered.value = [...known.value, ...props.labels]
   editing.value = true
   await nextTick()
   field.value?.show()
@@ -110,18 +87,12 @@ function focusout(event: FocusEvent) {
     @keydown="keydown"
     @focusout="focusout"
   >
-    <SearchCombobox
+    <LabelPicker
       ref="field"
-      :model-value="chosen"
       :label="t('workItem.head.addLabel')"
-      :options="options"
-      :empty-label="t('compose.labelsEmpty')"
-      :create-label="createLabel"
-      :remove-label="removeLabel"
-      :max="MAX_LABELS"
-      :create-error="labelError"
+      :labels="labels"
       hide-label
-      @update:model-value="(next) => emit('labels', next)"
+      @labels="(next) => emit('labels', next)"
     />
   </div>
   <!-- The «+» is the way in from the keyboard; the row is a larger target for a pointer. -->

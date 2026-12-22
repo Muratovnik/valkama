@@ -17,20 +17,12 @@
  * on any of them reaches it as one token, the bar edits it, and the address
  * keeps it so a reload and Back come back to the same narrowing.
  */
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  provide,
-  reactive,
-  ref,
-  useTemplateRef,
-  watch,
-} from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
 
+import { useBulkWindow } from '@/pages/planning/composables/useBulkWindow.ts'
 import { useListVisit } from '@/pages/planning/composables/useListVisit.ts'
 import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensus.ts'
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
@@ -39,6 +31,7 @@ import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilte
 import { usePlanningReturn } from '@/pages/planning/composables/usePlanningReturn.ts'
 import { useReviewEnd } from '@/pages/planning/composables/useReviewEnd.ts'
 import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
+import PlanningBulkUndo from '@/pages/planning/PlanningBulkUndo.vue'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
@@ -49,7 +42,6 @@ import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
-import { tileSelectionKey } from '@/widgets/work-item-views/composables/useTileSelection.ts'
 import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
@@ -134,25 +126,11 @@ const cameraMemory: Record<'all' | 'chain', GraphCameraMemory> = { all: {}, chai
 
 const workspace = ref<HTMLElement | null>(null)
 const keyHelp = ref(false)
-const bulkOpen = ref(false)
-const bulkEdit = useTemplateRef<InstanceType<typeof PlanningBulkEdit>>('bulkEdit')
-const boardPicking = computed(() => bulkOpen.value && stageView.value === 'kanban')
-provide(
-  tileSelectionKey,
-  computed(() => (boardPicking.value ? bulkEdit.value?.tileSelection : undefined)),
-)
-
-async function closeBulk() {
-  const board = boardPicking.value
-  bulkOpen.value = false
-  await nextTick()
-  if (board) bar.value?.focusBulk()
-}
 
 function workspaceShortcut(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return
   if (event.key === 'Escape' && !bar.value?.panelOpen) {
-    if (!props.creating && !bulkEdit.value?.selectingOnBoard) return
+    if (!props.creating && !selectingOnBoard.value) return
     event.preventDefault()
     event.stopPropagation()
     if (props.creating) emit('cancel-create')
@@ -180,6 +158,10 @@ export type PlanningViewMode = 'graph' | 'kanban' | 'list'
  * says it is loading, or that it failed and can be retried.
  */
 const stageView = ref<PlanningViewMode>(props.view)
+const { boardPicking, bulkOpen, bulkUndone, closeBulk, selectingOnBoard, undoBulk } = useBulkWindow(
+  stageView,
+  () => bar.value?.focusBulk(),
+)
 let releaseTimer: ReturnType<typeof setTimeout> | undefined
 function releaseGraph() {
   clearTimeout(releaseTimer)
@@ -744,6 +726,16 @@ defineExpose({
       :panel-open="bar?.panelOpen"
       @changed="emit('fields-changed')"
       @close="closeBulk"
+      @undo="undoBulk"
+    />
+    <PlanningBulkUndo
+      v-if="writable && spaceRef"
+      ref="bulkUndo"
+      :key="spaceRef.space_key"
+      :space="spaceRef"
+      :quiet="bulkOpen"
+      @changed="emit('fields-changed')"
+      @close="bulkUndone"
     />
   </main>
 </template>

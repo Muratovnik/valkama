@@ -948,37 +948,35 @@ def _update(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
 
 
 def _reviewed_field(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
-    """Apply one previewed field edit without accepting work as a side effect of a label."""
-    actions = {"priority", "add_label", "remove_label"} & payload.keys()
+    """Apply one task's previewed edit of its priority and labels, as one revision,
+    without accepting work as a side effect of a label."""
+    actions = {"priority", "labels_add", "labels_remove"} & payload.keys()
     revision = _optional_int(payload, "expected_revision")
     extra = payload.keys() - actions - {"id", "expected_revision", "author"}
-    if len(actions) != 1 or revision is None or extra:
-        raise PlanningHttpError(400, "invalid_request", "expected one field and its revision")
-    field = actions.pop()
-    value = _text(payload, field)
+    if not actions or revision is None or extra:
+        raise PlanningHttpError(
+            400, "invalid_request", "expected priority or labels and the revision they were read at"
+        )
+    priority = model.priority(_text(payload, "priority")) if "priority" in actions else None
     with atomic_write(conn):
         row = read_model.item_row(conn, _text(payload, "id"))
         actual = int(row["revision"])
         if actual != revision:
             raise model.RevisionConflictError(revision, actual)
-        edits: dict[str, Any]
-        if field == "priority":
-            priority = model.priority(value)
-            same = row["priority"] == priority
-            edits = {"priority": priority}
-        else:
-            label = model.labels([value])[0]
-            adding = field == "add_label"
-            same = (label in json.loads(row["labels"])) == adding
-            edits = {"labels_add" if adding else "labels_remove": [label]}
-        if same:
+        current = model.labels(json.loads(row["labels"]))
+        after_edit = model.edited_labels(
+            current, None, payload.get("labels_add"), payload.get("labels_remove")
+        )
+        if priority in (None, row["priority"]) and after_edit in (None, current):
             return read_model.present(conn, row, full=True)
         answer = service.update_work_item(
             conn,
             str(row["work_item_id"]),
+            priority=priority,
+            labels_add=payload.get("labels_add"),
+            labels_remove=payload.get("labels_remove"),
             expected_revision=revision,
             author=_author(payload),
-            **edits,
         )
         after = read_model.item_by_id(conn, str(row["work_item_id"]))
         if (row["state_id"], row["acceptance"]) != (after["state_id"], after["acceptance"]):

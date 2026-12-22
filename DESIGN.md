@@ -1158,6 +1158,17 @@ and its button stay in the top bar, reachable without opening either panel.
 Selecting tasks in bulk takes open work: «Открытые на экране» and «Открытые по фильтру» name how many
 open tasks each takes, and closed ones are added only by «Вместе с закрытыми», which stands where the
 filter matches any.
+One pass changes the labels and the priority: «К действию» opens one step with the labels to add, the
+labels to take off, offered from those the selected tasks carry, and the priority, «Не менять» until
+one is chosen. Focus starts in the labels to add, and a label typed there and not chosen from the
+list is kept when focus leaves the field. The preview leads with what each part changes and on how
+many tasks, then says each task's old and new values; a task is written in one write.
+«Вернуть все» takes the whole pass back in one press, from its results and, once its window has
+closed and after a reload, from a strip under the view that says how many tasks it changed and until
+when it can be returned: a day, or until the next pass, in this browser. Putting the strip away
+drops the offer. The return takes back only what the pass set. A priority somebody has changed since,
+a label whose return would accept the task or has no room, and a task that is gone stay as they are,
+each named with its reason; a write whose answer never came is offered again (`useBulkPass`).
 On the narrow Work bar the current view keeps its name. The bulk edit
 button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column

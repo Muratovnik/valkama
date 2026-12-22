@@ -1233,11 +1233,13 @@ call row's `reason` names `labels` only when the set changed.
 
 A board or list preview submits one row at a time to
 `POST /api/planning/work-item/reviewed-field`. Each row names `id`,
-`expected_revision` and exactly one of `priority`, `add_label` and `remove_label`.
-The response is the full work item. A matching value keeps its revision. A stale
+`expected_revision` and at least one of `priority`, `labels_add` and `labels_remove`,
+which are written together as one revision. The response is the full work item. A row
+whose values all stand already keeps its revision. A stale
 revision returns `409 revision_conflict` even for a value already present. A
 label that would accept a task returns `409 field_changes_state` and rolls back
-that row, including its history. Each successful row is a normal field edit.
+that row, its priority and its history included. Each successful row is a normal
+field edit.
 
 A change of the label set is the one edit the history records. Whichever of the
 three fields made it, and through whichever write (the `update` group of

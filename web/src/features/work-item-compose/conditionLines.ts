@@ -10,7 +10,7 @@ const MARK = /^(?:(?:[-*+•]|\d{1,3}[.)])(?=\s|$)\s*)?(?:\[[ xX]?\](?=\s|$)\s*)
 /** A condition's length as the server counts it: in code points. */
 const lengthOf = (text: string) => Array.from(text).length
 
-export type ConditionIssue =
+type ConditionIssue =
   | { kind: 'long'; line: number; max: number; over: number }
   | { kind: 'many'; max: number; over: number }
 

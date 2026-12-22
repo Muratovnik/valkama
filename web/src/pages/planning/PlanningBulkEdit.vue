@@ -1,28 +1,47 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+/**
+ * Changing the labels and the priority of many tasks at once: the tasks are chosen, on the
+ * board or in the window's own list, then what to change, all of it in one step, then one
+ * preview says how many tasks each part touches and what each task becomes. A task is written
+ * in one write, and the pass is remembered (`useBulkPass`), so it can be returned whole here
+ * or after the window has closed (`PlanningBulkUndo`).
+ */
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { returnTask, useBulkPass } from '@/pages/planning/composables/useBulkPass.ts'
+import type { PassEntry } from '@/pages/planning/composables/useBulkPass.ts'
+import {
+  changesNothing,
+  editFor,
+  holdsEdit,
+  labelsAfter,
+  requestOf,
+} from '@/pages/planning/utils/bulkChange.ts'
+import type { BulkItem, FieldEdit } from '@/pages/planning/utils/bulkChange.ts'
 
 import { useVisibleCheckboxes } from '@/widgets/work-item-views/composables/useTileSelection.ts'
 
+import LabelPicker from '@/features/work-item-labels/LabelPicker.vue'
+
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
-import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
-import { fetchWorkItem, planningRefusal, updateReviewedField } from '@/shared/api/planningApi.ts'
+import { fetchWorkItem, planningRefusal, updateReviewedFields } from '@/shared/api/planningApi.ts'
 import { MAX_LABELS, PRIORITIES } from '@/shared/api/planningModel.ts'
-import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
+import { explicitlyRefused } from '@/shared/lib/useDialogWrite.ts'
 import { useMoreRows } from '@/shared/lib/useMoreRows.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
-import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VField from '@/shared/ui/VField.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -33,9 +52,8 @@ const props = defineProps<{
   matches?: number
   panelOpen?: boolean
 }>()
-const emit = defineEmits<{ changed: []; close: [] }>()
+const emit = defineEmits<{ changed: []; close: []; undo: [] }>()
 const { t } = useI18n()
-type Field = 'priority' | 'add_label' | 'remove_label'
 type Outcome =
   | 'stale'
   | 'full'
@@ -45,28 +63,36 @@ type Outcome =
   | 'saved'
   | 'unchanged'
   | 'failed'
-  | 'restored'
-  | 'restoreFailed'
-  | 'changed'
-type BulkItem = Pick<
-  WorkItemBrief,
-  'work_item_id' | 'planning_space_id' | 'title' | 'reference' | 'revision' | 'priority' | 'labels'
->
+  | 'returned'
+  | 'returnFailed'
+  | 'kept'
 type SelectableItem = BulkItem & { open: boolean } & { other_space?: { key: string } | null }
-type Entry = { item: BulkItem; message: string; outcome: Outcome; savedRevision?: number }
+type Entry = {
+  edit: FieldEdit
+  item: BulkItem
+  message: string
+  outcome: Outcome
+  passed?: PassEntry
+}
 const choosing = ref(true)
 const stepHeading = ref<HTMLElement>()
-const field = ref<Field>('add_label')
-const label = ref('')
-const priority = ref<string>('medium')
+const adding = ref<string[]>([])
+const removing = ref<string[]>([])
+/** Labels typed and not chosen yet, which leaving their field chooses (`LabelPicker`). */
+const typed = ref({ add: '', remove: '' })
+const priority = ref('')
+const fieldsBox = useTemplateRef<HTMLElement>('fieldsBox')
 const filter = ref('')
 const PAGE_SIZE = 50
 const picked = ref(new Map<string, BulkItem>())
 const resetByFilter = ref(false)
 const rows = ref<Entry[]>([])
-watch([choosing, () => rows.value.length > 0], () => placeFocus(stepHeading.value), {
-  flush: 'post',
-})
+/** The step that asks for the change starts in its first field: what is typed there is a label. */
+watch(
+  [choosing, () => rows.value.length > 0],
+  () => placeFocus(fieldsBox.value?.querySelector('input') ?? stepHeading.value),
+  { flush: 'post' },
+)
 const applied = ref(false)
 const busy = ref(false)
 const remaining = computed(() => rows.value.filter((row) => row.outcome === 'ready'))
@@ -103,21 +129,34 @@ onBeforeUnmount(() => {
   present = false
 })
 
-const fields = computed(() =>
-  (['add_label', 'remove_label', 'priority'] as const).map((value) => ({
-    value,
-    label: t(`workItem.bulk.${value}`),
-  })),
+const priorities = computed(() => [
+  { value: '', label: t('workItem.bulk.priorityKept') },
+  ...PRIORITIES.map((value) => ({ value, label: t(`priority.${value}`) })),
+])
+const change = computed(() => ({
+  add: adding.value,
+  remove: removing.value,
+  priority: priority.value,
+}))
+const chosenAny = computed(() =>
+  Boolean(
+    adding.value.length ||
+    removing.value.length ||
+    priority.value ||
+    typed.value.add ||
+    typed.value.remove,
+  ),
 )
-const priorities = computed(() =>
-  PRIORITIES.map((value) => ({ value, label: t(`priority.${value}`) })),
-)
-const value = computed(() => (field.value === 'priority' ? priority.value : label.value.trim()))
-const restoreLabel = computed(() =>
-  t(field.value === 'priority' ? 'workItem.head.undoPriority' : 'workItem.head.undoLabels'),
-)
-const labelError = useLabelError()
-const issue = computed(() => (field.value === 'priority' ? '' : labelError(value.value)))
+/** A label is added or taken off, never both: the choice made last stands. */
+function setAdding(labels: string[]) {
+  adding.value = labels
+  removing.value = removing.value.filter((label) => !labels.includes(label))
+}
+function setRemoving(labels: string[]) {
+  removing.value = labels
+  adding.value = adding.value.filter((label) => !labels.includes(label))
+}
+const pass = useBulkPass(() => props.space)
 const candidates = computed(() => {
   const term = termOf(filter.value)
   return props.items.filter(
@@ -147,9 +186,10 @@ const tileSelection = {
   track,
 }
 const selectingOnBoard = computed(() => Boolean(props.boardFilter && choosing.value))
-const actionTitle = computed(() =>
-  props.boardFilter ? t(`workItem.bulk.${field.value}`) : t('workItem.bulk.field'),
-)
+/** The labels the selected tasks carry, the only ones that can come off them. */
+const carried = computed(() => [
+  ...new Set([...removing.value, ...selected.value.flatMap((item) => item.labels)]),
+])
 
 watch(
   () => JSON.stringify(props.boardFilter),
@@ -160,10 +200,8 @@ watch(
     editSelection()
   },
 )
-function chooseField(next: Field) {
-  if (!selected.value.length) return
-  field.value = next
-  choosing.value = false
+function chooseChange() {
+  if (selected.value.length) choosing.value = false
 }
 function closeDialog() {
   if (busy.value) return
@@ -226,8 +264,9 @@ function stale(item: BulkItem) {
 }
 function review(item: BulkItem): Outcome {
   if (stale(item)) return 'stale'
-  if (unchanged(item)) return 'unchanged'
-  if (field.value === 'add_label' && item.labels.length >= MAX_LABELS) return 'full'
+  const edit = editFor(item, change.value)
+  if (changesNothing(edit)) return 'unchanged'
+  if (labelsAfter(item, edit).length > MAX_LABELS) return 'full'
   return applied.value ? 'retry' : 'ready'
 }
 watch(revisions, () => {
@@ -238,37 +277,94 @@ watch(revisions, () => {
     }
   }
 })
-function preview() {
-  if (!value.value || issue.value || !selected.value.length) return
+/** A press on the button takes focus out of a label's field first, which chooses what is typed. */
+async function preview() {
+  await nextTick()
+  if (!chosenAny.value || !selected.value.length) return
   rows.value = selected.value.map((item) => ({
     item,
+    edit: editFor(item, change.value),
     outcome: review(item),
     message: '',
   }))
 }
-function afterLabels(item: BulkItem) {
-  return field.value === 'add_label'
-    ? [...new Set([...item.labels, value.value])]
-    : item.labels.filter((one) => one !== value.value)
+const listed = (labels: readonly string[]) =>
+  labels.map((label) => JSON.stringify(label)).join(', ') || t('workItem.bulk.noLabels')
+/** What the row's task becomes, a line for each field that changes. */
+function changeLines({ item, edit }: Entry) {
+  const lines = []
+  if (edit.added.length || edit.removed.length)
+    lines.push({
+      name: t('workItem.bulk.labels'),
+      text: `${listed(item.labels)} → ${listed(labelsAfter(item, edit))}`,
+    })
+  if (edit.priority)
+    lines.push({
+      name: t('workItem.bulk.priority'),
+      text: [edit.priority.from, edit.priority.to]
+        .map((value) => t(`priority.${value}`))
+        .join(' → '),
+    })
+  return lines
 }
-function values(item: BulkItem) {
-  return field.value === 'priority'
-    ? [t(`priority.${item.priority}`), t(`priority.${value.value}`)]
-    : [item.labels, afterLabels(item)].map(
-        (labels) =>
-          labels.map((label) => JSON.stringify(label)).join(', ') || t('workItem.bulk.noLabels'),
-      )
-}
-function unchanged(item: BulkItem) {
-  return field.value === 'priority'
-    ? item.priority === value.value
-    : item.labels.includes(value.value) === (field.value === 'add_label')
-}
+const drawsChange = (row: Entry) => row.outcome !== 'stale' && row.outcome !== 'full'
+/** What the pass is about to do, each part with the number of tasks it touches. */
+const plan = computed(() => {
+  const ready = rows.value.filter((row) => row.outcome === 'ready')
+  const count = (touches: (edit: FieldEdit) => boolean) =>
+    ready.filter((row) => touches(row.edit)).length
+  const barred = rows.value.filter((row) => !drawsChange(row)).length
+  const same = rows.value.filter((row) => row.outcome === 'unchanged').length
+  const lines = [
+    ...change.value.add.map((label) => {
+      const n = count((edit) => edit.added.includes(label))
+      return t('workItem.bulk.planAdd', { label, n }, n)
+    }),
+    ...change.value.remove.map((label) => {
+      const n = count((edit) => edit.removed.includes(label))
+      return t('workItem.bulk.planRemove', { label, n }, n)
+    }),
+  ]
+  if (change.value.priority) {
+    const n = count((edit) => edit.priority !== null)
+    lines.push(
+      t('workItem.bulk.planPriority', { priority: t(`priority.${change.value.priority}`), n }, n),
+    )
+  }
+  if (same) lines.push(t('workItem.bulk.planSame', same))
+  if (barred) lines.push(t('workItem.bulk.planBarred', barred))
+  return lines
+})
 function explain(error: unknown) {
   const refusal = planningRefusal(error)
   if (refusal?.code === 'revision_conflict') return t('workItem.bulk.conflict')
   if (refusal?.code === 'field_changes_state') return t('workItem.bulk.rule')
   return refusal?.message || t('workItem.bulk.failed')
+}
+/** Write one task, noted in the pass before the write goes out; true where it changed. */
+async function write(row: Entry) {
+  const { work_item_id: id, reference, revision } = row.item
+  row.message = ''
+  row.outcome = 'saving'
+  row.passed = { id, reference, revision, ...row.edit }
+  pass.note(row.passed)
+  try {
+    const answer = await updateReviewedFields(id, revision, requestOf(row.edit))
+    if (answer.revision === revision) {
+      pass.forget(id)
+      row.outcome = 'unchanged'
+      return false
+    }
+    const landed = answer.revision === revision + 1 && holdsEdit(answer, row.edit)
+    row.outcome = landed ? 'saved' : 'failed'
+    if (!landed) row.message = t('workItem.bulk.failed')
+    return true
+  } catch (error) {
+    if (explicitlyRefused(error)) pass.forget(id)
+    row.outcome = 'failed'
+    row.message = explain(error)
+    return false
+  }
 }
 async function run(retry?: Entry) {
   if (busy.value || !present) return
@@ -280,32 +376,7 @@ async function run(retry?: Entry) {
   try {
     for (const row of retry ? [retry] : remaining.value) {
       if (!present || pausing.value) break
-      if (row.outcome === 'stale') continue
-      row.message = ''
-      row.outcome = 'saving'
-      try {
-        const answer = await updateReviewedField(
-          row.item.work_item_id,
-          row.item.revision,
-          field.value,
-          value.value,
-        )
-        if (answer.revision === row.item.revision) {
-          row.outcome = 'unchanged'
-          continue
-        }
-        changed = true
-        if (answer.revision !== row.item.revision + 1 || !unchanged(answer)) {
-          row.outcome = 'failed'
-          row.message = t('workItem.bulk.failed')
-          continue
-        }
-        row.outcome = 'saved'
-        row.savedRevision = answer.revision
-      } catch (error) {
-        row.outcome = 'failed'
-        row.message = explain(error)
-      }
+      if (row.outcome !== 'stale') changed = (await write(row)) || changed
     }
   } finally {
     busy.value = false
@@ -314,42 +385,33 @@ async function run(retry?: Entry) {
   }
 }
 
+/** One task of the pass taken back alone, as the whole pass is (`PlanningBulkUndo`). */
 async function restore(row: Entry) {
-  if (!present || busy.value || row.outcome !== 'saved' || row.savedRevision === undefined) return
+  if (!present || busy.value || !row.passed) return
   busy.value = true
-  const inverse = {
-    add_label: 'remove_label',
-    remove_label: 'add_label',
-    priority: 'priority',
-  } as const
   try {
-    const restored = await updateReviewedField(
-      row.item.work_item_id,
-      row.savedRevision,
-      inverse[field.value],
-      field.value === 'priority' ? row.item.priority : value.value,
-    )
-    if (
-      restored.revision !== row.savedRevision + 1 ||
-      (field.value === 'priority' ? restored.priority !== row.item.priority : unchanged(restored))
-    ) {
-      row.outcome = 'restoreFailed'
-      row.message = t('workItem.bulk.failed')
-      return
-    }
-    row.outcome = 'restored'
-    row.message = t('workItem.bulk.restored', { value: values(restored)[0] })
+    const { item, kept } = await returnTask(row.passed, props.space)
+    pass.forget(row.passed.id)
+    row.outcome = kept ? 'kept' : 'returned'
+    row.message = kept
+      ? t(`workItem.bulk.kept.${kept}`, { priority: item ? t(`priority.${item.priority}`) : '' })
+      : ''
     if (present) emit('changed')
   } catch (error) {
-    row.outcome = 'restoreFailed'
-    row.message =
-      planningRefusal(error)?.code === 'revision_conflict'
-        ? t('workItem.head.undoConflict')
-        : t('workItem.bulk.restoreFailed', { reason: explain(error) })
+    row.outcome = 'returnFailed'
+    row.message = t('workItem.bulk.returnFailed', { reason: explain(error) })
   } finally {
     busy.value = false
   }
 }
+const returnable = (row: Entry) => row.outcome === 'saved' || row.outcome === 'returnFailed'
+/** How many tasks the whole pass would return, the ones without an answer among them. */
+const rowsHeading = computed(() =>
+  t(applied.value ? 'workItem.bulk.results' : 'workItem.bulk.plan'),
+)
+const passed = computed(() =>
+  rows.value.some((row) => returnable(row)) ? (pass.pass.value?.entries.length ?? 0) : 0,
+)
 
 /** A retry has its own preview. Reading a newer revision never sends a write. */
 async function refresh(row: Entry) {
@@ -365,18 +427,8 @@ async function refresh(row: Entry) {
       row.message = t('workItem.bulk.unavailable')
       return
     }
-    if (row.outcome === 'restoreFailed') {
-      if (current.revision === row.savedRevision && unchanged(current)) {
-        row.outcome = 'saved'
-        row.message = ''
-      } else {
-        row.outcome = 'changed'
-        row.message = t('workItem.bulk.changed', { value: values(current)[0] })
-        emit('changed')
-      }
-      return
-    }
     row.item = current
+    row.edit = editFor(current, change.value)
     row.message = ''
     row.outcome = review(current)
     if (row.outcome === 'retry') row.message = t('workItem.bulk.ready')
@@ -391,10 +443,6 @@ function clearPicked() {
   anchor = ''
 }
 const isPicked = (item: SelectableItem) => picked.value.has(item.work_item_id)
-const fieldValue = computed(() =>
-  field.value === 'priority' ? t(`priority.${value.value}`) : value.value,
-)
-const changeText = (item: BulkItem) => values(item).join(' → ')
 defineExpose({ tileSelection, selectingOnBoard })
 </script>
 
@@ -459,17 +507,13 @@ defineExpose({ tileSelection, selectingOnBoard })
         >{{ t('workItem.bulk.clear') }}</VButton
       >
     </div>
-    <div class="board-tools">
-      <VButton
-        v-for="action in fields"
-        :key="action.value"
-        class="board-tool"
-        size="compact"
-        :disabled="!selected.length"
-        @click="chooseField(action.value)"
-        >{{ action.label }}</VButton
-      >
-    </div>
+    <VButton
+      size="compact"
+      variant="primary"
+      :disabled="!selected.length"
+      @click="chooseChange"
+      >{{ t('workItem.bulk.next', { count: selected.length }) }}</VButton
+    >
   </section>
   <DialogFrame
     v-if="!selectingOnBoard"
@@ -485,8 +529,8 @@ defineExpose({ tileSelection, selectingOnBoard })
         tabindex="-1"
       >
         <template v-if="choosing">{{ t('workItem.bulk.choose') }}</template>
-        <template v-else-if="!rows.length">{{ actionTitle }}</template>
-        <template v-else>{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</template>
+        <template v-else-if="!rows.length">{{ t('workItem.bulk.field') }}</template>
+        <template v-else>{{ rowsHeading }}</template>
       </strong>
       <template v-if="choosing">
         <VTextInput
@@ -559,25 +603,37 @@ defineExpose({ tileSelection, selectingOnBoard })
         </ul>
       </template>
       <template v-else-if="!rows.length">
-        <SegmentedControl
-          v-if="!boardFilter"
-          v-model="field"
-          :options="fields"
-          :label="t('workItem.bulk.field')"
-          wrap
-        />
-        <ChoiceSelect
-          v-if="field === 'priority'"
-          v-model="priority"
-          :label="t('workItem.priority')"
-          :options="priorities"
-        />
-        <VTextInput
-          v-else
-          v-model="label"
-          :label="t('workItem.bulk.label')"
-          :error="issue"
-        />
+        <div
+          ref="fieldsBox"
+          class="bulk-change"
+        >
+          <LabelPicker
+            :label="t('workItem.bulk.addLabels')"
+            :labels="adding"
+            keep-typed
+            @labels="setAdding"
+            @typed="(label) => (typed.add = label)"
+          />
+          <LabelPicker
+            :label="t('workItem.bulk.removeLabels')"
+            :labels="removing"
+            :choices="carried"
+            :empty-label="t('workItem.bulk.removeEmpty')"
+            keep-typed
+            @labels="setRemoving"
+            @typed="(label) => (typed.remove = label)"
+          />
+          <VField
+            as="div"
+            :label="t('workItem.bulk.priority')"
+          >
+            <ChoiceSelect
+              v-model="priority"
+              :label="t('workItem.bulk.priority')"
+              :options="priorities"
+            />
+          </VField>
+        </div>
         <p class="bulk-count">{{ t('workItem.bulk.selected', { count: selected.length }) }}</p>
         <ul
           v-if="!boardFilter"
@@ -592,6 +648,19 @@ defineExpose({ tileSelection, selectingOnBoard })
         </ul>
       </template>
       <template v-else>
+        <div
+          v-if="!applied"
+          class="bulk-plan"
+          data-bulk-plan
+        >
+          <p
+            v-for="line in plan"
+            :key="line"
+            class="bulk-plan-line"
+          >
+            {{ line }}
+          </p>
+        </div>
         <p class="bulk-count">{{ t('workItem.bulk.selected', { count: rows.length }) }}</p>
         <ul class="bulk-rows">
           <li
@@ -602,29 +671,28 @@ defineExpose({ tileSelection, selectingOnBoard })
             <span
               ><strong>{{ row.item.reference }}</strong> <span v-work-item-title="row.item.title"
             /></span>
-            <span
-              v-if="row.outcome !== 'stale' && row.outcome !== 'full'"
-              class="bulk-values"
-              >{{ changeText(row.item) }}</span
-            >
+            <template v-if="drawsChange(row)">
+              <span
+                v-for="line in changeLines(row)"
+                :key="line.name"
+                class="bulk-values"
+                >{{ line.name }}: {{ line.text }}</span
+              >
+            </template>
             <span
               v-if="applied || row.outcome !== 'ready'"
               role="status"
               >{{ row.message || t(`workItem.bulk.${row.outcome}`, { limit: MAX_LABELS }) }}</span
             >
             <VButton
-              v-if="row.outcome === 'saved'"
+              v-if="returnable(row)"
               size="compact"
               :disabled="busy"
               @click="restore(row)"
-              >{{ restoreLabel }}</VButton
+              >{{ t('workItem.bulk.undoOne') }}</VButton
             >
             <VButton
-              v-if="
-                row.outcome === 'stale' ||
-                row.outcome === 'failed' ||
-                row.outcome === 'restoreFailed'
-              "
+              v-if="row.outcome === 'stale' || row.outcome === 'failed'"
               size="compact"
               :disabled="busy"
               @click="refresh(row)"
@@ -642,6 +710,12 @@ defineExpose({ tileSelection, selectingOnBoard })
     </div>
     <template #footer>
       <VButton
+        v-if="applied && passed && !running"
+        :disabled="busy"
+        @click="emit('undo')"
+        >{{ t('workItem.bulk.undoAll', { count: passed }) }}</VButton
+      >
+      <VButton
         v-if="!choosing && !applied"
         :disabled="busy"
         @click="editSelection"
@@ -658,18 +732,17 @@ defineExpose({ tileSelection, selectingOnBoard })
         v-if="choosing"
         variant="primary"
         :disabled="!selected.length"
-        @click="choosing = false"
+        @click="chooseChange"
         >{{ t('workItem.bulk.next', { count: selected.length }) }}</VButton
       >
       <VButton
         v-else-if="!rows.length"
         variant="primary"
-        :disabled="!value || Boolean(issue) || !selected.length"
+        :disabled="!chosenAny || !selected.length"
         @click="preview"
         >{{ t('workItem.bulk.preview', { count: selected.length }) }}</VButton
       >
       <template v-else-if="!applied">
-        <span class="bulk-summary">{{ t(`workItem.bulk.${field}`) }} · {{ fieldValue }}</span>
         <VButton
           variant="primary"
           :disabled="busy || !remaining.length"
@@ -770,9 +843,19 @@ defineExpose({ tileSelection, selectingOnBoard })
   flex-wrap: wrap;
 }
 
-.bulk-summary {
-  flex: 1 1 auto;
-  overflow-wrap: anywhere;
+.bulk-change {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.bulk-plan {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.bulk-plan-line {
+  margin: 0;
 }
 
 .bulk-check {
