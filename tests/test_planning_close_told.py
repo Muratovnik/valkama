@@ -6,7 +6,8 @@ retry. And one agent's write used to empty the window for every other agent, so
 an agent that had heard nothing could close over the person's words. Where the
 closing agent's hook keeps a marks file, what counts is that agent's own last
 write on the item or what its hook handed it there, whichever is later; with no
-such file, or one that does not read, the item's window decides as before.
+such file, or one that does not read, the item's window decides as before. What the
+owner's answer to a group did to its tasks is told by that answer to who asked it.
 
 The cases drive the real doors: an agent through `mcp_surface.call_tool` with a
 proved session, a person through the HTTP boundary as the browser binds it, and
@@ -22,7 +23,7 @@ from unittest import mock
 
 from server import mcp_surface, store
 from server.hooks import marks, notify
-from server.planning import api, calls, model, service
+from server.planning import api, calls, model, participation, service
 
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 CHILD = "019a3c2e-9999-7c11-9e0f-2f4b6d8a1c3e"
@@ -240,6 +241,154 @@ class MergeTests(Harness):
         self.assertIn(
             "[person_spoke]", self.refused("merge_work_items", id=self.ref, items=[self.other])
         )
+
+
+class AnsweredGroupTests(Harness):
+    """The tasks of a group the owner answered, closed by the session that asked: what the
+    answer did to them is the answer it was told of, and any other act of the person there,
+    or another session, still meets the refusal."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        participation.write_value(
+            self.conn, str(self.space["planning_space_id"]), "finding", "human"
+        )
+        self.conn.commit()
+        self.tasks = [
+            str(self.agent("create_work_item", space=self.space["key"], title=title)["reference"])
+            for title in ("The export drops a field", "The export drops a row")
+        ]
+        asked = self.agent(
+            "create_work_item",
+            space=self.space["key"],
+            title="The export writes everything",
+            kind="goal",
+            checklist=["The export writes every field"],
+            group={"items": self.tasks, "answer": "do", "why": "One change to the export"},
+        )
+        self.goal, self.question = str(asked["reference"]), asked["waits_for_owner"]["question"]
+        self.hook()
+
+    def person(self, path: str, payload: dict) -> None:
+        with calls.bind(calls.browser(), path):
+            api.handle_post(self.conn, path, payload)
+        self.conn.commit()
+
+    def owner_answers(self) -> None:
+        self.person(
+            "/api/planning/request/answer",
+            {
+                "id": self.question,
+                "expected_revision": 0,
+                "answers": {"answer": "do", "items": [task.lower() for task in self.tasks]},
+            },
+        )
+
+    def closing(self, task: str, state: str = "done") -> dict:
+        return {
+            "id": task,
+            "claim": state == "done",
+            "summary": {"done": "Settled", "next": "Nothing"},
+            "transition": {"state": state},
+        }
+
+    def writes(self) -> int:
+        return int(
+            self.conn.execute(
+                "SELECT COUNT(*) FROM execution_events WHERE kind = 'planning_write'"
+                " AND session_id = ?",
+                (SESSION,),
+            ).fetchone()[0]
+        )
+
+    def test_two_tasks_of_an_answered_group_close_in_two_writes(self) -> None:
+        self.owner_answers()
+        self.assertIn("The owner approved the proposal: take on 2 items.", self.hook())
+        before = self.writes()
+        for task, state in zip(self.tasks, ("done", "cancelled"), strict=True):
+            answer = self.agent("apply_work_item_changes", **self.closing(task, state))
+            self.assertEqual(state, answer["state"]["key"])
+            self.assertNotIn("overridden", answer)
+        self.assertEqual(before + 2, self.writes())
+
+    def test_a_merge_of_a_task_the_answer_took_on_goes_through(self) -> None:
+        self.owner_answers()
+        self.hook()
+        kept, merged = self.tasks
+        self.agent("merge_work_items", id=kept, items=[merged])
+
+    def test_a_later_write_on_the_goal_shows_the_asker_was_told_without_the_hook(self) -> None:
+        os.remove(self.marks_file())
+        self.owner_answers()
+        closing = self.closing(self.tasks[0])
+        self.assertIn("[person_spoke]", self.refused("apply_work_item_changes", **closing))
+        self.agent("apply_work_item_changes", id=self.goal, comment={"body": "Taking both"})
+        self.assertEqual("done", self.agent("apply_work_item_changes", **closing)["state"]["key"])
+
+    def test_an_answer_the_asker_was_not_told_of_refuses(self) -> None:
+        self.owner_answers()
+        message = self.refused("apply_work_item_changes", **self.closing(self.tasks[0]))
+        self.assertIn(f"accepted with {self.goal}", message)
+
+    def test_any_other_act_of_the_person_on_the_task_refuses(self) -> None:
+        self.owner_answers()
+        self.hook()
+        task, untouched = self.tasks
+        acts = {
+            "Hold this one": ("comment", {"id": task, "body": "Hold this one"}),
+            "Renamed by the owner": ("update", {"id": task, "title": "Renamed by the owner"}),
+            "waits for the vendor": (
+                "transition",
+                {"id": task, "state": "blocked", "reason": "waits for the vendor"},
+            ),
+        }
+        for said, (act, payload) in acts.items():
+            with self.subTest(act=act):
+                self.person(f"/api/planning/work-item/{act}", payload)
+                message = self.refused("apply_work_item_changes", **self.closing(task, "cancelled"))
+                self.assertIn("[person_spoke]", message)
+                self.assertIn(said, message)
+                # Only the new act is quoted, and it holds its own task alone.
+                self.assertNotIn(f"accepted with {self.goal}", message)
+        self.agent("apply_work_item_changes", **self.closing(untouched))
+
+    def test_an_answer_to_another_question_on_the_task_refuses(self) -> None:
+        self.owner_answers()
+        self.hook()
+        task = self.tasks[0]
+        field = {"id": "way", "label": "Way", "type": "text", "required": True, "options": []}
+        asked = self.agent(
+            "create_work_item_request",
+            id=task,
+            kind="question",
+            prompt="Which way?",
+            fields=[field],
+        )
+        self.person(
+            "/api/planning/request/answer",
+            {
+                "id": asked["request_id"],
+                "expected_revision": 0,
+                "answers": {"way": "The long way round"},
+            },
+        )
+        message = self.refused("apply_work_item_changes", **self.closing(task))
+        self.assertIn("The long way round", message)
+
+    def test_another_session_and_an_untold_subagent_are_refused(self) -> None:
+        self.owner_answers()
+        self.hook()
+        for who, meta in (("another session", OTHER), ("a subagent", SUBAGENT)):
+            with self.subTest(who):
+                # Told of the goal by its own write there, and still not who asked.
+                if meta is OTHER:
+                    self.agent(
+                        "apply_work_item_changes", meta, id=self.goal, comment={"body": "Seen"}
+                    )
+                self.assertIn(
+                    "[person_spoke]",
+                    self.refused("apply_work_item_changes", meta, **self.closing(self.tasks[0])),
+                )
 
 
 if __name__ == "__main__":

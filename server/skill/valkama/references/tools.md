@@ -272,9 +272,15 @@ write as the summary would. The same write sent again while it waits answers the
 same and writes nothing; another write of that point on the item is refused with
 `[participation]` until its question is withdrawn. Your session follows the item
 from then on, unless it holds it. The owner's answer makes the write, as the
-owner's, if it still applies: the events that record it end with `as asked by`
-and your holder label, and the action ends `carried_out`, or `declined` on an
-answer that keeps things as they are. One that no longer applies ends `dropped`,
+owner's, if it still applies: where the answer is what you asked for, the events
+that record it end with `as asked by` and your holder label; another choice, or
+another date, is the owner's own. The action ends `carried_out`, or `declined` on
+another choice. The notice of the answer says which: `The owner approved the
+proposal: …`, `The owner approved the proposal with a change: …` (another date, items
+of a group left out) or `The owner decided otherwise: the proposal was to …, the
+owner chose to …`. `do` about a goal you put off is the last: it keeps the goal
+accepted. Do not ask an approved proposal again; carry another decision out as given
+and never reverse it on your own. One that no longer applies ends `dropped`,
 with an `action_dropped` event `<point>: <why>`, and so does one whose item closes
 or merges, or that a person claims or moves meanwhile. Expiring the question,
 which only your session can do, takes the write back (`withdrawn`). A question
@@ -288,7 +294,8 @@ and `confirm` (`confirm`, `leave`); the option you asked for is recommended. Rea
 whole, the question carries `action`: `id`, `point`, `asked_by`, `asked_at`,
 `reason`, `proposed` (the `until`, the steps `removed` and `rewritten`, or the
 `summary`), `outcome`, and for `goal` and `cancel` the `cancel_list` as it stands,
-with its `list_token`; the compact form carries `purpose` and `action.point`. A
+with its `list_token`; the compact form carries `purpose` and `action.point`.
+Answered, both forms say what became of your proposal in `decided`. A
 `cancel` or a `drop` over a list that changed since you asked is refused with
 `cancel_list` and the new list, for the owner to confirm.
 
@@ -679,7 +686,10 @@ An agent's move to a completed or cancelled state is also refused with
 neither its own last write on the item nor a notice from its Valkama hook, read
 while it held the item, came after the act. Without the hook, any agent's write
 counts. The refusal names what they did. The answer a cancel's
-`transition.following` names is left out; any other act still refuses it. A
+`transition.following` names is left out, and so is what the owner's answer to a
+question on another item did here, such as accepting the tasks of a group, when your
+session asked that question and you were told of the answer; any other act still
+refuses it. A
 `comment` sent in the same `apply_work_item_changes` call does not lift it: write
 the comment in a call of its own, then close in the next. An agent's move that completes an
 item or takes it out of review is refused with `question` while a question to the

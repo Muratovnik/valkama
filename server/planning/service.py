@@ -6429,9 +6429,10 @@ _ASKED_BY: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 
 
 @contextlib.contextmanager
-def asked_by(asker: str) -> Iterator[None]:
+def asked_by(asker: str | None) -> Iterator[None]:
     """Name `asker` in the detail of the events the block records a write with: the owner
-    made it, and the agent, or Valkama, asked for it (`pending.asker`)."""
+    made it, and the agent, or Valkama, asked for it (`pending.asker`). None names nobody:
+    the owner chose something else than was asked."""
 
     token = _ASKED_BY.set(asker)
     try:

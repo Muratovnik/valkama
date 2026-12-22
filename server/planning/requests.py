@@ -45,6 +45,7 @@ from . import (
     option_actions,
     participation,
     pending,
+    proposals,
     questions,
     read_model,
     request_model,
@@ -212,7 +213,7 @@ def get(conn: sqlite3.Connection, identity: object, *, replies: bool = False) ->
 
     Only the agent's read asks for the thread: the interface and an export read
     those replies among the item's comments, and a strict reader of the interface
-    refuses a key it does not know.
+    refuses a key it does not know. `decided` comes with it for the same reason.
     """
 
     [record] = _complete(conn, [_present(conn, _row(conn, identity), request_model.now())])
@@ -224,7 +225,20 @@ def get(conn: sqlite3.Connection, identity: object, *, replies: bool = False) ->
         if store.has_table(conn, "work_item_request_answers")
         else []
     )
-    return {**record, "replies": thread}
+    return {**_decided(record), "replies": thread}
+
+
+def _decided(record: dict) -> dict:
+    """The record with `decided`, what the owner's answer made of an agent's proposal, on
+    an answered question that carries one; for an agent's reads alone, as `replies` is."""
+
+    action = record.get("action")
+    if action is None or record["status"] != "answered" or action["asked_by"] == pending.VALKAMA:
+        return record
+    said = proposals.told(
+        action["point"], action["proposed"], action["outcome"], record["answers"] or {}
+    )
+    return record if said is None else {**record, "decided": said}
 
 
 def _complete(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
@@ -304,7 +318,9 @@ def compact_all(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
     for record in records:
         replies, newest = threads.get(record["request_id"], (0, None))
         shown.append(
-            request_model.compact(record, replies=replies, last_reply=read_model.last_reply(newest))
+            request_model.compact(
+                _decided(record), replies=replies, last_reply=read_model.last_reply(newest)
+            )
         )
     return shown
 
@@ -1406,7 +1422,8 @@ def _carry_action(
     the answer standing as given; to one that still does, the action ends with the
     outcome its carrier gives the choice, and then the carrier does what the choice
     says, so the write it makes finds the action already ended; the events that record
-    that write name who asked for it (`service.asked_by`). A cancel whose list
+    that write name who asked for it where the answer is what was proposed
+    (`pending.asker_as_proposed`). A cancel whose list
     alone changed is the owner's to confirm on the list as it stands (`Carrier.by_list`).
     Answers the outcome.
     """
@@ -1446,8 +1463,8 @@ def _carry_action(
     if outcome is None:
         raise pending.own_variant(carrier.outcomes)
     pending.end(conn, action, outcome, author=author)
-    # The owner makes the write; its events say who asked for it, as the question does.
-    with service.asked_by(pending.asker(conn, action, str(row["author"]))):
+    # The owner makes the write; its events say who asked for it, where it is what was asked.
+    with service.asked_by(pending.asker_as_proposed(conn, action, str(row["author"]), answers)):
         carrier.run(conn, row, action, answers, note, author)
     return outcome
 

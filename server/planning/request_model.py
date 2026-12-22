@@ -1072,6 +1072,19 @@ def answer_text(descriptors: list[dict], stored: dict, *, listed: bool = False) 
     return "; ".join([*lines, note] if note else lines)
 
 
+def owners_words(descriptors: list[dict], stored: dict) -> list[str]:
+    """What an answer says in words beside its choices: each field with an own variant or
+    a comment, then the note on the question."""
+
+    parts = split_answers(stored)
+    labels = {field["id"]: field["label"] for field in descriptors}
+    rows, _clipped = _answer_rows(descriptors, parts)
+    said = [
+        f"{_row_line(row, labels[row['field']])}." for row in rows if "own" in row or "note" in row
+    ]
+    return [*said, f"The owner's note: {parts['note']}"] if parts["note"] else said
+
+
 def _review_text(descriptors: list[dict], parts: dict) -> str:
     """A review as a notice quotes it.
 
@@ -1294,7 +1307,8 @@ def compact(record: dict, *, replies: int, last_reply: dict | None) -> dict:
     on a comment `comment_id`, the comment it stands under, and `undecided`, its
     field while nothing on it is ticked. One that ended unanswered says why in
     `expired_reason`, and one with a purpose names it in `purpose`; one about a write
-    that waits for the owner names that write's point in `action`.
+    that waits for the owner names that write's point in `action`, and once answered
+    says in `decided` what the owner made of the agent's proposal.
     `clipped` appears when anything was left out or cut: past `MAX_COMPACT_TEXT`
     in a text, or past `MAX_COMPACT_JSON` the replaced answer first, then every
     label, then the later fields of the current one.
@@ -1318,6 +1332,7 @@ def compact(record: dict, *, replies: int, last_reply: dict | None) -> dict:
         **({"expired_reason": record["expired_reason"]} if record.get("expired_reason") else {}),
         **({"purpose": record["purpose"]} if record.get("purpose") else {}),
         **({"action": {"point": record["action"]["point"]}} if record.get("action") else {}),
+        **({"decided": record["decided"]} if record.get("decided") else {}),
         **(_verdicts(descriptors, record) if review else {}),
         **(_list_undecided(descriptors, record) if listed else {}),
         "answer": [],

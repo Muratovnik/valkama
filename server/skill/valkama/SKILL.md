@@ -436,8 +436,10 @@ rules on where to ask come first.
 Some writes are the owner's to make, by a setting in Valkama that only the server
 reads. Act the same at any setting; the answer says what happened. A write that
 waits answers `waits_for_owner` with its `question`: nothing of it is written,
-and the server makes it when the owner answers, if it still applies. You hear the
-answer on the item, and `action_dropped` when it no longer applied. Go on with
+and the server makes it when the owner answers, if it still applies. You hear
+whether the owner approved your proposal, which you do not ask again, or decided
+otherwise, which you carry out as given and never reverse on your own; and
+`action_dropped` when it no longer applied. Go on with
 what does not depend on it; expiring the question takes the write back. A cancel
 of work other sessions hold may answer `waits_for_sessions`: each is asked to
 agree, and a day of silence passes it to the owner. Asked yourself, answer

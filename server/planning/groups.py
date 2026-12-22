@@ -541,8 +541,8 @@ def carry_out(
         return done
     outcome = pending.CARRIED_OUT if answer == action.params.get("answer") else pending.DECLINED
     pending.end(conn, action, outcome, author=author)
-    # The owner makes the write; its events say who asked for it, as the question does.
-    with service.asked_by(pending.asker(conn, action, str(row["author"]))):
+    # The owner makes the write; its events say who asked for it, where it is what was asked.
+    with service.asked_by(pending.asker_as_proposed(conn, action, str(row["author"]), answers)):
         _answer(conn, action, goal, kept, answers, note, author)
     return done
 
