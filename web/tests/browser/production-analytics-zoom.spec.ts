@@ -60,6 +60,10 @@ async function openToday(page: Page, width: number) {
   const analytics = await openReport(page, width, TODAY_ADDRESS)
   await expect(analytics.locator('.spending-days .period-slot')).toHaveCount(24)
   await page.evaluate(() => document.fonts.ready)
+  // Whole in view: the mouse is moved by points of the window, which reach nothing under its edge.
+  await analytics.locator('.spending-days').evaluate((element) => {
+    element.scrollIntoView({ block: 'end' })
+  })
   return analytics
 }
 

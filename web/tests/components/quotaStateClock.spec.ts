@@ -79,7 +79,7 @@ describe('a quota window’s state by the panel’s clock', () => {
     expect(silent).toMatchObject({ state: 'silent', lead: '41% used · reading 10 min ago' })
     expect(silent.latest).toMatch(/^No change since \d{2}:\d{2}, 10 min ago, from the poll$/u)
     expect(silent.label).toMatch(
-      /^Week: 41% used, steady use since the window started would be at \d+% now, reading 10 min ago\. /u,
+      /^Weekly quota: 41% used, steady use since the window started would be at \d+% now, reading 10 min ago\. /u,
     )
   })
 
@@ -92,7 +92,7 @@ describe('a quota window’s state by the panel’s clock', () => {
     const old = workWeek(page)
     expect(old).toMatchObject({ state: 'silent', lead: '41% used · reading 18 min ago' })
     expect(old.label).toMatch(
-      /^Week: 41% used, steady use since the window started would be at \d+% now, reading 18 min ago\. /u,
+      /^Weekly quota: 41% used, steady use since the window started would be at \d+% now, reading 18 min ago\. /u,
     )
     expect(old.lead).not.toMatch(/no data/u)
   })
@@ -109,7 +109,7 @@ describe('a quota window’s state by the panel’s clock', () => {
       count: 'reading 18\u{A0}min\u{A0}ago',
     })
     expect(tile(page, 'quota_week').get('.window-track').attributes('aria-label')).toMatch(
-      /^Week: 41% used, steady use since the window started would be at \d+% now, reading 18\s+min\u{A0}ago\. /u,
+      /^Weekly quota: 41% used, steady use since the window started would be at \d+% now, reading 18\s+min\u{A0}ago\. /u,
     )
   })
 

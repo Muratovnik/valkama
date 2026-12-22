@@ -165,7 +165,7 @@ describe('a window whose latest reading is past the freshness threshold', () => 
     expect(en.stateWords(old, NOW, 900)).toBe('reading 18\u{A0}min\u{A0}ago')
     expect(ru.stateWords(old, NOW, 900)).toBe('показание 18\u{A0}мин\u{A0}назад')
     expect(plain(en.barLabel(old, NOW, TODAY, 900))).toMatch(
-      /^Week: 41% used, reading 18 min ago\. /u,
+      /^Weekly quota: 41% used, reading 18 min ago\. /u,
     )
     // The step line's «now» says the same reading as its age, with its moment and source.
     expect(en.nowTarget(old, NOW, TODAY, 900).notes[0]).toBe(

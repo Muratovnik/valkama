@@ -85,8 +85,8 @@ const twins = WORLD.map((row) =>
 )
 
 for (const [locale, dimension] of [
-  ['en-US', 'Executor'],
-  ['ru-RU', 'Исполнитель'],
+  ['en-US', 'Session'],
+  ['ru-RU', 'Сессия'],
 ] as const) {
   test.describe(`Executor identity in ${locale}`, () => {
     test.use({ locale })

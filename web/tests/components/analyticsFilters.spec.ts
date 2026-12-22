@@ -266,7 +266,7 @@ describe('a chip while its value’s name is read', () => {
     expect(chipWords(chips)).toEqual(['Task: MAIN-1 One'])
   })
 
-  it('says that a goal’s or a stage’s subtasks are counted, with work of its own or none', async () => {
+  it('says that a goal’s or a stage’s subtasks are counted, cancelled ones too, with work of its own or none', async () => {
     const goal = { ...task(7, 'Launch the `beta`'), kind: 'goal' as const }
     const stage = { ...task(8, 'First stage'), kind: 'stage' as const }
     const ids = [goal, stage].map((item) => item.id)
@@ -275,8 +275,8 @@ describe('a chip while its value’s name is read', () => {
     expect(chipWords(chips)).toEqual([`Task: ${goal.id}`, `Task: ${stage.id}`, 'Task: MAIN-1 One'])
     await chips.setProps({ namedItems: [goal, stage, { ...task(1, 'One'), kind: 'task' }] })
     expect(chipWords(chips)).toEqual([
-      'Goal MAIN-7 with subtasks: Launch the beta',
-      'Stage MAIN-8 with subtasks: First stage',
+      'Goal MAIN-7 with subtasks, including cancelled: Launch the beta',
+      'Stage MAIN-8 with subtasks, including cancelled: First stage',
       'Task: MAIN-1 One',
     ])
     const russian = mountChips(
@@ -286,8 +286,8 @@ describe('a chip while its value’s name is read', () => {
     )
     await russian.setProps({ namedItems: [stage] })
     expect(chipWords(russian)).toEqual([
-      'Цель MAIN-7 с подзадачами: Launch the beta',
-      'Этап MAIN-8 с подзадачами: First stage',
+      'Цель MAIN-7 с подзадачами, с отменёнными: Launch the beta',
+      'Этап MAIN-8 с подзадачами, с отменёнными: First stage',
     ])
   })
 

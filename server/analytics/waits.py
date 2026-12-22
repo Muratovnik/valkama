@@ -11,15 +11,34 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from ..sqlite_snapshot import read_snapshot
-from ..telemetry.usage_states import BACKGROUND, HOOK, TOOL
+from ..telemetry.usage_states import (
+    BACKGROUND,
+    EXTERNAL,
+    HOOK,
+    HUMAN_NOTICE,
+    HUMAN_PARENT,
+    HUMAN_PERMISSION,
+    HUMAN_PROMPT,
+    HUMAN_QUESTION,
+    SUBAGENT,
+    TOOL,
+)
 from ..telemetry.usage_store import READING
 from . import timeline, usage
 from .timeline_intervals import Interval, StateSpan
 
-BY = ("state", "tool", "class", "program", "hook")
+#: The one task and the one session a wait stood in, the waits for a person first.
+BY_WORK = "work"
+BY = ("state", "tool", "class", "program", "hook", BY_WORK)
 DEFAULT_BY = "state"
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 100
+#: The waits an agent stops at in the middle of its work until a person answers.
+ANSWER = frozenset({HUMAN_QUESTION, HUMAN_PERMISSION, HUMAN_NOTICE})
+#: The wait after a turn ended, until a person writes the next message.
+MESSAGE = frozenset({HUMAN_PROMPT})
+#: Every state that is a wait and no work; a hole in the record (`gap`) is neither.
+WAITS = ANSWER | MESSAGE | {HUMAN_PARENT, SUBAGENT, BACKGROUND, EXTERNAL}
 _CALL_DIMENSION = {"tool": "tool", "class": "command_class", "program": "program"}
 
 
@@ -84,6 +103,7 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
     )
     state_seconds: dict[str, float] = defaultdict(float)
     samples: list[Sample] = []
+    works: list[WorkSample] = []
     for saved in timeline.saved_tracks(
         conn,
         current,
@@ -91,12 +111,14 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
         scope,
         cardless,
         holds,
-        detail="hooks" if request.by in {"state", "hook"} else "calls",
+        detail="hooks" if request.by in {"state", "hook", BY_WORK} else "calls",
     ):
         spans = _cut_spans(saved.spans, saved.run, track.window, windows)
         timeline.add_totals(state_seconds, timeline.state_totals(spans))
         if request.by == "state":
             samples.extend(state_samples(saved.run, spans))
+        elif request.by == BY_WORK:
+            works.extend(work_samples(saved.run, spans))
         elif request.by == "hook":
             samples.extend(hook_samples(saved, spans, track.window, windows))
         else:
@@ -108,7 +130,9 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
         "by": request.by,
         "coverage": {"current": len(current), "total": len(selected)},
         "seconds_by_state": dict(state_seconds),
-        "groups": summarize(samples, limit=request.limit),
+        "groups": summarize_work(conn, works, limit=request.limit)
+        if request.by == BY_WORK
+        else summarize(samples, limit=request.limit),
     }
 
 
@@ -148,6 +172,69 @@ def state_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterable[Samp
             held=span.seconds,
             held_background=span.seconds if span.state == BACKGROUND else None,
         )
+
+
+class WorkSample(NamedTuple):
+    """One wait in the work of a session on a task, or on none."""
+
+    state: str
+    sample: Sample
+
+
+def work_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterator[WorkSample]:
+    waits = [span for span in spans if span.state in WAITS]
+    for span, sample in zip(waits, state_samples(run, waits), strict=True):
+        yield WorkSample(span.state, sample)
+
+
+def summarize_work(
+    conn: sqlite3.Connection, works: Iterable[WorkSample], *, limit: int = DEFAULT_LIMIT
+) -> list[dict]:
+    """The waits by task and session: those an agent stopped at until a person answered
+    first, then those for a person's next message, then the rest, each the longest first.
+
+    An answer that took under a minute says nothing of what waited for a person, so whole
+    minutes order the first part. The longest examples keep to the same three parts.
+    """
+
+    groups: dict[tuple[str | None, str], list[WorkSample]] = defaultdict(list)
+    for work in works:
+        example = work.sample.example
+        groups[example.work_item_id, example.session_id].append(work)
+    items = usage.named_values(conn, usage.WORK_ITEM, {item for item, _session in groups})
+    sessions = usage.named_values(conn, usage.EXECUTOR, {session for _item, session in groups})
+    ranked = []
+    for (item, session), rows in groups.items():
+        longest = heapq.nsmallest(
+            limit, rows, key=lambda row: (_part(row.state), _known_order(row.sample))
+        )
+        ranked.append(
+            {
+                **_group(f"{item or ''}|{session}", [row.sample for row in rows], limit),
+                "subject": {"work_item": items[item], "executor": sessions[session]},
+                "person": {"answer": _held_in(rows, ANSWER), "message": _held_in(rows, MESSAGE)},
+                "longest": [_example(row.sample, row.state) for row in longest],
+            }
+        )
+    return sorted(
+        ranked,
+        key=lambda group: (
+            -(group["person"]["answer"] // 60),
+            -group["person"]["message"],
+            -(group["held"] or 0),
+            group["group"],
+        ),
+    )
+
+
+def _held_in(rows: Iterable[WorkSample], states: frozenset[str]) -> float:
+    return round(math.fsum(row.sample.held or 0 for row in rows if row.state in states), 6)
+
+
+def _part(state: str) -> int:
+    if state in ANSWER:
+        return 0
+    return 1 if state in MESSAGE else 2
 
 
 def _item_windows(
@@ -345,8 +432,16 @@ def _group(name: str, rows: Sequence[Sample], limit: int) -> dict:
         "held_background": _sum(row.held_background for row in rows),
         "median": _rounded(median),
         "p90": _rounded(known[math.ceil(0.9 * len(known)) - 1]) if known else None,
-        "longest": [
-            {**row.example.as_dict(), "held": _rounded(row.held), "ran": _rounded(row.ran)}
-            for row in longest
-        ],
+        "longest": [_example(row) for row in longest],
+        "subject": None,
+        "person": None,
+    }
+
+
+def _example(row: Sample, state: str | None = None) -> dict:
+    return {
+        **row.example.as_dict(),
+        "held": _rounded(row.held),
+        "ran": _rounded(row.ran),
+        "state": state,
     }

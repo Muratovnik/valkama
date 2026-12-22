@@ -79,7 +79,7 @@ for (const [locale, width] of [
 }
 
 for (const [locale, width, dimension, search, filter, id] of [
-  ['en', 1280, 'Executor', 'remote-101', 'executor', 'remote-101'],
+  ['en', 1280, 'Session', 'remote-101', 'executor', 'remote-101'],
   ['ru', 390, 'Задача', 'SPACE-101', 'work_item', '7a2591a7-b267-4d74-a95b-cb5bc8da0213'],
 ] as const) {
   test(`MCP filter finds ${dimension} outside the visible rows with no local journal`, async ({

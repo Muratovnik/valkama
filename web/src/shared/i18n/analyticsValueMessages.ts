@@ -68,7 +68,7 @@ export const analyticsValueMessages = {
     unknownEnvironment: 'Среда неизвестна',
     seat: {
       unplaced: '{organization} · аккаунт не определён',
-      weekly: '{organization} · сброс недели {reset}',
+      weekly: '{organization} · недельный сброс {reset}',
       shared: 'возможно, два аккаунта',
     },
     deleted: 'Удалённая задача',

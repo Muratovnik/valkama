@@ -96,7 +96,7 @@ describe('the five hours of an account in use with no five-hour window', () => {
     const note = panel.findAll(NOTE)
     expect(note).toHaveLength(1)
     expect(note[0]?.text()).toBe(
-      'The current account, Work, has no five-hour window: this week it sends week readings only.',
+      'The current account, Work, has no five-hour window: until its weekly quota resets it sends weekly readings only.',
     )
     // Said before the accounts, at the section's top.
     const first = panel.get('.quota-account').element

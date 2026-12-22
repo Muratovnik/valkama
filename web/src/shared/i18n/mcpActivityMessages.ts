@@ -52,7 +52,7 @@ export const mcpActivityMessages = {
     emptyDetail:
       'В выбранной области нет успешных вызовов инструментов записи MCP. Работа за пределами Valkama здесь не отражена.',
     unsupported:
-      'Этот журнал поддерживает фильтры по проекту, задаче и исполнителю. Чтобы увидеть записи, снимите остальные фильтры: {names}.',
+      'Этот журнал поддерживает фильтры по проекту, задаче и сессии. Чтобы увидеть записи, снимите остальные фильтры: {names}.',
     remote: 'Журнал MCP доступен для основного хранилища.',
     failed: 'Не удалось загрузить записи MCP.',
     stale: 'Не удалось обновить записи MCP.',
@@ -113,7 +113,7 @@ export const mcpActivityMessages = {
     emptyDetail:
       'No successful MCP write calls were recorded in this scope. This log has no visibility into work outside Valkama.',
     unsupported:
-      'This log supports project, task and executor filters. To see the records, remove these other filters: {names}.',
+      'This log supports project, task and session filters. To see the records, remove these other filters: {names}.',
     remote: 'MCP records are available for the primary store.',
     failed: 'Could not load MCP writes.',
     stale: 'Could not refresh MCP records.',

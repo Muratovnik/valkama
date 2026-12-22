@@ -185,6 +185,7 @@ SELECT id, session_id, agent_id, client, first_at, last_at, parent_run_id, readi
        reread_refused, json_extract(state, '$.folder') AS folder
 FROM usage_runs WHERE (last_at >= :start OR last_at IS NULL)
     AND (first_at < :end OR first_at IS NULL)
+    AND NOT (last_at IS NULL AND status = 'missing')
 ORDER BY first_at, id
 """
 

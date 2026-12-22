@@ -143,7 +143,7 @@ describe('the quota panel’s times', () => {
       reset: 'Reset time unknown',
     })
     expect(said.label).toBe(
-      'Week: 30% used, up to date. No forecast until the source reports a reset time. Read 2 min ago from the poll',
+      'Weekly quota: 30% used, up to date. No forecast until the source reports a reset time. Read 2 min ago from the poll',
     )
 
     // As a table no hint shows, so the window says its pace and its latest reading in words; its

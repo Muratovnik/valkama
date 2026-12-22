@@ -350,7 +350,7 @@ describe('the name of an executor and an account', () => {
     // Thursday 09:00 UTC is 10:00 in Lagos throughout the year.
     const known = seat(UUID, '4T09:00Z')
     expect(wordsIn('en').valueLabel('seat', known)).toBe('a1a1a1a1 · weekly reset Thu 10:00')
-    expect(wordsIn('ru').valueLabel('seat', known)).toBe('a1a1a1a1 · сброс недели чт 10:00')
+    expect(wordsIn('ru').valueLabel('seat', known)).toBe('a1a1a1a1 · недельный сброс чт 10:00')
     useAccountNamesStore().names = { [account.id]: 'Lab' }
     expect(wordsIn('en').valueLabel('seat', known)).toBe('Lab · a1a1a1a1 · weekly reset Thu 10:00')
     // A name of its own is the whole label: the reset tells apart only what has none.
@@ -367,7 +367,7 @@ describe('the name of an executor and an account', () => {
     useAccountNamesStore().names = { [account.id]: 'Lab' }
     const weekly = seat('weekly:4T09:00Z', '4T09:00Z')
     expect(wordsIn('en').valueLabel('seat', weekly)).toBe('Lab · weekly reset Thu 10:00')
-    expect(wordsIn('ru').valueLabel('seat', weekly)).toBe('Lab · сброс недели чт 10:00')
+    expect(wordsIn('ru').valueLabel('seat', weekly)).toBe('Lab · недельный сброс чт 10:00')
     // Past midnight local time its week resets on the next day.
     expect(wordsIn('en').valueLabel('seat', seat('weekly:7T23:30Z', '7T23:30Z'))).toBe(
       'Lab · weekly reset Mon 00:30',

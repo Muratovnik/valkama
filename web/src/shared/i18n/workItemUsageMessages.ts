@@ -77,12 +77,12 @@ export const workItemUsageMessages = {
       sessionsNote:
         'Every session that spent on the work or wrote to it, each once. Sessions that only spent on it count too, so this can be more than the sessions the card lists.',
       quota: 'Weekly quota',
-      quotaWeek: 'week to {date}',
-      quotaPercent: '{percent} of the week',
+      quotaWeek: 'quota week to {date}',
+      quotaPercent: '{percent} of the weekly quota',
       quotaShare:
-        'Its share of the account’s cost that week, {share}, times the {used} of the week spent.',
-      quotaNoReading: 'No reading of this week says how much of it is spent.',
-      quotaNoCost: 'The account’s work that week had no cost.',
+        'Its share of the account’s cost in that quota week, {share}, times the {used} of the quota spent.',
+      quotaNoReading: 'No reading of this quota week says how much of it is spent.',
+      quotaNoCost: 'The account’s work in that quota week had no cost.',
       quotaNote:
         'Assumes a quota is spent in proportion to the API price, which no published formula confirms. It leans high: the week’s percent holds work no stretch here records.',
       quotaUnknown: '{share} of the cost has no identified account.',
@@ -175,12 +175,12 @@ export const workItemUsageMessages = {
       sessionsNote:
         'Учтены все сессии, в которых были расходы по задаче или записи в ней. Сессии без записей могут отсутствовать в списке.',
       quota: 'Недельная квота',
-      quotaWeek: 'неделя до {date}',
-      quotaPercent: '{percent} недели',
+      quotaWeek: 'неделя квоты до {date}',
+      quotaPercent: '{percent} недельной квоты',
       quotaShare:
-        'Доля задачи в расходах аккаунта за неделю — {share}. Всего потрачено {used} недельной квоты.',
-      quotaNoReading: 'Нет данных о расходе квоты за эту неделю.',
-      quotaNoCost: 'Работа аккаунта на этой неделе ничего не стоила.',
+        'Доля задачи в расходах аккаунта за неделю квоты — {share}. Всего потрачено {used} недельной квоты.',
+      quotaNoReading: 'Нет показаний о расходе за эту неделю квоты.',
+      quotaNoCost: 'Работа аккаунта за эту неделю квоты ничего не стоила.',
       quotaNote:
         'Расход квоты оценён по стоимости API. Формула расчёта не опубликована. Оценка может быть завышена, если часть работы за неделю не попала в отчёт.',
       quotaUnknown: '{share} стоимости не удалось связать с аккаунтом.',

@@ -55,14 +55,14 @@ describe('the executor section’s «ⓘ»', () => {
   for (const [locale, heading, said, time] of [
     [
       'en',
-      'Executor',
-      'An executor is the agent session that did the work.',
+      'Session',
+      'An agent session with the subagents it started.',
       'Agent time adds up agents working at once',
     ],
     [
       'ru',
-      'Исполнитель',
-      'Исполнитель — сессия агента, которая делала работу.',
+      'Сессия',
+      'Сессия агента вместе с субагентами, которых она запустила.',
       'Время агентов, работающих одновременно',
     ],
   ] as const)

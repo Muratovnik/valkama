@@ -2520,6 +2520,7 @@ that name it in every space.
 | `reading` | grouped by `context` or `context_source`, how far reading the runs again has come, over the whole store as `valkama doctor` counts it: `runs_current`, the runs the current reading wrote, and `runs_waiting`, the runs waiting to be read again, whose stretches stand as `unattributed` `not_reread` until they are. A run that cannot be read again is in neither. Absent grouped by neither |
 | `listing` | With `listing=true`, each skill's share of the skill listing's part, `context_source` `skill/*`, the most tokens first. Each line gives `skill` (the name as the client wrote it, or `null` if no shares were kept), `share` (its fraction of the listing's tokens to four places, or `null` for no tokens) and a context group's measures. The [listing split](#what-agent-works-context-held) uses the length of each skill's lines and keeps a valid reasoning count within the allocated output. The shares add up to the listing's row exactly and appear in no row, `total`, point or `comparison`. Absent otherwise. |
 | `filter_items` | each item the `work_item` filter names, in order of id, as a `work_item` group is written: `id`, `unknown`, `reference`, `title` and `kind`, the last three `null` for one the store no longer holds. A goal rarely has work of its own and so no row to name it. Absent when the filter names no item |
+| `trees` | with `group_by=work_item` alone: the goals and stages that have no row of their own and hold, at any depth, an item that has one. Each is `item`, written as a `work_item` group is, and `agent_seconds`, the time of the rows under it, the most first |
 | `comparison` | with `compare=true`, `period` (`from`, `to`), `total`, `rows`, `unplaced`, and `skill_windows` when the answer has it, of the preceding period of the same length; otherwise `null` |
 
 The measures are the reads' above: `agent_seconds`, `estimated_seconds`, `quality`
@@ -3187,10 +3188,22 @@ have no current timeline. `client_limits` names unavailable client measurements.
 `GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
 reference parameters, or reads across the period when the scope is omitted.
 It accepts the usage filters, a goal's or a stage's with everything under it, `client`, `by` (`state` by default, `tool`,
-`class`, `program`, or `hook`) and `limit` (10 longest cases per group by
+`class`, `program`, `hook`, or `work`) and `limit` (10 longest cases per group by
 default). The `waits` member gives coverage, state totals and the measured
 holding and running time of each group. A group's `median` and `p90` use the
 `holding_measured` cases. `longest` supplies the run and moment for each case.
+
+`by=work` groups the waits by task and session. `subject` names both as the usage
+read's `work_item` and `executor` groups do. `person` holds the seconds the agent
+stood until a person answered it (`answer`: a question, a permission or a notice)
+and until a person wrote after its turn ended (`message`). The groups with the
+longest `answer` in whole minutes come first, then those with the longest
+`message`. `longest` keeps to the same order and names each case's `state`. With
+any other `by` these fields are `null`. A wait is in the report once it has ended.
+
+Claude Code sends a `permission_prompt` notice for its own question to the person
+as well. The wait counts as `human.question` when that question is the only call
+open, and as `human.permission` otherwise.
 
 Both GETs read saved history and return the normal Analytics interface version.
 Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).

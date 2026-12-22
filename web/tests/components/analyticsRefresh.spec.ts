@@ -65,7 +65,9 @@ describe('a read again that fails', () => {
   it('withdraws the project chart when its new answer fails but the overview updates', async () => {
     let updated = false
     stubAnalyticsReads((query) => {
-      if (updated && query.get('group_by') === 'project') return { status: 500 }
+      // The current week by project; the days before it, which a refresh waits for, are read.
+      const current = !query.get('from')?.includes('T')
+      if (updated && current && query.get('group_by') === 'project') return { status: 500 }
       const stretches = updated ? MORE : WORLD
       return serveUsage(
         stretches.map((stretch) => ({
@@ -102,8 +104,13 @@ describe('a read again that fails', () => {
     ]
     stubAnalyticsReads((query) => serveUsage(world, query))
     const page = await mountAnalytics({ routeState: { measure: 'cost' } })
-    expect(page.text()).toContain('The available measurements do not establish a change')
-    expect(page.text()).not.toContain('no task moved')
+    const changes = page.get('.overview-changes')
+    expect(changes.text()).toContain('Some work lacks comparable measurements')
+    // Neither a whole change nor what is left of it: both would be a figure nobody measured.
+    expect(changes.find('[data-part="whole"]').exists()).toBe(false)
+    expect(changes.find('[data-part="rest"]').exists()).toBe(false)
+    expect(changes.get('[data-changed="work_item"]').text()).toContain('No comparable data')
+    expect(changes.text()).not.toContain('Nothing moved')
   })
 
   it('keeps the figures on show, says so beside their age, and goes when a retry lands', async () => {

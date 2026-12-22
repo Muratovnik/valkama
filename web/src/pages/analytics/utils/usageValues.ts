@@ -6,7 +6,7 @@
  * A key names a value everywhere on the page — a bar, a stack, a filter's choice — and no id
  * can be mistaken for one of the two: a category's key is its id behind a prefix.
  */
-import type { UsageGroupValue } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageGroupValue, UsageRow } from '@/shared/api/analyticsApi.ts'
 
 export type ValueKind = 'category' | 'none' | 'unknown'
 
@@ -52,4 +52,20 @@ export const pairKey = (first: UsageGroupValue, second: UsageGroupValue) =>
 export function pairKind(first: UsageGroupValue, second: UsageGroupValue): ValueKind {
   const kind = valueKind(first)
   return kind === 'category' ? valueKind(second) : kind
+}
+
+/**
+ * The values a filter offers from a read of the period by its dimension, the most time first: each
+ * value that spent anything and, among the tasks, each goal and stage over them that spent nothing
+ * itself (`Usage['trees']`). A filter by a goal takes in its subtasks, so such a goal has work to
+ * show, and offered by its own row alone it could be chosen from nowhere.
+ */
+export function offeredRows(usage: Usage): Pick<UsageRow, 'group'>[] {
+  const trees = (usage.trees ?? []).map(({ item, agent_seconds }) => ({
+    group: { work_item: item },
+    agent_seconds,
+  }))
+  return trees.length
+    ? [...usage.rows, ...trees].sort((left, right) => right.agent_seconds - left.agent_seconds)
+    : usage.rows
 }

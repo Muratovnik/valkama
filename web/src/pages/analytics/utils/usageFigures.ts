@@ -94,7 +94,7 @@ export function belowUnit(measure: Measure, spent: Spent): boolean {
 const LEAST: Record<Exclude<Measure, 'time'>, number> = { tokens: 1, cost: LEAST_COST }
 
 /** Whether an amount on a chart's scale (`measureOf`) is less than the least its words count. */
-function amountBelowUnit(measure: Measure, amount: number): boolean {
+export function amountBelowUnit(measure: Measure, amount: number): boolean {
   return measure === 'time' ? Math.round(amount * HOUR * 1000) < MINUTE : amount < LEAST[measure]
 }
 

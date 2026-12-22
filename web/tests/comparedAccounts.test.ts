@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 
 import { describe, test } from 'vitest'
 
-import { mostMoved } from '@/pages/analytics/utils/overviewFigures.ts'
+import { explainChange } from '@/pages/analytics/utils/overviewFigures.ts'
 import { comparedLines } from '@/pages/analytics/utils/usageFigures.ts'
 
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
@@ -141,7 +141,7 @@ function risenMost(left: readonly Stretch[] | null) {
   })
   return {
     changes: Object.fromEntries(lines.map((line) => [line.value.title, line.change?.direction])),
-    up: mostMoved(lines, 'time').up.map((one) => one.line.value.title),
+    up: explainChange(lines, 'time', null).moved.map((one) => one.line.value.title),
   }
 }
 

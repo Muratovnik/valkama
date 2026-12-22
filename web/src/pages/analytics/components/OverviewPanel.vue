@@ -8,14 +8,17 @@ import { useI18n } from 'vue-i18n'
  * rather than the chart shrinking.
  *
  * - The period's three figures, which also choose the page's measure (`SpendingTiles`).
+ * - What their change from the period before is made of, by project, by model and by task
+ *   (`OverviewChanges`), right under them, so the first screen names where a growth went whatever
+ *   height the chart takes.
  * - The period's chart by day, or by hour for a single day, across the panel's whole width,
  *   stacked by project, with the period the figures are compared with outlined behind it on the
  *   same scale (`usePeriodBefore`) and the marks of where the accounts changed. Stacked by task it
  *   named a few per cent of the time, the rest «Other» and «No task»; the tasks have their own
  *   section. At a project's scope there is the one project, so it is one plain series with no
  *   legend. It is the period read by project (`useTopValues`), drawn once that read is in hand.
- * - Under it a grid of cards: what changed most from the period before, task by task, then the
- *   first five values of each dimension a person asks about most — tasks, models and projects;
+ * - Under it a grid of cards: the first five values of each dimension a person asks about most —
+ *   tasks, models and projects;
  *   no project at a project's scope, where every figure is that project's — each asked of the
  *   same read (`useTopValues`). A card's heading opens its section and a row opens its value's
  *   side panel, as a bar of that section does. The roles have no card: there are two of them, and the rail's
@@ -105,7 +108,7 @@ const cards = computed<OverviewCard[]>(() =>
   OVERVIEW_CARDS.filter((card) => !(props.projectScoped && card === 'project')),
 )
 
-const beforeSteps = usePeriodBefore({
+const periodBefore = usePeriodBefore({
   usage: () => props.usage,
   filters: () => props.filters,
   compared: () => props.compared,
@@ -219,12 +222,21 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
         :usage="usage"
         :read-at="readAt"
       />
+      <OverviewChanges
+        :before="periodBefore.reads.value"
+        :measure="measure"
+        :now="{ project: top.reads.value.project, model: top.reads.value.model }"
+        :project-scoped="projectScoped"
+        :usage="usage"
+        @inspect="(by, value, label) => emit('inspect', by, value, label, 'bars')"
+        @retry="emit('retry')"
+      />
       <div class="overview-chart">
         <SpendingDays
           v-if="chart"
           :accounts="accounts"
           :filters="filters"
-          :before="beforeSteps"
+          :before="periodBefore.steps.value"
           :by="CHART_BY"
           :scoped-value="projectScoped"
           :measure="measure"
@@ -243,6 +255,10 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
         >
           {{ t('analytics.overview.chartFailed') }}
         </FieldError>
+        <div
+          v-else
+          class="overview-chart-wait"
+        />
       </div>
       <FieldError
         v-if="noticeIn('bars')"
@@ -256,14 +272,8 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
         as="div"
         columns="fit"
         column-min="var(--overview-card-min)"
-        :class="{ 'overview-four': !projectScoped }"
+        :class="{ 'overview-three': !projectScoped }"
       >
-        <OverviewChanges
-          :measure="measure"
-          :usage="usage"
-          @inspect="(value, label) => emit('inspect', 'work_item', value, label, 'bars')"
-          @retry="emit('retry')"
-        />
         <OverviewTop
           v-for="card in cards"
           :key="card"
@@ -280,7 +290,7 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
 
 <style scoped>
 /* A section of the panel (`PanelLevel`): the figures across it, the chart across it under them,
-   and the cards — what changed first — under the chart, a block's air apart. The section takes the
+   what changed between the two, and the cards under the chart, a block's air apart. The section takes the
    panel's height and the chart, drawn, the rest of it (`fill`). */
 .overview-panel {
   /* The chart's drawing field at its floor, which it grows from into the room (`fill`). */
@@ -296,24 +306,16 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
   container-type: inline-size;
 }
 
-/* Reserve enough room for a model name beside its share. Four columns need four such widths
-   and three gaps. Below that, keep changes beside tasks and models beside projects rather than
-   leaving projects alone on a third column's wrap. A single project's three cards fit normally. */
+/* Reserve enough room for a model name beside its share: as many columns as keep it. Where all
+   three cards stand side by side the tasks take the spare width, since a title is a sentence and
+   an identifier is not. */
 .overview-cards {
-  --overview-card-min: 17rem;
+  --overview-card-min: 16rem;
 }
 
-@container (width < 71rem) {
-  .overview-four {
-    --overview-card-min: max(17rem, 34%);
-  }
-}
-
-/* Once all four fit with room to spare, give the task titles that spare width. Four equal
-   columns made each title take an extra line even on a full desktop, costing the chart 68px. */
-@container (width >= 78rem) {
-  .overview-four {
-    --level-fit-columns: minmax(0, 1fr) minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+@container (width >= 54rem) {
+  .overview-three {
+    --level-fit-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -321,6 +323,13 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
    drawn takes the rest of its column. */
 .overview-chart {
   display: contents;
+}
+
+/* The chart's place while its read is awaited: its field at the floor, its heading, a legend of a
+   line and the steps' names. Without it the cards stood under the figures and jumped off the
+   first screen as the chart landed over them. */
+.overview-chart-wait {
+  flex: 1 0 calc(var(--period-field-height) + 8.5rem);
 }
 </style>
 

@@ -212,6 +212,28 @@ class ItemAndAnalyticsTests(UsageStore):
         self.assertEqual(400, status)
         self.assertEqual("work_item_scope is one of tree, item", body["error"]["message"])
 
+    def test_a_goal_with_no_work_of_its_own_is_named_over_the_work_under_it(self) -> None:
+        _, idle = self.item("Goal", kind="goal")
+        stage_reference, stage = self.item("Stage", kind="stage", parent=idle)
+        _, first = self.item("First", parent=stage)
+        _, second = self.item("Second", parent=stage)
+        _, busy = self.item("Busy goal", kind="goal")
+        _, third = self.item("Third", parent=busy)
+        self.item("Goal with no work", kind="goal")
+        self.session("s1")
+        for start, end, item in ((0, 60, first), (60, 180, second), (180, 200, third)):
+            self.segment("s1", start, end, item=item)
+        self.segment("s1", 200, 230, item=busy)
+        trees = self.read(**PERIOD, group_by="work_item")["trees"]
+        # The goal that worked itself is a row already, and an empty one spent nothing.
+        self.assertEqual(
+            {idle: 180.0, stage: 180.0},
+            {tree["item"]["id"]: tree["agent_seconds"] for tree in trees},
+        )
+        [named] = [tree["item"] for tree in trees if tree["item"]["id"] == stage]
+        self.assertEqual((stage_reference, "stage"), (named["reference"], named["kind"]))
+        self.assertNotIn("trees", self.read(**PERIOD, group_by="project"))
+
     def test_a_goal_of_hundreds_of_items_costs_the_statements_of_a_small_one(self) -> None:
         def statements(tasks: int) -> int:
             _, goal = self.item("Goal", kind="goal")

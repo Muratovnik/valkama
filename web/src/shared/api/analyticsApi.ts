@@ -94,7 +94,7 @@ const combinedProjectSchema = strictObject({
  * several (`unknown` false) and for a value the store does not hold (`unknown` true); the names
  * beside it are the ones a card shows.
  */
-const groupValueSchema = strictObject({
+export const groupValueSchema = strictObject({
   id: boundedText(VALUE, 512).nullable(),
   unknown: z.boolean(),
   reference: boundedText(WORK_ITEM_REFERENCE, 20).nullable().optional(),
@@ -173,6 +173,11 @@ const usageSchema = strictObject({
   }).optional(),
   unplaced: unplacedSchema,
   filter_items: filterItemsSchema,
+  /**
+   * In a read by task alone: the goals and stages with no row of their own over the tasks that
+   * have one, each with the time of those tasks.
+   */
+  trees: z.array(strictObject({ item: groupValueSchema, agent_seconds: seconds() })).optional(),
   comparison: strictObject({
     period: strictObject({ from: moment(), to: moment() }),
     total: usageTotalSchema,

@@ -317,7 +317,9 @@ for (const width of [1440, 1024]) {
       })
     })
 
-    test('the rail and both task cards wrap code above their figures', async ({ page }, info) => {
+    test('the rail and the task card wrap code above their figures, and what changed keeps it to a line', async ({
+      page,
+    }, info) => {
       await serve(page, WORLD)
       await page.setViewportSize({ width, height: 1000 })
       // The plain address shows the rail: beside the overview, or alone in a narrow window.
@@ -357,12 +359,11 @@ for (const width of [1440, 1024]) {
       const ranked = card.locator('[data-kind] [data-text-runs]')
       const lines = []
       for (const name of changed) {
-        const height = await linesOf(name)
-        const past = await overflowOf(name)
-        lines.push({ height, past })
-        expect(height).toBeGreaterThanOrEqual(0.95)
-        expect(height).toBeLessThanOrEqual(2.05)
-        expect(past, 'code stays inside the change').toBeLessThanOrEqual(0.5)
+        // One line, its code clipped with it at the edge the amount stands past.
+        const line = await oneLine(name, '.overview-changes-line')
+        lines.push(line)
+        expect(line.ellipsis, 'code stays inside the change').toBe(true)
+        expect(line.past, 'a change’s name past its line, in px').toBeLessThanOrEqual(0.5)
       }
       expect(lines.length).toBeGreaterThanOrEqual(2)
       await expect(ranked).toHaveCount(TASKS.length)
@@ -382,8 +383,8 @@ for (const width of [1440, 1024]) {
       }
       expect(titles[WIDE]?.height, 'long code uses the second line').toBeGreaterThan(1.5)
       expect(
-        lines.some((line) => line.height > 1.5),
-        'changes use the second line',
+        lines.some(({ cut }) => cut),
+        'a change’s long name is cut',
       ).toBe(true)
       expect(await shownText(changes)).not.toContain('`')
       expect(await shownText(card)).not.toContain('`')

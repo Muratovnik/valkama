@@ -76,11 +76,11 @@ describe('the sessions and the quota of an item’s work', () => {
     await flushPromises()
     expect(weeks()).toEqual([
       [
-        '≈\u{A0}10% of the week',
-        'Its share of the account’s cost that week, 25%, times the 40% of the week spent.',
+        '≈\u{A0}10% of the weekly quota',
+        'Its share of the account’s cost in that quota week, 25%, times the 40% of the quota spent.',
       ],
-      ['—', 'No reading of this week says how much of it is spent.'],
-      ['—', 'The account’s work that week had no cost.'],
+      ['—', 'No reading of this quota week says how much of it is spent.'],
+      ['—', 'The account’s work in that quota week had no cost.'],
     ])
     const text = document.body.textContent
     const hint = document.querySelector('.usage-quota-caption')
@@ -94,7 +94,7 @@ describe('the sessions and the quota of an item’s work', () => {
   it('says it in Russian', async () => {
     mountSummary(usage, { locale: 'ru' })
     await flushPromises()
-    expect(weeks()[0]?.[0]).toBe('≈\u{A0}10\u{A0}% недели')
+    expect(weeks()[0]?.[0]).toBe('≈\u{A0}10\u{A0}% недельной квоты')
   })
 
   it('keeps tiny nonzero shares and distinguishes overspending from a full week', async () => {
@@ -113,14 +113,14 @@ describe('the sessions and the quota of an item’s work', () => {
     )
     await flushPromises()
     expect(weeks().map(([text]) => text?.replaceAll(/\s+/gu, ' '))).toEqual([
-      '≈ 0% of the week',
-      '< 0.1% of the week',
-      '≈ 0.1% of the week',
-      '> 99.9% of the week',
-      '≈ 100% of the week',
-      '> 100% of the week',
-      '≈ 120.5% of the week',
-      '< 0.1% of the week',
+      '≈ 0% of the weekly quota',
+      '< 0.1% of the weekly quota',
+      '≈ 0.1% of the weekly quota',
+      '> 99.9% of the weekly quota',
+      '≈ 100% of the weekly quota',
+      '> 100% of the weekly quota',
+      '≈ 120.5% of the weekly quota',
+      '< 0.1% of the weekly quota',
     ])
     expect(
       document.querySelector('[data-part="unknown"]')?.textContent.replaceAll(/\s+/gu, ' '),

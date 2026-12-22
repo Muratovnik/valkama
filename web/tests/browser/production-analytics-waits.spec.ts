@@ -13,6 +13,7 @@ import {
   serveProjectWaits,
   serveWaits,
   SESSION,
+  WORK_WAITS,
 } from './served/analyticsWaits.ts'
 import { READ_DOWN_GOAL } from './served/cards.ts'
 import { itemAnswer } from './servedAnswers.ts'
@@ -219,6 +220,16 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: 'Show waits' }).click()
     const table = page.getByRole('table', { name: 'Ranked waits' })
     await expect(table).toBeVisible()
+    // The section opens on the tasks and their sessions, what waited for a person first.
+    const works = table.locator('[data-part="work-wait"]')
+    await expect(works).toHaveCount(WORK_WAITS.length)
+    await expect(works.locator('.waits-work a')).toHaveText([
+      /MAIN-101 Bottle the river letters/u,
+      /MAIN-102 Wind the tower clock/u,
+      /MAIN-103 Count the lanterns/u,
+    ])
+    await expect(works.first().getByRole('cell').first()).toHaveText('23 min')
+    await expect(works.first()).toContainText('A question to a person open')
     const group = page.getByRole('combobox', { name: 'Group by' })
     const groupTop = () => group.evaluate((element) => element.getBoundingClientRect().top)
     await group.scrollIntoViewIfNeeded()

@@ -198,7 +198,8 @@ test('one change of the view asks a read a dimension, and none for a measure or 
     opened_by: opened,
   })
   // Opening: the page's read of the week by task beside the same days before and by account, the
-  // overview's outline of the week before, and the rail's dimension and context composition reads.
+  // week before by project, whose steps the overview outlines, and by model, which explain its
+  // change, and the rail's dimension and context composition reads.
   // A read two parts ask is asked once: the rail's tiles of tasks and accounts are the page's own
   // reads, and the overview's cards of models, roles and projects are the rail's tiles of them.
   const dimensions = [
@@ -214,10 +215,10 @@ test('one change of the view asks a read a dimension, and none for a measure or 
     'environment',
     'context_source',
   ]
-  expect(opened.toSorted()).toEqual([...dimensions, 'work_item', ''].toSorted())
-  // Another section: the week before by model, and nothing for the rail; the week by model is the
-  // rail's tile of models, and the accounts are the ones the view has.
-  expect(section).toEqual(['model'])
+  expect(opened.toSorted()).toEqual([...dimensions, 'work_item', 'project', 'model'].toSorted())
+  // Another section asks nothing: the week by model is the rail's tile of models, the week before
+  // the overview's, and the accounts are the ones the view has.
+  expect(section).toEqual([])
   // The models tile shares the current part of the panel's comparison. No second model read.
   expect(period.toSorted()).toEqual(dimensions.toSorted())
   const comparisons = asked.slice(from).filter((query) => query.get('compare') === 'true')

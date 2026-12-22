@@ -37,7 +37,7 @@ const WORDS = {
     exact: 'Linked history event #1',
     sort: 'Sort decisions',
     refresh: 'Refresh',
-    point: 'Participation point',
+    point: 'Kind of decision',
     pointWord: 'Goal closed',
     weeks4: 'Past 4 weeks',
     when: 'When',
@@ -53,7 +53,7 @@ const WORDS = {
     exact: 'Событие истории №1',
     sort: 'Сортировка решений',
     refresh: 'Обновить',
-    point: 'Точка участия',
+    point: 'Вид решения',
     pointWord: 'Закрытие цели',
     weeks4: '4 недели',
     when: 'Когда',
@@ -447,7 +447,7 @@ for (const size of FIT_SIZES) {
     })
 
     if (size.width === 620) {
-      test('refresh shares its row with the participation filter', async ({ page }) => {
+      test('refresh shares its row with the filter by kind of decision', async ({ page }) => {
         await openPage(page, size, withSought())
         const bar = page.locator('.decisions-bar')
         await expect

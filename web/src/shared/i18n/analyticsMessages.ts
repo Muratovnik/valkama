@@ -56,7 +56,7 @@ export const analyticsMessages = {
         account: 'Organization',
         project: 'Project',
         work_item: 'Task',
-        executor: 'Executor',
+        executor: 'Session',
         role: 'Role',
         launch_class: 'Launch class',
         model: 'Model',
@@ -65,7 +65,7 @@ export const analyticsMessages = {
       },
       /** What a dimension's own name means, where the name alone does not say it. */
       dimensionNotes: {
-        executor: 'An executor is the agent session that did the work.',
+        executor: 'An agent session with the subagents it started.',
       },
       roles: {
         main: 'Main agent',
@@ -79,7 +79,7 @@ export const analyticsMessages = {
         account: 'by organization',
         project: 'by project',
         work_item: 'by task',
-        executor: 'by executor',
+        executor: 'by session',
         role: 'by role',
         launch_class: 'by launch class',
         model: 'by model',
@@ -234,7 +234,7 @@ export const analyticsMessages = {
         account: 'Организация',
         project: 'Проект',
         work_item: 'Задача',
-        executor: 'Исполнитель',
+        executor: 'Сессия',
         role: 'Роль',
         launch_class: 'Способ запуска',
         model: 'Модель',
@@ -242,7 +242,7 @@ export const analyticsMessages = {
         environment: 'Среда',
       },
       dimensionNotes: {
-        executor: 'Исполнитель — сессия агента, которая делала работу.',
+        executor: 'Сессия агента вместе с субагентами, которых она запустила.',
       },
       roles: {
         main: 'Основной агент',
@@ -256,7 +256,7 @@ export const analyticsMessages = {
         account: 'по организациям',
         project: 'по проектам',
         work_item: 'по задачам',
-        executor: 'по исполнителям',
+        executor: 'по сессиям',
         role: 'по ролям',
         launch_class: 'по способам запуска',
         model: 'по моделям',
