@@ -39,7 +39,7 @@ look for the space key and arrow. Choose a project to narrow the board and
 use that project for new work. **Configure space…** opens the current space's
 settings. **New space…** opens a blank form. Only available actions appear.
 
-Select **Needs my answer**, then **Turn results** to
+Select **Needs my answer**, then **New** to
 [read unopened results](planning.md#opening-a-turn-result).
 
 ## Keeping a board in reach

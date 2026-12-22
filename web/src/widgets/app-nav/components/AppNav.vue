@@ -30,6 +30,7 @@ import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
+import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
 
 import type {
   ModuleId,
@@ -112,9 +113,15 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities']
 
+/** «Needs my answer» has a row of its own over the sections, with its count. */
 const destinations = computed(() =>
-  GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
+  GROUPS.flatMap((group) =>
+    props.modules.filter(
+      (module) => module.navigation_group === group && module.module_id !== REQUESTS_MODULE,
+    ),
+  ),
 )
+const onRequests = computed(() => props.active === REQUESTS_MODULE)
 const planningIcon = computed(
   () =>
     destinations.value.find((module) => module.module_id === 'planning')?.icon_key ??
@@ -408,7 +415,9 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       <NavWorkActions
         v-if="across"
         layout="top"
+        :current="onRequests"
         :pending-count="pendingRequestCount"
+        @prefetch="(trigger) => emit('prefetch', REQUESTS_MODULE, trigger)"
         @requests="openCommand('requests')"
       />
       <VButton
@@ -469,9 +478,11 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           :class="{ 'app-nav-compact': across }"
         >
           <NavWorkActions
+            :current="onRequests"
             :pending-count="pendingRequestCount"
             :layout="commandLayout"
             @find="openCommand('find')"
+            @prefetch="(trigger) => emit('prefetch', REQUESTS_MODULE, trigger)"
             @requests="openCommand('requests')"
           />
           <NavModuleList

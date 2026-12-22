@@ -37,6 +37,7 @@ const EXPECTED_SECONDARY_CONTEXTS: SecondaryKinds = {
     global: ['project', 'planning-space'],
     space: ['planning-space', 'work-item'],
   },
+  requests: { global: [], space: [] },
   analytics: { global: ['work-item'], space: ['work-item'] },
   decisions: { global: ['work-item'], space: ['work-item'] },
   volumes: { global: ['work-item'], space: ['work-item'] },
@@ -44,11 +45,11 @@ const EXPECTED_SECONDARY_CONTEXTS: SecondaryKinds = {
   settings: { global: ['work-item'], space: ['work-item'] },
 } as const
 
-test('valkama-modules has exactly six registrations with both operating levels', () => {
-  assert.equal(OFFLINE_MODULE_FALLBACK.length, 6)
+test('valkama-modules has exactly seven registrations with both operating levels', () => {
+  assert.equal(OFFLINE_MODULE_FALLBACK.length, 7)
   assert.deepEqual(
     OFFLINE_MODULE_FALLBACK.map((module) => module.module_id),
-    ['planning', 'analytics', 'decisions', 'volumes', 'memory', 'settings'],
+    ['planning', 'requests', 'analytics', 'decisions', 'volumes', 'memory', 'settings'],
   )
   for (const module of OFFLINE_MODULE_FALLBACK) {
     assert.equal(module.interface_version, MODULES_INTERFACE)
@@ -84,7 +85,7 @@ test('a Decisions event address keeps the event selector with the report filters
 
 test('valkama-modules payload validates and rejects additive fields', () => {
   const payload = modulesPayload()
-  assert.equal(validateModulesPayload(payload).modules.length, 6)
+  assert.equal(validateModulesPayload(payload).modules.length, 7)
   const additive = structuredClone(payload) as Record<string, unknown>
   additive.extra = true
   assert.throws(() => validateModulesPayload(additive), /unknown field/)
@@ -173,7 +174,7 @@ test('every registration is enabled and fixed, and anything else is refused', ()
   assert.equal(
     validateModulesPayload({ interface_version: MODULES_INTERFACE, modules: moduleRegistrations() })
       .modules.length,
-    6,
+    7,
   )
   for (const [field, value, message] of [
     ['state', 'disabled', /state: expected enabled/],

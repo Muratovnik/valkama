@@ -410,9 +410,9 @@ function withoutOrder(url: URL, name: string, value: string): string | null {
 }
 
 /**
- * What is left of an address that asks for the panel of open questions, or null when
+ * What is left of an address that asks for the questions that wait, or null when
  * it does not ask. `?panel=questions` is an order rather than part of a route: the shell
- * takes it out as it opens the panel, so neither a reload nor Back repeats it, and the
+ * puts their section's address in its place, so neither a reload nor Back repeats it, and the
  * canonical grammar above never sees it.
  */
 export function withoutQuestionsAsk(url: URL): string | null {

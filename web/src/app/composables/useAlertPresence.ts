@@ -38,7 +38,7 @@ const HEARTBEAT_MS = 15_000
  * that stops answering cannot use up the browser's connections to it. A report that
  * fails is not an error: no listener means no page to ask about.
  */
-export function useAlertPresence(workItemId: () => string | null, hubOpen: () => boolean) {
+export function useAlertPresence(workItemId: () => string | null, requestsShown: () => boolean) {
   const pageId = crypto.randomUUID()
   let sending = false
   let again = false
@@ -51,7 +51,7 @@ export function useAlertPresence(workItemId: () => string | null, hubOpen: () =>
       page_id: pageId,
       focused,
       work_item_id: workItemId(),
-      hub_open: hubOpen(),
+      hub_open: requestsShown(),
       request_ids: focused ? visibleQuestionIds() : [],
     }).catch(() => {})
   }
@@ -114,7 +114,7 @@ export function useAlertPresence(workItemId: () => string | null, hubOpen: () =>
   useEventListener(document, 'visibilitychange', onChange)
   // A window can close without going hidden first, focused to the end.
   useEventListener(window, 'pagehide', sayHidden)
-  watch([workItemId, hubOpen], onChange)
+  watch([workItemId, requestsShown], onChange)
   onMounted(() => {
     if (visible()) report()
   })

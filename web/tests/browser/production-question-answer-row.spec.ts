@@ -11,7 +11,7 @@
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
-import { inboxTab } from './inboxPage.ts'
+import { inboxTab, showList, showQuestion } from './inboxPage.ts'
 import { everyKind, groupProposing, ofPurpose, openKinds } from './questionKindsPage.ts'
 import { expectInside } from './requestRow.ts'
 import { test } from './test.ts'
@@ -50,27 +50,30 @@ for (const locale of ['ru', 'en'] as const)
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       const entries = [...everyKind(), movedIn()]
-      const { dialog } = await openKinds(page, entries, width)
-      const records = dialog.locator('.request-card')
+      const { section } = await openKinds(page, entries, width)
+      const rows = section.locator('.request-row')
       // The result in review stands in a tab of its own.
       for (const [tab, count] of [
         ['accept', 1],
         ['answer', entries.length - 1],
       ] as const) {
-        await inboxTab(dialog, tab).click()
-        await expect(records).toHaveCount(count)
+        await showList(section)
+        await inboxTab(section, tab).click()
+        await expect(rows).toHaveCount(count)
         for (let at = 0; at < count; at += 1) {
-          const record = records.nth(at)
-          await record.scrollIntoViewIfNeeded()
-          await endsRow(record, `${locale} ${width}px, ${tab}, record ${at + 1}`)
+          await showList(section)
+          await rows.nth(at).click()
+          await endsRow(
+            section.locator('.request-card'),
+            `${locale} ${width}px, ${tab}, record ${at + 1}`,
+          )
         }
       }
       // The answer in the menu asks first, in the boxes beside it, and the row keeps them.
-      const moved = records.filter({
-        has: page
-          .locator('.request-prompt')
-          .getByText(/(?:moving this task into|перенести эту задачу в) MAIN-3\b/u),
-      })
+      const moved = await showQuestion(
+        section,
+        /(?:moving this task into|перенести эту задачу в) MAIN-3\b/u,
+      )
       await moved.getByRole('button', { name: MENU }).click()
       await page.getByRole('menuitem', { name: /^(?:Отменить задачу…|Cancel the task…)$/u }).click()
       await expect(moved.getByRole('alert')).toBeVisible()
@@ -98,8 +101,8 @@ for (const locale of ['ru', 'en'] as const)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       const words = START[locale]
       const asked = ofPurpose('triage', { prompt: 'To start later' })
-      const { record, requests } = await openKinds(page, [asked], width)
-      const group = record('To start later')
+      const { requests, show } = await openKinds(page, [asked], width)
+      const group = await show('To start later')
       const approve = group.getByRole('button', { name: words.approve, exact: true })
       const mark = group.getByRole('checkbox', { name: words.mark })
       await approve.scrollIntoViewIfNeeded()
@@ -150,20 +153,21 @@ for (const locale of ['ru', 'en'] as const)
         groupProposing('later', { prompt: 'To do instead' }, day),
         groupProposing('drop', { prompt: 'To drop' }),
       ]
-      const { record, requests } = await openKinds(page, entries, width)
+      const { record, requests, show } = await openKinds(page, entries, width)
       const answer = (prompt: string, name: string) =>
         record(prompt).getByRole('button', { name, exact: true })
 
       // The day the agent named stands on the button and under it, and goes with one press: the
       // server takes the agent's own where the answer names none.
-      const putOff = record('To put off')
-      await putOff.scrollIntoViewIfNeeded()
+      const putOff = await show('To put off')
       await expect(putOff.locator('[data-request-effect]')).toHaveText(words.waits)
       await expect(answer('To put off', words.otherDay)).toBeVisible()
       await answer('To put off', words.later).click()
       // Against the proposal in one press too, with nothing more asked.
+      await show('To do instead')
       await answer('To do instead', words.do).click()
       // What cancels the work asks first even where the agent proposed it.
+      await show('To drop')
       await answer('To drop', words.drop).click()
       await expect(record('To drop').getByRole('alert')).toBeVisible()
       await answer('To drop', words.dropNow).click()

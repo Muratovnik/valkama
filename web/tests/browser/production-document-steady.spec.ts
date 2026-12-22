@@ -1,7 +1,8 @@
 import { expect } from '@playwright/test'
-import type { Locator, Page, Request } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 
-import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
+import { aCardAsking, LINK, linkIn } from './documentBackend.ts'
+import { openTheQuestion } from './documentBeside.ts'
 import { paneOf } from './documentFocusMoves.ts'
 import { test } from './test.ts'
 
@@ -10,20 +11,12 @@ import { test } from './test.ts'
  * filmed frame by frame while the document moves. The strip the film reads is the part of the
  * main screen no surface ever reaches at this width.
  *
- * The dimming may move only one way, and only by what the layer on top adds: down as a
- * document arrives and back up to where it stood as it leaves. A jump the other way is what a
- * reader sees as the screen blinking, and no class or property says it happened, because each
- * layer's own fade is correct and only the sum of them is not.
+ * A document takes a tab of its own, so nothing under it may dim: a frame drawn any other way is
+ * what a reader sees as the screen blinking, and no class or property says it happened.
  */
-
-/** A document stands this wide at each width here, flush with the window's right edge. */
-const DOCUMENT_WIDTH = 720
 
 /** The rounding a frame can differ by from the one before with nothing moving, in 0-255. */
 const STILL = 0.25
-
-/** Enough frames to have seen the fade under way, of the sixteen or so it takes at 60 a second. */
-const FEWEST_FRAMES = 4
 
 // A rail which moves above the workspace only shares the top corner
 // with its former position. Read the full strip for a stationary rail.
@@ -91,14 +84,6 @@ async function filmed(page: Page, strip: Strip, action: () => Promise<unknown>) 
   return brightness(page, images, strip)
 }
 
-/** The frames that moved against `direction`: a step down where it must only rise, or up. */
-const against = (film: readonly number[], direction: 'down' | 'up') =>
-  film.flatMap((value, index) => {
-    const before = film[index - 1] ?? value
-    const step = direction === 'down' ? value - before : before - value
-    return step > STILL ? [{ frame: index, from: before, to: value }] : []
-  })
-
 /**
  * What must not happen to the main screen while `action` runs: an element of it mounted or
  * taken away, a change in where it stands, or a read of anything but the document.
@@ -106,7 +91,7 @@ const against = (film: readonly number[], direction: 'down' | 'up') =>
 async function mainScreenHoldsThrough(
   page: Page,
   action: () => Promise<unknown>,
-  screen = { stage: '.module-stage', shell: '.app-shell' },
+  screen: { shell: string; stage: string },
 ) {
   const reads: string[] = []
   const heard = (request: Request) => {
@@ -149,41 +134,6 @@ async function mainScreenHoldsThrough(
   page.off('request', heard)
   expect(held).toEqual({ boxes: 1, mutated: 0, same: true })
   expect(reads).toEqual([])
-}
-
-/** A document opened from `link` and closed again, twice, with the film read each way. */
-async function openAndCloseSteadily(page: Page, link: Locator) {
-  const viewer = page.locator('.document-drawer')
-  await link.scrollIntoViewIfNeeded()
-  // Left of the surface the link is on and of where the document will stand.
-  const surface = await page.locator('.overlay-surface').first().boundingBox()
-  const window = page.viewportSize()?.width ?? 0
-  const strip = Math.min(surface?.x ?? 0, window - DOCUMENT_WIDTH)
-  const before = await still(page, strip)
-  for (const round of [1, 2]) {
-    await mainScreenHoldsThrough(page, async () => {
-      const arriving = await filmed(page, strip, async () => {
-        await link.click()
-        await expect(viewer).toHaveCSS('transform', 'none')
-      })
-      expect(arriving.length, `round ${round}`).toBeGreaterThanOrEqual(FEWEST_FRAMES)
-      expect
-        .soft(against(arriving, 'down'), `round ${round}: it rose as a document arrived`)
-        .toEqual([])
-
-      const leaving = await filmed(page, strip, async () => {
-        await page.keyboard.press('Escape')
-        await expect(viewer).toHaveCount(0)
-      })
-      expect(leaving.length, `round ${round}`).toBeGreaterThanOrEqual(FEWEST_FRAMES)
-      expect
-        .soft(against(leaving, 'up'), `round ${round}: it fell as the document left`)
-        .toEqual([])
-
-      // It comes back to where it stood.
-      expect(Math.abs((await still(page, strip)) - before)).toBeLessThanOrEqual(STILL)
-    })
-  }
 }
 
 /** A card opened beside the board at `width`, the rail folded to its icons first if asked. */
@@ -273,16 +223,21 @@ for (const { width, folded } of [
   })
 }
 
-test('from the questions waiting for an answer, with no card: the screen dims one way and comes back', async ({
+test('from the questions waiting for an answer: the navigation beside them never dims', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1000, height: 800 })
-  const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-  await page.keyboard.press('Escape')
-  await expect(drawer).toHaveCount(0)
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-  const hub = page.getByRole('dialog', { name: HUB_TITLE })
-  await expect(hub).toBeVisible()
-  await openAndCloseSteadily(page, linkIn(hub, LINK))
-  await expect(hub).toBeVisible()
+  const { link } = await openTheQuestion(page, 1280)
+  const { pane, target } = paneOf(page)
+  const strip = 8
+  const before = await still(page, strip)
+  const film = await filmed(page, strip, async () => {
+    await link.click()
+    await expect(target).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(pane).toHaveCount(0)
+    await expect(link).toBeFocused()
+  })
+  expect(film.length).toBeGreaterThan(0)
+  const moved = [...film, await still(page, strip)].filter((lit) => Math.abs(lit - before) > STILL)
+  expect(moved).toEqual([])
 })

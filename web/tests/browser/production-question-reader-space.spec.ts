@@ -6,7 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
-import { chooseInMenu, inboxMenu } from './inboxPage.ts'
+import { chooseInMenu, firstOnShow, inboxMenu, requestsRow, requestsSection } from './inboxPage.ts'
 import { IN_VSCODE } from './openSessionFixtures.ts'
 import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
@@ -89,7 +89,6 @@ for (const sample of [
   {
     locale: 'ru',
     width: 390,
-    title: 'Ждут моего ответа',
     home: 'Пространства',
     back: 'Вернуться к вопросам',
     send: 'Отправить',
@@ -97,7 +96,6 @@ for (const sample of [
   {
     locale: 'en',
     width: 1280,
-    title: 'Needs my answer',
     home: 'Spaces',
     back: 'Back to questions',
     send: 'Send',
@@ -109,9 +107,9 @@ for (const sample of [
     await page.setViewportSize({ width: sample.width, height: 844 })
     await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), sample.locale)
     const { writes, next } = await openDirectory(page)
-    const hub = page.getByRole('dialog', { name: sample.title })
+    const hub = requestsSection(page)
     const questions = async (key: string) => {
-      await page.getByRole('button', { name: new RegExp(sample.title, 'u') }).press('Enter')
+      await requestsRow(page).press('Enter')
       await chooseInMenu(hub, 'space', key)
       await inboxMenu(hub).press('Enter')
       await page.getByRole('menuitemcheckbox').press('Enter')
@@ -119,6 +117,7 @@ for (const sample of [
     const author = hub.getByRole('button', { name: /Review notes/u })
     const draft = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
     await questions('MAIN')
+    await firstOnShow(hub)
     await draft.press('Space')
     await expect(draft).toBeChecked()
     await author.press('Enter')
@@ -128,8 +127,9 @@ for (const sample of [
     await expect(hub).toBeHidden()
     await page.getByRole('tab', { name: sample.home, exact: true }).press('Enter')
     await questions('NEXT')
-    await expect(hub.getByText('Next decision?')).toBeVisible()
-    await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
+    await firstOnShow(hub)
+    await expect(hub.locator('.request-prompt')).toHaveText('Next decision?')
+    await expect(hub.locator('.request-row')).toHaveCount(1)
     await expect(draft).not.toBeChecked()
     await hub.getByRole('radio', { name: 'Move them', exact: true }).press('Space')
     await hub.getByRole('button', { name: sample.send, exact: true }).press('Enter')
@@ -141,9 +141,9 @@ for (const sample of [
           body: { id: next.request.request_id, space_key: 'NEXT', answers: { route: 'move' } },
         },
       ])
-    await page.keyboard.press('Escape')
     await questions('MAIN')
-    await expect(hub.getByText('Main decision?')).toBeVisible()
+    await firstOnShow(hub)
+    await expect(hub.locator('.request-prompt')).toHaveText('Main decision?')
     await expect(draft).toBeChecked()
   })
 }

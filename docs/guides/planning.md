@@ -172,7 +172,7 @@ closes as its duplicate with its own history intact
 
 ## Opening a turn result
 
-Open **Needs my answer** and select **Turn results**. Select a result's
+Open **Needs my answer** and select **New**. Select a result's
 name to read the conversation in Valkama when available. Use the separate
 client action to open it externally. Both leave the result unread.
 Select **Show older results** to continue through the list.
@@ -458,7 +458,8 @@ whether the result is ready. The sample references exist only in the exercise.
 
 ## Reading changes in a space
 
-Open the questions dialog on a local space and select **Changes in this space**.
+Open **Needs my answer**, choose a local space in its menu and select **New**, then
+**Changes in the spaces**.
 The first visit lets you choose the starting point. The next visit shows new
 questions, decisions and attached commits. Select a reference to open its card.
 Only **Mark as read** advances the position. Two events in the same second

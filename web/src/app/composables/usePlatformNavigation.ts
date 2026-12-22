@@ -22,6 +22,8 @@ import { lookAcrossScopes } from '@/pages/planning/composables/usePlanningChainS
 import { settingsAcrossScopes } from '@/pages/settings/utils/settingsSections.ts'
 import { volumesAcrossScopes } from '@/pages/volumes/utils/volumesView.ts'
 
+import { requestsRoute } from '@/features/input-requests/utils/requestsAddress.ts'
+
 import { analyticsAcrossScopes } from '@/shared/api/analyticsAddress.ts'
 import { documentPageAddress } from '@/shared/api/documentPage.ts'
 import type { DocumentPageAddress } from '@/shared/api/documentPage.ts'
@@ -122,7 +124,7 @@ export function usePlatformNavigation(
   const documentPage = shallowRef<DocumentPageAddress | null>(null)
   const entryRestorePending = ref(false)
   const pendingSession = ref('')
-  /** How many times an address has asked for the panel of questions, which the shell holds. */
+  /** How many times the desktop app has asked for «Needs my answer» while the page is up. */
   const questionsAsked = ref(0)
   /**
    * The card an address asked to be taken to the waiting question of, until that card has
@@ -144,10 +146,10 @@ export function usePlatformNavigation(
   function cardQuestionTaken() {
     askedCard.value = null
   }
-  function askForQuestionsPanel() {
+  /** «Needs my answer» takes the place of the order an address gave a card, if any. */
+  function dropCardOrder() {
     questionLink = null
     cardQuestionTaken()
-    questionsAsked.value += 1
   }
   function askForQuestion(next: PlatformRouteResolution, request: string | null) {
     if (isPlatformRouteUnavailable(next) || next.entity?.kind !== 'work-item') return
@@ -191,15 +193,18 @@ export function usePlatformNavigation(
     route.value = DEFAULT_ROUTE
   }
 
-  /** An order is taken out of the address. That moves it, and the move comes back without it. */
+  /**
+   * An order is taken out of the address. That moves it, and the move comes back without it. The
+   * order for the questions that wait gives way to the address of their own section.
+   */
   function obeyAddressOrder() {
     const address = new URL(router.currentRoute.value.fullPath, location.origin)
-    const rest = withoutQuestionsAsk(address)
+    const asks = withoutQuestionsAsk(address) !== null
     const card = withoutQuestionReveal(address)
     const link = workItemLinkText(address.pathname)
     const request = address.searchParams.get('request_id')
     if (questionLink?.reference !== link) questionLink = null
-    if (rest !== null) askForQuestionsPanel()
+    if (asks) dropCardOrder()
     else if (card !== null && link !== null) questionLink = { reference: link, request }
     else if (card !== null) {
       try {
@@ -208,7 +213,7 @@ export function usePlatformNavigation(
         // The shell reads what is left once it is back, and says what it finds.
       }
     }
-    const left = rest ?? card
+    const left = asks ? serializePlatformRoute(requestsRoute()) : card
     if (left !== null) void router.replace(left)
     return left !== null
   }
@@ -433,8 +438,8 @@ export function usePlatformNavigation(
   /**
    * A card the desktop app was asked for from outside while this page is up. It is
    * a navigation like any other here, so the leave check asks before a draft goes
-   * and the page never reloads. The panel of questions opens over whatever is on
-   * screen and moves nothing. The app checks the route's shape first; one this page
+   * and the page never reloads. The questions that wait open in the tab of
+   * their section, as it was left. The app checks the route's shape first; one this page
    * cannot read leaves it where it is. A document's own window holds no card and does not
    * listen: its saying so would tell the app that the main window's page is ready.
    */
@@ -445,7 +450,8 @@ export function usePlatformNavigation(
     try {
       const address = new URL(href, location.origin)
       if (withoutQuestionsAsk(address) !== null) {
-        askForQuestionsPanel()
+        dropCardOrder()
+        questionsAsked.value += 1
         return
       }
       const link = workItemLinkText(address.pathname)

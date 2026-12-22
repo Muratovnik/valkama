@@ -12,7 +12,8 @@
  * covers keeps focus under it (`data-stuck-edge`). The attempt and the session stay behind in
  * the flow: they say who asked, which is read once, and two lines of ids made every block's
  * head that much taller. It stands where the panel keeps what sticks (`--size-stuck-top`).
- * The title scrolls past the number on a saved answer or over a refusal (`useStepAttention`).
+ * The title scrolls past the number on a saved answer, over a refusal (`useStepAttention`), and
+ * where the whole head would keep too much of a low panel for itself.
  *
  * The task's number is a link to it, drawn as a number is in any text, with the same card on
  * a pointer at rest, and it is the way to the task: a button for it in the foot said the same
@@ -26,7 +27,7 @@
  * number, «Field Notes · TASK-7 · Valkama»: the space the number belongs to before it, the
  * project after. Where it says neither, the space's name stands before the number.
  */
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useElementSize } from '@vueuse/core'
@@ -38,6 +39,7 @@ import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import { spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -64,11 +66,17 @@ const { height } = useElementSize(head, undefined, { box: 'border-box' })
 const { height: referenceHeight } = useElementSize(useTemplateRef('referenceLine'), undefined, {
   box: 'border-box',
 })
-const releaseTitle = computed(() =>
-  props.saved
-    ? { '--step-title-scroll': `${Math.max(0, height.value - referenceHeight.value)}px` }
-    : undefined,
+/** The most of its panel a head keeps while the block scrolls under it. */
+const HEAD_SHARE = 0.4
+const panel = shallowRef<HTMLElement | null>(null)
+onMounted(() => (panel.value = scrollBox(head.value) as HTMLElement | null))
+const { height: panelHeight } = useElementSize(panel)
+const releasesTitle = computed(
+  () => props.saved || (panelHeight.value > 0 && height.value > panelHeight.value * HEAD_SHARE),
 )
+const titleHeight = computed(() => ({
+  '--step-title-height': `${Math.max(0, height.value - referenceHeight.value)}px`,
+}))
 const request = computed(() => props.entry.request)
 /**
  * What stands before the number and after it: the space and the project where the listing names
@@ -105,7 +113,8 @@ defineExpose({ height })
     ref="head"
     class="request-header"
     data-stuck-edge="start"
-    :style="releaseTitle"
+    :class="{ 'releases-title': releasesTitle }"
+    :style="titleHeight"
   >
     <div
       ref="referenceLine"
@@ -153,6 +162,7 @@ defineExpose({ height })
    it is covered to the sheet's sides and its words stay where they stood. Its foot is the gap
    the block keeps between its rows, carried with it as ground. */
 .request-header {
+  --step-title-height: 0px;
   --step-title-scroll: 0px;
 
   position: sticky;
@@ -167,6 +177,10 @@ defineExpose({ height })
   /* A forced palette clears that ground, and with it the edge of what stays put. */
   @media (forced-colors: active) {
     outline: 1px solid CanvasText;
+  }
+
+  &.releases-title {
+    --step-title-scroll: var(--step-title-height);
   }
 }
 

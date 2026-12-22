@@ -1,7 +1,7 @@
 /**
- * «Waiting for me» on the Volumes page of a space, or of a project of it, opens the questions
- * window narrowed to that scope, in the real app at 1280px and at 390px, in English and in
- * Russian. The oracle is DESIGN.md («Volumes» and «Questions waiting for an answer»): the window
+ * «Waiting for me» on the Volumes page of a space, or of a project of it, opens the section
+ * of questions narrowed to that scope, in the real app at 1280px and at 390px, in English and in
+ * Russian. The oracle is DESIGN.md («Volumes» and «Questions waiting for an answer»): the section
  * lists the questions the number counts, read with the server's narrowing as the space's board
  * holds it (`other_spaces=true`, and `project_id` from a project), and under the page's kind
  * and label the tasks they keep (`task_kind`, `task_label`). It names the space, the project by
@@ -19,6 +19,7 @@ import { requestEntry, requestList } from '../support/inputRequests.ts'
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { record, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
+import { requestsSection } from './inboxPage.ts'
 import { projectId, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -31,7 +32,6 @@ const SIZES = [
 
 const WORDS = {
   en: {
-    title: 'Needs my answer',
     space: 'Main',
     all: 'Show every space’s questions, not only those of Main',
     narrowed: 'On the board of Main',
@@ -40,7 +40,6 @@ const WORDS = {
     bug: 'Bug',
   },
   ru: {
-    title: 'Ждут моего ответа',
     space: 'Main',
     all: 'Показать вопросы всех пространств, а не только Main',
     narrowed: 'На доске пространства Main',
@@ -90,7 +89,7 @@ for (const size of SIZES) {
   const words = WORDS[size.lang]
   const tag = `${size.lang} ${size.width}`
 
-  test.describe(`The questions window from Volumes, ${size.lang} at ${size.width}px`, () => {
+  test.describe(`The questions from Volumes, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
     test('opens on the space’s own questions and the chip brings every space’s back', async ({
@@ -116,13 +115,13 @@ for (const size of SIZES) {
       await expect(page.locator('.volumes-page')).toBeVisible()
 
       await page.locator('[data-number="waiting"]').click()
-      const dialog = page.getByRole('dialog', { name: words.title, exact: true })
-      await expect(dialog).toBeVisible()
-      const chip = dialog.locator('[data-part="scope"]')
+      const section = requestsSection(page)
+      await expect(section).toBeVisible()
+      const chip = section.locator('[data-part="scope"]')
       await expect(chip).toHaveText(words.space)
       await expect(chip).toHaveAccessibleName(words.all)
-      await expect(dialog).toContainText(words.narrowed)
-      const cards = dialog.locator('[data-request-waiting]')
+      await expect(section).toContainText(words.narrowed)
+      const cards = section.locator('.request-row')
       await expect(cards).toHaveCount(1)
       await expect(cards).toContainText('Confirm the release')
       expect(asked.find((read) => read.startsWith('space:'))).toContain(
@@ -130,9 +129,9 @@ for (const size of SIZES) {
       )
       expect(asked).toContain('global')
 
-      const parts = await shortfalls(page, '[role="dialog"] [data-part="scope"]')
+      const parts = await shortfalls(page, '.inbox [data-part="scope"]')
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
-      const sideways = await dialog.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
+      const sideways = await section.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
       expect(sideways).toBeLessThanOrEqual(0)
       await page.screenshot({
         path: info.outputPath(`questions-scoped-${tag}.png`),
@@ -142,8 +141,8 @@ for (const size of SIZES) {
       await chip.click()
       await expect(chip).toHaveCount(0)
       await expect(cards).toHaveCount(2)
-      await expect(dialog).toContainText('Pick a region')
-      await expect(dialog).not.toContainText(words.narrowed)
+      await expect(section).toContainText('Pick a region')
+      await expect(section).not.toContainText(words.narrowed)
       await page.screenshot({
         path: info.outputPath(`questions-all-${tag}.png`),
         animations: 'disabled',
@@ -174,16 +173,16 @@ for (const size of SIZES) {
       await expect(page.locator('.volumes-page')).toBeVisible()
 
       await page.locator('[data-number="waiting"]').click()
-      const dialog = page.getByRole('dialog', { name: words.title, exact: true })
-      const chip = dialog.locator('[data-part="scope"]')
+      const section = requestsSection(page)
+      const chip = section.locator('[data-part="scope"]')
       // The project by the name the context bar gives it, not by its id.
       await expect(chip).toHaveText(`${words.space} · Example Project`)
-      await expect(dialog).toContainText(words.project)
-      await expect(dialog.locator('[data-request-waiting]')).toHaveCount(1)
+      await expect(section).toContainText(words.project)
+      await expect(section.locator('.request-row')).toHaveCount(1)
       expect(narrowed[0]).toContain(`other_spaces=true&project_id=${projectId}`)
-      const parts = await shortfalls(page, '[role="dialog"] [data-part="scope"]')
+      const parts = await shortfalls(page, '.inbox [data-part="scope"]')
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
-      const sideways = await dialog.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
+      const sideways = await section.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
       expect(sideways).toBeLessThanOrEqual(0)
       await page.screenshot({
         path: info.outputPath(`questions-project-${tag}.png`),
@@ -222,15 +221,15 @@ for (const size of SIZES) {
       await expect(page.locator('.volumes-page')).toBeVisible()
 
       await page.locator('[data-number="waiting"]').click()
-      const dialog = page.getByRole('dialog', { name: words.title, exact: true })
-      const chip = dialog.locator('[data-part="scope"]')
+      const section = requestsSection(page)
+      const chip = section.locator('[data-part="scope"]')
       await expect(chip).toHaveText(`${words.space} · ${words.bug} · ui`)
-      await expect(dialog).toContainText(words.filtered)
-      await expect(dialog.locator('[data-request-waiting]')).toHaveCount(1)
+      await expect(section).toContainText(words.filtered)
+      await expect(section.locator('.request-row')).toHaveCount(1)
       expect(narrowed[0]).toContain('other_spaces=true&task_kind=bug&task_label=ui')
-      const parts = await shortfalls(page, '[role="dialog"] [data-part="scope"]')
+      const parts = await shortfalls(page, '.inbox [data-part="scope"]')
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
-      const sideways = await dialog.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
+      const sideways = await section.evaluate((frame) => frame.scrollWidth - frame.clientWidth)
       expect(sideways).toBeLessThanOrEqual(0)
       await page.screenshot({
         path: info.outputPath(`questions-filtered-${tag}.png`),
@@ -239,8 +238,8 @@ for (const size of SIZES) {
 
       await chip.click()
       await expect(chip).toHaveCount(0)
-      await expect(dialog.locator('[data-request-waiting]')).toHaveCount(2)
-      await expect(dialog).not.toContainText(words.narrowed)
+      await expect(section.locator('.request-row')).toHaveCount(2)
+      await expect(section).not.toContainText(words.narrowed)
       await record(info, `questions filtered ${tag}`, { narrowed, parts, sideways })
     })
   })

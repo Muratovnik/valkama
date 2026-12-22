@@ -10,9 +10,10 @@
  * The changed files the outcome does not name are a number under the conditions, their list
  * behind it: two hundred of them stood over the conditions and pushed those out of sight.
  *
- * With `linked` a condition is a press that leads to its box on the card (`condition`).
+ * With `linked` a condition is a press that leads to its box on the card (`condition`), and with
+ * `opened` the conditions stand open at first.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { evidenceCounts, evidenceOf } from '@/entities/work-item/utils/conditionEvidence.ts'
@@ -25,9 +26,10 @@ import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
-const props = defineProps<{ item: WorkItem; linked?: boolean }>()
+const props = defineProps<{ item: WorkItem; linked?: boolean; opened?: boolean }>()
 const emit = defineEmits<{ condition: [id: string] }>()
 const { t, d } = useI18n()
+const conditionsOpen = ref(props.opened)
 const checks = computed(() => props.item.verification)
 const runs = computed(() => checks.value?.runs ?? [])
 const paths = computed(() => checks.value?.unmentioned_paths ?? [])
@@ -68,7 +70,10 @@ const shortHead = (head: string) => head.slice(0, 12)
     class="work-checks"
     :aria-label="t('workItem.checkEvidence')"
   >
-    <VDisclosure v-if="conditions.length">
+    <VDisclosure
+      v-if="conditions.length"
+      v-model:open="conditionsOpen"
+    >
       <template #summary
         ><span data-evidence-line>{{ line }}</span></template
       >

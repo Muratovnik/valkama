@@ -1,7 +1,9 @@
 /**
  * The words of «Needs my answer» around its questions: its tabs and what it can be narrowed to,
- * the sessions waiting in their client, what is new, and the way through the questions: which waiting block of questions is being
- * read and how many wait, the steps to the one before and after, what was put aside, and the
+ * the sessions waiting in their client, what is new, the list of questions and the way through
+ * them: which of those that wait is on show and how many they are, the steps to the one before
+ * and after, the way back to the list, what the question's task has come to, how the reading of
+ * one its address names went, what was put aside, and the
  * line of a space whose stack waits for a triage review past its thresholds, with the way to
  * that space's board narrowed to the stack's cards no review has marked.
  */
@@ -13,6 +15,15 @@ export const requestHubMessages = {
       refreshNews: 'Refresh what is new',
       place: 'Question {n} of {m}',
       toAnswer: 'Go to its answer',
+      toList: 'To the list',
+      questions: 'Questions',
+      draft: 'Draft',
+      context: 'What {reference} has come to',
+      contextUnread: 'The outcome and the conditions of the task could not be read.',
+      question: {
+        missing: 'This question is not in Valkama any more.',
+        failed: 'The question at this address could not be read. Refresh to try again.',
+      },
       previous: 'Previous question',
       next: 'Next question',
       answered: 'Answered in the last day ({count})',
@@ -53,6 +64,7 @@ export const requestHubMessages = {
       sessionsUnread: 'Sessions waiting in their client could not be read.',
       nothingToAccept: 'No results to accept.',
       partialNothingToAccept: 'No results to accept in the sources checked.',
+      findingsCount: 'New findings no review has marked yet: {n}',
       findingsFailed: 'Could not refresh findings.',
       findingsWhole: 'Findings of the whole space: project, kind and label filters do not apply.',
       noFindingsChecked: 'No findings are due in the sources checked.',
@@ -79,6 +91,15 @@ export const requestHubMessages = {
       refreshNews: 'Обновить новое',
       place: 'Вопрос {n} из {m}',
       toAnswer: 'Перейти к ответу',
+      toList: 'К списку',
+      questions: 'Вопросы',
+      draft: 'Черновик',
+      context: 'Что сделано по {reference}',
+      contextUnread: 'Не удалось прочитать итог и условия задачи.',
+      question: {
+        missing: 'Этого вопроса в Valkama больше нет.',
+        failed: 'Не удалось прочитать вопрос по этому адресу. Обновите, чтобы повторить.',
+      },
       previous: 'Предыдущий вопрос',
       next: 'Следующий вопрос',
       answered: 'Отвечено за сутки ({count})',
@@ -119,6 +140,7 @@ export const requestHubMessages = {
       sessionsUnread: 'Не удалось прочитать, какие сессии ждут в своём клиенте.',
       nothingToAccept: 'Нет результатов на приёмку.',
       partialNothingToAccept: 'В проверенных источниках нет результатов на приёмку.',
+      findingsCount: 'Новых находок, которые ещё не разбирали: {n}',
       findingsFailed: 'Не удалось обновить находки.',
       findingsWhole:
         'Находки всего пространства: фильтры по проекту, виду и меткам здесь не действуют.',

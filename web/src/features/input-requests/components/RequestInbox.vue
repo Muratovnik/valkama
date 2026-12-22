@@ -5,26 +5,31 @@
  * findings due for triage; and what is new, for which nobody waits. Each tab says how many it
  * holds, with a plus where a source or a page was not read, and a question mark where nothing was.
  *
- * It draws what `useInbox` holds and knows nothing of the frame around it, so it stands in the
- * dialog today and can stand in a tab of the page. The frame draws `inbox.refresh` and the way
- * through the questions (`inbox.steps`) in its head, and says the scope's words there.
+ * It draws what `useInbox` holds and knows nothing of the frame around it. The questions stand as
+ * a list and the one on show beside it (`RequestList`); where the section is too narrow for both,
+ * they stand in turn, and the head follows: over the list the tabs, over a question the way back
+ * and, on a line of its own, the way through the questions. The head also holds the one command
+ * to read again, which reads what the tab on show holds.
  *
- * Everything that changes how the questions are shown stands in one menu at the end of the tabs
- * (`useInboxMenu`), so the first question stands right under them. A narrowing chosen there or by
- * the place the window was opened from is said on a chip over the list, which removes it; without
- * one no row stands between the tabs and what waits.
+ * Everything that changes how the questions are shown stands in one menu at the end of the head
+ * (`useInboxMenu`). A narrowing chosen there or by
+ * the place the section was opened from is said on a chip over the list, which removes it; without
+ * one no row stands between the head and what waits.
  *
  * The questions of the first two tabs are one list, which stays in the page while another tab is
  * up, so typed words, choices and writes in progress survive a visit. The sessions and what is
  * new come through the slots `sessions` and `news`, since opening a session is another feature.
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useElementSize } from '@vueuse/core'
+
+import RequestNavigator from '@/features/input-requests/components/RequestNavigator.vue'
 import RequestTriageDue from '@/features/input-requests/components/RequestTriageDue.vue'
 import type { Inbox, ShownList } from '@/features/input-requests/composables/useInbox.ts'
 import { useInboxMenu } from '@/features/input-requests/composables/useInboxMenu.ts'
-import type { InboxTab, WaitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
+import type { InboxTab, TabCount, WaitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
 import { questionScopeWords } from '@/features/input-requests/utils/questionScopeWords.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
@@ -41,49 +46,83 @@ import SourceCoverageNotes from '@/shared/ui/SourceCoverageNotes.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
-
-/** How many a tab holds, and whether that is all of it; null while nothing has been read. */
-export interface TabCount {
-  incomplete: boolean
-  value: number | null
-}
 
 const props = defineProps<{
   inbox: Inbox
   /** How much is new, which the host reads; null while it has not, or cannot. */
   news: TabCount | null
-  scope: QuestionScope | null
+  /** What is new cannot be read for this scope, so there is nothing to read again. */
+  newsOutside?: boolean
 }>()
 const emit = defineEmits<{
-  empty: []
-  narrow: [scope: QuestionScope | null]
-  open: [route: PlatformRoute]
-  select: [target: PlanningTarget]
+  'open': [route: PlatformRoute]
+  'refresh-news': []
+  'select': [target: PlanningTarget]
 }>()
 const { t } = useI18n()
 const RequestList = requestListView.component
 const inbox = props.inbox
 const root = ref<HTMLElement | null>(null)
+/** The list's column and a question's line that still reads, side by side, and the insets. */
+const ROOM_FOR_BOTH = 752
+const { width } = useElementSize(root, undefined, { box: 'border-box' })
+/**
+ * On the screen, with its width read: nothing is put on show before that, or a narrow section
+ * would now and then open on a question and not on its list.
+ */
+const standing = ref(false)
+function stand() {
+  if (inbox.active && root.value) width.value = root.value.offsetWidth
+  standing.value = inbox.active
+}
+onMounted(stand)
+watch(() => inbox.active, stand, { flush: 'post' })
+/** Not measured yet, there is room for both. */
+const narrow = computed(() => width.value > 0 && width.value < ROOM_FOR_BOTH)
+const oneByOne = computed(() => inbox.list?.sequenceActive ?? false)
+/** The question stands in the list's place, so its head holds the way back instead of the tabs. */
+const inItsTurn = computed(
+  () =>
+    narrow.value &&
+    inbox.inList &&
+    !oneByOne.value &&
+    (inbox.chosen !== undefined || inbox.seeking !== null),
+)
+const way = computed(() => {
+  const found = inbox.inList && inbox.chosen && (!narrow.value || inItsTurn.value || oneByOne.value)
+  return found && inbox.list?.way && inbox.list.way.total > 1 ? inbox.list.way : null
+})
+const toList = () => inbox.show(null)
+const toAnswer = () => inbox.list?.toAnswer?.()
+const go = (place: number) => inbox.list?.go?.(place)
 const shown = computed(() => inbox.shown)
 const due = computed(() => shown.value.result?.triage_due ?? [])
 
 const tabs = useTabIds()
 const tab = computed({
   get: () => inbox.tab,
-  set: (next: string) => inbox.choose(next as InboxTab),
+  set: (next: string) => inbox.choose(next as InboxTab, narrow.value),
 })
 /** The panel of the questions is the tab's on show, and answers what to answer while neither is. */
 const listTab = computed<WaitingTab>({
   get: () => (inbox.tab === 'accept' ? 'accept' : 'answer'),
-  set: (next) => inbox.choose(next),
+  set: (next) => inbox.choose(next, narrow.value),
 })
-/** A tab with its number, once there is one: `?` says that it could not be read. */
+/**
+ * A tab with its number, once there is one: `?` says that it could not be read. What the number
+ * counts is the tab's own words but for the findings, whose hint says it.
+ */
 function choice(value: InboxTab, count: TabCount | null) {
   const label = t(`requests.hub.tab.${value}`)
   if (!count) return { value, label }
   if (count.value === null) return { value, label: `${label} ?` }
-  return { value, label: `${label} ${count.value}${count.incomplete ? '+' : ''}` }
+  const n = `${count.value}${count.incomplete ? '+' : ''}`
+  const title = value === 'findings' ? t('requests.hub.findingsCount', { n }) : undefined
+  return { value, label: `${label} ${n}`, ...(title ? { title } : {}) }
 }
 const sections = computed(() => {
   const { failed, partial, result } = shown.value
@@ -101,9 +140,9 @@ const sections = computed(() => {
   ]
 })
 
-const menu = useInboxMenu(inbox, () => props.scope, narrow)
+const menu = useInboxMenu(inbox, narrowTo)
 const spaces = useSpaceNames()
-const words = computed(() => questionScopeWords(props.scope, spaces.value, t))
+const words = computed(() => questionScopeWords(inbox.scope, spaces.value, t))
 /** The kind the list is narrowed to, as its menu names it. */
 const kind = computed(() => {
   return inbox.tab !== 'answer' || inbox.kindTab === 'all'
@@ -116,13 +155,31 @@ async function keepFocus() {
   if (focusOnNothing())
     moveFocus(root.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))
 }
-function narrow(scope: QuestionScope | null) {
-  emit('narrow', scope)
+function narrowTo(scope: QuestionScope | null) {
+  inbox.narrow(scope)
   void keepFocus()
 }
 function everyKind() {
   inbox.kindTab = 'all'
   void keepFocus()
+}
+
+const refreshButton = ref<InstanceType<typeof VButton> | null>(null)
+const refreshHint = computed(() =>
+  t(inbox.tab === 'news' ? 'requests.hub.refreshNews' : 'requests.hub.refreshLists'),
+)
+const refreshable = computed(() => inbox.tab !== 'news' || !props.newsOutside)
+function focusRefresh() {
+  moveFocus(refreshButton.value?.$el as HTMLElement | undefined)
+}
+/** Questions and findings share a read; what is new is the host's. */
+function refresh() {
+  if (inbox.tab === 'news') {
+    emit('refresh-news')
+    return
+  }
+  if (inbox.inList) inbox.list?.expectRefresh?.()
+  inbox.refresh()
 }
 
 const { shown: findingWait, held: findingHeld } = useLoadingPresence(
@@ -140,19 +197,55 @@ const noFindings = computed(() =>
     class="inbox"
   >
     <div class="inbox-bar">
+      <VButton
+        v-if="inItsTurn"
+        class="inbox-back"
+        variant="text"
+        flush
+        reach
+        @click="toList"
+      >
+        <VIcon name="arrow-left" />
+        {{ t('requests.hub.toList') }}
+      </VButton>
       <TabStrip
+        v-show="!inItsTurn"
         v-model="tab"
         class="inbox-tabs"
         :label="t('requests.hub.sections')"
         :sections="sections"
         :tabs="tabs"
       />
-      <VMenu
-        v-if="menu.length"
-        size="compact"
-        :label="t('requests.record.menu')"
-        :entries="menu"
+      <RequestNavigator
+        v-if="way"
+        class="inbox-way"
+        :class="{ 'on-its-line': narrow }"
+        :at="way.at"
+        :left="way.left"
+        :stretched="narrow"
+        :total="way.total"
+        @answer="toAnswer"
+        @go="go"
       />
+      <div class="inbox-commands">
+        <VButton
+          v-if="refreshable"
+          ref="refreshButton"
+          v-tooltip.detail="refreshHint"
+          variant="ghost"
+          :aria-label="t('requests.refresh')"
+          icon
+          @click="refresh"
+        >
+          <VIcon name="refresh" />
+        </VButton>
+        <VMenu
+          v-if="menu.length"
+          size="compact"
+          :label="t('requests.record.menu')"
+          :entries="menu"
+        />
+      </div>
     </div>
     <div
       v-if="words.chip || kind"
@@ -163,8 +256,13 @@ const noFindings = computed(() =>
         data-part="scope"
         :label="words.chip"
         :exit-label="words.exit"
-        @exit="narrow(null)"
+        @exit="narrowTo(null)"
       />
+      <span
+        v-if="words.subtitle"
+        class="inbox-note"
+        >{{ words.subtitle }}</span
+      >
       <ScopeChip
         v-if="kind"
         data-part="kind"
@@ -175,33 +273,20 @@ const noFindings = computed(() =>
     </div>
     <TabPanel
       v-show="inbox.inList"
-      class="inbox-panel"
+      class="inbox-questions"
       :value="listTab"
       :tabs="tabs"
     >
-      <p
-        v-if="inbox.sessionsUnread"
-        v-show="listTab === 'answer'"
-        class="inbox-note"
-        role="status"
-      >
-        {{ t('requests.hub.sessionsUnread') }}
-      </p>
-      <div
-        v-if="shown.sessions.length"
-        v-show="listTab === 'answer'"
-      >
-        <slot
-          name="sessions"
-          :sessions="shown.sessions"
-        />
-      </div>
       <RequestList
         :ref="(list) => (inbox.list = list as ShownList | null)"
         v-model:waiting-tab="listTab"
         v-model:kind-tab="inbox.kindTab"
-        v-model:pinned-request="inbox.pinnedRequest"
         v-model:answered-open="inbox.answeredOpen"
+        :active="standing && inbox.inList"
+        :chosen="inbox.chosen"
+        :named="inbox.named"
+        :narrow="narrow"
+        :seeking="inbox.seeking"
         :sequence="inbox.sequence"
         :entries="inbox.inPlace"
         :answered="inbox.answered"
@@ -215,13 +300,31 @@ const noFindings = computed(() =>
         :partial="shown.partial"
         :drafts="inbox.drafts"
         recommend-all
-        @empty="emit('empty')"
+        @choose="inbox.show"
+        @empty="focusRefresh"
         @refresh="inbox.refresh"
         @updated="inbox.changed"
         @dismiss="inbox.remove"
         @draft="(key, value) => (inbox.drafts[key] = value)"
         @select="emit('select', $event)"
-      />
+      >
+        <template #sessions>
+          <template v-if="listTab === 'answer'">
+            <p
+              v-if="inbox.sessionsUnread"
+              class="inbox-note"
+              role="status"
+            >
+              {{ t('requests.hub.sessionsUnread') }}
+            </p>
+            <slot
+              v-if="shown.sessions.length"
+              name="sessions"
+              :sessions="shown.sessions"
+            />
+          </template>
+        </template>
+      </RequestList>
     </TabPanel>
     <TabPanel
       v-show="tab === 'findings'"
@@ -273,21 +376,62 @@ const noFindings = computed(() =>
 </template>
 
 <style scoped>
-.inbox,
-.inbox-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+.inbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  block-size: 100%;
+}
+
+/* The tabs give way and scroll inside themselves; the commands keep their place at the end, and
+   where the section is narrow the way through the questions takes a line of its own. */
+.inbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
   min-width: 0;
 }
 
-/* The tabs give way and scroll inside themselves, and the menu keeps its place at the end. */
-.inbox-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-2);
-  align-items: center;
+.inbox-tabs {
+  flex: 1 1 0;
   min-width: 0;
+}
+
+.inbox-back {
+  margin-inline-end: auto;
+}
+
+.inbox-commands {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.inbox-way.on-its-line {
+  flex: 1 0 100%;
+  order: 1;
+}
+
+.inbox-questions {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-block-size: 0;
+}
+
+.inbox-panel {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 60rem);
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+  min-block-size: 0;
+  padding: var(--space-2);
+  margin-inline: calc(-1 * var(--space-2));
+  overflow: hidden auto;
 }
 
 .inbox-narrowed {

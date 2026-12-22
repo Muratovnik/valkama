@@ -4,7 +4,7 @@ import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
-/** What the questions window says of what it is narrowed to. */
+/** What «Needs my answer» says of what it is narrowed to. */
 export type QuestionScopeWords = {
   /** The chip over the list: the space, its project and the filter's kinds and labels. */
   chip: string
@@ -12,12 +12,12 @@ export type QuestionScopeWords = {
   exit: string
   /** It is narrowed to some of a space's tasks, which the findings, a whole stack's, are not. */
   narrowed: boolean
-  /** The window's subtitle: where the questions stand and on which tasks; empty when nowhere. */
+  /** The line beside the chip: where the questions stand and on which tasks; empty when nowhere. */
   subtitle: string
 }
 
 /**
- * The words of the window's narrowing. The space and the project are named as the context bar
+ * The words of the section's narrowing. The space and the project are named as the context bar
  * names them (`spaceName`, `projectName`), a kind as the Volumes page's filter names it, and a
  * label as it is written.
  */

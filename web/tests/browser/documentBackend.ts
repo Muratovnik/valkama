@@ -132,7 +132,6 @@ export async function installDocuments(page: Page) {
 }
 
 export const LINK = 'docs/plan.md#kb:a7f3'
-export const HUB_TITLE = 'Needs my answer'
 
 export async function aCardAsking(page: Page, prompt: string) {
   const opened = await openQuestion(page, [asked({ prompt })], () => installDocuments(page))

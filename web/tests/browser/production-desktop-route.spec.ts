@@ -5,6 +5,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { requestsSection } from './inboxPage.ts'
 import { blockedWorkItem, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -55,42 +56,44 @@ async function openInDesktop(page: Page, reference: string) {
   }
 }
 
-const PANEL_ROUTE = '/modules/planning/global?panel=questions'
-const panel = (page: Page) => page.getByRole('dialog', { name: 'Needs my answer' })
+const QUESTIONS_ORDER = '/modules/planning/global?panel=questions'
+const sectionTab = (page: Page) =>
+  page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab', { name: 'Needs my answer' })
 
-test('an address opens the panel on first load, once, and a reload does not bring it back', async ({
+test('an address that asks for the questions opens their section, whose address a reload keeps', async ({
   page,
 }) => {
   await installBackend(page)
-  await page.goto(PANEL_ROUTE)
-  await expect(panel(page)).toBeVisible()
-  // The order is taken out of the address, and no part of it reads as a dropped query.
-  await expect(page).toHaveURL('/modules/planning/global')
+  await page.goto(QUESTIONS_ORDER)
+  await expect(requestsSection(page)).toBeVisible()
+  // The order gives way to the section's own address, and no part of it reads as dropped.
+  await expect(page).toHaveURL('/modules/requests/global')
   await expect(page.getByText('Part of the address', { exact: false })).toHaveCount(0)
 
-  await panel(page).getByRole('button', { name: 'Close questions' }).click()
-  await expect(panel(page)).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('navigation').first()).toBeVisible()
-  await expect(panel(page)).toHaveCount(0)
+  await expect(requestsSection(page)).toBeVisible()
+  await expect(page).toHaveURL('/modules/requests/global')
+  await expect(sectionTab(page)).toHaveCount(1)
 })
 
-test('a page that is up opens the panel over what it shows, without moving or reloading', async ({
+test('a page that is up opens the section in one tab, however often it is asked, without reloading', async ({
   page,
 }) => {
   const app = await openInDesktop(page, workItemRef.reference)
-  const before = page.url()
-  await app.handOver(PANEL_ROUTE)
-  await expect(panel(page)).toBeVisible()
-  expect(page.url()).toBe(before)
+  const card = page.url()
+  await app.handOver(QUESTIONS_ORDER)
+  await expect(requestsSection(page)).toBeVisible()
+  await expect(sectionTab(page)).toHaveAttribute('aria-selected', 'true')
+
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  await tabs.getByRole('tab', { name: new RegExp(workItemRef.reference) }).click()
+  await expect(page).toHaveURL(card)
+  await expect(requestsSection(page)).toBeHidden()
+  await app.handOver(QUESTIONS_ORDER)
+  await expect(requestsSection(page)).toBeVisible()
+  await expect(sectionTab(page)).toHaveCount(1)
   expect(await app.sameDocument()).toBe(true)
   expect(app.documents).toHaveLength(1)
-
-  // A second ask while it is closed opens it again; the first close did not spend it.
-  await panel(page).getByRole('button', { name: 'Close questions' }).click()
-  await expect(panel(page)).toHaveCount(0)
-  await app.handOver(PANEL_ROUTE)
-  await expect(panel(page)).toBeVisible()
 })
 
 test('a toast for an item reaches its card through the redirect, without reloading', async ({

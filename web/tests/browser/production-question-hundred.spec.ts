@@ -1,12 +1,12 @@
 /**
  * «Needs my answer» with a hundred blocks of one kind, and with more than one page of the list,
- * at the widths its layout changes at and at a phone's width in both languages: every block is
- * drawn and counted, the last one is reached by scrolling and answered, and a list of 250, past
- * the hundred the list once stopped at and past the 200 of one page, is read whole, the oldest
- * block in it.
+ * at the widths its layout changes at and at a phone's width in both languages: every block has
+ * its row and is counted, the last one is reached in the list and answered, and a list of 250,
+ * past the hundred the list once stopped at and past the 200 of one page, is read whole, the
+ * oldest block in it.
  *
  * At 1280px it measures what the first screen of a hundred blocks costs after the press that
- * opens the dialog, and attaches the numbers to the test (`first-screen`). The wait must not show:
+ * opens the section, and attaches the numbers to the test (`first-screen`). The wait must not show:
  * the list says it is loading only after 500ms, and a first screen that takes the page's main
  * thread that long fails. The bound is on that thread's own processor time, as DevTools reads it,
  * not on the wall: a machine busy with other work stretched the wall time past 500ms for a screen
@@ -19,13 +19,22 @@ import type { Locator, Page } from '@playwright/test'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
+import { firstOnShow, rowOf } from './inboxPage.ts'
 import { asked } from './questionBackend.ts'
 import { openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { send: 'Send', answered: 'You answered', place: (n: number) => `Question 1 of ${n}` },
-  ru: { send: 'Отправить', answered: 'Вы ответили', place: (n: number) => `Вопрос 1 из ${n}` },
+  en: {
+    send: 'Send',
+    answered: 'Answer received',
+    place: (n: number, m: number) => `Question ${n} of ${m}`,
+  },
+  ru: {
+    send: 'Отправить',
+    answered: 'Ответ получен',
+    place: (n: number, m: number) => `Вопрос ${n} из ${m}`,
+  },
 } as const
 
 const CASES = [
@@ -79,10 +88,8 @@ async function pressForFirstScreen(page: Page, rail: Locator) {
         () => {
           console.timeStamp('questions-press')
           const first = () =>
-            document.querySelector<HTMLElement>('[role="dialog"] [data-request-waiting]')
-          // A warm list can be in place while the entering dialog is still
-          // transparent. Count through that interval, from the original click.
-          // Read the current first card every frame in case the list replaced it.
+            document.querySelector<HTMLElement>('.inbox .request-card[data-visible-request]')
+          // Read the question on show every frame in case the list replaced it.
           const onScreen = () => {
             const block = first()
             if (
@@ -168,7 +175,7 @@ async function openBlocks(
 ) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   const opened = await openKinds(page, entries, width, { press, nativeClock: Boolean(press) })
-  const waiting = opened.dialog.locator('[data-request-waiting]')
+  const waiting = opened.section.locator('[data-request-waiting]')
   await expect(waiting).toHaveCount(entries.length)
   return { ...opened, waiting }
 }
@@ -223,21 +230,21 @@ test(
 for (const { width, locale } of CASES) {
   const words = WORDS[locale]
 
-  test(`at ${width}px in ${locale} a hundred blocks are drawn, counted, scrolled to the last and answered there`, async ({
+  test(`at ${width}px in ${locale} a hundred blocks are drawn and counted, and the last is reached and answered`, async ({
     page,
   }) => {
-    const { dialog, record, requests, waiting } = await openBlocks(page, blocks(100), {
+    const { section, requests, show, waiting } = await openBlocks(page, blocks(100), {
       width,
       locale,
     })
-    await expect(dialog.locator('.request-navigator-now')).toHaveText(words.place(100))
+    await firstOnShow(section)
+    await expect(section.locator('.request-navigator-now')).toHaveText(words.place(1, 100))
 
-    const last = record('Block 100')
-    await last.scrollIntoViewIfNeeded()
-    await expect(last).toBeInViewport()
+    const last = await show('Block 100')
+    await expect(section.locator('.request-navigator-now')).toHaveText(words.place(100, 100))
     await last.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
     await last.getByRole('button', { name: words.send, exact: true }).click()
-    await expect(last.locator('.request-state')).toContainText(words.answered)
+    await expect(rowOf(section, 'Block 100')).toContainText(words.answered)
     expect(requests.writes.map((write) => [write.body.id, write.body.answers])).toEqual([
       [id(99), { route: 'keep' }],
     ])
@@ -247,8 +254,9 @@ for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} a list of 250 is read past one page, the oldest block in it`, async ({
     page,
   }) => {
-    const { dialog, record, requests } = await openBlocks(page, blocks(250), { width, locale })
-    await expect(dialog.locator('.request-navigator-now')).toHaveText(words.place(250))
+    const { section, requests, show } = await openBlocks(page, blocks(250), { width, locale })
+    await firstOnShow(section)
+    await expect(section.locator('.request-navigator-now')).toHaveText(words.place(1, 250))
     // Two pages, of the most the server gives at once.
     expect(requests.reads.filter((search) => search.includes('status=pending'))).toEqual(
       expect.arrayContaining([
@@ -256,9 +264,7 @@ for (const { width, locale } of CASES) {
         expect.stringContaining('offset=200'),
       ]),
     )
-    const oldest = record('Block 250')
-    await oldest.scrollIntoViewIfNeeded()
-    await expect(oldest).toBeInViewport()
+    const oldest = await show('Block 250')
     await expect(oldest.getByRole('radio')).toHaveCount(3)
   })
 }

@@ -16,7 +16,7 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
  * Enter or Escape keeps the work. The way in takes focus back once the form has closed and is
  * shown as it does (`placeFocus`): it stands on the head, and a form left from its foot leaves
  * the head above the window. Whether it is open lives in the draft (`changing`), which
- * outlives this; only the asking is held here, since a dialog closing answers it anyway.
+ * outlives this; only the asking is held here, since a card closing answers it anyway.
  */
 export function useAnswerChange(host: {
   busy: Ref<boolean>

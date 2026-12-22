@@ -82,6 +82,8 @@ const props = withDefaults(
       pinned?: boolean
       /** Something new behind the segment, in words: a dot marks it and its hint says them. */
       signal?: string
+      /** What the label leaves unsaid, as what its number counts: its hint and its description. */
+      title?: string
     }[]
     /** Whether the arrows show a tab's panel as they reach it, or Enter does. */
     activation?: 'automatic' | 'manual'
@@ -110,11 +112,11 @@ const slots = defineSlots<{
 }>()
 
 /**
- * What a segment's hint says: its signal, and its label whole while that is cut. A host's
+ * What a segment's hint says: its signal or its title, and its label whole while that is cut. A host's
  * drawing keeps its own words.
  */
-function segmentHint(option: { label: string; signal?: string }) {
-  return { text: option.signal, words: slots.option ? null : option.label }
+function segmentHint(option: { label: string; signal?: string; title?: string }) {
+  return { text: option.signal ?? option.title, words: slots.option ? null : option.label }
 }
 
 /** The segment the model is currently on, which the marks, the Tab stop and the keys ask about. */

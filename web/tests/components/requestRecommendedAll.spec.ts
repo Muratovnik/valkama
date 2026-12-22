@@ -26,6 +26,7 @@ import { firstAnswer, requestEntry, requestList } from '../support/inputRequests
 import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
+import { keepsChoice, showRow } from '../support/requestsHost.ts'
 import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -95,6 +96,7 @@ function list(recommendAll = true) {
       recommendAll,
       result: requestList(entries),
       waiting: new Set(entries.map((entry) => requestIdentity(entry))),
+      ...keepsChoice(() => wrapper),
       onDraft: (key: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [key]: draft } })
@@ -115,11 +117,6 @@ async function press(wrapper: Wrapper, name: string) {
   await button(wrapper, name).trigger('click')
   await flushPromises()
 }
-const cardOf = (wrapper: Wrapper, title: string) =>
-  present(
-    wrapper.findAll('.request-card').find((card) => card.find('h3').text() === title),
-    `card ${title}`,
-  )
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -238,21 +235,22 @@ describe('accepting what is recommended in all the blocks', () => {
       ['First question', { route: 'merge' }],
       ['Second question', { route: 'merge' }],
     ])
-    expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
-    // What went folds: no form is left in it.
-    expect(cardOf(wrapper, 'First question').findAll('input[type="radio"]')).toHaveLength(0)
-    const failed = cardOf(wrapper, 'Second question')
-    expect(failed.get('.request-foot [role="alert"]').text()).toBe(
-      'This request changed or closed. Check its status; your draft is kept.',
-    )
-    expect(checkedLabels(failed)).toEqual(['Merge'])
-    expect(checkedLabels(cardOf(wrapper, 'Third question'))).toEqual([])
     const result = wrapper.get('.request-recommended-result')
     expect(result.text()).toBe(
       'The server confirmed 1 of 2 on submission. Not confirmed — 1. Check each question for the latest status.',
     )
     expect(document.activeElement).toBe(result.element)
     expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+    const sent = await showRow(wrapper, 'First question')
+    expect(sent.get('.request-state').text()).toContain('You answered')
+    // What went folds: no form is left in it.
+    expect(sent.findAll('input[type="radio"]')).toHaveLength(0)
+    const failed = await showRow(wrapper, 'Second question')
+    expect(failed.get('.request-foot [role="alert"]').text()).toBe(
+      'This request changed or closed. Check its status; your draft is kept.',
+    )
+    expect(checkedLabels(failed)).toEqual(['Merge'])
+    expect(checkedLabels(await showRow(wrapper, 'Third question'))).toEqual([])
   })
 
   it('checks a lost response after a successful write without sending that answer again', async () => {
@@ -270,7 +268,7 @@ describe('accepting what is recommended in all the blocks', () => {
     const wrapper = list()
     await reviewRecommendations(wrapper)
     await press(wrapper, 'Accept 2')
-    const uncertain = cardOf(wrapper, 'Second question')
+    const uncertain = await showRow(wrapper, 'Second question')
     expect(uncertain.get('.request-foot [role="alert"]').text()).toContain('could not be confirmed')
     expect(checkedLabels(uncertain)).toEqual(['Merge'])
     expect(wrapper.get('.request-recommended-result').text()).toContain('Not confirmed — 1')

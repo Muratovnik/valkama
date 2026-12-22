@@ -31,6 +31,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
 import { answered, requestList } from '../support/inputRequests.ts'
 import { EVERY } from '../support/purposeQuestions.ts'
+import { keepsChoice } from '../support/requestsHost.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
@@ -83,6 +84,7 @@ async function review({ sequence = false } = {}) {
       sequence,
       waitingTab: 'accept',
       waiting: new Set(entries.map((one) => requestIdentity(one))),
+      ...keepsChoice(() => wrapper),
       onDraft: (id: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [id]: draft } })

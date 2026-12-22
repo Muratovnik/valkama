@@ -209,17 +209,15 @@ test('Escape dismisses the preview before asking about the unsent comment', asyn
   await expect(draft).toHaveValue('A draft in progress')
 })
 
-test('Escape in the list of questions closes the card alone, then the list', async ({ page }) => {
-  const { dialog } = await openHub(page)
-  await rest(page, reference(dialog, 'MAIN-12'))
+test('Escape in the questions closes the card alone, and the section stays', async ({ page }) => {
+  const { section } = await openHub(page)
+  await rest(page, reference(section, 'MAIN-12'))
   const shown = card(page)
   await expect(shown).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(shown).toHaveCount(0)
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText(HUB_PROMPT)
   await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  await expect(section).toContainText(HUB_PROMPT)
 })
 
 test('focus an overlay gives back after Escape does not bring the card up', async ({ page }) => {

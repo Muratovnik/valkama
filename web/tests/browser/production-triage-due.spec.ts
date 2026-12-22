@@ -1,10 +1,9 @@
 /**
- * The triage reminder in «Needs my answer», at the widths its window changes at and at a
- * phone's in both languages: one per space the read says is due, under «Findings»,
- * each whole inside the window and starting at the questions' left edge, with how many of the
+ * The triage reminder in «Needs my answer», at the widths its layout changes at and at
+ * a phone's in both languages: one per space the read says is due, under «Findings»,
+ * each whole inside the section and starting at the questions' left edge, with how many of the
  * stack's cards wait unmarked and how long the oldest has waited. Its «Show findings», pressed
- * over «All spaces», closes the window and opens the board of the line's own space filtered by
- * «Awaiting triage»: the cards the line counts, and no other.
+ * over «All spaces», opens the board of the line's own space filtered by «Awaiting triage»: the cards the line counts, and no other.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -16,7 +15,7 @@ import { volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { boardSpace } from './boardFixtures.ts'
 import { addressState, chips, serveSpace, shownTiles } from './filterPage.ts'
-import { inboxTab } from './inboxPage.ts'
+import { firstOnShow, inboxTab, requestsRow, requestsSection } from './inboxPage.ts'
 import { globalScope, spaceRef, spaceScope } from './planningFixtures.ts'
 import { installQuestions } from './questionBackend.ts'
 import { WORDS as ANSWERS } from './questionGroupsPage.ts'
@@ -96,34 +95,33 @@ async function serveLines(page: Page, entries: Parameters<typeof requestList>[0]
 }
 
 for (const { width, locale, under } of CASES) {
-  test(`at ${width}px in ${locale} a due space's line stands in its own tab, whole in the window`, async ({
+  test(`at ${width}px in ${locale} a due space's line stands in its own tab, whole in the section`, async ({
     page,
   }, testInfo) => {
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
     const entries = [ofPurpose(null), ofPurpose('triage')]
-    const { dialog } = await openKinds(page, entries, width, {
+    const { section } = await openKinds(page, entries, width, {
       prepare: async () => {
         await page.clock.setSystemTime(NOW)
         await serveLines(page, entries, DUE)
       },
     })
-    const records = dialog.locator('[data-request-waiting]')
+    const records = section.locator('[data-request-waiting]')
     await expect(records).toHaveCount(2)
-    await expect(dialog).toHaveCSS('transform', 'none')
-    const questions = inboxTab(dialog, 'answer')
+    const questions = inboxTab(section, 'answer')
     const first = await box(records.first())
     // The first question stands right under the row of tabs.
-    const bar = await box(dialog.getByRole('tablist'))
+    const bar = await box(section.getByRole('tablist'))
     expect(first.y - bar.y - bar.height).toBeGreaterThanOrEqual(8)
     expect(first.y - bar.y - bar.height).toBeLessThanOrEqual(20)
-    const column = await box(dialog)
-    const findings = inboxTab(dialog, 'findings')
+    const column = await box(section)
+    const findings = inboxTab(section, 'findings')
     const tab = await box(findings)
     const panel = await box(
-      dialog.getByRole('tabpanel').filter({ has: page.locator('[data-request-waiting]') }),
+      section.getByRole('tabpanel').filter({ has: page.locator('[data-request-waiting]') }),
     )
     expect(tab.y + tab.height).toBeLessThanOrEqual(panel.y)
-    const lines = dialog.locator('[data-triage-due]')
+    const lines = section.locator('[data-triage-due]')
     await expect(lines.first()).toBeHidden()
     await findings.click()
     await expect(findings).toHaveAttribute('aria-selected', 'true')
@@ -149,14 +147,15 @@ for (const { width, locale, under } of CASES) {
       expect(show.top >= words.bottom, 'the action stands under the words').toBe(under)
       expect(Math.abs(show.left - words.left) <= 1, 'the action starts on the words').toBe(under)
     }
-    await dialog.screenshot({ path: testInfo.outputPath(`triage-due-${width}-${locale}.png`) })
+    await section.screenshot({ path: testInfo.outputPath(`triage-due-${width}-${locale}.png`) })
     await questions.click()
     await expect(records.first()).toBeVisible()
+    await firstOnShow(section)
     // When returning to the list, keyboard focus must expose
     // the whole action, including when a sticky question title has several lines.
     const { approve, later, drop } = ANSWERS[locale]
     for (const name of [approve(3), later, drop]) {
-      const answer = dialog.getByRole('button', { name, exact: true })
+      const answer = section.getByRole('button', { name, exact: true })
       await answer.focus()
       await expect(answer).toBeFocused()
       await expect(answer).toBeInViewport({ ratio: 1 })
@@ -171,7 +170,7 @@ for (const { width, locale, under } of CASES) {
         )
         .toBe(true)
     }
-    await dialog.screenshot({ path: testInfo.outputPath(`triage-actions-${width}-${locale}.png`) })
+    await section.screenshot({ path: testInfo.outputPath(`triage-actions-${width}-${locale}.png`) })
   })
 }
 
@@ -223,18 +222,18 @@ test('a filtered report offers the whole stack and opens exactly those cards', a
     }),
   )
   await page.locator('[data-number="waiting"]').click()
-  const dialog = page.getByRole('dialog', { name: 'Ждут моего ответа', exact: true })
-  const chip = dialog.locator('[data-part="scope"]')
+  const section = requestsSection(page)
+  const chip = section.locator('[data-part="scope"]')
   await expect(chip).toHaveText('Main · Дефект · ui')
-  await inboxTab(dialog, 'news').click()
+  await inboxTab(section, 'news').click()
   await expect(chip).toHaveText('Main · Дефект · ui')
-  await expect(inboxTab(dialog, 'findings')).toHaveText('Разобрать 2')
-  await inboxTab(dialog, 'findings').click()
-  await expect(dialog).toContainText(
+  await expect(inboxTab(section, 'findings')).toHaveText('Разобрать 2')
+  await inboxTab(section, 'findings').click()
+  await expect(section).toContainText(
     'Находки всего пространства: фильтры по проекту, виду и меткам здесь не действуют.',
   )
-  await dialog.screenshot({ path: info.outputPath('findings-from-filtered-volumes-390.png') })
-  await dialog.getByRole('button', { name: /Показать находки пространства Main/u }).click()
+  await section.screenshot({ path: info.outputPath('findings-from-filtered-volumes-390.png') })
+  await section.getByRole('button', { name: /Показать находки пространства Main/u }).click()
   await expect.poll(() => addressState(page)).toEqual({ triage: true })
   await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403'])
 })
@@ -260,15 +259,15 @@ for (const { width, locale } of [
     const line = { ...DUE[0], count: 2 }
     await serveLines(page, entries, [DUE[1], line])
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-    await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
-    const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
-    await inboxTab(dialog, 'findings').click()
-    const main = dialog.locator('[data-triage-due="MAIN"]')
+    await requestsRow(page).click()
+    const section = requestsSection(page)
+    await inboxTab(section, 'findings').click()
+    const main = section.locator('[data-triage-due="MAIN"]')
     await expect(main.getByRole('button')).toHaveText(SHOW[locale])
-    await dialog.screenshot({ path: testInfo.outputPath(`triage-show-${width}-${locale}.png`) })
+    await section.screenshot({ path: testInfo.outputPath(`triage-show-${width}-${locale}.png`) })
 
     await main.getByRole('button', { name: SHOW[locale] }).click()
-    await expect(dialog).toHaveCount(0)
+    await expect(section).toHaveCount(0)
     await expect.poll(() => addressState(page)).toEqual({ triage: true })
     const url = new URL(page.url())
     expect(parsePlatformRoute(`${url.pathname}${url.search}`).scope).toEqual({

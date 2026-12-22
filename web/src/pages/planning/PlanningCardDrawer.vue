@@ -29,7 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const documentBeside = props.embedded ? null : useDocumentPane('card', () => props.label)
+const documentBeside = props.embedded ? null : useDocumentPane(() => props.label)
 
 // A card in a tab still owns the keys used to read it. The next Tab after
 // its last control continues into the rest of the workspace.

@@ -191,15 +191,15 @@ test('in the list of everything waiting a second press selects nothing of the ne
   page,
 }) => {
   await page.setViewportSize({ width: 1680, height: 1050 })
-  const opened = await openQuestion(page, pair(6, 3))
+  const opened = await openQuestion(page, pair(3, 6))
   const { next, top } = await inTheList(page, opened)
   await press(page, await inReach(decline(top)))
   // Off the centre, so that the point falls on a row and not in the step between two.
   const { x, y } = await centre(decline(top))
   const at = { x, y: y + 8 }
   await press(page, at)
-  await expect(top.locator('.request-state')).toBeVisible()
-  // An option row of the next question stands where the press was, whichever of them it is.
+  // The next question comes on show in its place, with an option row where the press was,
+  // whichever of them it is.
   await expect.poll(() => under(page, at)).toMatch(/^The lower question: Choice/u)
   await press(page, at, 2)
   await settledWrites(page)

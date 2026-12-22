@@ -11,15 +11,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
-import {
-  answerInputRequest,
-  fetchInputRequest,
-  fetchInputRequests,
-} from '@/shared/api/inputRequestApi.ts'
+import { answerInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
@@ -36,12 +31,12 @@ import {
 } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels } from '../support/radioAnswers.ts'
+import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
   answerInputRequest: vi.fn(),
-  fetchInputRequest: vi.fn(),
   fetchInputRequests: vi.fn(),
 }))
 
@@ -67,7 +62,7 @@ residentView(requestListView)
 
 function hub(list: InputRequestList, locale: 'en' | 'ru' = 'en') {
   vi.mocked(fetchInputRequests).mockResolvedValue(list)
-  const wrapper = mount(InputRequestsHub, {
+  const wrapper = mount(RequestsHost, {
     props: { open: true },
     attachTo: document.body,
     global: {
@@ -100,7 +95,10 @@ const buttonNamed = (wrapper: VueWrapper, label: string) =>
     wrapper.findAll('button').find((button) => button.text() === label),
     label,
   )
-const steps = '[role="group"][aria-label="One question at a time"]'
+const steps = '[role="group"][aria-label="Question navigation"]'
+const place = (wrapper: VueWrapper) => wrapper.get(`${steps} .request-navigator-now`).text()
+const next = (wrapper: VueWrapper) =>
+  wrapper.get(`${steps} button[aria-label="Next question"]`).trigger('click')
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
@@ -247,13 +245,12 @@ describe('the triage reminder', () => {
     await chooseInMenu(wrapper, 'kind', 'Triage 2')
     await chooseInMenu(wrapper, 'view', 'One at a time')
     expect(inboxChoice(wrapper, 'view')?.value).toBe('single')
-    const navigation = () => wrapper.get(steps)
     const activeId = () => wrapper.get('[data-visible-request]').attributes('data-visible-request')
     const firstId = activeId()
-    expect(navigation().get('[role="status"]').text()).toBe('Question 1 of 2')
-    await control('Next question').trigger('click')
+    expect(place(wrapper)).toBe('Question 1 of 2')
+    await next(wrapper)
     const chosenId = activeId()
-    expect(navigation().get('[role="status"]').text()).toBe('Question 2 of 2')
+    expect(place(wrapper)).toBe('Question 2 of 2')
     expect(chosenId).not.toBe(firstId)
     const finding = () =>
       wrapper.get('[data-findings]').get<HTMLInputElement>('input[type="checkbox"]')
@@ -267,7 +264,6 @@ describe('the triage reminder', () => {
 
     await chooseInMenu(wrapper, 'view', 'List')
     await chooseInMenu(wrapper, 'view', 'One at a time')
-    await control('Next question').trigger('click')
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
     expect(decision().props()).toMatchObject({ modelValue: 'later' })
@@ -279,18 +275,24 @@ describe('the triage reminder', () => {
     expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
     expect(wrapper.text()).not.toContain('Question 1 of 1')
     await chooseInMenu(wrapper, 'kind', 'Triage 2')
+    expect(activeId()).toBe(firstId)
+    await next(wrapper)
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
 
     await section(wrapper, 'Triage').trigger('click')
     await control('Show findings').trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
-    await wrapper.setProps({ open: false })
+    // The board opens in another tab, and this one is only out of sight.
+    await wrapper.setProps({ open: false, kept: true })
     await wrapper.setProps({ open: true })
     await flushPromises()
 
+    expect(section(wrapper, 'Triage').attributes('aria-selected')).toBe('true')
+    await section(wrapper, 'Answer').trigger('click')
+    await flushPromises()
     expect(inboxChoice(wrapper, 'kind')?.value).toBe('triage')
-    expect(navigation().get('[role="status"]').text()).toBe('Question 2 of 2')
+    expect(place(wrapper)).toBe('Question 2 of 2')
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
     await decision().vm.$emit('update:modelValue', 'later')
@@ -305,24 +307,20 @@ describe('the triage reminder', () => {
     await flushPromises()
     const press = (label: string) => buttonNamed(wrapper, label).trigger('click')
     await chooseInMenu(wrapper, 'view', 'One at a time')
-    expect(wrapper.get(steps).text()).toContain('Question 1 of 2')
+    expect(place(wrapper)).toBe('Question 1 of 2')
     await answer(wrapper, 'Yes')
     vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
-    vi.mocked(fetchInputRequest).mockResolvedValueOnce(answered(first))
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([last]))
     await press('Send')
     await flushPromises()
-    expect(fetchInputRequest).toHaveBeenCalledExactlyOnceWith(
-      first.target,
-      first.request.request_id,
-      expect.any(AbortSignal),
-    )
     expect(inboxChoice(wrapper, 'view')).toBeUndefined()
-    expect(wrapper.find(steps).exists()).toBe(false)
+    expect(place(wrapper)).toBe('Waiting for an answer: 1')
     expect(wrapper.get('.request-state').text()).toMatch(/^You answered/u)
     expect(wrapper.get('[data-request-waiting]').text()).toContain('Older question')
-    await answer(wrapper, 'Yes')
     await press('Remove from list')
+    await flushPromises()
+    await answer(wrapper, 'Yes')
+    expect(wrapper.find(steps).exists()).toBe(false)
     expect(wrapper.findAll('.request-card')).toHaveLength(1)
     expect(wrapper.get('[data-request-waiting]').text()).toContain('Older question')
     expect(checkedLabels(wrapper)).toEqual(['Yes'])

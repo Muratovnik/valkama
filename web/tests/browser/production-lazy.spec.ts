@@ -6,6 +6,7 @@ import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { installBackend } from './backend.ts'
 import { CARD_CHUNK } from './cardCode.ts'
+import { openRequests } from './inboxPage.ts'
 import { watchLoading } from './loadingWatch.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
@@ -368,7 +369,7 @@ test('a card waiting for its code closes from its tab and with Escape', async ({
   await expect(drawer).toHaveCount(0)
 })
 
-test('the questions opened before their code arrives say so in the dialog, then show', async ({
+test('the questions opened before their code arrives say so in their tab, then show', async ({
   page,
 }, info) => {
   let held: Route | undefined
@@ -376,19 +377,16 @@ test('the questions opened before their code arrives say so in the dialog, then 
     held = route
   })
   await openBoard(page, () => installQuestions(page, [asked()]))
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  // The dialog's state panel, which is gone once the questions show.
-  const loading = dialog.locator('.platform-state-panel[aria-busy="true"]')
+  const section = await openRequests(page)
+  const loading = section.locator('.platform-state-panel[aria-busy="true"]')
   await expect(loading).toContainText('Loading')
-  await expect(dialog.locator('.request-card')).toHaveCount(0)
-  await dialog.screenshot(shot(info, 'w-bundle-questions-loading.png'))
+  await expect(section.locator('.request-card')).toHaveCount(0)
+  await section.screenshot(shot(info, 'w-bundle-questions-loading.png'))
 
   await expect.poll(() => held !== undefined).toBe(true)
   await held?.continue()
-  await expect(dialog.locator('.request-card').first()).toBeVisible()
-  await expect(dialog.locator('.platform-state-panel')).toHaveCount(0)
+  await expect(section.locator('.request-card').first()).toBeVisible()
+  await expect(section.locator('.platform-state-panel')).toHaveCount(0)
 })
 
 test('a link to Settings whose code fails to download offers Retry in the module frame', async ({

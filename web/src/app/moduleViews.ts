@@ -1,3 +1,6 @@
+import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
+import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
+
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -7,15 +10,23 @@ import { lazyView } from '@/shared/ui/lazyView.ts'
 export const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
 export const isBoard = (address: PlatformRoute) =>
   address.module_id === 'planning' && address.scope.kind === 'space'
-export const overview = (address: PlatformRoute) =>
-  address.module_id === 'planning' && address.scope.kind === 'global'
+/** «Needs my answer» holds its own scope in its menu, as it holds its commands in its head. */
+export const requestsSection = (address: PlatformRoute) => address.module_id === REQUESTS_MODULE
+/** The tab a document named by a question on it is read beside. */
+export const readsBeside = ({ key, route }: { key: string; route: PlatformRoute }) =>
+  requestsSection(route) ? key : undefined
+/** A section with no bar over it: its name is on its tab, and is read out as its heading. */
+export const barless = (address: PlatformRoute) =>
+  requestsSection(address) || (address.module_id === 'planning' && address.scope.kind === 'global')
 export const hidesScopes = (address: PlatformRoute) =>
   hidesProjects(address) && address.state?.section !== 'participation'
 
 /**
- * Settings, Analytics, Agent decisions and Volumes are places the operator visits rather than
- * works in, so the shell downloads each when it is asked for instead of with the board.
+ * Settings, Analytics, Agent decisions, Volumes and «Needs my answer» are places the operator
+ * visits rather than works in, so the shell downloads each when it is asked for instead of with
+ * the board.
  */
+export const requestsView = lazyView(() => import('@/pages/requests/RequestsView.vue'))
 export const settingsView = lazyView(() => import('@/pages/settings/SettingsView.vue'))
 export const analyticsView = lazyView(() => import('@/pages/analytics/AnalyticsView.vue'))
 export const decisionsView = lazyView(() => import('@/pages/decisions/DecisionsView.vue'))
@@ -44,6 +55,10 @@ export function primaryReport(module: ModuleId, context: PlatformContextReady | 
  * Planning is the first screen and is already resident.
  */
 export function prefetchModule(module: ModuleId) {
+  if (module === REQUESTS_MODULE) {
+    requestsView.prefetch()
+    requestListView.prefetch()
+  }
   if (module === 'settings') settingsView.prefetch()
   if (module === 'analytics') analyticsView.prefetch()
   if (module === 'decisions') decisionsView.prefetch()

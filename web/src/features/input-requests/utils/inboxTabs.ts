@@ -8,6 +8,12 @@ export type InboxTab = WaitingTab | 'findings' | 'news'
 /** The two tabs whose content waits for the owner, and which the number on the rail counts. */
 export type WaitingTab = 'answer' | 'accept'
 
+/** How many a tab holds, and whether that is all of it; null while nothing has been read. */
+export interface TabCount {
+  incomplete: boolean
+  value: number | null
+}
+
 /** A result in review is accepted or returned; every other question is answered. */
 export const waitingTab = (entry: InputRequestEntry): WaitingTab =>
   kindOf(entry) === 'review' ? 'accept' : 'answer'

@@ -14,6 +14,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { asRoot } from '../support/threads.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import { frames } from './frames.ts'
+import { openRequests } from './inboxPage.ts'
 import {
   blockedWorkItem,
   identity,
@@ -265,17 +266,14 @@ test.describe('a page that is up', () => {
     await expect(relations).toHaveAttribute('aria-selected', 'false')
   })
 
-  test('with the panel of questions open, the toast closes it and reaches the question', async ({
-    page,
-  }) => {
+  test('with the questions on show, the toast opens the card at the question', async ({ page }) => {
     const app = await asDesktop(page)
     await installLongCard(page, [asked()])
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-    await page.getByRole('button', { name: /^Needs my answer/u }).click()
-    const hub = page.getByRole('dialog', { name: 'Needs my answer' })
-    await expect(hub).toBeVisible()
+    const section = await openRequests(page)
+    await expect(section).toBeVisible()
     await app.handOver(toastAddress(ASKED))
-    await expect(hub).toHaveCount(0)
+    await expect(section).toHaveCount(0)
     await expectBroughtToQuestion(page)
   })
 

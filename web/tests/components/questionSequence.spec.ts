@@ -1,15 +1,14 @@
-import { computed, effectScope, nextTick, reactive, ref } from 'vue'
+import { nextTick, reactive, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
-import { useQuestionSequence } from '@/features/input-requests/composables/useQuestionSequence.ts'
+import { useQuestionWay } from '@/features/input-requests/composables/useQuestionWay.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
-import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
-import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
+import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
@@ -18,64 +17,34 @@ import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import { kindAnswer, requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 
-it('keeps the selected answer and typed words with their question across modes and steps', async () => {
+it('keeps an answered question in its place on the way until another is on show', () => {
   const first = requestEntry()
   const second = requestEntry()
   second.request.request_id = '22222222-2222-4222-8222-222222222223'
-  second.request.fields.push({
-    id: 'notes',
-    label: 'Notes',
-    type: 'text',
-    required: false,
-    options: [],
-  })
-  const a = requestIdentity(first),
-    b = requestIdentity(second)
+  const last = requestEntry()
+  last.request.request_id = '22222222-2222-4222-8222-222222222224'
+  const waiting = new Set([first, second, last].map((entry) => requestIdentity(entry)))
   const props = reactive({
-    sequence: false,
-    waiting: new Set([a, b]),
-    drafts: {
-      [b]: { ...EMPTY_DRAFT, answers: { proceed: true, notes: 'typed privately' }, note: 'keep' },
-    } as Record<string, RequestDraft>,
+    chosen: second as InputRequestEntry | undefined,
+    sequence: true,
+    waiting,
   })
-  const scope = effectScope()
-  const queue = present(
-    scope.run(() =>
-      useQuestionSequence(
-        computed(() => [first, second]),
-        props,
-      ),
-    ),
-    'question sequence',
-  )
-  props.sequence = true
-  await nextTick()
-  expect(queue.visible.value).toEqual([first])
-  queue.pinned.value = b
-  await nextTick()
-  expect(queue.index.value).toBe(1)
-  expect(queue.visible.value).toEqual([second])
-  expect(props.drafts[b]).toEqual({
-    ...EMPTY_DRAFT,
-    answers: { proceed: true, notes: 'typed privately' },
-    note: 'keep',
-  })
-  props.waiting.delete(b)
-  await nextTick()
-  expect(queue.visible.value).toEqual([first, second])
-  expect(queue.sequenceActive.value).toBe(false)
-  props.drafts[b] = { ...EMPTY_DRAFT, answers: { proceed: false } }
-  props.waiting.add(b)
-  await nextTick()
-  expect(queue.visible.value).toEqual([second])
-  expect(props.drafts[b].answers).toEqual({ proceed: false })
-  queue.pinned.value = a
-  await nextTick()
-  expect(queue.visible.value).toEqual([first])
-  props.waiting.delete(b)
-  await nextTick()
-  expect(queue.queue.value).toEqual([first])
-  scope.stop()
+  const way = useQuestionWay(ref([first, second, last]), props)
+  expect([way.at.value, way.queue.value.length, way.sequenceActive.value]).toEqual([1, 3, true])
+  expect(way.after(last)).toEqual(first)
+
+  props.waiting.delete(requestIdentity(second))
+  expect([way.at.value, way.queue.value]).toEqual([1, [first, second, last]])
+  expect(way.after(second)).toEqual(last)
+  props.chosen = last
+  expect([way.at.value, way.queue.value]).toEqual([1, [first, last]])
+
+  // With one left the list is there again, and the answered one is off the way.
+  props.waiting.delete(requestIdentity(first))
+  expect([way.sequenceActive.value, way.multiple.value]).toEqual([false, false])
+  props.chosen = undefined
+  expect([way.at.value, way.queue.value]).toEqual([-1, [last]])
+  expect(way.after(last)).toBeUndefined()
 })
 
 it('leaves Enter, Ctrl+Enter and Cmd+Enter in the sequential text field', async () => {

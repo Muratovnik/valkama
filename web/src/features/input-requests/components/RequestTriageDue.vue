@@ -8,7 +8,7 @@
  *
  * A line is no question: nothing answers it, it counts in no total, and focus never lands on it
  * after an answer. Its one action, «Show findings», asks for that space's board narrowed to the
- * cards the line counts (`open`, with the route), whatever scope the window was opened over: the
+ * cards the line counts (`open`, with the route), whatever scope the section was opened over: the
  * line's own space, by the ref of the source the read found it in. Each line carries its space's
  * key as `data-triage-due` and its words as `data-triage-due-words`, the hooks a check selects
  * them by.
@@ -85,7 +85,7 @@ const rows = computed(() => {
 }
 
 /*
- * Set apart from the questions on a ground of its own, as a line of the window and no record.
+ * Set apart from the questions on a ground of its own, as a line of the section and no record.
  * The action follows the words and goes to a row of its own where they leave it no room.
  */
 .request-due-line {

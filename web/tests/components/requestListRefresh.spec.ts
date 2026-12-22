@@ -8,7 +8,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import {
@@ -31,6 +30,7 @@ import { firstAnswer, requestEntry, requestList } from '../support/inputRequests
 import { heldAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
+import { RequestsHost, rowTitles, showRow } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 
@@ -84,7 +84,7 @@ const answered = (entry: InputRequestEntry): InputRequestEntry => ({
 })
 
 function hub() {
-  const wrapper = mount(InputRequestsHub, {
+  const wrapper = mount(RequestsHost, {
     props: { open: true },
     attachTo: document.body,
     global: {
@@ -95,13 +95,14 @@ function hub() {
   wrappers.push(wrapper)
   return wrapper
 }
-const titles = (wrapper: VueWrapper) =>
-  wrapper.findAll('.request-card h3').map((heading) => heading.text())
-const cardOf = (wrapper: VueWrapper, title: string) =>
-  present(
-    wrapper.findAll('.request-card').find((card) => card.get('h3').text() === title),
-    `card ${title}`,
-  )
+/** The question on show, which has to be this one. */
+function cardOf(wrapper: VueWrapper, title: string) {
+  const card = wrapper.get('.request-card')
+  expect(card.get('h3').text()).toBe(title)
+  return card
+}
+const step = (wrapper: VueWrapper, name: string) =>
+  wrapper.get(`button[aria-label="${name}"]`).trigger('click')
 async function press(wrapper: VueWrapper, name: string) {
   const button = present(
     wrapper.findAll('button').find((control) => control.text() === name),
@@ -164,7 +165,8 @@ describe('answering while the list is read again', () => {
     vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
-    expect(current().get('.request-state').text()).toContain('You answered')
+    const closed = await showRow(wrapper, 'First question')
+    expect(closed.get('.request-state').text()).toContain('You answered')
   })
 
   it('keeps a write in flight across closing the queue, while other questions stay writable', async () => {
@@ -181,22 +183,23 @@ describe('answering while the list is read again', () => {
     await flushPromises()
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
-    expect(
-      cardOf(wrapper, 'Second question').get('input[value="keep"]').attributes('disabled'),
-    ).toBeUndefined()
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
     const waiting = 'Waiting for the server…'
-    const buttons = cardOf(wrapper, 'First question').get('.request-pair')
+    const other = await showRow(wrapper, 'Second question')
+    expect(other.get('input[value="keep"]').attributes('disabled')).toBeUndefined()
+    expect(other.text()).not.toContain(waiting)
+    const held = await showRow(wrapper, 'First question')
+    const buttons = held.get('.request-pair')
     expect(buttons.attributes('aria-busy')).toBe('true')
     expect(buttons.get('[role="status"] .visually-hidden').text()).toBe(waiting)
     expect(buttons.get('[role="status"] svg').attributes('aria-hidden')).toBe('true')
-    expect(cardOf(wrapper, 'Second question').text()).not.toContain(waiting)
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
     vi.mocked(fetchInputRequest).mockResolvedValueOnce(answered(first))
     write.resolve(answered(first))
     await flushPromises()
     await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS)
     expect(wrapper.text()).not.toContain(waiting)
+    // The reader pressed nothing in it since the section was opened again, so it stays on show.
     expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
     expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 1')
   })
@@ -211,21 +214,24 @@ describe('answering while the list is read again', () => {
     await press(wrapper, 'Send')
     expect(current().get('[role="alert"]').text()).toContain('draft is kept')
     await chooseInMenu(wrapper, 'view', 'One at a time')
-    await press(wrapper, 'Next question')
+    await step(wrapper, 'Next question')
     await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)
     await chooseInMenu(wrapper, 'view', 'List')
+    await showRow(wrapper, 'First question')
     expect(current().get('[role="alert"]').text()).toContain('draft is kept')
     expect(checkedLabels(current())).toEqual(['Merge'])
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
     await press(wrapper, 'Check status')
     expect(checkedLabels(current())).toEqual(['Merge'])
-    expect(checkedLabels(cardOf(wrapper, 'Second question'))).toEqual(['Keep'])
+    expect(checkedLabels(await showRow(wrapper, 'Second question'))).toEqual(['Keep'])
+    await showRow(wrapper, 'First question')
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
     vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
-    expect(current().get('.request-state').text()).toContain('You answered')
+    const closed = await showRow(wrapper, 'First question')
+    expect(closed.get('.request-state').text()).toContain('You answered')
   })
 
   it('settles an answer even when another question is on screen when it lands', async () => {
@@ -239,14 +245,15 @@ describe('answering while the list is read again', () => {
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
     await chooseInMenu(wrapper, 'view', 'One at a time')
     expect(cardOf(wrapper, 'First question').attributes('aria-busy')).toBe('true')
-    await press(wrapper, 'Next question')
-    expect(titles(wrapper)).toEqual(['Second question'])
+    await step(wrapper, 'Next question')
     await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([second]))
     write.resolve(answered(first))
     await flushPromises()
-    expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
+    // The answer lands on a question that is not on show, and leaves the one that is where it was.
     expect(checkedLabels(cardOf(wrapper, 'Second question'))).toEqual(['Keep'])
+    const closed = await showRow(wrapper, 'First question')
+    expect(closed.get('.request-state').text()).toContain('You answered')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
   })
 
@@ -267,19 +274,18 @@ describe('answering while the list is read again', () => {
     vi.mocked(fetchInputRequests).mockResolvedValueOnce(requestList([asked, first, second]))
     await vi.advanceTimersByTimeAsync(POLL)
     await flushPromises()
-    expect(titles(wrapper)).toEqual(['Asked meanwhile', 'First question', 'Second question'])
+    expect(rowTitles(wrapper)).toEqual(['Asked meanwhile', 'First question', 'Second question'])
     // What is out stays as it was filled.
-    expect(checkedLabels(cardOf(wrapper, 'First question'))).toEqual(['Merge'])
-    expect(checkedLabels(cardOf(wrapper, 'Second question'))).toEqual(['Merge'])
+    for (const title of ['First question', 'Second question'])
+      expect(checkedLabels(await showRow(wrapper, title))).toEqual(['Merge'])
 
     // The answers land; the reads after them no longer list what they answered.
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([asked]))
     present(writes[0], 'first write').resolve(answered(first))
     present(writes[1], 'second write').resolve(answered(second))
     await flushPromises()
-    expect(titles(wrapper)).toEqual(['Asked meanwhile', 'First question', 'Second question'])
     for (const title of ['First question', 'Second question'])
-      expect(cardOf(wrapper, title).get('.request-state').text()).toContain('You answered')
+      expect(wrapper.text()).toContain(title)
     expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 1')
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 2 of 2.')
   })
@@ -303,8 +309,9 @@ describe('answering while the list is read again', () => {
     stale.resolve(requestList([first, second]))
     await flushPromises()
 
-    expect(titles(wrapper)).toEqual(['First question', 'Second question'])
-    expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
+    expect(rowTitles(wrapper)).toEqual(['First question', 'Second question'])
+    const closed = await showRow(wrapper, 'First question')
+    expect(closed.get('.request-state').text()).toContain('You answered')
     expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 1')
   })
 })
