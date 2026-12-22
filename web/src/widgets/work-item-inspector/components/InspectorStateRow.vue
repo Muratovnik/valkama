@@ -13,7 +13,8 @@
  * left to the person's word from the same menu; while it waits for that word, the row says so and
  * «Start» stands beside the state.
  *
- * A deferred state shows its terms and reason. A pending question
+ * A deferred state shows its terms and the whole reason in plain sight, never behind a press: the
+ * reader opens put-off work to learn why it waits. A pending question
  * beside the state leads to its answer on Overview.
  *
  * Until its space is read the state is the menu it will be, naming only where the item is, so
@@ -44,7 +45,6 @@ import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
@@ -69,7 +69,7 @@ const standing = computed(() => standingOf(props.item))
 const day = usePutOffDay()
 /**
  * Until when it is put off, as the owner reads a day, the count of new comments or both, or the
- * card whose close it waits on.
+ * card whose close it waits on, and why.
  */
 const deferral = computed(() => {
   const put = props.item.deferred
@@ -80,7 +80,7 @@ const deferral = computed(() => {
     day,
   )
   const line = `${t('workItem.closeActions.deferred.label')} ${until}`
-  return { line, reason: put.reason }
+  return put.reason ? `${line} — ${put.reason}` : line
 })
 
 /** Since when an accepted goal waits for the person's word to start. */
@@ -312,19 +312,12 @@ defineExpose({ requestMove })
         class="deferral-detail"
       >
         <VIcon
+          class="deferral-glyph"
           name="clock"
-          :size="16"
+          :size="14"
         />
-        <VDisclosure
-          v-if="deferral.reason"
-          trailing
-        >
-          <template #summary>{{ deferral.line }}</template>
-          <RichText :source="deferral.reason" />
-        </VDisclosure>
         <RichText
-          v-else
-          :source="deferral.line"
+          :source="deferral"
           inline
         />
       </div>
@@ -431,7 +424,15 @@ defineExpose({ requestMove })
   gap: var(--space-1);
   align-items: baseline;
   min-width: 0;
+
+  /* The type of the reasons under a blocked state (`InspectorHindrances`). */
+  font: var(--font-line);
   overflow-wrap: anywhere;
+}
+
+/* A glyph's baseline is its bottom edge; it stands where a letter's descender ends. */
+.deferral-glyph {
+  margin-bottom: calc(-2 * var(--space-hair));
 }
 
 .state-move-prompt {

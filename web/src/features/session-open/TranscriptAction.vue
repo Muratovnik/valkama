@@ -45,6 +45,7 @@ function show() {
   <VButton
     v-if="canRead && shortId"
     v-tooltip.detail="readHint"
+    class="transcript-read"
     size="inline"
     variant="text"
     :aria-label="words"
@@ -80,9 +81,20 @@ function show() {
 </template>
 
 <style scoped>
+/* The words may be a task's whole title, so the button gives way to its row and they wrap in it:
+   a button keeps one line and its full width, and a long title ran out of its window. */
+.transcript-read {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .transcript-id {
+  min-width: 0;
   color: var(--color-accent);
   font-family: var(--font-family-mono);
+  text-align: start;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 </style>

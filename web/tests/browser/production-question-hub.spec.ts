@@ -5,7 +5,7 @@
  * under it, until the person removes it; one nobody touched goes as it did.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
@@ -119,6 +119,37 @@ for (const locale of ['en', 'ru'] as const) {
     ).toBeLessThanOrEqual(1)
   })
 }
+
+const rightOf = (box: Locator) => box.evaluate((node) => node.getBoundingClientRect().right)
+
+for (const width of [1440, 390])
+  test(`a long title in Turn results wraps inside its row at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const title = 'Keep every column of the imported table in step with its heading '.repeat(3)
+    const turn = {
+      event_id: 71,
+      session: 'made-up-session',
+      client: 'claude',
+      at: '2026-10-24T10:30:00Z',
+      reference: 'MAIN-71',
+      title: title.trim(),
+    }
+    const opened = await openQuestion(page, [], async () => {
+      await page.route('**/api/planning/turn-results*', (route) =>
+        route.fulfill({ json: { items: [turn], has_more: false } }),
+      )
+    })
+    await page.keyboard.press('Escape')
+    await expect(opened.drawer).toHaveCount(0)
+    await page.getByRole('button', { name: /^Needs my answer/u }).click()
+    const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
+    await expect(dialog).toHaveCSS('transform', 'none')
+    await dialog.getByRole('tab', { name: /^Turn results/u }).click()
+    const row = dialog.getByRole('listitem').filter({ hasText: 'MAIN-71' })
+    const name = row.getByText('MAIN-71')
+    await expect(name).toBeVisible()
+    expect(await rightOf(name)).toBeLessThanOrEqual(await rightOf(row))
+  })
 
 const activeTag = (page: Page) => page.evaluate(() => document.activeElement?.tagName ?? '')
 

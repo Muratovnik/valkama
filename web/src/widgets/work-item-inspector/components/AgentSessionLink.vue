@@ -34,12 +34,8 @@ defineProps<{ heading: string; session: string; shortId: string; client?: string
 }
 
 .agent-group-id {
-  flex-shrink: 1;
-  min-width: 0;
   color: var(--color-text-tertiary);
   font-family: var(--font-family-mono);
   font-size: var(--font-size-dense);
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 </style>

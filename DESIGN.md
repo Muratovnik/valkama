@@ -689,7 +689,9 @@ and only fades the end of a strip that scrolls on past it.
   the page is idle, because opening one is the board's first action; the questions when
   their dialog first opens, beside the read that opening starts. One opened before its
   code has arrived says so with the panel's wait in the place it will stand — the drawer,
-  the dialog, the stage — after the same delay, and is never an empty panel. A view that
+  the dialog, the stage — after the same delay, and is never an empty panel. One whose code
+  failed to arrive, as it does while the connection is lost, says so with «Retry» and asks
+  again by itself, so it comes back with the rest of the screen. A view that
   draws its own frame around its own waits hands that frame to the boundary (`frame`), and
   the download's wait and failure stand in it: the card's stand in the headless frame it
   draws while its record is read (`InspectorWaitFrame`), with its bar and Close from the
@@ -2105,7 +2107,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   menu's name as its hint, or its sign and words; Enter, Space and ArrowDown open it on its
   first entry; the arrows walk the entries and wrap, Home and End go to the ends, a letter
   goes to the entry it starts; Escape, a choice or a press outside close it and focus goes
-  back to the trigger. An entry that opens a dialog, «Save view…», opens it from there in the
+  back to the trigger. Tab closes it too and goes on from the trigger, to what stands after it,
+  as it does from a searchable choice list and from a panel an `InfoTip` pins open
+  (`leaveByTab`). An entry that opens a dialog, «Save view…», opens it from there in the
   same moment, and the dialog gives focus back to the trigger as it closes. It holds actions, settings that show a check while on, and a choice of
   a few values under a caption, each a row of the control height, and floats over a card or a
   dialog as a choice list does. A stray press reaches neither the trigger nor an entry. A
@@ -3602,7 +3606,8 @@ Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
 8px between the state and its reasons and 12px before the next fact, including
 in a split pane and when a reason wraps. Deferred work shows the return condition
-and the reason for the wait beside the state. An accepted goal or stage whose start is left to the
+and the whole reason for the wait beside the state, with nothing to press to read it.
+An accepted goal or stage whose start is left to the
 person's word says there since when it waits, «Ждёт вашего слова с 22 декабря. Агенты не берут
 работу внутри.», with «Начать» beside the state, and its state's menu offers «Начать по моему
 слову» while it does not wait. The wait is no question among those to answer: nothing is asked,
@@ -4123,7 +4128,8 @@ revision the form opened on. If another window changes that answer, keep the dra
 show the conflict and hold Save until «Check status» reads the latest decision.
 Only a separate Save can replace it. The line of the reply then says it was changed and
 when, and «Previous answers» opens what it replaced, newest first, as plain words with who said
-them. A closed task says to reopen it instead of offering the icon. An
+them. A closed task says to return it to work instead of offering the icon. An answer Valkama
+carried out, such as an accepted review, never changes, so nothing is said of a way to. An
 answer arriving from elsewhere folds it the same way. Keep any local words missing
 from the answer in view, marked as unsent. Show a person's confirmed choice once.
 If an agent picked the same option, the person's choice remains unsent.

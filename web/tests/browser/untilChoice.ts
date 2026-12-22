@@ -127,12 +127,8 @@ export async function eitherUnderTheCount(
 export async function expectPutOff(drawer: Locator, terms: string) {
   const condition = drawer.locator('[data-fact="state"] [data-hindrance="deferred"]')
   await expect(condition).toBeVisible()
-  const [until, reason] = terms.split(' — ')
-  if (!until || !reason) throw new Error('Expected the terms and reason')
-  const toggle = condition.getByRole('button', { name: until, exact: true })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await toggle.click()
-  await expect(condition.getByText(reason, { exact: true })).toBeVisible()
+  // The terms and the reason stand in sight as the card opens, with nothing to press first.
+  await expect(condition.getByText(terms, { exact: true })).toBeVisible()
 }
 
 export async function openStateMenu(page: Page, drawer: Locator) {

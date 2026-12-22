@@ -167,7 +167,7 @@ describe('responsibility and impediments at the top of a card', () => {
         .map((label) => label.text()),
     ).toEqual(['State', 'Task owner', 'Priority'])
     const notice = wrapper.get('[data-hindrance="manual"]')
-    expect(notice.text()).toContain('Await export access: dataset B')
+    expect(notice.text()).toContain('Blocking reason Await export access: dataset B')
     expect(notice.text()).not.toContain('Need an old approval')
     expect(wrapper.get('[data-fact="holder"]').text()).toContain('reader')
 

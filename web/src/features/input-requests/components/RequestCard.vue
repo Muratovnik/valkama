@@ -303,9 +303,13 @@ const { noteToggle, pressNote } = useBlockNote({
   request,
   shown: () => inForm.value && supported.value && !byAnswers.value,
 })
-/** Why an answered question offers no change, where that is something to know. */
+/**
+ * Why an answered question offers no change, where that is something to know. An answer Valkama
+ * carried out stays as given in any state of its task, so nothing is said of a way to change it.
+ */
 const changeFact = computed(() => {
   if (request.value.status !== 'answered' || !props.entry.target.writable) return ''
+  if (!declinable.value) return ''
   if (props.itemClosed) return t('requests.reopenToChange')
   return request.value.answer_version >= ANSWER_VERSION_LIMIT ? t('requests.versionLimit') : ''
 })

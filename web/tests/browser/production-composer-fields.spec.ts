@@ -119,6 +119,48 @@ test('an item is created with a goal found by search, a label the space has and 
   })
 })
 
+/**
+ * How far the letters of the word `button` shows reach past what cuts it, up and down. The word's
+ * box is trimmed to its capitals and its baseline, so the letters' own reach is measured.
+ */
+function lettersCut(button: Locator) {
+  return button.locator('.facet-word').evaluate((word) => {
+    const pen = document.createElement('canvas').getContext('2d')
+    if (!pen) throw new Error('no canvas to measure letters with')
+    pen.font = getComputedStyle(word).font
+    const ink = pen.measureText(word.textContent.trim())
+    const baseline = word.getBoundingClientRect().bottom
+    const top = baseline - ink.actualBoundingBoxAscent
+    const bottom = baseline + ink.actualBoundingBoxDescent
+    let cut = 0
+    for (let box: Element | null = word; box; box = box.parentElement) {
+      if (getComputedStyle(box).overflowY !== 'visible') {
+        const room = box.getBoundingClientRect()
+        cut = Math.max(cut, room.top - top, bottom - room.bottom)
+      }
+      if (box.matches('[role="combobox"]')) break
+    }
+    return { cut, descends: ink.actualBoundingBoxDescent }
+  })
+}
+
+test('a chosen kind and priority show their letters whole, tails included', async ({ page }) => {
+  await openComposer(page, 1280)
+  for (const [field, value] of [
+    ['Kind', 'Bug'],
+    ['Priority', 'Urgent'],
+  ] as const) {
+    // Not within the dialog by its name, which follows the kind.
+    const button = page.getByRole('combobox', { name: field, exact: true })
+    await button.click()
+    await page.getByRole('option', { name: value }).click()
+    await expect(button).toContainText(value)
+    const { cut, descends } = await lettersCut(button)
+    expect(descends, `${value} has a tail under its line`).toBeGreaterThan(1)
+    expect(cut, `${field}: ${value}`).toBeLessThanOrEqual(0.5)
+  }
+})
+
 for (const { width, height } of [
   { width: 1280, height: 720 },
   { width: 390, height: 480 },

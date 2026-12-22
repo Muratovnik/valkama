@@ -113,9 +113,9 @@ const expanded = (index: number) => opened.value === index
       <span
         >{{ row.project }} · {{ row.path }} · {{ t(`reviewLines.${row.side}`) }} {{ row.start }}–{{
           row.end
-        }}</span
+        }}
+        · <code>{{ revisionFor(row) }}</code></span
       >
-      <code>{{ revisionFor(row) }}</code>
       <p class="message">{{ row.comment }}</p>
       <pre
         v-if="row.quote !== undefined"

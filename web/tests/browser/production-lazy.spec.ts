@@ -47,6 +47,14 @@ async function openBoard(page: Page, prepare?: () => Promise<unknown>) {
   await expect(page.locator('.work-item-tile').first()).toBeVisible()
 }
 
+/**
+ * Holds the page's time once a failure shows, so the press on Retry is what brings the view
+ * back: by itself the view asks for its code again on a timer (`lazyView.ts`).
+ */
+async function holdTime(page: Page) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+}
+
 /** Whether a loading or failure panel ever stood in the stage after this call. */
 async function watchStagePanels(page: Page) {
   await page.evaluate(() => {
@@ -134,6 +142,7 @@ test('a failed graph download says so in the stage, and Retry downloads it again
 }, info) => {
   const graph = chunkRequests(page, GRAPH_CHUNK)
   await page.route(GRAPH_CHUNK, (route) => route.abort('failed'))
+  await page.clock.install()
   await openBoard(page)
   const header = await page.locator('.workspace-head').boundingBox()
 
@@ -145,9 +154,11 @@ test('a failed graph download says so in the stage, and Retry downloads it again
   expect(await page.locator('.workspace-head').boundingBox()).toEqual(header)
   await page.locator('.workspace').screenshot(shot(info, 'w-bundle-graph-failed.png'))
 
+  await holdTime(page)
   const attempts = graph.length
   await page.unroute(GRAPH_CHUNK)
   await failure.getByRole('button', { name: 'Retry', exact: true }).click()
+  await page.clock.resume()
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   await expect(failure).toHaveCount(0)
   // The browser asked again rather than replaying the failed module fetch.
@@ -307,6 +318,7 @@ test('a card whose code fails to download says so where the card will wait, and 
 }, info) => {
   const card = chunkRequests(page, CARD_CHUNK)
   await page.route(CARD_CHUNK, (route) => route.abort('failed'))
+  await page.clock.install()
   await openBoard(page)
   const reads: Route[] = []
   await page.route(CARD_READ, (route) => {
@@ -320,9 +332,11 @@ test('a card whose code fails to download says so where the card will wait, and 
   await drawer.screenshot(shot(info, 'w-bundle-card-failed.png'))
   const failed = await placeInDrawer(page, '.drawer [role="alert"]')
 
+  await holdTime(page)
   const attempts = card.length
   await page.unroute(CARD_CHUNK)
   await failure.getByRole('button', { name: 'Retry', exact: true }).click()
+  await page.clock.resume()
   // The card's own wait for its record stands in the column the failure had to stand in.
   await expect(drawer.locator('.inspector-scope [aria-busy="true"]')).toContainText('Loading')
   const own = await placeInDrawer(page, '.drawer .inspector-scope [aria-busy="true"]')
@@ -384,6 +398,7 @@ test('a link to Settings whose code fails to download offers Retry in the module
   await page.route(SETTINGS_CHUNK, (route) => {
     held = route
   })
+  await page.clock.install()
   await installBackend(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
@@ -398,8 +413,10 @@ test('a link to Settings whose code fails to download offers Retry in the module
   await expect(loading).toHaveCount(0)
   await page.locator('.module-frame').screenshot(shot(info, 'w-bundle-settings-failed.png'))
 
+  await holdTime(page)
   await page.unroute(SETTINGS_CHUNK)
   await failure.getByRole('button', { name: 'Retry', exact: true }).click()
+  await page.clock.resume()
   await expect(page.locator('.settings-page')).toBeVisible()
   await expect(failure).toHaveCount(0)
 })

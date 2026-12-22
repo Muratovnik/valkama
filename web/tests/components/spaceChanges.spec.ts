@@ -62,6 +62,8 @@ it('moves the reading position only by explicit action and keeps equal times apa
     expect(localStorage.getItem(key)).toBeNull()
     await click(1)
     expect(view.findAll('li')).toHaveLength(2)
+    // The event and its day are two texts of one line, apart when it is copied or read out.
+    expect(view.get('li').text()).toMatch(/New question · \S/u)
     const first = view.get('li:first-child a')
     const second = view.get('li:last-child a')
     expect(first.attributes('href')).not.toBe(second.attributes('href'))

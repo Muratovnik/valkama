@@ -1,9 +1,10 @@
 /** Fetch previous text separately so a normal card never downloads twenty copies. */
-import { strictObject, z } from '@/shared/api/contract.ts'
+import { positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { request } from '@/shared/api/planningApi.ts'
 
+/** A new item stands at revision 0, so its first text is replaced at that revision. */
 const entry = strictObject({
-  revision: z.number().int().positive(),
+  revision: positiveInt(true),
   description: z.string().max(40_000),
   replaced_by: z.string().min(1).max(256),
   replaced_at: z.iso.datetime(),
@@ -12,7 +13,7 @@ const response = strictObject({
   interface_version: z.literal('valkama-planning-api'),
   work_item: strictObject({
     reference: z.string().min(1),
-    revision: z.number().int().positive(),
+    revision: positiveInt(true),
     description_versions: z.array(entry).max(20),
   }),
 })
