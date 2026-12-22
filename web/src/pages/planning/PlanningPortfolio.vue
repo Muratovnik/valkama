@@ -11,12 +11,15 @@
  *
  * Above the cards «New space» opens the space window empty, and each card of the main store
  * has its sign «Configure space» beside its name, which opens the window on that space; a
- * card of an attached store has none, as that store is opened read-only. Under the cards the
+ * card of an attached store has none, as that store is opened read-only. The cards rest at one
+ * height, and a card whose composition is unfolded grows alone (`useRestingCards`). Under the cards the
  * projects in no space are named (`UnplacedProjects`). The ways in are `data-part`
  * `new-space`, `configure` and `open-space`.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useRestingCards } from '@/pages/planning/composables/useRestingCards.ts'
 
 import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
@@ -62,6 +65,14 @@ function rank(space: PortfolioSpace) {
 }
 const ordered = computed(() => [...props.spaces].sort((a, b) => rank(a) - rank(b)))
 type PortfolioSpace = PlatformPlanningReady['spaces'][number]
+
+const cardKey = (space: PortfolioSpace) =>
+  `${space.space_ref.data_scope_id}:${space.space_ref.space_key}`
+const { open: unfolded, setOpen } = useRestingCards(
+  useTemplateRef<HTMLElement>('grid'),
+  () => props.spaces,
+)
+const isUnfolded = (space: PortfolioSpace) => unfolded.value.has(cardKey(space))
 
 const NUMBERS = ['triage', 'ready', 'active'] as const
 function board(space: PortfolioSpace, category: (typeof NUMBERS)[number]) {
@@ -121,10 +132,14 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
       />{{ t('spaceWindow.create') }}</VButton
     >
   </div>
-  <section class="portfolio-grid">
+  <section
+    ref="grid"
+    class="portfolio-grid"
+    :class="{ 'one-unfolded': unfolded.size }"
+  >
     <article
       v-for="space in ordered"
-      :key="`${space.space_ref.data_scope_id}:${space.space_ref.space_key}`"
+      :key="cardKey(space)"
       class="portfolio-space"
     >
       <header class="space-head">
@@ -156,7 +171,9 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
       <VDisclosure
         v-if="space.work_item_count !== null"
         class="space-composition"
+        :open="isUnfolded(space)"
         trailing
+        @update:open="(opened) => setOpen(cardKey(space), opened)"
       >
         <template #summary>{{ t('platform.planning.composition') }}</template>
         <div class="composition-body">
@@ -296,6 +313,24 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   grid-auto-rows: 1fr;
   gap: var(--space-3);
+}
+
+/* What one card unfolds is its own: the others keep the height they rest at. */
+.one-unfolded:not([data-measuring]) {
+  grid-auto-rows: auto;
+  align-items: start;
+
+  & .portfolio-space {
+    min-block-size: var(--size-card-rest);
+  }
+}
+
+[data-measuring] .space-composition {
+  --space-disclosure-gap: 0;
+
+  & .composition-body {
+    display: none;
+  }
 }
 
 .portfolio-space {

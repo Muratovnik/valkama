@@ -884,8 +884,9 @@ Show triage, ready and in progress as separate rows, counted as on the space's V
 page. Keep zero counts visible. Each row opens the space's board filtered by that category.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-Align the status rows across cards and give every card the height of the fullest one.
-Put the count of own cards under «Space contents». Show up to four project
+Align the status rows across cards and give every card the height of the fullest one
+at rest. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
+the others keep the height they rest at, and only the rows below move down. Show up to four project
 names on separate lines. For longer lists open all projects in a dialog.
 Each project opens the board narrowed to that project. Give the state labels
 the same starting edge as the space name, with the hover fill extending past it.
