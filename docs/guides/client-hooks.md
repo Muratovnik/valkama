@@ -118,9 +118,10 @@ In the work item, open **Notification delivery** below a comment, mention or ans
 Each entry identifies the receiving session and agent, the target item and the time.
 A confirmed hook output means the client hook wrote that entry; a long entry can be
 marked as an excerpt. A Codex queue result records the earlier wake attempt.
-Without a receipt, an answered or declined question shows that delivery is
-unconfirmed. Comments, replies and mentions show the section only when a receipt
-exists. These records cannot tell you whether the agent read the message.
+Below an entry whose notice failed to reach the queue, or may have failed, a line says
+so without opening the section. The section appears only when a receipt exists, and an
+entry without one says nothing about delivery. These records cannot tell you whether
+the agent read the message.
 
 ### Idle Codex notifications
 
