@@ -1519,6 +1519,24 @@ class DoctorAdapterTests(unittest.TestCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
+    def test_a_model_with_no_public_price_is_named_and_is_no_finding(self) -> None:
+        self.segment("codex-auto-review", None, input=100, output=4)
+        check = self.check()
+        self.assertEqual(
+            ("ok", "usage-prices-unlisted", {"models": "codex-auto-review", "count": 1}),
+            (check["status"], check["presentation"]["code"], check["presentation"]["parameters"]),
+        )
+        self.assertIn("codex-auto-review: 1 segment(s), 104 token(s)", check["detail"])
+        # Beside a model whose price is missing it is named, and not counted with it.
+        self.segment("gpt-unknown", None, output=5)
+        check = self.check()
+        self.assertEqual("warn", check["status"])
+        self.assertEqual(
+            {"count": 1, "models": "gpt-unknown: 1 segment(s), 5 token(s)"},
+            check["presentation"]["parameters"],
+        )
+        self.assertIn("codex-auto-review", check["detail"])
+
 
     def checks(self, *, git: str | None, refused: list[dict] | None = None) -> dict[str, dict]:
         def client_binary(client: str) -> str:

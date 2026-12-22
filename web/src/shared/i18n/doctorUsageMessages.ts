@@ -5,6 +5,11 @@ export const doctorUsageMessages = {
       title: 'Model prices — Available',
       detail: 'Every model that used tokens has a price.',
     },
+    'usage-prices-unlisted': {
+      title: 'Model prices — All public prices known',
+      detail:
+        'These models have no public price: {models}. The cost estimate leaves their work out; the token totals include it.',
+    },
     'usage-prices-missing': {
       title: 'Model prices — Incomplete',
       detail:
@@ -74,6 +79,11 @@ export const doctorUsageMessages = {
     'usage-prices': {
       title: 'Тарифы моделей — Известны',
       detail: 'Для каждой модели в отчёте найден тариф.',
+    },
+    'usage-prices-unlisted': {
+      title: 'Тарифы моделей — Все публичные цены известны',
+      detail:
+        'У этих моделей нет публичной цены: {models}. В оценку стоимости их работа не входит, в числе токенов она учтена.',
     },
     'usage-prices-missing': {
       title: 'Тарифы моделей — Не хватает данных',
