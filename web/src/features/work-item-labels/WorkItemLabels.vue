@@ -49,9 +49,17 @@ const field = useTemplateRef<{ show: () => void }>('field')
 
 const editing = ref(false)
 const known = injectSpaceLabels()
-/** The space's labels, and any the item carries that the space's read does not hold yet. */
+const offered = ref<readonly string[]>([])
+/**
+ * The space's labels, and any the item carries that the space's read does not hold yet. What
+ * the picker opened with stays in its place while it is open: a label taken off its last item
+ * leaves the space's labels at once, and the press that would put it back needs its row.
+ */
 const options = computed<ChoiceOption[]>(() =>
-  [...new Set([...known.value, ...props.labels])].map((label) => ({ value: label, label })),
+  [...new Set([...offered.value, ...known.value, ...props.labels])].map((label) => ({
+    value: label,
+    label,
+  })),
 )
 /** The picker's model is the item's labels, so each one stands checked in its list. */
 const chosen = computed(() => [...props.labels])
@@ -59,6 +67,7 @@ const removeLabel = (label: string) => t('compose.removeLabel', { label })
 const createLabel = (label: string) => t('compose.addLabel', { label })
 
 async function openPicker() {
+  offered.value = [...known.value, ...props.labels]
   editing.value = true
   await nextTick()
   field.value?.show()
