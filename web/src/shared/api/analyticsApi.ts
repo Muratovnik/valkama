@@ -173,6 +173,11 @@ const usageSchema = strictObject({
   }).optional(),
   unplaced: unplacedSchema,
   filter_items: filterItemsSchema,
+  /**
+   * In a read by task alone: the goals and stages with no row of their own over the tasks that
+   * have one, each with the time of those tasks.
+   */
+  trees: z.array(strictObject({ item: groupValueSchema, agent_seconds: seconds() })).optional(),
   comparison: strictObject({
     period: strictObject({ from: moment(), to: moment() }),
     total: usageTotalSchema,

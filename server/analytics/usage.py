@@ -79,6 +79,7 @@ import json
 import operator
 import sqlite3
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass, field
@@ -1817,6 +1818,32 @@ def _listing_lines(listed: Mapping[str | None, Tally]) -> list[dict]:
     ]
 
 
+def _trees(conn: sqlite3.Connection, window: _Window) -> list[dict]:
+    """The goals and stages with no row of their own over the items that have one, each with
+    the time of the rows under it, the most first: a filter takes such a goal with its
+    subtasks, so a reader that offers the rows alone cannot offer it."""
+
+    spent = {
+        key[0]: tally.milliseconds
+        for key, tally in window.groups.items()
+        if isinstance(key[0], str)
+    }
+    above: Counter[str] = Counter()
+    for item, parent in conn.execute(
+        "WITH RECURSIVE climb(item, id) AS (SELECT value, value FROM json_each(?)"
+        " UNION SELECT c.item, w.parent_id FROM climb c JOIN work_items w ON w.work_item_id = c.id"
+        " WHERE w.parent_id IS NOT NULL) SELECT item, id FROM climb WHERE id != item",
+        (json.dumps(sorted(spent)),),
+    ):
+        if parent not in spent:
+            above[parent] += spent[item]
+    values = named_values(conn, WORK_ITEM, above)
+    return [
+        {"item": values[item], "agent_seconds": milliseconds / 1000}
+        for item, milliseconds in sorted(above.items(), key=lambda one: (-one[1], one[0]))
+    ]
+
+
 def _read(
     conn: sqlite3.Connection,
     request: UsageQuery,
@@ -1897,6 +1924,8 @@ def _read(
         answer["listing"] = _listing_lines(found.listing)
     if background is not None:
         answer["background"] = background
+    if request.group_by == (WORK_ITEM,):
+        answer["trees"] = _trees(conn, main)
     if filtered := _items_named(request):
         # Only items with work of their own in the period have a row, and a goal seldom has:
         # a reader needs the name and the kind of what was filtered to say what the figures cover.

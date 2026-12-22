@@ -1,9 +1,10 @@
 /**
  * What the filter of one dimension offers, each choice under its name: «none» as the read admits
  * it — work on no task, a session's own run, a value nobody can place — except for the role, which
- * every stretch has; the values that spent anything in the period; and a value chosen that the
- * period did not spend, as one a pasted link names, under its id. The field that chooses and the
- * chip that shows a choice name a value from this one list, so the two never call it differently;
+ * every stretch has; the values that spent anything in the period, with the goals and stages over
+ * them (`offeredRows`); and a value chosen that the period did not spend, as one a pasted link
+ * names, under its id. The field that chooses and the chip that shows a choice name a value from
+ * this one list, so the two never call it differently;
  * the field says under a choice what its name leaves out (`valueDetail`), so two sessions of one
  * title or an account named by the owner can be told apart where they are chosen, and under a goal
  * or a stage that the filter takes in its subtasks, as its chip does (`treeName`).

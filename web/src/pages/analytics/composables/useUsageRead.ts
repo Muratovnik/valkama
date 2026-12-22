@@ -39,6 +39,7 @@ import type { SharedUsage, UsageScope } from '@/pages/analytics/composables/useS
 import { periodBounds, stepOf } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { PeriodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import { comparedBounds, comparedPeriod } from '@/pages/analytics/utils/comparedPeriod.ts'
+import { offeredRows } from '@/pages/analytics/utils/usageValues.ts'
 
 import { breakdownOf, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
@@ -92,7 +93,7 @@ const refreshing = (payload: Usage): PlatformUiState<Usage> => ({
   observed_at: new Date().toISOString(),
 })
 
-/** What a filter offers for one dimension: the values that spent anything in the period. */
+/** What a filter offers for one dimension: the values it finds work of in the period (`offeredRows`). */
 export type FilterValues = Pick<UsageRow, 'group'>[] | 'loading' | 'failed'
 
 /**
@@ -453,7 +454,7 @@ export function useUsageRead(options: {
             signal,
           )
           if (signal.aborted) return null
-          filterValues.value[dimension] = usage.rows
+          filterValues.value[dimension] = offeredRows(usage)
           offersFailed.value.delete(dimension)
           options.places.take([dimension], usage, scopeForOffer)
           return true

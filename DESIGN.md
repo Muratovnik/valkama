@@ -4495,7 +4495,9 @@ are the page's dimensions in the rail's order, the project left out inside a pro
 dimension's values are its «none» as the read admits it — «No task» for work on no item, «The
 session itself» for a session's own run, «Unknown» for a value nobody can place, and none for a
 role, which every stretch has — then the values that spent anything in the period, each named as
-the page names it; a value a link names that the period did not spend still stands, chosen,
+the page names it, and among the tasks each goal and stage over them that spent nothing of its
+own, in its place by the time of the work under it: offered by its own row alone, such a goal
+could be chosen from nowhere, though its filter shows its subtasks; a value a link names that the period did not spend still stands, chosen,
 under its id. A dimension's values are read when it is stepped into and again for a new period,
 and a filter set has its dimension's read to name its chip; the page used to read all ten at
 once to open its list. Several values of one dimension admit any of them, and the dimensions'
