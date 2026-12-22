@@ -6,83 +6,105 @@ import vueTscPackage from 'vue-tsc/package.json' with { type: 'json' }
 
 import { lockAvailable, lockedCommand, spawnInherited } from './heavyLock.ts'
 
-const tools = {
-  'eslint': {
-    bin: eslintPackage.bin.eslint,
-    manifest: 'eslint/package.json',
+/**
+ * Each full check with the kind of its lease and the programs that lease covers, in the order
+ * they run. The arguments given to npm go to the last program.
+ */
+const checks = {
+  eslint: {
     kind: 'web-eslint',
+    short: ['--print-config'],
+    programs: [{ manifest: 'eslint/package.json', bin: eslintPackage.bin.eslint, args: [] }],
   },
-  // Both the native compiler and the JS API used by Vue can install a tsc
-  // binary. Resolve the requested package directly, independent of npm order.
-  'tsc': {
-    bin: nativePackage.bin.tsc,
-    manifest: '@typescript/native/package.json',
+  typecheck: {
     kind: 'web-vue-tsc',
-  },
-  'vue-tsc': {
-    bin: vueTscPackage.bin['vue-tsc'],
-    manifest: 'vue-tsc/package.json',
-    kind: 'web-vue-tsc',
+    short: ['--dry', '--clean'],
+    programs: [
+      // Both the native compiler and the JS API used by Vue can install a tsc
+      // binary. Resolve the requested package directly, independent of npm order.
+      {
+        manifest: '@typescript/native/package.json',
+        bin: nativePackage.bin.tsc,
+        args: ['--project', 'tsconfig.native.json'],
+      },
+      { manifest: 'vue-tsc/package.json', bin: vueTscPackage.bin['vue-tsc'], args: ['--build'] },
+    ],
   },
 } as const
 
-type Tool = keyof typeof tools
+type Check = keyof typeof checks
 
-function command(tool: Tool, args: readonly string[]): string[] {
-  const { bin, manifest } = tools[tool]
-  const cli = fileURLToPath(new URL(bin, import.meta.resolve(manifest)))
-  return [process.execPath, cli, ...args]
+function programs(check: Check, args: readonly string[]): string[][] {
+  const all = checks[check].programs
+  return all.map(({ manifest, bin, args: own }, index) => {
+    const cli = fileURLToPath(new URL(bin, import.meta.resolve(manifest)))
+    return [process.execPath, cli, ...own, ...(index === all.length - 1 ? args : [])]
+  })
 }
 
-function shortRun(tool: Tool, args: readonly string[]): boolean {
+function shortRun(check: Check, args: readonly string[]): boolean {
   const stop = args.indexOf('--')
   const options = stop === -1 ? args : args.slice(0, stop)
-  const short = ['--help', '-h', '--version', '-v']
-  short.push(...(tool === 'eslint' ? ['--print-config'] : ['--dry', '--clean']))
-  return options.some((arg) => short.includes(arg))
+  const short = new Set<string>(['--help', '-h', '--version', '-v', ...checks[check].short])
+  return options.some((arg) => short.has(arg))
 }
 
-/** The full check takes its own lease unless it already runs as part of a leased job. */
+/**
+ * The commands of a full check, to run in order. The check takes one lease for all its programs
+ * unless it already runs as part of a leased job.
+ */
 export function staticCheck(
-  tool: Tool,
+  check: Check,
   args: readonly string[],
   leased: boolean,
   canLock: () => boolean,
-): { argv: string[]; note?: string } {
-  const direct = command(tool, args)
-  if (leased || shortRun(tool, args)) return { argv: direct }
+): { commands: string[][]; note?: string } {
+  const direct = programs(check, args)
+  if (leased || shortRun(check, args)) return { commands: direct }
   if (!canLock())
     return {
-      argv: direct,
-      note: `No Python here runs tests/heavy_gate.py: ${tool} runs without a lease at the heavy-process gate`,
+      commands: direct,
+      note: `No Python here runs tests/heavy_gate.py: ${check} runs without a lease at the heavy-process gate`,
     }
 
   // The gate expands {k} in its command. Keep a literal {k} in any npm argument intact.
   const payload = Buffer.from(JSON.stringify(args)).toString('base64')
-  return {
-    argv: lockedCommand(tools[tool].kind, [
-      process.execPath,
-      fileURLToPath(import.meta.url),
-      '--leased-command',
-      tool,
-      payload,
-    ]),
+  const leasedRun = [
+    process.execPath,
+    fileURLToPath(import.meta.url),
+    '--leased-command',
+    check,
+    payload,
+  ]
+  return { commands: [lockedCommand(checks[check].kind, leasedRun)] }
+}
+
+/** Runs the commands one after another; the first that fails ends the run with its exit code. */
+export async function runInOrder(
+  commands: readonly string[][],
+  run: (command: string[]) => Promise<number>,
+): Promise<number> {
+  for (const command of commands) {
+    const code = await run(command)
+    if (code !== 0) return code
   }
+  return 0
 }
 
 function main(args: string[]): Promise<number> {
   const leasedCommand = args[0] === '--leased-command'
-  const [tool, ...flags] = leasedCommand ? args.slice(1) : args
-  if (tool !== 'eslint' && tool !== 'tsc' && tool !== 'vue-tsc')
-    throw new Error(`Unknown static check: ${tool}`)
+  const [check, ...flags] = leasedCommand ? args.slice(1) : args
+  if (check !== 'eslint' && check !== 'typecheck') throw new Error(`Unknown static check: ${check}`)
   const options = { cwd: process.cwd(), env: process.env }
+  const run = (command: string[]) => spawnInherited(command, options)
   if (leasedCommand) {
     const forwarded = JSON.parse(Buffer.from(flags[0] ?? '', 'base64').toString('utf8')) as string[]
-    return spawnInherited(command(tool, forwarded), options)
+    return runInOrder(programs(check, forwarded), run)
   }
-  const run = staticCheck(tool, flags, Boolean(process.env.HEAVY_GATE_LEASE), lockAvailable)
-  if (run.note) process.stderr.write(`${run.note}\n`)
-  return spawnInherited(run.argv, options)
+  const leased = Boolean(process.env.HEAVY_GATE_LEASE)
+  const { commands, note } = staticCheck(check, flags, leased, lockAvailable)
+  if (note) process.stderr.write(`${note}\n`)
+  return runInOrder(commands, run)
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2))
