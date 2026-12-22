@@ -21,8 +21,10 @@
 
 import { executorOf, executorWords, holderGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 import type { Executor, SessionDoing } from '@/entities/work-item/utils/facetExecutor.ts'
+import { labelMarks } from '@/entities/work-item/utils/labelMarks.ts'
 import { stateMark } from '@/entities/work-item/utils/standingMark.ts'
 import type { StateSubject } from '@/entities/work-item/utils/standingMark.ts'
+import { isSummarized, summarizedMark } from '@/entities/work-item/utils/summarized.ts'
 import { withheldMark, withheldReason } from '@/entities/work-item/utils/withheld.ts'
 import type { HeldBackSubject } from '@/entities/work-item/utils/withheld.ts'
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -46,7 +48,7 @@ import type { IconName, SemanticStatePair } from '@/shared/lib/uiSystem.ts'
 export type FacetSurface =
   'tile' | 'list' | 'graph' | 'card' | 'finder' | 'chain' | 'lane' | 'preview'
 export type FacetId =
-  'kind' | 'priority' | 'state' | 'readiness' | 'labels' | 'holder' | 'parent' | 'steps'
+  'kind' | 'priority' | 'state' | 'readiness' | 'outcome' | 'labels' | 'holder' | 'parent' | 'steps'
 
 /**
  * What a surface knows of an item. A board, a list and a graph hold the whole
@@ -64,6 +66,7 @@ export type FacetSubject = Pick<WorkItemBrief, 'kind' | 'priority'> &
       | 'claim_state'
       | 'labels'
       | 'last_claim_ref'
+      | 'left_with_summary'
       | 'parent_id'
       | 'workable'
       | 'withheld'
@@ -216,6 +219,12 @@ const FACET_RULES: Readonly<Record<FacetId, Partial<Record<FacetSurface, FacetRu
     // Why an item is not moving, which its state does not say.
     preview: { form: 'glyph-word', only: ['waiting'] },
   },
+  // An open task nobody holds whose outcome is written looks like one never begun, and is
+  // done twice (`summarized.ts`). Said where work is chosen; the card shows the outcome itself.
+  outcome: {
+    tile: { form: 'glyph-word' },
+    list: { form: 'glyph-word' },
+  },
   labels: {
     tile: { form: 'chips', limit: 3 },
     list: { form: 'chips', limit: 2, minWidth: 900 },
@@ -258,7 +267,8 @@ const FACET_RULES: Readonly<Record<FacetId, Partial<Record<FacetSurface, FacetRu
  * The one order every surface reads a work item's marks in: what the item is —
  * its kind, then its number, which the host draws and `drawHead` places right
  * after the kind — then how much it asks (priority), where it stands (state,
- * readiness), its labels, who holds it, its parent and its steps. A host chooses
+ * an outcome already written, readiness), its labels, who holds it, its parent and
+ * its steps. A host chooses
  * which facets a run holds and never their order: `surfaceMarks` sorts them by
  * this list. Surfaces used to order them each their own way — the tile and the
  * list put the priority before the kind and both before the number, the hover
@@ -268,6 +278,7 @@ export const FACET_ORDER: readonly FacetId[] = [
   'kind',
   'priority',
   'state',
+  'outcome',
   'readiness',
   'labels',
   'holder',
@@ -390,7 +401,8 @@ function valueOf(facet: FacetId, item: FacetSubject, context: FacetContext): str
   if (facet === 'priority') return item.priority
   if (facet === 'state') return standingOf(item)
   if (facet === 'readiness') return readinessOf(item, context)
-  if (facet === 'labels') return item.labels?.length ? item.labels.join(',') : null
+  if (facet === 'outcome') return isSummarized(item) ? 'summarized' : null
+  if (facet === 'labels') return item.labels?.join(',') || null
   if (facet === 'holder') return holderRef(item) || null
   if (facet === 'parent')
     return item.parent_id && context.parentReference ? context.parentReference : null
@@ -553,37 +565,6 @@ function holderMark(
   }
 }
 
-function labelMarks(item: FacetSubject, rule: FacetRule, context: FacetContext): FacetMark[] {
-  const labels = item.labels ?? []
-  const room = Math.max(0, context.labelRoom ?? Infinity)
-  const limit = Math.min(rule.limit ?? Infinity, room)
-  const rest = labels.length - limit
-  const expanded = rest > 0 && context.labelsExpanded
-  const shown = expanded ? labels : labels.slice(0, limit)
-  const base = { facet: 'labels', glyph: null, tone: PLAIN } as const
-  const chips = shown.map<FacetMark>((label) => ({
-    ...base,
-    value: label,
-    form: rule.form,
-    text: { literal: label },
-    filter: { facet: 'labels', value: label },
-    quiet: false,
-  }))
-  if (rest <= 0) return chips
-  const text = expanded
-    ? { key: 'workItem.facet.lessLabels' }
-    : { key: 'workItem.facet.moreLabels', params: { count: rest } }
-  chips.push({
-    ...base,
-    value: `+${rest}`,
-    form: 'word',
-    text,
-    filter: null,
-    quiet: true,
-  })
-  return chips
-}
-
 /**
  * The marks one facet prints on one surface for one item: none, one, or a
  * chip per label. `action` facets print nothing here, because the surface says
@@ -604,6 +585,7 @@ export function facetMarks(
   if (facet === 'labels') return labelMarks(item, rule, context)
   if (facet === 'holder') return [holderMark(item, rule, surface, context)]
   if (facet === 'readiness') return readinessMarks(item, surface, context)
+  if (facet === 'outcome') return [summarizedMark(form)]
   if (facet === 'parent') return [parentMark(surface, form, context)]
   const count = steps(item)
   return [

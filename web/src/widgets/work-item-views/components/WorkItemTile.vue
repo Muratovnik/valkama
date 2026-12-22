@@ -6,7 +6,8 @@
  * The first line is the item's head and what stops it: a kind glyph when it is
  * not a plain task, the reference, a priority glyph when the priority is not the
  * ordinary medium — the order every surface reads an item in (`drawHead`) — and
- * on the right only an open blocker, «⛔ MAIN-12», or, on a tile that stands ready and
+ * on the right only what to know before taking it: an outcome already written on a task
+ * nobody holds, «⚑ Есть итог», an open blocker, «⛔ MAIN-12», or, on a tile that stands ready and
  * that the queue would still not give, a sign and a word for why, «✋ ждёт ответа», the
  * whole sentence its name (`withheld`). It never wraps; a mark short of room keeps its glyph. On a board by goal, a tile of work under a stage names that
  * stage on its second line, one line in the reference's tone, since the lane names
@@ -111,7 +112,7 @@ const id = useId()
 
 /** The runs of the tile, in reading order; the registry decides each mark. */
 const LEAD: readonly FacetId[] = ['kind', 'priority']
-const EXCEPTIONS: readonly FacetId[] = ['readiness']
+const EXCEPTIONS: readonly FacetId[] = ['readiness', 'outcome']
 const LABELS: readonly FacetId[] = ['labels']
 const FACTS: readonly FacetId[] = ['holder', 'steps']
 

@@ -42,7 +42,7 @@ type StateCategory = NonNullable<WorkItemBrief['state']>['category']
  */
 type ValueFacet = Exclude<
   WorkFilterToken['facet'],
-  'asked' | 'closed' | 'elsewhere' | 'held' | 'ready' | 'triage'
+  'asked' | 'closed' | 'elsewhere' | 'held' | 'ready' | 'summarized' | 'triage'
 >
 
 /** The id of «Closed in a period», a condition whose row steps into its periods. */
@@ -77,6 +77,7 @@ function tokenValue(token: WorkFilterToken, t: Translate, words?: FilterWords): 
     case 'held':
     case 'asked':
     case 'triage':
+    case 'summarized':
     case 'elsewhere': {
       return t(`workItem.facet.${token.facet}`)
     }

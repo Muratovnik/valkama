@@ -369,7 +369,10 @@ space it names, else that of the goal or stage it names in `within`, else the
 space whose project root holds the agent session's folder; `within`, `label` and
 `project` narrow that queue without reordering it. `list_work_items` lists each
 state in the same order, a row the queue would give carries its place there as
-`queue_order`, and a `rank` sent to place an item is refused. The exact rules
+`queue_order`, and a `rank` sent to place an item is refused. A task that nobody
+holds and that already has an outcome keeps its place and says «Has an outcome»
+on its tile and list row, and the filter offers the same words; a claim of it tells
+the agent so. Read the outcome before the work is done twice. The exact rules
 are in [the connection contract](../connection-contract.md#the-order-of-work).
 
 What an upgrade does to an existing store, and how to go back, is in

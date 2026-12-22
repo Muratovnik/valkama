@@ -9,7 +9,6 @@ import { tokenName, workFilterSource } from '@/features/work-filter/filterOption
 
 import {
   addToken,
-  lineageIn,
   matchesWorkFilter,
   negateToken,
   NO_PROJECT,
@@ -17,6 +16,7 @@ import {
   writeWorkFilter,
 } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
+import { lineageIn } from '@/entities/work-item/utils/workTree.ts'
 
 import { facetMenu } from '@/shared/ui/facetMenu.ts'
 
@@ -128,12 +128,13 @@ describe('the menu', () => {
       : menu(id).groups.find((group) => group.id === id)?.options
     )?.map((option) => [option.text, option.detail])
 
-  it('offers the five conditions first', () => {
+  it('offers the six conditions first', () => {
     expect(values('conditions')?.map(([text]) => text)).toEqual([
       'Workable',
       'Has an assignee',
       'Waiting for my answer',
       'Awaiting triage',
+      'Has an outcome',
       'From another space',
     ])
   })

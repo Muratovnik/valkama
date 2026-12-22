@@ -1183,6 +1183,9 @@ def _record(
         steps=steps,
     )
     record["workable"] = not record["withheld"]
+    # Only when it holds: what a reader choosing work should open before starting it.
+    if queue.left_with_summary(row, str(state["category"]), held="held" in record["withheld"]):
+        record["left_with_summary"] = True
     if page is not None:
         record["lapsed_claim"] = page.lapsed.get(identity)
     else:
@@ -1239,6 +1242,7 @@ CARD_FIELDS = (
     "returned",
     "workable",
     "withheld",
+    "left_with_summary",
     "projects",
     "claim_ref",
     "claim_state",

@@ -69,7 +69,8 @@ def _derived(item: Mapping[str, object]) -> dict:
 def _moved(item: dict) -> dict:
     """What a claim or a release did to the state, and what the caller must not miss.
 
-    `started` is a claim moving unstarted work into the active state; `requeued`
+    `started` is a claim moving unstarted work into the active state, with
+    `left_with_summary` when the task had a closing summary already; `requeued`
     a release putting work under way back in the queue; `released` the holder
     whose claim a move into a terminal state ended; `warnings` what the move's
     guards had to say, or why an item that should have moved did not;
@@ -137,7 +138,7 @@ def claimed(item: dict, _arguments: Mapping[str, object]) -> dict:
 
 def step_changed(item: dict, arguments: Mapping[str, object]) -> dict:
     """The one step a claim or tick touched, by the id the caller named or its start,
-    which the write found unique in the item."""
+    which the write found unique in the item, and a move of the state."""
 
     wanted = str(arguments["item_id"])
     step = next(entry for entry in item["checklist"] if str(entry["id"]).startswith(wanted))
@@ -150,6 +151,7 @@ def step_changed(item: dict, arguments: Mapping[str, object]) -> dict:
             "done_by": step["done_by"],
             "by_previous_holder": step["by_previous_holder"],
         },
+        **_moved(item),
         **_forced(item),
     }
 

@@ -133,6 +133,7 @@ export const OFFLINE_MODULE_FALLBACK: readonly ModuleManifest[] = Object.freeze(
       'held',
       'asked',
       'triage',
+      'summarized',
       // «Closed in a period», by the keys the period pages write theirs with.
       'period',
       'from',

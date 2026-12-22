@@ -220,6 +220,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
     /^Есть исполнитель/u,
     'Ждёт моего ответа',
     'Ждёт разбора',
+    'Есть итог',
     'Из другого пространства',
     'Закрыто за период',
   ])

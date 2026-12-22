@@ -778,7 +778,8 @@ TOOLS = [
         "One item. By default its card: reference, title, kind, priority, state, open,"
         " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
         " cancelled items still linked to block it, only when there are any), workable,"
-        " withheld, projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
+        " withheld, left_with_summary (only on an open task nobody holds that already has a"
+        " closing summary), projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
         " url, description, checklist (each condition with its id) and summary, and parts:"
         " every other part it has, with count and size. parts names what to read: "
         + ", ".join(read_model.PARTS[:-2])
@@ -893,7 +894,9 @@ TOOLS = [
         " labels when it has some;"
         " an accepted open goal or stage has state null and adds its container_state. A row"
         " the queue gives adds queue_order, its place in its space's queue; any other row"
-        " adds withheld, why the queue does not give it. With space, the list holds that"
+        " adds withheld, why the queue does not give it. left_with_summary marks an open task"
+        " nobody holds that already has a closing summary: read it before taking the task."
+        " With space, the list holds that"
         " space's items and other spaces' items that name one of its projects, marked"
         " other_space. project keeps the items that name that project, in every space"
         " unless space is given; a goal or stage names what a task under it names."
@@ -1034,7 +1037,9 @@ TOOLS = [
         " owner's answer returns it to ready), and a closed one until it is reopened."
         " Claiming a task in a triage, deferred or ready state starts it: it moves to the"
         " workflow's first active state it can reach, and the answer's started"
-        " names both states; with no active state to reach the claim is refused. One"
+        " names both states, and left_with_summary there says the task already had a closing"
+        " summary: read it before doing the work again; with no active state to reach the"
+        " claim is refused. One"
         " not under goals and stages that are all accepted and open is accepted by"
         " assignment. A blocked task stays blocked. Releasing an active task puts it back"
         " in the first ready state, named in requeued, unless one of its checklist steps"
@@ -1083,7 +1088,9 @@ TOOLS = [
         " Refused with queue_off where the owner hands out work by hand."
         " The claim starts the task as claim_work_item does. The answer names the root of"
         " each project the task changes in project_roots: read each one's instructions"
-        " before editing it. Answers with nothing when no task is workable; a record's"
+        " before editing it. started.left_with_summary in work_item says the task already had a"
+        " closing summary: read its summary before doing the work again."
+        " Answers with nothing when no task is workable; a record's"
         " withheld says why an item is not given."
         " The answer carries waiting when a person's words on a goal or stage above the"
         " work found nobody working there: read them before you start.",
@@ -2260,6 +2267,9 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
         row["queue_order"] = item["queue_order"]
     if item["withheld"]:
         row["withheld"] = item["withheld"]
+    # Its work may be done already: the summary is read before the task is taken.
+    if item.get("left_with_summary"):
+        row["left_with_summary"] = True
     # The space an item of another space lies in, where a space's list holds it.
     if item.get("other_space") is not None:
         row["other_space"] = item["other_space"]

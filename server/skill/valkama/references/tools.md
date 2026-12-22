@@ -148,6 +148,9 @@ says what it is:
 - `start_on_word`, on a goal or stage, says since when it
   [waits for the owner's word to start](work-model.md#a-goal-that-waits-for-the-owners-word),
   `null` when it does not.
+- `left_with_summary: true`, on a card and a list row, marks an open task nobody
+  holds that already has a closing summary: its work may be done. Read `summary`
+  before taking it; the queue still gives it in its usual place.
 - `lapsed_claim` (`holder`, `reason`, `at`) names whose claim the sweep released,
   why and when, until the next claim; a step marked `by_previous_holder` was
   ticked by that holder and waits for a tick that confirms it (see Claims).
@@ -181,8 +184,8 @@ await confirmation: check each and complete it, as the skill's Close section say
 | Tool | Also answers |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `applied` when it took `claim`, `checklist`, `links` or `group`; `started`; `split_from` and `moved_steps`, the ids of the steps it took, for a part split off a task, and `overridden` when `force` split it off another session's task; `waits_for_owner` (`action`, `point`, `question`, `what`) when the owner decides on it and it waits in `triage` for their answer |
-| `claim_work_item` | `started` when the claim moved the item to its active state; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `overridden` when `force` carried another holder's claim through |
+| `claim_work_item` | `started` (`from`, `to`) when the claim moved the item to its active state, with `left_with_summary: true` when the task already had a closing summary, to read before doing the work again; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `started`, `requeued` and `warnings` as `claim_work_item` gives them; `overridden` when `force` carried another holder's claim through |
 | `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
 | `merge_work_items` | `merged`: for each item, its `reference`, `state` and what it `moved` (`steps`, `comments`, `refs`, `commits`, `links`, `projects`) |
 
@@ -564,8 +567,10 @@ outside 1 to 1000.
 **The card** is what a write with `verbose: true` and `claim_ready_work_item`
 answer with too: `reference`, `title`, `kind`, `priority`, `state` (`key`,
 `name`, `category`; null for an accepted open goal or stage), `open`,
-`container_state`, `start_on_word` (a goal's or stage's only), `acceptance`, `started_at`, `waits_for`, `cancelled_blockers`
-(only when there are any), `workable`, `withheld`, `projects` (the projects the item changes, each with its `project_id`, the
+`container_state`, `start_on_word` (a goal's or stage's only), `acceptance`,
+`started_at`, `waits_for`, `cancelled_blockers` (only when there are any),
+`workable`, `withheld`, `left_with_summary` (only when it holds), `projects` (the
+projects the item changes, each with its `project_id`, the
 registry's `display_name`, null while the registry does not record it, and its
 `source`: `named`, `commits` or `migrated`; a goal's or stage's are those of
 every task under it), `claim_ref`, `claim_state`, `last_claim_ref`,

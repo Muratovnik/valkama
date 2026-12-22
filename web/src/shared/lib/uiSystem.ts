@@ -413,6 +413,8 @@ export type IconName =
   | 'holder'
   | 'parent'
   | 'steps'
+  // An outcome already written: the action that makes a report one, and the mark of a task left so.
+  | 'outcome'
 
 export function iconPolicy(_icon: IconName): 'lucide' {
   return 'lucide'

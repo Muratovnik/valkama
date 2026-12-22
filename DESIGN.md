@@ -2476,6 +2476,7 @@ space never lists another space's views.
 The filter panel holds the period, common conditions and facets together.
 «Waiting for my answer» selects tasks where an open question prevents a claim.
 «Awaiting triage» selects unreviewed work on this space's triage stack.
+«Has an outcome» selects open tasks nobody holds whose outcome is already written.
 «From another space» includes cards held elsewhere. Negate it to exclude them.
 «Workable» and «Has an assignee» can both be selected.
 
@@ -2559,7 +2560,7 @@ even for the bare choice lets its heading wrap, since that level gives way to no
 Cards do not reserve empty tag or source regions.
 A board tile prints exceptions, not defaults. Its first line is a kind glyph
 when the item is not a plain task, the reference, a priority glyph when the
-priority is not medium, and at its end only what stops the work — the open
+priority is not medium, and at its end only what to know before taking the work — the open
 blocker it waits on, drawn as its glyph and its reference («⛔ MAIN-12», named
 «Ждёт MAIN-12»); the line never wraps, and an exception short of room keeps
 its glyph and says its words on hover. A tile that stands ready and that the take-next
@@ -2571,6 +2572,14 @@ whole sentence, «Очередь её не выдаёт: она ждёт отв�
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
 line short of room keeps the sign. Elsewhere the column says why: work in triage, put off or
 at work is not ready, and a ready tile the queue gives is the norm and says nothing.
+An open task nobody holds whose outcome is already written says «⚑ Есть итог» at the end
+of that line, before a blocker or the queue's reason, in the quiet ink and with the sign the
+card gives an outcome: it stood among untouched work, and was done a second time. Its name
+and hover text say the work may be done and send the reader to «Итог задачи» on the card.
+Short of room beside such a mark, it folds to its sign first, so what stops the work keeps its
+word. It mutes nothing and adds no line, since the queue still gives the task. The list row says
+the same words under the title, beside an open blocker. Work under way or in review with an
+outcome is the ordinary course and says nothing; the server decides which tasks these are.
 Use the kind glyph with a name hint and an accessible name, including
 when there is room for the word. Name low priority beside its downward
 arrow when space permits. The shaft distinguishes it from a menu chevron.

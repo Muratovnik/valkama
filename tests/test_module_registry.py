@@ -141,6 +141,7 @@ class ModuleRegistryTests(unittest.TestCase):
                 "held",
                 "asked",
                 "triage",
+                "summarized",
                 "period",
                 "from",
                 "to",

@@ -389,7 +389,7 @@ test('every column folds to its count and reopens from the keyboard', async ({ p
   await expect(controls).toHaveText([
     'Triage1',
     'Deferred2',
-    'Ready4',
+    'Ready6',
     'In progress1',
     'Review0',
     'Blocked0',
