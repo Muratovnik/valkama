@@ -112,6 +112,7 @@ const counted = computed<VolumesNumber[]>(() => {
       figure: n(waiting.count),
       under: waitingAge,
       hint: [
+        waiting.sessions > 0 && t('volumes.numbers.waitingSessions', { n: n(waiting.sessions) }),
         waitingAge && t('volumes.numbers.oldestQuestion', { age: waitingAge }),
         opensWords(WAITING_TARGET),
       ]

@@ -50,7 +50,7 @@ function directory(more: number) {
           ...space,
           ...other,
           work_item_count: 0,
-          numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 0 },
+          numbers: { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
         })),
       ),
     ],

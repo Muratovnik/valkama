@@ -231,5 +231,6 @@
   "limit": 100,
   "total": 3,
   "has_more": false,
-  "triage_due": []
+  "triage_due": [],
+  "waiting": null
 }

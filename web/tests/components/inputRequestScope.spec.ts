@@ -21,11 +21,9 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
-import type { ChoiceOption } from '@/shared/ui/choiceControls'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
+import { chooseInMenu, inboxMenu, inboxTab } from '../support/inboxMenu.ts'
 import { requestEntry, requestList } from '../support/inputRequests.ts'
-import { present } from '../support/present.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -79,7 +77,7 @@ const SPACES = [
 
 const wrappers: ReturnType<typeof mount>[] = []
 
-/** The window under a root that holds its scope, as the shell does, and clears it on `all`. */
+/** The window under a root that holds its scope, as the shell does, and clears it for every space. */
 function hub(locale: 'en' | 'ru', scope: QuestionScope | null) {
   const counts: unknown[] = []
   const Root = defineComponent({
@@ -89,7 +87,7 @@ function hub(locale: 'en' | 'ru', scope: QuestionScope | null) {
       return { scope: ref(scope), counted: (value: unknown) => counts.push(value) }
     },
     template:
-      '<InputRequestsHub :open="true" :scope="scope" @all="scope = null" @narrow="scope = $event" @count="counted" />',
+      '<InputRequestsHub :open="true" :scope="scope" @narrow="scope = $event" @count="counted" />',
   })
   const wrapper = mount(Root, {
     attachTo: document.body,
@@ -144,69 +142,64 @@ describe('the questions window narrowed to a space', () => {
     }
     const { wrapper } = hub('en', null)
     await flushPromises()
-    async function choose(label: string) {
-      const chooser = wrapper.getComponent(ChoiceSelect)
-      expect(chooser.get('[role="combobox"]').attributes('aria-label')).toBe(
-        'Questions in all spaces',
-      )
-      const { options } = chooser.props() as { options: readonly ChoiceOption[] }
-      const option = present(
-        options.find((item) => item.label === label),
-        label,
-      )
-      chooser.vm.$emit('update:modelValue', option.value)
+    const choose = (label: string) => chooseInMenu(wrapper, 'space', label)
+    async function own(checked: boolean) {
+      const entry = inboxMenu(wrapper).find(({ key }) => key === 'own')
+      if (entry?.kind !== 'toggle') throw new Error('No setting for the space’s own cards')
+      expect(entry.checked).toBe(!checked)
+      entry.select(checked)
       await flushPromises()
     }
     async function reset() {
-      await present(
-        wrapper.findAll('button').find((item) => item.text() === 'All spaces'),
-        'reset',
-      ).trigger('click')
-      await flushPromises()
+      await choose('All spaces')
       expectEntries(all)
+      // With every space's cards on show there are none to leave out.
+      expect(inboxMenu(wrapper).some(({ key }) => key === 'own')).toBe(false)
     }
     expectEntries(all)
-    await choose('Questions in Requests space')
+    await choose('Requests space')
+    expect(chip()?.textContent.trim()).toBe('Requests space')
+    expectEntries([HERE, shared])
+    expect(vi.mocked(fetchInputRequests).mock.calls.at(-1)?.[0]?.scope).toEqual(TASK)
+    await own(true)
+    expect(document.body.textContent).toContain('Questions in Requests space')
     expect(vi.mocked(fetchInputRequests).mock.calls.at(-1)?.[0]?.scope).toEqual({
       ...TASK,
       ownQuestionsOnly: true,
     })
     expectEntries([HERE])
+    await own(false)
+    expectEntries([HERE, shared])
     await reset()
-    await choose('Questions in Far space')
+    await choose('Far space')
     expectEntries([shared, unrelated])
     await reset()
-    await choose('Questions in Quiet space')
+    await choose('Quiet space')
     expectEntries([])
     await reset()
-    await choose('On the board of Requests space')
-    expectEntries([HERE, shared])
-    expect(vi.mocked(fetchInputRequests).mock.calls.at(-1)?.[0]?.scope).toEqual(TASK)
-    expect(chip()?.textContent.trim()).toBe('Requests space')
   })
 
-  it.each([
-    { scope: BUGS, title: 'Findings across Requests space', chipName: 'Requests space' },
-    { scope: TOP_BUGS, title: 'Findings across all spaces', chipName: undefined },
-  ])(
-    'names only the space the whole stack belongs to — $title',
-    async ({ scope, title, chipName }) => {
-      const { wrapper } = hub('en', scope)
-      await flushPromises()
-      const select = (name: string) =>
-        present(
-          wrapper.findAll('[role="tab"]').find((tab) => tab.text() === name),
-          name,
-        ).trigger('click')
-      await select('Findings')
-      expect(chip()?.textContent.trim()).toBe(chipName)
-      expect(wrapper.text()).toContain(title)
-      expect(wrapper.text()).not.toContain('only on tasks of kind Bug')
-      expect(wrapper.text()).toContain('Project, kind and label filters do not apply.')
-      await select('Questions')
-      expect(chip()?.textContent).toContain('Bug · ui')
-    },
-  )
+  it('says that the findings are the whole space’s under a narrower filter', async () => {
+    vi.mocked(fetchInputRequests).mockResolvedValue({
+      ...requestList([HERE]),
+      triage_due: [
+        {
+          space_ref: HERE.target.space_ref,
+          space: { key: 'TASK', name: 'Requests space' },
+          count: 3,
+          oldest_at: '2026-10-20T10:00:00Z',
+        },
+      ],
+    })
+    const note = 'Findings of the whole space: project, kind and label filters do not apply.'
+    const { wrapper } = hub('en', BUGS)
+    await flushPromises()
+    await inboxTab(wrapper, 'Triage').trigger('click')
+    expect(wrapper.text()).toContain(note)
+    chip()?.click()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(note)
+  })
 
   it('lists the space’s board’s questions, read narrowed, names the space and counts every space’s', async () => {
     const { counts } = hub('en', TASK)
@@ -246,7 +239,6 @@ describe('the questions window narrowed to a space', () => {
     expect(shown()).toHaveLength(2)
     expect(shown()).toContain('Pick a region')
     expect(chip()).toBeNull()
-    expect(document.body.textContent).toContain('Questions in all spaces')
     expect(document.body.textContent).not.toContain('On the board of')
   })
 

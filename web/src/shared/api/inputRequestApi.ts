@@ -97,6 +97,8 @@ const entryIdentity = (entry: InputRequestEntry) =>
  */
 export async function fetchInputRequests(
   options: {
+    /** With `status` answered: only the answers in force given after this moment. */
+    answeredAfter?: string
     /**
      * A space as its board holds it, and its project: `other_spaces` and `project_id`; the
      * filter of tasks, of a space or of every space: `task_kind` and `task_label`.
@@ -115,6 +117,7 @@ export async function fetchInputRequests(
     ...Object.entries({
       scope_kind: target || space ? 'space' : 'global',
       ...(status === 'all' ? {} : { status }),
+      ...(options.answeredAfter ? { answered_after: options.answeredAfter } : {}),
       limit: String(PAGE),
       ...(target ? { ...serializePlanningTarget(target), reference: target.reference } : {}),
       ...(space ? { ...space, ...(scope?.ownQuestionsOnly ? {} : { other_spaces: 'true' }) } : {}),

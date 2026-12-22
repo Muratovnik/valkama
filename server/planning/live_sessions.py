@@ -238,6 +238,15 @@ def names(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, Nam
     }
 
 
+def folders(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str]:
+    """The folder that places each of these sessions that has a row, whole, by id."""
+
+    return {
+        str(row["id"]): sessions.session_folder(row)
+        for row in conn.execute(_SESSIONS, (json.dumps(sorted(set(session_ids))),))
+    }
+
+
 def titles(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str | None]:
     """The name of each of these sessions that has a row, as the frame names it, by id."""
 

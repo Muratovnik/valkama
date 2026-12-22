@@ -101,6 +101,7 @@
       ],
       "waiting_owner": {
         "count": 0,
+        "sessions": 0,
         "oldest": null
       },
       "unattached_commits": 1

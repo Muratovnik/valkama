@@ -749,15 +749,13 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   place-self: center end;
   margin-inline-end: var(--space-1);
 
-  /* The end of its own tab, both where the tab rests in the row and where it is held. */
+  /* It rests and holds where its tab does, drawn at that tab's end. */
   &.pinned {
-    --in-tab: calc(var(--size-strip-pinned) - var(--size-control-inline) - var(--space-1));
-
     position: sticky;
-    inset-inline-start: var(--in-tab);
-    margin-inline-start: var(--in-tab);
+    inset-inline-start: 0;
     z-index: 1;
     justify-self: start;
+    translate: calc(var(--size-strip-pinned) - var(--size-control-inline) - var(--space-1));
   }
 }
 

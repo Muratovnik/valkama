@@ -26,8 +26,9 @@ const spaces: PlatformPlanningReady['spaces'] = [
     space_ref: { data_scope_id: STORE, space_key: 'MAIN' },
     title: 'Main work',
     work_item_count: 12,
-    numbers: { triage: 4, ready: 3, active: 2, waiting_owner: 1 },
+    numbers: { triage: 4, ready: 3, active: 2, review: 0, blocked: 0, waiting_owner: 1 },
     numbers_absent: null,
+    changed_at: null,
     default_project: 'alpha',
     projects: [
       { project_id: 'alpha', display_name: 'Alpha' },
@@ -38,8 +39,9 @@ const spaces: PlatformPlanningReady['spaces'] = [
     space_ref: { data_scope_id: STORE, space_key: 'NEW' },
     title: 'New space',
     work_item_count: 0,
-    numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 0 },
+    numbers: { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
     numbers_absent: null,
+    changed_at: null,
     default_project: null,
     projects: [],
   },
@@ -52,6 +54,7 @@ const absent = (key: string, reason: 'old_store' | 'unreadable') => ({
   work_item_count: reason === 'unreadable' ? null : 5,
   numbers: null,
   numbers_absent: reason,
+  changed_at: null,
   default_project: null,
   projects: [],
 })
@@ -87,7 +90,14 @@ describe('«All spaces»', () => {
       {
         ...main,
         work_item_count: 12_345,
-        numbers: { triage: 0, ready: 23_456, active: 0, waiting_owner: 12_345 },
+        numbers: {
+          triage: 0,
+          ready: 23_456,
+          active: 0,
+          review: 0,
+          blocked: 0,
+          waiting_owner: 12_345,
+        },
       },
     ])
     expect(view.get('.space-count').text()).toContain(own)
@@ -101,15 +111,16 @@ describe('«All spaces»', () => {
       ...absent('LINK', 'old_store'),
       projects: [{ project_id: 'beta', display_name: 'Beta' }],
       numbers_absent: null,
+      changed_at: null,
       work_item_count: 0,
-      numbers: { triage: 0, ready: 1, active: 0, waiting_owner: 0 },
+      numbers: { triage: 0, ready: 1, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
     }
     const view = portfolio('en', [...spaces, shared])
     const card = view.findAll('article').find((entry) => entry.text().includes('LINK'))
     if (!card) throw new Error('expected the space sharing Beta')
     expect(card.text()).toContain('Own cards: 0')
     const board = card.get('[role="group"]')
-    expect(board.attributes('aria-label')).toBe('Board filters')
+    expect(board.attributes('aria-label')).toBe('Work by state')
     const ready = board.get('[data-number="ready"]')
     expect(ready.get('[data-part="figure"]').text()).toBe('1')
     await ready.trigger('click')
@@ -140,7 +151,10 @@ describe('«All spaces»', () => {
   it('puts questions before active work and idle spaces without conflating equal keys', async () => {
     const [main, empty] = spaces
     if (!main || !empty) throw new Error('expected a working and an empty space')
-    const active = { ...main, numbers: { triage: 0, ready: 0, active: 2, waiting_owner: 0 } }
+    const active = {
+      ...main,
+      numbers: { triage: 0, ready: 0, active: 2, review: 0, blocked: 0, waiting_owner: 0 },
+    }
     const waiting = {
       ...main,
       space_ref: { ...main.space_ref, data_scope_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
@@ -227,6 +241,7 @@ describe('«All spaces»', () => {
       work_item_count: null,
       numbers: null,
       numbers_absent: 'unreadable' as const,
+      changed_at: null,
       default_project: null,
       projects: [],
     }
@@ -250,6 +265,7 @@ describe('«All spaces»', () => {
       )
     expect(numbers).toEqual([
       [
+        ['waiting_owner', 'Awaiting answer', '1'],
         ['triage', 'Triage', '4'],
         ['ready', 'Ready', '3'],
         ['active', 'In progress', '2'],
@@ -275,9 +291,60 @@ describe('«All spaces»', () => {
     expect(card.get('.space-count').text()).toBe('Own cards: 12')
   })
 
+  it.each([
+    ['en', ['Awaiting answer', 'Review', 'Blocked'], 'Changed 5\u{A0}min\u{A0}ago'],
+    ['ru', ['Ждут ответа', 'Проверка', 'Заблокировано'], 'Изменено 5\u{A0}мин\u{A0}назад'],
+  ] as const)(
+    'says in %s what waits for the owner and when the work changed',
+    (locale, labels, ago) => {
+      vi.useFakeTimers({ now: new Date('2026-03-05T12:05:00Z') })
+      const [main, empty] = spaces
+      if (!main || !empty) throw new Error('expected two spaces')
+      const asking = {
+        ...main,
+        changed_at: '2026-03-05T12:00:00Z',
+        numbers: { triage: 0, ready: 0, active: 0, waiting_owner: 7, review: 2, blocked: 30 },
+      }
+      const [first, second] = portfolio(locale, [asking, empty]).findAll('.portfolio-space')
+      vi.useRealTimers()
+      expect(
+        first
+          ?.findAll('[data-number]')
+          .map((row) => row.findAll('[data-part]').map((part) => part.text())),
+      ).toEqual([
+        [labels[0], '7'],
+        [labels[1], '2'],
+        [labels[2], '30'],
+        ...['triage', 'ready', 'active'].map((key) => [
+          first?.get(`[data-number="${key}"] [data-part="label"]`).text(),
+          '0',
+        ]),
+      ])
+      expect(first?.get('[data-part="changed"]').text()).toBe(ago)
+      // A zero of these takes no row, and an empty space names no change.
+      expect(second?.findAll('[data-number]')).toHaveLength(3)
+      expect(second?.find('[data-part="changed"]').exists()).toBe(false)
+    },
+  )
+
+  it('opens what waits in the questions window on that space, and the rest on its board', async () => {
+    const [main] = spaces
+    if (!main?.numbers) throw new Error('expected a space')
+    const view = portfolio('en', [{ ...main, numbers: { ...main.numbers, review: 1, blocked: 1 } }])
+    await view.get('[data-number="waiting_owner"]').trigger('click')
+    expect(view.emitted('requests')).toEqual([
+      [{ space: main.space_ref, project: null, kinds: [], labels: [] }],
+    ])
+    expect(view.emitted('go')).toBeUndefined()
+    await view.get('[data-number="review"]').trigger('click')
+    await view.get('[data-number="blocked"]').trigger('click')
+    expect(view.emitted('go')).toEqual([route('MAIN', 'review'), route('MAIN', 'blocked')])
+  })
+
   it('names the states in Russian', () => {
     const [card] = portfolio('ru').findAll('.portfolio-space')
     expect(card?.findAll('[data-part="label"]').map((label) => label.text())).toEqual([
+      'Ждут ответа',
       'Не разобрано',
       'Готово к работе',
       'В работе',

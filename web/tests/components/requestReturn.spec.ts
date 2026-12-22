@@ -81,6 +81,7 @@ async function review({ sequence = false } = {}) {
       partial: false,
       result: requestList([entry]),
       sequence,
+      waitingTab: 'accept',
       waiting: new Set(entries.map((one) => requestIdentity(one))),
       onDraft: (id: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }

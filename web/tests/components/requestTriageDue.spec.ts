@@ -26,6 +26,7 @@ import { i18n, messages } from '@/shared/i18n/index.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import group from '../fixtures/server/request-triage-group.json'
+import { chooseInMenu, inboxChoice, inboxMenu } from '../support/inboxMenu.ts'
 import {
   answered,
   requestEntry,
@@ -99,7 +100,6 @@ const buttonNamed = (wrapper: VueWrapper, label: string) =>
     wrapper.findAll('button').find((button) => button.text() === label),
     label,
   )
-const view = '[role="radiogroup"][aria-label="Question view"]'
 const steps = '[role="group"][aria-label="One question at a time"]'
 
 beforeEach(() => {
@@ -118,10 +118,10 @@ describe('the triage reminder', () => {
     list.coverage.push(unavailableSource('BROKEN', 'store_not_attached'))
     const wrapper = hub({ ...list, triage_due: [MAIN] })
     await flushPromises()
-    const tab = section(wrapper, 'Findings')
+    const tab = section(wrapper, 'Triage')
     await tab.trigger('click')
     const panel = wrapper.get(`[role="tabpanel"][aria-labelledby="${tab.attributes('id')}"]`)
-    expect(tab.text()).toBe('Findings (120+)')
+    expect(tab.text()).toBe('Triage 120+')
     expect(panel.text()).toContain('BROKEN: Store not attached')
     expect(panel.text()).toContain('120 awaiting triage')
     vi.mocked(fetchInputRequests).mockResolvedValue({
@@ -130,7 +130,7 @@ describe('the triage reminder', () => {
     })
     await wrapper.get('button[aria-label="Refresh"]').trigger('click')
     await flushPromises()
-    expect(section(wrapper, 'Findings').text()).toBe('Findings (121)')
+    expect(section(wrapper, 'Triage').text()).toBe('Triage 121')
     expect(panel.text()).not.toContain('BROKEN')
   })
 
@@ -139,7 +139,7 @@ describe('the triage reminder', () => {
     list.coverage.push(unavailableSource('BROKEN', 'store_not_attached'))
     const wrapper = hub(list)
     await flushPromises()
-    const tab = section(wrapper, 'Findings')
+    const tab = section(wrapper, 'Triage')
     await tab.trigger('click')
     const panel = wrapper.get(`[role="tabpanel"][aria-labelledby="${tab.attributes('id')}"]`)
     expect(panel.text()).toContain('No findings are due in the sources checked.')
@@ -155,7 +155,7 @@ describe('the triage reminder', () => {
     expect(wrapper.emitted('count')?.at(-1)).toEqual(['unknown'])
     expect(wrapper.text()).toContain('Questions could not be refreshed.')
     expect(wrapper.text()).not.toContain('No questions in the sources checked.')
-    const tab = section(wrapper, 'Findings')
+    const tab = section(wrapper, 'Triage')
     await tab.trigger('click')
     const panel = wrapper.get(`[role="tabpanel"][aria-labelledby="${tab.attributes('id')}"]`)
     expect(panel.text()).toContain('Could not refresh findings.')
@@ -189,7 +189,7 @@ describe('the triage reminder', () => {
     await flushPromises()
     // The question the read holds is drawn, so the line's absence is not an empty window's.
     expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
-    expect(wrapper.find(view).exists()).toBe(false)
+    expect(inboxMenu(wrapper)).toEqual([])
     expect(wrapper.find('.request-recommended').exists()).toBe(false)
     expect(lines(wrapper)).toEqual([])
   })
@@ -199,23 +199,36 @@ describe('the triage reminder', () => {
     triage.request.created_at = '2026-11-18T10:00:00Z'
     const wrapper = hub({ ...requestList([requestEntry(), triage]), triage_due: [MAIN] })
     await flushPromises()
-    expect(wrapper.get(view).get('[aria-checked="true"]').text()).toBe('List')
-    await section(wrapper, 'Choice').trigger('click')
+    expect(inboxChoice(wrapper, 'view')?.value).toBe('list')
+    expect(inboxChoice(wrapper, 'kind')?.options.map(({ label }) => label)).toEqual([
+      'All',
+      'Choice 1',
+      'Triage 1',
+    ])
+    await chooseInMenu(wrapper, 'kind', 'Choice 1')
     expect(wrapper.get('[data-request-waiting]').isVisible()).toBe(true)
-    await section(wrapper, 'Findings').trigger('click')
+    await section(wrapper, 'Triage').trigger('click')
     expect(wrapper.get('[data-request-waiting]').isVisible()).toBe(false)
     expect(wrapper.get('[data-triage-due]').isVisible()).toBe(true)
-    await section(wrapper, 'Questions').trigger('click')
-    expect(section(wrapper, 'Choice').attributes('aria-selected')).toBe('true')
+    expect(inboxMenu(wrapper)).toEqual([])
+    await section(wrapper, 'Answer').trigger('click')
+    expect(inboxChoice(wrapper, 'kind')?.value).toBe('choice')
     expect(wrapper.get('[data-request-waiting]').isVisible()).toBe(true)
-    expect(wrapper.find(view).exists()).toBe(false)
-    await section(wrapper, 'Triage').trigger('click')
+    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
+    await chooseInMenu(wrapper, 'kind', 'Triage 1')
     expect(wrapper.get('[data-triage-due]').isVisible()).toBe(false)
-    expect(wrapper.find(view).exists()).toBe(false)
-    await section(wrapper, 'All').trigger('click')
-    await buttonNamed(wrapper, 'One at a time').trigger('click')
+    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
+    // The narrowing stands over the list, and removing it there brings every kind back.
+    const chip = wrapper.get<HTMLElement>('[data-part="kind"]')
+    expect(chip.text()).toBe('Triage 1')
+    chip.element.focus()
+    await chip.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-part="kind"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(section(wrapper, 'Answer').element)
+    await chooseInMenu(wrapper, 'view', 'One at a time')
     expect(wrapper.findComponent(SequenceDecision).exists()).toBe(true)
-    await section(wrapper, 'Triage').trigger('click')
+    await chooseInMenu(wrapper, 'kind', 'Triage 1')
     expect(wrapper.findComponent(SequenceDecision).exists()).toBe(false)
     expect(wrapper.find('[data-findings]').exists()).toBe(true)
   })
@@ -231,15 +244,9 @@ describe('the triage reminder', () => {
     })
     await flushPromises()
     const control = (label: string) => buttonNamed(wrapper, label)
-    const triageTab = () =>
-      present(
-        wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Triage 2'),
-        'Triage 2',
-      )
-    expect(wrapper.text()).not.toContain('Waiting for an answer: 3')
-    await triageTab().trigger('click')
-    await control('One at a time').trigger('click')
-    expect(wrapper.get(view).get('[aria-checked="true"]').text()).toBe('One at a time')
+    await chooseInMenu(wrapper, 'kind', 'Triage 2')
+    await chooseInMenu(wrapper, 'view', 'One at a time')
+    expect(inboxChoice(wrapper, 'view')?.value).toBe('single')
     const navigation = () => wrapper.get(steps)
     const activeId = () => wrapper.get('[data-visible-request]').attributes('data-visible-request')
     const firstId = activeId()
@@ -258,31 +265,31 @@ describe('the triage reminder', () => {
     const day = '2099-01-21'
     await wrapper.get('input[type="date"]').setValue(day)
 
-    await control('List').trigger('click')
-    await control('One at a time').trigger('click')
+    await chooseInMenu(wrapper, 'view', 'List')
+    await chooseInMenu(wrapper, 'view', 'One at a time')
     await control('Next question').trigger('click')
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
     expect(decision().props()).toMatchObject({ modelValue: 'later' })
     expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(day)
 
-    await control('Choice 1').trigger('click')
-    expect(wrapper.find(view).exists()).toBe(false)
+    await chooseInMenu(wrapper, 'kind', 'Choice 1')
+    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
     expect(wrapper.find(steps).exists()).toBe(false)
     expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
     expect(wrapper.text()).not.toContain('Question 1 of 1')
-    await triageTab().trigger('click')
+    await chooseInMenu(wrapper, 'kind', 'Triage 2')
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
 
-    await section(wrapper, 'Findings').trigger('click')
+    await section(wrapper, 'Triage').trigger('click')
     await control('Show findings').trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
     await flushPromises()
 
-    expect(triageTab().attributes('aria-selected')).toBe('true')
+    expect(inboxChoice(wrapper, 'kind')?.value).toBe('triage')
     expect(navigation().get('[role="status"]').text()).toBe('Question 2 of 2')
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
@@ -297,7 +304,7 @@ describe('the triage reminder', () => {
     const wrapper = hub(requestList([first, last]))
     await flushPromises()
     const press = (label: string) => buttonNamed(wrapper, label).trigger('click')
-    await press('One at a time')
+    await chooseInMenu(wrapper, 'view', 'One at a time')
     expect(wrapper.get(steps).text()).toContain('Question 1 of 2')
     await answer(wrapper, 'Yes')
     vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
@@ -310,7 +317,7 @@ describe('the triage reminder', () => {
       first.request.request_id,
       expect.any(AbortSignal),
     )
-    expect(wrapper.find(view).exists()).toBe(false)
+    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
     expect(wrapper.find(steps).exists()).toBe(false)
     expect(wrapper.get('.request-state').text()).toMatch(/^You answered/u)
     expect(wrapper.get('[data-request-waiting]').text()).toContain('Older question')
@@ -333,11 +340,11 @@ describe('the triage reminder', () => {
   it('never draws the empty question message over findings, even if the answer list is empty', async () => {
     const wrapper = hub({ ...requestList([]), triage_due: [MAIN, ALPHA] })
     await flushPromises()
-    await section(wrapper, 'Findings').trigger('click')
+    await section(wrapper, 'Triage').trigger('click')
     expect(lines(wrapper)).toHaveLength(2)
     expect(wrapper.get('[data-triage-due]').isVisible()).toBe(true)
-    expect(section(wrapper, 'Findings').attributes('aria-selected')).toBe('true')
-    const questions = section(wrapper, 'Questions').attributes('id')
+    expect(section(wrapper, 'Triage').attributes('aria-selected')).toBe('true')
+    const questions = section(wrapper, 'Answer').attributes('id')
     expect(wrapper.get(`[aria-labelledby="${questions}"]`).isVisible()).toBe(false)
   })
 
@@ -370,7 +377,7 @@ describe('the triage reminder', () => {
   it('asks for the board of its own space, narrowed to the cards it counts, in either language', async () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN, ALPHA] })
     await flushPromises()
-    await section(wrapper, 'Findings').trigger('click')
+    await section(wrapper, 'Triage').trigger('click')
     const show = (key: string) => wrapper.get(`[data-triage-due="${key}"] button`)
     expect(show('ALPHA').text()).toBe('Show findings')
     expect(show('ALPHA').attributes('aria-label')).toBe('Show findings of Alpha')
@@ -396,7 +403,7 @@ describe('the triage reminder', () => {
 
     const ru = hub({ ...requestList(), triage_due: [MAIN] }, 'ru')
     await flushPromises()
-    await section(ru, 'Находки').trigger('click')
+    await section(ru, 'Разобрать').trigger('click')
     const button = ru.get('[data-triage-due="MAIN"] button')
     expect([button.text(), button.attributes('aria-label')]).toEqual([
       'Показать находки',

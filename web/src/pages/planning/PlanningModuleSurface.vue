@@ -71,6 +71,7 @@ import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
+import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
@@ -121,6 +122,7 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
+  'requests': [scope: QuestionScope]
   'state': [state: Record<string, string | number | boolean>]
 }>()
 
@@ -520,9 +522,7 @@ const {
 
 async function refresh() {
   if (portfolioShown.value) {
-    await directory.load()
-    if (!['empty', 'ready'].includes(directory.state.value.status))
-      throw new Error('Planning directory refresh failed')
+    await directory.refresh()
     return
   }
   await loadPlanning(true)
@@ -544,6 +544,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     @retry="directory.load"
     @go="emit('go', $event)"
     @open-space="(space) => emit('open-space', space)"
+    @requests="emit('requests', $event)"
   />
 
   <div

@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
-import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { requestEntry, requestList, waitingOf } from '../support/inputRequests.ts'
 import { spaceRef, workItem, workItemRef } from './planningFixtures.ts'
 
 type Request = InputRequestEntry['request']
@@ -166,6 +166,7 @@ export async function installQuestions(page: Page, entries: InputRequestEntry[])
             limit,
             total: items.length,
             has_more: offset + limit < items.length,
+            waiting: offset || status !== 'pending' ? null : waitingOf(items),
             coverage: [{ space_ref: spaceRef, status: 'searched', reason: null }],
           },
         })

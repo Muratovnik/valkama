@@ -11,6 +11,7 @@
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
+import { inboxTab } from './inboxPage.ts'
 import { everyKind, groupProposing, ofPurpose, openKinds } from './questionKindsPage.ts'
 import { expectInside } from './requestRow.ts'
 import { test } from './test.ts'
@@ -51,11 +52,18 @@ for (const locale of ['ru', 'en'] as const)
       const entries = [...everyKind(), movedIn()]
       const { dialog } = await openKinds(page, entries, width)
       const records = dialog.locator('.request-card')
-      await expect(records).toHaveCount(entries.length)
-      for (let at = 0; at < entries.length; at += 1) {
-        const record = records.nth(at)
-        await record.scrollIntoViewIfNeeded()
-        await endsRow(record, `${locale} ${width}px, record ${at + 1}`)
+      // The result in review stands in a tab of its own.
+      for (const [tab, count] of [
+        ['accept', 1],
+        ['answer', entries.length - 1],
+      ] as const) {
+        await inboxTab(dialog, tab).click()
+        await expect(records).toHaveCount(count)
+        for (let at = 0; at < count; at += 1) {
+          const record = records.nth(at)
+          await record.scrollIntoViewIfNeeded()
+          await endsRow(record, `${locale} ${width}px, ${tab}, record ${at + 1}`)
+        }
       }
       // The answer in the menu asks first, in the boxes beside it, and the row keeps them.
       const moved = records.filter({

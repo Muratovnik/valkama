@@ -13,8 +13,8 @@ estimates, read once for the goals and the table alike (`Reading`). The
 counts by category are the first section: work in an open category is counted as
 it stands now, with the card longest in it, and work that came to be completed or
 cancelled is counted when it came to stand there inside the period. Beside them
-stand the questions waiting for the owner on the scope's items, by the one rule of a
-question to the owner (`questions.open_on`), and the commits on no card of the
+stands what waits for the owner on the scope's items, by the one rule the questions
+window and the side panel count it by (`awaiting`), and the commits on no card of the
 scope's projects, or of the whole store, as the total of their list
 (`commits.unattached`). The goals come next: the open ones and those closed in the
 period, each with what it took over all its time and its stages under it
@@ -45,7 +45,7 @@ service writes alone: usage, the owner's decisions and the commits are written t
 the goals, the work outside goals, the flow, the estimates and the commits on no card are
 its own, which the read says while an attached store it counts holds work
 (`attached_work`), and a space of an attached store is refused rather than counted
-short. The four numbers of a space's card in the portfolio count no
+short. The numbers of a space's card in the portfolio count no
 usage, and are counted in the store that holds the space (`portfolio_numbers`),
 unless an earlier build wrote it.
 """
@@ -55,12 +55,13 @@ from __future__ import annotations
 import contextlib
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import NamedTuple
 
 from ..projects import project_registry, scopes
 from ..store_identity.metadata import read_store_metadata
 from . import (
+    awaiting,
     commits,
     estimates,
     goal_volumes,
@@ -113,6 +114,12 @@ class Scope(NamedTuple):
 
     def where(self) -> str:
         return " AND ".join(self.clauses) if self.clauses else "1 = 1"
+
+    def awaited(self, *, filtered: bool = False) -> awaiting.Scope:
+        """The scope as `awaiting` keeps the waiting sessions by it."""
+
+        key = None if self.space is None else str(self.space["key"])
+        return awaiting.Scope(self.clauses, self.parameters, key, self.project, filtered)
 
 
 class Request(NamedTuple):
@@ -288,26 +295,54 @@ def portfolio_numbers(
     space: sqlite3.Row,
     *,
     listing: project_registry.RegistryResult | None = None,
+    waiting: Sequence[awaiting.Session] = (),
 ) -> dict[str, int] | None:
-    """The four numbers a space's card in the portfolio shows, or None for a store of before.
+    """The numbers a space's card in the portfolio shows, or None for a store of before.
 
-    The work counts follow the board and Volumes: `triage`, every card waiting to be taken up, tasks,
-    goals and stages; `ready` and `active`, the tasks; and `waiting_owner`, the
-    questions open for the owner on its own items only, even with shared projects.
+    Each is the number the space's Volumes page shows, on the items the space's board
+    holds: every card in `triage`, tasks, goals and stages; the tasks `ready`, `active`,
+    in `review` and `blocked`; and `waiting_owner`, what waits for the owner there
+    (`awaiting`), its sessions out of `waiting`, which one read of the portfolio takes once.
     """
 
     if not holds_the_work_model(conn):
         return None
     scope = space_scope(conn, space, listing=listing)
-    own = space_scope(conn, space, other_spaces=False, listing=listing)
     counted = category_counts(conn, scope)
+
     triage = counted["triage"]
+    asked = questions.open_on(conn, scope.where(), scope.parameters)
+    sessions = awaiting.within(conn, waiting, scope.awaited())
     return {
         "triage": triage["tasks"] + triage["goals"] + triage["stages"],
         "ready": counted["ready"]["tasks"],
         "active": counted["active"]["tasks"],
-        "waiting_owner": len(questions.open_on(conn, own.where(), own.parameters)),
+        "review": counted["review"]["tasks"],
+        "blocked": counted["blocked"]["tasks"],
+        "waiting_owner": awaiting.tally(_purposes(asked), len(sessions))["count"],
     }
+
+
+def changed_at(
+    conn: sqlite3.Connection,
+    space: sqlite3.Row,
+    *,
+    listing: project_registry.RegistryResult | None = None,
+) -> str | None:
+    """When a card the space's board holds last changed; None for a space that holds none."""
+
+    scope = space_scope(conn, space, listing=listing)
+    row = conn.execute(
+        f"SELECT MAX(i.updated_at) FROM work_items i WHERE {scope.where()}",  # noqa: S608 - fixed conditions
+        scope.parameters,
+    ).fetchone()
+    return None if row[0] is None else str(row[0])
+
+
+def _purposes(asked: Iterable[sqlite3.Row]) -> list[object]:
+    """What each open question asks for; a store of before may keep no purpose."""
+
+    return [dict(row).get("purpose") for row in asked]
 
 
 def _store_path(conn: sqlite3.Connection) -> str:
@@ -436,22 +471,32 @@ def _categories(conn: sqlite3.Connection, request: Request, task_labels: set[str
     ]
 
 
-def _waiting_owner(
-    conn: sqlite3.Connection, scope: Scope, beside: Sequence[sqlite3.Connection] = ()
-) -> dict:
-    """The questions open for the owner on the scope's items, and the one asked first, in
-    `conn` and the stores `beside` it. A store beside it that cannot answer is left out,
-    as the questions window skips it."""
+def _waiting_owner(conn: sqlite3.Connection, request: Request) -> dict:
+    """What waits for the owner in the scope (`awaiting`), in `conn` and the stores beside
+    it: how many, how many of them are sessions waiting in their client, and the question
+    asked first. A store beside it that cannot answer is left out, as the questions window
+    skips it."""
 
+    scope = request.matching()
     asked = [(conn, row) for row in questions.open_on(conn, scope.where(), scope.parameters)]
-    for store in beside:
+    for store in request.beside:
         try:
             found = questions.open_on(store, scope.where(), scope.parameters)
         except sqlite3.Error:
             continue
         asked.extend((store, row) for row in found)
+    narrowed = scope.awaited(filtered=request.work_filter is not None)
+    sessions = awaiting.within(conn, awaiting.sessions(conn), narrowed)
+    return {
+        "count": awaiting.tally(_purposes(row for _, row in asked), len(sessions))["count"],
+        "sessions": len(sessions),
+        "oldest": _asked_first(asked),
+    }
+
+
+def _asked_first(asked: Sequence[tuple[sqlite3.Connection, sqlite3.Row]]) -> dict | None:
     if not asked:
-        return {"count": 0, "oldest": None}
+        return None
     holder, first = min(
         asked,
         key=lambda pair: (
@@ -461,12 +506,9 @@ def _waiting_owner(
     )
     item = read_model.item_by_id(holder, str(first["work_item_id"]))
     return {
-        "count": len(asked),
-        "oldest": {
-            "request_id": str(first["request_id"]),
-            "reference": read_model.reference(holder, item),
-            "since": str(first["created_at"]),
-        },
+        "request_id": str(first["request_id"]),
+        "reference": read_model.reference(holder, item),
+        "since": str(first["created_at"]),
     }
 
 
@@ -500,7 +542,7 @@ def _counts(reading: Reading) -> dict:
     return {
         "categories": categories,
         "task_labels": sorted(labels),
-        "waiting_owner": _waiting_owner(conn, request.matching(), request.beside),
+        "waiting_owner": _waiting_owner(conn, request),
         "unattached_commits": _unattached_commits(conn, request.scope),
     }
 

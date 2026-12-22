@@ -650,7 +650,7 @@ class WaitingTests(VolumesCase):
         )
         self.assertEqual(4, self.volumes()["counts"]["waiting_owner"]["count"])
         self.assertEqual(
-            {"count": 0, "oldest": None},
+            {"count": 0, "sessions": 0, "oldest": None},
             self.volumes("MAIN", "lib")["counts"]["waiting_owner"],
         )
 
@@ -836,7 +836,9 @@ class FilterTests(VolumesCase):
         empty = self.volumes("MAIN", label="docs")
         self.assertEqual({"kinds": [], "labels": ["docs"]}, empty["filter"])
         self.assertEqual(0, sum(row["tasks"] for row in empty["counts"]["categories"]))
-        self.assertEqual({"count": 0, "oldest": None}, empty["counts"]["waiting_owner"])
+        self.assertEqual(
+            {"count": 0, "sessions": 0, "oldest": None}, empty["counts"]["waiting_owner"]
+        )
         self.assertEqual(
             (0, [], []),
             tuple(empty["outside"][part] for part in ("tasks", "by_project", "by_label")),

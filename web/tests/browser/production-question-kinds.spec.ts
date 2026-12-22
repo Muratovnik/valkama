@@ -13,6 +13,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { chooseInMenu, inboxTab, offeredInMenu } from './inboxPage.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { WORDS } from './questionGroupsPage.ts'
 import { everyKind, ofPurpose, openKinds } from './questionKindsPage.ts'
@@ -83,6 +84,7 @@ for (const width of WIDTHS) {
     await expect(choice.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
     for (const kind of KINDS) {
       const one = record(kind.prompt)
+      await inboxTab(dialog, kind.prompt === 'The review question' ? 'accept' : 'answer').click()
       // What a kind reads from its card is read once its record comes into view.
       await one.scrollIntoViewIfNeeded()
       await expect(one.getByRole('radio')).toHaveCount(0)
@@ -104,6 +106,7 @@ for (const width of WIDTHS) {
       'objects: Two thirds are done.',
     )
 
+    await inboxTab(dialog, 'accept').click()
     await record('The review question')
       .getByRole('button', { name: 'Accept the result', exact: true })
       .click()
@@ -116,13 +119,13 @@ for (const width of WIDTHS) {
     // Cancel asks first: its first press writes nothing. The pointer goes to it as a hand does: its
     // button comes to stand where the last press was, and a press there with no move is dropped.
     const cancel = record('The cancel question')
+    await inboxTab(dialog, 'answer').click()
     await page.mouse.move(0, 0)
     await cancel.getByRole('button', { name: 'Approve: cancel (2)…', exact: true }).click()
     await expect(cancel.getByRole('alert')).toHaveText(
       'Confirm “Cancel (2)”: this work and the work listed above are cancelled.',
     )
     expect(requests.writes).toHaveLength(1)
-    await expect(dialog.getByRole('tablist', { name: 'Kinds of question' })).toBeVisible()
   })
 
   test(`at ${width}px «Put off…» puts a question off to a day, comments or both, or a card`, async ({
@@ -213,7 +216,8 @@ for (const width of WIDTHS) {
       },
     )
     const queue = dialog.locator('[data-request-waiting]')
-    await expect(queue).toHaveCount(2)
+    await inboxTab(dialog, 'accept').click()
+    await expect(queue).toHaveCount(1)
     await expect(queue.first().getByText(prompt, { exact: true })).toBeVisible()
 
     const review = record(prompt)
@@ -253,41 +257,50 @@ for (const width of WIDTHS) {
     expect(requests.writes).toHaveLength(0)
   })
 
-  test(`at ${width}px the tabs show one kind, count it, and give way to All when it empties`, async ({
+  test(`at ${width}px the menu shows one kind, counts it, and gives way to All when it empties`, async ({
     page,
   }) => {
-    const reviews = [
-      ofPurpose('review', { prompt: 'First review' }),
-      ofPurpose('review', { prompt: 'Second review' }),
+    const tasks = [
+      ofPurpose('task', { prompt: 'First task' }),
+      ofPurpose('task', { prompt: 'Second task' }),
     ]
-    const entries = [ofPurpose(null), ...reviews, ofPurpose('goal', { prompt: 'A goal' })]
+    const entries = [
+      ofPurpose(null),
+      ...tasks,
+      ofPurpose('goal', { prompt: 'A goal' }),
+      ofPurpose('review'),
+    ]
     const { dialog, record, requests } = await openKinds(page, entries, width)
-    const tabs = dialog.getByRole('tablist', { name: 'Kinds of question' }).getByRole('tab')
-    // A tab per kind the list holds, with how many of it wait; none for a kind it does not hold.
-    await expect(tabs).toHaveText(['All', 'Choice 1', 'Review 2', 'Goals 1'])
+    // An entry per kind the tab holds, with how many of it wait; none for a kind it does not.
+    expect(await offeredInMenu(dialog, 'kind')).toEqual([
+      'All',
+      'Choice 1',
+      'Goals 1',
+      'Tasks in goals 2',
+    ])
     const place = dialog.locator('.request-navigator-now')
     await expect(place).toHaveText('Question 1 of 4')
 
-    await tabs.filter({ hasText: 'Review' }).click()
-    await expect(tabs.filter({ hasText: 'Review' })).toHaveAttribute('aria-selected', 'true')
-    const panel = dialog.getByRole('tabpanel', { name: 'Review 2' })
-    await expect(panel.locator('.request-card')).toHaveCount(2)
+    await chooseInMenu(dialog, 'kind', 'Tasks in goals')
+    const chip = dialog.locator('[data-part="kind"]')
+    await expect(chip).toHaveText('Tasks in goals 2')
+    await expect(dialog.locator('.request-card')).toHaveCount(2)
     await expect(record('A goal')).toHaveCount(0)
     await expect(place).toHaveText('Question 1 of 2')
 
-    // Both reviews are answered in another window, and nobody here touched them: the kind empties.
-    for (const review of reviews)
-      requests.settle(review.request.request_id, {
+    // Both are answered in another window, and nobody here touched them: the kind empties.
+    for (const task of tasks)
+      requests.settle(task.request.request_id, {
         status: 'answered',
-        answers: { answer: 'accept' },
+        answers: { answer: 'do' },
         answered_by: 'user',
         by_person: true,
         resolved_at: '2026-10-24T11:00:00Z',
       })
     await page.clock.runFor(POLL)
-    await expect(record('First review')).toHaveCount(0)
-    await expect(tabs).toHaveText(['All', 'Choice 1', 'Goals 1'])
-    await expect(tabs.filter({ hasText: 'All' })).toHaveAttribute('aria-selected', 'true')
+    await expect(record('First task')).toHaveCount(0)
+    await expect(chip).toHaveCount(0)
+    expect(await offeredInMenu(dialog, 'kind')).toEqual(['All', 'Choice 1', 'Goals 1'])
     await expect(record('A goal')).toHaveCount(1)
     await expect(place).toHaveText('Question 1 of 2')
   })
@@ -345,11 +358,11 @@ for (const locale of ['ru', 'en'] as const)
         .toEqual([{ answer: 'later', until: '2099-03-01 or 3 comments' }])
     })
 
-test('a list of one kind offers no kind tabs: All would be that kind again', async ({ page }) => {
+test('a list of one kind offers no kinds: All would be that kind again', async ({ page }) => {
   const { dialog, record } = await openKinds(page, [ofPurpose(null), ofPurpose(null)], 1280)
   await expect(record('Where should the comments go?')).toHaveCount(2)
-  await expect(dialog.getByRole('tablist', { name: 'Inbox sections' })).toBeVisible()
-  await expect(dialog.getByRole('tablist', { name: 'Kinds of question' })).toHaveCount(0)
+  expect(await offeredInMenu(dialog, 'view')).toHaveLength(2)
+  expect(await offeredInMenu(dialog, 'kind')).toEqual([])
 })
 
 /** The goal the task of the questions stands in, as its brief read answers it. */

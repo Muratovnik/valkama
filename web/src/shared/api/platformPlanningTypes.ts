@@ -31,15 +31,19 @@ type PlanningWorkItemSummary = {
 /** Why a space's card has no numbers: an earlier build wrote its store, or it was not read. */
 export const PORTFOLIO_NUMBERS_ABSENT = ['old_store', 'unreadable'] as const
 
-/** The four numbers of a space's card, the ones its Volumes page counts. */
+/** The numbers of a space's card, the ones its Volumes page counts. */
 type PortfolioNumbers = {
   active: number
+  blocked: number
   ready: number
+  review: number
   triage: number
   waiting_owner: number
 }
 
 type PlanningSpaceSummary = {
+  /** When a card its board holds last changed; null for an empty board and without numbers. */
+  changed_at: string | null
   default_project: string | null
   numbers: PortfolioNumbers | null
   numbers_absent: (typeof PORTFOLIO_NUMBERS_ABSENT)[number] | null

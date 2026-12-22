@@ -6,6 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
+import { chooseInMenu, inboxMenu } from './inboxPage.ts'
 import { IN_VSCODE } from './openSessionFixtures.ts'
 import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
@@ -111,12 +112,9 @@ for (const sample of [
     const hub = page.getByRole('dialog', { name: sample.title })
     const questions = async (key: string) => {
       await page.getByRole('button', { name: new RegExp(sample.title, 'u') }).press('Enter')
-      await hub.getByRole('combobox').first().press('Enter')
-      await page
-        .getByRole('option', {
-          name: new RegExp(`^(?:Questions in |Вопросы в пространстве «)${key}»?$`, 'u'),
-        })
-        .click()
+      await chooseInMenu(hub, 'space', key)
+      await inboxMenu(hub).press('Enter')
+      await page.getByRole('menuitemcheckbox').press('Enter')
     }
     const author = hub.getByRole('button', { name: /Review notes/u })
     const draft = hub.getByRole('radio', { name: 'Keep the comments', exact: true })

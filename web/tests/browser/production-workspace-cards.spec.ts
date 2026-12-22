@@ -110,7 +110,7 @@ test('the board closes from its own end while another tab stands before it', asy
   await expect(openTabs(page)).toHaveCount(3)
   const board = openTabs(page).nth(1)
   await expect(board).toHaveAccessibleName('Work MAIN')
-  const tab = (await board.boundingBox())!
+  const tab = (await board.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
   // The press goes to what a person sees at the tab's end, not to where the button claims to be.
   await page.mouse.click(tab.x + tab.width - 18, tab.y + tab.height / 2)
   await expect(openTabs(page)).toHaveCount(2)

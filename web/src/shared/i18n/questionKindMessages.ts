@@ -10,7 +10,6 @@ export const questionKindMessages = {
   en: {
     kinds: {
       view: 'Question view',
-      total: 'In the whole queue:\u{A0}{count}',
       listView: 'List',
       singleView: 'One at a time',
       sequence: 'One question at a time',
@@ -84,7 +83,6 @@ export const questionKindMessages = {
   ru: {
     kinds: {
       view: 'Вид очереди',
-      total: 'Всего в очереди\u{A0}·\u{A0}{count}',
       listView: 'Список',
       singleView: 'По одному',
       sequence: 'По одному вопросу',
