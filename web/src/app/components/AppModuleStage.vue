@@ -208,6 +208,7 @@ defineExpose({
     :scope="scope"
     :route="route"
     :context="context"
+    :context-loading="contextLoading"
     :primary-write-scope-id="primaryWriteScopeId"
     :question-asked="questionAsked"
     :requests-open="requestsOpen"

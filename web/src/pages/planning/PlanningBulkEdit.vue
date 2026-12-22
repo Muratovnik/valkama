@@ -52,7 +52,7 @@ type BulkItem = Pick<
   WorkItemBrief,
   'work_item_id' | 'planning_space_id' | 'title' | 'reference' | 'revision' | 'priority' | 'labels'
 >
-type SelectableItem = BulkItem & { other_space?: { key: string } | null }
+type SelectableItem = BulkItem & { open: boolean } & { other_space?: { key: string } | null }
 type Entry = { item: BulkItem; message: string; outcome: Outcome; savedRevision?: number }
 const choosing = ref(true)
 const stepHeading = ref<HTMLElement>()
@@ -128,10 +128,15 @@ const candidates = computed(() => {
   )
 })
 const available = computed(() => new Map(candidates.value.map((item) => [item.work_item_id, item])))
+/** What one press selects: open work. Closed work is taken only by the press that names it. */
+const openOnly = (items: readonly SelectableItem[]) => items.filter((item) => item.open)
+const openCandidates = computed(() => openOnly(candidates.value))
+const hasClosed = computed(() => openCandidates.value.length < candidates.value.length)
 const { visible, track } = useVisibleCheckboxes()
 const onScreen = computed(() =>
   Array.from(visible).flatMap((node) => available.value.get(node.value) ?? []),
 )
+const openOnScreen = computed(() => openOnly(onScreen.value))
 const tileSelection = {
   available: (id: string) => available.value.has(id),
   checked: (id: string) => picked.value.has(id),
@@ -166,6 +171,7 @@ function closeDialog() {
   else emit('close')
 }
 const { page: shown, nextPage, revealMore } = useMoreRows(candidates, PAGE_SIZE, [filter])
+const openShown = computed(() => openOnly(shown.value))
 const showing = computed(() =>
   candidates.value.length
     ? t('workItem.bulk.showing', { shown: shown.value.length, total: candidates.value.length })
@@ -425,16 +431,24 @@ defineExpose({ tileSelection, selectingOnBoard })
       <VButton
         class="board-tool"
         size="compact"
-        :disabled="!onScreen.length"
-        @click="replaceSelection(onScreen)"
-        >{{ t('workItem.bulk.screen', { count: onScreen.length }) }}</VButton
+        :disabled="!openOnScreen.length"
+        @click="replaceSelection(openOnScreen)"
+        >{{ t('workItem.bulk.screen', { count: openOnScreen.length }) }}</VButton
       >
       <VButton
         class="board-tool"
         size="compact"
-        :disabled="!candidates.length"
+        :disabled="!openCandidates.length"
+        @click="replaceSelection(openCandidates)"
+        >{{ t('workItem.bulk.all', { count: openCandidates.length }) }}</VButton
+      >
+      <VButton
+        v-if="hasClosed"
+        class="board-tool"
+        size="compact"
+        variant="text"
         @click="replaceSelection(candidates)"
-        >{{ t('workItem.bulk.all', { count: candidates.length }) }}</VButton
+        >{{ t('workItem.bulk.allClosed', { count: candidates.length }) }}</VButton
       >
       <VButton
         class="board-tool"
@@ -491,14 +505,21 @@ defineExpose({ tileSelection, selectingOnBoard })
           <VButton
             v-if="nextPage > 0"
             size="compact"
-            @click="replaceSelection(shown)"
-            >{{ t('workItem.bulk.selectShown', { count: shown.length }) }}</VButton
+            :disabled="!openShown.length"
+            @click="replaceSelection(openShown)"
+            >{{ t('workItem.bulk.selectShown', { count: openShown.length }) }}</VButton
           >
           <VButton
             size="compact"
-            :disabled="!candidates.length"
+            :disabled="!openCandidates.length"
+            @click="replaceSelection(openCandidates)"
+            >{{ t('workItem.bulk.selectMatches', { count: openCandidates.length }) }}</VButton
+          >
+          <VButton
+            v-if="hasClosed"
+            size="compact"
             @click="replaceSelection(candidates)"
-            >{{ t('workItem.bulk.selectMatches', { count: candidates.length }) }}</VButton
+            >{{ t('workItem.bulk.selectClosed', { count: candidates.length }) }}</VButton
           >
           <VButton
             v-if="hidden"

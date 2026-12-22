@@ -1771,7 +1771,8 @@ TOOLS.extend(
         _tool(
             "list_work_item_requests",
             "List human requests",
-            "List questions in the primary store, in compact form: id, status, question (the"
+            "List questions in the primary store, in compact form: id, reference (the work item it"
+            " was asked on), status, question (the"
             f" first {request_model.QUESTION_PREVIEW} characters of the prompt), answer as rows of"
             " field, value and label, with own and note when the field has them, note,"
             " answered_by, by_person, answered_at, answer_version, previous (the answer a change"

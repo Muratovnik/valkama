@@ -681,6 +681,13 @@ and only fades the end of a strip that scrolls on past it.
   names the operation immediately and a failure keeps the recovery actions. Neither page
   draws a row of content, a count or a word of what the workspace will show: loading the
   code is not a read, and the board's own read wait is the rule above, unchanged.
+- Once the application mounts, a late answer never moves what is already drawn. The context
+  bar of an address still being restored stands inside the workspace box, where the open tab
+  draws its own. The rail keeps the room of its four built-in destinations until the module
+  list arrives. Until the context says which store can be written, the board's bar keeps the
+  place of its action empty and does not say that a right is missing.
+  `web/tests/browser/production-open-shift.spec.ts` opens the board and the settings on slow
+  answers and bounds the layout shift.
   `web/tests/startupSkeleton.test.ts` holds the two pages to one set of rules, and
   `production-first-launch.spec.ts` holds each part to the shell's box within half a pixel.
 - The first screen downloads what the shell and the board draw, and nothing else. The
@@ -886,8 +893,9 @@ Show triage, ready and in progress as separate rows, counted as on the space's V
 page. Keep zero counts visible. Each row opens the space's board filtered by that category.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-Align the status rows across cards and give every card the height of the fullest one.
-Put the count of own cards under «Space contents». Show up to four project
+Align the status rows across cards and give every card the height of the fullest one
+at rest. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
+the others keep the height they rest at, and only the rows below move down. Show up to four project
 names on separate lines. For longer lists open all projects in a dialog.
 Each project opens the board narrowed to that project. Give the state labels
 the same starting edge as the space name, with the hover fill extending past it.
@@ -1110,6 +1118,9 @@ they were; with room it opens the rail on its spaces.
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
+Selecting tasks in bulk takes open work: «Открытые на экране» and «Открытые по фильтру» name how many
+open tasks each takes, and closed ones are added only by «Вместе с закрытыми», which stands where the
+filter matches any.
 On the narrow Work bar the current view keeps its name. The bulk edit
 button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
@@ -2484,7 +2495,11 @@ space never lists another space's views.
 
 The filter panel holds the period, common conditions and facets together.
 «Waiting for my answer» selects tasks where an open question prevents a claim.
-«Awaiting triage» selects unreviewed work on this space's triage stack.
+«Awaiting triage» selects unreviewed work on this space's triage stack. After the last finding is
+decided its card closes and focus goes to the words that say nothing matches, not to the page.
+A decision made on a card stands on the board as soon as the store confirms it: the tile goes to its
+new state or leaves the filter then, not when the space has been read again. A refused one leaves
+the tile where it is, with the reason on the card.
 «Has an outcome» selects open tasks nobody holds whose outcome is already written.
 «From another space» includes cards held elsewhere. Negate it to exclude them.
 «Workable» and «Has an assignee» can both be selected.
@@ -3585,6 +3600,9 @@ Keep «Отпустить» beside the current holder, wrapping it where space r
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
+The tabs keep one order: Overview, Execution where it is on, Memory, Relations, History, then
+Analytics and Agents with its count. Usage and agents can be read after the strip is drawn, so the
+two they decide stand last and a late one moves no other.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
 itself where it has to, the one shown and the one focused brought into it, and whatever
 is scrolled into view comes to rest under them. Once the big title has passed under
@@ -3604,8 +3622,8 @@ short to scroll that far lets the head back in, with no blank to scroll into.
 When the full head and tabs occupy more than half of the reading area, switching
 sections brings the tabs to the top so records fit below the filters. Preserve a
 partially scrolled head while the reader moves between sections.
-What has to be answered or read wherever the reader is — a refusal in the server's words,
-a failed write, the question before a takeover or before a draft is lost — stands in a
+What has to be answered or read wherever the reader is — a refusal, each of its
+reasons in the reader's language with the step that answers it, a failed write, the question before a takeover or before a draft is lost — stands in a
 band between the bar and the scroller, at full width, however far down the write was made.
 Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
@@ -3623,8 +3641,11 @@ comment were recorded in the same call on this item, the comment also shows
 the change and its reason. Expand the numbered event there to read the original
 record, then collapse it to continue reading. All changes remain in System events.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
-and a refusal keeps what was chosen with the server's reason under it. Completing a task asks
-next to its state which card will close and in which state. An override is for the revision and
+and a refusal keeps what was chosen with the reason under it. A reason stands in the reader's
+language; the server's own English sentence is shown only for one the interface has no words for,
+on a card, in its windows and after a move on the board. Completing a task asks
+next to its state which card will close and in which state. With a condition still open it asks
+nothing: the refusal stands at once, says «Есть невыполненные условия.» and leads to them. An override is for the revision and
 the refusal shown when it was asked. «Отложить» asks when the
 work comes back and why it waits, which the server takes nothing without. It comes back on a
 day, «До даты»; after a count of new comments, «Новых комментариев», from 1 to 999, every

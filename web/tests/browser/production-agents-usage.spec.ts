@@ -35,7 +35,7 @@ test('the tab counts the session’s own run with the agents the record names', 
   const { item, sessions } = agentsUsageExample()
   await serve(page, item, sessions)
   await page.goto(CARD)
-  await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').nth(1)).toHaveText(
+  await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').last()).toHaveText(
     'Agents 2',
   )
   const section = await openCardAnalytics(page)
@@ -313,7 +313,7 @@ test('a later read that fails keeps the numbers, says so and reads again on requ
 test('a goal counts all agents and separates direct shares from tree shares', async ({ page }) => {
   const asked = await serveGoal(page, goalWhole(), () => richUsage())
   await page.goto(CARD)
-  await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').nth(1)).toHaveText(
+  await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').last()).toHaveText(
     'Agents 4',
   )
   const section = await openCardAnalytics(page)

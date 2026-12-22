@@ -90,6 +90,7 @@ export function mountInspector(
     workflow?: PlanningWorkflow
     writable?: boolean
   } = {},
+  locale: 'en' | 'ru' = 'en',
 ) {
   vi.mocked(fetchWorkItem).mockResolvedValue(item)
   return mount(WorkItemInspector, {
@@ -106,7 +107,7 @@ export function mountInspector(
       ...overrides,
     },
     global: {
-      plugins: [createPinia(), createAppI18n('en')],
+      plugins: [createPinia(), createAppI18n(locale)],
       stubs: {
         ChoiceSelect: choiceStub,
         DrawerFrame: drawerFrameStub,

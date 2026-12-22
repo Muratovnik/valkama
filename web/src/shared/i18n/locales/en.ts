@@ -35,6 +35,7 @@ import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
+import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
@@ -827,6 +828,8 @@ export const en = {
         missing: 'Enter the external reason for blocking.',
       },
     },
+    moveConflict:
+      'The work changed before the move reached it. The board shows where it is now; try again.',
     refusal: {
       transition: 'Moving to “{state}” was refused',
       claim: 'The claim was refused',
@@ -840,13 +843,7 @@ export const en = {
       conflict: 'The work changed while it was open. It has been reloaded; try again.',
       reason: 'The service said: {reason}',
       dismiss: 'Dismiss',
-      guard: {
-        summary: 'There is no closing summary: say what was done and what comes next.',
-        checklist: 'Some conditions are still open.',
-        executor: 'The work has no executor.',
-        blocker: 'Moving to Blocked requires an external reason.',
-        transition: 'The workflow has no such transition.',
-      },
+      guard: refusalGuardMessages.en,
       action: {
         summary: 'Write the outcome',
         checklist: 'Go to the conditions',

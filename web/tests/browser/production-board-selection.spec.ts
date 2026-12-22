@@ -48,14 +48,14 @@ async function scrollMarks(marks: Locator, position: 'column' | 'clear' | 'lane'
   const inside = positions.filter((row) => row.inside)
   const reachable = inside.filter((row) => row.hit).map((row) => row.reference)
   expect(reachable.length).toBeGreaterThan(0)
-  await expect(marks.page().getByRole('button', { name: /^On screen/u })).toHaveText(
-    `On screen (${reachable.length})`,
+  await expect(marks.page().getByRole('button', { name: /^Open on screen/u })).toHaveText(
+    `Open on screen (${reachable.length})`,
   )
   return { inside: inside.map((row) => row.reference), reachable }
 }
 
 for (const width of [390, 1280]) {
-  test(`On screen omits marks under the sticky column and lane headings at ${width}px`, async ({
+  test(`Open on screen omits marks under the sticky column and lane headings at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 860 })
@@ -80,7 +80,7 @@ for (const width of [390, 1280]) {
     expect(lane.reachable).not.toContain('MAIN-101')
     expect(await scrollMarks(marks, 'clear')).toEqual(clear)
     expect(await scrollMarks(marks, 'lane')).toEqual(lane)
-    await button(page, `On screen (${lane.reachable.length})`).click()
+    await button(page, `Open on screen (${lane.reachable.length})`).click()
     const dialog = await preview(page)
     const rows = dialog.getByRole('listitem')
     await expect(rows).toHaveCount(lane.reachable.length)
@@ -112,7 +112,7 @@ async function startSaving(page: Page) {
   })
   await openBoard(page, { group: 'none', sort: 'reference' })
   await button(page, 'Bulk edit tasks…').click()
-  await button(page, 'All matches (2)').click()
+  await button(page, 'Open matches (2)').click()
   const dialog = await preview(page)
   await button(page, 'Apply (2)').press('Enter')
   return { dialog, hold }

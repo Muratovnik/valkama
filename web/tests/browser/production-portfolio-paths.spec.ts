@@ -290,6 +290,32 @@ for (const size of [
   })
 }
 
+test('a card unfolds alone and the others keep the height they rest at', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await waitingLast(page)
+  const cards = page.getByRole('article')
+  await expect(cards).toHaveCount(8)
+  const heights = () =>
+    cards.evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().height)))
+  const rest = await heights()
+  expect(new Set(rest).size).toBe(1)
+  const main = cards.first()
+  await main.getByRole('button', { name: 'Space contents' }).click()
+  await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
+  const [opened, ...others] = await heights()
+  expect(opened).toBeGreaterThan(rest[0])
+  expect(others).toEqual(rest.slice(1))
+  // Narrower, the cards rest at another height, and still the open one alone stands taller.
+  await page.setViewportSize({ width: 900, height: 900 })
+  const shapes = async () => {
+    const [first, ...rows] = await heights()
+    return { alone: first > rows[0], heights: new Set(rows).size }
+  }
+  await expect.poll(shapes).toEqual({ alone: true, heights: 1 })
+  await main.getByRole('button', { name: 'Space contents' }).click()
+  await expect.poll(async () => new Set(await heights()).size).toBe(1)
+})
+
 test('a status opens its board filter and reset brings the other categories back', async ({
   page,
 }) => {

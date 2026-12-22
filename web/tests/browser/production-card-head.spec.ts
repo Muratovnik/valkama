@@ -33,10 +33,16 @@ const ownCard = (read: Record<string, unknown>) => ({
   claim_state: 'unconfirmed',
 })
 
-async function openCard(page: Page, width: number) {
+/** Every condition done, so a close is asked about before it is sent. */
+const readyCard = (read: Record<string, unknown>) => ({
+  ...ownCard(read),
+  checklist: workItem.checklist.map((step) => ({ ...step, done: true, claimed_by: '' })),
+})
+
+async function openCard(page: Page, width: number, card = ownCard) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await page.setViewportSize({ width, height: 900 })
-  await installBackend(page, { card: ownCard })
+  await installBackend(page, { card })
   const moves: unknown[] = []
   await page.route('**/api/planning/work-item/transition', async (route) => {
     moves.push(route.request().postDataJSON())
@@ -135,7 +141,7 @@ for (const width of [1440, 1024, 390]) {
 test('the state chip moves the item from the keyboard and says why the server refused', async ({
   page,
 }) => {
-  const { drawer, moves } = await openCard(page, 1440)
+  const { drawer, moves } = await openCard(page, 1440, readyCard)
   const chip = drawer.getByRole('combobox', { name: /^Состояние: В работе/u })
   await drawer.locator('[data-drawer-controls]').getByRole('button').last().focus()
   for (let step = 0; step < 4; step += 1) await page.keyboard.press('Tab')
@@ -179,7 +185,7 @@ test('the state chip moves the item from the keyboard and says why the server re
     ])
   const refusal = drawer.locator('.drawer-frame-notices .refusal')
   await expect(refusal).toContainText('Перевод в «Выполнено» не выполнен')
-  await expect(refusal).toContainText('has no closing summary')
+  await expect(refusal).toContainText('Нет итога работы')
   // The chip still names where the item is, and keeps the focus it had.
   await expect(chip).toHaveText('В работе')
   await expect(chip).toBeFocused()

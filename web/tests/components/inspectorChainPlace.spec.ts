@@ -118,11 +118,11 @@ describe('a card’s chain', () => {
     // Execution is on in this harness; Agents stands only where the item has any.
     expect(tabNames(wrapper)).toEqual([
       'Overview',
-      'Analytics',
       'Execution',
       'Memory',
       'Relations',
       'History',
+      'Analytics',
     ])
     expect(wrapper.find('section.chain').exists()).toBe(false)
 

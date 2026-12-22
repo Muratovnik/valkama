@@ -92,6 +92,17 @@ describe('the work bar', () => {
     wrapper.unmount()
   })
 
+  it('claims no missing right while the store is still being asked', async () => {
+    const wrapper = bar({ writable: false, accessPending: true })
+    expect(wrapper.find('.workspace-note').exists()).toBe(false)
+    // The action keeps its place in the row, so nothing moves when the answer comes.
+    expect(wrapper.get('.workspace-action').classes()).toContain('workspace-action-awaited')
+    await wrapper.setProps({ accessPending: false })
+    expect(wrapper.find('.workspace-note').exists()).toBe(true)
+    expect(wrapper.find('.workspace-action').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('holds one view menu, one filter field and the action in one row', () => {
     const wrapper = bar()
     const row = wrapper.get('.workspace-tools')

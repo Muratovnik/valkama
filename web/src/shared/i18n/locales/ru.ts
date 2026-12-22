@@ -35,6 +35,7 @@ import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* Русский каталог; tests/i18n.test.ts проверяет совпадение ключей. */
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
+import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
@@ -829,6 +830,8 @@ export const ru = {
         missing: 'Укажите внешнюю причину блокировки.',
       },
     },
+    moveConflict:
+      'Работу изменили раньше, чем дошёл перенос. На доске её текущее состояние — повторите.',
     refusal: {
       transition: 'Перевод в «{state}» не выполнен',
       claim: 'Работу взять не удалось',
@@ -842,13 +845,7 @@ export const ru = {
       conflict: 'Работу изменили, пока карточка была открыта. Карточка обновлена — повторите.',
       reason: 'Ответ сервиса: {reason}',
       dismiss: 'Скрыть',
-      guard: {
-        summary: 'Нет итога работы: напишите, что сделано и что дальше.',
-        checklist: 'Есть невыполненные условия.',
-        executor: 'У работы нет исполнителя.',
-        blocker: 'Для перехода в блокировку нужна внешняя причина.',
-        transition: 'Процесс не допускает такой переход.',
-      },
+      guard: refusalGuardMessages.ru,
       action: {
         summary: 'Написать итог',
         checklist: 'К условиям',

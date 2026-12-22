@@ -95,6 +95,7 @@ WEB_FIELD_KEYS = {
 }
 COMPACT_KEYS = {
     "id",
+    "reference",
     "status",
     "question",
     "answer",
@@ -442,6 +443,7 @@ class CompactFormTests(QuestionCase):
         self.assertEqual(
             {
                 "id": request["request_id"],
+                "reference": self.reference,
                 "status": "pending",
                 "question": "Which way?",
                 "answer": [],
@@ -466,6 +468,7 @@ class CompactFormTests(QuestionCase):
         self.assertEqual(
             {
                 "id": request["request_id"],
+                "reference": self.reference,
                 "status": "answered",
                 "question": "Which way?",
                 "answer": [

@@ -39,7 +39,7 @@ const CASES = [
     conflict: 'The later edit was kept.',
     search: 'Find a command or shortcut',
     action: 'Choose action (51)',
-    select: 'Replace with all matches (51)',
+    select: 'Replace with open matches (51)',
     selected: 'Selected: 51',
     showing: 'Showing 50 of 51',
     width: 1440,
@@ -71,7 +71,7 @@ const CASES = [
     conflict: 'Более поздняя правка сохранена.',
     search: 'Найти команду или сочетание клавиш',
     action: 'К действию (51)',
-    select: 'Заменить на все по фильтру (51)',
+    select: 'Заменить на открытые по фильтру (51)',
     selected: 'Выбрано: 51',
     showing: 'Показано 50 из 51',
     width: 390,
@@ -138,22 +138,22 @@ test('board actions distinguish on-screen marks from all matches and drop a prio
   await commands(page, 'Bulk edit tasks…').click()
   const actions = page.getByRole('region', { name: 'Bulk edit tasks' })
   const marks = page.getByRole('checkbox', { name: /^Select MAIN-/u })
-  const shown = actions.getByRole('button', { name: /^On screen/u })
+  const shown = actions.getByRole('button', { name: /^Open on screen/u })
   await expect(shown).toBeEnabled()
   await shown.click()
   const selected = page.getByRole('checkbox', { name: /^Select MAIN-/u, checked: true })
   const count = await selected.count()
   expect(count).toBeGreaterThan(0)
   expect(count).toBeLessThan(40)
-  await expect(shown).toHaveText(`On screen (${count})`)
+  await expect(shown).toHaveText(`Open on screen (${count})`)
   for (const mark of await selected.all()) await expect(mark).toBeInViewport({ ratio: 0.99 })
-  await commands(page, 'All matches (40)').click()
+  await commands(page, 'Open matches (40)').click()
   await expect(actions.getByRole('status')).toContainText('Selected: 40')
   await page.getByRole('combobox', { name: 'Filter work' }).fill('Priority review')
   await expect(marks).toHaveCount(2)
   await expect(actions.getByRole('status')).toContainText('Selection cleared')
   await expect(selected).toHaveCount(0)
-  await commands(page, 'All matches (2)').click()
+  await commands(page, 'Open matches (2)').click()
   await commands(page, 'Add label').click()
   const dialog = page.getByRole('dialog', { name: 'Bulk edit tasks' })
   await expect(dialog.getByRole('textbox')).toHaveCount(1)

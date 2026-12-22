@@ -45,7 +45,7 @@ it('uses the filtered board selection, preserves reviewed revisions and clears o
   const click = (name: string) => getButton(wrapper, name).trigger('click')
   try {
     expect(wrapper.text()).toContain('Editable: 2 of 3')
-    await click('All matches (2)')
+    await click('Open matches (2)')
     expect(wrapper.text()).toContain('Selected: 2')
     await wrapper.setProps({
       boardFilter: { ...EMPTY_WORK_FILTER, text: 'Select' },
@@ -56,7 +56,7 @@ it('uses the filtered board selection, preserves reviewed revisions and clears o
     expect(getButton(wrapper, 'Add label').attributes('disabled')).toBeDefined()
     await wrapper.setProps({ boardFilter: EMPTY_WORK_FILTER, items: [first, same], matches: 2 })
     expect(wrapper.text()).toContain('Selected: 0')
-    await click('All matches (2)')
+    await click('Open matches (2)')
     await wrapper.setProps({ items: [first, { ...same, revision: 5, labels: [] }] })
     await click('Add label')
     expect(wrapper.findAllComponents(VTextInput)).toHaveLength(1)
@@ -127,7 +127,7 @@ it('previews explicit local rows, keeps partial results and reviews one fresh re
     await clear.trigger('click')
     await boxes[1]?.trigger('click', { shiftKey: true })
     expect(boxes.map((box) => box.element.checked)).toEqual([false, true])
-    await getButton(wrapper, 'Replace with all matches (2)').trigger('click')
+    await getButton(wrapper, 'Replace with open matches (2)').trigger('click')
     await getButton(wrapper, 'Choose action (2)').trigger('click')
     await wrapper.getComponent(VTextInput).get('input').setValue('review')
     await getButton(wrapper, 'Preview (2)').trigger('click')
@@ -240,7 +240,7 @@ it.each([
     attachTo: document.body,
   })
   try {
-    await getButton(wrapper, 'Replace with all matches (2)').trigger('click')
+    await getButton(wrapper, 'Replace with open matches (2)').trigger('click')
     await getButton(wrapper, 'Choose action (2)').trigger('click')
     await wrapper.getComponent(VTextInput).get('input').setValue('review')
     await getButton(wrapper, operation).trigger('click')
@@ -267,7 +267,7 @@ it.each([
     selected: 'Selected: 51',
     more: 'Show more (1)',
     action: 'Choose action (51)',
-    select: 'Replace with all matches (51)',
+    select: 'Replace with open matches (51)',
     preview: 'Preview (51)',
     back: 'Edit selection',
   },
@@ -278,7 +278,7 @@ it.each([
     selected: 'Выбрано: 51',
     more: 'Показать ещё (1)',
     action: 'К действию (51)',
-    select: 'Заменить на все по фильтру (51)',
+    select: 'Заменить на открытые по фильтру (51)',
     preview: 'Предпросмотр (51)',
     back: 'Изменить выбор',
   },
@@ -354,19 +354,19 @@ it('replaces hidden selections without following later matches or writing unchan
   try {
     const click = (name: string) => getButton(wrapper, name).trigger('click')
     const search = wrapper.getComponent(VTextInput).get('input')
-    await click('Replace with all matches (53)')
+    await click('Replace with open matches (53)')
     expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 3')
     await click('Deselect hidden (3)')
     expect(wrapper.get('[role=status]').text()).toContain('Selected: 50')
-    await click('Replace with all matches (53)')
-    await click('Select only shown (50)')
+    await click('Replace with open matches (53)')
+    await click('Select only open shown (50)')
     expect(wrapper.get('[role=status]').text()).toContain('Selected: 50')
     await click('Show more (3)')
     await search.setValue('no such task')
-    expect(getButton(wrapper, 'Replace with all matches (0)').attributes('disabled')).toBeDefined()
+    expect(getButton(wrapper, 'Replace with open matches (0)').attributes('disabled')).toBeDefined()
     await search.setValue('Target')
     expect(wrapper.get('[role=status]').text()).toContain('Hidden selection: 50')
-    await click('Replace with all matches (3)')
+    await click('Replace with open matches (3)')
     await wrapper.setProps({ items: [{ ...items[0], title: 'Target' }, ...items.slice(1)] })
     expect(wrapper.get('[role=status]').text()).toContain('Showing 4 of 4')
     expect(wrapper.get('[role=status]').text()).toContain('Selected: 3')

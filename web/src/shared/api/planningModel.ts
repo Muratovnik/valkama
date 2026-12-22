@@ -193,6 +193,10 @@ const workItemBriefShape = {
    */
   last_claim_ref: holderField().nullable().optional(),
 }
+/** The facts a brief record and an item's whole record both state. */
+export const WORK_ITEM_BRIEF_KEYS = Object.keys(
+  workItemBriefShape,
+) as readonly (keyof typeof workItemBriefShape)[]
 /**
  * The goal or stage an item stands under, by reference, or null for one under none: the exact
  * read of one item carries it beside `parent_id`, by which that read cannot read the item over it,

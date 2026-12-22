@@ -51,7 +51,7 @@ it('shows which rows can take another label and distinguishes literal names in t
   })
   try {
     const click = (text: string) => getButton(wrapper, text).trigger('click')
-    await click('Replace with all matches (5)')
+    await click('Replace with open matches (5)')
     await click('Choose action (5)')
     await wrapper.get('input').setValue('No labels')
     await click('Preview (5)')

@@ -27,7 +27,9 @@ interface SectionSources {
  *
  * Execution exists only for an item of the primary store, and only once the owner
  * has turned its tab on. Agents appears when the card names an agent. Analytics
- * also appears on an item with recorded usage alone.
+ * also appears on an item with recorded usage alone. What decides those two can be read after
+ * the strip is drawn, so they stand at its end, Agents and its count last: a tab that comes
+ * later never moves one a reader is reaching for.
  *
  * A section shows the moment it is chosen, which is what lets the arrows choose as they
  * move: what one reads is read with the card, as its attempts are, and Memory's source
@@ -48,18 +50,18 @@ export function useInspectorSections(sources: SectionSources) {
 
   const sections = computed<ChoiceOption[]>(() => [
     { value: 'overview' as const, label: t('workItem.overview') },
-    ...(agentCount.value
-      ? [{ value: 'agents' as const, label: t('workItem.agents.tab', { count: agentCount.value }) }]
-      : []),
-    ...(hasUsage.value || agentCount.value
-      ? [{ value: 'analytics' as const, label: t('workItem.agents.usageTab') }]
-      : []),
     ...(offersExecution.value
       ? [{ value: 'execution' as const, label: t('workItem.section.execution') }]
       : []),
     { value: 'memory' as const, label: t('workItem.section.memory') },
     { value: 'relations' as const, label: t('workItem.relations') },
     { value: 'activity' as const, label: t('workItem.activity') },
+    ...(hasUsage.value || agentCount.value
+      ? [{ value: 'analytics' as const, label: t('workItem.agents.usageTab') }]
+      : []),
+    ...(agentCount.value
+      ? [{ value: 'agents' as const, label: t('workItem.agents.tab', { count: agentCount.value }) }]
+      : []),
   ])
 
   /** Off a section once the card no longer offers it. */

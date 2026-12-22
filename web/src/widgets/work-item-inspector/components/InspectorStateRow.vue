@@ -13,6 +13,10 @@
  * left to the person's word from the same menu; while it waits for that word, the row says so and
  * «Start» stands beside the state.
  *
+ * Completing a task with conditions still open is sent without that question: the server
+ * refuses it at this revision, and the refusal says why and leads to the conditions. The
+ * question used to ask for a confirmation of a close that could not happen.
+ *
  * A deferred state shows its terms and the whole reason in plain sight, never behind a press: the
  * reader opens put-off work to learn why it waits. A pending question
  * beside the state leads to its answer on Overview.
@@ -203,6 +207,8 @@ function confirmClose() {
   closing?.start('confirm')
 }
 
+const openConditions = computed(() => props.item.checklist.some((step) => !step.done))
+
 function askMove(value: string) {
   const target = props.workflow?.states.find((state) => state.key === value)
   const field = stateMovePrompt(props.item.state?.category, target?.category)
@@ -210,6 +216,10 @@ function askMove(value: string) {
   if (field === 'cancel' || field === 'defer') {
     if (!closing) return false
     closing.start(field, value)
+  } else if (field === 'complete' && openConditions.value) {
+    closing?.dismiss()
+    dismissPrompt()
+    emit('fact', { state: target.key, expected_revision: props.item.revision })
   } else {
     closing?.dismiss()
     prompt.value = {
