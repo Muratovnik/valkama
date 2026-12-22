@@ -9,7 +9,7 @@ import { useResizeObserver } from '@vueuse/core'
  * Every card stands as tall as the tallest, which rows of one shared height give by themselves.
  * What a card unfolds counted into that height too, so opening one stretched every card on the
  * page. While any is open the grid therefore keeps the height it had closed as each card's least
- * (`--size-card-rest`) and leaves its rows to their content, and only the open card grows.
+ * (`--card-rest-height`) and leaves its rows to their content, and only the open card grows.
  *
  * The height is measured with what is unfolded taken out (`data-measuring`), again whenever the
  * grid's width or its cards change, in one pass before the page is drawn.
@@ -20,12 +20,12 @@ export function useRestingCards(grid: Ref<HTMLElement | null>, cards: () => unkn
   function measure() {
     const element = grid.value
     if (!element) return
-    element.style.removeProperty('--size-card-rest')
+    element.style.removeProperty('--card-rest-height')
     if (!open.value.size) return
     element.dataset.measuring = ''
     const height = element.firstElementChild?.getBoundingClientRect().height ?? 0
     delete element.dataset.measuring
-    element.style.setProperty('--size-card-rest', `${height}px`)
+    element.style.setProperty('--card-rest-height', `${height}px`)
   }
 
   function setOpen(card: string, opened: boolean) {

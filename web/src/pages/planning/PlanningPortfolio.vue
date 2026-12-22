@@ -309,6 +309,9 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 /* Cards of 280px at least, as many to a row as fit; never wider than the frame, where a phone's
    is narrower: at 320px a card of 280 stood in a frame of 256 and scrolled it 44px sideways. */
 .portfolio-grid {
+  /* Set by `useRestingCards` while a card is unfolded. */
+  --card-rest-height: auto;
+
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   grid-auto-rows: 1fr;
@@ -321,7 +324,7 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
   align-items: start;
 
   & .portfolio-space {
-    min-block-size: var(--size-card-rest);
+    min-block-size: var(--card-rest-height);
   }
 }
 
