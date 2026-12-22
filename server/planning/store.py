@@ -622,7 +622,8 @@ ITEM_BASELINES = (
 #: A question to the owner on the row `NEW`: `questions.OWNER_QUESTION` read off the
 #: request a trigger sees. A trigger cannot name a constant of the code, and
 #: `questions` reads this module, so the text is written here and a test holds the two
-#: equal.
+#: equal, but for the hold of an accepted goal (`questions.START_HOLD`), which carries no
+#: triage mark to take away.
 _NEW_OWNER_QUESTION = "NEW.status = 'pending' AND NEW.comment_id IS NULL AND NEW.addressee IS NULL"
 #: The triggers that take a triage mark away, each by the table it stands on. Not the
 #: writes but the store does it, because a mark goes with anything that changes what

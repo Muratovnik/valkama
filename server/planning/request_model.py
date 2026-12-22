@@ -109,12 +109,66 @@ RETURN_FIELDS = (
 )
 
 
+#: When work the owner takes on may start: `now`, or `word`, only once they say so.
+START = "start"
+START_NOW = "now"
+START_WORD = "word"
+#: The reserved id of the one field of the question a hold is (`start_word`), and its option.
+START_ON_WORD = "start_on_word"
+START_OPTION = "start"
+
+
+def start_field() -> dict:
+    """The field of a question whether to take on a goal or stage that asks, under the
+    answer `do`, when its work may start. Left empty, it may start at once."""
+
+    return {
+        "id": START,
+        "label": "When to start",
+        "type": "choice",
+        "required": False,
+        "options": [
+            {"id": START_NOW, "label": "At once"},
+            {"id": START_WORD, "label": "On my word"},
+        ],
+        "under": {"field": REVIEW_ANSWER, "option": RETURN_DO},
+    }
+
+
+def start_word_fields() -> list[dict]:
+    """The field of the question that a goal or stage waiting for the owner's word is."""
+
+    return [
+        {
+            "id": START_ON_WORD,
+            "label": "Start",
+            "type": "choice",
+            "required": True,
+            "options": [{"id": START_OPTION, "label": "Start it"}],
+        }
+    ]
+
+
+def is_start_hold(descriptors: list[dict]) -> bool:
+    """Whether a question's fields are a hold's: `questions.START_HOLD` over fields read."""
+
+    return bool(descriptors) and descriptors[0]["id"] == START_ON_WORD
+
+
+def return_fields(*, container: bool) -> list[dict]:
+    """The fields of the question put-off work asks when its condition came under goals and
+    stages all accepted: `RETURN_FIELDS`, and on a goal or stage when its work may start."""
+
+    return [*RETURN_FIELDS, *([start_field()] if container else [])]
+
+
 def goal_fields(*, recommend: bool) -> list[dict]:
     """The fields of the question about a goal the owner decides on: one an agent
     proposed, or one that came back from being put off. Under the ids put-off work
     asks with, `do` accepts it, `later` puts it off until `until` and `drop` cancels it,
-    with `cancels` the list token for a goal with open work under it. `recommend` marks
-    `do`, which the agent that proposed it asks for; Valkama's asking recommends nothing.
+    with `cancels` the list token for a goal with open work under it; `start` says when
+    the work of `do` may start. `recommend` marks `do`, which the agent that proposed it
+    asks for; Valkama's asking recommends nothing.
     """
 
     choice, until, cancels = (dict(field) for field in RETURN_FIELDS)
@@ -123,7 +177,7 @@ def goal_fields(*, recommend: bool) -> list[dict]:
         {"id": RETURN_LATER, "label": "Put it off"},
         {"id": RETURN_DROP, "label": "Drop it"},
     ]
-    return [choice, until, cancels]
+    return [choice, until, cancels, start_field()]
 
 
 #: The answer about a task in a goal that keeps it out of the goal.
@@ -221,8 +275,8 @@ def triage_fields(
     Under the ids put-off work asks with, `do` takes the goal on with the tasks ticked,
     `later` puts it off with them until `until`, which left empty is the agent's, and
     `drop` cancels them and the goal, with `cancels` the list token when open work not
-    in triage stands under it. `items` offers each task by its option id and label, all
-    recommended; the agent recommends its own answer, saying why.
+    in triage stands under it; `start` says when the work of `do` may start. `items`
+    offers each task by its option id and label, all recommended; the agent recommends its own answer, saying why.
     """
 
     choice, later, cancels = (dict(field) for field in RETURN_FIELDS)
@@ -249,7 +303,7 @@ def triage_fields(
         if until
         else "A day YYYY-MM-DD or the item it waits on: later needs one."
     )
-    return [choice, listed, later, cancels]
+    return [choice, listed, later, cancels, start_field()]
 
 
 #: The answers a session gives about a cancel of its work: it agrees, it objects with a

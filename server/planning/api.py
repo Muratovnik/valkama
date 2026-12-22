@@ -1637,6 +1637,8 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ),
     ("defer", frozenset({"until", "reason", "force"})),
     ("move_out", frozenset({"reason", "force"})),
+    # Last: a goal accepted by this call's transition may be held by it as well.
+    ("start", frozenset({"when", "words"})),
 )
 #: The groups that each change the state: a batch names at most one of them. Converting
 #: changes what the item is, and where it stands with it.
@@ -1920,6 +1922,8 @@ def _apply_step(
         return {}, marked
     if group == "move_out":
         return _moved_out(conn, {**entry, **base})
+    if group == "start":
+        return {}, requests.set_start(conn, _text(base, "id"), entry, author=_author(base))
     if group == "convert":
         return _converted(conn, {**entry, **base})
     if group == "defer":

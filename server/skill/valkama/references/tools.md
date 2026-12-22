@@ -143,8 +143,11 @@ says what it is:
   `cancelled_blockers`, only when there are any, the cancelled items still linked
   to block it,
   `workable` whether its space's queue may give it now, and `withheld` why not,
-  as codes such as `not_ready`, `held`, `waits`, `question` or
-  `ancestor_triage`: empty exactly when it is `workable`.
+  as codes such as `not_ready`, `held`, `waits`, `question`,
+  `ancestor_triage` or `ancestor_start_on_word`: empty exactly when it is `workable`.
+- `start_on_word`, on a goal or stage, says since when it
+  [waits for the owner's word to start](work-model.md#a-goal-that-waits-for-the-owners-word),
+  `null` when it does not.
 - `lapsed_claim` (`holder`, `reason`, `at`) names whose claim the sweep released,
   why and when, until the next claim; a step marked `by_previous_holder` was
   ticked by that holder and waits for a tick that confirms it (see Claims).
@@ -433,6 +436,7 @@ adds comments and replies, records its summary and moves its state.
 | `watch_cancel` | `{"watch_id": "…"}`, or the id alone | cancels a waiting watch your session set |
 | `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal |
 | `move_out` | `{"reason": "…", "force": false}`, not with `transition`, `defer` or `convert` | takes the item out of its goal or stage, to triage |
+| `start` | `{"when": "word", "words": "…"}`, `when` being `word` or `now`; `words` quotes the owner | on an accepted open goal or stage, makes it [wait for the owner's word to start](work-model.md#a-goal-that-waits-for-the-owners-word), or lifts that once they said so |
 
 A list group holds at most 100 entries. `checklist_ticks` can name only steps
 the item already had and a `checklist` in the same call kept; send a new step
@@ -556,7 +560,7 @@ outside 1 to 1000.
 **The card** is what a write with `verbose: true` and `claim_ready_work_item`
 answer with too: `reference`, `title`, `kind`, `priority`, `state` (`key`,
 `name`, `category`; null for an accepted open goal or stage), `open`,
-`container_state`, `acceptance`, `started_at`, `waits_for`, `cancelled_blockers`
+`container_state`, `start_on_word` (a goal's or stage's only), `acceptance`, `started_at`, `waits_for`, `cancelled_blockers`
 (only when there are any), `workable`, `withheld`, `projects` (the projects the item changes, each with its `project_id`, the
 registry's `display_name`, null while the registry does not record it, and its
 `source`: `named`, `commits` or `migrated`; a goal's or stage's are those of
@@ -666,6 +670,7 @@ nothing is written.
 | ready, active, review, blocked or completed, for an item with no basis | a basis of acceptance (`acceptance`), which `force` does not carry |
 | a deferred state | refused: put work off with `defer` |
 | anything but a cancelled state, for an agent, out of triage or deferred, while the owner is asked whether to do the item or take it up again, on it or over an item with no basis | refused with `acceptance_question`, which `force` does not carry |
+| an active state, for an agent that does not hold the item, under a goal or stage that waits for the owner's word to start | refused with `start_on_word`, which `force` does not carry |
 | active, review or blocked, for a goal or stage | refused: a goal or stage is accepted (ready), completed or cancelled |
 | a triage state, for an accepted open goal or stage | refused: an accepted goal or stage is completed or cancelled |
 | a completed state, for a goal or stage never accepted, from triage or deferred | refused: a goal or stage that was not accepted is not done; not doing it is a cancellation |
@@ -748,6 +753,7 @@ match is weak, and an item with no attached commit cannot show.
 | `[consent]` | Answer `agree`, `object` with a `reason`, or `moved_out` once `move_out` took your task out of what the cancel closes. |
 | `queue_off` | The refusal says `the owner hands out work in MAIN by hand: take the item they named with claim_work_item`: do that. |
 | `workflow_guard` or a claim refused with `[acceptance_question]` | Wait for the owner's answer, then take it. |
+| `workflow_guard` with `[start_on_word]` | The goal waits for the owner's word: do not start its work. Once the owner said to start, lift it with `start` and their words; never answer, decline or withdraw its question. |
 | `[deferral]` | Send `until` and `reason`; `until` is a day, a time with its zone, a count of 1 to 999 new comments (`3 comments`), one count and one day or time joined by `or` (`2026-12-01 or 3 comments`, never with an item), or an open item other than this one and the goals and stages over it. |
 | `[move_out]` | Give the reason the item leaves its goal or stage; an item under none, or closed, has nothing to move out of. |
 | `[parent]` | Clear a parent with `move_out`, not an edit; accept the goal or stage first, or move the item out, before accepted work goes under it. |

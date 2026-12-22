@@ -978,7 +978,7 @@ class ProposedGoalTests(SettingHarness):
             " off, or drop it.",
             question["prompt"],
         )
-        [choice, until, cancels] = json.loads(question["fields_json"])
+        [choice, until, cancels, start] = json.loads(question["fields_json"])
         self.assertEqual(
             ["Take it on", "Put it off", "Drop it"],
             [option["label"] for option in choice["options"]],
@@ -988,8 +988,8 @@ class ProposedGoalTests(SettingHarness):
             [(option["id"], bool(option.get("recommended"))) for option in choice["options"]],
         )
         self.assertEqual(
-            [("until", "later"), ("cancels", "drop")],
-            [(field["id"], field["under"]["option"]) for field in (until, cancels)],
+            [("until", "later"), ("cancels", "drop"), ("start", "do")],
+            [(field["id"], field["under"]["option"]) for field in (until, cancels, start)],
         )
         self.assertEqual([("session-a", "", 1)], self.followers("ALPHA-1"))
         self.assertEqual([], self.decided())

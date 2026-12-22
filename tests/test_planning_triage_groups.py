@@ -339,7 +339,7 @@ class OwnerGroupTests(GroupHarness):
         goal, waits = self.assert_waits(answer, tasks)
         question = self.request(waits["question"])
         self.assertEqual("Group of 2 items: «Export fixes»", question["prompt"])
-        choice, items, until, cancels = json.loads(question["fields_json"])
+        choice, items, until, cancels, start = json.loads(question["fields_json"])
         self.assertEqual(
             [("do", "Do", None), ("later", "Later", WHY), ("drop", "Not to do", None)],
             [(option["id"], option["label"], option.get("why")) for option in choice["options"]],
@@ -364,6 +364,7 @@ class OwnerGroupTests(GroupHarness):
                 for field in (until, cancels)
             ],
         )
+        self.assertEqual(("start", "do"), (start["id"], start["under"]["option"]))
         self.assertIn("2026-12-01", until["description"])
         # The action holds the tasks as they stood, the answer, until and why; the
         # question's `action` shows the conditions and the tasks, and the cancel list.
@@ -944,7 +945,7 @@ class GroupOfOneTests(GroupHarness):
         self.assertEqual([], triage.waiting(self.conn, self.space, items=[self.item_id(finding)]))
         question = self.request(waits["question"])
         self.assertEqual("Group of 1 item: «Export fixes»", question["prompt"])
-        _choice, items, _until, _cancels = json.loads(question["fields_json"])
+        _choice, items, *_rest = json.loads(question["fields_json"])
         self.assertEqual([finding.lower()], [option["id"] for option in items["options"]])
         # The priority was read when the group was written: lowering it now changes
         # nothing, and the owner's answer is carried out.

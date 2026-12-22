@@ -49,6 +49,7 @@ from . import (
     model,
     read_model,
     service,
+    start_word,
     states,
     subscriptions,
     words,
@@ -191,7 +192,8 @@ def convert(
     Refused, with nothing written, for another word (`[convert]`, naming the one that
     passes), a closed item, one in review, a goal or stage with anything under it, a
     step `leftover` does not find, an agent's conversion over a question to the owner
-    open on the item (`question`, which `force` does not carry), and for an item
+    open on the item (`question`, which `force` does not carry), a goal or stage that
+    waits for the owner's word to start (`start_on_word`, as well), and for an item
     another session holds unless `force`, recorded as `overridden`. The answer is the
     item with `converted: {from, to, leftover, projects_dropped}`, `released`,
     `overridden` and `awaiting_confirmation`.
@@ -218,6 +220,8 @@ def convert(
         target = _target(conn, row, current, item=item)
         asked = guards.converting_question(conn, row, item)
         guards.refuse([("question", asked)] if asked else [], False)
+        unkept = start_word.converting_refusal(conn, identity, item)
+        guards.refuse([(start_word.TAG, unkept)] if unkept else [], False)
         overridden = service.held_elsewhere(conn, [row], author, force, doing="convert it")
         reformed = service.reform(
             conn,

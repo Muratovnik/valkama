@@ -63,6 +63,8 @@ _DEEDS: dict[str, dict[str, str]] = {
         asked.RETURN_DROP: "cancel {items} as not to be done",
     },
 }
+#: What an answer that takes a goal on adds when its work starts only on the owner's word.
+_ON_WORD = ", to start only on the owner's word"
 #: How an action that no longer applied when it was answered ends (`pending.DROPPED`).
 _DROPPED = "dropped"
 
@@ -93,6 +95,8 @@ def told(
         until=str(answers.get(asked.RETURN_UNTIL) or theirs).strip(),
         items=_count(len(offered), len(left_out)),
     )
+    if given == asked.RETURN_DO and answers.get(asked.START) == asked.START_WORD:
+        chosen += _ON_WORD
     if given != wanted:
         was = deeds[wanted].format(until=theirs, items=_count(len(offered), 0))
         said = (

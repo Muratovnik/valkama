@@ -2412,6 +2412,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
                 "transition",
                 "defer",
                 "move_out",
+                "start",
                 "expected_revision",
                 "author",
                 "verbose",

@@ -1162,6 +1162,10 @@ def _record(
             else leases.state(conn, row, settings=snapshot, asked=asked)
         )
     record["container_state"] = facts.container_state(identity)
+    if full and str(row["kind"]) == model.CONTAINER_KIND:
+        # What a goal or stage waits for before its work may start: the owner's word.
+        hold = facts.hold(identity)
+        record["start_on_word"] = None if hold is None else hold.record()
     record["started_at"] = facts.started_at(identity)
     record["waits_for"] = facts.waits_for(identity)
     # Only when there is one: a cancelled item it was linked to wait for.
@@ -1225,6 +1229,7 @@ CARD_FIELDS = (
     "state",
     "open",
     "container_state",
+    "start_on_word",
     "acceptance",
     "triage_stack",
     "started_at",

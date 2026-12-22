@@ -253,6 +253,17 @@ _ACTION_ASKER = (
     " LEFT JOIN execution_events c ON c.id = a.asked_call WHERE r.request_id = ?"
 )
 
+#: A request with its fields, asked by the call that also answered another question of its
+#: item: what the hold an owner's answer sets is, and the question that answer was to.
+_SET_WITH_ANSWER = (
+    "SELECT r.fields_json, a.detail FROM work_item_events e"
+    " JOIN work_item_events a ON a.work_item_id = e.work_item_id AND a.call_id = e.call_id"
+    " AND a.action = 'request_answered'"
+    " JOIN work_item_requests r ON r.request_id = e.detail"
+    " WHERE e.work_item_id = ? AND e.action = 'request_created' AND e.detail = ?"
+    " ORDER BY a.id LIMIT 1"
+)
+
 
 def since_last_agent_write(
     conn: sqlite3.Connection,
@@ -644,6 +655,8 @@ def tree_since(
             continue
         if action == "summarized" and int(row[4]) in reports:
             continue
+        if speaker == BROWSER and _told_by_answer(conn, action, item, row[2]):
+            continue
         entry = _event_entry(conn, row, item)
         if speaker == VALKAMA:
             entry = _by_valkama(conn, entry)
@@ -894,7 +907,8 @@ def author_of(
     action was asked by the call that asked the action, even where Valkama's call
     wrote it for that agent (`_ACTION_ASKER`). None for a person's root, a row no
     confirmed call wrote, a question Valkama asked of its own, and a question a merge
-    moved here, whose `request_created` stayed on the item it was asked on.
+    moved here, whose `request_created` stayed on the item it was asked on. The hold an
+    owner's answer set (`start_word`) is asked for by whoever asked the question answered.
     """
 
     if "reply_to" in entry:
@@ -904,9 +918,34 @@ def author_of(
         row = conn.execute(_ACTION_ASKER, (question,)).fetchone()
         if row is None:
             row = conn.execute(_ASKER, (work_item_id, question)).fetchone()
+        if row is None or row[0] is None:
+            answered = _answered_with(conn, work_item_id, question)
+            if answered is not None:
+                return author_of(conn, work_item_id, {"request_id": answered})
     if row is None or row[0] is None:
         return None
     return str(row[0]), None if row[1] is None else str(row[1])
+
+
+def _answered_with(conn: sqlite3.Connection, work_item_id: str, question: object) -> str | None:
+    """The question whose answer set `question`, when that is the hold of a goal the owner
+    took on to start on their word; None for any other."""
+
+    row = conn.execute(_SET_WITH_ANSWER, (work_item_id, question)).fetchone()
+    if row is None:
+        return None
+    from . import request_model
+
+    fields = _json(str(row[0]))
+    held = isinstance(fields, list) and request_model.is_start_hold(fields)
+    return str(row[1]) if held else None
+
+
+def _told_by_answer(conn: sqlite3.Connection, action: str, item: str, detail: object) -> bool:
+    """Whether an event is the asking of a hold the owner's answer set, which the answer
+    beside it says already: told apart, it would read as a question the owner asked."""
+
+    return action == "request_created" and _answered_with(conn, item, detail) is not None
 
 
 def _window(
@@ -926,6 +965,8 @@ def _window(
         action = str(row[1])
         # A report made current says so itself; only selecting an old one is news.
         if action not in KINDS or (action == "summarized" and int(row[4]) in reports):
+            continue
+        if _told_by_answer(conn, action, work_item_id, row[2]):
             continue
         entry = _event_entry(conn, row, work_item_id)
         # An addressed request goes through tree_since to the requested session only.

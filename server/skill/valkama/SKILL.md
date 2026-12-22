@@ -421,6 +421,11 @@ or one whole with `get_work_item_request`; their forms are in
 `undecided`, and a list's `undecided: ["items"]`, is not decided: never read it
 as accepted, or as every option refused.
 
+A plan or a goal you put before the owner asks when to start in a field of its own: at
+once, or on their word. On "on my word", or when they say not to start yet, hold the
+goal with `start: {"when": "word", "words": "<what they said>"}`. Never work around the
+refusal `start_on_word`: only the owner's word [lifts it](references/work-model.md#a-goal-that-waits-for-the-owners-word).
+
 A request suits a question the work can go on without. No session waits for it:
 the answer arrives with the next read of the item, so go on with what does not
 depend on it. A question the work cannot go on without belongs in the client,

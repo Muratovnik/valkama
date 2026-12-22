@@ -25,6 +25,7 @@ from . import (
     participation,
     person_events,
     questions,
+    start_word,
 )
 
 Finding = tuple[str, str]
@@ -36,7 +37,8 @@ Finding = tuple[str, str]
 #: under a goal or stage that is done, or work in review with nothing for the owner
 #: to answer — or an agent would go over the owner's open question, where
 #: withdrawing its own question is its way out, or decide for the owner whether work
-#: in triage or put off is to be done (`acceptance_question`), or cancel work under a goal or stage
+#: in triage or put off is to be done (`acceptance_question`), or start work under a goal or
+#: stage that waits for the owner's word (`start_on_word`), or cancel work under a goal or stage
 #: it was never shown (`cancel_list`, which the service refuses with the list).
 UNFORCED = frozenset(
     {
@@ -51,6 +53,7 @@ UNFORCED = frozenset(
         "review_question",
         "cancel_list",
         "acceptance_question",
+        start_word.TAG,
     }
 )
 #: How many of the open items under a goal or stage its `children` refusal names.
@@ -164,6 +167,7 @@ def findings(
     held: bool | None = None,
     to_check: str = "",
     following: str | None = None,
+    author: str | None = None,
     settings: participation.Settings,
 ) -> tuple[list[Finding], list[str]]:
     """Hard refusals and soft warnings for moving `item` to `target` state.
@@ -174,8 +178,9 @@ def findings(
     owner is to check, which a move into review needs: it becomes the owner's
     question there, and review asks what a close asks besides. `following` is the
     owner's answered question a cancel follows from, whose answer does not count
-    as a person's act (`person_spoke`). `settings` is the write's snapshot of the
-    participation setting, which the lease is read by.
+    as a person's act (`person_spoke`). `author` is what the caller signs, which says
+    whether a caller with no proved session holds the item. `settings` is the write's
+    snapshot of the participation setting, which the lease is read by.
     """
 
     current = conn.execute(
@@ -230,6 +235,9 @@ def findings(
                     " checklist steps before starting it",
                 )
             )
+        waits = start_word.refusal(conn, item, reference, author)
+        if waits:
+            refusals.append((start_word.TAG, waits))
         warning = lease_warning(conn, item, reference, settings=settings)
         if warning:
             warnings.append(warning)

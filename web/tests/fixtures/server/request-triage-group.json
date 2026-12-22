@@ -86,6 +86,26 @@
           "field": "answer",
           "option": "drop"
         }
+      },
+      {
+        "id": "start",
+        "label": "When to start",
+        "options": [
+          {
+            "id": "now",
+            "label": "At once"
+          },
+          {
+            "id": "word",
+            "label": "On my word"
+          }
+        ],
+        "required": false,
+        "type": "choice",
+        "under": {
+          "field": "answer",
+          "option": "do"
+        }
       }
     ],
     "answers": null,

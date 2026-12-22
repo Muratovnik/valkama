@@ -373,13 +373,14 @@ model; the card's `state` has no `is_terminal`:
 | `state` | `key`, `name`, `category` and `is_terminal` of its workflow state; `null` exactly for an accepted open goal or stage |
 | `open` | whether its work is still open: false in a `completed` or `cancelled` state. A reader decides openness by it, since an accepted open goal or stage has no `state` to read `is_terminal` from |
 | `container_state` | for an accepted open goal or stage, `not_started`, `in_progress` or `awaiting_confirmation`; `null` for every other item, a goal or stage in `triage`, `deferred`, `completed` or `cancelled` included, whose `state` says where it stands |
+| `start_on_word` | on a goal or stage, in its full record and its card: `{request_id, revision, since}` while it [waits for the owner's word to start](#a-goal-that-waits-for-the-owners-word), `null` otherwise. Absent from every other item and from the rows of a list |
 | `acceptance` | `{basis, at}`: why and when the work was accepted, the basis being `owner`, `assignment`, `inherited`, `label_rule`, `agent` (an agent's own decision where the owner's participation setting leaves it to the agent) or `migrated`; `null` while it is not, in `triage`, `deferred`, or cancelled before it was |
 | `triage_stack` | `{seen_at, seen_by}`, only on an item that waits for a triage review: in a `triage` state, under no goal or stage or under goals and stages all accepted and open, and with no question to the owner open on it. When a review marked it seen and who; both `null` while no review did. Absent from every other item |
 | `started_at` | when work on it began: its first claim or its first entry into `active`, `review` or `completed`. A goal's or stage's is the earliest of the work under it |
 | `waits_for` | the open items that block it |
 | `cancelled_blockers` | the cancelled items still linked `blocks` to it, by reference, which `waits_for` no longer names: the work it waited for will not be done. Only on open work and only when there is one; it lasts while the link stands |
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
-| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other code is `question`, beside it while a question to the owner on it is open; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
+| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, and `start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
 
 Four other answers carry only some of these fields:
@@ -516,7 +517,9 @@ with the text `cancels`, a cancel list's token), `task` (`do`, `later` with
 (`allow`, `keep`) and, for `goal_close`, the `confirm` of the goal's period of
 waiting, or the agent's own for a goal with nothing under it (`confirm`, `leave`,
 labelled `Leave it open`: no period of waiting stands behind it, so the goal stays
-open and no session is handed it).
+open and no session is handed it). A question that takes on a goal or stage also
+asks [when to start](#a-goal-that-waits-for-the-owners-word), in the optional
+`start`.
 Only a person answers it, in Valkama (`owner_only`), and its answer is never
 declined or changed (`[purpose]`); only the session that asked withdraws it
 (`not_asker`). Read whole, it carries the `action`:
@@ -544,6 +547,7 @@ event an agent is told quotes it in place of the fields, followed by the owner's
 variants, comments and note:
 
 - `The owner approved the proposal: put it off until 2027-02-01.`
+- `The owner approved the proposal: take the goal on, to start only on the owner's word.`
 - `The owner approved the proposal with a change: put off 2 of 3 items until 2027-03-01,
   not until 2027-02-01; left out, back to triage: MAIN-14.`
 - `The owner decided otherwise: the proposal was to put it off until 2027-02-01, the owner
@@ -604,6 +608,68 @@ carry it.
 | `[consent]` | 400 | a consent answer that is not `agree`, `object` with a `reason` or `moved_out`, or `moved_out` while the session's work is still in the list |
 | `owner_only` | 403 | an agent's answer to a question with a purpose but `consent`, or to one a waiting write carries; an agent's write of the setting |
 | `not_asker` | 403 | a withdrawal by another session than the one that asked, or of a question Valkama asked |
+
+#### A goal that waits for the owner's word
+
+The owner may take a goal on and not want it begun yet. An accepted open goal or
+stage then waits for their word to start, and until it comes no agent starts work
+under it, at any depth.
+
+It is set in two ways:
+
+- **By the owner's answer.** The question about a goal in `triage` (purpose
+  `goal`, at the point `proposed_goal`), about a group of findings (`triage`) and
+  about a goal or stage that came back from being put off (`return`) has one more
+  field, optional, under the answer `do`. With `start` `word` the answer takes the
+  goal on and makes it wait, in the same write. With `now`, or without `start`, the
+  work may start at once. A question asked before this field existed has none, and
+  neither has a question about a task or about putting an accepted goal off.
+
+  ```json
+  {"id": "start", "label": "When to start", "type": "choice", "required": false,
+   "options": [{"id": "now", "label": "At once"}, {"id": "word", "label": "On my word"}],
+   "under": {"field": "answer", "option": "do"}}
+  ```
+
+- **By the group `start`** of `apply_work_item_changes`, on an accepted open goal or
+  stage: `{"when": "word", "words": "…"}`. It comes last, so a call that accepts a
+  goal can make it wait as well. `words` quotes what the owner said, up to 2000
+  characters, and an agent's call needs it; a person's does not. `applied.start` is
+  `{"when": "word", "request_id": "9a41…"}`.
+
+The wait is one open question on the goal, of no purpose, with one required choice
+`start_on_word` whose one option is `start`. The item's own list of requests holds
+it. It is no question waiting for the owner: it raises no alert, stands in no count
+of open questions, in no list of a space's open questions and in no `question` of
+`withheld`, stops no lease and keeps no goal from closing. Only the server writes a
+field of that id: a request that names one is refused. The goal's record names the
+question in `start_on_word`.
+
+While it stands:
+
+- the queue gives nothing under the goal: a task there says `ancestor_start_on_word`
+  in `withheld`, and the goal itself `start_on_word`;
+- an agent's claim of a task or of a step, its creation of a task with `claim`, and
+  its move of a task into an `active` state are refused with `workflow_guard` (409),
+  which `force` does not carry: `[start_on_word] MAIN-3 waits for the owner's word to
+  start: do not start MAIN-12. Once the owner says to start, lift it on MAIN-3 with
+  start {when: now, words: what the owner said} in apply_work_item_changes`;
+- work a session already holds, by its claim or by a step, stays with it and goes on;
+- a person's claim, launch or move goes through, and the goal keeps waiting.
+
+It is lifted by the owner's answer `start` to its question, through the route that
+answers any question, or by an agent's `start` with `when` `now` and the owner's
+`words`. The question then reads answered with `start`, the words in its `note` and
+`by_person` false. An answer that lifted it is not changed afterwards: hold the goal
+again instead. An agent's answer to it, and anybody's decline or withdrawal of
+it, is refused with `[start_on_word]`, and an own variant with `[purpose]`. So is
+`start` with `word` on a goal that waits already, with `now` on one that does not,
+and on one not accepted or closed, each saying how it stands.
+
+It ends unanswered when the goal is closed, deleted, put off or moved out to
+`triage`. A goal that waits is not converted into a task. Merged into an accepted
+open goal, it makes that goal wait, which keeps one question when it waited already;
+a merge into a goal that is not accepted is refused.
 
 #### Texts the service composes
 
@@ -781,8 +847,9 @@ stays in `triage` with its tasks under it, `waits_for_owner` names the point
 (`Group of 1 item` for one),
 offers `answer` (`do`, `later`, `drop`, the agent's recommended with its
 `why`), `items` (a `multi_choice`, one option per task with its lowercase
-reference as id and `MAIN-41 · <title>` as label, all recommended), `until` and
-`cancels`. Its `action.proposed` holds the goal's `conditions` when asked, the
+reference as id and `MAIN-41 · <title>` as label, all recommended), `until`,
+`cancels` and [`start`](#a-goal-that-waits-for-the-owners-word). Its
+`action.proposed` holds the goal's `conditions` when asked, the
 `items` (`reference`, `title`), `answer`, `until` with `later`, and `why`. While
 it waits, no agent claims or moves a task of the group (`acceptance_question`),
 and no rule of a label accepts one.
@@ -1106,6 +1173,9 @@ to do (a question of purpose `goal`, `task` or `triage`) or to take up again
 refused with `acceptance_question`, as is its move of that item anywhere but a
 cancelled state, and `force` does not carry it. A person's claim or move takes
 the item and ends the question `withdrawn` and the write waiting on it `dropped`.
+Nothing under a goal or stage that
+[waits for the owner's word to start](#a-goal-that-waits-for-the-owners-word) is
+given either, and an agent's claim there is refused with `start_on_word`.
 
 Every read of many items stands on one total order: the state's place in its
 workflow, the key of work, the space's key, the number. `list_work_items` and its
@@ -4126,6 +4196,7 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | `transition` | `{state, reason?, force?, acceptance?, to_check?, cancels?}` | `/transition` |
 | `defer` | `{until, reason, force?}`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
 | `move_out` | `{reason, force?}`; not with `transition`, `defer` or `convert` | `/move-out`, see [Moving work out of a goal or stage](#moving-work-out-of-a-goal-or-stage) |
+| `start` | `{when, words}`: `when` is `word` or `now`; on an accepted open goal or stage only | only here, see [A goal that waits for the owner's word](#a-goal-that-waits-for-the-owners-word) |
 
 Each path in the last column is under `POST /api/planning/work-item`.
 
@@ -5307,7 +5378,9 @@ more comments, asks nothing more. A delete of that item, before
 or after its close, leaves `until` at the moment the condition came and
 `until_item` `null`. Its one required choice, `answer`,
 takes `do`, `later` with the text `until`, or `drop` with the optional text
-`cancels`, a cancel list's token. As with [review](#review-asks-the-owner), only a
+`cancels`, a cancel list's token; a goal or stage is also asked
+[when to start](#a-goal-that-waits-for-the-owners-word). As with
+[review](#review-asks-the-owner), only a
 person answers it, and the answer is carried out in the same write: `do` moves the
 item to its first `ready` state (`carried_out: ready`), `later` puts it off until
 the new condition (`deferred`), whose count of new comments starts with the answer, `drop` cancels it with a summary saying the owner
