@@ -149,7 +149,7 @@ Memory and Settings supply its supporting capabilities, and Analytics is where a
 person reads the usage and quota of agent work: time, tokens, an API-price
 estimate, subscription quota. Volumes is where a person reads how much work
 stands in each state, what it took and what is left. The module list is code:
-`server/platform/modules.py` declares the six modules, so adding one is a code
+`server/platform/modules.py` declares the modules, so adding one is a code
 change and nothing at runtime turns one on or off. `GET /api/modules` and the
 MCP tool `list_platform_modules` answer from that list without reading the
 store. Analytics holds the id of a retired flow-metrics module, and only the id
