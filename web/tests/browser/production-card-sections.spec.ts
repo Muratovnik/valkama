@@ -144,7 +144,10 @@ test('a refused move answered from another section brings the checklist into vie
       status: 409,
       contentType: 'application/json',
       body: JSON.stringify({
-        error: { code: 'workflow_guard', message: '[checklist] MAIN-264 has open steps' },
+        error: {
+          code: 'workflow_guard',
+          message: '[checklist] MAIN-264 has 1 open checklist step(s)',
+        },
       }),
     }),
   )
@@ -159,7 +162,6 @@ test('a refused move answered from another section brings the checklist into vie
     .click()
   await drawer.locator('.card-state').first().click()
   await page.getByRole('option', { name: 'Done', exact: true }).click()
-  await drawer.getByRole('button', { name: 'Close task', exact: true }).click()
   await drawer.getByRole('button', { name: 'Go to the conditions', exact: true }).click()
   await expect(drawer.locator('.overview')).toBeVisible()
   await expect(drawer.getByRole('heading', { name: /^Conditions/u }).first()).toBeInViewport()

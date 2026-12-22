@@ -5,11 +5,33 @@ type Translate = (key: string) => string
 /** One reason of a refusal: the guard that gave it and the server's own words for it. */
 const REASON = /\[([a-z][a-z0-9_-]{0,31})\]\s*(.*?)(?=;\s*\[[a-z][a-z0-9_-]{0,31}\]|$)/gsu
 
-/** The key a reason is worded under: two guards also refuse for something else. */
+/**
+ * The guards whose name the server puts on more than one refusal, with the phrase that tells
+ * each apart and the key it is worded under. Under any other phrase the server's sentence says
+ * more than the guard's words would, and may say something else.
+ */
+export const SHARED_GUARDS: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+  checklist: [
+    ['open checklist step', 'checklist'],
+    ['recorded condition checks', 'checks'],
+  ],
+  deferred: [
+    ['is put off with defer', 'deferred'],
+    ['is closed already', 'awaited_closed'],
+  ],
+  goal_or_stage: [['never stands in', 'goal_or_stage']],
+  transition: [
+    ['has no such transition', 'transition'],
+    ['no longer a refusal', 'settled'],
+    ['was already closed', 'closed'],
+  ],
+}
+
+/** The key a reason is worded under, or an empty one where only the server can say it. */
 function wordKey(guard: string, detail: string) {
-  if (guard === 'checklist' && detail.includes('recorded condition checks')) return 'checks'
-  if (guard === 'transition' && detail.includes('no longer a refusal')) return 'settled'
-  return guard
+  return Object.hasOwn(SHARED_GUARDS, guard)
+    ? (SHARED_GUARDS[guard].find(([phrase]) => detail.includes(phrase))?.[1] ?? '')
+    : guard
 }
 
 /**
