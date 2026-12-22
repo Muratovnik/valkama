@@ -198,7 +198,7 @@ for (const colorScheme of ['light', 'dark'] as const)
       // as narrow pages open, in its account's table.
       await choose(page, 'quota_week')
       await settled(page)
-      await expect(page.locator('.quota-panel h2')).toHaveText('Week')
+      await expect(page.locator('.quota-panel h2')).toHaveText('Weekly quota')
       await expect(
         page
           .locator(

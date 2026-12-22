@@ -176,7 +176,7 @@ describe('the quota tiles', () => {
     const opened = await mountAnalytics({ routeState: { by: 'quota_week' } })
     expect(opened.get('[aria-current="page"]').attributes('data-section')).toBe('quota_week')
     // The panel's heading, the one of its level under the page's, names the section opened.
-    expect(headings(opened, 2)).toEqual(['Week'])
+    expect(headings(opened, 2)).toEqual(['Weekly quota'])
   })
 })
 
@@ -286,8 +286,8 @@ describe('the quota panel', () => {
     ])
     const work = accountNamed(page, 'Work')
     expect(work.findAll('.quota-window').map((one) => one.get('h4').text())).toEqual([
-      'Week',
-      'Week, model-a',
+      'Weekly quota',
+      'Weekly quota, model-a',
     ])
     expect(work.text()).toContain('Plan: Max')
     // No hint says the whole id: the account's menu, named for it, copies it.
@@ -332,7 +332,7 @@ describe('the quota panel', () => {
     })
     expect(fresh.latest).toBe('Read 2 min ago from the poll')
     expect(fresh.label).toBe(
-      'Week: 41% used, steady use since the window started would be at 57% now, up to date. Forecast · By the reset: 57% to 61%. Read 2 min ago from the poll',
+      'Weekly quota: 41% used, steady use since the window started would be at 57% now, up to date. Forecast · By the reset: 57% to 61%. Read 2 min ago from the poll',
     )
     const silent = windowOf(accountNamed(week, 'Work'), 'week_model')
     expect(silent).toMatchObject({

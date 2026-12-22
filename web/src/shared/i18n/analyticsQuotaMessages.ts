@@ -21,12 +21,12 @@ export const analyticsQuotaMessages = {
   en: {
     sections: {
       quota_five_hour: 'Five hours',
-      quota_week: 'Week',
+      quota_week: 'Weekly quota',
     },
     windows: {
       five_hour: 'Five hours',
-      week: 'Week',
-      week_model: 'Week, {model}',
+      week: 'Weekly quota',
+      week_model: 'Weekly quota, {model}',
       extra_usage: 'Usage credits',
       spend_limit: 'Spend limit',
     },
@@ -122,7 +122,7 @@ export const analyticsQuotaMessages = {
       },
       shared: 'May be two accounts: their readings run under one weekly reset',
       noFiveHours:
-        'The current account, {account}, has no five-hour window: this week it sends week readings only.',
+        'The current account, {account}, has no five-hour window: until its weekly quota resets it sends weekly readings only.',
       signedIn: 'Signed in to this organization as {email}',
       plan: 'Plan: {plan}',
       none: 'No account data in the past 7 days.',
@@ -211,12 +211,12 @@ export const analyticsQuotaMessages = {
   ru: {
     sections: {
       quota_five_hour: 'Пять часов',
-      quota_week: 'Неделя',
+      quota_week: 'Квота за неделю',
     },
     windows: {
       five_hour: 'Пять часов',
-      week: 'Неделя',
-      week_model: 'Неделя, {model}',
+      week: 'Квота за неделю',
+      week_model: 'Квота за неделю, {model}',
       extra_usage: 'Кредиты сверх лимита',
       spend_limit: 'Лимит расходов',
     },
@@ -314,7 +314,7 @@ export const analyticsQuotaMessages = {
       },
       shared: 'Возможно, два аккаунта: их показания идут под одним недельным сбросом',
       noFiveHours:
-        'У текущего аккаунта, {account}, нет пятичасового окна: на этой неделе от него приходят только недельные показания.',
+        'У текущего аккаунта, {account}, нет пятичасового окна: до сброса недельной квоты от него приходят только недельные показания.',
       signedIn: 'Сейчас в этой организации выполнен вход как {email}',
       plan: 'План: {plan}',
       none: 'Нет данных ни по одному аккаунту за 7 дней.',

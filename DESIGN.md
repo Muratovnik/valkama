@@ -2231,9 +2231,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 - **Long titles** break at a space, after a hyphen and after each `/`, and inside a
   word only when that one word is wider than its line. A model id is the exception:
   it is one name and stays whole, never broken at its hyphen, and goes to the next
-  line whole instead (`vWholeWords`): an environment's heading in «Pauses» and a
+  line whole instead (`vWholeWords`): an environment's heading in «Pauses and lost cache» and a
   model's side panel are drawn so. In the Model section's tables, the main one, its
-  splits by task and by executor and the panel of every value, an id is never cut
+  splits by task and by session and the panel of every value, an id is never cut
   either: the name column keeps the room of the longest id its rows name, held
   unseen in its heading (`SpendingTable`, through `SectionTable`'s `heading`). Alone
   in its row, the id's column is that wide and no wider, the figures taking the rest
@@ -4608,11 +4608,11 @@ How long a run waited for its own background work after its turn ended is «Back
 not work, so no figure of work, total or share counts it, and it stands beside work under that
 word wherever a session's work is said whole. A session's row in the card's Analytics tab
 has it on a row of its own right under the session's, its figure in the column of the session's
-time and what it is in the figure's hint; an executor's side panel in Analytics says it between
+time and what it is in the figure's hint; a session's side panel in Analytics says it between
 the session's agent time of all time and its cost, with what it is in that block's «ⓘ», and «No
 background» where there was none, so the block keeps its rows. The all-time figure adds a
-session's runs. Executors' period report reads the timeline's background states at the chosen
-period. The time tile names their sum and the table places each executor's background beside
+session's runs. The period's report by session reads the timeline's background states at the chosen
+period. The time tile names their sum and the table places each session's background beside
 its agent time. A filter whose dimension those states cannot supply leaves the background
 cells without a figure and the tile says why. Work, cost and share retain their own measures.
 
@@ -4632,11 +4632,11 @@ line, and on a narrow screen the way back over the section names nothing a secon
 `production-analytics-words.spec.ts` holds it in both languages: with data, no block shows a
 sentence longer than 90 characters, and each caveat stands in its section's «ⓘ» alone.
 
-The rail includes the overview, token kinds, «Five hours», «Week», «Pauses»,
+The rail includes the overview, token kinds, «Five hours», «Weekly quota», «Pauses and lost cache»,
 Timeline, Waits, MCP activity, «Context composition» and
-one tile for each dimension of the read: account, organization, project, task, executor, role, launch class, model, effort and
+one tile for each dimension of the read: account, organization, project, task, session, role, launch class, model, effort and
 environment. Known effort levels have localized names. Unknown levels keep their
-identifiers. The executor names a desktop client or editor only when the recorded
+identifiers. The session names a desktop client or editor only when the recorded
 client and host support that identification. A generic app or editor stays generic.
 The handle appears on hover or focus and stays visible on touch devices.
 Drag it to reposition a section, or activate it to move one place up or down
@@ -4644,7 +4644,7 @@ or restore the default order. The order persists on the device. A section hidden
 its slot when the reader moves other sections there. Names may wrap. The heading only keeps
 room for a count on sections that use one. In the narrowest list, the count has a separate line.
 
-«Pauses» starts with request counts by pause length. The table view shows how much of the
+«Pauses and lost cache» starts with request counts by pause length. The table view shows how much of the
 prompt cache a request read after each length of pause. Each client, role, model and sign-in
 has its own table with a row for each bucket its requests fell in. The tables are stacked, and every one has the same seven columns at the same
 widths (`ChartTable`'s `layout`), so a column stands at the same edges down the section and fits
@@ -4700,9 +4700,13 @@ no filter of the page, so its rows add none to the filter. Each opening
 of the section is counted (`context_open`).
 «Account» is the subscription account the work was spent on (`seat`), «Organization» the
 organization it was billed to; an old link's `account` filter still filters by organization.
-«Executor» lists the sessions of agents that did the work; planning calls a session by the same
-word, so the name stays and its section's «ⓘ» says first what it means, «An executor is the
-agent session that did the work.», before the caveats every dimension's «ⓘ» says.
+«Session» lists the sessions of agents that did the work, each with the subagents it started, and
+its section's «ⓘ» says so before the caveats every dimension's «ⓘ» says. The read, the address and
+the saved filters call the dimension `executor`. On the screen that word is kept for whoever holds
+a task, a person or an agent: under one name for both, a reader of Analytics looked for people.
+Three weeks are never called the same: «This week» is the calendar week from Monday, chosen in the
+bar with its days beside it, «Weekly quota» the account's own seven days, on the rail, over the
+section and on its windows, and an account with no name goes by its «weekly reset».
 An account uses the owner's name first, including a name saved against an
 earlier weekly reset. In the quota panel a current poll can supply a temporary
 email and plan for an unshared account whose UUID and organization both match
@@ -4800,7 +4804,7 @@ client. Preserve an unknown value instead of inferring it from a neighbouring ro
 
 The chart, ranked bars, ring and table choices use icons in a segmented radio
 group. Each has a name in its hint and for a screen reader. The same convention
-applies to Pauses, context composition and quota breakdowns. Text still names
+applies to «Pauses and lost cache», context composition and quota breakdowns. Text still names
 choices such as the source of a pause or the dimension to compare.
 
 A dimension's section uses the same cells and breaks down the selected measure. The
@@ -5141,7 +5145,7 @@ qualifies them — that the cost is an
 estimate at API prices, what the tokens count and, read by the minute, that a minute's figures
 are shared out — the section's «ⓘ» says under the panel, so the «ⓘ» «About the period's
 figures» that ends the figures' heading says it for the value's own read, once and in that «ⓘ»
-alone, never as a line of the panel; an executor's «All time» has its own, «About the figures of
+alone, never as a line of the panel; a session's «All time» has its own, «About the figures of
 all time», so a reader hears which figures each speaks of. The names of both lists set one column
 for both, so their figures start at one edge: each list sized by its own names, «Share of the
 whole» set the period's figures 41.6px right of those of all time under them. Its days are the
@@ -5192,11 +5196,11 @@ space has no report. A decision links to the event on its card in the same store
 The page has no choice of space or project of its own, so the scope
 is chosen once and a page never disagrees with the bar over it.
 
-Its own filters are the period and the point. The bar is the period strip Analytics stands on:
+Its own filters are the period and the kind of decision. The bar is the period strip Analytics stands on:
 today, this week, the past four weeks or days of the reader's own, chosen in the bar with the
-same fields and the same refusal of a last day before the first. Beside it «Participation
-point» narrows the table to one point, «All participation points» until one is chosen, and the refresh reads
-the view again as of now. The period, the point and the days are the page's address, so a
+same fields and the same refusal of a last day before the first. Beside it «Kind of decision»
+narrows the table to one participation point, «All kinds of decision» until one is chosen, and the refresh reads
+the view again as of now. The period, the kind and the days are the page's address, so a
 reload or a link reads the same view; a choice rewrites the address in place, so Back leaves
 the page instead of stepping through its choices. Choosing a custom period starts with the
 displayed first and last days, including the elapsed part of this week.

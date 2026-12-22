@@ -223,7 +223,7 @@ Each row:
 period given as the usage read takes it (`from`, `to`, `utc_offset`), `project`
 as `--project` takes it, and `space`, which narrows it to the runs with work a
 planning space holds; the command has no option for a space. The Analytics
-page's «Pauses» section draws it, narrowed to the space and project the page is
+page's «Pauses and lost cache» section draws it, narrowed to the space and project the page is
 scoped to.
 
 ## `usage context`

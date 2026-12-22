@@ -46,7 +46,7 @@ const WORDS = {
     breakdown: 'Usage breakdown',
     elapsed: /before rounding down is 3\s+h\s+17\s+s/u,
     parallel: /counts overlapping work once/u,
-    percent: `≈${NB}10% of the week`,
+    percent: `≈${NB}10% of the weekly quota`,
   },
   ru: {
     agents: 'Время агентов и токены',
@@ -62,7 +62,7 @@ const WORDS = {
     breakdown: 'Разбивка расходов',
     elapsed: /без сокращения — 3\s+ч\s+17\s+с/u,
     parallel: /общие минуты учтены один раз/u,
-    percent: `≈${NB}10${NB}% недели`,
+    percent: `≈${NB}10${NB}% недельной квоты`,
   },
 } as const
 

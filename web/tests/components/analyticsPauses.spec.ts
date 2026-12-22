@@ -1,6 +1,6 @@
 /**
  * The pauses section of the Analytics page, against stand-ins for its usage and pauses reads. The
- * oracle is the requirement of the view: «Pauses» stands on the rail after the quota and
+ * oracle is the requirement of the view: «Pauses and lost cache» stands on the rail after the quota and
  * before the dimensions; its read goes back to the transcripts, so it is asked only while its
  * section is on show — when it opens, when the period changes and on the bar's refresh, never for
  * the measure; its entry says what it shows, as the others show figures. Its heading is its name
@@ -65,7 +65,9 @@ describe('the pauses section', () => {
       'pauses',
     ])
     expect(reads.pausesAsked).toHaveLength(0)
-    expect(page.get('[data-section="pauses"]').text()).toBe('PausesCache after a pause')
+    expect(page.get('[data-section="pauses"]').text()).toBe(
+      'Pauses and lost cacheCache after a pause',
+    )
 
     await page.setProps({ routeState: { by: 'pauses' } })
     await flushPromises()
@@ -137,7 +139,7 @@ describe('the pauses section', () => {
   it('shows its heading and choice of wait while the first read waits', async () => {
     const reads = stubAnalyticsReads(usage, undefined, () => 'hold')
     const page = await mountAnalytics({ routeState: { by: 'pauses' } })
-    expect(page.get('.pauses-panel .level-heading').text()).toBe('Pauses')
+    expect(page.get('.pauses-panel .level-heading').text()).toBe('Pauses and lost cache')
     expect(page.findAll('.pauses-panel .segmented-option').map((one) => one.text())).toEqual([
       'Machine',
       'Person',

@@ -127,7 +127,7 @@ projects remain, choose another default in that space first.
 - In **Analytics**, drag a section by its handle. You can also select the
   handle with a click, a tap or Enter, then move the section up or down
   or restore the original order. Valkama remembers the order on this device.
-  In **Pauses**, compare request counts in the chart and switch to the
+  In **Pauses and lost cache**, compare request counts in the chart and switch to the
   table for the cache figures.
 
 ## Task finder

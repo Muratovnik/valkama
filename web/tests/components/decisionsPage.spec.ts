@@ -213,7 +213,7 @@ describe('the Agent decisions page', () => {
     })
     await flushPromises()
     expect(page.text()).toContain('Choose the first and the last day')
-    expect(page.text()).not.toContain('Change the date range or participation point.')
+    expect(page.text()).not.toContain('Change the date range or the kind of decision.')
   })
 
   it('reads a custom period’s days whole, from the first one’s midnight to the last one’s end', async () => {
@@ -314,7 +314,7 @@ describe('the Agent decisions page', () => {
       state: { period: 'custom', from: '2000-01-01', to: '2000-01-02' },
     })
     await flushPromises()
-    expect(english.text()).toContain('Change the date range or participation point.')
+    expect(english.text()).toContain('Change the date range or the kind of decision.')
     expect(english.text()).toContain('No decisions match these filters')
     expect(english.find('table').exists()).toBe(false)
     english.unmount()

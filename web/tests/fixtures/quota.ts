@@ -263,7 +263,7 @@ export function resetAt(utc: string, locale: 'en' | 'ru' = 'en') {
 }
 
 export function withReset(name: string, utc: string, locale: 'en' | 'ru') {
-  const resets = locale === 'ru' ? 'сброс недели' : 'weekly reset'
+  const resets = locale === 'ru' ? 'недельный сброс' : 'weekly reset'
   return `${name} · ${resets} ${resetAt(utc, locale)}`
 }
 
