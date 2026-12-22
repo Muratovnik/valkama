@@ -10,7 +10,7 @@
  * shows together; under a filter only tasks match, and the number counts them alone. A number
  * opens the place that shows exactly what it counts (`volumesTargets`): an open category the board
  * with the page's filter, Done and Cancelled the Work list with the page's filter and the
- * condition «Closed in a period» for its period, «Waiting for me» the questions window. A number
+ * condition «Closed in a period» for its period, «Waiting for me» the questions section. A number
  * that opens nothing is a figure whose hint says why: every space has no board.
  * «Commits on no card» counts the commits on no card of the scope's projects and shows or hides
  * their list over the report (`commitsOpen`); where their list cannot be read for

@@ -6,7 +6,7 @@ no project, ALPHA's card naming `app` (MAIN's project) and ALPHA's card naming n
 card of each space waits in triage with no question, ALPHA's naming `app`, and one card in
 the stack is enough for a space's line that its triage is due. The
 Volumes read counts «Waiting for me» over what the space's board holds, narrowed by the
-project; the questions window opened from that number reads `other_spaces=true` and the
+project; the questions section opened from that number reads `other_spaces=true` and the
 project, and each expected set is counted here from the tables by the rule the contract
 states, never taken from the read under test.
 """
@@ -315,8 +315,8 @@ SIDE_CARDS = {
 class AttachedStoreQuestionsTests(VolumesCase):
     """MAIN is a space of the primary store and BETA one of a store attached beside it; a
     question waits on each card of `SIDE_CARDS`, every card in triage, BETA's asked first.
-    «Waiting for me» at the top of Volumes opens the questions window at the top, under the
-    page's kind and label or with none: the window lists what the number counts, and every
+    «Waiting for me» at the top of Volumes opens the questions section at the top, under the
+    page's kind and label or with none: the section lists what the number counts, and every
     number at the top counts both stores. Each expected count is chosen here from
     `SIDE_CARDS`, never taken from a read under test."""
 

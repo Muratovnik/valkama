@@ -2,7 +2,7 @@
 /**
  * What a read across spaces did not cover, a quiet line each: that the result is incomplete,
  * and each space it could not read, with the reason the finder names it by. Nothing while every
- * source was read (`coverageIncomplete`). The questions window and the top of Volumes say it so,
+ * source was read (`coverageIncomplete`). The questions section and the top of Volumes say it so,
  * from the `coverage` their reads answer with. The default slot stands under the first line, for
  * what else a host says of its result.
  *
