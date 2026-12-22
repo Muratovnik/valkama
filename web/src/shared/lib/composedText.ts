@@ -7,6 +7,7 @@
  * reads the English.
  */
 import type { PromptMessage, WatchCondition, WhatMessage } from '@/shared/api/composedTextModel.ts'
+import { isStartWait } from '@/shared/lib/startWait.ts'
 
 /** The catalogue's words: a message by its key, its values, and a count that picks its form. */
 export type Say = (key: string, values?: Record<string, unknown>, count?: number) => string
@@ -302,14 +303,20 @@ function whatText(message: WhatMessage, say: Say): string {
 
 /**
  * A question's prompt as the reader sees it: said from its key, or as stored without one. A
- * moment it names is said by `moment`, as stored when none is given.
+ * moment it names is said by `moment`, as stored when none is given. The wait for the person's
+ * word to start is known by its field, since the service stores no key with it.
  */
 export function promptShown(
-  request: { prompt: string; prompt_message?: PromptMessage | null },
+  request: {
+    prompt: string
+    fields?: readonly { id: string }[]
+    prompt_message?: PromptMessage | null
+  },
   say: Say,
   state: StateWords,
   moment: MomentWords = (value) => value,
 ): string {
+  if (isStartWait(request)) return say(`${Q}.start_on_word`)
   return request.prompt_message
     ? promptText(request.prompt_message, say, state, moment)
     : request.prompt

@@ -69,7 +69,10 @@ export const questionKindMessages = {
         cancels: 'The list token',
         items: 'Findings in this group',
         reason: 'Why you object',
+        start: 'When to start',
+        start_on_word: 'Start of the work',
       },
+      starts: { now: 'At once', word: 'On my word', start: 'Start' },
       typed: {
         until:
           'Until: a day YYYY-MM-DD, a count such as 3 comments, both as 2026-12-01 or 3 comments, or the item it waits on',
@@ -139,7 +142,10 @@ export const questionKindMessages = {
         cancels: 'Ключ списка',
         items: 'Находки группы',
         reason: 'Причина возражения',
+        start: 'Когда начать',
+        start_on_word: 'Начало работы',
       },
+      starts: { now: 'Сразу', word: 'По моему слову', start: 'Начать' },
       typed: {
         until:
           'До: день ГГГГ-ММ-ДД, число новых комментариев как 3 comments, то и другое как 2026-12-01 or 3 comments или номер карточки, которой ждать',

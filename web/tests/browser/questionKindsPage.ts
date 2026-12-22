@@ -37,6 +37,12 @@ const underField = (id: string, option: string, required: boolean): InputRequest
 })
 const until = underField('until', 'later', true)
 const cancels = underField('cancels', 'drop', false)
+/** When the work of a goal the answer takes on starts, which only a question about a goal asks. */
+const start: InputRequestField = {
+  ...underField('start', 'do', false),
+  type: 'choice',
+  options: ['now', 'word'].map((id) => ({ id, label: `Server ${id}` })),
+}
 /** The findings of the group, each ticked at first, as the server offers them. */
 const FINDINGS = [
   { reference: 'MAIN-311', title: 'Focus leaves after saving' },
@@ -64,7 +70,7 @@ const FIELDS: Record<Purpose, InputRequestField[]> = {
   review: [answerField(['accept', 'return'])],
   confirm: [answerField(['confirm', 'leave'])],
   return: [answerField(['do', 'later', 'drop']), until, cancels],
-  goal: [answerField(['do', 'later', 'drop'], 'do'), until, cancels],
+  goal: [answerField(['do', 'later', 'drop'], 'do'), until, cancels, start],
   task: [answerField(['do', 'later', 'out', 'drop'], 'do'), until],
   cancel: [answerField(['cancel', 'keep'], 'cancel'), underField('cancels', 'cancel', false)],
   condition: [answerField(['allow', 'keep'], 'allow')],
@@ -74,6 +80,7 @@ const FIELDS: Record<Purpose, InputRequestField[]> = {
     findings,
     { ...until, required: false },
     cancels,
+    start,
   ],
 }
 

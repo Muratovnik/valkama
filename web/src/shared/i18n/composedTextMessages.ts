@@ -68,6 +68,7 @@ export const composedTextMessages = {
       },
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
+      start_on_word: 'Accepted, to start on your word.',
     },
     decision: {
       accepted: 'accepted {reference}',
@@ -206,6 +207,7 @@ export const composedTextMessages = {
       },
       group_asked: 'Группа находок ({n})',
       watch_fired: 'Сработал наблюдатель на этой карточке: {condition}. Что делать дальше?',
+      start_on_word: 'Работа принята, начать её нужно по вашему слову.',
     },
     decision: {
       accepted: 'принято: {reference}',

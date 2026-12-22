@@ -2561,7 +2561,8 @@ blocker it waits on, drawn as its glyph and its reference («⛔ MAIN-12», name
 its glyph and says its words on hover. A tile that stands ready and that the take-next
 queue would still not give is muted: its title takes the finished tile's muted ink, and
 its first line ends with the blocker, or, with none open, a sign and a word for the queue's
-first reason — «ждёт ответа», «вручную», «отложено выше», «другое пространство» — whose
+first reason — «ждёт ответа», «вручную», «отложено выше», «ждёт вашего слова», «другое
+пространство» — whose
 whole sentence, «Очередь её не выдаёт: она ждёт ответа владельца», is its name and its
 hover text. Tone alone means nothing and a hint is not seen, so the word is on the tile; a
 line short of room keeps the sign. Elsewhere the column says why: work in triage, put off or
@@ -3588,7 +3589,13 @@ Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
 8px between the state and its reasons and 12px before the next fact, including
 in a split pane and when a reason wraps. Deferred work shows the return condition
-and the reason for the wait beside the state. When a state change and a single
+and the reason for the wait beside the state. An accepted goal or stage whose start is left to the
+person's word says there since when it waits, «Ждёт вашего слова с 22 декабря. Агенты не берут
+работу внутри.», with «Начать» beside the state, and its state's menu offers «Начать по моему
+слову» while it does not wait. The wait is no question among those to answer: nothing is asked,
+and the discussion shows it only once the work was started, as the record of who said so. Work
+under such a goal that nobody holds says so in its card where it says what blocks it, and on its
+board tile. When a state change and a single
 comment were recorded in the same call on this item, the comment also shows
 the change and its reason. Expand the numbered event there to read the original
 record, then collapse it to continue reading. All changes remain in System events.
@@ -3864,7 +3871,14 @@ with what comes of it: «Confirm “Don't do”: the goal and the ticked finding
 other answers wait meanwhile, since «Approve» alive beside «Go ahead?» read as the way to go
 ahead and gave the opposite answer. One from the menu asks in the two boxes before the
 menu. Each button and the line hold the room of all they can come to say, so asking moves nothing.
-Once answered, the question says how it was decided in place of the answer's own field:
+An answer that takes a goal on lets agents take its work at once, and the line over the buttons
+says so. Where it stands first, a box at the start of the buttons' line, «Start on my word»,
+accepts the goal and holds its work until the person says to start; marked, the line says that
+agents wait, in the room it holds for both. Beside a proposal to put off or not to do, the box
+would read as part of that answer, so there the goal's card holds the start once it is taken on;
+one by one, the box stands under that answer when it is chosen. An answer that takes nothing on
+never carries it. Once answered, the question says how it was decided in place of the answer's own
+field:
 «Approved: put off until February 1», or «You decided otherwise: do (7)» with «The agent proposed:
 …» under it, and an answer that changed nothing, its work having changed first, says so there too. «Put off…» opens in
 place the choice «Отложить» asks of when work comes back (**Closing work from its card**), with

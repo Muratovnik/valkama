@@ -14,6 +14,11 @@
  * of a day or a card (`RequestLater`), where the press that opened it is. An answer the server
  * refused with the open work it would cancel has that list over the row (`RequestCancelList`),
  * where its asking stands again, and focus goes to the list's first line as it goes to an error.
+ *
+ * Where the row's first answer takes work on, the mark that leaves its start to the person's word
+ * (`RequestStartMark`) stands at the start of the buttons' line, and one by one under the answer
+ * once it is chosen. Beside a proposal to put off or to drop the work it would read as part of that
+ * answer, so there it is not offered: the goal's card holds its start once it is taken on.
  */
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,6 +29,7 @@ import RequestCancelList from '@/features/input-requests/components/RequestCance
 import RequestLater from '@/features/input-requests/components/RequestLater.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
 import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
+import RequestStartMark from '@/features/input-requests/components/RequestStartMark.vue'
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import type { AnswerProgress } from '@/features/input-requests/composables/useRequestWrites.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
@@ -97,12 +103,17 @@ const emit = defineEmits<{
   'onward': []
   'put-off': []
   'refresh': []
+  'start': [onWord: boolean]
   'way-out': []
 }>()
 const sequenceChoice = defineModel<string>('sequenceChoice', { default: '' })
 const { t } = useI18n()
 /** Why the answer that puts off cannot be sent now, which its choice of a day says too. */
 const laterBlocked = computed(() => props.answers.find((answer) => answer.later)?.blocked)
+/** The start of the work the row's first answer takes on, where the question asks about it. */
+const start = computed(() => props.answers[0]?.start)
+/** It stays as it is while an answer is out, or one asks whether to go on with what it says. */
+const startHeld = computed(() => props.disabled || props.busy || props.asking !== null)
 /** Where that reason stands, under the answers or under the open choice, which they name. */
 const blockedId = useId()
 /** It waits for one of its kind's answers rather than for its form. */
@@ -193,6 +204,7 @@ defineExpose({
       :refreshable="refreshable"
       @answer="(index, confirmed) => emit('answer', index, confirmed)"
       @refresh="emit('refresh')"
+      @start="emit('start', $event)"
     />
     <RequestAnswerRow
       v-else-if="byAnswers"
@@ -208,6 +220,12 @@ defineExpose({
       @answer="(index, confirmed) => emit('answer', index, confirmed)"
       @way-out="emit('way-out')"
     >
+      <RequestStartMark
+        v-if="start"
+        :model-value="start.onWord"
+        :disabled="startHeld"
+        @update:model-value="emit('start', $event)"
+      />
       <VButton
         v-if="refreshable"
         :aria-disabled="checkBusy"

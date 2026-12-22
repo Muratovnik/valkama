@@ -34,8 +34,9 @@
  *
  * Wider together than a whole line, the buttons wrap among themselves inside it, each line ending
  * at the row's end: held to one line, a task's answers ran 121px past the record at 390px in
- * Russian, its last answer out of the window. What the host puts in the slot, the check of a lost
- * write, stands at the start of their line.
+ * Russian, its last answer out of the window. What the host puts in the slot, the mark that leaves
+ * the start of the work to the person's word and the check of a lost write, stands at the start of
+ * their line.
  */
 import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -106,11 +107,14 @@ const askingOf = ({ effect, word }: KindAnswer) =>
 /** What comes of an answer, which the line names since it stands over all of them. */
 const tellsOf = ({ effect, word }: KindAnswer) =>
   effect && t('requests.kinds.tells', { deed: word, effect: goingOn(effect) })
+/** What the line says of the answer it speaks of first, which it names unless it is approved. */
+const firstTells = (answer: KindAnswer) => (answer.approves ? answer.effect : tellsOf(answer))
 /** The answer the line speaks of while nothing is asked and no day is being chosen. */
-const first = computed(() => {
+const first = computed(() => (props.answers[0] ? firstTells(props.answers[0]) : ''))
+/** The same with the start of its work the other way, which a press on the mark brings. */
+const firstOtherwise = computed(() => {
   const answer = props.answers[0]
-  if (!answer) return ''
-  return answer.approves ? answer.effect : tellsOf(answer)
+  return answer?.start ? firstTells({ ...answer, effect: answer.start.otherwise }) : ''
 })
 const laterEffect = computed(() => {
   const later = props.answers.find((answer) => answer.later)
@@ -125,6 +129,7 @@ const effects = computed(() => [
   ...new Set(
     [
       first.value,
+      firstOtherwise.value,
       laterEffect.value,
       impact.value,
       ...props.answers.map((answer) => (answer.twoStep ? askingOf(answer) : '')),
@@ -355,7 +360,11 @@ defineExpose({ focusWayOut })
 
 /* The start of the buttons' line; empty, it takes nothing of it. */
 .request-check {
+  display: flex;
   flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
 
   &:empty {
     display: none;

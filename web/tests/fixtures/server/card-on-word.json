@@ -1,0 +1,137 @@
+{
+  "interface_version": "valkama-planning-work-item",
+  "scope": {
+    "kind": "space",
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    }
+  },
+  "work_item_ref": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-43"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "work_item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000091",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-43",
+        "number": 43,
+        "title": "Goal to start on the word",
+        "kind": "goal",
+        "priority": "medium",
+        "state": null,
+        "open": true,
+        "container_state": "not_started",
+        "acceptance": {
+          "basis": "assignment",
+          "at": "2026-01-02T03:04:05Z"
+        },
+        "started_at": null,
+        "waits_for": [],
+        "claim_ref": "",
+        "claim_state": null,
+        "parent_id": null,
+        "labels": [],
+        "projects": [],
+        "source": "",
+        "checklist": [],
+        "revision": 0,
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "last_claim_ref": null,
+        "start_on_word": {
+          "request_id": "00000000-0000-4000-8000-000000000092",
+          "revision": 0,
+          "since": "2026-01-02T03:04:05.000000Z"
+        },
+        "withheld": [
+          "goal_or_stage",
+          "start_on_word"
+        ],
+        "workable": false,
+        "lapsed_claim": null,
+        "claim": null,
+        "description": "",
+        "summary": null,
+        "summary_comment_id": null,
+        "links": [],
+        "refs": [],
+        "commits": [],
+        "comments": [],
+        "events": [
+          {
+            "action": "created",
+            "detail": "",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "accepted",
+            "detail": "assignment",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            },
+            "point": "assignment"
+          },
+          {
+            "action": "opened",
+            "detail": "",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "request_created",
+            "detail": "00000000-0000-4000-8000-000000000092",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          }
+        ],
+        "mentions": [],
+        "mentions_total": 0,
+        "subscribers": [],
+        "agents": [],
+        "last_claim_executor": {
+          "session": null,
+          "agent": null,
+          "opened_in": "",
+          "opened_host": "",
+          "family": "",
+          "state": "none"
+        },
+        "participants": [],
+        "parent": null
+      }
+    }
+  }
+}

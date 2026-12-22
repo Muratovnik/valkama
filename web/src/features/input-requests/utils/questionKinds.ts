@@ -13,6 +13,7 @@ import type {
   QuestionRecord,
   Ticks,
 } from '@/features/input-requests/utils/questionRecord.ts'
+import { asksStart, DO, startsOnWord } from '@/features/input-requests/utils/startOnWord.ts'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -102,6 +103,8 @@ export function ticksOf(entry: InputRequestEntry): Ticks | null {
 interface Offer {
   entry: InputRequestEntry
   fields: InputRequestEntry['request']['fields']
+  /** Whether the start is left to the person's word; null where the question does not ask. */
+  onWord: boolean | null
   proposal: ReturnType<typeof proposalOf>
   /** How many of its ticks stand ticked. */
   ticking: number
@@ -127,9 +130,16 @@ function blocksOf(option: string, { ticking, ticks, words }: Offer, day: string)
   return { ...(unticked ? { blockable: unticked } : {}), ...(blocked ? { blocked } : {}) }
 }
 
+/** When the work an answer takes on starts, where the question asks it. */
+const startOf = (option: string, { onWord, words }: Offer) =>
+  option === DO && onWord !== null
+    ? { start: { onWord, otherwise: words.effect(option, { onWord: !onWord }) } }
+    : {}
+
 /** One option as the answer its button gives, `day` being the agent's day it puts off to. */
 function answerOf(option: string, label: string, offer: Offer, day = ''): KindAnswer {
   const { fields, proposal, ticks, words } = offer
+  const starts: Pick<KindAnswer, 'start'> = startOf(option, offer)
   const approves = proposal?.option === option && (option !== LATER || day === proposal.until)
   const picksDay = option === LATER && !day && fields.some(({ id }) => id === UNTIL_FIELD)
   const cancels = fields.some(({ id, under }) => id === CANCELS_FIELD && under?.option === option)
@@ -145,11 +155,16 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
   return {
     answer: { [ANSWER_FIELD]: option },
     deed: capital(deed),
-    effect: words.effect(option, { day, listed: option === CANCEL && n !== null }),
+    effect: words.effect(option, {
+      day,
+      listed: option === CANCEL && n !== null,
+      onWord: starts.start?.onWord,
+    }),
     label: approves ? words.approval(option, shown) : capital(shown),
     word: capital(said),
     ...(approves ? { approves: true as const } : {}),
     ...(cancels ? { cancels: { field: CANCELS_FIELD } } : {}),
+    ...starts,
     ...(ticks ? { ticks } : {}),
     ...blocksOf(option, offer, day),
     ...(picksDay ? { later: { field: UNTIL_FIELD } } : {}),
@@ -180,7 +195,8 @@ export function kindRecord(
   const ticks = ticksOf(entry)
   const ticking = ticks ? ticked(ticks, draft).length : 0
   const proposal = proposalOf(entry.request)
-  const offer: Offer = { entry, fields, proposal, ticks, ticking, words }
+  const onWord = asksStart(entry.request) ? startsOnWord(draft.answers) : null
+  const offer: Offer = { entry, fields, onWord, proposal, ticks, ticking, words }
   const order = ANSWERS[kind]
   const offered = [...field.options].sort((a, b) => rank(order, a.id) - rank(order, b.id))
   const proposed = offered.find(({ id }) => id === proposal?.option)

@@ -5,7 +5,8 @@
  * the same boxes. On a group an agent proposes to put off or to drop, the main button approves the
  * agent's own day or its drop, named with its day or its count, and what comes of it is said over
  * the answers; doing the work against that proposal takes one press as well, and a drop asks first
- * even approved.
+ * even approved. Where the first answer takes a goal on, the box that leaves its start to the
+ * person's word stands on the buttons' line or over it, and marking it moves nothing.
  */
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
@@ -63,6 +64,45 @@ for (const locale of ['ru', 'en'] as const)
       await page.getByRole('menuitem', { name: /^(?:Отменить задачу…|Cancel the task…)$/u }).click()
       await expect(moved.getByRole('alert')).toBeVisible()
       await endsRow(moved, `${locale} ${width}px, asking`)
+    })
+
+const START = {
+  en: {
+    mark: 'Start on my word',
+    approve: 'Approve: do (3)',
+    waits: /until you say start\.$/u,
+  },
+  ru: {
+    mark: 'Начать по моему слову',
+    approve: 'Одобрить: делать (3)',
+    waits: /пока вы не скажете начать\.$/u,
+  },
+} as const
+
+for (const locale of ['ru', 'en'] as const)
+  for (const width of WIDTHS)
+    test(`at ${width}px in ${locale} leaving the start to the person's word moves nothing and goes with the answer`, async ({
+      page,
+    }) => {
+      await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+      const words = START[locale]
+      const asked = ofPurpose('triage', { prompt: 'To start later' })
+      const { record, requests } = await openKinds(page, [asked], width)
+      const group = record('To start later')
+      const approve = group.getByRole('button', { name: words.approve, exact: true })
+      const mark = group.getByRole('checkbox', { name: words.mark })
+      await approve.scrollIntoViewIfNeeded()
+      const places = () => Promise.all([approve.boundingBox(), mark.boundingBox()])
+      const before = await places()
+      await group.getByText(words.mark, { exact: true }).click()
+      await expect(mark).toBeChecked()
+      await expect(group.locator('[data-request-effect]')).toHaveText(words.waits)
+      expect(await places()).toEqual(before)
+      await endsRow(group, `${locale} ${width}px, marked`)
+      await approve.click()
+      await expect
+        .poll(() => requests.writes.map((write) => write.body.answers))
+        .toEqual([{ answer: 'do', items: ['main-311', 'main-312', 'main-313'], start: 'word' }])
     })
 
 /** A group the agent proposes to put off or to drop, in each language. */

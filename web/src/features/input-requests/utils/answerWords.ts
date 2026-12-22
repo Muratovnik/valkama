@@ -63,11 +63,12 @@ export function answerWords(request: Request, { knows, passed, say, state, until
   }
 
   /** What comes of an option, a sentence; empty where the question does not say enough for it. */
-  function effect(option: string, { day = '', listed = false } = {}): string {
+  function effect(option: string, { day = '', listed = false, onWord = false } = {}): string {
     const message = messageOf(
       'effects',
       ...(day && option === LATER ? [`${option}_by`] : []),
       ...(listed ? [`${option}_listed`] : []),
+      ...(onWord ? [`${option}_word`] : []),
       ...(closes ? [`${option}_${closes}`] : []),
       `${option}_${kind}`,
       option,
@@ -84,6 +85,8 @@ export function answerWords(request: Request, { knows, passed, say, state, until
         ? say(`${K}.approveCondition`)
         : say(`${K}.approve`, { deed: said }),
     counted: (said: string, n: number) => say(`${K}.counted`, { deed: said, n }),
+    /** A deed whose work starts on the person's word. */
+    onWord: (said: string) => say(`${K}.onWord`, { deed: said }),
     opens: (said: string) => say(`${K}.opens`, { deed: said }),
     /** An option as the form and the fold name it; empty for one these words do not know. */
     option(option: string): string {

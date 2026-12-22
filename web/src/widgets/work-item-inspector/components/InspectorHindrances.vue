@@ -18,7 +18,20 @@ const props = defineProps<{ item: WorkItem }>()
 const { t } = useI18n()
 
 const blockers = computed(() => openBlockers(props.item))
-const inherited = computed(() => props.item.open && props.item.withheld.includes('ancestor_waits'))
+/**
+ * What holds it from above: a wait on other work, and a goal to start on the person's word, which
+ * keeps back only work nobody holds.
+ */
+const inherited = computed(() => {
+  const { open, withheld } = props.item
+  if (!open) return []
+  return [
+    ...(withheld.includes('ancestor_waits') ? [t('workItem.head.ancestorBlocker')] : []),
+    ...(withheld.includes('ancestor_start_on_word') && !withheld.includes('held')
+      ? [t('workItem.head.ancestorOnWord')]
+      : []),
+  ]
+})
 const manual = computed(() => props.item.open && props.item.state?.category === 'blocked')
 const reason = computed(() => blockReason(props.item) || t('workItem.head.noBlockReason'))
 /** A blocker as the facet registry words a wait: «Ждёт MAIN-12», then what it is. */
@@ -30,7 +43,7 @@ const blockerTone = semanticStatePresentation({
 
 <template>
   <ul
-    v-if="manual || blockers.length || inherited"
+    v-if="manual || blockers.length || inherited.length"
     class="blockers"
   >
     <li
@@ -73,7 +86,8 @@ const blockerTone = semanticStatePresentation({
       />
     </li>
     <li
-      v-if="inherited"
+      v-for="line in inherited"
+      :key="line"
       class="blocker"
       data-hindrance="ancestor"
     >
@@ -84,7 +98,7 @@ const blockerTone = semanticStatePresentation({
         :size="14"
         :stroke-width="2"
       />
-      <span class="blocker-text">{{ t('workItem.head.ancestorBlocker') }}</span>
+      <span class="blocker-text">{{ line }}</span>
     </li>
   </ul>
 </template>

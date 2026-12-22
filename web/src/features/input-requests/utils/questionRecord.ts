@@ -69,6 +69,12 @@ export interface KindAnswer {
    * the day goes as the value of this text field of the question.
    */
   later?: { field: string }
+  /** It takes work on, and the person may leave its start to their own word (`startOnWord`). */
+  start?: {
+    onWord: boolean
+    /** What comes of it with the start the other way, whose room the line over the answers holds. */
+    otherwise: string
+  }
   /** It sends what is ticked in this field of ticks (`ticked`). */
   ticks?: Ticks
   /** Its first press writes nothing and asks in place, as Don't answer does. */

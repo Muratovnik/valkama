@@ -67,6 +67,14 @@ export async function cancelWorkItem(input: {
 }
 
 /**
+ * Leave the start of the work under an accepted goal or stage to the person's word, or say it:
+ * `word` holds it from the agents, `now` lets them take it.
+ */
+export async function startWorkItem(id: string, when: 'now' | 'word'): Promise<void> {
+  await writeAcknowledged('/api/planning/work-item/apply', { id, start: { when } })
+}
+
+/**
  * Confirm the close of a goal or stage that awaits confirmation: tick the steps still open as
  * the person's, write the summary when it has none, and complete it, in one write.
  */

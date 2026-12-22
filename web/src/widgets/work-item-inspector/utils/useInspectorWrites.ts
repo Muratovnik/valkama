@@ -27,6 +27,7 @@ import {
   updateWorkItemFacts,
 } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
+import { startWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { cancelWatch as cancelWaitingWatch } from '@/shared/api/watchApi.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
@@ -47,8 +48,12 @@ export interface StateMove extends TransitionFields {
   name: string
 }
 
-/** What the card's head changes in place: the state, by its key, the priority or the labels. */
-export type FactChange = TransitionChange | { priority: string } | { labels: string[] }
+/**
+ * What the card's head changes in place: the state, by its key, the priority, the labels, or when
+ * the work under an accepted goal starts, at once or on the person's word.
+ */
+export type FactChange =
+  TransitionChange | { priority: string } | { labels: string[] } | { start: 'now' | 'word' }
 
 /** A refused write as the card shows it: what was refused, why, and any override on offer. */
 export interface RefusalNotice {
@@ -227,7 +232,7 @@ export function useInspectorWrites(options: {
     })
   }
 
-  type FieldEdit = Exclude<FactChange, { state: string }>
+  type FieldEdit = Exclude<FactChange, { state: string } | { start: string }>
   const receipt = ref<{ before: FieldEdit; id: string; revision: number } | null>(null)
   let place = 0
   watch(
@@ -251,6 +256,12 @@ export function useInspectorWrites(options: {
     }
     const item = options.item.value
     if (!item || item.reference !== options.reference()) return
+    if ('start' in change) {
+      void write(() => startWorkItem(item.reference, change.start), {
+        title: t('workItem.closeActions.onWord.refused'),
+      })
+      return
+    }
     if ('priority' in change && (!change.priority || change.priority === item.priority)) return
     const here = place
     const before: FieldEdit =

@@ -9,8 +9,8 @@
  * as they are says what stays. `effects` say what comes of it. A key ending in `_goal` or
  * `_stage` is taken where the question says which of the two it is about, `later_by` where the
  * day is known, `cancel_listed` where the question lists work that is cancelled too, and `_asked` or
- * `_agent` on a close, by who asks for it. `task` is a task's question that does not say whether it
- * is filed, moved in or moved on.
+ * `_agent` on a close, by who asks for it, and `do_word` where the start is left to the person's
+ * word. `task` is a task's question that does not say whether it is filed, moved in or moved on.
  */
 export const answerWordMessages = {
   en: {
@@ -19,6 +19,8 @@ export const answerWordMessages = {
     counted: '{deed} ({n})',
     until: '{deed} until {until}',
     opens: '{deed}…',
+    onWord: '{deed}, starting on your word',
+    startOnWord: 'Start on my word',
     otherDay: 'another date',
     more: 'More answers',
     tells: '“{deed}”: {effect}',
@@ -75,17 +77,20 @@ export const answerWordMessages = {
       },
       triage: {
         do: 'The goal is accepted, and agents can take the ticked findings at once.',
+        do_word: 'The goal is accepted, but agents do not take the findings until you say start.',
         later: 'The goal waits with the ticked findings until the date you choose.',
         later_by: 'The goal waits with the ticked findings until {until}.',
         drop: 'The goal and the ticked findings are cancelled.',
       },
       goal: {
         do: 'The goal is accepted, and agents can take its tasks at once.',
+        do_word: 'The goal is accepted, but agents do not take its tasks until you say start.',
         later: 'The goal waits until the date you choose.',
         drop: 'The goal and the open work under it are cancelled.',
       },
       return: {
         do: 'Agents can take this work at once.',
+        do_word: 'The work is accepted, but agents do not take it until you say start.',
         later: 'The question comes back when the new date does.',
         drop: 'This work is cancelled.',
       },
@@ -139,6 +144,8 @@ export const answerWordMessages = {
     counted: '{deed} ({n})',
     until: '{deed} до {until}',
     opens: '{deed}…',
+    onWord: '{deed}, начать по вашему слову',
+    startOnWord: 'Начать по моему слову',
     otherDay: 'другой срок',
     more: 'Ещё ответы',
     tells: '«{deed}»: {effect}',
@@ -200,17 +207,20 @@ export const answerWordMessages = {
       },
       triage: {
         do: 'Цель будет принята, и агенты смогут сразу взять отмеченные находки.',
+        do_word: 'Цель будет принята, но агенты не возьмут находки, пока вы не скажете начать.',
         later: 'Цель с отмеченными находками будет ждать выбранного срока.',
         later_by: 'Цель с отмеченными находками будет ждать до {until}.',
         drop: 'Цель и отмеченные находки будут отменены.',
       },
       goal: {
         do: 'Цель будет принята, и агенты смогут сразу взять её задачи.',
+        do_word: 'Цель будет принята, но агенты не возьмут её задачи, пока вы не скажете начать.',
         later: 'Цель будет ждать выбранного срока.',
         drop: 'Цель и открытая работа под ней будут отменены.',
       },
       return: {
         do: 'Агенты смогут сразу взять эту работу.',
+        do_word: 'Работа будет принята, но агенты не возьмут её, пока вы не скажете начать.',
         later: 'Вопрос вернётся, когда наступит новый срок.',
         drop: 'Эта работа будет отменена.',
       },

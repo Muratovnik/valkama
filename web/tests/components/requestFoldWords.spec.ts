@@ -23,6 +23,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import { promptShown } from '@/shared/lib/composedText.ts'
 
 import agentAsked from '../fixtures/server/request-answered.json'
 import proposed from '../fixtures/server/request-proposed-goal.json'
@@ -64,6 +65,7 @@ describe('spokenRequest', () => {
       ['Ответ', ['Делать', 'Отложить', 'Не делать']],
       ['Отложить до', []],
       ['Ключ списка', []],
+      ['Когда начать', ['Сразу', 'По моему слову']],
     ])
     expect(labels(spoken(read(proposed), 'en'))[0]).toEqual([
       'Answer',
@@ -119,7 +121,9 @@ function answered(request: Request, locale: 'en' | 'ru') {
 describe('answeredFields', () => {
   it('offers a goal’s answers on its form as its buttons name them, and says what to type', () => {
     const request = read(proposed)
-    const typed = request.fields.slice(1).map((field) => [field.label, []])
+    const typed = request.fields
+      .filter((field) => field.type === 'text')
+      .map((field) => [field.label, []])
     expect(typed).toHaveLength(2)
     // What is typed stays the service's to read: its own words «3 comments» and «or» stay.
     expect(answered(request, 'ru')).toEqual([
@@ -129,9 +133,14 @@ describe('answeredFields', () => {
         [],
       ],
       ['Ключ списка — для цели или этапа, под которыми есть открытая работа', []],
+      ['Когда начать', ['Сразу', 'По моему слову']],
     ])
     // In English the typed fields say what the service wrote.
-    expect(answered(request, 'en')).toEqual([['Answer', ['Do', 'Put off', 'Don’t do']], ...typed])
+    expect(answered(request, 'en')).toEqual([
+      ['Answer', ['Do', 'Put off', 'Don’t do']],
+      ...typed,
+      ['When to start', ['At once', 'On my word']],
+    ])
   })
 
   it('names a group’s findings on its form as under the answer, each by the agent’s label', () => {
@@ -199,6 +208,14 @@ describe('the fold of an answered question an agent proposed the answer to', () 
     expect(text).toContain('MAIN-28 · Finding in the export')
   })
 
+  it('says that the work taken on starts on the reader’s word', () => {
+    const { decision, text } = reply(read(proposed), { answer: 'do', start: 'word' })
+    expect(decision).toBe('Одобрено: делать, начать по вашему слову')
+    expect(text).not.toMatch(/When to start|On my word/u)
+    // Started at once is what taking on means, so it is not said.
+    expect(reply(read(proposed), { answer: 'do', start: 'now' }).decision).toBe('Одобрено: делать')
+  })
+
   it('keeps the answer’s own field where nobody proposed one', () => {
     const request = read(proposed)
     const fields = request.fields.map((field) => ({
@@ -209,6 +226,36 @@ describe('the fold of an answered question an agent proposed the answer to', () 
     expect(decision).toBeNull()
     expect(text).toContain('Ответ')
     expect(text).toContain('Взять в работу')
+  })
+})
+
+/** The wait a goal taken on so leaves, as the service keeps it. */
+const wait = (): Request => ({
+  ...read(agentAsked),
+  purpose: null,
+  prompt: 'Accepted, and waits for the owner’s word to start.',
+  prompt_message: null,
+  fields: [
+    {
+      id: 'start_on_word',
+      label: 'Start',
+      type: 'choice',
+      required: true,
+      options: [{ id: 'start', label: 'Start it' }],
+    },
+  ],
+})
+
+describe('the wait for the reader’s word, once they started the work', () => {
+  it('reads in the reader’s words, its question too', () => {
+    const { t } = i18n('ru').global
+    expect(promptShown(wait(), (key) => t(key))).toBe(
+      'Работа принята, начать её нужно по вашему слову.',
+    )
+    const { text } = reply(wait(), { start_on_word: 'start' })
+    expect(text).toContain('Начало работы')
+    expect(text).toContain('Начать')
+    expect(text).not.toMatch(/Start/u)
   })
 })
 

@@ -36,6 +36,12 @@ const text = (id: string, option: string): InputRequestField => ({
   under: { field: 'answer', option },
 })
 const until = text('until', 'later')
+/** When the work of `do` may start, which a question about a goal or a group asks under it. */
+const start: InputRequestField = {
+  ...text('start', 'do'),
+  type: 'choice',
+  options: ['now', 'word'].map((id) => ({ id, label: `server ${id}` })),
+}
 const cancels = text('cancels', 'drop')
 /** A group's findings, every one recommended, as the service asks them. */
 export const findings: InputRequestField = {
@@ -77,7 +83,8 @@ function waitingWrite(
 
 /** A group of findings an agent proposes to answer so, until this day where it names one. */
 export function groupAsked(answer: 'do' | 'drop' | 'later', day?: string): InputRequestEntry {
-  return asked('triage', [answerField(answer, 'do', 'later', 'drop'), findings, until, cancels], {
+  const fields = [answerField(answer, 'do', 'later', 'drop'), findings, until, cancels, start]
+  return asked('triage', fields, {
     action: waitingWrite('finding', { answer, ...(day ? { until: day } : {}) }),
   })
 }
@@ -93,12 +100,12 @@ const closing = { reference: 'MAIN-3', cancelled: [], moved_out: [], steps: [], 
 const confirmFields = [answerField(null, 'confirm', 'leave')]
 
 const goalAsked = () =>
-  asked('goal', goalFields('do'), {
+  asked('goal', [...goalFields('do'), start], {
     action: waitingWrite('proposed_goal'),
     prompt_message: { key: 'goal_proposed', values: { reference: 'MAIN-3', title: 'Exports' } },
   })
 const goalReturned = () =>
-  asked('goal', goalFields(null), {
+  asked('goal', [...goalFields(null), start], {
     prompt_message: { key: 'goal_came_back', values: { reference: 'MAIN-3', title: 'Exports' } },
   })
 /** A goal or a stage an agent asks to put off until this day. */

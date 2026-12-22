@@ -71,6 +71,7 @@ import { crowdedOptions } from '@/features/input-requests/utils/optionDescriptio
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
+import { withStartOnWord } from '@/features/input-requests/utils/startOnWord.ts'
 import { hasDraft, stillRefused } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -558,6 +559,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
       @answer="pressAnswer"
       @day="chooseDay"
       @put-off="putOff"
+      @start="emit('update:draft', withStartOnWord(draft, $event))"
       @discard="change.end"
       @dismiss="emit('dismiss', entry)"
       @keep="change.keep"

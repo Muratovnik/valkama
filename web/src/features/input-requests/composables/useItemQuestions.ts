@@ -6,6 +6,7 @@ import { useInputRequests } from '@/features/input-requests/composables/useInput
 import { isCommentList } from '@/features/input-requests/utils/requestIdentity.ts'
 
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { isStartWait } from '@/shared/lib/startWait.ts'
 
 /**
  * The questions on one card, for its discussion to stand among the comments.
@@ -14,11 +15,17 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
  * of entries, so the discussion does not change with the store: today they come from
  * the questions' own read, on its half-minute and on the window coming back, and again
  * whenever the card's stream says something moved. A list under a comment comes with them,
- * and stands in its comment; nobody waits on it, so it never makes the card wait.
+ * and stands in its comment; nobody waits on it, so it never makes the card wait. A wait for the
+ * person's word to start the work stands beside the card's state, and comes here only once ended.
  */
 export function useItemQuestions(target: () => PlanningTarget | undefined, stream: () => unknown) {
-  const { answerReads, entries, failed, loading, partial, refresh, readAgain, result, changed } =
-    useInputRequests(() => target() ?? null)
+  const read = useInputRequests(() => target() ?? null)
+  const { answerReads, failed, loading, partial, refresh, readAgain, result, changed } = read
+  const entries = computed(() =>
+    read.entries.value.filter(
+      ({ request }) => request.status !== 'pending' || !isStartWait(request),
+    ),
+  )
   const waiting = computed(() =>
     entries.value.some((entry) => entry.request.status === 'pending' && !isCommentList(entry)),
   )

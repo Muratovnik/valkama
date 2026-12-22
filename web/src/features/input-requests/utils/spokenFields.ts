@@ -23,12 +23,15 @@
 import type { AnswerWords } from '@/features/input-requests/utils/answerWords.ts'
 
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
+import { isStartWait, START_WAIT_FIELD } from '@/shared/lib/startWait.ts'
 
 type Request = InputRequestEntry['request']
 type Translate = (key: string) => string
 
 /** The fields the service gives a question with a purpose, which take their words by id. */
-const FIELD_WORDS = new Set(['answer', 'until', 'cancels', 'items', 'reason'])
+const FIELD_WORDS = new Set(['answer', 'until', 'cancels', 'items', 'reason', 'start'])
+/** The fields whose options say when work starts, on a question and on the wait it leaves. */
+const START_WORDS = new Set(['start', START_WAIT_FIELD])
 /** The fields a purpose's form types into, which say what to type in the reader's words. */
 const TYPED_WORDS = new Set(['until', 'cancels'])
 /** The field whose options are the answers, and the purpose whose answers are a session's. */
@@ -40,8 +43,12 @@ function spokenField(
   t: Translate,
   words: AnswerWords,
 ): InputRequestField {
-  if (!FIELD_WORDS.has(field.id)) return field
+  if (!FIELD_WORDS.has(field.id) && field.id !== START_WAIT_FIELD) return field
   const label = t(`requests.kinds.fields.${field.id}`)
+  if (START_WORDS.has(field.id)) {
+    const said = (id: string) => t(`requests.kinds.starts.${id}`)
+    return { ...field, label, options: field.options.map(({ id }) => ({ id, label: said(id) })) }
+  }
   if (field.id !== ANSWER_FIELD) return { ...field, label }
   const options = field.options.map((option) => ({
     ...option,
@@ -52,7 +59,7 @@ function spokenField(
 
 /** The question with the service's field and option words in the reader's language. */
 export function spokenRequest(request: Request, t: Translate, words: AnswerWords): Request {
-  return request.purpose
+  return request.purpose || isStartWait(request)
     ? { ...request, fields: request.fields.map((field) => spokenField(field, t, words)) }
     : request
 }

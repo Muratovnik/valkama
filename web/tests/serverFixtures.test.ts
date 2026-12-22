@@ -31,6 +31,7 @@ import {
   validatePlanningWorkItemPayload,
 } from '@/shared/api/platformPlanningPayload.ts'
 import { messages } from '@/shared/i18n/index.ts'
+import { isStartWait } from '@/shared/lib/startWait.ts'
 
 import { AGENT_ONLY, FIXTURE_READERS } from './support/serverFixtureReaders.ts'
 import { readServerFixture, SERVER_FIXTURES } from './support/serverFixtures.ts'
@@ -158,6 +159,23 @@ describe('the server fixtures', () => {
       { holds: 0, follows: true },
       { holds: 1, follows: false },
     ])
+  })
+
+  it('say that a goal waits for the owner’s word to start, and its task under it', () => {
+    const { start_on_word: wait, withheld } = cardItem('card-on-word.json')
+    const { request } = validateInputRequestDetail(read('request-on-word.json'))
+    expect(wait).toEqual({
+      request_id: request.request_id,
+      revision: request.revision,
+      since: request.created_at,
+    })
+    expect(withheld).toContain('start_on_word')
+    expect([request.status, isStartWait(request)]).toEqual(['pending', true])
+    const under = cardItem('card-under-on-word.json')
+    expect(under.withheld).toContain('ancestor_start_on_word')
+    // Any other goal says it waits for none, and a task says nothing of it.
+    expect(cardItem('card-goal.json').start_on_word).toBeNull()
+    expect(under.start_on_word).toBeUndefined()
   })
 
   it('say what put-off work waits on, and why work in triage came back', () => {

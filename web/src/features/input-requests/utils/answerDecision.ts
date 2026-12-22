@@ -5,6 +5,7 @@ import {
   proposalOf,
 } from '@/features/input-requests/utils/agentProposal.ts'
 import type { AnswerWords } from '@/features/input-requests/utils/answerWords.ts'
+import { DO, startsOnWord } from '@/features/input-requests/utils/startOnWord.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
@@ -12,7 +13,7 @@ type Request = InputRequestEntry['request']
 
 /** How a question an agent proposed an answer to was decided. */
 export interface Decision {
-  /** What was decided, with its day and how many findings it took. */
+  /** What was decided, with its day, how many findings it took and whether its start waits. */
   deed: string
   /** What the agent proposed, where the decision is another; empty where it is the agent's. */
   proposed: string
@@ -31,8 +32,9 @@ export function decisionOf(request: Request, words: AnswerWords): Decision | nul
   const day = answer === LATER ? String(until) || proposal.until : ''
   const deed = words.deed(answer, day)
   if (!deed) return null
+  const said = Array.isArray(items) ? words.counted(deed, items.length) : deed
   return {
-    deed: Array.isArray(items) ? words.counted(deed, items.length) : deed,
+    deed: answer === DO && startsOnWord(request.answers) ? words.onWord(said) : said,
     proposed: answeredAsProposed(request, proposal)
       ? ''
       : words.deed(proposal.option, proposal.until),

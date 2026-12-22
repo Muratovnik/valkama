@@ -252,6 +252,49 @@ describe('what an answer sends', () => {
   })
 })
 
+describe('when the work an answer takes on starts', () => {
+  const marked: RequestDraft = { ...EMPTY_DRAFT, answers: { start: 'word' } }
+  const about = (name: keyof typeof EVERY, draft = EMPTY_DRAFT) =>
+    answersOf(EVERY[name](), 'ru', draft)
+
+  it('is asked under «do» alone, and only by a question that takes on a goal', () => {
+    const asking = Object.keys(EVERY).filter((name) =>
+      about(name as keyof typeof EVERY).some(({ start }) => start),
+    )
+    expect(asking.toSorted()).toEqual(
+      [
+        'a group to do',
+        'a group to put off',
+        'a group not to do',
+        'a new goal',
+        'a goal whose time has come',
+      ].toSorted(),
+    )
+    for (const name of asking as (keyof typeof EVERY)[])
+      expect(about(name).flatMap(({ answer, start }) => (start ? [answer.answer] : []))).toEqual([
+        'do',
+      ])
+  })
+
+  it.each([
+    [
+      'a group to do',
+      'Цель будет принята, и агенты смогут сразу взять отмеченные находки.',
+      'Цель будет принята, но агенты не возьмут находки, пока вы не скажете начать.',
+    ],
+    [
+      'a new goal',
+      'Цель будет принята, и агенты смогут сразу взять её задачи.',
+      'Цель будет принята, но агенты не возьмут её задачи, пока вы не скажете начать.',
+    ],
+  ] as const)('%s warns that agents can take it at once, or says they wait', (name, now, word) => {
+    expect(about(name)[0]).toMatchObject({ effect: now, start: { onWord: false } })
+    expect(about(name, marked)[0]).toMatchObject({ effect: word, start: { onWord: true } })
+    // The other answers take nothing on, so the mark changes nothing they say.
+    expect(about(name, marked).slice(1)).toEqual(about(name).slice(1))
+  })
+})
+
 describe('the findings of a group', () => {
   const one: RequestDraft = { ...EMPTY_DRAFT, answers: { items: ['main-41'] } }
   const none: RequestDraft = { ...EMPTY_DRAFT, answers: { items: [] } }
