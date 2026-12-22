@@ -115,24 +115,19 @@ test.describe('a table of counts', () => {
     expect(counts.left).toBeLessThan(box.right - 64)
   })
 
-  test('on a wide page keeps its labels to the measure a line of prose reads at', async ({
+  test('on a wide page keeps each label on one line, since the table has the room', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1500, height: 900 })
     await openPage(page, NESTED_PATH)
-    const words = frameOf(page).locator('tbody tr:last-child .rich-cell-words').first()
+    const frame = frameOf(page)
+    const words = frame.locator('tbody tr:last-child .rich-cell-words').first()
     await expect(words).toBeVisible()
-    const { width, measure } = await words.evaluate((node) => {
-      const probe = document.createElement('span')
-      probe.style.cssText = 'position: absolute; width: 32ch'
-      node.append(probe)
-      const result = {
-        width: node.getBoundingClientRect().width,
-        measure: probe.getBoundingClientRect().width,
-      }
-      probe.remove()
-      return result
-    })
-    expect(Math.abs(width - measure)).toBeLessThanOrEqual(1)
+    const lines = await words.evaluate(
+      (node) =>
+        node.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(node).lineHeight),
+    )
+    expect(lines).toBeLessThan(1.5)
+    expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
   })
 })

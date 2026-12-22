@@ -1209,6 +1209,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 
 ## Shared component grammar
 
+- **Table in a text:** a table in a conversation, a comment or a document keeps each cell on
+  one line while the table fits its text's column. Where it does not, a column gives way down
+  to 32 characters, and beside other columns to 60% of the text's width, and past that the
+  table scrolls inside its own frame. An identifier is never broken.
 - **Rows and tables:** repeated comparable records use aligned columns. The
   whole row is the disclosure target when it opens a detail surface. A row's
   action stands under the words that name the row, in the columns read first,
