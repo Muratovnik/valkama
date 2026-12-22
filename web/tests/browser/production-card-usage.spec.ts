@@ -367,7 +367,7 @@ test('at 1440×900 the tab shows the figures and the way to Analytics without a 
   await serveAgents(page, usage)
   await page.goto(CARD)
   const section = await openCardAnalytics(page)
-  await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').nth(1)).toHaveText(
+  await expect(page.locator('.drawer .inspector-tabs').getByRole('tab').last()).toHaveText(
     'Agents 3',
   )
   const head = section.locator('.work-usage')

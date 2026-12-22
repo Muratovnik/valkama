@@ -3562,6 +3562,9 @@ Keep «Отпустить» beside the current holder, wrapping it where space r
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
+The tabs keep one order: Overview, Execution where it is on, Memory, Relations, History, then
+Analytics and Agents with its count. Usage and agents can be read after the strip is drawn, so the
+two they decide stand last and a late one moves no other.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
 itself where it has to, the one shown and the one focused brought into it, and whatever
 is scrolled into view comes to rest under them. Once the big title has passed under
