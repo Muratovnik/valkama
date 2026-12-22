@@ -167,11 +167,8 @@ export function useWorkspaceTabs({
       return
     }
     const here = entries.value.find((row) => identifies(row, address))
-    if (here && here.route === route.value) {
-      showHere(here.key, source)
-      return
-    }
-    opening.navigate({ after: source, address })
+    if (here && here.route === route.value) showHere(here.key, source)
+    else opening.navigate({ after: source, address })
   }
 
   // Only an accepted navigation can select a routed tab. Back and Forward take

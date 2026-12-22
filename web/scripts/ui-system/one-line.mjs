@@ -37,6 +37,10 @@ const OWN_RULES = new Set(['.one-line', '.trimmed-word'])
  */
 export const ONE_LINE_COPIES = new Map([
   [
+    'widgets/app-nav/components/NavWorkDetail.vue .detail-rest &::before',
+    'an unseen measure of no height: it asks for the width the state and its time take whole, which decides whether the number stands beside them, so no reader sees it cut',
+  ],
+  [
     'widgets/work-item-inspector/components/InspectorIdentity.vue <span> class="identity-fact identity-updated trimmed-word"',
     'the card’s date in its bar of facts, where nothing shortens (flex: none) and what does not fit steps aside whole: the date is never cut',
   ],

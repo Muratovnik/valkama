@@ -81,7 +81,7 @@ const label = computed(() =>
   period.value ? t('analytics.overview.changes.label', { period: period.value }) : undefined,
 )
 /** What the block compares and with what; the bare word where the period before was not read. */
-const title = computed(() =>
+const compared = computed(() =>
   period.value
     ? t('analytics.overview.changes.against', {
         measure: words.measure(props.measure),
@@ -213,7 +213,7 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
       :is="headingAs"
       class="overview-changes-head heading-block"
     >
-      {{ title }}
+      {{ compared }}
       <span
         v-if="wholeText"
         class="overview-changes-whole"
