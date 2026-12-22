@@ -14,6 +14,7 @@
     "quota-poll-refused",
     "quota-poll-unreadable",
     "quota-poll-waiting",
+    "quota-statusline-idle",
     "quota-statusline-off",
     "quota-statusline-silent",
     "quota-statusline-unreadable",

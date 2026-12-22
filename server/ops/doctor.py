@@ -1371,14 +1371,39 @@ def _silent(last: str | None) -> bool:
     return last is None or last < utc.milliseconds(since)
 
 
+#: The sources that feed the quota as sessions run, as the report's sentences name them.
+_LIVE_SOURCES = {"statusline": "the status line", "mod": "the mod", "poll": "the quota poll"}
+
+
 def _quota_source_checks() -> list[dict]:
-    """Whether each live source feeds the quota: the status line and the mod."""
+    """Whether each source a session feeds the quota by does: the status line and the mod.
 
-    return [_status_line_source_check(), _mod_source_check()]
+    One live source is enough, so a source that is not set up asks for something only
+    while none of the others (`_LIVE_SOURCES`) has a recent reading. The same goes for a
+    silent status line, which the VS Code extension never runs. A silent mod is a finding
+    either way: it reads in every session, wherever that runs.
+    """
+
+    path = store.db_path()
+    feeding = [source for source in _LIVE_SOURCES if not _silent(_last_reading(path, source))]
+    return [
+        _status_line_source_check([one for one in feeding if one != "statusline"]),
+        _mod_source_check([one for one in feeding if one != "mod"]),
+    ]
 
 
-def _status_line_source_check() -> dict:
-    """Whether Claude Code's status line feeds the quota: off, silent or working."""
+def _fed_by(others: Sequence[str]) -> str:
+    """The sentence that says which other sources feed the quota; empty for none."""
+
+    named = " and ".join(_LIVE_SOURCES[one] for one in others)
+    return f" The quota arrives from {named}." if named else ""
+
+
+def _status_line_source_check(others: Sequence[str]) -> dict:
+    """Whether Claude Code's status line feeds the quota: off, silent or working.
+
+    `others` are the other live sources with a recent reading.
+    """
 
     settings = skills.client_home("claude") / "settings.json"
     scope = (
@@ -1403,9 +1428,9 @@ def _status_line_source_check() -> dict:
         return _check(
             "quota-statusline",
             title,
-            "warn",
+            "off" if others else "warn",
             "off: Claude Code's status line does not run `valkama statusline`, so no"
-            f" quota is read from it.{scope}",
+            f" quota is read from it.{_fed_by(others)}{scope}",
             "Make `valkama statusline` the status line command; a status line command"
             " already set stays shown when it is passed with `--previous`.",
             presentation_code="quota-statusline-off",
@@ -1414,6 +1439,18 @@ def _status_line_source_check() -> dict:
     last = _last_reading(store.db_path(), "statusline")
     # A parameter is text, a number or a flag: the page refuses the whole report for a null.
     parameters = {**parameters, "last": last or "", "days": STATUSLINE_SILENT_DAYS}
+    if _silent(last) and others:
+        return _check(
+            "quota-statusline",
+            title,
+            "ok",
+            "set up: `valkama statusline` is Claude Code's status line. No status line"
+            f" reading reached the store in {STATUSLINE_SILENT_DAYS} days (last:"
+            f" {last or 'never'}), which is expected while no session runs in a terminal:"
+            f" the VS Code extension runs no status line.{_fed_by(others)}{scope}",
+            presentation_code="quota-statusline-idle",
+            parameters=parameters,
+        )
     if _silent(last):
         return _check(
             "quota-statusline",
@@ -1501,8 +1538,11 @@ def mod_installation(home: Path) -> tuple[str, str]:
     return "absent", "not installed"
 
 
-def _mod_source_check() -> dict:
-    """Whether Valkama's Claude Code mod feeds the quota: off, silent or working."""
+def _mod_source_check(others: Sequence[str]) -> dict:
+    """Whether Valkama's Claude Code mod feeds the quota: off, silent or working.
+
+    `others` are the other live sources with a recent reading.
+    """
 
     home = skills.client_home("claude")
     scope = (
@@ -1529,9 +1569,9 @@ def _mod_source_check() -> dict:
         return _check(
             "quota-mod",
             title,
-            "warn",
+            "off" if others else "warn",
             f"off: Valkama's Claude Code mod `{MOD_NAME}` is {how}, so no quota is read"
-            f" from it.{scope}",
+            f" from it.{_fed_by(others)}{scope}",
             "Install and enable it as docs/guides/client-hooks.md says; the mod reads"
             " the quota in every session, the VS Code extension's too.",
             presentation_code="quota-mod-off",
