@@ -107,6 +107,12 @@ export interface RankedRow extends MarkAction {
   quiet?: boolean
   /** The hue of a row that names a series drawn elsewhere on the page; slot 1 otherwise. */
   slot?: SeriesSlot
+  /**
+   * Whether the row spent something the measure has no figure for, as tokens with no price have no
+   * cost: its `value` is 0 and `valueText` says what is known. A ring has no sector for it and
+   * names it under its legend.
+   */
+  unmeasured?: boolean
 }
 
 export interface PlacedRow extends RankedRow {

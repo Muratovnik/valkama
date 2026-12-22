@@ -174,6 +174,9 @@ describe('the quota read', () => {
     expect(() => read([work, night, { ...unread, windows: night.windows }, seated])).toThrow(
       /accounts\[2\]\.windows: no source reads no window/u,
     )
+    expect(() => read([{ ...work, unread_time_share: 0.5 }, night, unread, seated])).toThrow(
+      /accounts\[0\]\.unread_time_share: a source read this account/u,
+    )
     // A UUID beside a weekly id, another organization's id, a UUID on work no account holds.
     expect(() => read([work, night, unread, { ...seated, account_uuid: 'acct-x' }])).toThrow(
       /accounts\[3\]\.account: a weekly account has its weekly reset and no UUID/u,

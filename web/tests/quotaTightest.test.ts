@@ -64,6 +64,7 @@ function account(name: string, windows: QuotaShareWindow[]): QuotaAccount {
     name,
     organization_name: null,
     no_source: false,
+    unread_time_share: null,
     windows,
   }
 }

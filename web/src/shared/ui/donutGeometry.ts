@@ -47,6 +47,8 @@ export interface RingSector {
 
 /** What a ring draws: its sectors, what they add up to, and the rows it lists apart. */
 export interface Ring {
+  /** The parts with no figure in the measure (`unmeasured`), in the caller's order. */
+  absent: RankedRow[]
   /** The rows of kind `other`, which stand apart from the whole and are never drawn in it. */
   notes: PlacedRow[]
   sectors: RingSector[]
@@ -60,7 +62,8 @@ const drawable = (value: number) => (Number.isFinite(value) && value > 0 ? value
  * The ring of `rows`: every row with a figure above zero, largest first, work with no value and
  * unknown work among them by their figures (`rankRows` with `rankAll`); past `limit` sectors, the
  * smallest fold into one rest so that the ring draws `limit` in all. A row of kind `other` is no
- * part of the whole: it is listed apart (`notes`). A row's hue is its own `slot`, the colour of its
+ * part of the whole: it is listed apart (`notes`), and so is a part whose size the measure does not
+ * know (`absent`), which no sector can show. A row's hue is its own `slot`, the colour of its
  * value wherever its page draws it, else its rank's; the rest is `other`, the folded tail's neutral.
  *
  * Any two parts of a ring can stand side by side, so it names a part only where its hue stays
@@ -121,7 +124,7 @@ export function ringOf(
   // The last sector closes the ring whatever the sum's rounding left, unless parts were left out.
   const last = sectors.at(-1)
   if (last && !open) last.end = 1
-  return { sectors, whole: of, notes: rest }
+  return { sectors, whole: of, notes: rest, absent: rows.filter((row) => row.unmeasured) }
 }
 
 /** The point at `radius` from the centre, `turn` of the way round from 12 o'clock. */

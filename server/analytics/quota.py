@@ -85,9 +85,14 @@ SHARE_KINDS = tuple(_LENGTHS)
 _PAST_REACH = dt.timedelta(milliseconds=forecast.WEEK + forecast.RESET_SLACK)
 #: The longest stretch of seats' weeks one read of the search takes.
 _SEARCH_STRETCH = 30 * 24 * forecast.HOUR
-_ORGANIZATIONS_AT_WORK = (
-    "SELECT DISTINCT organization FROM usage_segments"
-    " WHERE ended_at >= ? AND started_at <= ? AND organization IS NOT NULL"
+#: The agents' time each organization took between two moments, and the time of no known
+#: organization: a stretch that crosses either moment by the part of it between them.
+_WORK_BY_ORGANIZATION = (
+    "SELECT organization, SUM(CASE WHEN started_at >= :since AND ended_at <= :until THEN seconds"
+    " ELSE seconds * (julianday(MIN(ended_at, :until)) - julianday(MAX(started_at, :since)))"
+    " / (julianday(ended_at) - julianday(started_at)) END)"
+    " FROM usage_segments WHERE ended_at >= :since AND started_at <= :until"
+    " GROUP BY organization"
 )
 #: The seats whose samples of one window were read in a stretch, the latest first: the first
 #: and last moment of each, whether a UUID names it and whether one account's UUID does.
@@ -445,6 +450,7 @@ def _entry(
     named: dict[str, str],
     past: _Past,
     period_from: int | None,
+    unread_share: float | None,
 ) -> dict:
     owner = _Owner.of(account)
     shown = [
@@ -466,6 +472,7 @@ def _entry(
         "name": names.own_name(named, account) if windows else None,
         "organization_name": named.get(account.organization),
         "no_source": not windows,
+        "unread_time_share": unread_share,
         "windows": shown,
     }
 
@@ -528,13 +535,18 @@ def read(
     found = _by_account(one for one in wide if one.at >= since)
     past = _Past(conn, clock, retained, _by_series(wide), reach)
     read_from = {account.organization for account in found}
-    for (organization,) in conn.execute(_ORGANIZATIONS_AT_WORK, (since, until)):
-        if organization not in read_from:
-            found[accounts.Account(str(organization), None, None)] = {}
+    work = dict(conn.execute(_WORK_BY_ORGANIZATION, {"since": since, "until": until}).fetchall())
+    all_work = sum(work.values())
+    unread = {
+        accounts.Account(str(organization), None, None): seconds / all_work if all_work else None
+        for organization, seconds in work.items()
+        if organization is not None and organization not in read_from
+    }
+    found.update((account, {}) for account in unread)
     # Every name an entry may say, read once.
     named = names.names_of(conn, (key for account in found for key in names.keys_of(account)))
     entries = [
-        _entry(conn, account, windows, clock, named, past, start)
+        _entry(conn, account, windows, clock, named, past, start, unread.get(account))
         for account, windows in found.items()
     ]
     polling = quota_settings.read(conn)["poll"]

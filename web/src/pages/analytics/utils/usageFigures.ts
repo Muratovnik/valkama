@@ -171,6 +171,15 @@ export function figureOf(measure: Measure, spent: Spent): number | null {
   return measureOf(measure, spent) ?? (spentAnything(spent) ? null : 0)
 }
 
+/**
+ * What a chart draws of a figure: its amount, and nothing, said to be `unmeasured`, for one the
+ * measure has no figure for (`figureOf`), so that a ring names what it cannot draw.
+ */
+export function drawnFigure(measure: Measure, spent: Spent) {
+  const figure = figureOf(measure, spent)
+  return { value: figure ?? 0, unmeasured: figure === null }
+}
+
 /** A subtotal still belongs on screen, but cannot establish a change or an hourly rate. */
 export function partialCost(measure: Measure, spent: Spent) {
   return measure === 'cost' && spent.cost !== null && spent.unpriced > 0
@@ -320,8 +329,11 @@ const byCodePoint = (left: string, right: string) => {
 /** How much a line weighs in a measure, for its rank: no data weighs nothing. */
 const weight = (measure: Measure, line: SpendingLine) => measureOf(measure, line.spent) ?? 0
 
+/** Lines with no price weigh nothing alike, so the one that leaves most tokens out goes first. */
 const byWeight = (measure: Measure) => (left: SpendingLine, right: SpendingLine) =>
-  weight(measure, right) - weight(measure, left) || byCodePoint(left.key, right.key)
+  weight(measure, right) - weight(measure, left) ||
+  (measure === 'cost' ? right.spent.unpriced - left.spent.unpriced : 0) ||
+  byCodePoint(left.key, right.key)
 
 function groupedLines(rows: readonly UsageRow[], breakdown: Breakdown) {
   const byKey = new Map<string, SpendingLine>()

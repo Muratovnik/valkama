@@ -23,6 +23,7 @@
         "name": null,
         "organization_name": null,
         "no_source": false,
+        "unread_time_share": null,
         "windows": [
           {
             "kind": "five_hour",
@@ -140,6 +141,7 @@
         "name": null,
         "organization_name": null,
         "no_source": true,
+        "unread_time_share": 0.5,
         "windows": []
       },
       {
@@ -152,6 +154,7 @@
         "name": null,
         "organization_name": null,
         "no_source": false,
+        "unread_time_share": null,
         "windows": [
           {
             "kind": "week",

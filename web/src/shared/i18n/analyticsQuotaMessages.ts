@@ -59,6 +59,11 @@ export const analyticsQuotaMessages = {
       used: '{share} used',
       runsOut: 'runs out {at}',
       noFiveHours: 'no window',
+      unread: '{n} account without data | {n} accounts without data',
+      moreUnread: '{n} more account without data | {n} more accounts without data',
+      unreadTime: '{accounts}, {share} of the time',
+      unreadDetail:
+        'No source read their quota in the past 7 days, in which they took {share} of all agent time',
     },
     lead: '{share} used · {state}',
     silentFor: 'reading {for}\u{A0}ago',
@@ -244,6 +249,13 @@ export const analyticsQuotaMessages = {
       used: 'Расход {share}',
       runsOut: 'закончится {at}',
       noFiveHours: 'нет окна',
+      unread:
+        '{n}\u{A0}аккаунт без данных | {n}\u{A0}аккаунта без данных | {n}\u{A0}аккаунтов без данных',
+      moreUnread:
+        'ещё {n}\u{A0}аккаунт без данных | ещё {n}\u{A0}аккаунта без данных | ещё {n}\u{A0}аккаунтов без данных',
+      unreadTime: '{accounts}, {share} времени',
+      unreadDetail:
+        'За 7 дней их квоту не прочитал ни один источник, а на них пришлось {share} всего времени агентов',
     },
     lead: '{share} израсходовано · {state}',
     silentFor: 'показание {for}\u{A0}назад',

@@ -1898,7 +1898,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   show past its gap still takes it there. The sectors are one Tab stop walked round with the
   arrows. Rows that are no part of
   the whole close it by name and figure under the legend, their figures ending with the
-  legend's. Its table twin is `RankedBarsTable`.
+  legend's. A part the measure has no figure for, as a model with no price has no cost, can take
+  no sector and no share, so it is named there too with what is known of it,
+  «claude-opus-5-6 · 27.1M tokens without a price», the most tokens first, five at most and a
+  count of the others: a ring that left it out read as a whole split between the priced models.
+  A ring whose every part is so draws those names alone, and one whose every part has a figure
+  has no such line. Its table twin is `RankedBarsTable`.
 - **Timeline tracks:** `TimelineTracks` draws where the time of a session and of its subagents
   went, state by state along one time axis that zooms and moves: a tree of rows (`treeRows`),
   each a name and a lane (`TimelineLane`) drawn as bands of one SVG, the main track open with its
@@ -4775,7 +4780,16 @@ day alone, «runs out ~Nov 24», since the rail is as wide as its entries need a
 day widened it by a fifth, which the bar's words add — and its state in words where it does not,
 and a thin `WindowBar` showing the measured share alone. Its hint and the full panel explain
 the pace and forecast. A tile with no window to name says why: no source read the work, the account in use
-has no five-hour window, the windows reset since they were read, or no reading. A source sends a
+has no five-hour window, the windows reset since they were read, or no reading.
+Under the bar the week's tile says what no window on it covers: «1 more account without data, 99%
+of the time» («ещё 1 аккаунт без данных, 99 % времени»), the accounts no source read in the seven
+days and their part of all agents' time in the same seven days, whatever period and filters the
+page has. One account's share, «up to date», read as the state of the quota while nearly all the
+work ran on an account nothing reads. A part that is not known is left unsaid, never «0%»; beside no
+named account the line drops «more». With every account read there is no line and no room for one.
+The five hours' tile does not repeat it. While the quota is first read, or could not be, the tile
+keeps the room of the words it said last, unseen, so their coming moves no entry under it.
+A source sends a
 five-hour window only for a plan that has one, so where no account's five hours stand and the
 account of the newest reading, of any window, has week readings in its current week and no
 five-hour reading since that week began, the five hours' tile names that account with «no

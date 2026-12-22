@@ -3435,6 +3435,7 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
      {"account": "org-a/acct-a", "organization": "org-a", "account_uuid": "acct-a",
       "weekly_reset": "5T09:00Z", "shared": false, "plan": "Max",
       "name": null, "organization_name": "Work", "no_source": false,
+      "unread_time_share": null,
       "windows": [
         {"kind": "five_hour", "model": null, "state": "fresh",
          "resets_at": "2030-03-06T16:00:00.000+03:00",
@@ -3457,10 +3458,12 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
          "forecast": {"low_percent": 56.93, "high_percent": 61.2}}]},
      {"account": "org-b/", "organization": "org-b", "account_uuid": null,
       "weekly_reset": null, "shared": false, "plan": null,
-      "name": null, "organization_name": null, "no_source": true, "windows": []},
+      "name": null, "organization_name": null, "no_source": true,
+      "unread_time_share": 0.25, "windows": []},
      {"account": "org-c/weekly:5T09:00Z", "organization": "org-c", "account_uuid": null,
       "weekly_reset": "5T09:00Z", "shared": false, "plan": null,
       "name": null, "organization_name": null, "no_source": false,
+      "unread_time_share": null,
       "windows": [
         {"kind": "spend_limit", "model": null, "state": "silent", "resets_at": null,
          "latest": {"at": "2030-03-06T12:00:00.000+03:00", "source": "statusline"}}]}]}}
@@ -3481,6 +3484,7 @@ source whose clock runs ahead could write, is left out until `now` reaches it.
 | `name` | the name the owner gave the account itself, as the next section says: by its key, or for an account known by its UUID by its weekly-reset key; `null` when none is set and for an organization with no sample |
 | `organization_name` | the name the owner gave the account's organization, or `null`. Every entry of one organization has it |
 | `no_source` | `true` for an organization whose work no quota source has read in the seven days; its `windows` are empty. An account with samples is `false` |
+| `unread_time_share` | how much of all agents' time of the seven days, from 0 to 1, the organization's work took, where `no_source` is `true`: a stretch that began before them counts by its part inside, and work of no known organization is in the whole. `null` where no work of the seven days has any time, and for an account with samples |
 | `windows` | the account's windows, in the kinds' order above, a model's week by model: one per `kind` and `model` its samples have |
 
 A window that is a share of a limit, `five_hour`, `week` or `week_model`, holds:

@@ -439,12 +439,17 @@ const quotaAccountSchema = strictObject({
   name: boundedText(VALUE, 512).nullable(),
   organization_name: boundedText(VALUE, 512).nullable(),
   no_source: z.boolean(),
+  /** The part of all agents' time of the seven days that ran on it, for an unread account alone. */
+  unread_time_share: z.number().min(0).max(1).nullable(),
   windows: z.array(z.union([shareWindowSchema, spendWindowSchema])),
 }).superRefine((account, context) => {
-  if (account.no_source && account.windows.length)
-    context.addIssue({ code: 'custom', path: ['windows'], message: 'no source reads no window' })
+  const refuse = (key: string, message: string) =>
+    context.addIssue({ code: 'custom', path: [key], message })
+  if (account.no_source && account.windows.length) refuse('windows', 'no source reads no window')
+  if (!account.no_source && account.unread_time_share !== null)
+    refuse('unread_time_share', 'a source read this account')
   const issue = accountIdIssue(account.account, account)
-  if (issue) context.addIssue({ code: 'custom', path: ['account'], message: issue })
+  if (issue) refuse('account', issue)
 })
 
 const quotaSchema = strictObject({
