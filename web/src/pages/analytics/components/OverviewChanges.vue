@@ -126,9 +126,11 @@ function columnOf(by: ChangedBy) {
     ({ change }) => change?.direction === 'absent' || change?.direction === 'unplaced',
   )
   const { moved, rest } = explainChange(compared, props.measure, partial ? null : whole.value)
+  // Where a value has no figure on a side, no line says that nothing moved.
+  const nothing = partial || whole.value === null ? ('unknown' as const) : ('still' as const)
   return {
     ...blank,
-    state: moved.length ? ('moved' as const) : ('still' as const),
+    state: moved.length ? ('moved' as const) : nothing,
     busy: false,
     lines: moved.map((one) => said(by, one)),
     rest: rest ? overviewWords.movedBy(props.measure, rest) : '',
@@ -249,10 +251,10 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
           {{ t('analytics.overview.cards.failed') }}
         </p>
         <p
-          v-else-if="column.state === 'still'"
+          v-else-if="column.state === 'still' || column.state === 'unknown'"
           class="overview-changes-quiet"
         >
-          {{ t('analytics.overview.changes.still') }}
+          {{ t(`analytics.overview.changes.${column.state}`) }}
         </p>
         <ul
           v-else

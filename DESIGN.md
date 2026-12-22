@@ -4774,7 +4774,7 @@ most by the amount and not by share, at least one of them moving the way the who
 no line. A line is a name, cut at the column's edge and whole on hover or keyboard focus, and its
 amount, and opens the value's side panel. Where some work lacks comparable measurements, a cost
 with tokens left out or an account not known before, the block says so and gives neither a whole
-nor a rest. A dimension whose days before could not be read says so in its column, and a period
+nor a rest, and a column with no line says «No comparable data», never that nothing moved. A dimension whose days before could not be read says so in its column, and a period
 before that could not be read at all is said once with a retry. The columns stand side by side
 from 40rem of the panel and one under another below it, and hold the height of their lines while
 they are read, so nothing under them moves. As a list of tasks under the chart, each with
@@ -4787,7 +4787,8 @@ accounts that mark its changes are read after the chart is drawn, and the legend
 their keys while they are read, so the read that lands moves nothing; one that brings nothing to
 key drops its key, and the chart then stands a legend line higher. When either could not be read
 the chart draws no such mark and the bar says the read failed, so nothing under the chart moves
-and nothing stands empty there. The cards below the plot rank tasks, models and projects, side by
+and nothing stands empty there. While the chart itself is read its place is kept, so the cards
+under it do not jump off the first screen as it lands. The cards below the plot rank tasks, models and projects, side by
 side where the panel keeps each its width, the tasks' the widest, and stacked where it does not.
 Their headings open the corresponding sections. Open Roles from
 the rail for the full breakdown. A cell not chosen takes the

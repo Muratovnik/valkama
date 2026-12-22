@@ -109,6 +109,8 @@ describe('a read again that fails', () => {
     // Neither a whole change nor what is left of it: both would be a figure nobody measured.
     expect(changes.find('[data-part="whole"]').exists()).toBe(false)
     expect(changes.find('[data-part="rest"]').exists()).toBe(false)
+    expect(changes.get('[data-changed="work_item"]').text()).toContain('No comparable data')
+    expect(changes.text()).not.toContain('Nothing moved')
   })
 
   it('keeps the figures on show, says so beside their age, and goes when a retry lands', async () => {

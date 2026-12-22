@@ -7,7 +7,8 @@
  * panel either does not scroll or scrolls by more than its end padding, and the field keeps its
  * 200 pixels: at 1440 by 900 and 1920 by 1080 in every period, at every window height, pixel by
  * pixel, from over the field's floor to well under it, and after the panel was scrolled and its
- * box changed. Each run prints what it measured.
+ * box changed. The chart's place is kept while it is read, so the cards under it stay where they
+ * stand as it lands. Each run prints what it measured.
  *
  * Every box is read from where it is drawn; the panel's scroll is read as its scroll height.
  */
@@ -199,4 +200,34 @@ test('a panel scrolled to its end keeps the field at its floor when its box chan
   await record(info, 'overview-fit scrolled', { floor, before, after })
   expect(Math.round(before.field)).toBe(200)
   expect(Math.round(after.field), 'the field after a change of a scrolled box').toBe(200)
+})
+
+test('the chart keeps its place while it is read, so the cards under it do not leave the first screen', async ({
+  page,
+}, info) => {
+  let release: (() => void) | undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await serve(page, WORLD)
+  // Registered last, so it is asked first: this week by project, which the chart draws.
+  await page.route('**/api/analytics/usage?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (query.get('group_by') === 'project') await held
+    return route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(pageAt())
+  const cards = page.locator('.overview-cards')
+  await expect(cards.locator('[data-card="work_item"] .ranked-row').first()).toBeVisible()
+  const top = () => cards.evaluate((element) => element.getBoundingClientRect().top)
+  const waiting = await top()
+  await expect(page.locator('.overview-chart [data-region="field"]')).toHaveCount(0)
+  release?.()
+  await expect(page.locator('.overview-chart [data-region="field"]')).toBeVisible()
+  await settle(page)
+  const landed = await top()
+  await record(info, 'cards while the chart is read', { waiting, landed })
+  // A legend of a second line is all it may move by; without its place it moved by the chart.
+  expect(Math.abs(landed - waiting)).toBeLessThanOrEqual(32)
 })

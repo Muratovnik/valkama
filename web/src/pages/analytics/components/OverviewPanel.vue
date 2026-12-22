@@ -255,6 +255,10 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
         >
           {{ t('analytics.overview.chartFailed') }}
         </FieldError>
+        <div
+          v-else
+          class="overview-chart-wait"
+        />
       </div>
       <FieldError
         v-if="noticeIn('bars')"
@@ -319,6 +323,13 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
    drawn takes the rest of its column. */
 .overview-chart {
   display: contents;
+}
+
+/* The chart's place while its read is awaited: its field at the floor, its heading, a legend of a
+   line and the steps' names. Without it the cards stood under the figures and jumped off the
+   first screen as the chart landed over them. */
+.overview-chart-wait {
+  flex: 1 0 calc(var(--period-field-height) + 8.5rem);
 }
 </style>
 
