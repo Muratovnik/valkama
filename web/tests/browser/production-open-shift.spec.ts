@@ -101,8 +101,9 @@ const SECTIONS: readonly Section[] = [
   { name: 'settings', address: '/modules/settings/global', drawn: '.module-settings' },
   {
     name: 'analytics',
-    address: pageAt({ by: 'work_item' }),
-    drawn: '.analytics-rail-entry',
+    // Under the rail's width the overview stands only once it is opened.
+    address: pageAt({ open: 'section' }),
+    drawn: '.overview-cards .ranked-line',
     answers: (page) => serve(page),
     // At 1024px its bar has two rows, which it has at neither of the others.
     widths: [...WIDTHS, 1024],
