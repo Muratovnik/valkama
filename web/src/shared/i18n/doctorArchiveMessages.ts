@@ -38,7 +38,7 @@ export const doctorArchiveMessages = {
     'store-schema-migration': {
       title: 'Store — Migration required',
       detail: 'Schema {stored} needs an upgrade before you can use this build.',
-      fix: 'Stop all sessions and run {command}.',
+      fix: 'Stop all sessions, then run the command below.',
     },
     'store-schema-legacy': {
       title: 'Store — Earlier release required',
@@ -95,7 +95,7 @@ export const doctorArchiveMessages = {
     'store-schema-migration': {
       title: 'Хранилище — Нужна миграция',
       detail: 'Для работы с этой сборкой нужно обновить схему {stored}.',
-      fix: 'Остановите все сессии и выполните {command}.',
+      fix: 'Остановите все сессии и выполните команду ниже.',
     },
     'store-schema-legacy': {
       title: 'Хранилище — Нужна предыдущая версия',

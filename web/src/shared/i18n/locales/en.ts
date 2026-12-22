@@ -512,7 +512,7 @@ export const en = {
       'web-build-missing': {
         title: 'Interface build — Missing',
         detail: 'The built web interface is missing.',
-        fix: 'Run npm ci and then npm run build in the web directory.',
+        fix: 'Build the interface: run the command below in the web directory.',
       },
       ...doctorSkillMessages.en,
       ...doctorArchiveMessages.en,

@@ -137,17 +137,17 @@ describe('InstallationHealth resource state', () => {
       locale: 'en' as const,
       titles: ['Status line sends no quota', 'The quota mod is off'],
       detail: 'in the last 3 days',
-      fix: '/plugin install valkama-quota',
+      command: '/plugin install valkama-quota --marketplace Muratovnik/valkama',
     },
     {
       locale: 'ru' as const,
       titles: ['Строка состояния не присылает квоту', 'Мод квоты выключен'],
       detail: 'за последние 3 дн.',
-      fix: '/plugin install valkama-quota',
+      command: '/plugin install valkama-quota --marketplace Muratovnik/valkama',
     },
   ])(
     'says what a quota source finding means in $locale',
-    async ({ locale, titles, detail, fix }) => {
+    async ({ locale, titles, detail, command }) => {
       const data = structuredClone(report)
       data.status = 'warn'
       data.summary = { off: 0, fail: 0, ok: 0, unknown: 0, warn: 2 }
@@ -182,7 +182,7 @@ describe('InstallationHealth resource state', () => {
       const findings = wrapper.findAll('.health-finding')
       expect(findings.map((finding) => finding.get('.health-finding-title').text())).toEqual(titles)
       expect(findings[0].get('.health-detail').text()).toContain(detail)
-      expect(findings[1].get('.health-action').text()).toContain(fix)
+      expect(findings[1].get('.doctor-command code').text()).toBe(command)
       expect(wrapper.text()).not.toContain(messages[locale].health.findingFallback.detail)
       expect(wrapper.text()).not.toContain('C:\\private')
     },

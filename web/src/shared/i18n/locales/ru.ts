@@ -513,7 +513,7 @@ export const ru = {
       'web-build-missing': {
         title: 'Сборка интерфейса — Нет',
         detail: 'Готовая сборка интерфейса отсутствует.',
-        fix: 'В каталоге web выполните npm ci, затем npm run build.',
+        fix: 'Соберите интерфейс: выполните команду ниже в каталоге web.',
       },
       ...doctorSkillMessages.ru,
       ...doctorArchiveMessages.ru,

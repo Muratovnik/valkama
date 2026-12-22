@@ -17,7 +17,7 @@ export const doctorQuotaMessages = {
       title: 'Status line does not feed the quota',
       detail:
         "Claude Code's status line does not run valkama statusline, so no quota is read from it. Sessions under WSL or another CLAUDE_CONFIG_DIR are not checked.",
-      fix: "Make valkama statusline the status line command in Claude Code's settings. A status line command you already have keeps showing when it is passed with --previous.",
+      fix: "Set the command below as the status line command in Claude Code's settings. A status line command you already have keeps showing when it is passed with --previous.",
     },
     'quota-statusline-silent': {
       title: 'Status line sends no quota',
@@ -40,13 +40,13 @@ export const doctorQuotaMessages = {
       title: 'The quota mod is off',
       detail:
         "Valkama's Claude Code mod, valkama-quota, is not installed or not enabled for this user, so no quota is read from it. A mod enabled for one project or loaded from a shell is not checked.",
-      fix: "Install it at the prompt of a Claude Code terminal session with /plugin install valkama-quota --marketplace Muratovnik/valkama, or enable it if it is installed. It reads the quota in every session, the VS Code extension's too.",
+      fix: "Run the command below at the prompt of a Claude Code terminal session, or enable the mod if it is installed. It reads the quota in every session, the VS Code extension's too.",
     },
     'quota-mod-silent': {
       title: 'The quota mod sends no quota',
       detail:
         'The mod is enabled, but no reading from it reached the store in the last {days} days. It reads the quota only for a subscription account, after a model response, and hands it over through the managed launcher.',
-      fix: 'Run valkama launcher install if the launcher is missing or pins a release from before the mod, then work in a Claude Code session. A reading the store could not take waits in the hook spool.',
+      fix: 'If the launcher is missing or pins a release from before the mod, run the command below. Then work in a Claude Code session. A reading the store could not take waits in the hook spool.',
     },
     'quota-mod-working': {
       title: 'Mod quota source',
@@ -66,7 +66,7 @@ export const doctorQuotaMessages = {
     'quota-poll-not-running': {
       title: 'Quota checks have stopped',
       detail: 'Automatic checks are on but the local server is not checking the Claude Code quota.',
-      fix: 'Start the local Valkama server with valkama serve to resume checks.',
+      fix: 'Start the local Valkama server to resume checks.',
     },
     'quota-poll-waiting': {
       title: 'Waiting for the first quota check',
@@ -84,7 +84,7 @@ export const doctorQuotaMessages = {
     'quota-poll-refused': {
       title: 'Claude Code sign-in was rejected',
       detail: 'Valkama stopped requesting the quota with this sign-in.',
-      fix: 'Sign in to Claude Code again with /login. Valkama will retry within a minute.',
+      fix: 'Sign in to Claude Code again. Valkama will retry within a minute.',
     },
     'quota-poll-expired': {
       title: 'Claude Code sign-in has expired',
@@ -113,7 +113,7 @@ export const doctorQuotaMessages = {
       title: 'Строка состояния не передаёт квоту',
       detail:
         'Строка состояния Claude Code не запускает valkama statusline, поэтому квота из неё не читается. Сессии в WSL или с другим CLAUDE_CONFIG_DIR не проверяются.',
-      fix: 'Сделайте valkama statusline командой строки состояния в настройках Claude Code. Уже заданная команда строки состояния продолжит показываться, если передать её через --previous.',
+      fix: 'Укажите команду ниже как команду строки состояния в настройках Claude Code. Уже заданная команда строки состояния продолжит показываться, если передать её через --previous.',
     },
     'quota-statusline-silent': {
       title: 'Строка состояния не присылает квоту',
@@ -136,13 +136,13 @@ export const doctorQuotaMessages = {
       title: 'Мод квоты выключен',
       detail:
         'Мод Valkama для Claude Code, valkama-quota, не установлен или не включён для этого пользователя, поэтому квота из него не читается. Мод, включённый для одного проекта или загруженный из оболочки, не проверяется.',
-      fix: 'Установите его в терминальной сессии Claude Code командой /plugin install valkama-quota --marketplace Muratovnik/valkama, а если он уже установлен, включите. Мод читает квоту в каждой сессии, в том числе в расширении VS Code.',
+      fix: 'Выполните команду ниже в терминальной сессии Claude Code. Если мод уже установлен, включите его. Мод читает квоту в каждой сессии, в том числе в расширении VS Code.',
     },
     'quota-mod-silent': {
       title: 'Мод не присылает квоту',
       detail:
         'Мод включён, но за последние {days} дн. ни одно его показание не дошло до хранилища. Он читает квоту только для аккаунта с подпиской, после ответа модели, и передаёт её через управляемый лаунчер.',
-      fix: 'Выполните valkama launcher install, если лаунчера нет или он закрепляет релиз старше мода, и поработайте в сессии Claude Code. Показание, которое хранилище не смогло принять, ждёт в очереди хуков.',
+      fix: 'Если лаунчера нет или он закрепляет релиз старше мода, выполните команду ниже. Затем поработайте в сессии Claude Code. Показание, которое хранилище не смогло принять, ждёт в очереди хуков.',
     },
     'quota-mod-working': {
       title: 'Мод как источник квоты',
@@ -162,7 +162,7 @@ export const doctorQuotaMessages = {
     'quota-poll-not-running': {
       title: 'Проверка квоты остановлена',
       detail: 'Автопроверка включена, но локальный сервер не запрашивает квоту Claude Code.',
-      fix: 'Чтобы возобновить проверку, запустите локальный сервер командой valkama serve.',
+      fix: 'Чтобы возобновить проверку, запустите локальный сервер.',
     },
     'quota-poll-waiting': {
       title: 'Ожидание первой проверки квоты',
@@ -180,7 +180,7 @@ export const doctorQuotaMessages = {
     'quota-poll-refused': {
       title: 'Сервис отклонил вход в Claude Code',
       detail: 'Valkama перестала запрашивать квоту с этими данными для входа.',
-      fix: 'Войдите в Claude Code заново командой /login. Valkama повторит запрос в течение минуты.',
+      fix: 'Войдите в Claude Code заново. Valkama повторит запрос в течение минуты.',
     },
     'quota-poll-expired': {
       title: 'Вход в Claude Code истёк',

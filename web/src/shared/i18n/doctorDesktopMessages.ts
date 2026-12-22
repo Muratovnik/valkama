@@ -16,7 +16,7 @@ export const doctorDesktopMessages = {
     'desktop-app-differs': {
       title: 'Desktop app is out of step with the server',
       detail: 'Files it packs that differ from release {revision}: {count}.',
-      fix: 'Install the desktop app from the commit the launcher pins: windows/install-desktop.ps1 -Build in a checkout at that commit, or the installer of that release.',
+      fix: 'Install the desktop app from the commit the launcher pins: run the command below in a checkout at that commit, or use the installer of that release.',
     },
     'desktop-app-unreadable': {
       title: 'Desktop app cannot be compared',
@@ -26,7 +26,7 @@ export const doctorDesktopMessages = {
     'desktop-app-no-release': {
       title: 'Desktop app is not checked',
       detail: 'The launcher pins no release to compare it with.',
-      fix: 'Run valkama launcher install.',
+      fix: 'Install the launcher with the command below.',
     },
   },
   ru: {
@@ -41,7 +41,7 @@ export const doctorDesktopMessages = {
     'desktop-app-differs': {
       title: 'Приложение расходится с сервером',
       detail: 'Файлов, которые отличаются от релиза {revision}: {count}.',
-      fix: 'Установите приложение из коммита, закреплённого лаунчером: windows/install-desktop.ps1 -Build в копии репозитория на этом коммите или установщик этого релиза.',
+      fix: 'Установите приложение из коммита, закреплённого лаунчером: выполните команду ниже в копии репозитория на этом коммите или возьмите установщик этого релиза.',
     },
     'desktop-app-unreadable': {
       title: 'Приложение не удалось сверить',
@@ -51,7 +51,7 @@ export const doctorDesktopMessages = {
     'desktop-app-no-release': {
       title: 'Приложение не проверено',
       detail: 'Лаунчер не закрепил релиз, с которым его сравнить.',
-      fix: 'Выполните valkama launcher install.',
+      fix: 'Установите лаунчер командой ниже.',
     },
   },
 }

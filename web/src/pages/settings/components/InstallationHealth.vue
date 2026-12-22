@@ -325,6 +325,7 @@ const optionalNames = computed(() =>
                 @click="emit('open-field')"
                 >{{ t('settings.diagnostics.openQuota') }}</VButton
               >
+              <DoctorCommand :check="check" />
               <DoctorTechnical :check="check" />
             </li>
           </ul>

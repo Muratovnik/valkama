@@ -5503,7 +5503,9 @@ a tab of its own, so none is two screens down. An address from when General held
 the tab they moved to.
 The build defines the available modules. Each group reads label left and control right where there is room. Interface versions
 stay in the API. Installation health puts failed, warning and unknown checks under
-Needs attention. A disabled feature such as quota polling belongs under Not enabled.
+Needs attention. A disabled feature such as quota polling belongs under Not enabled. A command that
+fixes a finding stands on a line of its own under the words, with one button that copies it;
+the words never hold a command of their own.
 Reference facts and technical details open on request. The model price warning tells
 the reader to check the relevant period for unpriced tokens and use token totals when
 its cost estimate is incomplete.
