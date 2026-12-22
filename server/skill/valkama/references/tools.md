@@ -957,7 +957,7 @@ is true; a changed answer comes again. Both give a compact form
 unless `full` is true:
 
 ```json
-{"id": "…", "status": "answered", "question": "Which way?",
+{"id": "…", "reference": "MAIN-12", "status": "answered", "question": "Which way?",
  "answer": [{"field": "path", "value": "keep", "label": "Keep it",
              "note": "It is cheap"},
             {"field": "areas", "value": ["api"], "label": "The API",

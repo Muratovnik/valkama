@@ -569,7 +569,8 @@ class CompactReviewTests(ReviewCase):
             {name: compact[name] for name in ("verdicts", "undecided", "answer")},
         )
         self.assertEqual(
-            ["id", "status", "question", "verdicts", "undecided", "answer"], list(compact)[:6]
+            ["id", "reference", "status", "question", "verdicts", "undecided", "answer"],
+            list(compact)[:7],
         )
         self.assertNotIn("clipped", compact)
         self.assertEqual(

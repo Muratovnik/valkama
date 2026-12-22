@@ -1286,6 +1286,7 @@ def _with_rows(item: dict, rows: list[dict]) -> tuple[dict, bool]:
 def compact(record: dict, *, replies: int, last_reply: dict | None) -> dict:
     """A question for an agent that scans: what was asked and what came back, no options.
 
+    `reference` names the item it was asked on, so a scan of a space leads to the item.
     `answered_by` and `answered_at` belong to an answer only, though the row also
     records who declined or withdrew a question and when. A changed answer shows
     the one it replaced as `previous`. `replies` counts the question's thread and
@@ -1309,6 +1310,7 @@ def compact(record: dict, *, replies: int, last_reply: dict | None) -> dict:
     rows, clipped = _answer_rows(descriptors, record, review=review)
     item = {
         "id": record["request_id"],
+        "reference": record["reference"],
         "status": record["status"],
         "question": prompt[:QUESTION_PREVIEW] + ("…" if len(prompt) > QUESTION_PREVIEW else ""),
         # Only a list stands under a comment, and only a list says which.

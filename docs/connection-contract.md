@@ -6021,7 +6021,7 @@ An agent reads a question three ways:
 The compact form carries no options and no descriptions:
 
 ```json
-{"id": "…", "status": "answered", "question": "Which way?",
+{"id": "…", "reference": "MAIN-12", "status": "answered", "question": "Which way?",
  "answer": [{"field": "path", "value": "keep", "label": "Keep it"},
             {"field": "areas", "value": ["api", "web"], "label": "The API, The web"},
             {"field": "sure", "value": false, "label": null}],
@@ -6029,6 +6029,7 @@ The compact form carries no options and no descriptions:
  "answered_at": "2026-11-02T09:00:00.000000Z"}
 ```
 
+`reference` is the work item the question was asked on.
 `question` is the first 160 characters of the prompt, with `…` when it was cut.
 `status` is the effective one. `field` is the field's id and `value` the answer as
 stored; `label` is what was chosen in a `choice` or `multi_choice` and null for a
@@ -6051,7 +6052,7 @@ its thread has) and `last_reply` (as a thread root carries it, or `null`), and f
 version 2 on `previous`, the version the answer in force replaced:
 
 ```json
-{"id": "…", "status": "answered", "question": "Which way?",
+{"id": "…", "reference": "MAIN-12", "status": "answered", "question": "Which way?",
  "answer": [{"field": "route", "value": "threads", "label": "Threads",
              "note": "Threads serve the digest too"},
             {"field": "release", "value": null, "label": null,
@@ -6072,7 +6073,7 @@ characters, before any label, and its loss is marked with `clipped` as any other
 keys more, and its `answer` holds only what says more than a verdict does:
 
 ```json
-{"id": "…", "status": "answered", "question": "Decisions on the review of the checks",
+{"id": "…", "reference": "MAIN-14", "status": "answered", "question": "Decisions on the review of the checks",
  "verdicts": {"accept": ["p1", "p4", "p13"], "later": ["p12"], "reject": ["p15"]},
  "undecided": ["p17"],
  "answer": [{"field": "p4-steps", "under": "p4", "of": 3, "value": ["p4a", "p4c"], "label": null},
