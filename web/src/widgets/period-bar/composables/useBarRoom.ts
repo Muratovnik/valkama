@@ -111,6 +111,9 @@ export function useBarRoom(options: {
     if (run === asked) holding.value = false
   }
 
+  // Before the first frame, which the observers answer after: a line that takes two rows there
+  // moved the whole page under it, 0.36 of the window at 1024px.
+  watch(options.line, () => void fit(), { flush: 'post' })
   for (const box of options.observed) useResizeObserver(box, () => void fit())
   watch([...options.holds, options.order], () => void fit(), { flush: 'post' })
 

@@ -2,7 +2,8 @@
  * Opening a section on slow answers: what is already drawn stays where it is. The workspace
  * box, the rail's lists and the board's bar each used to move once the context or the module
  * list answered, under a pointer already on its way to them. Agent decisions' table used to be
- * laid out as columns first and as blocks after, its heading growing over the rows.
+ * laid out as columns first and as blocks after, its heading growing over the rows, and Analytics'
+ * bar on one line first and on two after, the page under it a row lower.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -11,6 +12,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { goalRow, volumesAnswer } from '../support/volumesDouble.ts'
+import { pageAt, serve } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { spaceScope } from './planningFixtures.ts'
@@ -57,7 +59,30 @@ const shifts = (page: Page) =>
     return (globalThis as unknown as { layoutShifts: Shift[] }).layoutShifts
   })
 
-const SECTIONS = [
+const WIDTHS = [1440, 390]
+
+/** What every section but Analytics, whose double is its own, is read from. */
+async function answer(page: Page) {
+  const decisions = decisionsDouble(decisionsBack(100, new Date(Date.now() - 60_000)))
+  await installBackend(page, { decisions: (query) => decisions.read(query) })
+  const goals = Array.from({ length: 30 }, (_, index) =>
+    goalRow({ reference: `MAIN-${index + 1}`, title: `Goal number ${index + 1}` }),
+  )
+  await page.route('**/api/planning/volumes?*', (route) =>
+    route.fulfill({ json: volumesAnswer({ goals }) }),
+  )
+}
+
+interface Section {
+  address: string
+  /** What stands on the page once its answers have come. */
+  drawn: string
+  name: string
+  widths?: readonly number[]
+  answers?: (page: Page) => Promise<unknown>
+}
+
+const SECTIONS: readonly Section[] = [
   { name: 'the board', address: boardRoute({}), drawn: '.workspace-action' },
   {
     name: 'agent decisions',
@@ -72,26 +97,23 @@ const SECTIONS = [
     name: 'volumes',
     address: serializePlatformRoute({ module_id: 'volumes', scope: spaceScope }),
     drawn: '.volumes-goals tr[data-reference]',
-    // On a phone its sections' row still wraps a frame late, 0.026 where the numbers are few.
-    widths: [1440],
   },
   { name: 'settings', address: '/modules/settings/global', drawn: '.module-settings' },
+  {
+    name: 'analytics',
+    address: pageAt({ by: 'work_item' }),
+    drawn: '.analytics-rail-entry',
+    answers: (page) => serve(page),
+    // At 1024px its bar has two rows, which it has at neither of the others.
+    widths: [...WIDTHS, 1024],
+  },
 ]
 
-for (const width of [1440, 390]) {
-  for (const { name, address, drawn, widths = [width] } of SECTIONS) {
-    if (!widths.includes(width)) continue
-
+for (const { name, address, drawn, answers = answer, widths = WIDTHS } of SECTIONS) {
+  for (const width of widths) {
     test(`at ${width}px ${name} opens without moving what is drawn`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
-      const decisions = decisionsDouble(decisionsBack(100, new Date(Date.now() - 60_000)))
-      await installBackend(page, { decisions: (query) => decisions.read(query) })
-      const goals = Array.from({ length: 30 }, (_, index) =>
-        goalRow({ reference: `MAIN-${index + 1}`, title: `Goal number ${index + 1}` }),
-      )
-      await page.route('**/api/planning/volumes?*', (route) =>
-        route.fulfill({ json: volumesAnswer({ goals }) }),
-      )
+      await answers(page)
       await recordShifts(page)
       await page.route('**/api/**', async (route) => {
         await new Promise((resolve) => setTimeout(resolve, LAG_MS))
