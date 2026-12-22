@@ -32,8 +32,8 @@
  * under way goes on and lands when another question is on show.
  *
  * Where the list is told to (`recommendAll`), it offers to accept what is recommended in all its
- * blocks that wait (`RequestRecommendedAll`), and each of them is filled and written by its own
- * record, under no right to move focus: the reader stays on that action.
+ * blocks that wait (`RequestRecommendedAll`), what the agents propose included, and each of them
+ * is written by its own record, under no right to move focus: the reader stays on that action.
  *
  * Each question is the record of its kind (`kindRecord`): a choice of options, answered by its
  * form, or a kind its server purpose names, which shows its own content (`RequestKindSubject`)
@@ -196,7 +196,10 @@ const seekingText = computed(() => {
   if (props.seeking === 'reading') return seekingShown.value ? t('platform.states.loading') : ''
   return props.seeking ? t(`requests.hub.question.${props.seeking}`) : ''
 })
-const { recordOf, answersOf, relatedQuestions } = useQuestionRecords(() => all.value, draftFor)
+const { recordOf, recordOver, answersOf, relatedQuestions } = useQuestionRecords(
+  () => all.value,
+  draftFor,
+)
 /** The kinds are of what to answer whichever tab is up, so the kind chosen outlives a visit. */
 const kinds = useKindTabs(
   () =>
@@ -325,10 +328,12 @@ const answeredLabel = computed(() => {
 })
 type CardHandle = {
   $el: Element | null
+  asksList: boolean
   holdsAnswer: boolean
+  refusal: string
   focusOutcome: () => void
   holdsFocus: () => boolean
-  send: (draft: RequestDraft, right: FocusRight) => Promise<Outcome>
+  sendSeen: (draft: RequestDraft, right: FocusRight, seen: number) => Promise<Outcome>
   takeFocus: () => void
 }
 function showRelated(entry: InputRequestEntry) {
@@ -401,7 +406,7 @@ function draftFor(entry: InputRequestEntry) {
   return props.drafts[requestIdentity(entry)] ?? EMPTY_DRAFT
 }
 /** The blocks that wait in the tab shown, as the records of their kinds. */
-const waitingRecords = computed(() => shownWaiting.value.map((entry) => recordOf(entry)))
+const waitingRecords = computed(() => shownWaiting.value.map((entry) => recordOver(entry)))
 const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
 // The number stands on the tab. A line repeating it held the first question lower down, so it
 // is said only to a screen reader, which hears it change.
@@ -436,16 +441,19 @@ const menuEntries = computed(() =>
       : entry,
   ),
 )
-const held = (record: QuestionRecord) => cards[requestIdentity(record.entry)]?.holdsAnswer ?? true
+const cardOf = (record: QuestionRecord) => cards[requestIdentity(record.entry)]
+const held = (record: QuestionRecord) => cardOf(record)?.holdsAnswer ?? true
+const asksList = (record: QuestionRecord) => cardOf(record)?.asksList ?? false
+const refusalOf = (record: QuestionRecord) => cardOf(record)?.refusal ?? ''
 /**
- * One block accepted as filled: the form holds what goes, so a write that fails keeps it, and
- * the block's own record writes it.
+ * One block accepted as filled, written by its own record as it was reviewed. A form holds what
+ * goes, so a write that fails keeps it; a kind's buttons say the proposal whatever came of it.
  */
-async function sendFilled({ draft, record }: RecommendedAnswer): Promise<Outcome> {
-  const key = requestIdentity(record.entry)
+async function sendFilled({ approved, draft, record }: RecommendedAnswer): Promise<Outcome> {
   if (held(record)) return 'held'
-  emit('draft', key, draft)
-  return (await cards[key]?.send(draft, NO_FOCUS_RIGHT)) ?? 'held'
+  const { request } = record.entry
+  if (!approved) emit('draft', requestIdentity(record.entry), draft)
+  return (await cardOf(record)?.sendSeen(draft, NO_FOCUS_RIGHT, request.revision)) ?? 'held'
 }
 /** What stands on this question's form that is not sent, as its row says it. */
 const draftedKeys = computed(
@@ -542,6 +550,8 @@ defineExpose({
             :draft-of="recordDraft"
             :records="waitingRecords"
             :held="held"
+            :asks-list="asksList"
+            :refusal-of="refusalOf"
             :send="sendFilled"
           />
           <slot name="sessions" />
@@ -676,6 +686,10 @@ defineExpose({
 }
 
 .request-pane {
+  /* What sticks at an edge of a pane stands at the pane's own edge: the inset for a focus ring
+     let the text show under it. */
+  --size-stuck-bottom: calc(-1 * var(--space-2));
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
@@ -696,11 +710,9 @@ defineExpose({
   }
 }
 
-/* What sticks in the question stands at the pane's own edges: the inset for a focus ring let the
-   text show over the head and under the foot. */
+/* So does what sticks at the top of the question. */
 .request-reader {
   --size-stuck-top: calc(-1 * var(--space-2));
-  --size-stuck-bottom: calc(-1 * var(--space-2));
 
   container-type: inline-size;
 }
