@@ -4,8 +4,8 @@
  * a checklist step's discussion, the pin of an unpinned rail row, a rail row's «Open session»
  * and a lane heading's card and chain.
  *
- * The native session opener is visible at rest. The other actions keep their
- * place while hidden from a pointer, and are visible with a touch input.
+ * Each keeps its place while hidden from a pointer, and is visible with a touch input. The
+ * phone's panel is a finger's at any input, so «Open session» stands at rest there.
  * A pinned row's pin is the pin's mark, so it stands everywhere.
  */
 import { expect } from '@playwright/test'
@@ -113,7 +113,7 @@ async function sessionHost(page: Page, width: number): Promise<Host> {
     action: row.locator('.nav-row-open'),
     first: row.locator('.nav-row-open'),
     before: transcript,
-    atRest: 1,
+    ...(width <= 760 && { atRest: 1 as const }),
   }
 }
 

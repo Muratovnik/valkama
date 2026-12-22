@@ -30,6 +30,7 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
       @click="emit('find')"
     >
       <VIcon
+        class="action-icon"
         name="search"
         :size="20"
       />
@@ -108,9 +109,13 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
   .work-actions-rail & {
     min-height: var(--size-control-height-compact);
 
-    @container nav (150px <= width < 248px) {
-      gap: var(--space-1);
-      padding-inline: var(--space-1);
+    @container nav (width >= 150px) {
+      gap: var(--space-nav-gap);
+      padding-inline: var(--space-nav-inset) var(--space-1);
+
+      .action-icon {
+        inline-size: var(--size-nav-icon);
+      }
     }
   }
 

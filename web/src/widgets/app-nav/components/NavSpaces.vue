@@ -309,7 +309,6 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
           v-if="group.rows.length"
           v-show="group.expanded"
           :id="`${prefix}-${group.id}`"
-          class="conversations"
         >
           <div
             v-for="row in group.rows"
@@ -329,8 +328,9 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
               @keydown="shortcut($event, row.order)"
               @click="emit('open-session', row.target, row.label, group.key)"
             >
-              <LineEnd v-if="row.sign && !store.stale">
+              <LineEnd class="conversation-lead">
                 <SessionSign
+                  v-if="row.sign && !store.stale"
                   :sign="row.sign"
                   :turn-complete="row.complete"
                 />
@@ -378,7 +378,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
 <style scoped src="@/shared/ui/reveal.css"></style>
 <style scoped>
 .spaces-panel {
-  --nav-row-height: var(--size-control-inline);
+  --nav-row-height: var(--space-6);
 
   display: flex;
   flex: 1 1 50%;
@@ -394,6 +394,12 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
 
 .spaces-panel-touch {
   --nav-row-height: var(--size-control-target);
+}
+
+/* The move handles are as tall as the rows they stand in. */
+.space-head,
+.conversation-row {
+  --size-control-inline: var(--nav-row-height);
 }
 
 .space-head,
@@ -450,6 +456,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   align-items: center;
   min-width: 0;
   padding-inline: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
 
   &:not([href]) {
     background: transparent;
@@ -457,19 +464,15 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   }
 
   &:first-child {
-    margin-inline-start: calc(var(--nav-row-height));
+    margin-inline-start: calc(var(--space-nav-lead) - var(--space-1));
   }
 }
 
 .space-fold {
   display: grid;
-  flex: 0 0 var(--nav-row-height);
+  flex: 0 0 var(--space-nav-lead);
   place-items: center;
-}
-
-.conversations {
-  padding-inline-start: var(--space-1);
-  margin-inline-start: var(--space-3);
+  padding-inline: var(--space-nav-inset) var(--space-nav-gap);
 }
 
 .conversation {
@@ -477,9 +480,15 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   gap: var(--space-1);
   align-items: first baseline;
   min-width: 0;
-  padding: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-nav-inset);
   color: var(--color-text-on-dark);
   font: var(--font-detail);
+}
+
+.conversation-lead {
+  flex: 0 0 var(--size-nav-icon);
+  justify-content: center;
+  margin-inline-end: calc(var(--space-nav-gap) - var(--space-1));
 }
 
 .conversation-label {
@@ -489,7 +498,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
 
 .nav-caption,
 .conversation-more {
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-nav-lead) var(--space-1);
   margin: 0;
   color: var(--color-navigation-text-muted);
   font: var(--font-note);

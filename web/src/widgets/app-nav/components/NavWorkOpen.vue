@@ -5,12 +5,9 @@
  * opener (`useRowOpen`). A plan that takes more than one press goes on in the list's panel, so
  * the panel stays when a refresh takes the row away or moves it.
  *
- * It stands before the pin (`NavWorkPin`), out of sight at rest and up under the pointer and
- * the keyboard in its row and while its press is carried out (`reveal.css`). On the rail it has
- * no column at rest: it takes one, and the row's words give it up, only while it is up, so most
- * rows, which never show it, keep the room for their title (`reveal-room`). Where nothing can
- * hover, and on a phone, it stands in its column. Its glyph is the session's, the one a
- * session's own row carries in its number's column. Its name says whose session it opens.
+ * It stands before the pin (`NavWorkPin`) among the row's actions, which say where and when they
+ * show (`NavWorkRow`). Its glyph is the client's, the one a session's own row brings up in the
+ * same place. Its name says whose session it opens.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -78,17 +75,12 @@ function press() {
 </template>
 
 <style scoped>
-/* Above the row's link, whose box is stretched over the whole row, as the pin is. It is as
-   tall as the row's first line and stands at its top, so its glyph is level with the title. */
 .nav-row-open {
-  position: relative;
-  z-index: 1;
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  align-self: start;
   inline-size: var(--size-control-inline);
-  block-size: var(--nav-row-line, var(--size-control-inline));
+  block-size: var(--size-control-inline);
   min-block-size: 0;
   padding: 0;
   border: 0;
@@ -108,5 +100,6 @@ function press() {
 
 .nav-row-open-touch {
   inline-size: var(--size-control-target);
+  block-size: var(--size-control-target);
 }
 </style>

@@ -10,9 +10,9 @@ import type { ItemEntry, LiveEntry } from '@/widgets/app-nav/utils/liveList.ts'
 import {
   longFoldLabel,
   rowHidden,
+  rowLine,
   rowSentence,
   rowStatus,
-  secondLine,
 } from '@/widgets/app-nav/utils/liveWords.ts'
 import type { Words } from '@/widgets/app-nav/utils/liveWords.ts'
 
@@ -92,11 +92,11 @@ describe('the hint a row adds to what it draws', () => {
         { kind: 'session', session: liveSession('0102', waiting) },
       ]
       for (const entry of entries) {
-        expect(secondLine(words.t, entry, NOW)).toContain(label)
+        expect(rowLine(words, entry, NOW, { lines: 2 }).state).toBe(label)
         expect(rowSentence(words, entry, NOW)).toContain('client notification at')
       }
       const resumed = item('MAIN-2', null, { state: 'working', since: ago(MINUTE) })
-      expect(secondLine(words.t, resumed, NOW)).toBe('working 1\u{A0}min')
+      expect(rowLine(words, resumed, NOW, { lines: 2 }).whole).toBe('2 · working · 1\u{A0}min')
     },
   )
 

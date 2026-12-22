@@ -205,16 +205,13 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   gap: var(--space-half);
   align-content: start;
   min-height: 0;
+  padding-block-start: var(--space-half);
   overflow-y: auto;
   overscroll-behavior: contain;
 
   .nav-list-touch & {
     overflow: visible;
   }
-}
-
-.nav-spaces {
-  padding-inline: var(--space-1);
 }
 
 .nav-search {
@@ -225,11 +222,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   --color-action-primary: var(--color-text-on-dark);
 
   min-width: 0;
-  margin-block: var(--space-1);
+  margin: var(--space-1);
   color-scheme: dark;
-
-  .nav-work-list & {
-    margin-inline: var(--space-1);
-  }
 }
 </style>

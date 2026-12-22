@@ -204,15 +204,15 @@ function currentState(module: ModuleManifest) {
      line. */
   position: relative;
   display: grid;
-  grid-template-columns: var(--nav-section-icon-width, 22px) minmax(0, auto);
+  grid-template-columns: var(--size-nav-icon) minmax(0, auto);
   grid-auto-flow: column;
-  gap: var(--space-3);
+  gap: var(--space-nav-gap);
   justify-content: start;
   align-items: center;
   width: 100%;
   min-width: 0;
   min-height: var(--size-control-height);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-nav-inset);
   border: 0;
   color: var(--color-text-on-dark-muted);
   text-align: left;
@@ -257,11 +257,6 @@ function currentState(module: ModuleManifest) {
   /* The grip keeps its target when hidden so hover cannot move the destination. */
   @container nav (150px <= width < 260px) {
     padding-inline-end: var(--space-1);
-  }
-
-  @container nav (150px <= width < 248px) {
-    gap: var(--space-2);
-    padding-inline-start: var(--space-1);
   }
 
   .compact & {

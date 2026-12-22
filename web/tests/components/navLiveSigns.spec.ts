@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { busyFrame, liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { hintOf, rail, row, unmountRails } from '../support/navRail.ts'
+import { detailOf, hintOf, rail, row, unmountRails } from '../support/navRail.ts'
 import type { Rail } from '../support/navRail.ts'
 
 beforeEach(() => {
@@ -33,21 +33,29 @@ const signOf = (wrapper: Rail, name: string) => {
   return [...sign.classList].find((each) => each.startsWith('session-sign-')) ?? null
 }
 
-it('omits a repeated folder only for a known single-project space', () => {
+it('omits the folder of the main project of a space, and names any other', () => {
   const sessions = [
     liveSession('00000000-0000-4000-8000-000000000176', { title: 'Compare exports' }),
   ]
-  const main = liveSpace('MAIN', [], { name: 'Example Project', sessions })
+  const main = liveSpace('MAIN', [], { name: 'Exports', sessions })
+  const own = { project_id: 'example-project', display_name: 'Example project' }
   const other = { project_id: 'other', display_name: 'Other' }
-  for (const [projects, show] of [
-    [main.projects, false],
-    [[...(main.projects ?? []), other], true],
-    [null, true],
+  const renamed = { project_id: 'exports-2', display_name: 'Example Project' }
+  for (const [projects, defaultProject, show] of [
+    [[own], 'example-project', false],
+    [[own, other], 'example-project', false],
+    [[renamed, other], 'exports-2', false],
+    [[own], null, false],
+    [[own, other], 'other', true],
+    [[own, other], null, true],
+    [null, 'example-project', true],
   ] as const) {
-    const { wrapper } = rail(liveFrame([{ ...main, projects: projects && [...projects] }]))
+    const space = { ...main, projects: projects && [...projects], default_project: defaultProject }
+    const { wrapper } = rail(liveFrame([space]))
     const session = row(wrapper, 'Compare exports')
     expect(session.textContent.includes('example-project')).toBe(show)
     expect(session.querySelector('button')?.getAttribute('aria-label')).toContain('example-project')
+    unmountRails()
   }
 })
 
@@ -154,11 +162,11 @@ describe('rows with no work moving', () => {
     )
   })
 
-  it('says a pinned closed item’s state where the agents would be counted', () => {
+  it('says a pinned closed item’s state on its line, after its number', () => {
     const { wrapper } = rail(busyFrame())
     const closed = row(wrapper, 'MAIN-7')
     expect(closed.classList).toContain('muted')
-    expect(closed.querySelector('.nav-row-meta')?.textContent?.trim()).toBe('Done')
+    expect(detailOf(closed)).toBe('7 · Done')
   })
 
   it('draws no caption counting the agents on no row', () => {

@@ -6,8 +6,7 @@
  * group of their own; and the sessions under no space after the spaces.
  *
  * Measured on the rail at 1280 and in the phone's panel at 390, in English and in Russian:
- * an active title may wrap once. Actions stay on the first line. Titles below them share
- * an edge with their status. Opening a fold moves nothing above it.
+ * an active title may wrap once. Every title shares an edge with the line under it. Opening a fold moves nothing above it.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -131,16 +130,15 @@ function measure(list: Locator) {
               : (node.querySelector('.nav-row-title')?.textContent ?? '').trim(),
           fold: node.classList.contains('nav-fold-toggle'),
           two: node.classList.contains('nav-row-two'),
-          stacked: node.classList.contains('nav-row-stacked'),
+          compact: node.classList.contains('nav-row-compact'),
           leadless: node.classList.contains('nav-row-leadless'),
           top: box.top,
           left: box.left,
           width: box.width,
           height: box.height,
           lines: words.map((word) => word.getClientRects().length),
-          number: left('.nav-row-number, .nav-row-glyph'),
-          session: node.querySelector('.nav-row-glyph') !== null,
-          title: left(node.querySelector('.nav-row-glyph') ? '.nav-row-title' : '.nav-row-words'),
+          number: left('.nav-row-number'),
+          title: left('.nav-row-title'),
           detail: left('.nav-row-detail'),
           center: sign ? sign.left + sign.width / 2 : Number.NaN,
           firstLine: title ? title.top + Math.min(title.height, leading) / 2 - box.top : Number.NaN,
@@ -159,40 +157,34 @@ function heights(lines: Line[], rowHeight: number) {
       line.lines.every((count) => count === 1),
       `${line.key} wraps`,
     ).toBe(true)
-    if (line.session && line.two) {
-      expect(line.height, line.key).toBeGreaterThan(rowHeight)
-      expect(line.firstLine, line.key).toBeLessThan(rowHeight)
-      expect(line.title, line.key).toBeGreaterThan(line.number)
-    } else if (line.stacked) {
-      expect(line.height, line.key).toBeGreaterThan(rowHeight)
-      expect(line.firstLine, line.key).toBeGreaterThan(rowHeight)
-    } else if (line.fold) {
-      expect(line.height, line.key).toBeGreaterThanOrEqual(rowHeight)
+    if (Number.isNaN(line.title) || line.compact) {
+      if (line.compact) near(line.height, rowHeight, `${line.key} height`)
+      else expect(line.height, line.key).toBeGreaterThanOrEqual(rowHeight)
+      expect(Number.isNaN(line.detail), `${line.key} has no line under it`).toBe(true)
     } else {
-      near(line.height, rowHeight, `${line.key} height`)
+      expect(line.height, line.key).toBeGreaterThan(rowHeight)
+      expect(line.detail, `${line.key} has a line under its title`).not.toBeNaN()
     }
-    if (!line.two) expect(Number.isNaN(line.detail), `${line.key} has no status line`).toBe(true)
   }
 }
 
+/** Every row stands on one template; a compact one starts with its number on the titles' edge. */
 function holdsTheGrid(lines: Line[], rowHeight: number) {
   const rows = lines.filter((line) => !Number.isNaN(line.title))
-  const one = rows.find((line) => !line.session && !line.two && !line.leadless)
-  expect(one, 'a row of one line').toBeDefined()
-  expect(rows.some((line) => line.two)).toBe(true)
+  const stacked = rows.filter((line) => !line.compact)
+  expect(stacked.some((line) => line.two)).toBe(true)
   heights(lines, rowHeight)
   const signs = rows.filter((line) => !Number.isNaN(line.center))
   expect(signs.length).toBeGreaterThan(0)
   for (const line of signs) near(line.center, signs[0].center, `${line.key} sign`)
-  const stacked = rows.find((line) => line.two && !line.session)
-  expect(stacked).toBeDefined()
-  for (const line of rows.filter((each) => !each.leadless)) {
-    if (line.two) near(line.detail, line.title, `${line.key} status below its title`)
-    if (line.session) continue
-    const peer = line.stacked ? stacked : one
-    near(line.title, peer?.title ?? 0, `${line.key} title`)
-    if (line.two) near(line.firstLine, peer?.firstLine ?? 0, `${line.key} title baseline`)
+  const edge = stacked[0].title
+  for (const line of stacked) {
+    near(line.title, edge, `${line.key} title`)
+    near(line.detail, edge, `${line.key} status below its title`)
+    near(line.firstLine, stacked[0].firstLine, `${line.key} first line`)
   }
+  for (const line of rows.filter((each) => each.compact && !each.leadless))
+    near(line.number, edge, `${line.key} number`)
 }
 
 async function openRail(page: Page) {
@@ -293,8 +285,8 @@ async function opensInPlace(list: Locator, rowHeight: number) {
   await expect(
     list
       .locator('.nav-row', { has: list.page().locator('[aria-label^="MAIN-13 "]') })
-      .locator('.nav-row-goal'),
-  ).toHaveText(GOAL)
+      .locator(rowHeight === 44 ? '.nav-row-goal' : '.detail-place'),
+  ).toContainText(GOAL)
   const folded = list.locator('.nav-fold-toggle[aria-expanded="false"]')
   while ((await folded.count()) > 0) await folded.first().click()
   await list.page().mouse.move(0, 0)
@@ -363,8 +355,8 @@ for (const { locale, words } of [
         words.breakdown,
       )
       await goalOnSecondLine(list)
-      holdsTheGrid(await measure(list), 28)
-      await opensInPlace(list, 28)
+      holdsTheGrid(await measure(list), 24)
+      await opensInPlace(list, 24)
     })
 
     test('does the same in the phone’s panel, at 390', async ({ page }) => {
@@ -377,7 +369,7 @@ for (const { locale, words } of [
       await opensInPlace(body, 44)
     })
 
-    test('keeps the duration and status whole beside actions at each rail width', async ({
+    test('keeps the status whole at each rail width, and the duration whole or out of sight', async ({
       page,
     }) => {
       await page.clock.setFixedTime(new Date('2026-02-01T10:42:00Z'))
@@ -398,23 +390,35 @@ for (const { locale, words } of [
       const row = page.getByRole('link', { name: /^MAIN-1221 /u })
       const status = row.locator('.nav-row-detail')
       await expect(status).toHaveText(
-        locale === 'ru-RU' ? 'нет признаков работы 42 мин' : 'no activity seen 42 min',
+        locale === 'ru-RU'
+          ? /^1221\s·\sнет признаков работы\s·\s42\sмин/u
+          : /^1221\s·\sno activity seen\s·\s42\smin/u,
       )
       const edge = page.locator('.app-nav-shell [role="separator"][aria-valuemin="200"]')
-      const checkWidth = async (width: string) => {
+      /** How a part of the line reads: whole, cut, or gone with its unit. */
+      const read = (part: string) =>
+        status.evaluate((node, selector) => {
+          const line = node.getBoundingClientRect()
+          const text = node.querySelector(selector)
+          if (!text) throw new Error(`no ${selector}`)
+          const box = text.getBoundingClientRect()
+          if (box.top >= line.bottom - 1) return 'gone'
+          const cut = box.right > line.right + 0.5 || text.scrollWidth > text.clientWidth
+          return cut ? 'cut' : 'whole'
+        }, part)
+      const spanAt = async (width: string) => {
         await expect(edge).toHaveAttribute('aria-valuenow', width)
         await row.focus()
-        const text = await status.evaluate((node) => [
-          node.scrollWidth - node.clientWidth,
-          node.scrollHeight - node.clientHeight,
-        ])
-        expect(text).toEqual([0, 0])
+        expect(await read('.nav-row-state'), `state at ${width}`).toBe('whole')
+        return read('.nav-row-span')
       }
-      await checkWidth('260')
+      expect(await spanAt('260')).toBe('whole')
+      // The narrowest rail keeps the state; the duration stands whole or not at all.
       await edge.press('Home')
-      await checkWidth('200')
+      expect(await spanAt('200')).not.toBe('cut')
       await edge.press('End')
-      await checkWidth('480')
+      expect(await spanAt('480')).toBe('whole')
+      expect(await read('.nav-row-number')).toBe('whole')
     })
 
     test('keeps every row inside the rail at its narrowest', async ({ page }) => {
@@ -426,9 +430,9 @@ for (const { locale, words } of [
       for (const each of await list.locator('.nav-fold-toggle').all()) await each.click()
       await page.mouse.move(0, 0)
       const lines = await measure(list)
-      holdsTheGrid(lines, 28)
+      holdsTheGrid(lines, 24)
       const overflow = await list.evaluate((root) =>
-        [...root.querySelectorAll<HTMLElement>('.nav-row, .nav-row-link, .nav-row-words')]
+        [...root.querySelectorAll<HTMLElement>('.nav-row, .nav-row-link')]
           .filter((node) => node.scrollWidth > node.clientWidth + 0.5)
           .map((node) => node.className),
       )
