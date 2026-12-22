@@ -8,13 +8,13 @@ A model neither page names has no price: the answer is None and never a guess.
 Anthropic, read 2026-11-05 at https://platform.claude.com/docs/en/about-claude/pricing
 and https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool, and the
 pricing page read again 2026-11-10 for Claude Fable 5.2 and Claude Mythos 5.2, which it
-lists at the same prices:
+lists at the same prices, and again 2026-12-22 for Claude Opus 5.6 and Claude Sonnet 5.6:
 
 - Claude Haiku 5.5 is priced by prompt length, over 100,000 tokens the whole request
   pays the higher prices, and the length counts cache reads and writes too.
 - `inference_geo: "us"` multiplies every token price by 1.1.
-- Fast mode (`speed: "fast"`) doubles Fable 5.2, Mythos 5.2, Opus 5.5, Opus 5 and Opus
-  4.8, and the cache multipliers apply on top of it, which doubles those prices too.
+- Fast mode (`speed: "fast"`) doubles Fable 5.2, Mythos 5.2, Opus 5.6, Opus 5.5, Opus 5
+  and Opus 4.8, and the cache multipliers apply on top of it, which doubles those prices too.
 - `server_tool_use.web_search_requests` costs $10 per 1,000 searches, on top of tokens.
 - An advisor call is a sub-inference at the advisor model's own prices. The top-level
   usage leaves it out, and `usage.iterations` is where it is reported.
@@ -28,6 +28,7 @@ and the model pages under https://developers.openai.com/api/docs/models:
 - GPT-6.2 Astra and Sol, checked 2026-12-10 on their model pages, have a 3x
   Ultrafast promotion until March 1, 2027 at midnight Pacific time (08:00 UTC),
   then 6x. A missing timestamp uses the listed non-promotional rate.
+- GPT-6.3 Astra was read 2026-12-22. The page lists no Ultrafast price for it.
 - GPT-5.6 Sol's model page was checked again on 2026-12-09. Its promotional
   rates are kept for requests from 2026-08-21 through 2026-11-30 by UTC date.
 - A cache write is priced for the 30-minute retention the page shows first.
@@ -42,7 +43,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 
-PRICE_BOOK = "2026-12-10"
+PRICE_BOOK = "2026-12-22"
 
 #: Tokens per unit a price is stated in.
 _MILLION = 1_000_000
@@ -88,8 +89,10 @@ class Listing:
 _FABLE_52 = Rates(8, 0.20, 10, 16, 40)
 _FABLE = Rates(10, 0.25, 12.5, 20, 50)
 _FABLE_5 = Rates(10, 1, 12.5, 20, 50)
+_OPUS = Rates(4, 0.20, 5, 8, 20)
 _OPUS_FORMER = Rates(5, 0.5, 6.25, 10, 25)
 _OPUS_OLD = Rates(15, 1.5, 18.75, 30, 75)
+_SONNET = Rates(2, 0.10, 2.50, 4, 10)
 _SONNET_FORMER = Rates(3, 0.3, 3.75, 6, 15)
 _HAIKU_55 = Rates(0.10, 0.01, 0.125, 0.20, 0.50)
 _HAIKU_55_LONG = Rates(0.50, 0.05, 0.625, 1, 2.50)
@@ -101,7 +104,8 @@ _ANTHROPIC: dict[str, Rates] = {
     "claude-mythos-5-1": _FABLE,
     "claude-fable-5": _FABLE_5,
     "claude-mythos-5": _FABLE_5,
-    "claude-opus-5-5": Rates(4, 0.20, 5, 8, 20),
+    "claude-opus-5-6": _OPUS,
+    "claude-opus-5-5": _OPUS,
     "claude-opus-5": _OPUS_FORMER,
     "claude-opus-4-8": _OPUS_FORMER,
     "claude-opus-4-7": _OPUS_FORMER,
@@ -109,7 +113,8 @@ _ANTHROPIC: dict[str, Rates] = {
     "claude-opus-4-5": _OPUS_FORMER,
     "claude-opus-4-1": _OPUS_OLD,
     "claude-opus-4": _OPUS_OLD,
-    "claude-sonnet-5-5": Rates(2, 0.10, 2.50, 4, 10),
+    "claude-sonnet-5-6": _SONNET,
+    "claude-sonnet-5-5": _SONNET,
     "claude-sonnet-5": Rates(2, 0.20, 2.50, 4, 10),
     "claude-sonnet-4-6": _SONNET_FORMER,
     "claude-sonnet-4-5": _SONNET_FORMER,
@@ -123,12 +128,22 @@ _ANTHROPIC_LONG: dict[str, tuple[Rates, int]] = {
     "claude-haiku-5-5": (_HAIKU_55_LONG, _HAIKU_LONG_PROMPT),
 }
 _ANTHROPIC_FAST = frozenset(
-    {"claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8"}
+    {
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-opus-5-6",
+        "claude-opus-5-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+    }
 )
+
+_ASTRA = (Rates(8, 0.40, 10, 20, 40), Rates(16, 0.80, 20, 40, 60))
 
 #: `(short, long)` by model; a model the long table has no prices for has only one.
 _OPENAI: dict[str, tuple[Rates, Rates | None]] = {
-    "gpt-6.2-astra": (Rates(8, 0.40, 10, 20, 40), Rates(16, 0.80, 20, 40, 60)),
+    "gpt-6.3-astra": _ASTRA,
+    "gpt-6.2-astra": _ASTRA,
     "gpt-6.2-sol": (Rates(2, 0.10, 2.5, 5, 10), Rates(4, 0.20, 5, 10, 15)),
     "gpt-6-astra": (Rates(10, 1, 12.5, 25, 50), Rates(20, 2, 25, 50, 75)),
     "gpt-6.1-sol": (Rates(2, 0.10, 2.5, 5, 10), Rates(4, 0.20, 5, 10, 15)),
@@ -217,11 +232,10 @@ def _speed_factor(model: str, anthropic: bool, speed: str | None, at: float | No
         return _FAST if speed == "fast" and _anthropic_name(model) in _ANTHROPIC_FAST else None
     if speed in (None, "default", "auto", "standard"):
         return 1.0
-    if model in ("gpt-6.2-astra", "gpt-6.2-sol"):
-        if speed == "ultrafast":
-            return 3.0 if at is not None and at < _ULTRAFAST_CUTOVER else 6.0
-        if speed == "batch":
-            return 0.5
+    if model in ("gpt-6.2-astra", "gpt-6.2-sol") and speed == "ultrafast":
+        return 3.0 if at is not None and at < _ULTRAFAST_CUTOVER else 6.0
+    if model in ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol") and speed == "batch":
+        return 0.5
     return _FAST if speed in ("priority", "fast") else None
 
 
