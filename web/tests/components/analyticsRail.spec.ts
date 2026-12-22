@@ -155,11 +155,10 @@ describe('the reads', () => {
     await flushPromises()
     expect(reads.asked).toHaveLength(opened)
 
-    // Another section: the page reads it, by model, beside the week before; its read of the week
-    // by model is the rail's tile of models, and its read by account the one the view has.
+    // Another section, by model beside the week before, asks nothing: the page has read it all.
     await page.setProps({ routeState: { by: 'model' } })
     await flushPromises()
-    expect(groups(reads.asked.slice(opened))).toEqual(['model'])
+    expect(groups(reads.asked.slice(opened))).toEqual([])
 
     const before = reads.asked.length
     await page.setProps({ routeState: { by: 'model', period: 'weeks4' } })

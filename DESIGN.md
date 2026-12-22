@@ -4497,8 +4497,8 @@ session itself» for a session's own run, «Unknown» for a value nobody can pla
 role, which every stretch has — then the values that spent anything in the period, each named as
 the page names it, and among the tasks each goal and stage over them that spent nothing of its
 own, in its place by the time of the work under it: offered by its own row alone, such a goal
-could be chosen from nowhere, though its filter shows its subtasks; a value a link names that the period did not spend still stands, chosen,
-under its id. A dimension's values are read when it is stepped into and again for a new period,
+could be chosen from nowhere, though its filter shows its subtasks; a value a link names that
+the period did not spend still stands, chosen, under its id. A dimension's values are read when it is stepped into and again for a new period,
 and a filter set has its dimension's read to name its chip; the page used to read all ten at
 once to open its list. Several values of one dimension admit any of them, and the dimensions'
 filters all apply. «Add to filter» in a value's panel adds to the same filter, and an old link
@@ -4758,19 +4758,34 @@ as a row of figures, «1,4 млн/ч» widened the figures' column, and in a hin
 column on a phone «понедельник» broke mid-word. It is a ratio, so an hour or a minute of a single
 day has one as a day does, and the step still running has the price of the time it has worked; a
 step with no agent time, or no figure in the measure, has none, and so has every step under the
-agent time. Across the panel under the cells stands the period chart, stacked
+agent time.
+
+Right under the cells «Changes» says what their change is made of, so the first screen names the
+project behind a growth whatever height the chart takes. Its heading says the whole change in the
+chosen measure's units, «Changes +6 h 11 min». Under it stand three columns: projects, models and
+tasks, in that order, since a project says where a growth went and a task only one piece of it; a
+project's scope has no column of projects. A column names up to three values, the ones that moved
+most by the amount and not by share, at least one of them moving the way the whole did, and then
+«The rest» with what is left, so its lines always add up to the whole; a remainder of nothing has
+no line. A line is a name, cut at the column's edge and whole on hover or keyboard focus, and its
+amount, and opens the value's side panel. Where some work lacks comparable measurements, a cost
+with tokens left out or an account not known before, the block says so and gives neither a whole
+nor a rest. A dimension whose days before could not be read says so in its column, and a period
+before that could not be read at all is said once with a retry. The columns stand side by side
+from 40rem of the panel and one under another below it, and hold the height of their lines while
+they are read, so nothing under them moves. As a list of tasks under the chart, each with
+«Nothing before», the block explained a third of a week's growth and named no project.
+
+Across the panel under it stands the period chart, stacked
 by project, with the period before as a short line at its height; at a project's scope it is that
 project's one series of plain columns, which no legend names. The period before's steps and the
 accounts that mark its changes are read after the chart is drawn, and the legend keeps the room of
 their keys while they are read, so the read that lands moves nothing; one that brings nothing to
 key drops its key, and the chart then stands a legend line higher. When either could not be read
 the chart draws no such mark and the bar says the read failed, so nothing under the chart moves
-and nothing stands empty there. The cards below the plot use one, two or four columns as space permits.
-The first, «Changes», shows the tasks with the largest changes. When the cards wrap into pairs or stack,
-a task name can use a second line. Longer titles are available on hover or keyboard focus.
-Each change includes the amount and, when
-one period has no work, «Nothing before» or «Nothing now». The other cards rank tasks, models and
-projects. Their headings open the corresponding sections. Open Roles from
+and nothing stands empty there. The cards below the plot rank tasks, models and projects, side by
+side where the panel keeps each its width, the tasks' the widest, and stacked where it does not.
+Their headings open the corresponding sections. Open Roles from
 the rail for the full breakdown. A cell not chosen takes the
 hovered ground under the pointer, and nothing moves. The overview may scroll: the chart's
 drawing field, where its columns stand without the scale and the steps' names, is never lower

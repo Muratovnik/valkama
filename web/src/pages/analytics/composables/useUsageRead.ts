@@ -29,7 +29,7 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { ColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
-import { beforeStepsQuery } from '@/pages/analytics/composables/usePeriodBefore.ts'
+import { BEFORE_BY, beforeStepsQuery } from '@/pages/analytics/composables/usePeriodBefore.ts'
 import {
   providePanelParts,
   providePanelStanding,
@@ -367,13 +367,18 @@ export function useUsageRead(options: {
   }
 
   /**
-   * The steps of the period before an overview's answer, asked through the shared reads for the
-   * part that draws them to take: whether they were read, or none were asked.
+   * The period before an overview's answer, by each dimension the overview reads it by, asked
+   * through the shared reads for the parts that draw it to take. Whether the outline's was read,
+   * or none was asked: another dimension's failure is said in its own column of what changed, and
+   * holds back nothing.
    */
   function stepsRead(usage: Usage, answer: ShownAnswer, { overview, signal }: ShowingWith) {
     if (!overview || !answer.compared) return Promise.resolve(true)
-    const steps = beforeStepsQuery(answer.compared, answer.filters, usage.period.step)
-    return orNull(ask(steps, signal)).then(Boolean)
+    const { compared: before, filters: askedWith } = answer
+    const reads = BEFORE_BY.map((by) =>
+      orNull(ask(beforeStepsQuery(before, askedWith, usage.period.step, [by]), signal)),
+    )
+    return Promise.all(reads).then(([outline]) => Boolean(outline))
   }
 
   /**

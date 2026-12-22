@@ -20,8 +20,8 @@ import { openOverview, WORLD } from './overviewPage.ts'
 import { WEEK_AND_HOUR } from './served/analyticsOverviewFit.ts'
 import { test } from './test.ts'
 for (const [width, rows] of [
-  [320, 4],
-  [1440, 2],
+  [320, 3],
+  [1440, 1],
   [1920, 1],
 ] as const)
   test(`task titles use their column and keep values clear at ${width}px`, async ({
@@ -35,9 +35,9 @@ for (const [width, rows] of [
       pageAt(width < 1200 ? { open: 'section' } : {}),
     )
     const tops = await panel
-      .locator('.overview-changes, [data-card]')
+      .locator('[data-card]')
       .evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().top)))
-    expect(tops).toHaveLength(4)
+    expect(tops).toHaveLength(3)
     expect(new Set(tops).size).toBe(rows)
     const tasks = panel.locator('[data-card="work_item"] .ranked-line')
     await expect(tasks).toHaveCount(5)

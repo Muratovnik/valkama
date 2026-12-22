@@ -79,8 +79,6 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.overview.before.word': 'label',
   'analytics.overview.changes.title': 'label',
   'analytics.overview.changes.label': 'label',
-  'analytics.overview.changes.up': 'label',
-  'analytics.overview.changes.down': 'label',
   'analytics.overview.cards': 'label',
   'analytics.overview.cards.failed': 'value',
   'analytics.overview.cards.empty': 'value',

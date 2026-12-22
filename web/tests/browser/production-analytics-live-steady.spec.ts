@@ -8,10 +8,8 @@
  * the section, the measure, the table's sort and the minute under the pointer
  * stay. Nothing blanks on the way: the old answer stays drawn until the new one replaces it.
  *
- * On the overview the cards stand where they stood as well, the card of what changed among them,
- * where the new figures move no entry's words for a side with nothing onto a line of their own or
- * back: a refresh that does is let grow or shrink the row by that line. A refresh that brings the
- * same answer moves nothing, a five-digit cost included.
+ * On the overview what changed and the cards stand where they stood as well, whatever the new
+ * figures come to. A refresh that brings the same answer moves nothing, a five-digit cost included.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -36,21 +34,13 @@ const PARTS = [
   '.overview-changes',
 ]
 
-/**
- * How many lines each entry of the overview's what changed takes: two, its name and its change,
- * or three where its words for a side with nothing stand on a line of their own.
- */
+/** Each line of the overview's what changed, its name and its amount. */
 const entryLines = (page: Page) =>
-  page.locator('.overview-changes [data-way]').evaluateAll((entries) =>
-    entries.map((entry) => {
-      const tops = ['name', 'amount', 'note'].flatMap((part) => {
-        const box = entry.querySelector(`.overview-changes-${part}`)?.getBoundingClientRect()
-        return box ? [box.top] : []
-      })
-      tops.sort((one, other) => one - other)
-      return tops.filter((top, at) => at === 0 || top - (tops[at - 1] ?? 0) > 1).length
-    }),
-  )
+  page
+    .locator('.overview-changes [data-way]')
+    .evaluateAll((entries) => entries.map((entry) => entry.textContent))
+/** How many of them the busy hour has. */
+const LINES_OF_THE_HOUR = 5
 
 /** The parts that scroll, which a refresh must leave as far scrolled as they were. */
 const SCROLLERS = ['.analytics-page-rail', '.analytics-panel', '.section-table-frame']
@@ -222,10 +212,10 @@ test('a refresh of «Now» moves nothing on the overview and keeps the reader’
 }, info) => {
   // The overview's panel unscrolled: its top is the place a refresh keeps.
   const refresh = await refreshOf(page, 'overview', async () => {})
-  // The four that moved most are tasks new to the hour, «Nothing before», whose rise of four
-  // minutes and then eight leaves the words beside it: no entry changes its lines.
-  expect(refresh.before.lines).toEqual([2, 2, 2, 2])
-  expect(refresh.after.lines).toEqual(refresh.before.lines)
+  // One project, one model and three tasks that moved most, whose figures are all new.
+  expect(refresh.before.lines).toHaveLength(LINES_OF_THE_HOUR)
+  expect(refresh.after.lines).toHaveLength(LINES_OF_THE_HOUR)
+  expect(refresh.after.lines).not.toEqual(refresh.before.lines)
   expect(refresh.after.layout).toEqual(refresh.before.layout)
   expect(refresh.after.place).toEqual(refresh.before.place)
   expect(refresh.drawn.start.minutes).toBe(60)
@@ -238,16 +228,14 @@ test('a refresh of «Now» moves nothing on the overview and keeps the reader’
 test('a refresh of «Now» that brings the same answer moves nothing, a five-digit cost included', async ({
   page,
 }, info) => {
-  // The wider card keeps the new task's cost and «Nothing before» together at 1440.
   const same = BUSY_HOUR_AND_A_COSTLY_TASK
   const refresh = await refreshOf(page, 'overview', async () => {}, {
     from: same,
     to: same,
     measure: 'cost',
   })
-  // Only MAIN-31 in this hour has a cost. Its change and its note share the second line.
-  await expect(page.locator('.overview-changes [data-way]')).toContainText('MAIN-31')
-  expect(refresh.before.lines).toEqual([2])
+  // Only MAIN-31 in this hour has a cost.
+  await expect(page.locator('[data-changed="work_item"] [data-way]')).toContainText('MAIN-31')
   expect(refresh.after.lines).toEqual(refresh.before.lines)
   expect(refresh.after.layout).toEqual(refresh.before.layout)
   expect(refresh.after.place).toEqual(refresh.before.place)

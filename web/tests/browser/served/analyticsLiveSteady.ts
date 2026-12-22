@@ -30,9 +30,8 @@ export const busyHour = (times: number): TimedStretch[] => [
 ]
 
 /**
- * The busy hour and one task more, new to it, at a five-digit cost: by the cost its rise and
- * «Nothing before» are wider than the overview's card of what changed at 1440, so the words stand
- * on a line of their own under the amount.
+ * The busy hour and one task more, new to it, at a five-digit cost: the widest amount a line of
+ * what changed has to keep.
  */
 export const BUSY_HOUR_AND_A_COSTLY_TASK: TimedStretch[] = [
   ...busyHour(1),

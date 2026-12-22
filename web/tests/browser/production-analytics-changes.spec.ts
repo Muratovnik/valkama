@@ -27,6 +27,10 @@ async function openOverview(page: Page, width: number, height: number, address =
   const chart = page.locator('.analytics-panel .overview-chart')
   await expect(chart.locator('.period-slot').first()).toBeVisible()
   await expect(page.locator('.overview-top .ranked-row').first()).toBeVisible()
+  // Whole in view: the scroll a hover makes to reach a column under the fold closes its hint.
+  await chart.locator('.spending-days').evaluate((element) => {
+    element.scrollIntoView({ block: 'end' })
+  })
   return chart
 }
 
