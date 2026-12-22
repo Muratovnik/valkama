@@ -25,6 +25,11 @@ export const doctorQuotaMessages = {
         "valkama statusline is Claude Code's status line, but no reading from it reached the store in the last {days} days. Claude Code runs the status line only in terminal sessions, not in the VS Code extension, and reports the quota only for a subscription account, after a session's first response.",
       fix: 'Work in a Claude Code terminal session. A reading the store could not take waits in the hook spool and arrives with the next hook event.',
     },
+    'quota-statusline-idle': {
+      title: 'Status line — No readings yet',
+      detail:
+        "The quota arrives from another source, so nothing is missing. Claude Code's status line runs valkama statusline, but only terminal sessions run it, not the VS Code extension; no reading from it reached the store in the last {days} days.",
+    },
     'quota-statusline-working': {
       title: 'Status line quota source',
       detail:
@@ -120,6 +125,11 @@ export const doctorQuotaMessages = {
       detail:
         'Строка состояния Claude Code — это valkama statusline, но за последние {days} дн. ни одно её показание не дошло до хранилища. Claude Code запускает строку состояния только в терминальных сессиях, не в расширении VS Code, и сообщает квоту только для аккаунта с подпиской, после первого ответа в сессии.',
       fix: 'Работайте в терминальной сессии Claude Code. Показание, которое хранилище не смогло принять, ждёт в очереди хуков и придёт со следующим событием хука.',
+    },
+    'quota-statusline-idle': {
+      title: 'Строка состояния — Показаний пока нет',
+      detail:
+        'Квота приходит из другого источника, данные не теряются. Строка состояния Claude Code запускает valkama statusline, но работает только в терминальных сессиях, не в расширении VS Code; за последние {days} дн. показаний от неё не было.',
     },
     'quota-statusline-working': {
       title: 'Строка состояния как источник квоты',

@@ -2349,7 +2349,10 @@ Under Capabilities → Quota sources:
   run `valkama statusline`; `silent` when it does but no status line reading
   reached the store in three days, with the reminder that only a terminal
   session runs a status line, not the VS Code extension; `working` otherwise.
-  The first two are warnings. The doctor reads `settings.json` in Claude Code's
+  The first two are warnings only while no other source has a reading of the
+  last three days: while the mod or the quota poll feeds the quota, a status
+  line that is not set up is listed as off, and a silent one is no finding.
+  The doctor reads `settings.json` in Claude Code's
   configuration directory (`CLAUDE_CONFIG_DIR`, or `~/.claude`) and changes
   nothing. Sessions under WSL, or under another `CLAUDE_CONFIG_DIR`, are not
   checked, and the text says so.
@@ -2357,8 +2360,10 @@ Under Capabilities → Quota sources:
   user: it is not installed, or installed and not enabled; `silent` when it
   does but no `mod` reading reached the store in three days, with the reminder
   that the mod needs the managed launcher; `working` otherwise. The first two
-  are warnings, and a settings file or plugin record that is not JSON leaves
-  the source `unknown`. The mod counts as loaded when `settings.json`
+  are warnings, but for a mod that is not loaded while the status line or the
+  quota poll feeds the quota: it is listed as off. A silent mod is a warning
+  either way, since it reads in every session. A settings file or plugin record
+  that is not JSON leaves the source `unknown`. The mod counts as loaded when `settings.json`
   enables `valkama-quota@<marketplace>` under `enabledPlugins` and
   `plugins/installed_plugins.json` records it installed, or when
   `CLAUDE_CODE_PLUGIN_DIRS` in the settings' `env` names a folder holding it.
