@@ -126,16 +126,18 @@ triage, has no restore action. The editor keeps its own text undo.
 
 From a writable board or list, choose **Bulk edit tasks…**.
 
-- On the board, check the cards you want to change. **On screen** selects
-  eligible cards currently in view. **All matches** includes eligible tasks
-  in folded columns and beyond the screen. Check the selection count in the
+- On the board, check the cards you want to change. **Open on screen**
+  selects eligible open cards currently in view. **Open matches** includes open
+  tasks in folded columns and beyond the screen. Closed tasks are left out;
+  **Closed ones too** appears when the filter matches any and adds them. Check the selection count in the
   bottom bar before choosing an action. Changing the board filter clears
   the selection.
 - In the list, check individual tasks or Shift-click two rows to select a
   range. Searching keeps your selection and shows how many selected tasks
-  are hidden. **Select only shown** replaces the selection with the displayed
-  rows. **Replace with all matches** selects every local match and drops
-  selections outside the filter.
+  are hidden. **Select only open shown** replaces the selection with the
+  open tasks among the displayed rows. **Replace with open matches** selects
+  every open local match and drops selections outside the filter. **Replace
+  with all matches, closed too** adds the closed ones.
 
 Choose the change, enter its value and preview the old and new values.
 The Apply count excludes tasks already at that value.

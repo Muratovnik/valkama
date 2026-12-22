@@ -1108,6 +1108,9 @@ they were; with room it opens the rail on its spaces.
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
+Selecting tasks in bulk takes open work: «Открытые на экране» and «Открытые по фильтру» name how many
+open tasks each takes, and closed ones are added only by «Вместе с закрытыми», which stands where the
+filter matches any.
 On the narrow Work bar the current view keeps its name. The bulk edit
 button keeps its icon and hint so Reset fits beside the count. If the context and
 the tools would crowd out the view in a short window, the main column
