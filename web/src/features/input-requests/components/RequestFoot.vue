@@ -18,9 +18,11 @@
  * Where the row's first answer takes work on, the mark that leaves its start to the person's word
  * (`RequestStartMark`) stands at the start of the buttons' line, and one by one under the answer
  * once it is chosen. Beside a proposal to put off or to drop the work it would read as part of that
- * answer, so there it is not offered: the goal's card holds its start once it is taken on.
+ * answer, so there it is not offered: the goal's card holds its start once it is taken on. Marked
+ * one by one, it stands here all the same, since the answer that takes the work on carries it, and
+ * goes on standing once unmarked, so it does not go from under the press.
  */
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestActions from '@/features/input-requests/components/RequestActions.vue'
@@ -110,8 +112,19 @@ const sequenceChoice = defineModel<string>('sequenceChoice', { default: '' })
 const { t } = useI18n()
 /** Why the answer that puts off cannot be sent now, which its choice of a day says too. */
 const laterBlocked = computed(() => props.answers.find((answer) => answer.later)?.blocked)
-/** The start of the work the row's first answer takes on, where the question asks about it. */
-const start = computed(() => props.answers[0]?.start)
+/** The start of the work an answer takes on: the row's first, or any one once it was marked. */
+const marked = ref(false)
+const start = computed(() => {
+  const [first] = props.answers
+  return marked.value ? props.answers.find((answer) => answer.start)?.start : first?.start
+})
+watch(
+  () => props.answers.some((answer) => answer.start?.onWord),
+  (onWord) => {
+    marked.value ||= onWord
+  },
+  { immediate: true },
+)
 /** It stays as it is while an answer is out, or one asks whether to go on with what it says. */
 const startHeld = computed(() => props.disabled || props.busy || props.asking !== null)
 /** Where that reason stands, under the answers or under the open choice, which they name. */

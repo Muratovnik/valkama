@@ -3876,8 +3876,9 @@ says so. Where it stands first, a box at the start of the buttons' line, «Start
 accepts the goal and holds its work until the person says to start; marked, the line says that
 agents wait, in the room it holds for both. Beside a proposal to put off or not to do, the box
 would read as part of that answer, so there the goal's card holds the start once it is taken on;
-one by one, the box stands under that answer when it is chosen. An answer that takes nothing on
-never carries it. Once answered, the question says how it was decided in place of the answer's own
+one by one, the box stands under that answer when it is chosen, and once marked there it stands
+in the row too. An answer that takes nothing on never carries it. Where a goal over the work waits
+already, every such line says that agents wait, marked or not. Once answered, the question says how it was decided in place of the answer's own
 field:
 «Approved: put off until February 1», or «You decided otherwise: do (7)» with «The agent proposed:
 …» under it, and an answer that changed nothing, its work having changed first, says so there too. «Put off…» opens in

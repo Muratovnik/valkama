@@ -43,6 +43,14 @@ const start: InputRequestField = {
   options: ['now', 'word'].map((id) => ({ id, label: `server ${id}` })),
 }
 const cancels = text('cancels', 'drop')
+/** The one field of the wait an accepted goal keeps on itself until the owner starts it. */
+export const waitField: InputRequestField = {
+  id: 'start_on_word',
+  label: 'Start',
+  type: 'choice',
+  required: true,
+  options: [{ id: 'start', label: 'Start it' }],
+}
 /** A group's findings, every one recommended, as the service asks them. */
 export const findings: InputRequestField = {
   id: 'items',

@@ -114,6 +114,17 @@ describe('work under a goal that waits for the person’s word to start', () => 
     ])
   })
 
+  it('says so on a stage of that goal, which nobody takes itself', () => {
+    const stage = item({
+      kind: 'stage',
+      state: null,
+      container_state: 'not_started',
+      withheld: ['goal_or_stage', 'ancestor_start_on_word'],
+      workable: false,
+    })
+    expect(inherited(stage)).toEqual([ON_WORD])
+  })
+
   it('says nothing of it while someone holds the work already', () => {
     const held = item({ withheld: ['held', 'ancestor_start_on_word'], workable: false })
     expect(inherited(held)).toEqual([])

@@ -40,6 +40,7 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { grantFocus } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
+import { isStartWait } from '@/shared/lib/startWait.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 
 const SUPPORTED_FIELDS = new Set(['boolean', 'choice', 'multi_choice', 'text', 'verdict'])
@@ -229,12 +230,14 @@ export function useRequestWrites(host: {
     { immediate: true },
   )
   /**
-   * Its purpose, action or options carry writes, which the owner's answer carries out once: the server
-   * refuses to decline it or to change the answer, so neither is offered.
+   * Its purpose, action or options carry writes, which the owner's answer carries out once, or its
+   * answer started the work under a goal: the server refuses to decline it or to change the answer,
+   * so neither is offered.
    */
   const carriesActions = computed(
     () =>
       Boolean(request.value.purpose || request.value.action) ||
+      isStartWait(request.value) ||
       request.value.fields.some((field) => field.options.some((option) => option.actions)),
   )
   const declinable = computed(() => !carriesActions.value)

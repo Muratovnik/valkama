@@ -14,6 +14,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
+import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
 import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import { useItemQuestions } from '@/features/input-requests/composables/useItemQuestions.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
@@ -25,7 +26,7 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import { kindAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
-import { EVERY, groupAsked } from '../support/purposeQuestions.ts'
+import { EVERY, groupAsked, waitField } from '../support/purposeQuestions.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -112,15 +113,17 @@ it.each([
   expect(mark(wrapper).exists()).toBe(has)
 })
 
+/** A group proposed to drop: the answer that takes it on stands second. */
+const answers = (onWord: boolean) => [
+  kindAnswer('Drop', { answer: 'drop' }),
+  kindAnswer('Do', { answer: 'do' }, { start: { onWord, otherwise: '' } }),
+]
 describe('one by one', () => {
   it('the mark stands under the answer that takes work on, once it is chosen', async () => {
     const wrapper = mount(SequenceDecision, {
       props: {
         entry: groupAsked('drop'),
-        answers: [
-          kindAnswer('Drop', { answer: 'drop' }),
-          kindAnswer('Do', { answer: 'do' }, { start: { onWord: false, otherwise: '' } }),
-        ],
+        answers: answers(false),
         busy: false,
         disabled: false,
         laterOpen: false,
@@ -140,22 +143,40 @@ describe('one by one', () => {
     await mark(wrapper).setValue(true)
     expect(wrapper.emitted('start')).toEqual([[true]])
   })
+
+  it('the mark made there is in sight in the row too, and stays there once unmarked', async () => {
+    const still = { askingCancel: false, busy: false, changing: false, declining: false }
+    const wrapper = mount(RequestFoot, {
+      props: {
+        ...still,
+        answers: answers(false),
+        disabled: false,
+        dismissable: false,
+        error: '',
+        progress: undefined,
+        refreshable: false,
+        stuck: false,
+        undecided: 0,
+        waiting: true,
+      },
+      global: { plugins: [createAppI18n('en')] },
+    })
+    wrappers.push(wrapper)
+    expect(mark(wrapper).exists()).toBe(false)
+    await wrapper.setProps({ answers: answers(true) })
+    expect(mark(wrapper).element).toMatchObject({ checked: true })
+    await mark(wrapper).setValue(false)
+    expect(wrapper.emitted('start')).toEqual([[false]])
+    await wrapper.setProps({ answers: answers(false) })
+    expect(mark(wrapper).element).toMatchObject({ checked: false })
+  })
 })
 
 /** The wait of a goal, as the service keeps it: a question of no purpose, with one answer. */
 function wait(change: Partial<InputRequestEntry['request']> = {}): InputRequestEntry {
   const entry = requestEntry()
-  const fields: InputRequestEntry['request']['fields'] = [
-    {
-      id: 'start_on_word',
-      label: 'Start',
-      type: 'choice',
-      required: true,
-      options: [{ id: 'start', label: 'Start it' }],
-    },
-  ]
   const request_id = '22222222-2222-4222-8222-222222222229'
-  return { ...entry, request: { ...entry.request, request_id, fields, ...change } }
+  return { ...entry, request: { ...entry.request, request_id, fields: [waitField], ...change } }
 }
 
 /** What a card reads of these questions: which stand on it, and whether one waits. */

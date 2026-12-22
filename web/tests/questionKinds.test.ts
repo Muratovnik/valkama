@@ -293,6 +293,36 @@ describe('when the work an answer takes on starts', () => {
     // The other answers take nothing on, so the mark changes nothing they say.
     expect(about(name, marked).slice(1)).toEqual(about(name).slice(1))
   })
+
+  // The work is the question's own item, which a goal over it holds back.
+  it.each([
+    [
+      'a task filed in a goal',
+      'Задача войдёт в MAIN-3, и агенты смогут сразу её взять.',
+      'Задача войдёт в MAIN-3, но агенты не возьмут её, пока вы не скажете начать.',
+    ],
+    [
+      'work whose time has come',
+      'Агенты смогут сразу взять эту работу.',
+      'Работа будет принята, но агенты не возьмут её, пока вы не скажете начать.',
+    ],
+    [
+      'a stage to put off',
+      'Всё останется как есть: работа принята, и агенты могут её брать.',
+      'Всё останется как есть: работа принята и ждёт вашего слова.',
+    ],
+    [
+      'a review',
+      'Задача вернётся в работу.',
+      'Задача вернётся, но агенты не возьмут её, пока вы не скажете начать.',
+    ],
+  ] as const)('%s under a goal that waits already waits with it', (name, now, waits) => {
+    const entry = EVERY[name]()
+    const effects = () => answersOf(entry, 'ru').map(({ effect }) => effect)
+    expect(effects()).toContain(now)
+    entry.request.waits_on = 'MAIN-3'
+    expect(effects()).toContain(waits)
+  })
 })
 
 describe('the findings of a group', () => {

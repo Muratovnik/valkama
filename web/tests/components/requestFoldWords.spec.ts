@@ -28,6 +28,7 @@ import { promptShown } from '@/shared/lib/composedText.ts'
 import agentAsked from '../fixtures/server/request-answered.json'
 import proposed from '../fixtures/server/request-proposed-goal.json'
 import triage from '../fixtures/server/request-triage-group.json'
+import { waitField } from '../support/purposeQuestions.ts'
 
 type Request = InputRequestEntry['request']
 
@@ -235,15 +236,7 @@ const wait = (): Request => ({
   purpose: null,
   prompt: 'Accepted, and waits for the owner’s word to start.',
   prompt_message: null,
-  fields: [
-    {
-      id: 'start_on_word',
-      label: 'Start',
-      type: 'choice',
-      required: true,
-      options: [{ id: 'start', label: 'Start it' }],
-    },
-  ],
+  fields: [waitField],
 })
 
 describe('the wait for the reader’s word, once they started the work', () => {

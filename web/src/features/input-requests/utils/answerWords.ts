@@ -62,13 +62,16 @@ export function answerWords(request: Request, { knows, passed, say, state, until
     return day ? say(`${K}.until`, { deed: said, until: until(day) }) : said
   }
 
-  /** What comes of an option, a sentence; empty where the question does not say enough for it. */
+  /**
+   * What comes of an option, a sentence; empty where the question does not say enough for it.
+   * Work that goes on waits all the same where a goal over it waits for the person's word.
+   */
   function effect(option: string, { day = '', listed = false, onWord = false } = {}): string {
     const message = messageOf(
       'effects',
       ...(day && option === LATER ? [`${option}_by`] : []),
       ...(listed ? [`${option}_listed`] : []),
-      ...(onWord ? [`${option}_word`] : []),
+      ...(onWord || request.waits_on ? [`${option}_word`] : []),
       ...(closes ? [`${option}_${closes}`] : []),
       `${option}_${kind}`,
       option,

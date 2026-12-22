@@ -74,6 +74,7 @@ export const answerWordMessages = {
       review: {
         accept: 'The task closes as completed.',
         return: 'The task goes back to work.',
+        return_word: 'The task goes back, but agents do not take it until you say start.',
       },
       triage: {
         do: 'The goal is accepted, and agents can take the ticked findings at once.',
@@ -96,6 +97,7 @@ export const answerWordMessages = {
       },
       put_off: {
         do: 'Everything stays as it is: the work is accepted, and agents can take it.',
+        do_word: 'Everything stays as it is: the work is accepted and waits for your word.',
         later: 'The work waits until the date you choose.',
         later_by: 'The work waits until {until}, and agents do not take it.',
         drop: 'The goal and the open work under it are cancelled.',
@@ -104,6 +106,7 @@ export const answerWordMessages = {
       task: { drop: 'The task is cancelled.' },
       task_filed: {
         do: 'The task joins {goal}, and agents can take it at once.',
+        do_word: 'The task joins {goal}, but agents do not take it until you say start.',
         later: 'The task stays in {goal} and waits until the date you choose.',
         out: 'The task leaves {goal} and goes back to triage.',
         drop: 'The task is cancelled.',
@@ -204,6 +207,7 @@ export const answerWordMessages = {
       review: {
         accept: 'Задача закроется как выполненная.',
         return: 'Задача вернётся в работу.',
+        return_word: 'Задача вернётся, но агенты не возьмут её, пока вы не скажете начать.',
       },
       triage: {
         do: 'Цель будет принята, и агенты смогут сразу взять отмеченные находки.',
@@ -226,6 +230,7 @@ export const answerWordMessages = {
       },
       put_off: {
         do: 'Всё останется как есть: работа принята, и агенты могут её брать.',
+        do_word: 'Всё останется как есть: работа принята и ждёт вашего слова.',
         later: 'Работа будет ждать выбранного срока.',
         later_by: 'Работа будет ждать до {until}, и агенты её не возьмут.',
         drop: 'Цель и открытая работа под ней будут отменены.',
@@ -234,6 +239,7 @@ export const answerWordMessages = {
       task: { drop: 'Задача будет отменена.' },
       task_filed: {
         do: 'Задача войдёт в {goal}, и агенты смогут сразу её взять.',
+        do_word: 'Задача войдёт в {goal}, но агенты не возьмут её, пока вы не скажете начать.',
         later: 'Задача останется в {goal} и будет ждать выбранного срока.',
         out: 'Задача выйдет из {goal} и вернётся в разбор.',
         drop: 'Задача будет отменена.',
