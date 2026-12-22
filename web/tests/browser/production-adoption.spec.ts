@@ -181,9 +181,7 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
   const answered = section.locator('.request-card')
   await expect(answered).toBeFocused()
   await expect(answered).toHaveCSS('outline-style', 'solid')
-  await expect(
-    section.getByText('Waiting for an answer: 0 — the blocks of questions below have closed.'),
-  ).toBeVisible()
+  await expect(section.getByText('No questions left to answer.')).toBeVisible()
   expect(requests.writes).toEqual([
     {
       data_scope_id: spaceRef.data_scope_id,

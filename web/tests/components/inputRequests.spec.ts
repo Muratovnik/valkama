@@ -400,9 +400,7 @@ describe('human input requests', () => {
     expect(titles()).toEqual(['Older question'])
     expect(wrapper.text()).toContain('Answered in the last day (1+)')
     expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 0, incomplete: false }])
-    expect(wrapper.get('.request-status').text()).toBe(
-      'Waiting for an answer: 0 — the blocks of questions below have closed.',
-    )
+    expect(wrapper.get('.request-status').text()).toBe('No questions left to answer.')
     // With nothing left to answer, focus stays on the card just answered, described by how
     // it ended. The count line at the top took it once and scrolled the list away.
     expect(shown()).toEqual(['Older question'])
