@@ -9,6 +9,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { inboxTab } from './inboxPage.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
@@ -124,9 +125,10 @@ for (const width of [1280, 390] as const)
   test(`at ${width}px the list says the evidence over the answers, and a return says what to fix`, async ({
     page,
   }) => {
-    const { record, requests } = await openKinds(page, [ofPurpose(null), review()], width, {
+    const { dialog, record, requests } = await openKinds(page, [ofPurpose(null), review()], width, {
       prepare: serves(page, { checklist, verification, summary }),
     })
+    await inboxTab(dialog, 'accept').click()
     const one = record(PROMPT)
     const line = one.locator('[data-evidence-line]')
     await expect(line).toHaveText(LINES.en)

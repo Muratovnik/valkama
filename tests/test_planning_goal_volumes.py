@@ -703,8 +703,9 @@ class StatementTests(GoalCase):
         # The frame's first counted moment reads usage too, the flow reads the scope's commits
         # twice, those attached to its items and those on no card, whatever its goals, and the
         # counts take how many stand on no card in one more. The goals and the table of the
-        # estimates take the one basis the read selects.
-        self.assertEqual({**once, "of usage": 4, "commits": 4}, reading())
+        # estimates take the one basis the read selects. What waits for the owner takes three
+        # more reads of the sessions' events, whatever the goals.
+        self.assertEqual({**once, "of usage": 4, "commits": 4, "sessions": 4}, reading())
         # Under a filter too, which keeps the three goals' tasks.
         self.assertEqual(3, len(self.volumes("MAIN", kind="task")["goals"]))
         self.assertEqual(1, reading()["the basis of the estimates"])
