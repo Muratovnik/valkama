@@ -4417,9 +4417,13 @@ some runs have no stored timeline. The session id has a separate copy action.
 The Waits section opens on the waits by task and session, what waited for a person first: a row
 names its task, a link to its card, over its session, and says apart how long the session stood
 until a person answered it, until a person wrote after its turn, and on anything else. The order
-is by whole minutes of the first, then by the second, then by all of it. The longest wait of a row
-says what it was, a question or a permission, and opens its exact moment on the Timeline within
-the current Analytics view. The table opens on twenty rows and «Show all N» opens the rest. A
+is by whole minutes of the first, then by the second, then by all of it, and the heading over the
+rows names it: «Which sessions waited longest for your answer». «Longest wait for you» is the longest
+of a row's two waits for a person: it says what it was, a question, a permission or a message, and
+opens its exact moment on the Timeline within the current Analytics view. A row that waited for no
+person has a dash there. It once put any answer before every message, and a row that waited 14 min
+for a message said its longest wait was 1 min. «Compact» gives a span under a minute two figures,
+«1.3 s»; «Seconds» gives all of them. The table opens on twenty rows and «Show all N» opens the rest. A
 notice that comes while the only open call is a question to the person is that question, not a
 permission. The other groupings, by state, tool, command, program and hook, keep holding time and
 running time in columns of their own. The «ⓘ» says that a wait is in the report once it has ended:
@@ -4696,7 +4700,7 @@ line, and on a narrow screen the way back over the section names nothing a secon
 `production-analytics-words.spec.ts` holds it in both languages: with data, no block shows a
 sentence longer than 90 characters, and each caveat stands in its section's «ⓘ» alone.
 
-The rail includes the overview, token kinds, «Five hours», «Weekly quota», «Pauses and lost cache»,
+The rail includes the overview, token kinds, «Five-hour quota», «Weekly quota», «Pauses and lost cache»,
 Timeline, Waits, MCP activity, «Context composition» and
 one tile for each dimension of the read: account, organization, project, task, session, role, launch class, model, effort and
 environment. Known effort levels have localized names. Unknown levels keep their
@@ -5129,7 +5133,7 @@ bar's and in words as a table, with no figure. No share is added to another, of 
 two accounts, and no dollar stands beside one.
 
 In the heading row of each window that names its start stands «Breakdown», a button that opens
-the side panel on that window of that account, titled «Five hours · Work»: the work Valkama
+the side panel on that window of that account, titled «Five-hour quota · Work»: the work Valkama
 recorded on the account from the window's start to the answer's moment, held to the last five
 minutes, as ranked bars — the first five items by the API price estimate, each with its share
 of the account's estimate, and one line for the rest — or as a ring of every item that folds its

@@ -141,7 +141,7 @@ for (const colorScheme of ['light', 'dark'] as const)
 
       await choose(page, 'quota_five_hour')
       await settled(page)
-      await expect(page.locator('.quota-panel h2')).toHaveText('Five hours')
+      await expect(page.locator('.quota-panel h2')).toHaveText('Five-hour quota')
       // The credits line spans the account. A single window above it needs all
       // that width too, including where a second window would fit.
       const work = page.locator('[data-account="Work"]')
@@ -191,7 +191,7 @@ for (const colorScheme of ['light', 'dark'] as const)
       // The choice is in the address: a reload opens the same panel.
       expect(routeState(page).by).toBe('quota_five_hour')
       await page.reload()
-      await expect(page.locator('.quota-panel h2')).toHaveText('Five hours')
+      await expect(page.locator('.quota-panel h2')).toHaveText('Five-hour quota')
       await settled(page)
 
       // The week, its forecasts said as ranges: drawn, after the key of their hatch; as a table,

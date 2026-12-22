@@ -69,26 +69,30 @@ async function notesWith(
 const onWeek = (words: string) => [['quota_week', words]]
 
 it('says on the week’s tile how many accounts no source read and their part of the time', async () => {
-  expect(await notesWith([0.99])).toEqual(onWeek('1 more account without data, 99% of the time'))
+  expect(await notesWith([0.99])).toEqual(onWeek('1 more account without data (99% of agent time)'))
   expect(await notesWith([0.5, 0.25])).toEqual(
-    onWeek('2 more accounts without data, 75% of the time'),
+    onWeek('2 more accounts without data (75% of agent time)'),
   )
   expect(await notesWith([0.99], [WORK], 'ru')).toEqual(
-    onWeek('ещё 1 аккаунт без данных, 99 % времени'),
+    onWeek('ещё 1 аккаунт без данных (99 % времени агентов)'),
   )
   expect(await notesWith([0.2, 0.2, 0.2], [WORK], 'ru')).toEqual(
-    onWeek('ещё 3 аккаунта без данных, 60 % времени'),
+    onWeek('ещё 3 аккаунта без данных (60 % времени агентов)'),
   )
   expect(await notesWith([0.1, 0.1, 0.1, 0.1, 0.1], [WORK], 'ru')).toEqual(
-    onWeek('ещё 5 аккаунтов без данных, 50 % времени'),
+    onWeek('ещё 5 аккаунтов без данных (50 % времени агентов)'),
   )
   // Beside no named account none is «more».
-  expect(await notesWith([1], [])).toEqual(onWeek('1 account without data, 100% of the time'))
+  expect(await notesWith([1], [])).toEqual(onWeek('1 account without data (100% of agent time)'))
 })
 
 it('says a part of the time never as more or less than it is, nor as zero where it is unknown', async () => {
-  expect(await notesWith([0.9999])).toEqual(onWeek('1 more account without data, >99% of the time'))
-  expect(await notesWith([0.0001])).toEqual(onWeek('1 more account without data, <1% of the time'))
+  expect(await notesWith([0.9999])).toEqual(
+    onWeek('1 more account without data (>99% of agent time)'),
+  )
+  expect(await notesWith([0.0001])).toEqual(
+    onWeek('1 more account without data (<1% of agent time)'),
+  )
   expect(await notesWith([null])).toEqual(onWeek('1 more account without data'))
 })
 

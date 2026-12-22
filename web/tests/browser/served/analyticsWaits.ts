@@ -59,7 +59,7 @@ const backgroundOnly = {
   count: 1,
   group: 'download',
   held: 0,
-  held_background: 4,
+  held_background: 1.343,
   holding_measured: 1,
   longest: [
     {

@@ -112,9 +112,12 @@ const durationUnits = computed(() =>
 )
 const seconds = (value: number) =>
   t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 6 }) })
+/** A span in the chosen format; compact, a span under a minute takes two figures: «1.3 s». */
 function elapsedWords(value: number | null) {
   if (value === null) return '—'
-  return value >= 60 && durationUnit.value === 'compact' ? words.duration(value) : seconds(value)
+  if (durationUnit.value === 'seconds') return seconds(value)
+  if (value >= 60) return words.duration(value)
+  return t('analytics.waits.seconds', { value: n(value, { maximumSignificantDigits: 2 }) })
 }
 const stateName = (state: string) => t(`analytics.timeline.states.${state}`)
 const stateRows = computed(() =>
@@ -138,6 +141,10 @@ const emptyRanking = computed(() => {
     empty: t(stateRows.value.length ? 'analytics.waits.emptyGroup' : 'analytics.waits.empty'),
   }
 })
+/** Each grouping's heading, which by work names the order the rows stand in. */
+const RANKINGS = ['analytics.waits.byWork.ranking', 'analytics.waits.ranking'] as const
+const ranking = computed(() => t(RANKINGS[grouping.value === 'work' ? 0 : 1]))
+const rankings = computed(() => RANKINGS.map((key) => t(key)))
 const byWork = computed(() =>
   grouping.value === 'work' && data.value?.by === 'work' ? data.value : null,
 )
@@ -208,7 +215,8 @@ const exampleLink = (example: WaitExample) => ({
       </div>
       <PanelLevel
         level="group"
-        :title="t('analytics.waits.ranking')"
+        :title="ranking"
+        :titles="rankings"
       >
         <template #actions="{ size, wrap }">
           <SegmentedControl
@@ -231,7 +239,7 @@ const exampleLink = (example: WaitExample) => ({
           :key="identity"
           :example="exampleLink"
           :groups="byWork.groups"
-          :label="t('analytics.waits.ranking')"
+          :label="ranking"
           :span="elapsedWords"
           :state-name="stateName"
           :empty-words="emptyRanking"
@@ -239,7 +247,7 @@ const exampleLink = (example: WaitExample) => ({
         <ChartTable
           v-else-if="data && data.by === grouping"
           :empty="!data.groups.length"
-          :label="t('analytics.waits.ranking')"
+          :label="ranking"
           :words="emptyRanking"
         >
           <thead>

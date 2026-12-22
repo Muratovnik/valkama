@@ -20,11 +20,11 @@
 export const analyticsQuotaMessages = {
   en: {
     sections: {
-      quota_five_hour: 'Five hours',
+      quota_five_hour: 'Five-hour quota',
       quota_week: 'Weekly quota',
     },
     windows: {
-      five_hour: 'Five hours',
+      five_hour: 'Five-hour quota',
       week: 'Weekly quota',
       week_model: 'Weekly quota, {model}',
       extra_usage: 'Usage credits',
@@ -61,7 +61,7 @@ export const analyticsQuotaMessages = {
       noFiveHours: 'no window',
       unread: '{n} account without data | {n} accounts without data',
       moreUnread: '{n} more account without data | {n} more accounts without data',
-      unreadTime: '{accounts}, {share} of the time',
+      unreadTime: '{accounts} ({share} of agent time)',
       unreadDetail:
         'No source read their quota in the past 7 days, in which they took {share} of all agent time',
     },
@@ -210,11 +210,11 @@ export const analyticsQuotaMessages = {
   },
   ru: {
     sections: {
-      quota_five_hour: 'Пять часов',
+      quota_five_hour: 'Квота за 5\u{A0}часов',
       quota_week: 'Квота за неделю',
     },
     windows: {
-      five_hour: 'Пять часов',
+      five_hour: 'Квота за 5\u{A0}часов',
       week: 'Квота за неделю',
       week_model: 'Квота за неделю, {model}',
       extra_usage: 'Кредиты сверх лимита',
@@ -253,7 +253,7 @@ export const analyticsQuotaMessages = {
         '{n}\u{A0}аккаунт без данных | {n}\u{A0}аккаунта без данных | {n}\u{A0}аккаунтов без данных',
       moreUnread:
         'ещё {n}\u{A0}аккаунт без данных | ещё {n}\u{A0}аккаунта без данных | ещё {n}\u{A0}аккаунтов без данных',
-      unreadTime: '{accounts}, {share} времени',
+      unreadTime: '{accounts} ({share} времени агентов)',
       unreadDetail:
         'За 7 дней их квоту не прочитал ни один источник, а на них пришлось {share} всего времени агентов',
     },

@@ -62,7 +62,7 @@ describe('five hours that last to the reset', () => {
     expect(
       plain(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label') ?? ''),
     ).toBe(
-      'Five hours: 0% used, steady use since the window started would be at 20% now, up to date. Forecast · By the reset: 35%. Read 3 min ago from the status line',
+      'Five-hour quota: 0% used, steady use since the window started would be at 20% now, up to date. Forecast · By the reset: 35%. Read 3 min ago from the status line',
     )
     const window = accountNamed(page, NIGHT_NAME).get('.quota-window[data-window="five_hour"]')
     const tail = window.findAll('[data-mark="ahead"]')

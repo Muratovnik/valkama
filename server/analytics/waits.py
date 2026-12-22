@@ -37,8 +37,10 @@ MAX_LIMIT = 100
 ANSWER = frozenset({HUMAN_QUESTION, HUMAN_PERMISSION, HUMAN_NOTICE})
 #: The wait after a turn ended, until a person writes the next message.
 MESSAGE = frozenset({HUMAN_PROMPT})
+#: Every wait a person ends.
+PERSON = ANSWER | MESSAGE
 #: Every state that is a wait and no work; a hole in the record (`gap`) is neither.
-WAITS = ANSWER | MESSAGE | {HUMAN_PARENT, SUBAGENT, BACKGROUND, EXTERNAL}
+WAITS = PERSON | {HUMAN_PARENT, SUBAGENT, BACKGROUND, EXTERNAL}
 _CALL_DIMENSION = {"tool": "tool", "class": "command_class", "program": "program"}
 
 
@@ -194,7 +196,8 @@ def summarize_work(
     first, then those for a person's next message, then the rest, each the longest first.
 
     An answer that took under a minute says nothing of what waited for a person, so whole
-    minutes order the first part. The longest examples keep to the same three parts.
+    minutes order the first part. The longest examples are a person's first, whichever of
+    the two the agent waited for, then the rest.
     """
 
     groups: dict[tuple[str | None, str], list[WorkSample]] = defaultdict(list)
@@ -206,7 +209,7 @@ def summarize_work(
     ranked = []
     for (item, session), rows in groups.items():
         longest = heapq.nsmallest(
-            limit, rows, key=lambda row: (_part(row.state), _known_order(row.sample))
+            limit, rows, key=lambda row: (row.state not in PERSON, _known_order(row.sample))
         )
         ranked.append(
             {
@@ -229,12 +232,6 @@ def summarize_work(
 
 def _held_in(rows: Iterable[WorkSample], states: frozenset[str]) -> float:
     return round(math.fsum(row.sample.held or 0 for row in rows if row.state in states), 6)
-
-
-def _part(state: str) -> int:
-    if state in ANSWER:
-        return 0
-    return 1 if state in MESSAGE else 2
 
 
 def _item_windows(

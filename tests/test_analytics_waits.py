@@ -158,6 +158,7 @@ class StoredWaitsTests(UsageStore):
             (TOOL, 200, 4000, asked),
             (BACKGROUND, 4000, 4900, asked),
             (HUMAN_PERMISSION, 4900, 5000, asked),
+            (HUMAN_PROMPT, 5000, 5250, asked),
         )
         # An answer in seconds puts no task before one a person kept waiting longer.
         self.states("two", (HUMAN_PROMPT, 0, 3000, left), (GAP, 3000, 8000, left))
@@ -167,7 +168,7 @@ class StoredWaitsTests(UsageStore):
         groups = waits.read(self.conn, waits.query(period, by="work"))["groups"]
         self.assertEqual(
             [
-                (asked, "one", {"answer": 300, "message": 0}, 1200),
+                (asked, "one", {"answer": 300, "message": 250}, 1450),
                 (left, "two", {"answer": 0, "message": 3000}, 3000),
                 (None, "four", {"answer": 0, "message": 600}, 600),
                 (machine, "three", {"answer": 5, "message": 0}, 8000),
@@ -183,9 +184,10 @@ class StoredWaitsTests(UsageStore):
             ],
         )
         self.assertEqual(asked_reference, groups[0]["subject"]["work_item"]["reference"])
-        # The longest wait of the first task is its background command, and a person's leads.
+        # The longest wait of the first task is its background command, and a person's lead,
+        # the longest first whether it was for a message or for an answer.
         self.assertEqual(
-            [HUMAN_QUESTION, HUMAN_PERMISSION, BACKGROUND],
+            [HUMAN_PROMPT, HUMAN_QUESTION, HUMAN_PERMISSION, BACKGROUND],
             [case["state"] for case in groups[0]["longest"]],
         )
 

@@ -3198,8 +3198,9 @@ read's `work_item` and `executor` groups do. `person` holds the seconds the agen
 stood until a person answered it (`answer`: a question, a permission or a notice)
 and until a person wrote after its turn ended (`message`). The groups with the
 longest `answer` in whole minutes come first, then those with the longest
-`message`. `longest` keeps to the same order and names each case's `state`. With
-any other `by` these fields are `null`. A wait is in the report once it has ended.
+`message`. `longest` puts the waits a person ended first, the longest of both kinds
+leading, then the rest, and names each case's `state`. With any other `by` these
+fields are `null`. A wait is in the report once it has ended.
 
 Claude Code sends a `permission_prompt` notice for its own question to the person
 as well. The wait counts as `human.question` when that question is the only call

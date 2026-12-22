@@ -419,7 +419,7 @@ test('a window that ran out says so, and the keyboard opens, steps and returns',
   await line.focus()
   await page.keyboard.press('Enter')
   const view = card.getByRole('region', {
-    name: 'Five hours, past window: Nov 10, 17:30 – Nov 10, 22:30',
+    name: 'Five-hour quota, past window: Nov 10, 17:30 – Nov 10, 22:30',
   })
   await expect(view).toBeVisible()
   await expect(view.locator('[data-past="lead"]')).toHaveText(

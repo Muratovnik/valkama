@@ -24,11 +24,11 @@ const UNPRICED = {
 
 const SAID = {
   en: {
-    note: /^1 more account without data, 99% of the time$/u,
+    note: '1 more account without data (99% of agent time)',
     model: /m-unpriced\s*27\.1M tokens without a price/u,
   },
   ru: {
-    note: /^ещё 1\s+аккаунт без данных, 99\s%\sвремени$/u,
+    note: /^ещё 1\s+аккаунт без данных \(99\s%\sвремени агентов\)$/u,
     model: /m-unpriced\s*27,1\sмлн\sтокенов без цены/u,
   },
 } as const

@@ -1,6 +1,6 @@
 /**
  * The subscription quota on the Analytics page, against stand-ins for its usage and quota reads.
- * The oracle is the requirement: two tiles, «Five hours» and «Week», stand after the token kinds
+ * The oracle is the requirement: two tiles, «Five-hour quota» and «Week», stand after the token kinds
  * and before the dimensions; each names the tightest account's window — of those still standing,
  * the one whose forecast runs out first, else ends highest, never simply the first or the most
  * spent — with its share and, where it runs out before its reset, when, else its state in words.
@@ -123,7 +123,7 @@ describe('the quota tiles', () => {
     expect(
       plain(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label') ?? ''),
     ).toBe(
-      'Five hours: 74% used, steady use since the window started would be at 70% now, up to date. Forecast · Limit runs out at 15:10. Read 5 min ago from the mod',
+      'Five-hour quota: 74% used, steady use since the window started would be at 70% now, up to date. Forecast · Limit runs out at 15:10. Read 5 min ago from the mod',
     )
   })
 
@@ -395,7 +395,7 @@ describe('the quota panel', () => {
     const page = await mountAnalytics({ routeState: { by: 'quota_five_hour' } })
     const work = accountNamed(page, 'Work')
     expect(work.get('.step-line').attributes('aria-label')).toMatch(
-      /^Five hours of Work from .+ to .+: 10% at .+, 35% at .+, 62% at .+\. Forecast · Limit runs out at \d{2}:\d{2}\.$/u,
+      /^Five-hour quota of Work from .+ to .+: 10% at .+, 35% at .+, 62% at .+\. Forecast · Limit runs out at \d{2}:\d{2}\.$/u,
     )
     // The line shows the whole window, its axis naming its start and its reset two hours after
     // 14:30, on the reader's clock: the right end is never a bare time that reads as now.
@@ -421,7 +421,7 @@ describe('the quota panel', () => {
     stubAnalyticsReads(usage, quotaOf([0]))
     const page = await mountAnalytics({ routeState: { by: 'quota_five_hour' } })
     const line = () => accountNamed(page, 'Work').get('.step-line')
-    const readings = String.raw`^Five hours of Work from .+ to .+: 10% at .+, 35% at .+, 62% at .+\.`
+    const readings = String.raw`^Five-hour quota of Work from .+ to .+: 10% at .+, 35% at .+, 62% at .+\.`
     // Drawn, the forecast closes the line's name, as it does by default.
     expect(line().attributes('aria-label')).toMatch(
       new RegExp(String.raw`${readings} Forecast · Limit runs out at \d{2}:\d{2}\.$`, 'u'),
@@ -458,7 +458,7 @@ describe('the quota panel', () => {
     // The bar's words say the reset and the share before it; its reading, read two minutes before
     // an answer five hours ago, is old by the page's clock.
     expect(plain(window.get('.window-track').attributes('aria-label') ?? '')).toMatch(
-      /^Five hours: reset at \d{2}:\d{2}, no new readings; 62% by the reset\. No change since .+, 5 h 2 min ago, /u,
+      /^Five-hour quota: reset at \d{2}:\d{2}, no new readings; 62% by the reset\. No change since .+, 5 h 2 min ago, /u,
     )
     expect(window.get('.step-line').attributes('aria-label')).toEqual(reset)
     // Its line shows the whole window, its right end the reset that has passed, drawn in the

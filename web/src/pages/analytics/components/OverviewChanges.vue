@@ -80,6 +80,15 @@ const period = computed(() =>
 const label = computed(() =>
   period.value ? t('analytics.overview.changes.label', { period: period.value }) : undefined,
 )
+/** What the block compares and with what; the bare word where the period before was not read. */
+const title = computed(() =>
+  period.value
+    ? t('analytics.overview.changes.against', {
+        measure: words.measure(props.measure),
+        period: period.value,
+      })
+    : t('analytics.overview.changes.title'),
+)
 const whole = computed(() => periodChange(props.usage, props.measure))
 const wholeText = computed(() =>
   whole.value === null ? null : overviewWords.movedBy(props.measure, whole.value),
@@ -204,7 +213,7 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
       :is="headingAs"
       class="overview-changes-head heading-block"
     >
-      {{ t('analytics.overview.changes.title') }}
+      {{ title }}
       <span
         v-if="wholeText"
         class="overview-changes-whole"

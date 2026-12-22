@@ -2,8 +2,9 @@
 /**
  * The waits by the task they stood in and the session that waited: how long the agent stood until
  * a person answered it, until a person wrote after its turn, and on anything else, with a link to
- * the longest wait on the Timeline that says what it was for. The server puts the tasks that waited
- * for a person first, so the first rows name the work a person held up.
+ * the longest wait for a person on the Timeline that says what it was for. The server puts the
+ * tasks that waited for a person first, so the first rows name the work a person held up. A row
+ * that waited for no person has no such wait: the other groupings name the longest of the rest.
  *
  * A row is named by its task, a link to the task's card, and under it the session. A week of work
  * holds hundreds of rows, most of which waited for no person, so the table opens on the first
@@ -50,7 +51,7 @@ const heads = computed(() => [
   { key: 'message', name: t('analytics.waits.byWork.message'), numeric: true },
   { key: 'other', name: t('analytics.waits.byWork.other'), numeric: true },
   { key: 'count', name: t('analytics.waits.count'), numeric: true },
-  { key: 'longest', name: t('analytics.waits.longest'), numeric: true },
+  { key: 'longest', name: t('analytics.waits.byWork.longest'), numeric: true },
 ])
 
 /** A span, or a dash where the work never waited so. */
@@ -65,7 +66,7 @@ function rowOf(group: Group) {
   const task = group.subject?.work_item ?? null
   const session = group.subject?.executor
   const { answer, message } = group.person ?? NO_PERSON
-  const [longest] = group.longest
+  const longest = answer || message ? group.longest[0] : undefined
   const link = actions.taskLink('work_item', task)
   return {
     key: group.group,

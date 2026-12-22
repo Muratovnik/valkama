@@ -1,8 +1,8 @@
 /**
  * The waits by task and session. The oracle is what a person asks of the section, which task
  * waited for me: a row names its task and its session, says apart how long it stood until an
- * answer, until a message and on anything else, and says what its longest wait was. The rows keep
- * the server's order, and a long list opens on the first twenty.
+ * answer, until a message and on anything else, and says what its longest wait for a person was.
+ * The rows keep the server's order, and a long list opens on the first twenty.
  */
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -64,8 +64,7 @@ const mountWaits = (groups: Group[]) =>
 const rows = (page: ReturnType<typeof mountWaits>) => page.findAll('[data-part="work-wait"]')
 const said = (row: ReturnType<typeof rows>[number]) => [
   ...row.findAll('td:not(:last-child)').map((cell) => cell.text()),
-  row.get('td:last-child a').text(),
-  row.get('td:last-child .chart-detail').text(),
+  ...row.findAll('td:last-child > *').map((part) => part.text()),
 ]
 
 describe('the waits by task and session', () => {
@@ -81,8 +80,8 @@ describe('the waits by task and session', () => {
     expect(one.get('th .chart-detail').text()).toBe('00000001')
     // Forty of the seven hundred seconds waited for nobody.
     expect(said(one)).toEqual(['600 s', '60 s', '40 s', '2', '600 s', 'was human.question'])
-    // A row that waited for no person says so by a dash.
-    expect(said(none)).toEqual(['—', '—', '90 s', '2', '60 s', 'was subagent'])
+    // A row that waited for no person says so by dashes, its longest wait for one among them.
+    expect(said(none)).toEqual(['—', '—', '90 s', '2', '—'])
   })
 
   it('open on the first twenty in the order given, and show the rest when asked', async () => {

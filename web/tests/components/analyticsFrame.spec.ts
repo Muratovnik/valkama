@@ -110,7 +110,7 @@ describe('the rail of sections', () => {
     expect(names(page)).toEqual([
       'Overview',
       'Token kinds',
-      'Five hours',
+      'Five-hour quota',
       'Weekly quota',
       'Pauses and lost cache',
       'Context composition',

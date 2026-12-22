@@ -104,7 +104,7 @@ async function workSpend(page: Page) {
     .locator('.quota-window[data-window="five_hour"]')
     .getByRole('button', { name: 'Breakdown', exact: true })
     .click()
-  const panel = page.getByRole('dialog', { name: 'Details: Five hours · Work' })
+  const panel = page.getByRole('dialog', { name: 'Details: Five-hour quota · Work' })
   await expect(panel).toHaveCSS('transform', 'none')
   const chart = panel.getByRole('radio', { name: 'Chart', exact: true })
   await expect(chart).toBeVisible()
