@@ -264,6 +264,10 @@ function currentState(module: ModuleManifest) {
   }
 }
 
+.nav-item-icon {
+  justify-self: center;
+}
+
 .nav-item-count {
   justify-self: start;
 }

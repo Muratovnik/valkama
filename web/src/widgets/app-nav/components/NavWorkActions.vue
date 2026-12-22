@@ -113,8 +113,9 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
       gap: var(--space-nav-gap);
       padding-inline: var(--space-nav-inset) var(--space-1);
 
+      /* A 20px icon in the middle of the rail's 22px column (`--size-nav-icon`). */
       .action-icon {
-        inline-size: var(--size-nav-icon);
+        margin-inline: calc(var(--space-half) / 2);
       }
     }
   }
