@@ -1,6 +1,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { goalLines } from '@/pages/volumes/composables/useGoalTree.ts'
 import { taskFilter } from '@/pages/volumes/utils/volumesView.ts'
 import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
 
@@ -14,9 +15,18 @@ import { useFilterDraft } from '@/shared/ui/useFilterDraft.ts'
 
 type Tasks = Pick<VolumesView, 'kinds' | 'labels'>
 
-/** The server accepts any of the chosen task kinds and requires every selected label. */
+/** The facet whose rows are the goals of the read: a pick goes to one rather than filters by it. */
+const GOAL = 'goal'
+
+/**
+ * The filter of the page's tasks, and its field, which finds a goal as well. The server accepts
+ * any of the chosen task kinds and requires every selected label. A goal is found by its number or
+ * a word of its title among the goals and stages the read holds; it is no value of the filter.
+ */
 export function useVolumesFilter(options: {
   change: (next: Tasks) => void
+  /** A goal or stage picked in the field, by its work item id. */
+  findGoal: (id: string) => void
   scope: () => string
   shown: () => Volumes | null
   view: () => VolumesView
@@ -82,11 +92,32 @@ export function useVolumesFilter(options: {
       })),
     }
   })
-  const source: FacetSource<OptionRow> = {
+  /** The filter's own facets, which the filter panel offers. */
+  const facets: FacetSource<OptionRow> = {
     facets: () => ['kind', 'label'].map((id) => ({ id, name: title(id) })),
     values: (id) => {
       const rows = id === 'kind' ? values.value.kind : values.value.label
       return { rows, note: rows.length ? undefined : t('volumes.filter.empty') }
+    },
+  }
+  const goals = computed(() =>
+    goalLines(options.shown()?.goals ?? []).map(({ goal }) => ({
+      key: `${GOAL}:${goal.work_item_id}`,
+      text: `${goal.reference} ${goal.title}`,
+      icon: 'search',
+    })),
+  )
+  const goalValues = () => ({
+    rows: goals.value,
+    note: goals.value.length ? undefined : t('volumes.goals.noGoals'),
+  })
+  /** What the field searches: the filter's facets, and the goals after them. */
+  const source: FacetSource<OptionRow> = {
+    facets: () => [...facets.facets(), { id: GOAL, name: t('volumes.filter.goal') }],
+    values: (id) => {
+      const { rows, note } = id === GOAL ? goalValues() : facets.values(id)
+      // «No labels» is no answer to a text that looked for a goal: a search says it found nothing.
+      return { rows, note: text.value.trim() ? undefined : note }
     },
   }
   const words = computed(() => ({
@@ -111,6 +142,11 @@ export function useVolumesFilter(options: {
     return result
   })
   function pick(key: string) {
+    if (goals.value.some((goal) => goal.key === key)) {
+      text.value = ''
+      options.findGoal(key.slice(GOAL.length + 1))
+      return
+    }
     const kind = values.value.kind.find((one) => one.key === key)
     const label = values.value.label.find((one) => one.key === key)
     if (!kind && !label) return
@@ -146,5 +182,19 @@ export function useVolumesFilter(options: {
     options.change({ kinds: [], labels: [] })
     field.value?.takeFocus()
   }
-  return { chips, clear, field, panel, pick, refused, row, source, takeOutLast, tasks, text, words }
+  return {
+    chips,
+    clear,
+    facets,
+    field,
+    panel,
+    pick,
+    refused,
+    row,
+    source,
+    takeOutLast,
+    tasks,
+    text,
+    words,
+  }
 }

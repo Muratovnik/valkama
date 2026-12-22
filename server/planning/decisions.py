@@ -13,7 +13,8 @@ keeps it. Deleting the event, or its item, deletes the mark.
 Which event each point marks is fixed (`EVENTS`): a mark on any other is the
 point's own mistake, refused before anything is written.
 
-`page` reads the marks newest first, narrowed by point, space, project and period.
+`page` reads the marks newest first, narrowed by point, space, project and period, with why
+a cancel or a close was made (`_reason`) and how many decisions each point has.
 """
 
 from __future__ import annotations
@@ -48,8 +49,11 @@ EVENTS: dict[str, frozenset[str]] = {
     "goal_defer": frozenset({"transitioned"}),
     "assignment": frozenset({"accepted"}),
 }
-#: How long `what` may be; a longer text is cut, the ellipsis counted.
+#: How long `what`, and a `reason` read beside it, may be; a longer text is cut, the
+#: ellipsis counted.
 WHAT_LIMIT = 300
+#: The points whose line names only the item, so the read says why beside it.
+REASONED = frozenset({"cancel_outside", "cancel_shared", "goal_close"})
 #: The most marks one page holds, and how many a page holds when the reader names none.
 PAGE_MOST = 200
 PAGE_DEFAULT = 50
@@ -80,8 +84,7 @@ def mark(conn: sqlite3.Connection, event_id: int, point: str, what: composed.Tex
     text = " ".join(composed.plain(what).split())
     if not text:
         raise ValueError("a decision says what was decided")
-    if len(text) > WHAT_LIMIT:
-        text = text[: WHAT_LIMIT - 1] + "…"
+    text = _cut(text)
     key, values = (
         (what.key, model.dumps(dict(what.values)))
         if isinstance(what, composed.Text)
@@ -92,6 +95,10 @@ def mark(conn: sqlite3.Connection, event_id: int, point: str, what: composed.Tex
         " VALUES(?, ?, ?, ?, ?)",
         (event_id, point, text, key, values),
     )
+
+
+def _cut(text: str) -> str:
+    return text if len(text) <= WHAT_LIMIT else text[: WHAT_LIMIT - 1] + "…"
 
 
 def _bound(value: str, field: str, *, end: bool) -> str:
@@ -129,14 +136,24 @@ _FROM = (
 #: carried out a waiting action of the mark's point on its item, as Valkama's call makes
 #: the cancel the sessions agreed to, the call that asked that action (`asked_call`).
 _ROWS = (
-    "SELECT d.event_id, d.point, d.what, d.what_key, d.what_values, e.created_at, e.author,"
-    " w.work_item_id,"
-    " w.number, w.title, s.key, c.identity_state, c.identity_source, c.session_id, c.agent_id"
+    "SELECT d.event_id, d.point, d.what, d.what_key,"  # noqa: S608 - fixed SQL fragments
+    " d.what_values, e.created_at, e.author, w.work_item_id,"
+    " w.number, w.title, s.key, c.identity_state, c.identity_source, c.session_id, c.agent_id,"
+    " e.detail, a.action_id,"
+    " json_extract(a.action_json, '$.params.reason') AS asked_reason,"
+    # The item's summary is of its last close: a later move leaves an earlier close without one.
+    " CASE WHEN NOT EXISTS (SELECT 1 FROM work_item_events later"
+    " WHERE later.work_item_id = e.work_item_id AND later.id > e.id"
+    " AND later.action IN ('transitioned', 'opened')) THEN w.summary ELSE '' END AS summary"
     + _FROM
     + " LEFT JOIN pending_actions a ON a.ended_call = e.call_id"
     " AND a.work_item_id = e.work_item_id AND a.point = d.point AND a.outcome = 'carried_out'"
     " LEFT JOIN execution_events c ON c.id = COALESCE(a.asked_call, e.call_id)"
 )
+
+
+def _where(clauses: Sequence[str]) -> str:
+    return " WHERE " + " AND ".join(clauses) if clauses else ""
 
 
 def page(
@@ -155,6 +172,9 @@ def page(
     `space` is a space's id; `project` narrows to the items naming the project, a
     goal or stage by the tasks under it; `points` to those points, every one when
     empty; `start` and `end` (a day or a timestamp) to the period, both ends in.
+    `counts` says how many decisions each point has in the same scope and period whatever
+    `points` keeps, so a reader sees what a narrowed page leaves out; `total` adds up the
+    points kept.
     """
 
     if not 1 <= limit <= PAGE_MOST:
@@ -169,20 +189,25 @@ def page(
         named = item_projects.naming(conn, [item_projects.project_id(project, "project")])
         clauses.append("w.work_item_id IN (SELECT value FROM json_each(?))")
         parameters.append(json.dumps(named))
-    if points:
-        wanted = sorted({model.enum_field(point, _POINT_SET, "point") for point in points})
-        clauses.append("d.point IN (SELECT value FROM json_each(?))")
-        parameters.append(json.dumps(wanted))
+    wanted = {model.enum_field(point, _POINT_SET, "point") for point in points} or _POINT_SET
     if start is not None:
         clauses.append("e.created_at >= ?")
         parameters.append(_bound(start, "from", end=False))
     if end is not None:
         clauses.append("e.created_at <= ?")
         parameters.append(_bound(end, "to", end=True))
-    where = "".join((" WHERE " if index == 0 else " AND ") + c for index, c in enumerate(clauses))
-    total = int(conn.execute("SELECT COUNT(*)" + _FROM + where, parameters).fetchone()[0])
+    where = _where(clauses)
+    counted = dict(
+        conn.execute(
+            "SELECT d.point, COUNT(*)" + _FROM + where + " GROUP BY d.point", parameters
+        ).fetchall()
+    )
+    counts = {point: int(counted.get(point, 0)) for point in POINTS}
+    total = sum(counts[point] for point in wanted)
+    clauses.append("d.point IN (SELECT value FROM json_each(?))")
+    parameters.append(json.dumps(sorted(wanted)))
     rows = conn.execute(
-        _ROWS + where + " ORDER BY d.event_id DESC LIMIT ? OFFSET ?",
+        _ROWS + _where(clauses) + " ORDER BY d.event_id DESC LIMIT ? OFFSET ?",
         (*parameters, limit, offset),
     ).fetchall()
     projects = item_projects.ids_of_items(conn, [str(row["work_item_id"]) for row in rows])
@@ -200,11 +225,13 @@ def page(
                 **_session(row),
                 "what": row["what"],
                 "what_message": _message(row),
+                "reason": _reason(row),
                 "event_id": int(row["event_id"]),
             }
             for row in rows
         ],
         "total": total,
+        "counts": counts,
         "has_more": offset + len(rows) < total,
     }
 
@@ -215,6 +242,27 @@ def _message(row: sqlite3.Row) -> dict | None:
     if row["what_key"] is None:
         return None
     return {"key": row["what_key"], "values": json.loads(row["what_values"])}
+
+
+def _reason(row: sqlite3.Row) -> str | None:
+    """Why an agent cancelled or closed the item; None where nothing recorded it, and at
+    the points whose own line says what was decided.
+
+    The reason sent with the move is in its event, after the state's key, or, for a cancel
+    other sessions agreed to, in the action that waited for them: its event names them
+    beside the reason. Without one, the summary the item closed with says what was done, or
+    why the work stopped.
+    """
+
+    if row["point"] not in REASONED:
+        return None
+    if row["action_id"] is None:
+        said = str(row["detail"]).partition(": ")[2]
+    else:
+        said = str(row["asked_reason"] or "")
+    if not said and row["summary"]:
+        said = str(json.loads(row["summary"])["done"])
+    return _cut(" ".join(said.split())) or None
 
 
 def _session(row: sqlite3.Row) -> dict[str, str]:

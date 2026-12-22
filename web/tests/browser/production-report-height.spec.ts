@@ -220,7 +220,9 @@ test('a short panel exposes both ends of a sortable report', async ({ page }) =>
   const decisions = decisionsDouble(decisionsBack(40, new Date(Date.now() - 60_000)))
   await installBackend(page, { decisions: (query) => decisions.read(query) })
   await page.setViewportSize({ width: 568, height: 320 })
-  await page.goto(serializePlatformRoute({ module_id: 'decisions', scope: spaceScope, state: {} }))
+  await page.goto(
+    serializePlatformRoute({ module_id: 'decisions', scope: spaceScope, state: { group: 'all' } }),
+  )
   const rows = page.locator('.decisions-table tbody tr[data-event]')
   await expect(rows).toHaveCount(40)
   const sort = page.locator('.decisions-table thead th').last()

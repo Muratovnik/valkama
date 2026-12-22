@@ -183,6 +183,8 @@ class SummaryTests(Harness):
                 "what": composed.plain(what),
                 # A mark composed with its key carries it; one marked as a text alone none.
                 "what_message": what.message() if isinstance(what, composed.Text) else None,
+                # The events the case lays down carry no reason, and no item is closed.
+                "reason": None,
                 "event_id": event,
             }
         self.conn.commit()
@@ -210,6 +212,7 @@ class SummaryTests(Harness):
             {
                 "items": [self.rows[point] for point in newest_first],
                 "total": 10,
+                "counts": dict.fromkeys(newest_first, 1),
                 "has_more": False,
             },
             everything,
@@ -265,6 +268,15 @@ class SummaryTests(Harness):
                 )
             ),
         )
+        # The counts are of the scope and the period, whatever points a read keeps, so a
+        # reader of some sees how many the rest are.
+        narrowed = self.read(space="ALPHA", point=["goal_close"], to=DAY_ONE)
+        self.assertEqual(0, narrowed["total"])
+        self.assertEqual(
+            {"finding", "proposed_goal", "decision", "cancel_outside"},
+            {point for point, count in narrowed["counts"].items() if count},
+        )
+        self.assertEqual(set(newest_first), set(narrowed["counts"]))
         # Pages, newest first, and whether more follow.
         pages = [self.read(space="ALPHA", limit=3, offset=offset) for offset in (0, 3, 6)]
         self.assertEqual(
@@ -316,9 +328,8 @@ class SummaryTests(Harness):
 
     def test_the_read_refuses_what_it_cannot_answer(self) -> None:
         self.assertEqual(10, len(self.read(limit=200)["items"]))
-        self.assertEqual(
-            {"items": [], "total": 10, "has_more": False}, self.read(limit=1, offset=10)
-        )
+        past = self.read(limit=1, offset=10)
+        self.assertEqual(([], 10, False), (past["items"], past["total"], past["has_more"]))
         for query, message in (
             ({"limit": ["0"]}, "limit must be from 1 to 200"),
             ({"limit": ["201"]}, "limit must be from 1 to 200"),
@@ -562,12 +573,76 @@ class DecisionRowTests(Harness):
         self.assertEqual("pending", self.decide(unrecommended, kind="question")["status"])
 
 
+class ReasonTests(Harness):
+    """Why an agent cancelled or closed an item stands beside the decision."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        space = read_model.space_identity(self.conn, "ALPHA")
+        participation.write_set(self.conn, space, participation.MINIMAL)
+        self.conn.commit()
+
+    def cancel(self, reference: str, done: str, reason: str | None = None) -> None:
+        """Another session's agent cancels the item, with a summary and maybe a reason."""
+
+        other = calls.Identity(calls.CONFIRMED, calls.CLAUDE_PAIR, session_id="session-b")
+        with calls.bind(other, "apply_work_item_changes"):
+            tools.OPS["apply_work_item_changes"](
+                self.conn,
+                {
+                    "id": reference,
+                    "summary": {"done": done, "next": "Nothing."},
+                    "transition": {"state": "cancelled", **({"reason": reason} if reason else {})},
+                },
+            )
+        self.conn.commit()
+
+    def reasons(self) -> list[tuple[str, str, str | None]]:
+        return [
+            (row["item"]["reference"], row["point"], row["reason"]) for row in self.read()["items"]
+        ]
+
+    def test_a_cancel_says_its_reason_or_the_summary_it_closed_with(self) -> None:
+        told = self.item("ALPHA", "Retire the old route", [])
+        summed = self.item("ALPHA", "Merge the two tables", [])
+        long = self.item("ALPHA", "Split the long page", [])
+        self.cancel(told, "Not needed.", reason="The route: gone with the page")
+        self.cancel(summed, "Not needed:\nthe tables were\n  merged already.")
+        self.cancel(long, "x" * 400)
+        self.assertEqual(
+            [
+                (long, "cancel_outside", "x" * 299 + "…"),
+                (summed, "cancel_outside", "Not needed: the tables were merged already."),
+                (told, "cancel_outside", "The route: gone with the page"),
+            ],
+            self.reasons(),
+        )
+
+    def test_an_earlier_close_never_takes_the_summary_of_a_later_one(self) -> None:
+        reference = self.item("ALPHA", "Merge the two tables", [])
+        self.cancel(reference, "Not needed yet.")
+        with calls.bind(calls.browser(), "transition_work_item"):
+            service.transition_work_item(self.conn, reference, "triage")
+        self.conn.commit()
+        self.assertEqual([(reference, "cancel_outside", None)], self.reasons())
+        self.cancel(reference, "Superseded by the new page.")
+        self.assertEqual(
+            [
+                (reference, "cancel_outside", "Superseded by the new page."),
+                (reference, "cancel_outside", None),
+            ],
+            self.reasons(),
+        )
+
+
 class WebPointTests(unittest.TestCase):
     def test_the_web_lists_every_decision_point_the_store_holds(self) -> None:
         # The web's strict reader refuses a `point` its list lacks, so the two lists move together.
         self.assertEqual(
             set(planning_store.DECISION_POINTS), set(web_list(WEB_POINTS, "DECISION_POINTS"))
         )
+        # At these the server says why, and the web says that nothing was recorded.
+        self.assertEqual(decisions.REASONED, set(web_list(WEB_POINTS, "REASONED_POINTS")))
 
 
 if __name__ == "__main__":

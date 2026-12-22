@@ -420,6 +420,8 @@ class RoundTests(Harness):
             if entry["point"] == "cancel_shared" and entry["item"]["reference"] == self.goal
         ]
         self.assertEqual(LABEL_A, marked["session"])
+        # Why is what that agent said, without the names of those who agreed.
+        self.assertEqual(REASON, marked["reason"])
         # The agent that asked follows the goal and hears Valkama's write there.
         follows = self.conn.execute(
             "SELECT follows FROM work_item_subscriptions WHERE work_item_id = ? AND session_id = ?",

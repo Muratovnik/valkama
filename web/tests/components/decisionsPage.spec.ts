@@ -1,98 +1,26 @@
-import { defineComponent, h, ref } from 'vue'
 /**
  * The Agent decisions page against a double of the server's summary (`decisionsDouble`). The
- * oracle is the page's contract in DESIGN.md: the scope is the context bar's, the point and the
- * period narrow the read, a long period is read in pages of 200 and drawn whole in one table, an
+ * oracle is the page's contract in DESIGN.md: the scope is the context bar's, the point and
+ * the period narrow the read, a long period is read in pages of 200 and drawn whole in one table, an
  * empty period says so, a first read that fails is the shared error panel with its retry, and a
  * row's card is a link to the card.
  */
-import { createI18n } from 'vue-i18n'
-
-import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 
 import DecisionsView from '@/pages/decisions/DecisionsView.vue'
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
-import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { historyEventRoute } from '@/shared/api/turnResultApi.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
-import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
-import { serveDecisions } from './decisionsServer.ts'
+import { decisionsClock, mountPage, NEWEST, NOW, opened, rows, went } from './decisionsPageHost.ts'
+import type { Page } from './decisionsPageHost.ts'
 import { checkReportRefresh } from './reportRefresh.ts'
 
-/** A Wednesday afternoon in the browser's own time, the moment every read is asked at. */
-const NOW = new Date(2030, 2, 6, 15, 0, 0)
-/** An hour before it, where the newest decision of a fixture stands. */
-const NEWEST = new Date(2030, 2, 6, 14, 0, 0)
-
-type Double = ReturnType<typeof decisionsDouble>
-
-/** The references a plain press opened, in order. */
-const opened: string[] = []
-const went: PlatformRoute[] = []
-
-/**
- * The page in `locale` under a shell of its own: the address the page writes is the route state
- * it is given next, and a reference opens by being kept in `opened`.
- */
-function mountPage(
-  double: Double,
-  scope: { projectId?: string | null; space?: string | null } = { space: 'MAIN' },
-  options: {
-    fail?: number
-    locale?: 'en' | 'ru'
-    state?: Record<string, string>
-    before?: (offset: string | null) => Promise<void>
-  } = {},
-) {
-  serveDecisions(double, options.fail, options.before)
-  const i18n = createI18n({
-    legacy: false,
-    locale: options.locale ?? 'en',
-    fallbackLocale: 'en',
-    messages,
-    pluralRules,
-  })
-  const Shell = defineComponent({
-    setup() {
-      const state = ref<Record<string, string>>(options.state ?? {})
-      provideReferenceLinks((reference) => ({
-        title: reference.value,
-        href: `/open/${reference.value}`,
-        open: () => opened.push(reference.value),
-      }))
-      return () =>
-        h(DecisionsView, {
-          ...scope,
-          eventRoute: (decision: Decision): PlatformRoute => {
-            const space_ref = {
-              data_scope_id: '00000000-0000-4000-8000-000000000033',
-              space_key: decision.item.space,
-            }
-            const event = historyEventRoute(
-              { reference: decision.item.reference, space_ref, writable: true },
-              decision.event_id,
-            )
-            return { ...event, module_id: 'decisions', state: { ...state.value, ...event.state } }
-          },
-          routeState: state.value,
-          onGo: (next: PlatformRoute) => went.push(next),
-          onState: (next: Record<string, string>) => (state.value = next),
-        })
-    },
-  })
-  return mount(Shell, { global: { plugins: [i18n] }, attachTo: document.body })
-}
-
-type Page = ReturnType<typeof mountPage>
-const rows = (page: Page) => page.findAll('tbody tr[data-event]')
 const events = (page: Page) => rows(page).map((row) => row.attributes('data-event'))
 
 /** Chooses a point, or every point, in the bar's filter. */
@@ -107,16 +35,7 @@ function decisionAt(at: Date, event: number): Decision {
   return { ...one, event_id: event, item: { ...one.item, reference: `MAIN-${event}` } }
 }
 
-beforeEach(() => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-})
-
-afterEach(() => {
-  went.length = 0
-  vi.unstubAllGlobals()
-  vi.useRealTimers()
-  opened.length = 0
-})
+decisionsClock()
 
 describe('the Agent decisions page', () => {
   it('copies confirmed ids separately from historical labels and never guesses from names', async () => {

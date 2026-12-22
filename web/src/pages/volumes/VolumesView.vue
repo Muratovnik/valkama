@@ -11,9 +11,11 @@
  * the sections (`PeriodBar`), which stays in place while they scroll. Under the kind and label
  * filter only matching tasks add up, and the goals' count at acceptance stands as «—» with its
  * reason. The label's choice offers the labels the read itself names: a label outside it would
- * narrow nothing. The view is the page's address: a reload or a pasted link reads it back.
+ * narrow nothing. The same field finds a goal by its number or a word of its title and brings its
+ * row into view, narrowing nothing. The view is the page's address: a reload or a pasted link reads it back.
  *
- * On top stand the numbers (`VolumesNumbers`); an open category's opens the board narrowed to it,
+ * On top one line answers whether the work is kept up with (`VolumesVerdict`), over the numbers
+ * (`VolumesNumbers`); an open category's opens the board narrowed to it,
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
  * «Waiting for me» the questions window narrowed to the page's space, project, kinds and labels
  * (`requests`), so it lists the questions the number counts, and «Commits on no card» opens their
@@ -40,6 +42,7 @@ import VolumesGoals from '@/pages/volumes/components/VolumesGoals.vue'
 import VolumesNumbers from '@/pages/volumes/components/VolumesNumbers.vue'
 import VolumesOutside from '@/pages/volumes/components/VolumesOutside.vue'
 import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
+import VolumesVerdict from '@/pages/volumes/components/VolumesVerdict.vue'
 import { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.ts'
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
@@ -150,8 +153,17 @@ async function chooseSection(value: Section | 'all') {
   report.value?.scrollIntoView?.({ block: 'start' })
 }
 
+const goalsTree = useTemplateRef<{ show: (id: string) => Promise<void> }>('goalsTree')
+/** A goal found by the field: its section shown, whatever section was, and its row reached. */
+async function findGoal(id: string) {
+  if (!showsSection('goals')) pickedSection.value = 'goals'
+  await nextTick()
+  await goalsTree.value?.show(id)
+}
+
 const filter = useVolumesFilter({
   change,
+  findGoal,
   view: () => view.value,
   shown: () => shown.value,
   scope: () =>
@@ -305,6 +317,10 @@ defineExpose({ refresh: read.refresh })
           <template #default="{ payload }">
             <div class="volumes-shown">
               <VolumesCoverage :coverage="payload.coverage" />
+              <VolumesVerdict
+                :attached="payload.attached_work"
+                :pace="payload.flow.pace"
+              />
               <VolumesNumbers
                 :commits-open="commitsOpen"
                 :commits-unread="commitsUnread"
@@ -332,6 +348,7 @@ defineExpose({ refresh: read.refresh })
               <VolumesOwnStore v-if="payload.attached_work" />
               <VolumesGoals
                 v-show="showsSection('goals')"
+                ref="goalsTree"
                 :goals="payload.goals"
                 :measured-from="payload.measured_from"
                 :space="space?.space_key ?? ''"
@@ -358,7 +375,7 @@ defineExpose({ refresh: read.refresh })
     </ReportRoom>
     <FacetDrawer
       v-model:open="filter.panel.open.value"
-      :source="filter.source"
+      :source="filter.facets"
       :refused="refused"
       @pick="filter.pick"
       @apply="filter.panel.apply"
