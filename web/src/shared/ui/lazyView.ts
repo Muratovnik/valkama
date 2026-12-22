@@ -12,6 +12,11 @@
  *   rather than leaving the space blank. `defineAsyncComponent` keeps the
  *   rejected request and hands it to every later mount, so nothing short of a
  *   reload could ever try again.
+ * - A download that failed while the server was out of reach is asked for again on its own, as
+ *   the reads around it are once the connection returns: after `REVIVE_FIRST_MS`, then at
+ *   growing intervals up to `REVIVE_LAST_MS`, and at once when the network or the window comes
+ *   back. A hidden window asks nothing. The failure and its Retry stand until the code is here,
+ *   so an attempt that fails again moves nothing and takes no focus.
  * - The download can start before the view is drawn: `prefetch` on intent, such
  *   as hovering the control that will open it, so the switch itself is instant,
  *   or `prefetchWhenIdle` once the first screen is drawn, for a view that is
@@ -31,6 +36,8 @@
 import { defineComponent, h, onBeforeUnmount, shallowRef } from 'vue'
 import type { Component, ShallowRef, VNode } from 'vue'
 
+import { useEventListener } from '@vueuse/core'
+
 import { uiError, uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -39,6 +46,9 @@ import { useContentReplaced } from '@/shared/ui/useOverlayFocus.ts'
 
 const LOADING = uiLoading()
 const FAILURE_REASON = 'platform.failures.viewDownloadFailed'
+/** A lost connection is usually a server restarting, which takes seconds. */
+const REVIVE_FIRST_MS = 3000
+const REVIVE_LAST_MS = 30_000
 
 export interface LazyViewOptions {
   /**
@@ -143,8 +153,36 @@ export function lazyView<C extends Component>(
       // says at once that it is loading instead of leaving the stage blank a second delay.
       let since = 0
       let mounted = true
+      let reviving: ReturnType<typeof setTimeout> | undefined
+      let reviveIn = REVIVE_FIRST_MS
+
+      function reviveLater() {
+        clearTimeout(reviving)
+        reviving = setTimeout(revive, reviveIn)
+        reviveIn = Math.min(reviveIn * 2, REVIVE_LAST_MS)
+      }
+
+      /** Asks for the code again behind the failure on screen, which goes only as the code comes. */
+      function revive() {
+        clearTimeout(reviving)
+        if (!mounted || failure.value === null || document.visibilityState === 'hidden') return
+        load().then(
+          (loaded) => {
+            if (!mounted) return
+            failure.value = null
+            view.value = loaded
+          },
+          () => {
+            if (mounted && failure.value !== null) reviveLater()
+          },
+        )
+      }
+      useEventListener(window, ['focus', 'online'], revive)
+      useEventListener(document, 'visibilitychange', revive)
 
       function attempt() {
+        clearTimeout(reviving)
+        reviveIn = REVIVE_FIRST_MS
         failure.value = null
         const download = load()
         since = pendingSince
@@ -160,6 +198,7 @@ export function lazyView<C extends Component>(
             console.error(error)
             failure.value = uiError(FAILURE_REASON)
             downloading.value = false
+            reviveLater()
           },
         )
       }
@@ -170,6 +209,7 @@ export function lazyView<C extends Component>(
       const presence = useLoadingPresence(() => downloading.value, { since: () => since })
       onBeforeUnmount(() => {
         mounted = false
+        clearTimeout(reviving)
       })
 
       function panel() {

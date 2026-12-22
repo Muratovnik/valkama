@@ -689,7 +689,9 @@ and only fades the end of a strip that scrolls on past it.
   the page is idle, because opening one is the board's first action; the questions when
   their dialog first opens, beside the read that opening starts. One opened before its
   code has arrived says so with the panel's wait in the place it will stand — the drawer,
-  the dialog, the stage — after the same delay, and is never an empty panel. A view that
+  the dialog, the stage — after the same delay, and is never an empty panel. One whose code
+  failed to arrive, as it does while the connection is lost, says so with «Retry» and asks
+  again by itself, so it comes back with the rest of the screen. A view that
   draws its own frame around its own waits hands that frame to the boundary (`frame`), and
   the download's wait and failure stand in it: the card's stand in the headless frame it
   draws while its record is read (`InspectorWaitFrame`), with its bar and Close from the
