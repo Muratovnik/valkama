@@ -251,6 +251,11 @@ test('the acceptance of a task says its outcome once after a question about it',
   await expect(beside).toHaveCount(2)
   await inboxTab(section, 'accept').click()
   const subject = section.locator('[data-kind-subject="review"]')
+  await expect(subject).toBeVisible()
+  // One step of the history puts the one straight in the place of the other.
+  await page.goBack()
+  await expect(beside).toHaveCount(2)
+  await page.goForward()
   await expect(subject).toContainText(SUMMARY)
   await expect(section.getByText(SUMMARY).filter({ visible: true })).toHaveCount(1)
   await expect(beside).toHaveCount(0)

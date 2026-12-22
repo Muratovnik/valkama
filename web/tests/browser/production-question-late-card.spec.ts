@@ -100,7 +100,7 @@ async function openReview(page: Page, answer: () => 'fail' | 'hold' | 'serve') {
     foot: card.locator('.request-foot'),
     subject: card.locator('[data-kind-subject]'),
     /** The list is read again, as when the window comes back to the front, and the card with it. */
-    async again() {
+    again: async () => {
       const before = reads
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await expect.poll(() => reads).toBeGreaterThan(before)
