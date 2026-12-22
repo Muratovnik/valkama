@@ -1,59 +1,73 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { staticCheck } from './staticCheck.ts'
+import { runInOrder, staticCheck } from './staticCheck.ts'
 
 describe('admission of the full web static checks', () => {
   it.each([
     ['eslint', 'web-eslint', ['.', '--max-warnings', '0', '--ignore-pattern', 'a file {k}.ts']],
-    ['tsc', 'web-vue-tsc', ['--project', 'tsconfig.native.json']],
-    ['vue-tsc', 'web-vue-tsc', ['--build', '--force']],
-  ] as const)('uses the %s profile and preserves npm arguments', (tool, kind, args) => {
-    const { argv, note } = staticCheck(tool, args, false, () => true)
+    ['typecheck', 'web-vue-tsc', ['--force']],
+  ] as const)('takes one lease for %s and preserves npm arguments', (check, kind, args) => {
+    const { commands, note } = staticCheck(check, args, false, () => true)
+    expect(commands).toHaveLength(1)
+    const [argv = []] = commands
     const split = argv.indexOf('--')
     expect(argv.slice(0, split)).toContain(`--kind=${kind}`)
-    const [node, runner, phase, childTool, payload = ''] = argv.slice(split + 1)
+    const [node, runner, phase, leasedCheck, payload = ''] = argv.slice(split + 1)
     expect(node).toBe(process.execPath)
     expect(runner).toMatch(/staticCheck\.ts$/u)
-    expect([phase, childTool]).toEqual(['--leased-command', tool])
+    expect([phase, leasedCheck]).toEqual(['--leased-command', check])
     expect(JSON.parse(Buffer.from(payload, 'base64').toString('utf8'))).toEqual(args)
     expect(note).toBeUndefined()
   })
 
-  it('runs the native compiler even when the JS package also provides tsc', () => {
-    const { argv } = staticCheck('tsc', ['--version'], false, () => false)
-    expect(argv[1]?.replaceAll('\\', '/')).toMatch(/@typescript\/native\/bin\/tsc$/u)
-  })
-
-  it('lets the server browser build use its inherited lease', () => {
+  it('checks types with the native compiler, then with vue-tsc, which gets the npm arguments', () => {
     const canLock = vi.fn(() => true)
-    const { argv, note } = staticCheck('vue-tsc', ['--build'], true, canLock)
-    expect(argv[0]).toBe(process.execPath)
-    expect(argv[1]).toMatch(/vue-tsc\.js$/u)
-    expect(argv.slice(2)).toEqual(['--build'])
+    const { commands, note } = staticCheck('typecheck', ['--force'], true, canLock)
+    expect(commands).toHaveLength(2)
+    const [native = [], vue = []] = commands
+    expect([native[0], vue[0]]).toEqual([process.execPath, process.execPath])
+    // The JS package also provides a tsc.
+    expect(native[1]?.replaceAll('\\', '/')).toMatch(/@typescript\/native\/bin\/tsc$/u)
+    expect(native.slice(2)).toEqual(['--project', 'tsconfig.native.json'])
+    expect(vue[1]).toMatch(/vue-tsc\.js$/u)
+    expect(vue.slice(2)).toEqual(['--build', '--force'])
+    // Under an inherited lease, such as the server browser build's, it asks for none.
     expect(note).toBeUndefined()
     expect(canLock).not.toHaveBeenCalled()
   })
 
   it('runs a short option directly and skips the Python probe', () => {
     const canLock = vi.fn(() => true)
-    const { argv, note } = staticCheck(
-      'eslint',
-      ['.', '--print-config', 'a file.ts'],
-      false,
-      canLock,
-    )
-    expect(argv[1]).toMatch(/eslint\.js$/u)
-    expect(argv.slice(2)).toEqual(['.', '--print-config', 'a file.ts'])
+    const args = ['.', '--print-config', 'a file.ts']
+    const { commands, note } = staticCheck('eslint', args, false, canLock)
+    expect(commands).toHaveLength(1)
+    expect(commands[0]?.[1]).toMatch(/eslint\.js$/u)
+    expect(commands[0]?.slice(2)).toEqual(args)
     expect(note).toBeUndefined()
     expect(canLock).not.toHaveBeenCalled()
   })
 
   it('runs the same arguments directly when no Python can run the gate', () => {
     const args = ['.', '--fix', '--', '--help']
-    const { argv, note } = staticCheck('eslint', args, false, () => false)
-    expect(argv[0]).toBe(process.execPath)
-    expect(argv[1]).toMatch(/eslint\.js$/u)
-    expect(argv.slice(2)).toEqual(args)
+    const { commands, note } = staticCheck('eslint', args, false, () => false)
+    expect(commands).toHaveLength(1)
+    expect(commands[0]?.[0]).toBe(process.execPath)
+    expect(commands[0]?.[1]).toMatch(/eslint\.js$/u)
+    expect(commands[0]?.slice(2)).toEqual(args)
     expect(note).toContain('without a lease')
+  })
+})
+
+describe('the programs of one check', () => {
+  it('run in order while each passes', async () => {
+    const run = vi.fn((_command: string[]) => Promise.resolve(0))
+    expect(await runInOrder([['first'], ['second']], run)).toBe(0)
+    expect(run.mock.calls).toEqual([[['first']], [['second']]])
+  })
+
+  it('stop at the first that fails, with its exit code', async () => {
+    const run = vi.fn((_command: string[]) => Promise.resolve(2))
+    expect(await runInOrder([['first'], ['second']], run)).toBe(2)
+    expect(run.mock.calls).toEqual([[['first']]])
   })
 })
