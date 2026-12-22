@@ -30,7 +30,7 @@ import shutil
 import sqlite3
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
 from urllib import error
@@ -58,7 +58,7 @@ from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
 from ..store_identity import metadata as store_metadata
-from ..telemetry import usage_reread, usage_store, usage_targets
+from ..telemetry import usage_prices, usage_reread, usage_store, usage_targets
 from . import configuration, desktop_app, git_hook, skills, toast
 
 #: What a check can conclude. `warn` is a real answer, not a soft failure: a
@@ -792,7 +792,9 @@ def _unpriced_usage_check(path: str) -> dict:
     """Models that spent tokens the price table has no price for.
 
     Such a row adds nothing to any cost, so an estimate reads low without a word
-    when a model comes into use before its price is added. One aggregate query.
+    when a model comes into use before its price is added. A model its vendor gives no
+    public price (`usage_prices.UNLISTED`) is named and is no finding: nobody can add
+    what is not published. One aggregate query.
     """
 
     try:
@@ -815,21 +817,43 @@ def _unpriced_usage_check(path: str) -> dict:
             "every model that spent tokens has a price",
             presentation_code="usage-prices",
         )
-    listed = "; ".join(
-        f"{model or 'no model recorded'}: {segments} segment(s), {tokens} token(s)"
-        for model, segments, tokens in found
+    missing = [row for row in found if row[0] not in usage_prices.UNLISTED]
+    unlisted = [row for row in found if row[0] in usage_prices.UNLISTED]
+    unpriceable = (
+        f"{len(unlisted)} model(s) have no public price, so no cost includes them:"
+        f" {_spent_by_model(unlisted)}"
     )
+    if not missing:
+        return _check(
+            "usage-prices",
+            "Usage prices",
+            "ok",
+            f"every model with a public price has it here; {unpriceable}",
+            presentation_code="usage-prices-unlisted",
+            parameters={
+                "models": ", ".join(str(row[0]) for row in unlisted),
+                "count": len(unlisted),
+            },
+        )
+    listed = _spent_by_model(missing)
     return _check(
         "usage-prices",
         "Usage prices",
         "warn",
-        f"{len(found)} model(s) spent tokens with no price, so every cost that includes"
-        f" them reads low: {listed}",
+        f"{len(missing)} model(s) spent tokens with no price, so every cost that includes"
+        f" them reads low: {listed}" + (f". {unpriceable}" if unlisted else ""),
         "Add each model's public API price to server/telemetry/usage_prices.py and raise"
         " PRICE_BOOK. Requests read after that are priced, and the background reader reads"
         " the runs holding such rows again once, which prices them too.",
         presentation_code="usage-prices-missing",
-        parameters={"models": listed, "count": len(found)},
+        parameters={"models": listed, "count": len(missing)},
+    )
+
+
+def _spent_by_model(rows: Sequence[Sequence[object]]) -> str:
+    return "; ".join(
+        f"{model or 'no model recorded'}: {segments} segment(s), {tokens} token(s)"
+        for model, segments, tokens in rows
     )
 
 
