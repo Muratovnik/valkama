@@ -11,7 +11,7 @@
  * Both the lead and the words belong to the link, so keyboard focus can show the state and
  * clipped text together. Pointer and focus hold a fading item until the reader leaves it.
  */
-import { computed, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import NavWorkLink from '@/widgets/app-nav/components/NavWorkLink.vue'
@@ -28,6 +28,7 @@ import {
 } from '@/widgets/app-nav/utils/liveWords.ts'
 
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
+import { useSessionSignal } from '@/features/session-open/useSessionSignal.ts'
 
 import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 
@@ -35,6 +36,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { signalWords } from '@/shared/lib/signalWords.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
@@ -73,14 +75,13 @@ const words = {
 }
 
 /** How many holds this row has on its item: a row folded away or closed with it lets go. */
-let holds = 0
+const holds = shallowRef(0)
 function hold(on: boolean) {
-  if (row.value === null) return
-  holds += on ? 1 : -1
-  store.hold(row.value.reference, on)
+  holds.value += on ? 1 : -1
+  if (row.value) store.hold(row.value.reference, on)
 }
 onBeforeUnmount(() => {
-  for (; holds > 0; holds -= 1) if (row.value) store.hold(row.value.reference, false)
+  for (; holds.value > 0; holds.value -= 1) if (row.value) store.hold(row.value.reference, false)
 })
 
 const muted = computed(() => {
@@ -105,10 +106,31 @@ const sentence = computed(() => rowSentence(words, props.entry, now.value, stale
 const hidden = computed(() =>
   stale.value ? t('liveWork.stale') : rowHidden(words, props.entry, now.value, props.lines),
 )
-/** The lead's hint beside the rail: what the row does not draw. None where nothing is left out. */
-const stateHint = computed(() =>
-  props.size === 'touch' || hidden.value === '' ? null : { text: hidden.value },
+/** The session at work, or the subagent, whose last sign of life the hint gives. */
+const worker = computed(() => {
+  if (props.size === 'touch' || status.value !== 'working') return null
+  const executor = row.value?.executor ?? session.value?.executor
+  const id = session.value?.session ?? executor?.session
+  return id
+    ? {
+        session_id: id,
+        agent_id: executor?.agent || undefined,
+        client: executor?.family || undefined,
+      }
+    : null
+})
+/** Asked only under the pointer or focus: the words stand in the hint, and the list is long. */
+const signal = useSessionSignal(
+  useTemplateRef<HTMLElement>('rowElement'),
+  () => worker.value ?? { session_id: '' },
+  () => worker.value !== null && holds.value > 0,
 )
+/** The lead's hint beside the rail: what the row does not draw. None where nothing is left out. */
+const stateHint = computed(() => {
+  if (props.size === 'touch') return null
+  const text = [hidden.value, signalWords(t, signal.value, now.value)].filter(Boolean).join('\n')
+  return text ? { text } : null
+})
 
 const href = computed(() =>
   props.route === null ? undefined : serializePlatformRoute(props.route),
@@ -199,6 +221,7 @@ function press(event: MouseEvent) {
   <!-- The pointer and focus on a row hold it while it fades; they are no input of its own. -->
   <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
   <div
+    ref="rowElement"
     class="nav-row reveal-row"
     :class="rowClass"
     @pointerenter="hold(true)"

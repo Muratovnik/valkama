@@ -1,5 +1,5 @@
 /** When a holder's session or subagent last gave a sign, beside what it does. */
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -12,6 +12,8 @@ import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 
+import { liveFrame, liveRow, liveSpace } from '../support/liveFrame.ts'
+import { hintOf, rail, row, unmountRails } from '../support/navRail.ts'
 import { executor, plan, SESSION, vscode, windowSteps } from '../support/openActionHarness.ts'
 
 vi.mock('@vueuse/core', async (original) => {
@@ -49,6 +51,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  unmountRails()
   vi.unstubAllGlobals()
   document.body.replaceChildren()
 })
@@ -161,4 +164,38 @@ it('says nothing where the journal cannot be read', async () => {
   expect(asked).toHaveLength(1)
   expect(wrapper.find(SIGN).exists()).toBe(false)
   wrapper.unmount()
+})
+
+it('gives a working row of the live list its last sign in the hint, asked under the pointer alone', async () => {
+  setActivePinia(createPinia())
+  const asked: Record<string, string>[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    asked.push(Object.fromEntries(new URL(url, 'https://example.test').searchParams))
+    return Response.json(twoMinutes)
+  })
+  const held = { ...executor(vscode, 'live'), agent: 'worker-1' }
+  const { wrapper } = rail(
+    liveFrame([
+      liveSpace('MAIN', [
+        liveRow('MAIN-1', { state: 'working', executor: held }),
+        liveRow('MAIN-2', { state: 'waiting', executor: held }),
+      ]),
+    ]),
+  )
+  await flushPromises()
+  const atWork = row(wrapper, 'MAIN-1')
+  const waiting = row(wrapper, 'MAIN-2')
+  expect(asked).toEqual([])
+  waiting.dispatchEvent(new Event('pointerenter'))
+  atWork.dispatchEvent(new Event('pointerenter'))
+  await flushPromises()
+  expect(asked).toEqual([
+    { session_id: SESSION, agent_id: 'worker-1', client: 'claude', progress: 'signal' },
+  ])
+  expect(hintOf(atWork)).toBe('last signal 2\u{A0}min\u{A0}ago · Bash')
+  expect(hintOf(waiting)).toBe('no activity seen')
+  atWork.dispatchEvent(new Event('pointerleave'))
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(asked).toHaveLength(1)
 })
