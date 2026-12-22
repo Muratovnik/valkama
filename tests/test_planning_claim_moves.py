@@ -303,10 +303,7 @@ class LeftWithSummaryTests(ClaimMoveTestCase):
     never begun, where work is chosen and where it is taken, and the queue is unchanged."""
 
     def summarized(self, state: str | None, **fields: object) -> str:
-        if state == "deferred":
-            reference = self.deferred()
-        else:
-            reference = self.item(state, **fields)
+        reference = self.deferred() if state == "deferred" else self.item(state, **fields)
         service.set_summary(self.conn, reference, SUMMARY, author="earlier")
         return reference
 
