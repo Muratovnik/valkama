@@ -121,7 +121,7 @@ def _run_locked(path: str, folder: Path, now: dt.datetime, *, force: bool) -> di
         except UnwritableError as error:
             raise RuntimeError(f"cannot open the store: {error}") from error
         with contextlib.closing(connection) as conn:
-            snapshot, _ = store_backups.verified_snapshot(
+            snapshot = store_backups.live_snapshot(
                 conn,
                 "daily",
                 locate=lambda: location,

@@ -362,9 +362,10 @@ verify the contents immediately.
 
 A failure keeps the previous success for the same store. A write failure
 can prevent status updates, so check the command or listener's error output.
-Verification holds off writers while it checks SQLite, compares the schema
-version and rows, and hashes the copied images. Allow time and disk space
-for a full copy. Identical data can reuse a verified file. The five most
+The copy holds the store as it was when the check began, and work goes on
+beside it: writers wait only while that moment's images are copied, not while
+SQLite is checked and the rows are copied and compared. Allow time and disk
+space for a full copy. Identical data can reuse a verified file. The five most
 recent daily copies for each store have their own retention limit and cannot
 displace migration snapshots.
 

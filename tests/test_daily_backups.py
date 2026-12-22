@@ -72,8 +72,8 @@ class DailyBackupsTests(unittest.TestCase):
             self.assertEqual("A note with an image", title)
             self.assertEqual(png(7), images.read(conn, self.digest, item=self.reference)[2])
         later = self.now + dt.timedelta(days=4)
-        take = store_backups.verified_snapshot
-        with mock.patch.object(store_backups, "verified_snapshot", wraps=take) as verify:
+        take = store_backups.live_snapshot
+        with mock.patch.object(store_backups, "live_snapshot", wraps=take) as verify:
             latest = daily_backups.run(self.path, now=later)
             self.assertEqual(3, latest["missed"])
             self.assertEqual(latest, daily_backups.run(self.path, now=later))
@@ -247,9 +247,7 @@ class DailyBackupsTests(unittest.TestCase):
             mock.patch.object(
                 store_backups, "verify_pictures", side_effect=AssertionError("rehash")
             ),
-            mock.patch.object(
-                store_backups, "verified_snapshot", side_effect=AssertionError("copy")
-            ),
+            mock.patch.object(store_backups, "live_snapshot", side_effect=AssertionError("copy")),
         ):
             damaged = daily_backups.status(self.path)
         self.assertTrue(damaged["due"])
@@ -321,9 +319,10 @@ class DailyBackupsTests(unittest.TestCase):
         self.assertEqual(previous["snapshot"], failed["snapshot"])
         self.assertEqual(previous["verified_at"], failed["verified_at"])
         self.assertIn("disappeared", failed["error"])
-        self.assertEqual([old], list(folder.glob("*.sqlite3")))
-        self.assertEqual(1, len(list(folder.glob("*.sqlite3.unverified"))))
-        self.assertEqual(1, len(list(folder.glob("*.images.unverified"))))
+        # The pictures are copied first, so no row was: nothing of the attempt is worth keeping.
+        self.assertEqual(
+            {old, Path(store_backups.images_beside(str(old)))}, set(folder.glob("valkama-*"))
+        )
 
         restored = self.root / "restored" / "valkama.sqlite3"
         restored.parent.mkdir()
@@ -339,6 +338,37 @@ class DailyBackupsTests(unittest.TestCase):
         self.assertIsNone(retry["error"])
         self.assertNotEqual(previous["snapshot"], retry["snapshot"])
         store_backups.verify_pictures(str(folder / retry["snapshot"]))
+
+    def test_others_write_while_the_rows_are_copied_and_the_copy_keeps_its_moment(self) -> None:
+        identity = store_backups.logical_identity
+        writes: list[str] = []
+
+        def written_meanwhile(conn: sqlite3.Connection) -> str:
+            # A write that would have to wait is refused at once.
+            if not writes:
+                with contextlib.closing(sqlite3.connect(self.path, timeout=0)) as other:
+                    other.execute("UPDATE work_items SET title='Written meanwhile'")
+                    other.execute("DELETE FROM work_item_images")
+                    other.commit()
+                (self.root / "images" / self.digest).unlink()
+                writes.append("done")
+            return identity(conn)
+
+        with mock.patch.object(store_backups, "logical_identity", written_meanwhile):
+            report = daily_backups.run(self.path)
+        self.assertEqual(["done"], writes)
+        self.assertIsNone(report["error"])
+        snapshot = str(Path(report["directory"], report["snapshot"]))
+        store_backups.verify_pictures(snapshot)
+        with store.read_only(snapshot, immutable=True) as conn:
+            self.assertEqual(
+                "A note with an image", conn.execute("SELECT title FROM work_items").fetchone()[0]
+            )
+            self.assertEqual({self.digest}, store_backups.picture_names(conn))
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            self.assertEqual(
+                "Written meanwhile", conn.execute("SELECT title FROM work_items").fetchone()[0]
+            )
 
     def test_a_failed_sqlite_check_cannot_publish_a_new_snapshot(self) -> None:
         previous = daily_backups.run(self.path)

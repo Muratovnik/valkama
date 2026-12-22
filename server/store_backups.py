@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import utc
+from .sqlite_snapshot import read_snapshot
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .store_identity import ownership, pictures
@@ -221,23 +222,29 @@ def _snapshot(
 ) -> str:
     """`snapshot`, for a caller that already holds the other writers off."""
 
-    os.makedirs(backups.directory, exist_ok=True)
-    stamp = utc.now().strftime("%Y%m%dT%H%M%SZ")
-    unique = uuid.uuid4().hex[:6]  # two upgrades in one second must not collide
-    destination = os.path.join(
-        backups.directory, f"{backups.prefix}-{label}-{stamp}-{unique}.sqlite3"
-    )
+    destination = _destination(backups, label)
     conn.execute("VACUUM INTO ?", (destination,))
     try:
-        if names:
-            os.mkdir(images_beside(destination))
-        if copy_pictures(backups.images, images_beside(destination), names=names):
-            raise RuntimeError("an image disappeared while copying the store")
+        _place_pictures(backups, destination, names)
         verify_pictures(destination)
     except BaseException:
         set_aside(destination)
         raise
     return destination
+
+
+def _destination(backups: BackupLocation, label: str) -> str:
+    os.makedirs(backups.directory, exist_ok=True)
+    stamp = utc.now().strftime("%Y%m%dT%H%M%SZ")
+    unique = uuid.uuid4().hex[:6]  # two upgrades in one second must not collide
+    return os.path.join(backups.directory, f"{backups.prefix}-{label}-{stamp}-{unique}.sqlite3")
+
+
+def _place_pictures(backups: BackupLocation, destination: str, names: set[str]) -> None:
+    if names:
+        os.mkdir(images_beside(destination))
+    if copy_pictures(backups.images, images_beside(destination), names=names):
+        raise RuntimeError("an image disappeared while copying the store")
 
 
 def snapshot_label(name: str, prefix: str) -> str | None:
@@ -434,8 +441,6 @@ def verified_snapshot(
     *,
     locate: Callable[[], BackupLocation],
     timings: dict[str, float] | None = None,
-    check_foreign_keys: bool = False,
-    retention: Retention = UPGRADES,
 ) -> tuple[str, str]:
     """Name one recovery point that holds exactly this logical source.
 
@@ -453,6 +458,10 @@ def verified_snapshot(
     because it would otherwise be found as reusable at every later open and
     stop each of them.
 
+    Every other writer waits until the copy is checked, since a migration rewrites
+    next exactly what its recovery point holds. A store others go on writing to takes
+    `live_snapshot`.
+
     `timings`, when given, receives the seconds each part took: reading the source's
     identity, the copy itself, and the copy's check.
     """
@@ -461,34 +470,103 @@ def verified_snapshot(
     backups = locate()
     with _writes_held(conn, backups):
         names = _required_pictures(conn, backups.images)
-        with clock("source_identity"):
-            integrity_check(conn, source="source store")
-            # A daily restore needs a usable store on its own. A pre-migration
-            # copy must preserve the earlier generation exactly, before repair.
-            if check_foreign_keys and conn.execute("PRAGMA foreign_key_check").fetchone():
-                raise RuntimeError("source store failed the foreign key check")
-            source_identity = logical_identity(conn)
-        candidates = _candidates(backups, label)
-        if candidates:
-            reusable = candidates[0]
-            try:
-                with clock("snapshot_identity"):
-                    if snapshot_identity(reusable) == source_identity:
-                        verify_pictures(reusable)
-                        return reusable, source_identity
-            except OSError, sqlite3.Error, RuntimeError:
-                set_aside(reusable)
+        source_identity = _source_identity(conn, clock)
+        reusable = _reusable(backups, label, source_identity, clock)
+        if reusable is not None:
+            return reusable, source_identity
         with clock("vacuum_into"):
             destination = _snapshot(conn, backups, label, names)
-        try:
-            with clock("snapshot_identity"):
-                if snapshot_identity(destination) != source_identity:
-                    raise RuntimeError("snapshot does not match the exact logical source store")
-        except BaseException:
-            set_aside(destination)
-            raise
-        _rotate(conn, backups, destination, retention)
+        _prove(destination, source_identity, clock)
+        _rotate(conn, backups, destination, UPGRADES)
         return destination, source_identity
+
+
+def live_snapshot(
+    conn: sqlite3.Connection,
+    label: str,
+    *,
+    locate: Callable[[], BackupLocation],
+    check_foreign_keys: bool = False,
+    retention: Retention = UPGRADES,
+) -> str:
+    """`verified_snapshot` of a store others go on writing to, whose writers barely wait.
+
+    Reading and hashing a store of a gigabyte takes over a minute, and a write waits
+    five seconds before it is refused. So the copy is of one moment: a read transaction
+    of `conn` holds it while the rows are hashed and copied, which a journal in WAL mode
+    lets others write beside. The writers wait only while that moment is taken and its
+    pictures, files no transaction holds, are copied. `VACUUM INTO` cannot run inside a
+    transaction, so SQLite's own page copy takes the rows.
+    """
+
+    clock = _Clock(None)
+    backups = locate()
+    destination = _destination(backups, label)
+    try:
+        with read_snapshot(conn):
+            with _writes_held(conn, backups):
+                names = _required_pictures(conn, backups.images)
+                _place_pictures(backups, destination, names)
+            source_identity = _source_identity(conn, clock, check_foreign_keys=check_foreign_keys)
+            reusable = _reusable(backups, label, source_identity, clock)
+            if reusable is not None:
+                shutil.rmtree(images_beside(destination), ignore_errors=True)
+                return reusable
+            with contextlib.closing(sqlite3.connect(destination)) as copy:
+                conn.backup(copy)
+                # The header still names the source's journal, which a copy has none of.
+                copy.execute("PRAGMA journal_mode=DELETE")
+        verify_pictures(destination)
+    except BaseException:
+        if os.path.exists(destination):
+            set_aside(destination)
+        else:
+            shutil.rmtree(images_beside(destination), ignore_errors=True)
+        raise
+    _prove(destination, source_identity, clock)
+    _rotate(conn, backups, destination, retention)
+    return destination
+
+
+def _source_identity(
+    conn: sqlite3.Connection, clock: _Clock, *, check_foreign_keys: bool = False
+) -> str:
+    with clock("source_identity"):
+        integrity_check(conn, source="source store")
+        # A daily restore needs a usable store on its own. A pre-migration
+        # copy must preserve the earlier generation exactly, before repair.
+        if check_foreign_keys and conn.execute("PRAGMA foreign_key_check").fetchone():
+            raise RuntimeError("source store failed the foreign key check")
+        return logical_identity(conn)
+
+
+def _reusable(
+    backups: BackupLocation, label: str, source_identity: str, clock: _Clock
+) -> str | None:
+    """The newest copy under this label, when it still holds this source."""
+
+    candidates = _candidates(backups, label)
+    if not candidates:
+        return None
+    try:
+        with clock("snapshot_identity"):
+            if snapshot_identity(candidates[0]) != source_identity:
+                return None
+            verify_pictures(candidates[0])
+    except OSError, sqlite3.Error, RuntimeError:
+        set_aside(candidates[0])
+        return None
+    return candidates[0]
+
+
+def _prove(destination: str, source_identity: str, clock: _Clock) -> None:
+    try:
+        with clock("snapshot_identity"):
+            if snapshot_identity(destination) != source_identity:
+                raise RuntimeError("snapshot does not match the exact logical source store")
+    except BaseException:
+        set_aside(destination)
+        raise
 
 
 class _Clock:
