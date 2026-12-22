@@ -1,12 +1,9 @@
 /**
  * The way from an item's Agents tab to the Analytics page: a real link whose target, read the way
- * the page reads its own address, is the page filtered to every item the tab's figures cover — the
- * item, or a goal with its children — over the days that work spans in the browser's own
- * calendar, since the tab's figures cover all of it and the page's own period is this week. The
- * route holds a state string of at most 240 characters,
- * and the filter is one such string: `{"work_item":[…]}` is 15 characters and 39 more for each
- * item id, so five ids fit and six do not. Past that the link opens the goal's own work, and its
- * words say so.
+ * the page reads its own address, is the page's spending filtered to the item over the days its
+ * work spans in the browser's own calendar, since the tab's figures cover all of it and the page's
+ * own period is this week. The page reads a goal with everything under it, as the tab does, so the
+ * link names the goal alone however many items stand under it.
  */
 import { describe, expect, it } from 'vitest'
 
@@ -22,8 +19,6 @@ import {
 
 import { whoUsage } from '../fixtures/usage.ts'
 import { mountSummary } from './usageSummaryHost.ts'
-
-const child = (index: number) => `7d3e9a10-0000-4000-8000-${String(index).padStart(12, '0')}`
 
 /** A moment of August 2026 in the browser's own time: day, hour, minute. */
 const at = (day: number, hour: number, minute: number) =>
@@ -52,26 +47,9 @@ function tabUsage(overrides: Partial<ItemUsage> = {}): ItemUsage {
   }
 }
 
-/** A goal's read: its own line, then one for each child, as the read lists them. */
-function goalUsage(children: number): ItemUsage {
-  const usage = tabUsage({ scope: 'tree' })
-  const [own] = usage.by_item
-  return {
-    ...usage,
-    by_item: [
-      own,
-      ...Array.from({ length: children }, (_, index) => ({
-        ...own,
-        work_item_id: child(index + 1),
-        reference: `MAIN-${100 + index}`,
-      })),
-    ],
-  }
-}
-
 /** The link's words and the view the page reads from its target, as the app opens it. */
 function follow(usage: ItemUsage): { view: AnalyticsView; words: string } {
-  const link = mountSummary(usage).get('a.work-usage-analytics')
+  const link = mountSummary(usage).get('[data-card-analytics="report"]')
   const route = parsePlatformRoute(new URL(link.attributes('href') ?? '', 'http://localhost'))
   expect(route.module_id).toBe('analytics')
   const analytics = OFFLINE_MODULE_FALLBACK.find((module) => module.module_id === 'analytics')
@@ -87,6 +65,7 @@ function follow(usage: ItemUsage): { view: AnalyticsView; words: string } {
 const filteredTo = (items: string[]): AnalyticsView => ({
   ...DEFAULT_VIEW,
   by: 'work_item',
+  open: true,
   period: 'custom',
   from: '2026-08-13',
   to: '2026-08-16',
@@ -98,7 +77,7 @@ describe('the way to Analytics', () => {
     const usage = tabUsage()
     expect(follow(usage)).toEqual({
       view: filteredTo([usage.work_item_id]),
-      words: 'Open usage report',
+      words: 'Usage',
     })
   })
 
@@ -115,33 +94,22 @@ describe('the way to Analytics', () => {
     expect(follow(usage).view).toEqual({
       ...DEFAULT_VIEW,
       by: 'work_item',
+      open: true,
       filters: { work_item: [usage.work_item_id] },
     })
   })
 
-  it('opens a goal with a few children filtered to the goal and every child', () => {
-    const usage = goalUsage(2)
-    expect(follow(usage)).toEqual({
-      view: filteredTo([usage.work_item_id, child(1), child(2)]),
-      words: 'Open usage report',
-    })
-  })
-
-  it('carries every item while they fit in the address, five ids', () => {
-    const usage = goalUsage(4)
-    const items = [usage.work_item_id, child(1), child(2), child(3), child(4)]
-    // The filter of five ids stands within the route's 240 characters, and a sixth passes them.
-    expect(JSON.stringify(filteredTo(items).filters)).toHaveLength(15 + 39 * 5)
-    expect(15 + 39 * 5).toBeLessThanOrEqual(240)
-    expect(15 + 39 * 6).toBeGreaterThan(240)
-    expect(follow(usage)).toEqual({ view: filteredTo(items), words: 'Open usage report' })
-  })
-
-  it('opens the goal’s own work, and says so, once they do not fit, six ids', () => {
-    const usage = goalUsage(5)
-    expect(follow(usage)).toEqual({
+  it('names a goal alone, whose filter takes in what stands under it', () => {
+    const usage = tabUsage({ scope: 'tree' })
+    const [own] = usage.by_item
+    const children = Array.from({ length: 9 }, (_, index) => ({
+      ...own,
+      work_item_id: `7d3e9a10-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      reference: `MAIN-${100 + index}`,
+    }))
+    expect(follow({ ...usage, by_item: [own, ...children] })).toEqual({
       view: filteredTo([usage.work_item_id]),
-      words: 'Open report without subtasks',
+      words: 'Usage',
     })
   })
 })

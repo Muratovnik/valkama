@@ -15,7 +15,7 @@ import { expectReportAlignment } from './agentsUsageAlignment.ts'
 import { CARD, openCardAnalytics, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { noWorkThisWeek, sixItems } from './served/agentsUsage.ts'
+import { noWorkThisWeek } from './served/agentsUsage.ts'
 import { test } from './test.ts'
 
 interface Box {
@@ -113,7 +113,7 @@ test('the tab opens Analytics filtered to the item, over the days of its work', 
   })
   await page.goto(CARD)
   const section = await openCardAnalytics(page)
-  await section.getByRole('link', { name: 'Open usage report' }).click()
+  await section.getByRole('link', { name: 'Usage', exact: true }).click()
   await expect(page).toHaveURL(/\/modules\/analytics\/global\?state=/u)
   // The app takes the address as the page's own: it opens the page, not the route's recovery.
   const analytics = page.locator('.analytics-page')
@@ -125,6 +125,7 @@ test('the tab opens Analytics filtered to the item, over the days of its work', 
   expect(readAddress(JSON.parse(Buffer.from(state, 'base64url').toString('utf8')))).toEqual({
     ...DEFAULT_VIEW,
     by: 'work_item',
+    open: true,
     period: 'custom',
     from: dayOf(first),
     to: dayOf(last),
@@ -290,34 +291,5 @@ for (const width of [1440, 1024, 390]) {
     console.log(info.annotations.at(-1)?.description)
     await expectNoSilentClipping(page, `who did the work at ${width}px`)
     await page.screenshot(shot(info, `agents-roles-${width}.png`))
-  })
-
-  test(`the way to a goal's own work stands whole at ${width}px`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: 1000 })
-    // Six items do not fit in the page's address, so the link opens the goal's own work.
-    const usage = whoUsage()
-    await serve(page, sixItems(usage))
-    await page.goto(CARD)
-    const section = await openCardAnalytics(page)
-    await section.getByRole('button', { name: 'Usage breakdown' }).click()
-    const link = section.getByRole('link', { name: 'Open report without subtasks' })
-    await link.scrollIntoViewIfNeeded()
-    // The list of who did the work, by its name (`AgentsUsageSummary`).
-    const list = await section
-      .getByRole('list', { name: 'Who did the work' })
-      .evaluate((element) => element.getBoundingClientRect().toJSON() as Box)
-    const { box, size } = await link.evaluate((element) => ({
-      box: element.getBoundingClientRect().toJSON() as Box,
-      size: Number.parseFloat(getComputedStyle(element).fontSize),
-    }))
-    await expectReportAlignment(section, list.left)
-    expect(box.right).toBeLessThanOrEqual(list.right + 0.5)
-    const lines = Math.round((box.bottom - box.top) / (size * 1.25))
-    info.annotations.push({
-      type: 'layout',
-      description: `R4 own ${width}px: list ${brief(list)}, link ${brief(box)} h ${tenth(box.bottom - box.top)} (${lines} line)`,
-    })
-    console.log(info.annotations.at(-1)?.description)
-    await expectNoSilentClipping(page, `the way to the goal's own work at ${width}px`)
   })
 }

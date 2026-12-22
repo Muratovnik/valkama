@@ -3666,9 +3666,11 @@ heading and a sentence saying so on the first screen: the «Agents» tab and «C
 stand only while they have something in them, and a step arriving with the live stream's next
 frame brings its section back with no reload.
 Show time spent, estimated cost and newly processed tokens at the top of
-the card's Analytics tab. Align the first label with the timeline link.
-A goal's timeline opens in Analytics with the goal selected. Keep the
-separate usage report available beside the breakdown. Keep each label with its figure and wrap complete pairs. Use two
+the card's Analytics tab. Align the first label with the first link.
+Two links stand under them, «Usage» («Расход») and «Timeline» («Шкала»), named the same on a
+task, a goal and a stage. The first opens the breakdown by task filtered to the item over the
+days its work spans, the second its timeline over the same days, and for a goal or a stage both
+take in everything under it, as the card's figures do. Keep each label with its figure and wrap complete pairs. Use two
 columns until the figures have room for four. Put any count of unpriced tokens
 directly under the cost it qualifies. Withhold an hourly rate for an
 incompletely priced period and a comparison when either price is incomplete.

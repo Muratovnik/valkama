@@ -12,7 +12,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import InspectorCardUsage from '@/widgets/work-item-inspector/components/InspectorCardUsage.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
+import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { boardItem } from '../fixtures/board.ts'
@@ -33,6 +35,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
+
+/** The Analytics view a card's link opens, as the page reads its own address. */
+const addressed = (href = '') =>
+  readAddress(parsePlatformRoute(new URL(href, 'http://localhost')).state)
 
 /** A goal that spent two hours and 30K tokens, four with what was cancelled under it. */
 const goal = goalRow({
@@ -259,12 +265,26 @@ describe('a goal’s card', () => {
   it('keeps only the primary figures when cancelled work changes nothing', async () => {
     const all = spentOf(7200, 30_000)
     serveGoalVolumes([{ ...goal, spent_with_cancelled: all }])
-    const card = mountSummary(tree(all), { container: true, part: InspectorCardUsage })
+    const usage = tree(all)
+    const card = mountSummary(usage, { container: true, part: InspectorCardUsage })
     await flushPromises()
     expect(card.get('.usage-line').text()).toContain('Agent time')
     expect(card.get('.usage-line').text()).toContain('30K')
     expect(figures()).toEqual([])
-    expect(card.get('a').text()).toBe('Open in Analytics')
+    // The goal's spending, then its timeline, each on its own section of the page.
+    const [spending, timeline] = card
+      .findAll('a')
+      .map((link) => ({ text: link.text(), view: addressed(link.attributes('href')) }))
+    expect([spending.text, timeline.text]).toEqual(['Usage', 'Timeline'])
+    expect(spending.view).toMatchObject({
+      by: 'work_item',
+      open: true,
+      filters: { work_item: [usage.work_item_id] },
+    })
+    expect(timeline.view).toMatchObject({
+      by: 'timeline',
+      timeline: { scope: 'goal', references: [usage.reference] },
+    })
   })
 
   it('does not pair a stale breakdown with a different tree total', async () => {

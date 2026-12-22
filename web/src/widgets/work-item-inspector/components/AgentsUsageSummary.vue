@@ -26,7 +26,6 @@ import UsageAccounts from '@/widgets/work-item-inspector/components/UsageAccount
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import UsageQuota from '@/widgets/work-item-inspector/components/UsageQuota.vue'
 import WorkUsageFailure from '@/widgets/work-item-inspector/components/WorkUsageFailure.vue'
-import { itemAnalyticsLink } from '@/widgets/work-item-inspector/utils/analyticsLink.ts'
 import { contextRows, rereading } from '@/widgets/work-item-inspector/utils/contextRows.ts'
 import type { ContextRow } from '@/widgets/work-item-inspector/utils/contextRows.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
@@ -38,7 +37,6 @@ import {
 import { whoWorked } from '@/widgets/work-item-inspector/utils/whoWorked.ts'
 import type { WhoWorked } from '@/widgets/work-item-inspector/utils/whoWorked.ts'
 
-import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WhyWords from '@/shared/ui/WhyWords.vue'
@@ -91,16 +89,6 @@ const retry = () => {
   if (failed.value) read?.read()
   if (runsFailed.value) runs?.read()
 }
-
-/** The way to the same work on the Analytics page, and words that say how much of it opens. */
-const analytics = computed(() => {
-  if (!usage.value) return null
-  const link = itemAnalyticsLink(usage.value)
-  return {
-    href: link.href,
-    words: link.ownOnly ? t('workItem.usage.inAnalyticsOwn') : t('workItem.usage.inAnalytics'),
-  }
-})
 
 const noData = computed(() => t('workItem.usage.noData'))
 const modelNote = computed(() => (usage.value ? explanations(usage.value, false).unpriced : ''))
@@ -262,13 +250,6 @@ const breakdownTitle = computed(() =>
         :expanded="expanded"
         @details="expanded = !expanded"
       >
-        <ScreenLink
-          v-if="analytics"
-          data-card-analytics="report"
-          class="work-usage-analytics"
-          :href="analytics.href"
-          >{{ analytics.words }}</ScreenLink
-        >
         <p
           v-if="usage"
           class="work-usage-figures"
