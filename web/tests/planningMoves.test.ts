@@ -45,6 +45,7 @@ function setUp(unwritable: string | null = null) {
   const requestMove = vi.fn<(move: { reference: string; state: string }) => void>()
   const moves = usePlanningMoves({
     model,
+    failure: String,
     notice,
     reload,
     requestMove,
@@ -174,7 +175,7 @@ describe('a move from the board', () => {
       state: 'dev',
       expected_revision: 1,
     })
-    expect(notice).toHaveBeenCalledWith('conflict')
+    expect(notice).toHaveBeenCalledWith('Error: conflict')
     read.resolve()
   })
 
@@ -202,7 +203,7 @@ describe('a move from the board', () => {
     moves.place({ reference: 'MAIN-1', state: 'todo' })
     moves.place({ reference: 'MAIN-2', state: 'todo' })
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
-    expect(notice).toHaveBeenCalledWith('work item is at revision 4, not 1')
+    expect(notice).toHaveBeenCalledWith('Error: work item is at revision 4, not 1')
     expect(transition).toHaveBeenCalledOnce()
     read.resolve()
     await vi.waitFor(() => expect(drawn(moves)).toEqual(['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-10']))

@@ -59,6 +59,7 @@ import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
 import PlanningPortfolioFrame from '@/pages/planning/PlanningPortfolioFrame.vue'
 import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
+import { moveFailure } from '@/pages/planning/utils/moveFailure.ts'
 import { readingModel } from '@/pages/planning/utils/readingModel.ts'
 import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
 
@@ -502,6 +503,7 @@ const {
   place: placeItem,
 } = usePlanningMoves({
   model,
+  failure: (error) => moveFailure(error, t),
   notice: (message) => emit('notice', message),
   requestMove: (move) => panel.value?.requestMove(move),
   reload: loadPlanning,

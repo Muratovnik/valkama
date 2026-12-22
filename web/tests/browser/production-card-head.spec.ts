@@ -179,7 +179,7 @@ test('the state chip moves the item from the keyboard and says why the server re
     ])
   const refusal = drawer.locator('.drawer-frame-notices .refusal')
   await expect(refusal).toContainText('Перевод в «Выполнено» не выполнен')
-  await expect(refusal).toContainText('has no closing summary')
+  await expect(refusal).toContainText('Нет итога работы')
   // The chip still names where the item is, and keeps the focus it had.
   await expect(chip).toHaveText('В работе')
   await expect(chip).toBeFocused()

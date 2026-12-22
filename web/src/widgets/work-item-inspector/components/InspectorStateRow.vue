@@ -11,6 +11,10 @@
  * offers only what can be done to it: confirm its close while it awaits that, put it off, cancel
  * it. While it awaits confirmation, «Confirm close» also stands beside its state.
  *
+ * Completing a task with conditions still open is sent without that question: the server
+ * refuses it at this revision, and the refusal says why and leads to the conditions. The
+ * question used to ask for a confirmation of a close that could not happen.
+ *
  * A deferred state shows its terms and reason. A pending question
  * beside the state leads to its answer on Overview.
  *
@@ -182,6 +186,8 @@ function confirmClose() {
   closing?.start('confirm')
 }
 
+const openConditions = computed(() => props.item.checklist.some((step) => !step.done))
+
 function askMove(value: string) {
   const target = props.workflow?.states.find((state) => state.key === value)
   const field = stateMovePrompt(props.item.state?.category, target?.category)
@@ -189,6 +195,10 @@ function askMove(value: string) {
   if (field === 'cancel' || field === 'defer') {
     if (!closing) return false
     closing.start(field, value)
+  } else if (field === 'complete' && openConditions.value) {
+    closing?.dismiss()
+    dismissPrompt()
+    emit('fact', { state: target.key, expected_revision: props.item.revision })
   } else {
     closing?.dismiss()
     prompt.value = {

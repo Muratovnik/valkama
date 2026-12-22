@@ -3584,8 +3584,8 @@ short to scroll that far lets the head back in, with no blank to scroll into.
 When the full head and tabs occupy more than half of the reading area, switching
 sections brings the tabs to the top so records fit below the filters. Preserve a
 partially scrolled head while the reader moves between sections.
-What has to be answered or read wherever the reader is — a refusal in the server's words,
-a failed write, the question before a takeover or before a draft is lost — stands in a
+What has to be answered or read wherever the reader is — a refusal, each of its
+reasons in the reader's language with the step that answers it, a failed write, the question before a takeover or before a draft is lost — stands in a
 band between the bar and the scroller, at full width, however far down the write was made.
 Its height follows what it says and never the scroller. Overview names each
 open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
@@ -3596,8 +3596,11 @@ comment were recorded in the same call on this item, the comment also shows
 the change and its reason. Expand the numbered event there to read the original
 record, then collapse it to continue reading. All changes remain in System events.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
-and a refusal keeps what was chosen with the server's reason under it. Completing a task asks
-next to its state which card will close and in which state. An override is for the revision and
+and a refusal keeps what was chosen with the reason under it. A reason stands in the reader's
+language; the server's own English sentence is shown only for one the interface has no words for,
+on a card, in its windows and after a move on the board. Completing a task asks
+next to its state which card will close and in which state. With a condition still open it asks
+nothing: the refusal stands at once, says «Есть невыполненные условия.» and leads to them. An override is for the revision and
 the refusal shown when it was asked. «Отложить» asks when the
 work comes back and why it waits, which the server takes nothing without. It comes back on a
 day, «До даты»; after a count of new comments, «Новых комментариев», from 1 to 999, every
