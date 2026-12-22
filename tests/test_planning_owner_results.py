@@ -231,6 +231,8 @@ class NamedResultTests(ResultsCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A transcript is read only by its real path, and a temporary folder may be a short name.
+        self.directory = os.path.realpath(self.directory)
         session_transcript._messages.clear()
         self.addCleanup(session_transcript._messages.clear)
         self.enterContext(
