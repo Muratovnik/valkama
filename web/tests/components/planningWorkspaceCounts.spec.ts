@@ -272,6 +272,10 @@ describe('one population above the stage', () => {
     expect(hidden.text()).toContain(
       messages.en.workBrief.hidden.replace('{count}', String(space.length)),
     )
+    // The filter reads titles alone, so the words go on to the finder, which reads the texts.
+    const everywhere = 'Search for “nothing matches this title” in all projects'
+    await getButton(hidden, everywhere).trigger('click')
+    expect(hidden.emitted('find')).toEqual([['nothing matches this title']])
     const reset = hidden
       .findAll<HTMLButtonElement>('button')
       .filter((button) => button.text().startsWith(messages.en.workItem.filter.reset))

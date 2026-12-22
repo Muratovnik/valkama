@@ -487,6 +487,10 @@ const hiddenDescription = computed(() =>
     ? t('workBrief.hidden', { count: countedItems.value.length })
     : undefined,
 )
+/** The filter reads numbers and titles alone; words it finds nothing by go on to the finder, which
+    reads the texts of every project's tasks. */
+const searched = computed(() => filter.value.text.trim())
+const everywhere = computed(() => t('workItem.filter.everywhere.row', { text: searched.value }))
 const scopeTarget = computed(() => bar.value?.scopeTarget ?? null)
 defineExpose({
   scopeTarget,
@@ -573,7 +577,14 @@ defineExpose({
           tabindex="-1"
           :title="filteredTitle"
           :description="hiddenDescription"
-        />
+        >
+          <template
+            v-if="searched"
+            #action
+          >
+            <VButton @click="emit('find', searched)">{{ everywhere }}</VButton>
+          </template>
+        </DataEmptyState>
         <DataEmptyState
           v-else-if="!countedItems.length && !reading && !chainPending"
           :title="emptyTitle"

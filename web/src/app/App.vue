@@ -401,9 +401,7 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   contextReady,
   scope: operatingScope,
   loadContext,
-  refresh: async () => {
-    await moduleStage.value?.refresh()
-  },
+  refresh: async () => moduleStage.value?.refresh(),
   switchScope,
 })
 

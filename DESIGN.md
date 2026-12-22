@@ -2624,6 +2624,8 @@ container included. Every value of every facet at once was a list a real space's
 thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
 value left that row is all the menu holds, one row tall, and Escape takes it away.
+A view whose text finds nothing offers the same press under its words, since the filter reads
+numbers and titles alone and the finder reads the texts too.
 A group's head stays in sight while its values scroll, and
 the label group's head says how the labels picked combine, «all» or «any», where the
 space has two to combine. Where typed text offers that group beside others it stands last, as the
