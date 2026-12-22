@@ -287,8 +287,9 @@ defineExpose({ requestMove })
         class="deferral-detail"
       >
         <VIcon
+          class="deferral-glyph"
           name="clock"
-          :size="16"
+          :size="14"
         />
         <RichText
           :source="deferral"
@@ -379,7 +380,15 @@ defineExpose({ requestMove })
   gap: var(--space-1);
   align-items: baseline;
   min-width: 0;
+
+  /* The type of the reasons under a blocked state (`InspectorHindrances`). */
+  font: var(--font-line);
   overflow-wrap: anywhere;
+}
+
+/* A glyph's baseline is its bottom edge; it stands where a letter's descender ends. */
+.deferral-glyph {
+  margin-bottom: calc(-2 * var(--space-hair));
 }
 
 .state-move-prompt {
