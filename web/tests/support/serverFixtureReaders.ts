@@ -1,12 +1,13 @@
-/**
- * What reads each of the server's answers the web reads (`serverFixtures.test.ts`): the strict
- * validator of the call that reads it, and the answers only an agent reads.
- */
 import {
   validateQuotaAnswer,
   validateQuotaWindowAnswer,
   validateUsageAnswer,
 } from '@/shared/api/analyticsApi.ts'
+/**
+ * What reads each of the server's answers the web reads (`serverFixtures.test.ts`): the strict
+ * validator of the call that reads it, and the answers only an agent reads.
+ */
+import { validateContextAnswer } from '@/shared/api/analyticsContextApi.ts'
 import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import {
@@ -53,6 +54,8 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'analytics-quota.json': validateQuotaAnswer,
   'analytics-quota-window.json': validateQuotaWindowAnswer,
   'analytics-usage.json': validateUsageAnswer,
+  'analytics-usage-item.json': validateUsageAnswer,
+  'analytics-context-item.json': validateContextAnswer,
   'analytics-usage-seat.json': validateUsageAnswer,
   'analytics-usage-account.json': validateUsageAnswer,
   'card.json': (value) => validatePlanningWorkItemPayload(value),

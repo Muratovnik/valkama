@@ -150,7 +150,7 @@ describe('what a value’s panel shows', () => {
   })
 
   it('says a task’s figures, its share of the whole and the models and accounts it ran on', async () => {
-    stubAnalyticsReads((query) => serveUsage(WORLD, query))
+    const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const host = await mountPage({ by: 'work_item', detail: detailOf('work_item', task(1, '').id) })
     const panel = panelOf(host)
     const figures = Object.fromEntries(
@@ -176,6 +176,14 @@ describe('what a value’s panel shows', () => {
     expect(parts).toEqual(named)
     const models = panel.get('[data-part="model"]').findAll('.ranked-label')
     expect(models.map((one) => one.text())).toEqual(['model-01', 'Unknown'])
+    // The panel reads the item alone, as the row it was opened from counts it: a goal's filter
+    // on the page takes in its subtasks, and the panel's figures would then not be the row's.
+    const own = reads.asked.filter((query) => query.has('work_item'))
+    expect(own.length).toBeGreaterThanOrEqual(2)
+    expect(own.map((query) => query.get('work_item_scope'))).toEqual(own.map(() => 'item'))
+    const paged = reads.asked.filter((query) => !query.has('work_item'))
+    expect(paged.length).toBeGreaterThanOrEqual(1)
+    expect(paged.filter((query) => query.has('work_item_scope'))).toEqual([])
   })
 
   it('says what qualifies its figures once, in the «ⓘ» ending their heading, and never as a line', async () => {

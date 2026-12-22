@@ -17,7 +17,9 @@
  * into, or every one while typed text searches them all. Their wait is shown in the menu once it
  * has lasted, and said once for the page (`useReadWaitReport`); a read that failed says so there.
  *
- * A chip names its value as the menu names it, from one list, in the dimensions' order.
+ * A chip names its value as the menu names it, from one list, in the dimensions' order. A goal's
+ * or a stage's says that its subtasks are counted, «Goal MAIN-1 with subtasks: Launch», and is
+ * named by the page's answer (`namedItems`) where it spent nothing itself in the period.
  */
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -30,7 +32,8 @@ import { filterKey, filterValue } from '@/pages/analytics/utils/usageValues.ts'
 
 import { orderFilters } from '@/shared/api/analyticsAddress.ts'
 import { USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
-import type { UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import type { UsageDimension, UsageFilters, UsageGroupValue } from '@/shared/api/analyticsApi.ts'
+import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import type { OptionRow } from '@/shared/ui/choiceControls.ts'
 import type { FacetChip } from '@/shared/ui/FacetFilterChips.vue'
 import type { FacetSource } from '@/shared/ui/facetMenu.ts'
@@ -61,6 +64,8 @@ export function useAnalyticsFilter(input: {
   filter: (dimension: UsageDimension, values: (string | null)[]) => void
   filters: () => UsageFilters
   fits: (next: UsageFilters) => boolean
+  /** The items the page's answer says its filter names. */
+  namedItems: () => readonly UsageGroupValue[]
   /** The dimensions whose values the menu shows, which are read for it. */
   need: (dimensions: UsageDimension[]) => void
   scope: () => string
@@ -72,7 +77,7 @@ export function useAnalyticsFilter(input: {
     const read = input.values().executor
     return Array.isArray(read) ? read : []
   })
-  const { options } = useFilterOptions(words)
+  const { options, treeName } = useFilterOptions(words)
 
   /** What the menu's text holds: a search of the menu alone, which filters nothing. */
   const text = ref('')
@@ -201,6 +206,42 @@ export function useAnalyticsFilter(input: {
     }
   }
 
+  /** The item a chip stands for, as the menu's read or the page's answer names it. */
+  function itemOf(key: string): UsageGroupValue | undefined {
+    const read = input.values().work_item
+    const offered = Array.isArray(read) ? read.map((row) => row.group.work_item) : []
+    return [...offered, ...input.namedItems()].find(
+      (item) => item?.reference && filterKey(item.id) === key,
+    )
+  }
+
+  /**
+   * An item's chip. A goal's or a stage's says that its subtasks are counted, before its title, so
+   * a chip with no room whole drops the word «Goal» and the title's end and keeps those words.
+   */
+  function itemChip(key: string, item: UsageGroupValue) {
+    const tree = treeName(item)
+    if (!tree)
+      return chipOf(
+        'work_item',
+        key,
+        words.valueLabel('work_item', item),
+        words.valueRuns('work_item', item),
+      )
+    const value = item.title ? `${tree.value}: ${item.title}` : tree.value
+    const runs = item.title
+      ? [{ kind: 'text' as const, text: `${tree.value}: ` }, ...titleRuns(item.title)]
+      : null
+    const name = `${tree.lead}${value}`
+    return {
+      key: rowKey('work_item', key),
+      name,
+      removeName: t('analytics.filters.remove', { label: name }),
+      ...(runs ? { runs: [{ kind: 'text' as const, text: tree.lead }, ...runs] } : {}),
+      parts: { lead: tree.lead, value, ...(runs ? { runs } : {}) },
+    }
+  }
+
   /**
    * Each value a filter is set to, named as the menu names it, in the dimensions' order. While its
    * dimension is read, a chip keeps the name it last had, the period before's; before the first
@@ -215,6 +256,8 @@ export function useAnalyticsFilter(input: {
       const read = input.values()[dimension]
       const named = options(dimension, read, keys)
       return keys.map((key): FacetChip => {
+        const item = dimension === 'work_item' ? itemOf(key) : undefined
+        if (item) return itemChip(key, item)
         if (!Array.isArray(read) && key !== filterKey(null)) {
           const kept = previous?.find((one) => one.key === rowKey(dimension, key) && !one.pending)
           if (kept) return kept

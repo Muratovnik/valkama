@@ -15,6 +15,7 @@
  */
 
 import {
+  filterItemsSchema,
   readUsagePayload,
   usageMeasures,
   usageMoment,
@@ -101,6 +102,7 @@ const contextUsageSchema = strictObject({
   /** Over the whole store: the runs the current reading wrote, and those still waiting. */
   reading: strictObject({ runs_current: positiveInt(true), runs_waiting: positiveInt(true) }),
   listing: z.array(listingSchema),
+  filter_items: filterItemsSchema,
 })
 
 const answerSchema = strictObject({

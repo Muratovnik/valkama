@@ -78,7 +78,7 @@ import { figureOf, partialCost, spentOf } from '@/pages/analytics/utils/usageFig
 
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
-import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageDimension, UsageReadFilters } from '@/shared/api/analyticsApi.ts'
 import type { PeriodChartProps, PeriodLayer } from '@/shared/ui/chartGeometry.ts'
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
 import PeriodColumnsTable from '@/shared/ui/PeriodColumnsTable.vue'
@@ -98,7 +98,7 @@ const props = defineProps<{
   before?: BeforeSteps | null
   /** Whether the drawn chart takes the rest of its host's column, its plot growing into it. */
   fill?: boolean
-  filters?: UsageFilters
+  filters?: UsageReadFilters
   /** Whether the period is live, «Now» or «Today»: its chart opens on the step running. */
   live?: boolean
   /** Why the last press here did not narrow the view, in words; empty otherwise. */

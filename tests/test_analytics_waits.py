@@ -194,7 +194,8 @@ class StoredWaitsTests(UsageStore):
         self.assertEqual(report["seconds_by_state"][HOOK], 7)
 
     def test_http_and_cli_apply_time_varying_filters_and_keep_timeline_totals(self) -> None:
-        reference, item = self.item()
+        _, goal = self.item("Goal", kind="goal")
+        reference, item = self.item(parent=goal)
         self.segment("session", 0, 5, item=item, model="first", environment="app")
         self.segment("session", 5, 10, item=item, model="second", environment="terminal")
         run = self.runs["session", ""]
@@ -257,6 +258,14 @@ class StoredWaitsTests(UsageStore):
             {**opts, "environment": ["client:claude:app"], "by": ["tool"]},
         )
         self.assertEqual((200, body), paired)
+        filtered = {name: opts[name] for name in ("from", "to")}
+        by_goal = api.handle_get(
+            self.conn,
+            api.WAITS_PATH,
+            {**filtered, "work_item": [goal], "model": ["first"], "by": ["tool"]},
+        )
+        assert by_goal is not None
+        self.assertEqual(report["seconds_by_state"], by_goal[1]["waits"]["seconds_by_state"])
         self.assertEqual(report["seconds_by_state"], {TOOL: 5})
         [group] = report["groups"]
         self.assertEqual((group["count"], group["holding_measured"], group["held"]), (1, 1, 3))

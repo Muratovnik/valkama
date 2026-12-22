@@ -347,7 +347,7 @@ def read_item_strip(
     with no state supplies the bounds of known missing activity history.
     """
 
-    selected = set(item_tree.below(conn, [item_id]).nodes) if descendants else {item_id}
+    selected = set(item_tree.work_tree(conn, [item_id]).nodes) if descendants else {item_id}
     if visible_item_ids is not None:
         selected = selected.intersection(visible_item_ids) if item_id in visible_item_ids else set()
     strips = read_item_strips(conn, selected, start_at=start_at, end_at=end_at, activity=activity)

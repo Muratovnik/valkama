@@ -51,6 +51,7 @@ _PARAMETERS = frozenset(
         "none",
         "space",
         "listing",
+        "work_item_scope",
         *usage.DIMENSIONS,
     }
 )
@@ -138,7 +139,8 @@ def _usage(
     """What agent work spent in a period: `from`, `to`, `step`, `utc_offset`, `group_by`,
     a filter per dimension, `none`, `compare`, `space`, the one space it is narrowed to,
     named as the other reads that take a space name it, and `listing`, each skill's share of
-    the skill listing beside the rows grouped by `context_source`."""
+    the skill listing beside the rows grouped by `context_source`. `work_item_scope` `item`
+    keeps a `work_item` filter to the items named, without what stands under them."""
 
     _refuse_unknown(parameters, _PARAMETERS)
     request = usage.query(
@@ -153,6 +155,7 @@ def _usage(
         space=_first(parameters, "space"),
         listing=_switch(parameters, "listing"),
         environment_detail=_first(parameters, "environment_detail"),
+        work_item_scope=_first(parameters, "work_item_scope"),
     )
     return {
         "interface_version": ANALYTICS_API_INTERFACE,

@@ -138,7 +138,8 @@ class McpActivityTests(UsageStore):
         self.assertEqual(3, self.activity()["total"]["writes"])
 
     def test_filters_use_the_tasks_projects_and_only_a_proven_cardless_place(self) -> None:
-        _, alpha = self.item(projects=["alpha"])
+        _, goal = self.item("Goal", kind="goal")
+        _, alpha = self.item(projects=["alpha"], parent=goal)
         _, beta = self.item(projects=["beta"])
         _, bare = self.item()
         self.session("placed", self.alpha_root, client="codex")
@@ -155,6 +156,7 @@ class McpActivityTests(UsageStore):
         self.assertEqual(1, self.activity(executor="placed", none="work_item")["total"]["writes"])
         self.assertEqual(1, self.activity(project="alpha", work_item=alpha)["total"]["writes"])
         self.assertEqual(0, self.activity(project="beta", work_item=alpha)["total"]["writes"])
+        self.assertEqual(1, self.activity(work_item=goal)["total"]["writes"])
         self.assertEqual(3, self.activity(space="MAIN")["total"]["writes"])
         self.assertEqual(1, self.activity(space="MAIN", project="alpha")["total"]["writes"])
         with self.assertRaises(usage.UsageQueryError):

@@ -777,6 +777,26 @@ class _Scenario:
                     }
                 )
             ),
+            # The same days filtered to the item, which the answer then names, and what its
+            # context held, the two shapes the page reads one filter in.
+            **{
+                name: self.http(
+                    "/api/analytics/usage?"
+                    + urlencode(
+                        {
+                            "from": "2026-11-09",
+                            "to": "2026-11-11",
+                            "utc_offset": "180",
+                            "work_item": item,
+                            **grouped,
+                        }
+                    )
+                )
+                for name, grouped in (
+                    ("analytics-usage-item", {"group_by": "work_item"}),
+                    ("analytics-context-item", {"group_by": "context_source", "listing": "true"}),
+                )
+            },
             # The day after, by the seat: an account, one known by its weekly reset, an
             # organization's work no sample places, unknown.
             "analytics-usage-seat": self.http(

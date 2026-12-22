@@ -4373,7 +4373,15 @@ under its id. A dimension's values are read when it is stepped into and again fo
 and a filter set has its dimension's read to name its chip; the page used to read all ten at
 once to open its list. Several values of one dimension admit any of them, and the dimensions'
 filters all apply. «Add to filter» in a value's panel adds to the same filter, and an old link
-reads as it did. A chip says its dimension and its value, «Model: model-a»; every chip set is
+reads as it did. A goal or a stage admits the work on everything under it now, cancelled items
+too, by the one tree its card and the Volumes column «Including cancelled» add up, so the three give one sum over
+one period; a stretch of work is on one item, so a session that worked on two of them counts to
+each what it spent there. The menu says «With subtasks» under such a value, and its chip says it
+in place of the dimension, «Goal MAIN-1 with subtasks: Launch» («Цель MAIN-1 с подзадачами:
+Launch»), named by the page's answer where the goal spent nothing itself in the period; with no
+room whole it drops the word «Goal» and the end of its title first. A row of the breakdown and the side panel
+opened from it stay the item's own work, and the panel gives the tree's figures of all time
+under a heading of their own. A chip says its dimension and its value, «Model: model-a»; every chip set is
 shown, and more than one row holds wrap onto the next. Until the first read of its dimension
 names a task, a project or a session, its chip says its dimension and «…» in the room of the
 widest chip, never the value's id, which said «Task: 00000000-0…»; any other value is named

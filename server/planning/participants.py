@@ -186,7 +186,7 @@ def _holdings(conn: sqlite3.Connection, root: str) -> Iterator[tuple[str, str | 
     a holder label carries it or None for the session's own conversation, the label of
     that conversation, and the task's reference."""
 
-    under = json.dumps(sorted(item_tree.below(conn, [root]).nodes))
+    under = json.dumps(sorted(item_tree.work_tree(conn, [root]).nodes))
     for task in conn.execute(_TASKS, (calls.CONFIRMED, model.CONTAINER_KIND, under)):
         reference = model.human_id(str(task["key"]), int(task["number"]))
         if task["session_id"]:

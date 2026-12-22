@@ -150,6 +150,12 @@ export const usagePeriodSchema = strictObject({
   utc_offset: z.number().int().min(-840).max(840),
 })
 
+/**
+ * The items the `work_item` filter names, so a goal with no work of its own in the period, and
+ * so no row, is still named; absent when the filter names none.
+ */
+export const filterItemsSchema = z.array(groupValueSchema).optional()
+
 const usageSchema = strictObject({
   period: usagePeriodSchema,
   group_by: z.array(z.enum(USAGE_DIMENSIONS)).max(2),
@@ -166,6 +172,7 @@ const usageSchema = strictObject({
     unavailable_filters: z.array(z.enum(USAGE_DIMENSIONS)),
   }).optional(),
   unplaced: unplacedSchema,
+  filter_items: filterItemsSchema,
   comparison: strictObject({
     period: strictObject({ from: moment(), to: moment() }),
     total: usageTotalSchema,
@@ -195,10 +202,16 @@ export const pageDimensionOf = (usage: Usage): UsageDimension | null => {
 /** A dimension's admitted values; `null` admits work with no value there ("none"). */
 export type UsageFilters = Partial<Record<UsageDimension, readonly (string | null)[]>>
 
+/**
+ * The filters one read carries. A goal or a stage named by `work_item` stands for everything under
+ * it, as its card counts it; with `itemsAlone` each item stands for its own work, as its row does.
+ */
+export type UsageReadFilters = UsageFilters & { itemsAlone?: boolean }
+
 export interface UsageQuery {
   compare: boolean
   /** The page's filters, and for the quota panel a `seat`'s. */
-  filters: Partial<Record<UsageDimension, readonly (string | null)[]>>
+  filters: UsageReadFilters
   /** A date, the start of that day at `utcOffset`, or a time with its own offset. */
   from: string
   groupBy: readonly UsageDimension[]
@@ -225,6 +238,7 @@ export function usageParameters(query: UsageQuery): URLSearchParams {
   if (query.groupBy.length) parameters.set('group_by', query.groupBy.join(','))
   if (query.groupBy.includes('environment')) parameters.set('environment_detail', 'client')
   appendUsageFilters(parameters, query.filters)
+  if (query.filters.itemsAlone) parameters.set('work_item_scope', 'item')
   if (query.compare) parameters.set('compare', 'true')
   if (query.space) parameters.set('space', query.space)
   return parameters
