@@ -623,7 +623,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `put_off_came` | `reference`, and what came: the moment `until`, the count `comments` or the item `item`, the other two `null` |
 | `cancel_asked` | `reference`, `point` (`cancel_outside` or `cancel_shared`), `title`, `reason` or `null`, `sessions_asked`, `objections` (`[{session, reason}]`), `unanswered` (sessions) |
 | `cancel_consent` | `reference`, `title`, `reason` or `null`: asked of a session at work |
-| `confirm_asked`, `confirm_agent`, `confirm_agent_empty` | `reference`, `cancelled` and `moved_out` (`[{reference, reason}]`), `steps`, `hidden` (lines that did not fit); the agent's two add `summary` or `null` |
+| `confirm_asked`, `confirm_agent`, `confirm_agent_empty` | `reference`, `kind` (`goal` or `stage`; absent on a question asked before it was kept), `cancelled` and `moved_out` (`[{reference, reason}]`), `steps`, `hidden` (lines that did not fit); the agent's two add `summary` or `null` |
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |

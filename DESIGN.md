@@ -3847,10 +3847,26 @@ note's limit, since its words may become either.
 A question of a kind other than a choice of options keeps the same frame, its head, fold, history,
 change of answer and unsent words, and puts its kind's content where the fields stand and its
 kind's answers where Don't answer and Send do: a row of buttons, each writing at one press what it
-says, through the same write as Send. Nobody declines such a question. An answer that cannot be
-taken back asks first, as Don't answer does: its own box says Back, the box beside it says the
-answer in the danger's ink. Reserve room above these buttons to explain the consequences of
-«Cancel» or «Don't do». Each button fits either label. «Later…» opens in
+says, through the same write as Send. Nobody declines such a question. What the
+agent proposes is the row's main button and stands first, named by what it does: «Approve: put
+off until February 1», «Approve: don't do (6)». The day goes as the agent's own; once it has
+come, by the server's clock, the button is unavailable and the reason stands under the answers. The other answers are
+ordinary buttons beside it, so deciding otherwise takes one press too. With «Do» first and the
+main one whatever the agent had proposed, a press meant as agreement took on work it had asked to
+drop. A question nobody proposes an answer to has no main button and nowhere says «Approve». The
+row holds three buttons, and an answer past them stands in the menu after them («More answers»):
+a fourth button went to a line of its own. A line over the buttons, ending where they do, says
+what comes of the proposal, or of the first answer, named, where there is none, and of putting
+off while its choice of a day stands open; every other button says what comes of it in its hint.
+An answer that cancels work asks first, the approved one too, as Don't answer does: its own box
+says Back, the box beside it says the answer in the danger's ink, and the line over them names it
+with what comes of it: «Confirm “Don't do”: the goal and the ticked findings are cancelled». The
+other answers wait meanwhile, since «Approve» alive beside «Go ahead?» read as the way to go
+ahead and gave the opposite answer. One from the menu asks in the two boxes before the
+menu. Each button and the line hold the room of all they can come to say, so asking moves nothing.
+Once answered, the question says how it was decided in place of the answer's own field:
+«Approved: put off until February 1», or «You decided otherwise: do (7)» with «The agent proposed:
+…» under it, and an answer that changed nothing, its work having changed first, says so there too. «Put off…» opens in
 place the choice «Отложить» asks of when work comes back (**Closing work from its card**), with
 the card searched among the open cards of the question's own space: «Until a day», «New comments»,
 both, whichever comes first, or «Until a card closes». Its fields stand on a line, the card beside
@@ -3858,7 +3874,7 @@ the day and the count where the line holds all three and under them where it doe
 «whichever comes first» line stands as that passage says. Beside them the card's field has what the
 day and the count leave, so a long card chosen there is cut by that passage's rule, and choosing
 it moves nothing. «Put off» stands under the fields,
-unavailable with the reason under it until a day from today on, a count from 1 to 999 or a card
+unavailable with the reason under it until a day still to come, a count from 1 to 999 or a card
 is chosen. It stands there whether a reason does or not, and the reason holds the room of every
 reason it can come to say, so a value becoming one the server takes moves nothing but what the
 «whichever comes first» line takes. Beside the fields once its reason went, the press took their
@@ -3867,23 +3883,27 @@ draft. Where the listing names the question's space and project, the head's firs
 around the task's number, the space before it and the project after. A question its task's
 closing withdrew folds on «Question withdrawn: MAIN-12 was closed».
 The kind follows the question's purpose: a review shows the task's outcome under what to check
-and answers Accept or Return to work; a group of findings shows the goal it proposes with its
-conditions, its findings and why, and a goal its description, conditions and how much open work
-stands under it, both answering Do, Later… or Don't do; a task in a goal shows its description,
-its goal by number and title and the goal's conditions, and adds Move out of the goal, or Leave it
-where it was for a task an agent moves into the goal, which stands where it was until then; a
-condition
-shows what is removed and what each rewritten step was and becomes, with the reason, and answers Allow or Keep; a cancel shows what closes, who holds it
-and what the sessions at work answered, and answers Cancel or Keep; a confirmation answers I
-confirm or Leave it open, which says both things the server does on that answer, handing the goal
-to the next session in its space or, with nothing under it, only not closing it; and a return
-answers as a goal does. What Valkama itself asks names its answers in these words, and its card's
-form offers them in these words too: «Делать, позже или не делать?» over Делать, Позже… and Не
-делать, where it read «отложить» over «Позже…» and, in English, «Take it on, put it off, or drop
-it» over Do, Later… and Don't do. It stands under a head that already names its card by number and
+and answers Accept the result or Return to work; a group of findings shows the goal it proposes
+with its conditions, its findings and why, and a goal its description, conditions and how much
+open work stands under it, both answering Do, Put off… or Don't do…; an accepted goal or stage an
+agent asks to put off answers Don't put off, Another date… or Cancel the goal… beside the approved
+day; a task in a goal shows its description, its goal by number and title and the goal's
+conditions, and answers Add to the goal, Put off…, Don't add or Cancel the task…, with Move into
+the goal and Don't move for a task an agent moves in, which stands where it was until then, and
+Move to the state it names and Take out of the goal for one it moves on; a condition shows what is
+removed and what each rewritten step was and becomes, with the reason, and answers Approve the
+change or Don't change the conditions; a cancel shows what closes, who holds it and what the
+sessions at work answered, and answers Cancel, with how many it lists, or Don't cancel; a
+confirmation answers Close the goal, or the stage, or Leave open; and a return, whose time has
+come, answers Take it on, Put off again… or Don't do…. One word names one act on all of them:
+«Approve» is only agreement with what an agent proposes, «Accept the result» only a review's, and
+an answer that leaves things as they are says what stays, where «Keep» meant the conditions on one
+question and the work on another. What Valkama itself asks says what an agent proposes or asks
+for, never that it was done, and names no answers, since the buttons do; its card's form offers
+them in the buttons' words. It stands under a head that already names its card by number and
 title, so it calls that card «this» and says neither again: repeated, the title filled the lines
-a phone shows before «Show all», and the ask at the end folded away under it. The ask follows the
-first sentence, before the agent's reason and what the sessions answered, which may run long. A
+a phone shows before «Show all». What is proposed comes first, before the agent's reason and what
+the sessions answered, which may run long. A
 question of any
 other purpose, or without the field its kind answers in, stays a choice of options. What the
 question does not carry, as a card's outcome or description, is read from its card when the
@@ -3894,14 +3914,15 @@ the goal's place says so, and the question is answered all the same.
 A group's findings are rows with a box each, a question's rows, all ticked at first and none with
 the recommended word, since the server recommends every one. Ticking only ticks. A finding left
 unticked leaves the group and goes back to triage whatever the answer, so every answer sends what
-is ticked, and once any is unticked Do names how many go: «Do: 7». The server takes Do and
-«Later…» only with a finding ticked, so with none ticked both wait for one: they are unavailable,
+is ticked, and the approved Do or Don't do names how many go, «Approve: do (7)», as every answer
+does once any is unticked. The server takes Do and
+Put off only with a finding ticked, so with none ticked both wait for one: they are unavailable,
 and the reason stands under the answers, in a room held for it while the question waits, as it
 stands under an unavailable «Put off», so a tick taken away or given back moves nothing under the
 answers. A choice of a day already open keeps its «Put off» unavailable for the same reason, said
 under that press alone, while the line under the answers keeps only its room: said in both
 places, it read twice on one screen. «Don't do» stays, and drops the whole group.
-«Later…» puts the goal off with the findings ticked, to a day, to new comments, to whichever of
+«Put off…» puts the goal off with the findings ticked, to a day, to new comments, to whichever of
 the two comes first, or until a card closes. «Don't do»
 asks first, as every answer that cancels does. Where open work stands under the goal that the
 question did not ask about, the server refuses it with the list of that work; the list stands

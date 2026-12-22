@@ -9,8 +9,8 @@
  * its comment in its head. Over it stands how many points are still undecided: the question
  * can be sent so, and the agent reads them as undecided, which is said before and not after.
  *
- * A question of a kind other than a choice is answered by its kind's own row (`answers`), in the
- * place of the two answers. The answer that puts the question off opens over that row the choice
+ * A question of a kind other than a choice is answered by its kind's own row (`RequestAnswerRow`)
+ * in the place of the two answers. The answer that puts the question off opens over that row the choice
  * of a day or a card (`RequestLater`), where the press that opened it is. An answer the server
  * refused with the open work it would cancel has that list over the row (`RequestCancelList`),
  * where its asking stands again, and focus goes to the list's first line as it goes to an error.
@@ -19,6 +19,7 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestActions from '@/features/input-requests/components/RequestActions.vue'
+import RequestAnswerRow from '@/features/input-requests/components/RequestAnswerRow.vue'
 import RequestCancelList from '@/features/input-requests/components/RequestCancelList.vue'
 import RequestLater from '@/features/input-requests/components/RequestLater.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
@@ -31,6 +32,7 @@ import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -103,9 +105,10 @@ const { t } = useI18n()
 const laterBlocked = computed(() => props.answers.find((answer) => answer.later)?.blocked)
 /** Where that reason stands, under the answers or under the open choice, which they name. */
 const blockedId = useId()
-const sequenceDecision = computed(() =>
-  Boolean(props.sequenceEntry && props.waiting && props.answers.length),
-)
+/** It waits for one of its kind's answers rather than for its form. */
+const byAnswers = computed(() => props.waiting && props.answers.length > 0)
+const sequenceDecision = computed(() => byAnswers.value && Boolean(props.sequenceEntry))
+const checkBusy = computed(() => props.busy || undefined)
 const sending = computed(
   () =>
     (props.progress === 'writing' || props.progress === 'postponing') &&
@@ -118,7 +121,7 @@ const sendingLater = computed(
 const sendingAnswer = computed(() => sending.value && !sendingLater.value)
 /** Which edge of the scrolling panel it keeps to, for what moves focus clear of it. */
 const edge = computed(() => (props.stuck ? 'end' : undefined))
-const actions = ref<InstanceType<typeof RequestActions> | null>(null)
+const actions = ref<InstanceType<typeof RequestActions | typeof RequestAnswerRow> | null>(null)
 const errorLine = ref<HTMLElement | null>(null)
 const day = ref<InstanceType<typeof RequestLater> | null>(null)
 const list = ref<InstanceType<typeof RequestCancelList> | null>(null)
@@ -172,6 +175,12 @@ defineExpose({
       ref="list"
       :list="listed"
     />
+    <p
+      v-if="sequenceEntry && waiting && !answers.length"
+      class="request-undecided"
+    >
+      {{ t('requests.kinds.effects.record') }}
+    </p>
     <SequenceDecision
       v-if="sequenceDecision && sequenceEntry"
       v-model="sequenceChoice"
@@ -185,32 +194,41 @@ defineExpose({
       @answer="(index, confirmed) => emit('answer', index, confirmed)"
       @refresh="emit('refresh')"
     />
-    <p
-      v-if="sequenceEntry && waiting && !answers.length"
-      class="request-undecided"
-    >
-      {{ t('requests.kinds.effects.record') }}
-    </p>
-    <RequestActions
-      v-if="!sequenceDecision"
-      v-show="!askingCancel"
+    <RequestAnswerRow
+      v-else-if="byAnswers"
       ref="actions"
       :answers="answers"
       :asking="asking"
-      :listed="listed"
       :blocked-id="blockedId"
+      :busy="busy"
+      :disabled="disabled"
+      :later="later"
+      :listed="listed"
+      :sending="sendingAnswer"
+      @answer="(index, confirmed) => emit('answer', index, confirmed)"
+      @way-out="emit('way-out')"
+    >
+      <VButton
+        v-if="refreshable"
+        :aria-disabled="checkBusy"
+        @click="emit('refresh')"
+        >{{ t('requests.checkStatus') }}</VButton
+      >
+    </RequestAnswerRow>
+    <RequestActions
+      v-else
+      v-show="!askingCancel"
+      ref="actions"
       :busy="busy"
       :changing="changing"
       :declinable="declinable"
       :declining="declining"
       :disabled="disabled"
       :dismissable="dismissable"
-      :later="later"
       :sending="sendingAnswer"
       :refreshable="refreshable"
       :send-word="sendWord"
       :waiting="waiting"
-      @answer="(index, confirmed) => emit('answer', index, confirmed)"
       @dismiss="emit('dismiss')"
       @onward="emit('onward')"
       @refresh="emit('refresh')"

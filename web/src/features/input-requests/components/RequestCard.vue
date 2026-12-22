@@ -58,6 +58,7 @@ import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
 import RequestHead from '@/features/input-requests/components/RequestHead.vue'
 import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import { useAnswerChange } from '@/features/input-requests/composables/useAnswerChange.ts'
+import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
 import { useBlockNote } from '@/features/input-requests/composables/useBlockNote.ts'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useKindAnswers } from '@/features/input-requests/composables/useKindAnswers.ts'
@@ -130,7 +131,8 @@ provide(
   editorSubmitAllowed,
   computed(() => !props.sequence),
 )
-const { t, te, d } = useI18n()
+const { t, d } = useI18n()
+const wordsOf = useAnswerWords()
 const uploading = provideEditorUploads()
 const promptId = useId()
 const metaId = useId()
@@ -213,7 +215,7 @@ const inForm = computed(() => waiting.value || changing.value)
 const composed = useComposedText()
 const prompt = computed(() => composed.prompt(request.value))
 /** What the form offers, a purpose's answer named as its buttons name it, which its prompt names. */
-const fields = computed(() => answeredFields(request.value, t, te))
+const fields = computed(() => answeredFields(request.value, t, wordsOf(request.value)))
 /** The decision the draft would replace, also after a conflict was checked. */
 const currentAnswer = computed(() =>
   versionLines(
@@ -279,9 +281,18 @@ const labelledBy = computed(() => (props.standalone ? titleId : metaId))
  * to say.
  */
 const describedBy = computed(() => {
-  if (!inForm.value) return warned.value ? `${outcomeId} ${warningId}` : outcomeId
+  if (!inForm.value) return movedNothing.value ? `${outcomeId} ${warningId}` : outcomeId
   return pastDue.value && request.value.expires_at ? deadlineId : undefined
 })
+/**
+ * The answer was recorded and carried nothing out: as the write's own answer said, or as the write
+ * that waited for it ended, since what it was about had changed before the answer came.
+ */
+const movedNothing = computed(
+  () =>
+    warned.value ||
+    (request.value.status === 'answered' && request.value.action?.outcome === 'dropped'),
+)
 const hasFoot = computed(() =>
   [inForm.value, canRefresh.value, props.standalone, error.value].some(Boolean),
 )
@@ -309,7 +320,7 @@ const errorText = computed(() => {
 /** What the form still held when the question closed some other way: words, and what was chosen. */
 const unsent = computed(() => (inForm.value ? '' : unsentWords(request.value, props.draft)))
 const unsentChosen = computed(() =>
-  inForm.value ? [] : unsentChoices(request.value, props.draft, t, te),
+  inForm.value ? [] : unsentChoices(request.value, fields.value, props.draft, t),
 )
 const change = useAnswerChange({
   busy,
@@ -508,7 +519,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
       :request="request"
       :unsent="unsent"
       :unsent-chosen="unsentChosen"
-      :warned="warned"
+      :warned="movedNothing"
       :warnings="warnings"
       :warning-id="warningId"
     />

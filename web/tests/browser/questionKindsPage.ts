@@ -15,12 +15,17 @@ import { openQuestion } from './questionPage.ts'
 type Request = InputRequestEntry['request']
 type Purpose = NonNullable<Request['purpose']>
 
-const answerField = (...options: string[]): InputRequestField => ({
+/** The field of the answer; `proposed` is the option the agent asks for, as the server marks it. */
+const answerField = (options: string[], proposed?: string): InputRequestField => ({
   id: 'answer',
   label: 'Answer',
   type: 'choice',
   required: true,
-  options: options.map((id) => ({ id, label: `Server ${id}` })),
+  options: options.map((id) => ({
+    id,
+    label: `Server ${id}`,
+    ...(id === proposed ? { recommended: true } : {}),
+  })),
 })
 const underField = (id: string, option: string, required: boolean): InputRequestField => ({
   id,
@@ -51,17 +56,25 @@ const findings: InputRequestField = {
   })),
 }
 
-/** The server's fields of each purpose (`request_model.py`). */
+/**
+ * The server's fields of each purpose (`request_model.py`). A close an agent asks for it marks on
+ * no option: the write that waits (`ACTIONS`) says so.
+ */
 const FIELDS: Record<Purpose, InputRequestField[]> = {
-  review: [answerField('accept', 'return')],
-  confirm: [answerField('confirm', 'leave')],
-  return: [answerField('do', 'later', 'drop'), until, cancels],
-  goal: [answerField('do', 'later', 'drop'), until, cancels],
-  task: [answerField('do', 'later', 'out', 'drop'), until],
-  cancel: [answerField('cancel', 'keep'), underField('cancels', 'cancel', false)],
-  condition: [answerField('allow', 'keep')],
-  consent: [answerField('agree', 'object', 'moved_out')],
-  triage: [answerField('do', 'later', 'drop'), findings, { ...until, required: false }, cancels],
+  review: [answerField(['accept', 'return'])],
+  confirm: [answerField(['confirm', 'leave'])],
+  return: [answerField(['do', 'later', 'drop']), until, cancels],
+  goal: [answerField(['do', 'later', 'drop'], 'do'), until, cancels],
+  task: [answerField(['do', 'later', 'out', 'drop'], 'do'), until],
+  cancel: [answerField(['cancel', 'keep'], 'cancel'), underField('cancels', 'cancel', false)],
+  condition: [answerField(['allow', 'keep'], 'allow')],
+  consent: [answerField(['agree', 'object', 'moved_out'])],
+  triage: [
+    answerField(['do', 'later', 'drop'], 'do'),
+    findings,
+    { ...until, required: false },
+    cancels,
+  ],
 }
 
 /** The write a question is about, as the server reads it out: only what each kind shows. */
@@ -165,6 +178,20 @@ export const everyKind = () => [
     ['review', 'triage', 'goal', 'task', 'condition', 'cancel', 'confirm', 'return'] as const
   ).map((purpose) => ofPurpose(purpose)),
 ]
+
+/** A group the agent asks to put off until this day, or to drop, as the server marks it. */
+export function groupProposing(answer: 'drop' | 'later', change: Partial<Request> = {}, day = '') {
+  const entry = ofPurpose('triage', change)
+  const [, ...rest] = entry.request.fields
+  entry.request.fields = [answerField(['do', 'later', 'drop'], answer), ...rest]
+  const { action: waiting } = entry.request
+  if (waiting)
+    entry.request.action = {
+      ...waiting,
+      proposed: { ...waiting.proposed, answer, ...(day && { until: day }) },
+    }
+  return entry
+}
 
 /**
  * The list open over the board at a width, with the clock under the test's hand. `prepare` adds

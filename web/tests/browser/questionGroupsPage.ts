@@ -48,27 +48,33 @@ export const WAITING = {
 
 export const WORDS = {
   en: {
-    do: 'Do',
-    later: 'Later…',
-    drop: 'Don’t do',
+    approve: (n: number) => `Approve: do (${n})`,
+    later: 'Put off…',
+    drop: 'Don’t do…',
+    dropNone: 'Don’t do (0)…',
+    dropNow: 'Don’t do',
     putOff: 'Put off',
+    again: 'Put off again…',
     ...UNTIL_WORDS.en,
     findings: 'Findings',
     impact: (n: number) => `Also cancels: ${n} · Dependents: 1`,
-    asked: '«Don’t do» — are you sure?',
+    asked: 'Confirm “Don’t do”: the goal and the ticked findings are cancelled.',
     answered: 'You answered',
     tickFirst: 'Tick a finding first, or answer «Don’t do».',
     waitsOn: 'waits on MAIN-314',
   },
   ru: {
-    do: 'Делать',
-    later: 'Позже…',
-    drop: 'Не делать',
+    approve: (n: number) => `Одобрить: делать (${n})`,
+    later: 'Отложить…',
+    drop: 'Не делать…',
+    dropNone: 'Не делать (0)…',
+    dropNow: 'Не делать',
     putOff: 'Отложить',
+    again: 'Отложить снова…',
     ...UNTIL_WORDS.ru,
     findings: 'Находки',
     impact: (n: number) => `Ещё к отмене: ${n} · Зависят: 1`,
-    asked: '«Не делать» — точно?',
+    asked: 'Подтвердите «Не делать»: цель и отмеченные находки будут отменены.',
     answered: 'Вы ответили',
     tickFirst: 'Сначала отметьте находку или ответьте «Не делать».',
     waitsOn: 'ждёт MAIN-314',
@@ -113,6 +119,7 @@ export async function refuse(page: Page, size: GroupScreen, refusal: typeof REFU
   await one.scrollIntoViewIfNeeded()
   await answer(words.drop).click()
   await expect(one.getByRole('alert').filter({ hasText: words.asked })).toBeVisible()
-  await one.getByRole('button', { name: words.drop, exact: true }).last().click()
-  return { one, listed: one.locator('[data-cancel-list]'), refused, requests }
+  const confirm = answer(words.dropNow)
+  await confirm.click()
+  return { one, confirm, listed: one.locator('[data-cancel-list]'), refused, requests }
 }

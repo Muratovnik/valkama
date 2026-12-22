@@ -62,6 +62,7 @@ export type Outcome = 'asked' | 'failed' | 'held' | 'refused' | 'sent'
 function failure(error: unknown) {
   if (!(error instanceof InputRequestError)) return 'mutationError'
   if (error.reason === 'item_closed') return 'taskClosed'
+  if (error.reason === 'deferral') return 'untilRefused'
   return error.status === 409 || error.status === 410 ? 'conflict' : 'mutationError'
 }
 
@@ -275,7 +276,7 @@ export function useRequestWrites(host: {
   )
 
   async function fail(
-    code: 'conflict' | 'mutationError' | 'taskClosed',
+    code: 'conflict' | 'mutationError' | 'taskClosed' | 'untilRefused',
     blocking: boolean,
     right: FocusRight,
   ) {
@@ -393,7 +394,9 @@ export function useRequestWrites(host: {
         await host.failed(right)
       } else {
         if (error_ instanceof InputRequestError) detail.value = error_.detail
-        await fail(failure(error_), true, right)
+        // A day or card the server does not take leaves the question open for another answer.
+        const code = failure(error_)
+        await fail(code, code !== 'untilRefused', right)
       }
       return 'failed'
     } finally {

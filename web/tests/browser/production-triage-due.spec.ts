@@ -165,8 +165,8 @@ for (const { width, locale, under } of CASES) {
     await expect(records.first()).toBeVisible()
     // When returning to the list, keyboard focus must expose
     // the whole action, including when a sticky question title has several lines.
-    const { do: take, later, drop } = ANSWERS[locale]
-    for (const name of [take, later, drop]) {
+    const { approve, later, drop } = ANSWERS[locale]
+    for (const name of [approve(3), later, drop]) {
       const answer = dialog.getByRole('button', { name, exact: true })
       await answer.focus()
       await expect(answer).toBeFocused()

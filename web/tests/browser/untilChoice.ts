@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 
 /*
  * When put-off work comes back (`UntilChoice`), read off the built page: a card's «Put off»
- * stacks its fields, a question's «Later…» sets them on a line. Both are held to one rule for
+ * stacks its fields, a question's «Put off…» sets them on a line. Both are held to one rule for
  * the line that says which of a day and a count comes first, so it lives here once.
  */
 

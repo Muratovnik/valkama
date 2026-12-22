@@ -51,7 +51,7 @@ const { t } = useI18n()
 const reasonId = useId()
 const root = ref<HTMLElement | null>(null)
 /** The first day it can be put off to, as the calendar names it. */
-const { today, refreshDay } = useUntilDay()
+const { firstDay, refreshDay } = useUntilDay()
 const scope = computed(() => ({
   own: props.entry.request.work_item_id,
   space: props.entry.target.space_ref,
@@ -59,7 +59,7 @@ const scope = computed(() => ({
 /** Why it cannot be put off yet; empty once it can. */
 const reason = computed(() => {
   if (props.blocked) return props.blocked
-  const problem = untilProblem(props.value, today.value)
+  const problem = untilProblem(props.value, firstDay.value)
   return problem ? t(problem) : ''
 })
 /** The answer's own reason, whose room the one shown holds too while it is given. */
@@ -93,7 +93,7 @@ defineExpose({
       layout="line"
       :value="value"
       :scope="scope"
-      :today="today"
+      :first-day="firstDay"
       :disabled="fieldsDisabled"
       @update:value="(chosen) => emit('update:value', chosen)"
     />

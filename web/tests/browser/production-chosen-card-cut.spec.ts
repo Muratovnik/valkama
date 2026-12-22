@@ -1,6 +1,6 @@
 /**
  * A card chosen to put work off until, whose number and title are longer than its field, in a
- * question's «Later…» and in the card's «Put off» (DESIGN.md, «Closing work from its card» and
+ * question's «Put off again…» and in the card's «Put off» (DESIGN.md, «Closing work from its card» and
  * «One-line labels»): the field keeps its place and width as the card is chosen, and the chosen
  * words end in an ellipsis where they are cut, whole in the field's hint. Beside the day and the
  * count, from 620px, the field has some 210px, and the words stood cut at its edge with nothing to
@@ -151,7 +151,7 @@ for (const locale of ['ru', 'en'] as const)
   for (const width of WIDTHS) {
     const words = WORDS[locale]
 
-    test(`at ${width}px in ${locale} a long card chosen in «Later…» moves nothing and is cut with its hint`, async ({
+    test(`at ${width}px in ${locale} a long card chosen in «Put off again…» moves nothing and is cut with its hint`, async ({
       page,
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -162,7 +162,7 @@ for (const locale of ['ru', 'en'] as const)
         { prepare: () => searchLong(page) },
       )
       const one = record('Put off by a card')
-      const later = one.getByRole('button', { name: words.later, exact: true })
+      const later = one.getByRole('button', { name: words.again, exact: true })
       await later.click()
       const putOff = one.getByRole('button', { name: words.putOff, exact: true })
       const places = () => placesIn(one, one, words, [putOff, later])

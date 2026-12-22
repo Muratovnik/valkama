@@ -49,9 +49,13 @@ again.
    a finding of priority high or urgent that none shares a topic with is a
    group of one. A finding of another kind, such as an improvement, joins a
    group only when the goal's outcome needs it; otherwise mark it as step 7
-   says. File the goal with `create_work_item`: `kind: "goal"`, a title
-   and a description of what the group achieves, its conditions as `checklist`,
-   and `group` with `items`, your `answer` and `why`. Answer `do`, `later` with
+   says. File the goal with `create_work_item`: `kind: "goal"`, a title that
+   names the subject and not what to do with it (`Findings on the old fork`, not
+   `Drop the findings on the old fork`), a description of what the group
+   achieves, its conditions as `checklist`, and `group` with `items`, your
+   `answer` and `why`. The owner reads the title beside the button that approves
+   your answer, and a title that is itself an order leaves it unclear which of
+   the two the button carries out. Answer `do`, `later` with
    `until`, or `drop` for work that is no longer needed. The tasks move under
    the goal at once; the answer is carried out, or waits for the owner as one
    question, as `waits_for_owner` says.

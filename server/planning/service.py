@@ -860,7 +860,7 @@ def _parent_row(
         # The word a conversion of that task passes with: its place says which it becomes.
         raise model.PlanningError(
             f"{read_model.reference(conn, parent_row)} is a task and holds no children:"
-            f" convert it first, with convert {{to: {_container_word(parent_row)}}} in"
+            f" convert it first, with convert {{to: {closing.container_word(parent_row)}}} in"
             " apply_work_item_changes"
         )
     # Work filed under finished work would read as done before it began.
@@ -2023,18 +2023,12 @@ def _edited_kind(conn: sqlite3.Connection, row: sqlite3.Row, kind: str) -> str:
             " convert {to: task}, and goal or stage follows from the parent"
         )
     if named not in model.TASK_KINDS:
-        word = _container_word(row)
+        word = closing.container_word(row)
         raise model.PlanningError(
             f"an edit changes kind among task, bug and improvement: {reference} becomes a"
             f" {word} with convert {{to: {word}}}"
         )
     return model.work_item_kind(named)
-
-
-def _container_word(row: sqlite3.Row) -> str:
-    """What a task becomes when converted where it stands: a stage under a parent, else a goal."""
-
-    return "stage" if row["parent_id"] else "goal"
 
 
 def _edited(row: sqlite3.Row, updates: list[str], parameters: list[object]) -> str | None:
@@ -3079,11 +3073,11 @@ def _ask_about_put_off(
         purpose="goal",
         prompt=composed.question(
             "put_off_asked",
-            f"An agent puts off {reference}, an accepted {_container_word(row)}:"
+            f"An agent puts off {reference}, an accepted {closing.container_word(row)}:"
             f" {model.sentence(row['title'])} Until {until}. Its reason: {model.sentence(why)}"
             " Keep it, put it off, or drop it.",
             reference=reference,
-            kind=_container_word(row),
+            kind=closing.container_word(row),
             title=str(row["title"]),
             until=condition.named,
             comments=condition.comments,
@@ -3538,7 +3532,10 @@ def _close_asked(
             + " Confirm it, or leave it open."
         )
     key = "confirm_agent" if waits else "confirm_agent_empty"
-    return closing.prompt(reference, part, steps, head=head, key=key, summary=done or None)
+    # A stage the agent closes itself (`_goal_close`), so what waits here is always a goal.
+    return closing.prompt(
+        reference, part, steps, kind="goal", head=head, key=key, summary=done or None
+    )
 
 
 def _ask_about_close(
@@ -5159,7 +5156,7 @@ def _ask_about_steps(
     lines += [f"- «{entry['from']}» → «{entry['to']}»" for entry in rewritten]
     prompt, _ = closing.bounded_prompt(
         reference,
-        f"An agent changes the steps of {reference}, a {_container_word(row)}:"
+        f"An agent changes the steps of {reference}, a {closing.container_word(row)}:"
         f" {model.sentence(row['title'])}",
         lines,
         f"Its reason: {model.sentence(action.reason)}{_STEPS_ASKED}",
@@ -5172,7 +5169,7 @@ def _ask_about_steps(
             "steps_asked",
             prompt,
             reference=reference,
-            kind=_container_word(row),
+            kind=closing.container_word(row),
             title=str(row["title"]),
             removed=removed,
             rewritten=rewritten,

@@ -468,7 +468,7 @@ class NoStepsTests(Tree):
             "cancelled": [{"reference": f"MAIN-{n}", "reason": "x" * 90} for n in range(200)],
             "moved_out": [],
         }
-        asked = closing.prompt("MAIN-3", part, ["a step"])
+        asked = closing.prompt("MAIN-3", part, ["a step"], kind="stage")
         text = asked.text
         self.assertLessEqual(len(text), closing.PROMPT_LIMIT)
         shown = text.count("\n- MAIN-")
@@ -481,6 +481,7 @@ class NoStepsTests(Tree):
         self.assertEqual(
             {
                 "reference": "MAIN-3",
+                "kind": "stage",
                 "cancelled": part["cancelled"][:shown],
                 "moved_out": [],
                 "steps": [],

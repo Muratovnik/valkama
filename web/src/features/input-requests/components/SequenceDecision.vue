@@ -4,6 +4,7 @@ import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
+import { answerKey } from '@/features/input-requests/utils/questionRecord.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 
@@ -21,12 +22,13 @@ const props = defineProps<{
   sending: boolean
 }>()
 const emit = defineEmits<{ answer: [index: number, confirmed: boolean]; refresh: [] }>()
-const { t, te } = useI18n()
+const { t } = useI18n()
 const selected = defineModel<string>({ default: '' })
 const offered = computed(() =>
   props.answers.map((answer) => ({
-    label: answer.label,
-    value: String(answer.answer.answer),
+    // Send is the second press here, so only the choice of a day asks for more («…»).
+    label: answer.approves || answer.later ? answer.label : answer.word,
+    value: answerKey(answer),
     disabled: Boolean(answer.blocked),
     description: answer.blocked,
   })),
@@ -34,12 +36,6 @@ const offered = computed(() =>
 const index = computed(() => offered.value.findIndex((option) => option.value === selected.value))
 const choice = computed(() => props.answers[index.value])
 const blocked = computed(() => props.answers.find((answer) => answer.blocked)?.blocked)
-const effect = computed(() => {
-  const request = props.entry.request
-  const name = `requests.kinds.effects.${request.purpose}.${selected.value}`
-  const values = { reference: request.reference, answer: choice.value?.label ?? '' }
-  return t(te(name) ? name : 'requests.kinds.effects.selected', values)
-})
 watch([() => requestIdentity(props.entry), () => props.entry.request.revision], () => {
   selected.value = ''
 })
@@ -80,11 +76,11 @@ function send() {
       {{ blocked }}
     </p>
     <p
-      v-if="choice"
+      v-if="choice?.effect"
       class="sequence-line"
       role="status"
     >
-      {{ effect }}
+      {{ choice.effect }}
     </p>
     <RequestButtons
       v-if="!choice?.later"

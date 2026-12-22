@@ -62,7 +62,11 @@ function taskQuestion(): InputRequestEntry {
   const entry = validateInputRequestDetail(structuredClone(proposed))
   const [answer, until] = entry.request.fields
   if (!answer || !until) throw new Error('the question lost a field')
-  const options = ['do', 'later', 'out', 'drop'].map((id) => ({ id, label: `Server ${id}` }))
+  const options = ['do', 'later', 'out', 'drop'].map((id) => ({
+    id,
+    label: `Server ${id}`,
+    ...(id === 'do' ? { recommended: true } : {}),
+  }))
   return {
     ...entry,
     request: {
@@ -197,7 +201,7 @@ it('keeps the review decision available with the full outcome folded', async () 
   expect(details.isVisible()).toBe(false)
   expect(wrapper.text()).toContain('Can the export be accepted?')
   const accept = present(
-    wrapper.findAll('button').find((button) => button.text() === 'Accept'),
+    wrapper.findAll('button').find((button) => button.text() === 'Accept the result'),
     'Accept review',
   )
   expect(accept.isVisible()).toBe(true)
@@ -270,8 +274,8 @@ describe('a question about a task in a goal', () => {
     expect(said(part(wrapper, 'goal'))).toBe(line)
     expect(part(wrapper, 'conditions').exists()).toBe(false)
     expect(part(wrapper, 'description').text()).toBe('Deliver the export.')
-    const press = wrapper.findAll('button').find((button) => button.text() === 'Do')
-    await present(press, 'button Do').trigger('click')
+    const press = wrapper.findAll('button').find((button) => button.text() === 'Approve: do')
+    await present(press, 'the approving button').trigger('click')
     await flushPromises()
     expect(vi.mocked(answerInputRequest).mock.calls.map(([, values]) => values)).toEqual([
       { answer: 'do' },

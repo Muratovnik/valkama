@@ -292,7 +292,7 @@ describe('the server fixtures of composed texts', () => {
   // The service's English names the answers an agent sends and the card's title, which the
   // interface says in its own words under the head that already names that card.
   it.each([
-    ['request-proposed-goal.json', 'An agent proposes this goal. Do it, later, or don’t do it?'],
+    ['request-proposed-goal.json', 'An agent proposes this goal.'],
     ['request-triage-group.json', 'Group of 2 items'],
   ])('%s says the question the service asked, in the interface’s words', (name, en) => {
     const request = validateInputRequestDetail(readServerFixture(name)).request

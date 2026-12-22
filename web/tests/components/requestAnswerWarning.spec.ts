@@ -133,6 +133,29 @@ describe('an answer that carried nothing out', () => {
     }
   })
 
+  it('says so on every read of an answer whose waiting write no longer applied', async () => {
+    const wrapper = card('ru')
+    const waited = {
+      id: '99999999-9999-4999-8999-999999999990',
+      point: 'cancel_outside',
+      asked_by: 'claude (session 3c9e0000)',
+      asked_at: '2026-10-24T09:00:00Z',
+      reason: null,
+      proposed: {},
+    } as const
+    // Given in another window: nothing but the question's own record says what came of it.
+    await wrapper.setProps({ entry: answered({ action: { ...waited, outcome: 'carried_out' } }) })
+    expect(warning(wrapper).exists()).toBe(false)
+    await wrapper.setProps({
+      entry: answered({ revision: 3, action: { ...waited, outcome: 'dropped' } }),
+    })
+    expect(warning(wrapper).text()).toBe(
+      'Этот вопрос больше не относится к TASK-7: ответ записан, но ничего не изменил.',
+    )
+    const described = wrapper.get('article').attributes('aria-describedby') ?? ''
+    expect(described.split(' ')).toContain(warning(wrapper).attributes('id'))
+  })
+
   it('still says so after a read of the list replaces the answer’s record', async () => {
     vi.mocked(answerInputRequest).mockResolvedValueOnce(answered({ warnings: [WARNING] }))
     const wrapper = card()

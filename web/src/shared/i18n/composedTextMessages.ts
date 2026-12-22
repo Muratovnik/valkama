@@ -6,59 +6,53 @@
  * (`optionActionText.ts`). Each English line says
  * what the service's own
  * English text says, in the interface's words: a step of a goal or stage is a condition, as
- * everywhere on the screen, and a question names its answers in the words of the controls that
- * answer it (`questionKindMessages.ts`), not by the options the service offers an agent.
+ * everywhere on the screen, and a question says what an agent proposes or asks for, never that
+ * it was done: nothing is until the answer. What the answers are, their own controls say
+ * (`answerWordMessages.ts`), so a question repeats none of them.
  *
  * A question stands under a head that names its card by number and title, and on its card under
  * the card's own, so it calls that card «this» and says neither again; another card, such as a
- * task's goal, it names by number. Its ask follows its first sentence and comes before the
- * agent's own words, so that a long reason folds away under «Show all» and the ask stays in
- * sight. A title, a reason, a summary and a condition's text are the agent's words and come in
- * as values, as written. `composedText.ts` puts the lines together.
+ * task's goal, it names by number. What is proposed comes before the agent's own words, so that
+ * a long reason folds away under «Show all» and the proposal stays in sight. A title, a reason, a
+ * summary and a condition's text are the agent's words and come in as values, as written.
+ * `composedText.ts` puts the lines together.
  */
 export const composedTextMessages = {
   en: {
     question: {
-      task_filed:
-        'An agent files this task in {goal}. Do it, later, move out of the goal, or don’t do it?',
-      task_moved_in:
-        'An agent moves this task into {goal}. Do it, later, leave it where it was, or don’t do it?',
-      task_moved_to:
-        'An agent moves this task, lying in {goal}, to {state}. Do it and move it there, later, move out of the goal, or don’t do it?',
-      goal_proposed: 'An agent proposes this goal. Do it, later, or don’t do it?',
-      goal_came_back: 'This goal came back from being put off. Do it, later, or don’t do it?',
+      task_filed: 'An agent proposes adding this task to {goal}.',
+      task_moved_in: 'An agent proposes moving this task into {goal}.',
+      task_moved_to: 'An agent proposes moving this task to “{state}”. It stands in {goal}.',
+      goal_proposed: 'An agent proposes this goal.',
+      goal_came_back: 'This goal was put off, and its time has come. What next?',
       put_off_asked: {
-        goal: 'An agent puts off this accepted goal until {until}. Do it, later, or don’t do it? Its reason: {reason}',
+        goal: 'An agent proposes putting off this accepted goal until {until}. Its reason: {reason}',
         stage:
-          'An agent puts off this accepted stage until {until}. Do it, later, or don’t do it? Its reason: {reason}',
+          'An agent proposes putting off this accepted stage until {until}. Its reason: {reason}',
       },
       put_off_came: {
-        until: 'Put off until {until}; that has come. Do it, later, or don’t do it?',
-        item: 'Put off until {item} closed; that has come. Do it, later, or don’t do it?',
-        comments: 'Put off until {comments}; that has come. Do it, later, or don’t do it?',
+        until: 'Put off until {until}, and that has come. What next?',
+        item: 'Put off until {item} closed, and it has. What next?',
+        comments: 'Put off until {comments}, and they have come. What next?',
       },
       cancel_asked: {
-        cancel_outside: 'An agent cancels this, filed outside its own work.',
-        cancel_shared: 'An agent cancels this, which other sessions work on.',
+        cancel_outside: 'An agent asks to cancel this work, filed outside its own.',
+        cancel_shared: 'An agent asks to cancel this work, which other sessions work on.',
         reason: 'Its reason: {reason}',
         sessions: 'The sessions are asked as well, and their answers show here.',
         objects: '{session} objects: {reason}',
         unanswered: 'Not every session answered within a day: {sessions} did not.',
-        ask: 'Cancel it, or keep it?',
       },
       cancel_consent: {
-        head: "Another session's agent cancels this, work you take part in.",
+        head: "Another session's agent asks to cancel this, work you take part in.",
         reason: 'Its reason: {reason}',
         ask: 'Answer agree, object with a reason, or move your work out of it with move_out and answer moved_out.',
       },
       confirm: {
-        asked:
-          'All work under it is closed: confirm it, or leave it to the next session that takes work in this space.',
-        agent: 'An agent confirms it: all work under it is closed',
-        agent_empty: 'An agent closes it, though it has nothing under it',
+        asked: 'All work under it is closed. Can it be closed too?',
+        agent: 'An agent proposes closing it: all work under it is closed',
+        agent_empty: 'An agent proposes closing it, though it has nothing under it',
         summary: ', and its summary says: {summary}',
-        agentAsk: 'Confirm it, or leave it to the next session that takes work in this space.',
-        emptyAsk: 'Confirm it, or leave it open.',
         cancelled: 'Cancelled:',
         moved_out: 'Moved out:',
         steps: 'Its conditions:',
@@ -67,9 +61,8 @@ export const composedTextMessages = {
           '({n} more line not shown: see the card) | ({n} more lines not shown: see the card)',
       },
       steps_asked: {
-        goal: 'An agent changes the conditions of this goal.',
-        stage: 'An agent changes the conditions of this stage.',
-        ask: 'Allow it, or keep the conditions as they are?',
+        goal: 'An agent proposes changing the conditions of this goal.',
+        stage: 'An agent proposes changing the conditions of this stage.',
         removed: 'remove «{text}»',
         reason: 'Its reason: {reason}',
       },
@@ -98,6 +91,7 @@ export const composedTextMessages = {
     until: {
       comments: '{n} new comment | {n} new comments',
       either: '{until} or {comments}, whichever comes first',
+      item: '{item} closes',
     },
     watch: {
       state: 'when {reference} comes to {state}',
@@ -165,47 +159,38 @@ export const composedTextMessages = {
   },
   ru: {
     question: {
-      task_filed:
-        'Агент добавляет эту задачу в {goal}. Делать, позже, вынести из цели или не делать?',
-      task_moved_in:
-        'Агент переносит эту задачу в {goal}. Делать, позже, оставить, где была, или не делать?',
-      task_moved_to:
-        'Агент переводит эту задачу из {goal} в состояние «{state}». Делать и перевести, позже, вынести из цели или не делать?',
-      goal_proposed: 'Агент предлагает эту цель. Делать, позже или не делать?',
-      goal_came_back: 'Цель вернулась после того, как её отложили. Делать, позже или не делать?',
+      task_filed: 'Агент предлагает добавить эту задачу в {goal}.',
+      task_moved_in: 'Агент предлагает перенести эту задачу в {goal}.',
+      task_moved_to: 'Агент предлагает перевести эту задачу в «{state}». Она стоит в {goal}.',
+      goal_proposed: 'Агент предлагает эту цель.',
+      goal_came_back: 'Цель была отложена, и её срок настал. Что с ней делать?',
       put_off_asked: {
-        goal: 'Агент откладывает эту принятую цель до {until}. Делать, позже или не делать? Причина: {reason}',
-        stage:
-          'Агент откладывает этот принятый этап до {until}. Делать, позже или не делать? Причина: {reason}',
+        goal: 'Агент предлагает отложить эту принятую цель до {until}. Причина: {reason}',
+        stage: 'Агент предлагает отложить этот принятый этап до {until}. Причина: {reason}',
       },
       put_off_came: {
-        until: 'Отложено до {until}, и этот срок настал. Делать, позже или не делать?',
-        item: 'Отложено до закрытия {item}, и это время настало. Делать, позже или не делать?',
-        comments: 'Отложено до {comments}, и это условие выполнено. Делать, позже или не делать?',
+        until: 'Отложено до {until}, и этот срок настал. Что делать дальше?',
+        item: 'Отложено до закрытия {item}, и она закрыта. Что делать дальше?',
+        comments: 'Отложено до {comments}, и они появились. Что делать дальше?',
       },
       cancel_asked: {
-        cancel_outside: 'Агент отменяет эту работу, заведённую вне его собственной.',
-        cancel_shared: 'Агент отменяет эту работу, а над ней работают и другие сессии.',
+        cancel_outside: 'Агент просит отменить эту работу, заведённую вне его собственной.',
+        cancel_shared: 'Агент просит отменить эту работу, а над ней работают и другие сессии.',
         reason: 'Причина: {reason}',
         sessions: 'Сессии тоже спрошены, их ответы появятся здесь.',
         objects: '{session} возражает: {reason}',
         unanswered: 'Не все сессии ответили за сутки; не ответили: {sessions}.',
-        ask: 'Отменить или оставить?',
       },
       cancel_consent: {
-        head: 'Агент другой сессии отменяет эту работу, в которой вы участвуете.',
+        head: 'Агент другой сессии просит отменить эту работу, в которой вы участвуете.',
         reason: 'Причина: {reason}',
         ask: 'Ответьте agree, возразите с причиной или вынесите свою работу через move_out и ответьте moved_out.',
       },
       confirm: {
-        asked:
-          'Вся работа внутри закрыта: подтвердить или оставить следующей сессии, которая возьмёт работу в этом пространстве?',
-        agent: 'Агент подтверждает: вся работа внутри закрыта',
-        agent_empty: 'Агент закрывает, хотя внутри нет работы',
+        asked: 'Вся работа внутри закрыта. Закрыть и саму карточку?',
+        agent: 'Агент предлагает закрыть: вся работа внутри закрыта',
+        agent_empty: 'Агент предлагает закрыть, хотя внутри нет работы',
         summary: ', итог агента: {summary}',
-        agentAsk:
-          'Подтвердить или оставить следующей сессии, которая возьмёт работу в этом пространстве?',
-        emptyAsk: 'Подтвердить или оставить открытой?',
         cancelled: 'Отменено:',
         moved_out: 'Вынесено:',
         steps: 'Условия:',
@@ -214,9 +199,8 @@ export const composedTextMessages = {
           '(не показана ещё {n} строка: см. карточку) | (не показаны ещё {n} строки: см. карточку) | (не показано ещё {n} строк: см. карточку)',
       },
       steps_asked: {
-        goal: 'Агент меняет условия этой цели.',
-        stage: 'Агент меняет условия этого этапа.',
-        ask: 'Разрешить или оставить условия как есть?',
+        goal: 'Агент предлагает изменить условия этой цели.',
+        stage: 'Агент предлагает изменить условия этого этапа.',
         removed: 'снять «{text}»',
         reason: 'Причина: {reason}',
       },
@@ -245,6 +229,7 @@ export const composedTextMessages = {
     until: {
       comments: '{n} нового комментария | {n} новых комментариев | {n} новых комментариев',
       either: '{until} или {comments} — что наступит раньше',
+      item: 'закрытия {item}',
     },
     watch: {
       state: 'когда {reference} перейдёт в «{state}»',

@@ -6,10 +6,11 @@
 export const questionRecordMessages = {
   en: {
     record: {
-      asked: '«{answer}» — are you sure?',
+      asked: 'Confirm “{deed}”: {effect}',
+      askedBare: 'Confirm “{deed}”.',
       laterName: 'When to come back to the question',
       putOff: 'Put off',
-      untilPast: 'Choose today or a later day.',
+      untilPast: 'That day has come. Choose a later one.',
       untilCount: 'Count from 1 to 999 new comments.',
       withdrawn: 'Question withdrawn: {reference} was closed',
       menu: 'Question actions',
@@ -29,10 +30,11 @@ export const questionRecordMessages = {
   },
   ru: {
     record: {
-      asked: '«{answer}» — точно?',
+      asked: 'Подтвердите «{deed}»: {effect}',
+      askedBare: 'Подтвердите «{deed}».',
       laterName: 'Когда вернуться к вопросу',
       putOff: 'Отложить',
-      untilPast: 'Выберите сегодняшний или более поздний день.',
+      untilPast: 'Этот день уже наступил. Выберите более поздний.',
       untilCount: 'Число новых комментариев — от 1 до 999.',
       withdrawn: 'Вопрос снят: {reference} закрыта',
       menu: 'Действия с вопросами',

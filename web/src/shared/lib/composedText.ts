@@ -19,7 +19,6 @@ const Q = 'composed.question'
 const D = 'composed.decision'
 const W = 'composed.watch'
 const REMOVED = `${Q}.steps_asked.removed`
-const STEPS_ASK = `${Q}.steps_asked.ask`
 /** The end of a sentence an agent wrote: a stop, a question or exclamation mark or an ellipsis. */
 const SENTENCE_END = /[.!?…]["'»”’)\]]*$/u
 
@@ -27,6 +26,29 @@ const SENTENCE_END = /[.!?…]["'»”’)\]]*$/u
 function sentence(text: string): string {
   const said = text.trim()
   return SENTENCE_END.test(said) ? said : `${said}.`
+}
+
+/** A day or a time, as the service writes one. */
+const MOMENT = /^\d{4}-\d{2}-\d{2}(?:T|$)/u
+/** A count of new comments, alone or beside a moment in either order. */
+const COMMENTS = /^(\d+) comments?$/u
+const EITHER = ' or '
+
+/** A moment as the reader reads it, or the close of the card work waits on. */
+function waited(value: string | null, say: Say, moment: MomentWords): string | null {
+  if (value === null) return null
+  return MOMENT.test(value) ? moment(value) : say('composed.until.item', { item: value })
+}
+
+/**
+ * What put-off work waits for as the service reads it, `2026-12-01`, `3 comments`, both, or a
+ * card's number, said after «until».
+ */
+export function untilText(value: string, say: Say, moment: MomentWords): string {
+  const parts = value.split(EITHER)
+  const counted = parts.map((part) => COMMENTS.exec(part)?.[1]).find(Boolean)
+  const named = parts.find((part) => !COMMENTS.test(part)) ?? null
+  return putOffUntil(say, waited(named, say, moment), counted ? Number(counted) : null)
 }
 
 /**
@@ -72,18 +94,16 @@ function agentConfirms(
   values: Confirmation & { summary: string | null },
 ): string {
   const summary = values.summary ? say(`${Q}.confirm.summary`, { summary: values.summary }) : ''
-  const ask = say(`${Q}.confirm.${head === 'agent' ? 'agentAsk' : 'emptyAsk'}`)
-  const said = say(`${Q}.confirm.${head}`, { reference: values.reference })
-  const first = `${sentence(said + summary)} ${ask}`
+  const first = sentence(say(`${Q}.confirm.${head}`) + summary)
   return [first, ...confirmationLines(say, values)].join('\n')
 }
 
 /**
- * A cancel the owner decides on: what the agent does, the ask, then the agent's reason and what
- * the sessions at work said, which can run long and fold away without taking the ask with them.
+ * A cancel the owner decides on: what the agent asks for, then its reason and what the sessions
+ * at work said, which can run long and fold away.
  */
 function cancelAsked(say: Say, values: Extract<PromptMessage, { key: 'cancel_asked' }>['values']) {
-  const parts = [say(`${Q}.cancel_asked.${values.point}`), say(`${Q}.cancel_asked.ask`)]
+  const parts = [say(`${Q}.cancel_asked.${values.point}`)]
   if (values.reason)
     parts.push(say(`${Q}.cancel_asked.reason`, { reason: sentence(values.reason) }))
   if (values.sessions_asked) parts.push(say(`${Q}.cancel_asked.sessions`))
@@ -166,7 +186,7 @@ function promptText(
     case 'put_off_asked': {
       const { kind, reason, until, comments } = message.values
       return say(`${Q}.put_off_asked.${kind}`, {
-        until: putOffUntil(say, until, comments),
+        until: putOffUntil(say, waited(until, say, moment), comments),
         reason: sentence(reason),
       })
     }
@@ -189,10 +209,7 @@ function promptText(
       return parts.join(' ')
     }
     case 'confirm_asked': {
-      return [
-        say(`${Q}.confirm.asked`, { reference: message.values.reference }),
-        ...confirmationLines(say, message.values),
-      ].join('\n')
+      return [say(`${Q}.confirm.asked`), ...confirmationLines(say, message.values)].join('\n')
     }
     case 'confirm_agent': {
       return agentConfirms(say, 'agent', message.values)
@@ -202,9 +219,8 @@ function promptText(
     }
     case 'steps_asked': {
       const { kind, removed, rewritten, reason } = message.values
-      const head = say(`${Q}.steps_asked.${kind}`)
       return [
-        `${head} ${say(STEPS_ASK)}`,
+        say(`${Q}.steps_asked.${kind}`),
         ...removed.map((text) => `- ${say(REMOVED, { text })}`),
         ...rewritten.map((entry) => `- «${entry.from}» → «${entry.to}»`),
         say(`${Q}.steps_asked.reason`, { reason: sentence(reason) }),

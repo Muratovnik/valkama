@@ -40,7 +40,7 @@ const until = ref('')
 const reason = ref('')
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.item.work_item_id)
 const error = ref('')
-const { today, refreshDay } = useUntilDay()
+const { firstDay, refreshDay } = useUntilDay()
 const hintId = useId()
 
 function resetDraft() {
@@ -59,7 +59,7 @@ watch(
 
 /** Why it cannot be put off yet; empty once it can. */
 const blocked = computed(() => {
-  const problem = untilProblem(until.value, today.value)
+  const problem = untilProblem(until.value, firstDay.value)
   if (problem) return t(problem)
   return reason.value.trim() ? '' : t('workItem.closeActions.defer.reasonMissing')
 })
@@ -108,7 +108,7 @@ async function submit() {
         v-model:value="until"
         layout="stack"
         :scope="scope"
-        :today="today"
+        :first-day="firstDay"
         :disabled="busy"
       />
       <VTextInput

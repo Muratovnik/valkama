@@ -63,7 +63,7 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
   await question.getByRole('button', { name: 'Task outcome', exact: true }).press('Enter')
   await expect(question.getByText(done)).toBeVisible()
   expect(requests.writes).toHaveLength(0)
-  await question.getByRole('button', { name: 'Accept', exact: true }).press('Enter')
+  await question.getByRole('button', { name: 'Accept the result', exact: true }).press('Enter')
   await expect(question.locator('.request-state')).toContainText('You answered')
   expect(requests.writes).toMatchObject([
     {
