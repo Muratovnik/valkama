@@ -2,8 +2,9 @@
 /**
  * What is known of an entry's way to an agent's session: folded, one line per recipient. A
  * failed queue attempt and a wake the hourly limit held back stand outside the fold, since
- * they decide whether to do anything about it. A recipient nothing confirms (`unconfirmed`, from `noticeRecipients.ts`) is said in the
- * fold's own words, so it is told apart from an entry meant for nobody, which shows nothing.
+ * they decide whether to do anything about it. A recipient nothing confirms (`unconfirmed`,
+ * from `noticeRecipients.ts`) is said in the fold's own words, so it is told apart from an
+ * entry meant for nobody, which shows nothing.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

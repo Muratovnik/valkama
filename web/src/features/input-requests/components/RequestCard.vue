@@ -317,11 +317,11 @@ const changeFact = computed(() => {
   if (props.itemClosed) return t('requests.reopenToChange')
   return request.value.answer_version >= ANSWER_VERSION_LIMIT ? t('requests.versionLimit') : ''
 })
-/** The error says the draft is kept only when there is one to keep. */
 /** In the card alone: in the list of what waits, an answer just sent needs no such line. */
 const unconfirmed = computed(() =>
   props.standalone || props.itemClosed ? [] : unconfirmedAsker(request.value),
 )
+/** The error says the draft is kept only when there is one to keep. */
 const errorText = computed(() => {
   const kept = hasDraft(props.draft) ? '' : 'Bare'
   return error.value
