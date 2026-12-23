@@ -282,6 +282,21 @@ const waitingSchema = strictObject({
   sessions: z.array(waitingSessionSchema).nullable(),
 }).refine((waiting) => waiting.count === waiting.answer + waiting.accept, 'Invalid waiting count')
 
+/**
+ * A goal or stage the person holds until their word to start: `open_tasks` stand under it at any
+ * depth, `since` is when it was held, and `waits_on` the nearest one over it that is held too.
+ */
+const startHoldSchema = strictObject({
+  target: planningTargetSchema,
+  request_id: boundedText(UUID, 36),
+  title: z.string().min(1).max(200),
+  kind: z.enum(['goal', 'stage']),
+  open_tasks: positiveInt(true),
+  since: boundedText(ISO, 96),
+  waits_on: boundedText(WORK_ITEM_REFERENCE, 20).nullable(),
+})
+export type StartHold = z.infer<typeof startHoldSchema>
+
 const listSchema = strictObject({
   interface_version: z.literal('valkama-planning-requests'),
   // One page; `fetchInputRequests` reads every page into one list.
@@ -304,6 +319,8 @@ const listSchema = strictObject({
       oldest_at: boundedText(ISO, 96),
     }),
   ),
+  /** On the reads that carry `triage_due`, the longest wait first. No question, in no count. */
+  start_holds: z.array(startHoldSchema),
   /** Null on any read but the first page of what waits in a scope. */
   waiting: waitingSchema.nullable(),
 })

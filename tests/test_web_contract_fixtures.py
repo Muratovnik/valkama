@@ -615,6 +615,7 @@ class _Scenario:
             start={"when": "word", "words": "Take it on, but do not start yet."},
         )
         asked = held["applied"]["start"]["request_id"]
+        listed = self.http(f"/api/modules/planning/requests?{self.scope(status='pending')}")
         under = self.http(f"/api/modules/planning/work-item?{self.scope(reference=task)}")
         self.tool(
             "apply_work_item_changes",
@@ -628,6 +629,7 @@ class _Scenario:
                 f"/api/modules/planning/work-item?{self.scope(reference=goal)}"
             ),
             "card-under-on-word": under,
+            "requests-on-word": listed,
             "request-on-word": self.http(f"/api/modules/planning/request?{self.scope(id=asked)}"),
             "request-under-on-word": self.http(
                 f"/api/modules/planning/request?{self.scope(id=about['id'])}"

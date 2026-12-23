@@ -253,6 +253,7 @@ export function useInputRequests(
     failed.value =
       !items.length &&
       !response.triage_due.length &&
+      !response.start_holds.length &&
       response.coverage.length > 0 &&
       response.coverage.every((line) => line.status === 'unavailable')
     if (!failed.value) announced.value = false

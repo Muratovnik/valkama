@@ -96,7 +96,8 @@ const entryIdentity = (entry: InputRequestEntry) =>
  * Every question the read names, page after page while the server says more follow.
  *
  * Start again once if the pages disagree. A second change leaves `has_more` true,
- * so the list says it is incomplete. Only the first page carries triage reminders.
+ * so the list says it is incomplete. Only the first page carries triage reminders and
+ * what waits for the person's word to start.
  */
 export async function fetchInputRequests(
   options: {

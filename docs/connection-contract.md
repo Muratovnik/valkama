@@ -650,7 +650,8 @@ it. It is no question waiting for the owner: it raises no alert, stands in no co
 of open questions, in no list of a space's open questions and in no `question` of
 `withheld`, stops no lease and keeps no goal from closing. Only the server writes a
 field of that id: a request that names one is refused. The goal's record names the
-question in `start_on_word`.
+question in `start_on_word`, and the interface's read of what waits lists it apart
+from the questions, in [`start_holds`](#the-panel-of-open-questions).
 
 While it stands:
 
@@ -2026,6 +2027,18 @@ when `status` names anything but `pending` and when `reference` names one item.
 A source the read could not reach is named in `coverage` and has no line. A space read
 as its board holds it has its own line, its stack whole: a card stands in its own space's
 stack, and the line links to the space's board, not to one project of it.
+
+On the same reads as `triage_due`, and empty on any other, `start_holds` lists the goals and
+stages that wait for the owner's word to start, the longest wait first, such as
+`[{"target": {"space_ref": {"data_scope_id": "…", "space_key": "MAIN"}, "reference": "MAIN-12", "writable": true}, "request_id": "…", "title": "Export", "kind": "goal", "open_tasks": 12, "since": "2026-12-01T09:00:00Z", "waits_on": null}]`.
+`request_id` is the question that is the hold, `open_tasks` the open tasks under the goal or stage
+at any depth, `since` when it was held, and `waits_on` the nearest goal or stage over it that is
+held too, by reference, or `null`: while that one waits, starting this one lets no work go. The
+owner put the work off, so a hold is no question left unanswered: it is in neither `items` and
+`total` nor any number of `waiting`. The scope keeps the holds as it keeps the questions, by the
+goal or stage they stand on: as the space's board holds it with `other_spaces` and `project_id`,
+and none of them under `task_kind` or `task_label`. A person starts one by the write its card sends,
+`POST /api/planning/work-item/apply` with `{"id": "MAIN-12", "start": {"when": "now"}}`.
 
 ### The card's waiting question
 

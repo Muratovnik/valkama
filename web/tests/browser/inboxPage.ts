@@ -64,6 +64,7 @@ export async function showQuestion(section: Locator, words: string | RegExp) {
 const TABS = {
   answer: /^(?:Answer|Ответить)(?: |$)/u,
   accept: /^(?:Accept|Принять)(?: |$)/u,
+  start: /^(?:Start|Начать)(?: |$)/u,
   findings: /^(?:Triage|Разобрать)(?: |$)/u,
   news: /^(?:New|Новое)(?: |$)/u,
 } as const

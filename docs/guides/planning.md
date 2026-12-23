@@ -170,6 +170,18 @@ takes their steps, discussion, refs, commits, links and projects, and each merge
 closes as its duplicate with its own history intact
 ([details](../connection-contract.md#merging-items-that-are-one-change)).
 
+## Starting goals that wait for your word
+
+A goal you accepted with **Start only on my word** waits, and agents take no work
+under it. Open **Needs my answer** and select **Start**. The tab is there only
+while a goal or stage waits. Each row says how many open tasks stand under it and
+since what day it waits.
+
+Select **Start** in a row to let agents take its work. To start them all, select
+**Start all** and confirm. A goal that could not be started stays in the list with
+the reason, and you can try it again. A row that names another goal above it keeps
+waiting until you start that one too.
+
 ## Opening a turn result
 
 Open **Needs my answer** and select **New**. Select a result's

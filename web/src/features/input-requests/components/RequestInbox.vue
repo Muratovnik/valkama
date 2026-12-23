@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * What waits for the owner, under one row of tabs: what to answer, the questions and the
- * sessions stopped in their client; what to accept, the results in review; what to sort out, the
+ * sessions stopped in their client; what to accept, the results in review; what to start, the
+ * goals that wait for the owner's word, a tab only while there are any; what to sort out, the
  * findings due for triage; and what is new, for which nobody waits. Each tab says how many it
  * holds, with a plus where a source or a page was not read, and a question mark where nothing was.
  *
@@ -27,6 +28,7 @@ import { useElementSize } from '@vueuse/core'
 
 import RequestLostDrafts from '@/features/input-requests/components/RequestLostDrafts.vue'
 import RequestNavigator from '@/features/input-requests/components/RequestNavigator.vue'
+import RequestStartHolds from '@/features/input-requests/components/RequestStartHolds.vue'
 import RequestTriageDue from '@/features/input-requests/components/RequestTriageDue.vue'
 import type { Inbox, ShownList } from '@/features/input-requests/composables/useInbox.ts'
 import { useInboxMenu } from '@/features/input-requests/composables/useInboxMenu.ts'
@@ -113,17 +115,22 @@ const listTab = computed<WaitingTab>({
   get: () => (inbox.tab === 'accept' ? 'accept' : 'answer'),
   set: (next) => inbox.choose(next, narrow.value),
 })
+/** What the number of a tab counts, where the tab's own words do not say it. */
+const COUNTED: Partial<Record<InboxTab, string>> = {
+  findings: 'requests.hub.findingsCount',
+  start: 'requests.hub.start.count',
+}
 /**
- * A tab with its number, once there is one: `?` says that it could not be read. What the number
- * counts is the tab's own words but for the findings, whose hint says it.
+ * A tab with its number, once there is one: `?` says that it could not be read, and
+ * its hint what the number counts where its words do not.
  */
 function choice(value: InboxTab, count: TabCount | null) {
   const label = t(`requests.hub.tab.${value}`)
   if (!count) return { value, label }
   if (count.value === null) return { value, label: `${label} ?` }
   const n = `${count.value}${count.incomplete ? '+' : ''}`
-  const title = value === 'findings' ? t('requests.hub.findingsCount', { n }) : undefined
-  return { value, label: `${label} ${n}`, ...(title ? { title } : {}) }
+  const counted = COUNTED[value]
+  return { value, label: `${label} ${n}`, ...(counted ? { title: t(counted, { n }) } : {}) }
 }
 const sections = computed(() => {
   const { failed, partial, result } = shown.value
@@ -136,6 +143,9 @@ const sections = computed(() => {
   return [
     choice('answer', of(inbox.counts.answer, cut || inbox.sessionsUnread)),
     choice('accept', of(inbox.counts.accept, cut)),
+    ...(inbox.startStands || inbox.tab === 'start'
+      ? [choice('start', of(inbox.starts.rows.length, partial))]
+      : []),
     choice('findings', of(findings, partial)),
     choice('news', props.news),
   ]
@@ -187,10 +197,11 @@ function refresh() {
   inbox.refresh()
 }
 
-const { shown: findingWait, held: findingHeld } = useLoadingPresence(
+/** The findings and the starts come with the questions' read, so they wait for its first one. */
+const { shown: listWait, held: listHeld } = useLoadingPresence(
   () => shown.value.loading && !shown.value.result,
 )
-const findingsLoading = computed(() => (findingWait.value ? t('platform.states.loading') : ''))
+const listLoading = computed(() => (listWait.value ? t('platform.states.loading') : ''))
 const noFindings = computed(() =>
   t(shown.value.partial ? 'requests.hub.noFindingsChecked' : 'requests.hub.noFindings'),
 )
@@ -337,15 +348,43 @@ const noFindings = computed(() =>
       </RequestList>
     </TabPanel>
     <TabPanel
+      v-if="tab === 'start'"
+      class="inbox-panel"
+      value="start"
+      :tabs="tabs"
+    >
+      <span
+        v-if="listHeld"
+        role="status"
+        >{{ listLoading }}</span
+      >
+      <div
+        v-else-if="shown.failed || shown.partial"
+        role="status"
+      >
+        <span v-if="shown.failed">{{ t('requests.hub.start.failed') }}</span>
+        <SourceCoverageNotes :coverage="shown.result?.coverage ?? []" />
+      </div>
+      <RequestStartHolds
+        :starts="inbox.starts"
+        @select="emit('select', $event)"
+      />
+      <DataEmptyState
+        v-if="!inbox.starts.rows.length && !inbox.starts.result && shown.result && !shown.failed"
+        :title="t('requests.hub.start.none')"
+        compact
+      />
+    </TabPanel>
+    <TabPanel
       v-show="tab === 'findings'"
       class="inbox-panel"
       value="findings"
       :tabs="tabs"
     >
       <span
-        v-if="findingHeld"
+        v-if="listHeld"
         role="status"
-        >{{ findingsLoading }}</span
+        >{{ listLoading }}</span
       >
       <div
         v-else-if="shown.failed || shown.partial"
@@ -364,12 +403,12 @@ const noFindings = computed(() =>
         {{ t('requests.hub.findingsWhole') }}
       </p>
       <RequestTriageDue
-        v-if="!findingHeld && due.length"
+        v-if="!listHeld && due.length"
         :lines="due"
         @open="emit('open', $event)"
       />
       <DataEmptyState
-        v-else-if="!findingHeld && shown.result && !shown.failed"
+        v-else-if="!listHeld && shown.result && !shown.failed"
         :title="noFindings"
         compact
       />

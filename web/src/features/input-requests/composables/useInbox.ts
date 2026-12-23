@@ -4,6 +4,7 @@ import type { ComputedRef, InjectionKey } from 'vue'
 import { useInboxDrafts } from '@/features/input-requests/composables/useInboxDrafts.ts'
 import { useInputRequests } from '@/features/input-requests/composables/useInputRequests.ts'
 import type { RequestSource } from '@/features/input-requests/composables/useInputRequests.ts'
+import { useStartHolds } from '@/features/input-requests/composables/useStartHolds.ts'
 import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
 import { waitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
 import type { InboxTab, WaitingTab } from '@/features/input-requests/utils/inboxTabs.ts'
@@ -48,6 +49,10 @@ export interface ShownList {
  * Where the reader is, the tab and the question, is the host's to keep (`place`, `move`), which
  * the shell does in the address. A question the address names and no list brings, answered since
  * or out of the narrowing, is read on its own (`seeking` says how that goes).
+ *
+ * Beside the questions it holds the goals that wait for the owner's word to start (`starts`),
+ * which no count of what waits holds. Their tab stands while one waits (`startStands`), and for a
+ * reader in it until they leave, though the last was started meanwhile.
  *
  * The rail's count is always every space's: a second reader keeps it while the list is narrowed.
  */
@@ -145,6 +150,7 @@ export function useInbox(host: {
     const accept = waitingEntries.value.filter((entry) => waitingTab(entry) === 'accept').length
     return { accept, answer: waitingEntries.value.length - accept }
   })
+  const starts = useStartHolds(() => shown.value.result?.start_holds ?? [])
   /** How many wait in each of the two tabs, the sessions among what to answer. */
   const counts = computed(() => ({
     ...questions.value,
@@ -182,6 +188,28 @@ export function useInbox(host: {
     (result) => {
       if (result)
         opening.value ??= !counts.value.answer && counts.value.accept ? 'accept' : 'answer'
+    },
+    { immediate: true },
+  )
+  const inStart = computed(() => host.open() && tab.value === 'start')
+  /** The reader saw something wait in the tab and is there still. */
+  const startLingers = ref(false)
+  watch(
+    [inStart, () => starts.rows.value.length > 0],
+    ([there, waits]) => {
+      if (there && waits) startLingers.value = true
+      if (there) return
+      startLingers.value = false
+      starts.leave()
+    },
+    { immediate: true },
+  )
+  const startStands = computed(() => starts.rows.value.length > 0 || startLingers.value)
+  // An address of the tab, or a way back to the section left in it, when nothing waits there.
+  watch(
+    () => inStart.value && shown.value.result !== null && !startStands.value,
+    (empty) => {
+      if (empty) host.move({ question: null, tab: opening.value ?? 'answer' }, 'replace')
     },
     { immediate: true },
   )
@@ -353,6 +381,8 @@ export function useInbox(host: {
     sessionsUnread,
     show,
     shown,
+    starts: reactive(starts),
+    startStands,
     tab,
     waiting,
   })
