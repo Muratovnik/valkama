@@ -6737,6 +6737,13 @@ line `Waiting for your answer: …` of its
 [resume note](hook-contract.md#the-resume-note) after a resume or a compaction,
 and none of its subagents does.
 
+### A text of several lines
+
+A description, a comment, a summary, a question or a note is kept as it was written, the
+indent of its first line included, because that indent makes the line code or a nested
+entry. Only blank lines before the text and blank space after it are dropped: Markdown
+gives them no meaning.
+
 ### Steps from a comment
 
 A comment or a report that holds a Markdown list can become steps of its item in

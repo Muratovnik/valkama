@@ -508,13 +508,21 @@ def text_field(value: object, field: str, *, limit: int = MAX_TITLE, required: b
 
 
 def multiline_field(value: object, field: str, *, limit: int = MAX_DESCRIPTION) -> str:
+    """A Markdown text as it was written, less the blank lines before it and what is after it.
+
+    The indent of its first line stays: it makes that line code or a nested entry. Blank
+    lines at either end mean nothing in Markdown, and a text of nothing else is empty.
+    """
+
     if not isinstance(value, str):
         raise PlanningError(f"{field} must be a string")
     if len(value) > limit:
         raise PlanningError(f"{field} must be at most {limit} characters")
     if "\x00" in value:
         raise PlanningError(f"{field} must not contain a NUL byte")
-    return value.strip()
+    text = value.rstrip()
+    begins = len(text) - len(text.lstrip())
+    return text[text.rfind("\n", 0, begins) + 1 :]
 
 
 #: A stop, a question or exclamation mark or an ellipsis, with any closing quotes or
