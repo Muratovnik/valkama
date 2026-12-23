@@ -4059,9 +4059,9 @@ does not join until the list is opened again, and once no row still stands the l
 to be opened again. Each block is written by its own question, one write each, so a block refused
 does not hold the others back: one that went folds and leaves the list, and one that did not stays
 in it with its reason, and in its foot with what was filled in its form. «Send answers: N» then
-sends only what is left. A question whose write was not confirmed is read first: the same answer
-already recorded counts as sent and is not written twice, and a changed question is not
-answered. «Don't do» refused with a list of other work to cancel is confirmed in its question
+sends only what is left. A question whose write was not confirmed is read first, or as soon as it
+waits no more: the same answer already recorded counts as sent and is not written twice, and a
+changed question is not answered. «Don't do» refused with a list of other work to cancel is confirmed in its question
 alone. The line over the list says how many went of how many and takes focus. A read of the list that crosses an answer
 leaves every block once: one read while its answer is out keeps what was filled, and a read begun
 before an answer landed says nothing over it. Every choice is a full-width row
@@ -4334,9 +4334,11 @@ then take, those under two that wait counted once. What was asked about is what 
 held since does not join. Each goal is written by itself. One that started leaves; one that did
 not stays with its reason under it and can be sent again. While several are being started the
 line over the rows says so, «Начинаем: 19…»; after, it says how many started of how many, and
-which one after a single press. Focus goes to the row that takes the started one's place, and to
-that line after the last and after all. Rows move up under the pointer, so a press it has not
-moved for starts nothing. The tab goes once nothing waits, but not from under a reader: when the
+which one after a single press. Focus goes to the row that takes the started one's place, the row
+itself and not its «Start», since a key held down or pressed twice started the next goal too; after
+the last and after all it goes to that line. A row taken away by a read, started in another window,
+leaves the keyboard at its place. Rows move under a resting pointer, by a start as by a read, so a
+press on another row than the pointer last moved over starts nothing. The tab goes once nothing waits, but not from under a reader: when the
 last goal starts while they are in it, it stays with that line until they leave it, and an
 address of it opens on Answer when nothing waits. The rows follow the section's narrowing as the
 questions do, so a filter of kinds or labels, which keeps tasks alone, leaves none. An attached

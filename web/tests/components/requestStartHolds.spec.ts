@@ -8,6 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { announceRequestWrite } from '@/features/input-requests/composables/useInputRequests.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 import { requestsRoute } from '@/features/input-requests/utils/requestsAddress.ts'
 
@@ -128,13 +129,25 @@ describe('what waits for the owner’s word to start', () => {
     expect(wrapper.emitted('select')?.at(-1)).toEqual([STAGE.target])
   })
 
-  it('starts one by one press and one write, and takes focus to the next', async () => {
+  it('starts one by one press and one write, and takes focus to the row after it', async () => {
     const wrapper = await openStart(GOAL, OTHER)
     await press(wrapper, 'Start TASK-101')
     expect(started()).toEqual([['TASK-101', 'now']])
     expect(rows(wrapper)).toEqual(['TASK-103'])
     expect(said(wrapper)).toBe('Started: TASK-101.')
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Start TASK-103')
+    // The row and not its press, which a key held down would press too.
+    expect(document.activeElement).toBe(wrapper.get('[data-start-hold="TASK-103"]').element)
+  })
+
+  it('keeps the keyboard at its place when the row it stood in was started elsewhere', async () => {
+    const wrapper = await openStart(GOAL, STAGE, OTHER)
+    wrapper.get<HTMLElement>('[data-start-hold="TASK-102"] button').element.focus()
+    serve(GOAL, OTHER)
+    announceRequestWrite()
+    await flushPromises()
+    expect(rows(wrapper)).toEqual(['TASK-101', 'TASK-103'])
+    expect(document.activeElement).toBe(wrapper.get('[data-start-hold="TASK-103"]').element)
+    expect(started()).toEqual([])
   })
 
   it('does not bring back what it started with a read that began before', async () => {

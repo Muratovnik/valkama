@@ -10,14 +10,22 @@
  * Tasks under two that wait are counted once, with the upper one.
  *
  * A row started leaves, and focus goes to the one that takes its place, or, after the last and
- * after all, to the line that says what went. One that did not start stays with its reason.
- * A press the pointer did not move for is stopped (`strayPress`), since rows move up under it.
+ * after all, to the line that says what went. It is the row that takes focus and not its press: a
+ * key held down or pressed twice would start the next one too. One somebody else started leaves
+ * as well, and the keyboard that stood in it stays at its place. One that did not start stays
+ * with its reason.
+ *
+ * Rows move under a pointer that rests: the one started leaves, and a read takes one away or puts
+ * a line over the list. So a press on another row than the pointer last moved over, or at the
+ * point of the press before (`strayPress`), starts nothing.
  *
  * A row carries `data-start-hold` with its reference, its facts `data-start-facts`, what it waits
  * under `data-start-over` and why it did not start `data-row-why`: the hooks a check selects by.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useEventListener } from '@vueuse/core'
 
 import type { Inbox } from '@/features/input-requests/composables/useInbox.ts'
 import type { StartRow } from '@/features/input-requests/composables/useStartHolds.ts'
@@ -28,12 +36,12 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-import { grantFocus } from '@/shared/lib/focusRight.ts'
+import { focusOnNothing, grantFocus } from '@/shared/lib/focusRight.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useDayWords } from '@/shared/lib/usePutOffDay.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
-import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
+import { stopStrayPresses, strayThisPress } from '@/shared/ui/strayPress.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ starts: Inbox['starts'] }>()
@@ -44,6 +52,23 @@ const day = useDayWords()
 const NBSP = '\u{A0}'
 const root = ref<HTMLElement | null>(null)
 const resultLine = ref<HTMLElement | null>(null)
+const rowOf = (node: EventTarget | null) =>
+  node instanceof Element ? node.closest<HTMLElement>('[data-start-hold]') : null
+/** The row the pointer last moved over, by its card: what a press that follows is aimed at. */
+let aimed: string | undefined
+useEventListener(
+  document,
+  'pointermove',
+  (event) => {
+    aimed = rowOf(event.target)?.dataset.startHold
+  },
+  { capture: true, passive: true },
+)
+// A finger comes down with no move before it, on what it sees.
+useEventListener(root, 'pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && rowOf(event.target)?.dataset.startHold !== aimed)
+    strayThisPress()
+})
 onMounted(() => stopStrayPresses(root.value))
 
 const lines = computed(() =>
@@ -105,18 +130,30 @@ function ask() {
 function open(event: MouseEvent, target: PlanningTarget) {
   if (takeLinkPress(event)) emit('select', target)
 }
-const starters = () => [
-  ...(root.value?.querySelectorAll<HTMLElement>('[data-start-hold] button') ?? []),
-]
+const drawn = () => [...(root.value?.querySelectorAll<HTMLElement>('[data-start-hold]') ?? [])]
+/** Takes focus to the row now at this place, or to the last, or with none left to the line. */
+function landAt(at: number) {
+  const left = drawn()
+  moveFocus(left[Math.min(at, left.length - 1)] ?? resultLine.value ?? root.value)
+}
 async function startOne(row: StartRow, event: MouseEvent) {
-  const at = starters().indexOf(event.currentTarget as HTMLElement)
+  const pressed = rowOf(event.currentTarget)
+  const at = pressed ? drawn().indexOf(pressed) : 0
   const focus = grantFocus()
   if (!(await props.starts.start([row.key]))) return
   await nextTick()
   if (props.starts.rows.some(({ key }) => key === row.key)) return
-  const left = starters()
-  focus.take(() => moveFocus(left[Math.min(at, left.length - 1)] ?? resultLine.value))
+  focus.take(() => landAt(at))
 }
+watch(
+  () => props.starts.rows,
+  async () => {
+    const at = drawn().findIndex((one) => one.contains(document.activeElement))
+    if (at < 0) return
+    await nextTick()
+    if (focusOnNothing()) landAt(at)
+  },
+)
 async function startAll() {
   const keys = askedRows.value.map(({ key }) => key)
   const focus = grantFocus()
@@ -131,6 +168,7 @@ async function startAll() {
   <div
     ref="root"
     class="start-holds"
+    tabindex="-1"
   >
     <div
       v-if="resultText || starts.startable.length > 1"
@@ -170,6 +208,7 @@ async function startAll() {
         v-for="{ row, reference, href, facts, over, why, name, busy } in lines"
         :key="row.key"
         class="start-row"
+        tabindex="-1"
         :data-start-hold="reference"
       >
         <div class="start-words">

@@ -1,8 +1,8 @@
 /**
  * Twenty goals that wait for the owner's word, started from «Needs my answer»: at every width and
  * in both languages each row is whole with its press in it; the keyboard alone starts one and then
- * all, one refused staying with its reason; and a pointer that has not moved starts nothing that
- * came up under it.
+ * all, one refused staying with its reason; a key held down starts one alone; and a pointer that
+ * has not moved starts nothing that came up under it, whoever took the row above away.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -85,7 +85,11 @@ async function openStarts(page: Page, locale: 'en' | 'ru', width: number) {
   await inboxTab(section, 'start').click()
   const rows = section.locator('[data-start-hold]')
   await expect(rows).toHaveCount(20)
-  return { rows, section, writes }
+  /** Somebody else started it: the next read no longer brings it. */
+  const leave = (reference: string) => {
+    held = held.filter(({ target }) => target.reference !== reference)
+  }
+  return { leave, rows, section, writes }
 }
 
 for (const width of [1440, 1024, 390])
@@ -144,8 +148,14 @@ for (const [width, locale] of [
     }).toPass({ intervals: [0] })
     await page.keyboard.press('Enter')
     await expect(line).toHaveText(words.started)
-    await expect(named(words.next)).toBeFocused()
+    await expect(rows.first()).toBeFocused()
+    await expect(rows.first()).toHaveAttribute('data-start-hold', 'MAIN-502')
     expect(writes).toEqual([{ id: 'MAIN-501', start: { when: 'now' } }])
+    // The next one is two steps on, its card and its press.
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(named(words.next)).toBeFocused()
+    await page.screenshot({ path: info.outputPath(`start-next-${width}-${locale}.png`) })
 
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Shift+Tab')
@@ -174,6 +184,49 @@ for (const [width, locale] of [
     await expect(inboxTab(section, 'start')).toHaveCount(0)
   })
 }
+
+test('a key held down, or pressed twice, starts the one goal it was pressed on', async ({
+  page,
+}) => {
+  const { rows, section, writes } = await openStarts(page, 'ru', 1440)
+  await section.getByRole('button', { name: WORDS.ru.one, exact: true }).focus()
+  await page.keyboard.down('Enter')
+  await expect(rows).toHaveCount(19)
+  // Every `down` after the first is the key repeating, as a held key does.
+  for (let repeat = 0; repeat < 5; repeat += 1) await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await expect(rows.first()).toBeFocused()
+  await expect(rows).toHaveCount(19)
+  expect(writes).toHaveLength(1)
+})
+
+test('a resting pointer starts nothing when a row above is started in another window', async ({
+  page,
+}) => {
+  const { leave, rows, section, writes } = await openStarts(page, 'ru', 1440)
+  const second = present(await rows.nth(1).getByRole('button').boundingBox(), 'press')
+  const at = { x: second.x + second.width / 2, y: second.y + second.height / 2 }
+  await page.mouse.move(at.x - 4, at.y)
+  await page.mouse.move(at.x, at.y)
+  leave('MAIN-501')
+  await page.evaluate(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'valkama:question-write' }))
+  })
+  await expect(rows).toHaveCount(19)
+  await expect(rows.nth(1)).toHaveAttribute('data-start-hold', 'MAIN-503')
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(section.locator('.start-result')).toHaveCount(0)
+  expect(writes).toEqual([])
+  // Moved over the row that stands there now, the pointer starts it.
+  await page.mouse.move(at.x + 4, at.y)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(rows).toHaveCount(18)
+  expect(writes).toEqual([{ id: 'MAIN-503', start: { when: 'now' } }])
+})
 
 test('a second press of a pointer that has not moved starts nothing that came up under it', async ({
   page,

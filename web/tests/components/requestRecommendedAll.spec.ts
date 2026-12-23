@@ -23,6 +23,7 @@ import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputReq
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import actionFixture from '../fixtures/server/request-option-actions.json'
+import { deferred } from '../fixtures/workItem.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
@@ -321,6 +322,25 @@ describe('accepting what is recommended in all the blocks', () => {
     await press(wrapper, 'Send answers: 1')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 1 of 1.')
+  })
+
+  it('counts it so once the question waits no more, with no second press', async () => {
+    vi.mocked(answerInputRequest)
+      .mockResolvedValueOnce(answered(first))
+      .mockRejectedValueOnce(new TypeError('Connection lost after the server saved the answer'))
+    const read = deferred<InputRequestEntry>()
+    vi.mocked(fetchInputRequest).mockReturnValue(read.promise)
+    const wrapper = list()
+    await reviewRecommendations(wrapper)
+    await press(wrapper, 'Send answers: 2')
+    await wrapper.setProps({ entries: [third], waiting: new Set([requestIdentity(third)]) })
+    // Until it is read, nothing is said of a change nobody has seen.
+    expect(wrapper.get('[data-row-why]').text()).not.toContain('changed or closed')
+    read.resolve(answered(second))
+    await flushPromises()
+    expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 2 of 2.')
+    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+    expect(answerInputRequest).toHaveBeenCalledTimes(2)
   })
 
   it('does not send again a question that came back changed', async () => {

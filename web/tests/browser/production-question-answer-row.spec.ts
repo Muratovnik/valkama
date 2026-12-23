@@ -94,12 +94,12 @@ const START = {
   en: {
     mark: 'Start only on my word',
     approve: 'Approve: do (3)',
-    waits: /until you press “Start” on the goal’s card\.$/u,
+    waits: /until you press “Start”\.$/u,
   },
   ru: {
     mark: 'Начать только по моему слову',
     approve: 'Одобрить: делать (3)',
-    waits: /пока вы не нажмёте «Начать» в карточке цели\.$/u,
+    waits: /пока вы не нажмёте «Начать»\.$/u,
   },
 } as const
 

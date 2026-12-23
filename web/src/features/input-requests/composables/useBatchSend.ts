@@ -36,5 +36,16 @@ export function useBatchSend<Row extends { key: string }>() {
     }
   }
 
-  return { out, result, send, sending: computed(() => out.value.size > 0) }
+  /** A row that stayed turned out to have gone: its write landed and only the reply was lost. */
+  function landed(key: string) {
+    const end = result.value
+    const row = end?.stayed.find((one) => one.key === key)
+    if (!end || !row) return
+    result.value = {
+      went: [...end.went, row],
+      stayed: end.stayed.filter((one) => one !== row),
+    }
+  }
+
+  return { landed, out, result, send, sending: computed(() => out.value.size > 0) }
 }

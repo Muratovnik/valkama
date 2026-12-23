@@ -2,6 +2,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import { useBatchSend } from '@/features/input-requests/composables/useBatchSend.ts'
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
+import { alreadySaid } from '@/features/input-requests/utils/answerChange.ts'
 import { recommendedAnswers } from '@/features/input-requests/utils/questionRecord.ts'
 import type {
   QuestionRecord,
@@ -9,6 +10,8 @@ import type {
 } from '@/features/input-requests/utils/questionRecord.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
+
+import { fetchInputRequest } from '@/shared/api/inputRequestApi.ts'
 
 /** What the list asks of the questions it stands over. */
 export interface ReviewedQuestions {
@@ -37,6 +40,13 @@ export interface ReviewRow {
   why: string
 }
 
+/** Whether the question now holds this very answer, though its reply never came. */
+async function recorded({ draft, record }: RecommendedAnswer) {
+  const { request, target } = record.entry
+  const latest = await fetchInputRequest(target, request.request_id)
+  return latest.request.status === 'answered' && alreadySaid(latest.request, draft)
+}
+
 const keyOf = (record: QuestionRecord) => requestIdentity(record.entry)
 
 /** What a row was shown as: the question, and what goes with it. */
@@ -54,6 +64,10 @@ const shownAs = ({ approved, draft, picked, record }: RecommendedAnswer) =>
  * Every row goes by its own write. What went leaves the list, so it cannot go twice. What did
  * not stays with its reason and goes again with the next send, which first reads a question
  * whose write was not confirmed (`sendSeen`). While the writes are out the rows stay as sent.
+ *
+ * A question whose write was not confirmed can leave the list of what waits before that: the
+ * write landed and its reply was lost, or somebody else answered. So it is read by itself
+ * (`recorded`), and the same answer already recorded counts as sent.
  */
 export function useRecommendedReview(
   host: ReviewedQuestions,
@@ -64,6 +78,8 @@ export function useRecommendedReview(
   const unticked = ref(new Set<string>())
   /** Why each row that did not go did not, by its question. */
   const failed = shallowRef<ReadonlyMap<string, string>>(new Map())
+  /** Of those, the questions that wait no more and were read: another answer closed them. */
+  const closed = ref(new Set<string>())
   const batch = useBatchSend<ReviewRow>()
   const { sending } = batch
   /** Nothing listed stands as it was shown any more, so the list closed by itself. */
@@ -86,6 +102,9 @@ export function useRecommendedReview(
       shownAs({ ...answer, record, draft: host.draftOf(record) }) === shownAs(answer)
     )
   }
+  /** Its write was not confirmed, it waits no more, and nobody has read yet how it ended. */
+  const unread = (key: string) =>
+    failed.value.has(key) && !waiting.value.has(key) && !closed.value.has(key)
   /** A day the agent named that has come says so itself. */
   const whyStale = (key: string) =>
     waiting.value.get(key)?.answers.find(({ approves }) => approves)?.blocked ?? words.stale()
@@ -101,7 +120,7 @@ export function useRecommendedReview(
         key,
         stale,
         ticked,
-        why: stale && !apart ? whyStale(key) : refused,
+        why: stale && !apart && !unread(key) ? whyStale(key) : refused,
       }
     }),
   )
@@ -120,7 +139,34 @@ export function useRecommendedReview(
   function forget() {
     listed.value = null
     failed.value = new Map()
+    closed.value = new Set()
   }
+  const reading = new Set<string>()
+  /** Reads how such a question ended; one that cannot be read is asked at the next read. */
+  async function find({ answer, key }: ReviewRow) {
+    if (reading.has(key)) return
+    reading.add(key)
+    try {
+      const said = await recorded(answer)
+      if (!unread(key)) return
+      if (said) leave(key)
+      else closed.value = new Set([...closed.value, key])
+    } catch {
+      /* The next read of the list asks again. */
+    } finally {
+      reading.delete(key)
+    }
+  }
+  function leave(key: string) {
+    batch.landed(key)
+    const rest = (listed.value ?? []).filter(({ record }) => keyOf(record) !== key)
+    failed.value = new Map([...failed.value].filter(([one]) => one !== key))
+    if (rest.length) listed.value = rest
+    else forget()
+  }
+  watch([waiting, sending], () => {
+    if (!sending.value) for (const row of rows.value) if (unread(row.key)) void find(row)
+  })
   watch(
     () => host.scope,
     () => {
