@@ -35,6 +35,10 @@ class BundleCase(unittest.TestCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
+        # The suite itself runs under `heavy-gate quiet`, of which `serve` has a word to say.
+        desktop = mock.patch.object(isolated, "_desktop", return_value="Default")
+        desktop.start()
+        self.addCleanup(desktop.stop)
         self.repo = self.root / "repo"
         self.repo.mkdir()
         self.git("init", "-b", "main")

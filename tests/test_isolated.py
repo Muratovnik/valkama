@@ -1953,6 +1953,53 @@ class ThroughTheCommandTests(Workspace):
         self.assertIn("<title>built</title>", self.page(served["port"]))
         self.assertEqual(200, self.get(served["port"], "/api/modules"))
 
+    def test_a_command_runs_beside_the_stand_which_is_gone_however_it_ends(self) -> None:
+        check = (
+            "import os, sys, urllib.request as request;"
+            "url = os.environ['VALKAMA_STAND_URL'];"
+            "assert sys.argv[1] == url + 'api/modules';"
+            "sys.exit(request.urlopen(sys.argv[1]).status - 200 + int(sys.argv[2]))"
+        )
+        for ends_with in ("0", "3"):
+            with self.subTest(ends_with=ends_with):
+                command = [sys.executable, "-c", check, "{url}api/modules", ends_with]
+                code, said = self.command("serve", "--out", str(self.out), "--", *command)
+
+                self.assertEqual(int(ends_with), code, said)
+                self.assertIn("serving url=", said)
+                self.assertFalse(self.home.exists())
+                self.assertIsNone(isolated._read_state(self.out))
+
+    def test_a_command_that_cannot_start_leaves_no_stand(self) -> None:
+        code, said = self.command("serve", "--out", str(self.out), "--", "no-such-program-here")
+
+        self.assertEqual(127, code, said)
+        self.assertIn("could not start no-such-program-here", said)
+        self.assertFalse(self.home.exists())
+
+    def test_the_stand_ends_with_the_process_it_was_started_for(self) -> None:
+        caller = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+        self.addCleanup(caller.wait)
+        self.addCleanup(caller.kill)
+        served = self.served(*quietly(lambda: isolated.start(self.out, None, until=caller.pid)))
+        self.assertEqual(200, self.get(served["port"], "/api/modules"))
+
+        caller.kill()
+        caller.wait()
+
+        self.assertTrue(wait_until(lambda: not self.home.exists(), seconds=30))
+        self.assertTrue(wait_until(lambda: not alive(served["pid"])))
+
+    def test_serve_under_a_quiet_run_says_the_stand_ends_with_it(self) -> None:
+        for desktop, warned in (("heavy-gate-quiet-1a2b", True), ("Default", False)):
+            with (
+                self.subTest(desktop=desktop),
+                mock.patch.object(isolated, "_desktop", return_value=desktop),
+                mock.patch.object(isolated, "start", return_value=0),
+            ):
+                _, said = quietly(isolated.main, ["serve", "--out", str(self.out)])
+                self.assertEqual(warned, "ends everything it started" in said)
+
     def get_json(self, port: int, path: str) -> dict:
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         try:

@@ -147,17 +147,16 @@ shows):
 
 ```powershell
 $run = "../tmp/analytics-$([guid]::NewGuid())"
-python ../tests/isolated.py serve --out "$run/stand" --store-copy
-if ($LASTEXITCODE -ne 0) { throw "Could not start the analytics stand" }
-try {
-    node tests/sweep/analyticsSweep.ts --stand "$run/stand" --out "$run/sweep" --forbid "меньше минуты"
-    $result = $LASTEXITCODE
-} finally {
-    python ../tests/isolated.py stop --out "$run/stand"
-    if ($LASTEXITCODE -ne 0) { throw "Check the stand and its store copy in $run" }
-}
-if ($result -ne 0) { throw "Analytics sweep exited with code $result" }
+heavy-gate quiet '--' python ../tests/isolated.py serve --out "$run/stand" --store-copy '--' `
+    node tests/sweep/analyticsSweep.ts --stand '{out}' --out "$run/sweep" --forbid "меньше минуты"
+if ($LASTEXITCODE -ne 0) { throw "The sweep or its stand failed; check the output and $run" }
 ```
+
+What follows `--` runs while the stand serves, and the stand and its store copy are gone
+when it ends, whatever it ended in. `{url}` and `{out}` in its words, or
+`VALKAMA_STAND_URL` and `VALKAMA_STAND_OUT` in its environment, name the stand. Give every
+background check its stand this way: `heavy-gate quiet` ends what it started, so a stand
+that a `serve` of its own left there is gone before the next command.
 
 The sweep asks the heavy-process gate for its `--workers` count and uses the granted count.
 `--widths`, `--sections` and `--periods` narrow it; `--marks` sets how many

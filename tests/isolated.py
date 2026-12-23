@@ -2,6 +2,7 @@
 
     python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty] [--keep-going]
     python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE]] [--build]
+        [-- COMMAND ...]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
     python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
     python tests/isolated.py stop --out DIR
@@ -51,6 +52,10 @@ Each rule here is a way a hand-written wrapper went wrong:
 - `serve --build` builds `web/src` into the stand's own directory and serves that. A
   build into the tracked `web/dist` changed the tree a record of a run had hashed, and
   the record no longer held.
+- `serve ... -- COMMAND` runs one command beside the stand and stops the stand however
+  the command ends, or this process. What `heavy-gate quiet` starts ends with it, a
+  stand `serve` left running included: it printed an address nothing answered on. There
+  the check and its stand are one command.
 - The `unittest` step runs under a lease at the machine's heavy-process gate,
   through `tests/heavy_gate.py`, for its own duration and no longer, as the kind
   `tests/parallel.py` takes, wanting the processes it runs by default, so the
@@ -107,6 +112,7 @@ there:
 from __future__ import annotations
 
 import argparse
+import ctypes
 import dataclasses
 import datetime as dt
 import hashlib
@@ -143,6 +149,12 @@ SUMMARY = "gates.txt"
 SUPERVISE = "supervise"
 #: The bundles a stand serves in place of `web/dist`, removed when it stops.
 BUNDLES = "bundles"
+#: What names the stand to the command `serve ... -- COMMAND` runs: a hole in its words
+#: and a variable of its environment.
+STAND_URL = ("{url}", "VALKAMA_STAND_URL")
+STAND_OUT = ("{out}", "VALKAMA_STAND_OUT")
+#: How the name of the Windows desktop `heavy-gate quiet` runs its command on begins.
+QUIET_DESKTOP = "heavy-gate-quiet-"
 PROFILE_ENV = "env.json"
 PROFILE_SCRIPT = "env.ps1"
 #: The installed Host Runtime, which a rehearsal of the transition installs into.
@@ -968,6 +980,7 @@ def supervise(
     *,
     seed: bool = False,
     bundle: Path | None = None,
+    until: int | None = None,
 ) -> None:
     """Own one server from start to cleanup; the last thing written says how it went.
 
@@ -976,7 +989,7 @@ def supervise(
     `registry` names the project registry's files a store copy brings along; with
     none named, it is the one this process's environment names (`registry_named`),
     which is the environment `start` was given. `bundle` is served in place of
-    `web/dist`.
+    `web/dist`. With `until`, the stand also ends once the process of that number has.
     """
 
     home, stop_file = out / HOME, out / STOP
@@ -1045,9 +1058,11 @@ def supervise(
                 **copied,
             },
         )
-        while server.poll() is None and not stop_file.exists():
+        while not (stop_file.exists() or (until is not None and not alive(until))):
+            if server.poll() is not None:
+                break
             time.sleep(POLL_SECONDS)
-        if not stop_file.exists():
+        if server.poll() is not None and not stop_file.exists():
             problems.append(f"the server exited with code {server.returncode}; see {log}")
     except (OSError, sqlite3.Error, RuntimeError, subprocess.TimeoutExpired) as error:
         problems.append(str(error))
@@ -1110,6 +1125,7 @@ def start(
     registry: Sequence[Path] | None = None,
     seed: bool = False,
     bundle: Path | None = None,
+    until: int | None = None,
 ) -> int:
     """Start a supervisor, wait until it says how the start went, and return.
 
@@ -1136,6 +1152,8 @@ def start(
         argv.append("--seed")
     if bundle is not None:
         argv += ["--bundle", str(bundle)]
+    if until is not None:
+        argv += ["--until", str(until)]
     if config is not None:
         settings = out / CONFIG
         settings.write_text(json.dumps(dict(config)), encoding="utf-8", newline="\n")
@@ -1294,6 +1312,64 @@ def stop(out: Path) -> int:
         return 1
     _say("stopped")
     return 0
+
+
+def _desktop() -> str:
+    """The name of the Windows desktop this process runs on, or nothing."""
+
+    if sys.platform != "win32":
+        return ""
+    user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    user32.GetThreadDesktop.restype = ctypes.c_void_p
+    user32.GetUserObjectInformationW.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+    ]
+    name = ctypes.create_unicode_buffer(256)
+    desktop = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())
+    uoi_name = 2
+    user32.GetUserObjectInformationW(desktop, uoi_name, name, ctypes.sizeof(name), None)
+    return name.value
+
+
+def quiet_warning() -> str | None:
+    """What `serve` says when the stand it leaves running will end with its caller.
+
+    Said and not refused: a script inside one `heavy-gate quiet` may serve, check and stop.
+    """
+
+    if not _desktop().startswith(QUIET_DESKTOP):
+        return None
+    return (
+        "warning: `heavy-gate quiet` ends everything it started once its command ends, this"
+        " stand included. Give the check to the same command, `python tests/isolated.py serve"
+        " --out DIR ... -- COMMAND ...`, or serve outside quiet."
+    )
+
+
+def run_beside(out: Path, command: Sequence[str]) -> int:
+    """Run `command` while the stand in `out` serves, then stop the stand; the command's code."""
+
+    code = 1
+    try:
+        state = _read_state(out) or {}
+        given = {STAND_URL: str(state.get("url", "")), STAND_OUT: str(out)}
+        argv = list(command)
+        for (hole, _), value in given.items():
+            argv = [word.replace(hole, value) for word in argv]
+        argv[0] = shutil.which(argv[0]) or argv[0]
+        named = {variable: value for (_, variable), value in given.items()}
+        with processes.contained(argv, env={**os.environ, **named}) as running:
+            code = running.wait()
+    except OSError as error:
+        _say(f"could not start {command[0]}: {error}")
+        code = 127
+    finally:
+        stopped = stop(out)
+    return code or stopped
 
 
 # --- the rehearsal profile ---------------------------------------------------
@@ -1549,6 +1625,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help=f"serve web/src as it is now, built into DIR and not into the tracked {BUNDLE}",
     )
+    serve_command.epilog = (
+        "`-- COMMAND ...` at the end runs the command beside the stand, stops the stand when it"
+        f" ends and returns its exit code. {STAND_URL[0]} and {STAND_OUT[0]} in its words, and"
+        f" {STAND_URL[1]} and {STAND_OUT[1]} in its environment, name the stand."
+    )
     browser_command = commands.add_parser(
         "browser-at", help="run committed browser specs against another revision"
     )
@@ -1578,6 +1659,7 @@ def _parser() -> argparse.ArgumentParser:
     supervise_data.add_argument("--store-copy")
     supervise_data.add_argument("--seed", action="store_true")
     supervise_command.add_argument("--bundle", type=Path)
+    supervise_command.add_argument("--until", type=int)
     supervise_command.add_argument("--config", type=Path)
     supervise_command.add_argument("--registry", action="append", type=Path)
     for command in commands.choices.values():
@@ -1589,7 +1671,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if reconfigure is not None:
         reconfigure(encoding="utf-8")
-    options = _parser().parse_args(argv)
+    words = list(sys.argv[1:] if argv is None else argv)
+    check: list[str] | None = None
+    if words[:1] == ["serve"] and "--" in words:
+        at = words.index("--")
+        words, check = words[:at], words[at + 1 :]
+    parser = _parser()
+    options = parser.parse_args(words)
+    if check == []:
+        parser.error("serve: name a command after --")
     out = options.out.resolve()
     if options.command == "browser-at":
         return subprocess.run(
@@ -1631,21 +1721,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             registry=options.registry,
             seed=options.seed,
             bundle=options.bundle,
+            until=options.until,
         )
         return 0
-    return serve(options, out, source)
+    return serve(options, out, source, check)
 
 
-def serve(options: argparse.Namespace, out: Path, source: Path | None) -> int:
-    """Prepare the bundle and start the stand."""
+def serve(
+    options: argparse.Namespace, out: Path, source: Path | None, check: Sequence[str] | None
+) -> int:
+    """Prepare the bundle and start the stand; given a `check`, run it and stop the stand."""
 
     # Before the build, whose directory a recorded server may be reading.
     occupied = _occupied(out)
     if occupied is not None:
         _say(occupied)
         return 1
-    warning = None if options.build else bundle_warning(ROOT)
-    if warning is not None:
+    warnings = (
+        None if options.build else bundle_warning(ROOT),
+        None if check else quiet_warning(),
+    )
+    for warning in filter(None, warnings):
         _say(warning)
     try:
         bundle = build_bundle(out) if options.build else None
@@ -1653,13 +1749,15 @@ def serve(options: argparse.Namespace, out: Path, source: Path | None) -> int:
         remove_tree(out / BUNDLES)
         _say(f"serve failed: {error}")
         return 1
-    return start(
+    code = start(
         out,
         source,
         registry=registry_files() if source is not None else (),
         seed=options.seed,
         bundle=bundle,
+        until=os.getpid() if check else None,
     )
+    return run_beside(out, check) if check and code == 0 else code
 
 
 if __name__ == "__main__":
