@@ -38,6 +38,7 @@ from urllib import error
 from .. import (
     launcher,
     runner,
+    sessions,
     static_assets,
     store,
     store_backups,
@@ -464,11 +465,6 @@ _FALLBACK_FIXES = {
         " no pair beside the store. Register `valkama hook claude pre-tool-use` for the"
         " mcp__valkama__ tools and check that the store's directory exists."
     ),
-    planning_calls.MCP: (
-        "mcp: the call carried neither a Codex session nor `claudecode/toolUseId` in `_meta`."
-        " From Claude Code that means the client stopped sending the key; its calls stay"
-        " unconfirmed, and its claims hold by author, until it sends it again."
-    ),
     planning_calls.CLAUDE_HOOK_UNVERIFIED: (
         "claude-hook-unverified: an older hook's `_identity` came without `claudecode/toolUseId`"
         " to check it against. Restart that session so it runs the current hook."
@@ -479,6 +475,23 @@ _FALLBACK_FIXES = {
     ),
     planning_calls.CODEX_META_MISMATCH: (
         "codex-meta-mismatch: an `_identity` disagreed with the session Codex sent."
+    ),
+}
+#: The same for a call that carried no session at all, by the family of the client that
+#: made it; "" is a call that did not say.
+_NO_SESSION_FIXES = {
+    "claude": (
+        "mcp: Claude Code sent no `claudecode/toolUseId` in `_meta`: it stopped sending the"
+        " key. Its calls stay unconfirmed, and its claims hold by author, until it sends it"
+        " again."
+    ),
+    "codex": (
+        "mcp: Codex sent no `sessionId` in `_meta`. Its calls stay unconfirmed, and its claims"
+        " hold by author, until it sends it again."
+    ),
+    "": (
+        "mcp: the call carried neither a session nor the client's name, so Valkama cannot say"
+        " what made it. Compare the time with what was running, and update that client."
     ),
 }
 
@@ -539,11 +552,11 @@ def _execution_event_checks(path: str) -> list[dict]:
                 (ingest.IDENTITY_SOURCE,),
             ).fetchall()
             fallbacks = conn.execute(
-                "SELECT identity_source, COUNT(*), MAX(received_at) FROM execution_events"  # noqa: S608 - only the fixed UTC format
+                "SELECT identity_source, client, COUNT(*), MAX(received_at) FROM execution_events"  # noqa: S608 - only the fixed UTC format
                 " WHERE kind = 'planning_write' AND identity_state = ?"
                 " AND identity_source NOT IN (?,?,?)"
                 f" AND received_at >= strftime('{utc_time.SQL_MILLISECONDS}', 'now', ?)"
-                " GROUP BY identity_source ORDER BY identity_source",
+                " GROUP BY identity_source, client ORDER BY identity_source, client",
                 (
                     planning_calls.UNCONFIRMED,
                     *_NOT_AGENT_SOURCES,
@@ -561,7 +574,7 @@ def _execution_event_checks(path: str) -> list[dict]:
                 presentation_code="execution-events-unreadable",
             )
         ]
-    checks = [_write_identity_check(fallbacks)] if fallbacks else []
+    checks = _write_identity_checks(fallbacks)
     observed_clients = {row[0] for row in latest}
     for client in ("claude", "codex"):
         evidence = input_diagnostics.recent(path, client, EVENT_WINDOW_DAYS)
@@ -626,29 +639,88 @@ def _execution_event_checks(path: str) -> list[dict]:
     return checks
 
 
-def _write_identity_check(fallbacks: list[tuple]) -> dict:
-    """A recent agent write with no confirmed session needs attention even when counters are facts."""
+def _writer(source: str, client: str | None) -> tuple[str, str]:
+    """The family of the client behind an unconfirmed write, and what to call it.
 
-    recent = ", ".join(f"{source} {count}" for source, count, _ in fallbacks)
-    newest = max(at for _, _, at in fallbacks)
-    fix = " ".join(
-        _FALLBACK_FIXES.get(source, f"{source}: the call proved no session.")
-        for source, _, _ in fallbacks
+    A client names itself; one that did not is told by a source only one client leaves,
+    and otherwise has neither a family nor a name.
+    """
+
+    family = sessions.client_family(client or source)
+    if family == "other" and client and source != planning_calls.MCP:
+        family = sessions.client_family(source)
+    if family in skills.CLIENT_TITLES:
+        return family, skills.CLIENT_TITLES[family]
+    return ("other", client) if client else ("", "")
+
+
+def _write_identity_checks(fallbacks: list[tuple]) -> list[dict]:
+    """The recent agent writes with no confirmed session, by the client that made them.
+
+    Claude Code and Codex prove their session, so one of theirs that did not is a fault to
+    act on, and so is one from a client that gave no name. A script or another client has
+    no session to prove: its writes are named, as something the owner may not know of, and
+    nothing is asked for.
+    """
+
+    faults: list[tuple] = []
+    others: list[tuple] = []
+    for source, client, count, at in fallbacks:
+        family, name = _writer(source, client)
+        (others if family == "other" else faults).append((family, name, source, count, at))
+    checks = []
+    if faults:
+        fixes = dict.fromkeys(
+            _NO_SESSION_FIXES[family]
+            if source == planning_calls.MCP
+            else _FALLBACK_FIXES.get(source, f"{source}: the call proved no session.")
+            for family, _, source, _, _ in faults
+        )
+        checks.append(
+            _check(
+                "planning-write-identity-fallback",
+                "Unconfirmed Planning writes",
+                "warn",
+                f"In the last {RECENT_FALLBACK_HOURS} hours agent writes found no confirmed"
+                f" session: {_writers(faults)}",
+                " ".join(fixes),
+                presentation_code="planning-write-identity-fallback",
+                parameters=_writes_shown(faults),
+            )
+        )
+    if others:
+        checks.append(
+            _check(
+                "planning-write-other-clients",
+                "Planning writes of other clients",
+                "ok",
+                f"In the last {RECENT_FALLBACK_HOURS} hours clients other than Claude Code and"
+                f" Codex, such as scripts, wrote without a session: {_writers(others)}",
+                presentation_code="planning-write-other-clients",
+                parameters=_writes_shown(others),
+            )
+        )
+    return checks
+
+
+def _writers(rows: list[tuple]) -> str:
+    named = ", ".join(
+        f"{name or 'a client that gave no name'} {count} ({source})"
+        for _, name, source, count, _ in rows
     )
-    return _check(
-        "planning-write-identity-fallback",
-        "Unconfirmed Planning writes",
-        "warn",
-        f"In the last {RECENT_FALLBACK_HOURS} hours agent writes found no confirmed"
-        f" session: {recent}, the newest at {newest}",
-        fix,
-        presentation_code="planning-write-identity-fallback",
-        parameters={
-            "count": sum(count for _, count, _ in fallbacks),
-            "hours": RECENT_FALLBACK_HOURS,
-            "at": newest,
-        },
-    )
+    return f"{named}, the newest at {max(row[4] for row in rows)}"
+
+
+def _writes_shown(rows: list[tuple]) -> dict[str, object]:
+    by_name: dict[str, int] = {}
+    for _, name, _, count, _ in rows:
+        by_name[name] = by_name.get(name, 0) + count
+    return {
+        "count": sum(by_name.values()),
+        "hours": RECENT_FALLBACK_HOURS,
+        "at": max(row[4] for row in rows),
+        "clients": [{"client": name, "count": count} for name, count in by_name.items()],
+    }
 
 
 def _facts() -> list[dict]:

@@ -116,6 +116,11 @@ const checkedAt = computed(() =>
   report.value ? formatMoment(report.value.checked_at, { d, locale: locale.value }) : '',
 )
 
+/** Passed checks whose detail names somebody, so a passed row says it beside the title. */
+function namedWhenPassed(check: DoctorCheck): boolean {
+  return ['hook-last-event', 'planning-write-other-clients'].includes(check.presentation.code)
+}
+
 function tone(status: DoctorStatus): string {
   return {
     fail: 'unavailable',
@@ -390,7 +395,7 @@ const optionalNames = computed(() =>
                   />
                   <span
                     >{{ finding(check, 'title')
-                    }}<template v-if="check.presentation.code === 'hook-last-event'">
+                    }}<template v-if="namedWhenPassed(check)">
                       · {{ finding(check, 'detail') }}</template
                     ></span
                   >

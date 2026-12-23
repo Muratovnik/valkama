@@ -4758,9 +4758,11 @@ handler sees it. No published input schema names it, and `tools/list` is the
 same with or without a hook. An `_identity` that does not match this shape is
 dropped: the call runs and is recorded as if it carried none.
 
-When the client opened with `initialize`, the `clientInfo` name and version it
-sent are recorded with each call; otherwise the client is named after the
-identity channel (`codex`, `claude`). Nothing else from `_meta` is stored.
+The name and version the client gives itself are recorded with each call: from the
+`clientInfo` of `initialize`, or from `io.modelcontextprotocol/clientInfo` in the
+`_meta` of a modern request, which a client may leave out. Without either the client
+is named after the identity channel (`codex`, `claude`), and a call that came through
+none has no name. The name proves nothing. Nothing else from `_meta` is stored.
 
 Every history event that the `events` part of `get_work_item` or the HTTP item
 read answers with carries its call's identity:

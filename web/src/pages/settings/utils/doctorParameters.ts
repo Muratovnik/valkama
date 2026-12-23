@@ -57,7 +57,7 @@ function shownText(
   return ISO.test(value) ? formatMoment(value, words) : value
 }
 
-/** Each entry of a list by its title, or its id when it has none, and its time. */
+/** Each entry of a list by its title, or its id when it has none, and its time or count. */
 function shownList(name: string, entries: readonly Record<string, Scalar>[], words: Words): string {
   return entries
     .map((entry) => {
@@ -72,8 +72,9 @@ function shownList(name: string, entries: readonly Record<string, Scalar>[], wor
           String(entry.count ?? ''),
         ].join(' · ')
       }
-      const title = String(entry.title ?? entry.client ?? '')
+      const title = String(entry.title ?? entry.client ?? '') || words.t('doctorView.unnamedClient')
       const at = typeof entry.at === 'string' ? formatMoment(entry.at, words) : ''
+      if (typeof entry.count === 'number') return `${title}\u{A0}\u{2014} ${String(entry.count)}`
       return at ? `${title}: ${at}` : title
     })
     .join('; ')

@@ -628,9 +628,11 @@ and its row records which way it went, as the
 - with no `_identity` either, the call is unconfirmed: `claude-no-pair` when
   the client sent `claudecode/toolUseId`, `mcp` when it did not.
 
-`valkama doctor` warns when an agent write of the last day found no confirmed
-session and names the way it went, so a client that stops sending the key, which
-Claude Code does not document, shows up there.
+`valkama doctor` warns when a write of the last day by Claude Code, by Codex or by a
+client that gave no name found no confirmed session, and names the client and the way
+it went, so a client that stops sending the key, which Claude Code does not document,
+shows up there. Writes of any other client, a script among them, are a line without a
+warning.
 
 An earlier release returned `updatedInput` with `_identity` added to every
 Valkama call. In Claude Code 2.1.322 in auto mode, a call that needs the
@@ -2365,8 +2367,12 @@ Under Installation → Store:
 - **Hook spool**: pending files, with the oldest event time. This is a warning
   while any file waits.
 - **Rejected hook events**: the number of `*.rejected` files, when there are any.
-- **Unconfirmed Planning writes** warns when an agent write in the last day
-  supplied no confirmed session. The finding gives the count and the latest time.
+- **Unconfirmed Planning writes** warns when a write in the last day by Claude Code,
+  by Codex or by a client that gave no name supplied no confirmed session. The finding
+  gives each client with its count, and the latest time.
+- **Planning writes of other clients** names every other client that wrote in the last
+  day, such as a script, with its count. It is no warning: such a client has no session
+  to confirm.
 - **Last hook event** gives each client's latest accepted event. A client with no
   accepted signal has unknown activity. A recorded input rejection names its cause.
 - **Transcript archive**: copies kept, their total size and what they take on the

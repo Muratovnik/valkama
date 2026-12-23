@@ -2,6 +2,8 @@ import json
 from collections.abc import Iterable, Mapping
 
 PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+# Where a request of the modern revision names its client, as `initialize` once did.
+CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
 # Reserved by the specification for a request naming a version not served.
 UNSUPPORTED_PROTOCOL_VERSION = -32022
 
