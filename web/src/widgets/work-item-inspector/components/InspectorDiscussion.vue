@@ -438,7 +438,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
 
 .discussion-body {
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -482,7 +482,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
 }
 
 .step-label {
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 .step-quote {

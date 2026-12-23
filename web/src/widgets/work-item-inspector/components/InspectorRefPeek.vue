@@ -98,7 +98,7 @@ const attached = computed(() => {
 }
 
 .peek-label {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 .peek-text {

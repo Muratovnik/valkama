@@ -426,7 +426,7 @@ defineExpose({ requestMove })
 /* «Answer» speaks in the state chip's word beside it, trimmed to its letters as that word is,
    so the two stand on one baseline with the row's name. */
 .card-question-word {
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .deferral-detail {
@@ -459,7 +459,7 @@ defineExpose({ requestMove })
 }
 
 .card-state-action {
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 @container paired (width >= 560px) {

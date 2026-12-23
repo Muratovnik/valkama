@@ -132,12 +132,7 @@ test('the window and the index page draw the skeleton with the same rules and co
 
 test('rail sizes before the stylesheet arrives match the interface tokens', () => {
   const sizes = [...styleOf(index).matchAll(/var\((--(?:space|size)-[\w-]+), ([^)]+)\)/g)]
-  for (const control of ['--size-control-height', '--size-control-height-compact']) {
-    assert.ok(
-      sizes.some(([, name]) => name === control),
-      control,
-    )
-  }
+  assert.ok(sizes.some(([, name]) => name === '--size-control-height'))
   for (const [, name, fallback] of sizes) assert.equal(fallback, interfaceToken(name), name)
 })
 

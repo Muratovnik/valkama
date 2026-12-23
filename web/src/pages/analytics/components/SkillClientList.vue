@@ -211,7 +211,7 @@ async function showMore() {
 .installation-name {
   min-width: 0;
   margin: 0;
-  font: var(--font-row-title);
+  font: var(--font-name);
 }
 
 .client-note {

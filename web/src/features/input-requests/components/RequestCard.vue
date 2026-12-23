@@ -640,6 +640,6 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
 }
 
 .request-prompt {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 </style>

@@ -83,6 +83,6 @@ const conditions = computed(() => props.kind !== 'goal' && Boolean(item.value?.c
 .item-context-note {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 </style>

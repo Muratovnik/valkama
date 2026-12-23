@@ -207,30 +207,30 @@
   --color-yellow-300: #f2cf6b;
   --color-yellow-24: rgb(242 207 107 / 24%);
 
-  /* The type ramp, as tokens rather than as a paragraph in DESIGN.md.
-     The document has named these steps all along and every component still
-     wrote the number, which is how one overlay title came to exist at 19, 20,
-     20 and 21px in four files, and how 0.8rem — a 12.8px step the ramp does
-     not contain — survived in the palette itself.
-     stylelint now rejects a literal size, so the ramp is the only way to spell
-     one. 12px is chrome, 13px is the reading floor. */
-  --font-size-meta: 12px;
-  --font-size-dense: 13px;
-  --font-size-interface: 14px;
-  --font-size-emphasis: 15px;
-  --font-size-section: 16px;
-  --font-size-module: 18px;
+  /* The type scale: three sizes of text, and a fourth for the number in a badge alone
+     (DESIGN.md, System rules). Six sizes from 12 to 18px stood 7–13% apart, which is a
+     difference nobody reads as a level; levels inside one size are told by weight, tone and
+     the space around them. stylelint rejects a literal size, so these are the only way to
+     spell one. */
+  --font-size-count: 12px;
+  --font-size-interface: 13px;
+  --font-size-reading: 15px;
+  --font-size-title: 18px;
 
-  /* Leading is chosen by what the text is, not by its size: a one-line chip
-     sets solid, a heading closes up, a scan row wants room for descenders,
-     prose wants a line the eye can find its way back to. Sixteen ad-hoc values
-     had grown across seven sizes, from 1 to 1.65, and every one of them lands
-     within 0.06 of a step here — under a pixel at every size on the ramp. */
+  /* A leading comes out at a whole step of the four-pixel grid at its size — 16, 20 or 24px —
+     so a row's height is a sum of whole steps. Each is a ratio over the size it is for, named
+     by that size, so a line still grows with its text. `line` is for a row that holds one
+     line. As multipliers of one scale (1.2 to 1.6) the same 13px came out at 15.6, 16.9 and
+     18.85px, and rows at 41.8 or 74.5.
+
+     `flat` makes no line: it is for a mark inside one, a code span or an id in the monospace
+     face, whose own box must not make the line it stands in taller. */
   --line-height-flat: 1;
-  --line-height-tight: 1.2;
-  --line-height-snug: 1.3;
-  --line-height-normal: 1.45;
-  --line-height-reading: 1.6;
+  --line-height-count: calc(16 / 12);
+  --line-height-line: calc(16 / 13);
+  --line-height-interface: calc(20 / 13);
+  --line-height-reading: calc(24 / 15);
+  --line-height-title: calc(24 / 18);
 
   /* The spacing ladder. Four-pixel grid, numbered in grid units, plus the two
      sub-grid steps the grid has no room for: a hairline seam between adjacent
@@ -301,62 +301,43 @@
      ─────────────────────────────────────────────────────────────────────
      A size, a leading and a weight are read together and mean nothing apart,
      so a type style is one token rather than three declarations a component
-     assembles by hand. 139 rules were assembling them, and they produced 47
-     distinct styles out of 8 sizes, 5 leadings and 4 weights — 22 of those
-     styles more than once, which is the duplication these names end.
-     `scanTypeStyles` in the UI-system guard is what keeps it ended: two rules
-     that assemble the same style now fail, and naming it here is the fix.
+     assembles by hand. `scanTypeStyles` in the UI-system guard fails the second
+     rule to assemble a style by hand, and naming it here is the fix.
 
-     Every value below is exactly what its sites already rendered, because
-     removing duplication and changing a design are two different commits.
-     That leaves an honest finding in plain sight: the reading size carries four
-     leadings and the 600 weight carries four more, which is more type styles
-     than one product needs. Merging them is a design decision with an owner,
-     and it is now one decision in one file instead of 139.
+     No two roles draw alike: a role a reader cannot tell from its neighbour is
+     that neighbour, so what a control says, a column's head and a card's title on
+     the board are all `name`. A rule that sets a size alone is naming a step of
+     the scale and stays where it is written. */
 
-     A style written once is not duplication and stays where it is written; a
-     rule that sets a size alone is naming a step on the ramp and stays too. */
+  /* The name of the screen or of the opened object, once on a screen. */
+  --font-title: 600 var(--font-size-title)/var(--line-height-title) var(--font-family-interface);
 
-  /* What the operator reads to understand something. */
-  --font-note: 400 var(--font-size-dense)/var(--line-height-normal) var(--font-family-interface);
-  --font-editor: 400 var(--font-size-emphasis)/var(--line-height-reading)
+  /* Text a person reads or writes: a description, an answer, a comment, a question. A heading
+     over such text, or over a section of a page, is the same size in weight. */
+  --font-reading: 400 var(--font-size-reading)/var(--line-height-reading)
+    var(--font-family-interface);
+  --font-heading: 600 var(--font-size-reading)/var(--line-height-reading)
     var(--font-family-interface);
 
-  /* What names something else: a heading, a label, a title in a list. A heading of the type
-     scale is named by the level it heads (DESIGN.md, System rules): a section, then a group a
-     step under it. The group's was named for a panel, which said where it first stood and not
-     what it heads. `--font-group-heading` below is another thing, the label over a group of rows. */
-  --font-section-title: 600 var(--font-size-section)/var(--line-height-normal)
+  /* The interface. `label` heads a group, a step under a section's heading. `name` is what a
+     thing is called, a row, a field, a column or a command, and it leads a scan row at 500: a
+     board is hundreds of them, and at 600 nothing led. `detail` is what is said beside it. */
+  --font-label: 600 var(--font-size-interface)/var(--line-height-interface)
     var(--font-family-interface);
-  --font-group-title: 600 var(--font-size-emphasis)/var(--line-height-normal)
+  --font-name: 500 var(--font-size-interface)/var(--line-height-interface)
     var(--font-family-interface);
-  --font-drawer-title: 400 var(--font-size-module)/var(--line-height-snug)
-    var(--font-family-interface);
-
-  /* What leads a scan row, and a board is hundreds of them: at 600 it put 73% of
-     the board's characters at the weight of a section's heading, so nothing led. */
-  --font-row-title: 500 var(--font-size-interface)/var(--line-height-snug)
-    var(--font-family-interface);
-  --font-name: 500 var(--font-size-interface)/var(--line-height-normal) var(--font-family-interface);
-  --font-label: 600 var(--font-size-dense)/var(--line-height-normal) var(--font-family-interface);
-  --font-field-label: 500 var(--font-size-dense)/var(--line-height-snug)
-    var(--font-family-interface);
-  --font-group-heading: 500 var(--font-size-dense)/var(--line-height-tight)
-    var(--font-family-interface);
-  --font-column-head: 500 var(--font-size-dense)/var(--line-height-normal)
+  --font-detail: 400 var(--font-size-interface)/var(--line-height-interface)
     var(--font-family-interface);
 
-  /* What a control says about itself, and what a card or row says beside it. */
-  --font-control: 500 var(--font-size-interface)/var(--line-height-tight)
-    var(--font-family-interface);
-  --font-detail: 400 var(--font-size-dense)/var(--line-height-snug) var(--font-family-interface);
-  --font-line: 400 var(--font-size-dense)/var(--line-height-tight) var(--font-family-interface);
-  --font-strong: 600 var(--font-size-dense)/var(--line-height-snug) var(--font-family-interface);
-  --font-chip: 500 var(--font-size-dense)/var(--line-height-flat) var(--font-family-interface);
-  --font-count: 400 var(--font-size-dense)/var(--line-height-flat) var(--font-family-interface);
+  /* Words that never wrap, in a row that holds one line, and the same words on a chip. */
+  --font-line: 400 var(--font-size-interface)/var(--line-height-line) var(--font-family-interface);
+  --font-chip: 500 var(--font-size-interface)/var(--line-height-line) var(--font-family-interface);
+
+  /* The number in a badge and nothing else. */
+  --font-count: 600 var(--font-size-count)/var(--line-height-count) var(--font-family-interface);
 
   /* Code a person reads as a block: a code sample in a text, a command's output. */
-  --font-code: 400 var(--font-size-dense)/var(--line-height-normal) var(--font-family-mono);
+  --font-code: 400 var(--font-size-interface)/var(--line-height-interface) var(--font-family-mono);
 
   /* ─────────────────────────────────────────────────────────────────────
      Semantic: what a value is for. This is the tier the application names.
@@ -604,12 +585,11 @@
   --space-dialog-inset: var(--space-6);
   --radius-dialog: var(--radius-card);
 
-  /* What a disclosure (`VDisclosure`) reads where its host names nothing: its toggle's words
-     in a control's weight at the size of the line the toggle rides, the toggle's line with no
-     inset and no fill of its own, and one step between the toggle and what it opens. A host
-     whose toggle heads a section, or names one, declares them on the disclosure's root. */
-  --font-disclosure: 500 var(--font-size-dense)/var(--line-height-tight)
-    var(--font-family-interface);
+  /* What a disclosure (`VDisclosure`) reads where its host names nothing: its toggle's words as
+     a control's, the toggle's line with no inset and no fill of its own, and one step between
+     the toggle and what it opens. A host whose toggle heads a section declares them on the
+     disclosure's root. */
+  --font-disclosure: var(--font-name);
   --space-disclosure-inset: 0px;
   --space-disclosure-gap: var(--space-2);
   --color-disclosure-head: transparent;
@@ -630,17 +610,16 @@
      inset on top. A wrapper was structurally taller than the thing it wrapped.
      So `--size-control-height` is the row a control occupies and it belongs on the
      outermost box; a track takes it and derives its segments by subtracting its
-     own inset. `--size-control-height-compact` is the second size, for a control
-     riding a dense header that is already shorter than a form row.
+     own inset. Every control outside a row is this one height: a second, at 40px,
+     stood two switches of one level under each other at two heights.
 
      `--size-control-target` is now only the pointer target, and only where there is
      no label to widen the box: an icon button, a tag in a card foot, a 22px
      switch. It is spent on the hit area rather than on the drawing — an icon
-     button paints 40px and, under a finger or on a phone-wide screen, answers a
+     button paints 36px and, under a finger or on a phone-wide screen, answers a
      press across 44 (`VButton`). WCAG 2.5.8 asks 24px at
-     AA and 44 at AAA, so a labelled 40px control clears both by its width. */
-  --size-control-height: 40px;
-  --size-control-height-compact: 36px;
+     AA and 44 at AAA, so a labelled 36px control clears both by its width. */
+  --size-control-height: 36px;
   --size-control-target: 44px;
 
   /* An action that rides a line of content rather than standing in a toolbar:

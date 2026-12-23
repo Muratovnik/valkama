@@ -710,9 +710,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
 <style scoped>
 .app-workspace {
-  --workspace-bar: calc(
-    max(var(--size-control-height-compact), var(--reach-target)) + var(--space-1)
-  );
+  --workspace-bar: calc(max(var(--size-control-height), var(--reach-target)) + var(--space-1));
 
   position: relative;
   flex: 1;
@@ -736,7 +734,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 }
 
 .workspace-current {
-  font-weight: 700;
+  font-weight: 600;
 
   @media (forced-colors: active) {
     outline: var(--size-focus-ring) dashed HighlightText;
@@ -763,9 +761,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   grid-row: 1;
   max-inline-size: var(--size-pinned-tab);
   padding-inline: var(--space-3) var(--space-document-end);
-  font: var(--font-control);
-  font-size: var(--font-size-dense);
-  font-weight: 700;
+  font: var(--font-label);
   overflow: hidden;
   visibility: hidden;
 }
@@ -816,8 +812,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   z-index: 90;
   padding-inline: var(--space-3) var(--space-document-end);
   color: var(--color-text);
-  font: var(--font-control);
-  font-size: var(--font-size-dense);
+  font: var(--font-name);
   background: var(--color-surface-active);
   border-radius: var(--radius-control);
   opacity: 0.97;

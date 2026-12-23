@@ -210,11 +210,11 @@ const fontsArrived = useFontRevision()
 
 /**
  * The names of the time axis, each measured in the axis's font and its figures of one width
- * (`ChartTicks`, `--font-count`, `tabular-nums`).
+ * (`ChartTicks`, `--font-line`, `tabular-nums`).
  */
 const days = computed(() => {
   void fontsArrived.value
-  const font = getComputedStyle(document.documentElement).getPropertyValue('--font-count').trim()
+  const font = getComputedStyle(document.documentElement).getPropertyValue('--font-line').trim()
   const measure = (text: string) => drawnWidth(text, font, 'tabular')
   return dayTicks(props.columns, width.value, measure)
 })
@@ -521,7 +521,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
   grid-area: field;
   block-size: var(
     --period-field-height,
-    calc(160px + var(--font-size-dense) * var(--line-height-snug) + var(--space-2))
+    calc(160px + var(--font-size-interface) * var(--line-height-interface) + var(--space-2))
   );
 }
 
@@ -548,7 +548,7 @@ function focus(event: FocusEvent, index: number, at: number | null) {
     block-size: auto;
     min-block-size: var(
       --period-field-height,
-      calc(160px + var(--font-size-dense) * var(--line-height-snug) + var(--space-2))
+      calc(160px + var(--font-size-interface) * var(--line-height-interface) + var(--space-2))
     );
   }
 }

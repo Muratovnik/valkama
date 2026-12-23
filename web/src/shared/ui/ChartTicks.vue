@@ -50,7 +50,7 @@ function place(tick: PlacedTick) {
   display: grid;
   min-width: 0;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 
   &[data-along='block'] {

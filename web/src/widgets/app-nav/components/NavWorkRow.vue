@@ -417,7 +417,7 @@ function press(event: MouseEvent) {
   --space-nav-row: var(--space-2);
 
   .nav-row-link {
-    font: var(--font-control);
+    font: var(--font-name);
   }
 
   .nav-transcript-action {

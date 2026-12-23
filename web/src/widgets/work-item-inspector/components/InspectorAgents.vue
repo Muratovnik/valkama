@@ -395,7 +395,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   margin-block-start: var(--space-3);
 
   &:has(.session-summary) {
-    margin-block-start: var(--space-8);
+    margin-block-start: var(--space-9);
   }
 }
 
@@ -433,7 +433,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 .agent-share {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-group-heading);
+  font: var(--font-name);
 }
 
 .agent-role,
@@ -466,7 +466,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   min-width: 0;
 
   & + .agent {
-    padding-block-start: var(--space-3);
+    padding-block-start: calc(var(--space-3) - var(--space-hair));
     border-block-start: 1px solid var(--color-rule);
   }
 
@@ -481,7 +481,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   align-items: flex-start;
   min-width: 0;
   color: var(--color-text);
-  font: var(--font-field-label);
+  font: var(--font-name);
   overflow-wrap: anywhere;
 
   .agent-title,
@@ -545,8 +545,8 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 
 /* Set solid among the facts, so their line's own leading decides its height. At 13px the
    browser rounds the metadata font's ascent to 12px against the interface font's 13, and with
-   the line's leading the id's box reached a pixel past the facts': the line holding it stood
-   17.9px, the line of the times 16.9px. Its letters keep the facts' baseline. */
+   the line's leading the id's box reached a pixel past the facts' and made the line holding
+   it a pixel taller than the line of the times. Its letters keep the facts' baseline. */
 .agent-fact .agent-id {
   line-height: var(--line-height-flat);
 }

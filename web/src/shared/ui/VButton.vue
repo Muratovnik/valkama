@@ -104,7 +104,7 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
   padding: 0 var(--space-4);
   border: 0;
   color: var(--color-button-ink);
-  font: var(--font-control);
+  font: var(--font-name);
   white-space: nowrap;
   background: var(--color-button-fill);
   border-radius: var(--radius-control);
@@ -180,8 +180,6 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
   }
 
   &.size-compact {
-    --size-button-row: var(--size-control-height-compact);
-
     padding: 0 var(--space-compact-button-inset);
   }
 
@@ -190,7 +188,6 @@ const reaching = computed(() => props.reach || (props.icon && props.size !== 'in
 
     gap: var(--space-1);
     padding: 0 var(--space-fill-inset);
-    font-size: var(--font-size-dense);
   }
 
   &.variant-text.flush {

@@ -101,7 +101,7 @@ withDefaults(
 .empty-description {
   margin: var(--space-1) 0 0;
   color: var(--color-text-tertiary);
-  font: var(--font-note);
+  font: var(--font-detail);
 
   .inline & {
     margin-block-start: var(--space-label-value);

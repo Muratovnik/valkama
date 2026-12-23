@@ -239,7 +239,7 @@ defineExpose({
 
 .markdown-suggestion-title {
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 /* A task's state, or the line a file was found at, which can be a long one. */

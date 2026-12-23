@@ -481,7 +481,7 @@ const headLeast = (project: string) => {
 .project-purpose {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 
@@ -508,9 +508,9 @@ const headLeast = (project: string) => {
 
 .project-default {
   grid-area: radio;
-  inline-size: var(--font-size-interface);
-  block-size: var(--font-size-interface);
-  margin: calc(var(--size-control-height) / 2 - var(--font-size-interface) / 2) 0 0;
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+  margin: calc(var(--size-control-height) / 2 - var(--space-4) / 2) 0 0;
 }
 
 .project-name {
@@ -532,14 +532,14 @@ const headLeast = (project: string) => {
   grid-area: root;
   min-width: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
   white-space: nowrap;
 }
 
 /* A «…» in the folders' type, never seen, that a cut start is measured with. */
 .root-dots {
   position: absolute;
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
   white-space: pre;
   pointer-events: none;
   visibility: hidden;
@@ -576,8 +576,7 @@ const headLeast = (project: string) => {
   justify-self: end;
   padding-inline: var(--space-2);
   color: var(--color-text);
-  font-size: var(--font-size-meta);
-  font-weight: 600;
+  font: var(--font-chip);
   background: var(--color-surface-muted);
   border-radius: var(--radius-card);
 
@@ -589,7 +588,7 @@ const headLeast = (project: string) => {
 .project-remove {
   grid-area: remove;
   justify-self: end;
-  margin-block-start: calc(var(--size-control-height) / 2 - var(--size-control-height-compact) / 2);
+  margin-block-start: calc(var(--size-control-height) / 2 - var(--size-control-height) / 2);
 }
 
 .projects-add {

@@ -61,7 +61,7 @@ const cutLabel = computed(() =>
   max-width: 100%;
   min-height: 24px;
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .state-dot {
@@ -88,9 +88,7 @@ const cutLabel = computed(() =>
    the ground is neutral: a row of colored pills reads as a row of alarms even
    when most of them say "waiting", which is the ordinary state of an agent. */
 .semantic-state.variant-badge {
-  min-height: 26px;
   padding: 0 var(--space-2);
-  line-height: var(--line-height-flat);
   background: var(--color-surface);
   border-radius: 999px;
 }
@@ -132,6 +130,6 @@ const cutLabel = computed(() =>
 /* `strong` marks a state that needs an operator, not a state that is merely
    coloured; it keeps its own tone rather than turning everything red. */
 .semantic-state[data-emphasis='strong'] {
-  font-weight: 700;
+  font-weight: 600;
 }
 </style>

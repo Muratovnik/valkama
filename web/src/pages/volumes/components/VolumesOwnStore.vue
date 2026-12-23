@@ -26,7 +26,7 @@ const { t } = useI18n()
 .volumes-own-store {
   margin: 0 0 calc(var(--space-3) - var(--space-6));
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 </style>

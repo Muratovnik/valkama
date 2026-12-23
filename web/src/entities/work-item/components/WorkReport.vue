@@ -66,7 +66,7 @@ const friction = computed(() => {
 
 .report-value {
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 

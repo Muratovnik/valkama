@@ -512,7 +512,7 @@ defineExpose({ enter })
 
 /* The fold's gap in each lane, in the tertiary ink the axis names its length in. */
 .lane-fold {
-  font: var(--font-count);
+  font: var(--font-line);
   fill: var(--color-text-tertiary);
 }
 

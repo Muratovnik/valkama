@@ -220,11 +220,11 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
 }
 
 .thread-label {
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 .thread-text {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 .thread-quote {
@@ -239,7 +239,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
 
 .thread-quote-text {
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

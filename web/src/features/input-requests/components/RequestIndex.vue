@@ -151,7 +151,6 @@ defineExpose({ rowOf })
 .request-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-half);
   min-width: 0;
   inline-size: 100%;
   padding: var(--space-2) var(--space-3);
@@ -172,12 +171,12 @@ defineExpose({ rowOf })
 .request-row-place,
 .request-row-asked {
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .request-row-state {
   flex: none;
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .settled .request-row-title {

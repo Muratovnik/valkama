@@ -242,7 +242,7 @@ const formatValue = (amount: number) => words.scale('tokens', amount)
 }
 
 .kinds-figure-value {
-  font: var(--font-section-title);
+  font: var(--font-heading);
   font-variant-numeric: tabular-nums;
 }
 

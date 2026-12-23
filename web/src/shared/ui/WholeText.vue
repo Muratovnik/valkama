@@ -643,7 +643,7 @@ useEventListener(window, 'resize', relay, { passive: true })
   z-index: 130;
   inline-size: max-content;
   padding: var(--space-hair) var(--space-1);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: break-word;
   white-space: pre-line;
   clip-path: inset(0 -24px -24px);

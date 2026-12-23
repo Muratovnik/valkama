@@ -97,7 +97,7 @@
 
 .chart-heading {
   color: var(--color-text-tertiary);
-  font: var(--font-column-head);
+  font: var(--font-name);
 }
 
 /* A series named at length, a task by its title, wraps over its figures instead of widening

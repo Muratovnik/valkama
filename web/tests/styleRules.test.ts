@@ -66,8 +66,8 @@ test('a size and a leading are named from the ramp, never spelled out', async ()
   assert.deepEqual(await rejectedIndexes(spelled), all(spelled))
 
   const named = [
-    'font-size: var(--font-size-dense);',
-    'font-size: var(--font-size-page) !important;',
+    'font-size: var(--font-size-interface);',
+    'font-size: var(--font-size-title) !important;',
     // Nothing at all: `inherit` takes whatever the ramp chose one level up.
     'font-size: inherit;',
     'line-height: var(--line-height-flat);',
@@ -86,20 +86,20 @@ test('the font shorthand carries the ramp in both its size and its leading', asy
   const spelled = [
     'font: 600 21px/1.2 var(--font-family-interface);',
     // Half-named is not named: the leading is still a number.
-    'font: 600 var(--font-size-dense)/1.2 var(--font-family-interface);',
+    'font: 600 var(--font-size-interface)/1.2 var(--font-family-interface);',
     'font: 13px var(--font-family-mono);',
     // Leaving the family out resets it to the initial value, which is a silent
     // way to lose the interface font.
-    'font: var(--font-size-dense)/var(--line-height-snug);',
+    'font: var(--font-size-interface)/var(--line-height-snug);',
   ]
   assert.deepEqual(await rejectedIndexes(spelled), all(spelled))
 
   const named = [
-    'font: 400 var(--font-size-dense)/var(--line-height-snug) var(--font-family-interface);',
-    'font: normal var(--font-size-dense)/var(--line-height-snug) var(--font-family-interface);',
+    'font: 400 var(--font-size-interface)/var(--line-height-snug) var(--font-family-interface);',
+    'font: normal var(--font-size-interface)/var(--line-height-snug) var(--font-family-interface);',
     // The weight and the leading slots are both optional in the shorthand.
-    'font: var(--font-size-section)/var(--line-height-normal) var(--font-family-interface);',
-    'font: var(--font-size-dense) var(--font-family-mono);',
+    'font: var(--font-size-title)/var(--line-height-interface) var(--font-family-interface);',
+    'font: var(--font-size-interface) var(--font-family-mono);',
     'font: inherit;',
   ]
   assert.deepEqual(await rejectedIndexes(named), [])

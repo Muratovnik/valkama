@@ -162,8 +162,7 @@ useResizeObserver(
     align-items: flex-start;
     width: calc(100% / var(--grow));
     height: calc(1lh * var(--grow));
-    font: var(--font-drawer-title);
-    font-weight: 700;
+    font: var(--font-title);
     transform: scale(var(--grow));
     transform-origin: left top;
 
@@ -198,7 +197,7 @@ useResizeObserver(
 .graph-frame-title {
   min-width: 0;
   color: var(--color-text);
-  font: var(--font-row-title);
+  font: var(--font-name);
 }
 
 /* A closed goal still holding open work says so, quietly. */

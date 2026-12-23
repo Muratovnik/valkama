@@ -84,7 +84,6 @@ const lines = computed(() => (props.node.startsWith('long:') ? 2 : 1))
 <style scoped>
 .nav-fold {
   display: grid;
-  gap: var(--space-half);
 }
 
 /* A row's box (`NavWorkRow`). It is a fold and not a place, so its words are quieter than a
@@ -143,6 +142,6 @@ const lines = computed(() => (props.node.startsWith('long:') ? 2 : 1))
 /* A phone: a finger's row and the reading size, as its rows have. */
 .nav-fold-touch .nav-fold-toggle {
   min-height: var(--size-control-target);
-  font: var(--font-control);
+  font: var(--font-name);
 }
 </style>

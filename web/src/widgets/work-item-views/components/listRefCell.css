@@ -79,7 +79,7 @@
 .list-group-name {
   margin-inline-end: var(--space-2);
   color: var(--color-text);
-  font: var(--font-row-title);
+  font: var(--font-name);
 }
 
 /* A box of its own: the row's spans have no space between them, and as plain
@@ -88,7 +88,7 @@
   display: inline-block;
   margin-inline-end: var(--space-2);
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
   text-indent: 0;
   white-space: nowrap;

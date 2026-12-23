@@ -283,7 +283,7 @@ function selectEditor(value: string) {
   max-width: 72ch;
   margin: 0;
   color: var(--color-warning);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .settings-opening-note,

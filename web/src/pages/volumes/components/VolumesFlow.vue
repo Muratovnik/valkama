@@ -195,7 +195,6 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 
 .volumes-flow-total {
   display: grid;
-  gap: var(--space-half);
 }
 
 .volumes-flow-total-name {
@@ -205,7 +204,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 
 .volumes-flow-total-figure {
   margin: 0;
-  font: var(--font-section-title);
+  font: var(--font-heading);
 }
 
 .volumes-flow-pace {

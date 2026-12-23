@@ -397,7 +397,7 @@ async function copyPath() {
   align-items: center;
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .document-project {
@@ -410,7 +410,7 @@ async function copyPath() {
   padding: 0;
   border: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   text-align: start;
   direction: rtl;
   background: transparent;
@@ -431,7 +431,7 @@ async function copyPath() {
   padding: var(--space-2) max(var(--space-5), var(--document-inset, 0px));
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   background: var(--color-surface-muted);
 
   &.is-quiet {

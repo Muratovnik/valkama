@@ -324,7 +324,7 @@ const draftTitle = computed(() =>
 
 .description-copy {
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 </style>

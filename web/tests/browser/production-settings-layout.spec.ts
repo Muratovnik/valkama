@@ -84,7 +84,7 @@ for (const width of WIDTHS)
     for (const toggle of await toggles.all()) read.push(await readToggle(toggle))
     const weights = read.flatMap((toggle) => toggle.weights)
     expect(weights.length).toBeGreaterThanOrEqual(read.length)
-    expect(weights.filter((weight) => weight < 400 || weight > 700)).toEqual([])
+    expect(weights.filter((weight) => weight < 400 || weight > 600)).toEqual([])
     const each = (value: number | boolean) => read.map(() => value)
     expect(
       read.map(({ marked }) => marked),

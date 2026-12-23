@@ -342,16 +342,16 @@ defineExpose({ columnsAt })
   min-height: 0;
 }
 
-/* `compact` is for a control that rides a chart header, where the surrounding
-   row is already shorter than a form row. Both sizes subtract the same inset,
-   so a track keeps its exact declared height whichever it is. */
+/* A segment subtracts the track's inset, so the track keeps its exact declared height.
+   `compact`, for a control that rides a chart header, takes a narrower inset at that
+   same height: switches of one level stand level with each other. */
 .segmented-option {
   flex-grow: var(--segmented-option-grow, 0);
   min-height: calc(var(--size-control-height) - 2 * var(--space-half));
   padding: 0 var(--space-5);
   border: 0;
   color: var(--color-text-muted);
-  font: var(--font-control);
+  font: var(--font-name);
   white-space: nowrap;
   background: transparent;
 
@@ -369,14 +369,8 @@ defineExpose({ columnsAt })
   display: block;
 }
 
-.segmented.size-compact {
-  min-height: var(--size-control-height-compact);
-
-  .segmented-option {
-    min-height: calc(var(--size-control-height-compact) - 2 * var(--space-half));
-    padding: 0 var(--space-3);
-    font-size: var(--font-size-dense);
-  }
+.segmented.size-compact .segmented-option {
+  padding: 0 var(--space-3);
 }
 
 .segmented.size-inline {
@@ -385,14 +379,13 @@ defineExpose({ columnsAt })
   .segmented-option {
     min-height: calc(var(--size-control-inline) - 2 * var(--space-half));
     padding: 0 var(--space-2);
-    font-size: var(--font-size-dense);
   }
 }
 
 .segmented .segmented-option.segmented-icon {
   display: grid;
   place-items: center;
-  min-inline-size: var(--size-control-height-compact);
+  min-inline-size: var(--size-control-height);
   padding: 0;
 }
 
@@ -416,7 +409,7 @@ defineExpose({ columnsAt })
     align-content: start;
     min-height: 0;
     padding: var(--space-3) var(--space-4);
-    font: var(--font-note);
+    font: var(--font-detail);
     text-align: start;
     white-space: normal;
     border-radius: var(--radius-control);
@@ -500,7 +493,7 @@ defineExpose({ columnsAt })
   grid-area: 1 / 1 / 2 / -1;
   grid-template-columns: subgrid;
   column-gap: var(--space-half);
-  min-height: max(var(--size-control-height-compact), var(--reach-target));
+  min-height: max(var(--size-control-height), var(--reach-target));
   padding: 0;
   background: transparent;
   border-radius: 0;
@@ -510,7 +503,6 @@ defineExpose({ columnsAt })
     min-width: 0;
     min-height: 0;
     padding-inline: var(--space-3) var(--space-document-end);
-    font-size: var(--font-size-dense);
     text-align: start;
     border-radius: var(--radius-control) var(--radius-control) 0 0;
 

@@ -1,14 +1,14 @@
 /**
  * A heading says its level before it is read (DESIGN.md, System rules): the type scale gives
- * each level one size in every module — the module's name `module`, a section `section`, a
- * group `emphasis`, a block `interface` and the label over a block's lines `dense` — so no
- * heading is the size of the level over it.
+ * each level one size and one weight in every module — the name of the screen or of the open
+ * object, a section, a group in it and a block — so no heading is as strong as the one over it.
+ * Three sizes hold the levels, so the weight parts a group from a block at one size.
  *
  * Each surface chose its headings' sizes on its own, and a drawer set its sections a step
- * smaller than a page: a card's section stood at a group's 15px with its day groups at 15px
- * under it, and in Diagnostics «Needs attention» stood at the 16px of the section over it.
+ * smaller than a page: a card's section stood at a group's size with its day groups at the same
+ * one under it, and in Diagnostics «Needs attention» stood at the size of the section over it.
  * Where the context bar stacks its controls under the module's name, the name stepped down to
- * a section's 16px, the size of the first section under it.
+ * the size of the first section under it.
  *
  * Memory has no screen of its own (its address opens Work); what it shows a person is the
  * card's Memory tab, measured here with the card.
@@ -31,16 +31,15 @@ import { memoryRecord } from './served/cards.ts'
 import { test } from './test.ts'
 
 /** The levels, from the top down. */
-const LEVELS = ['module', 'section', 'group', 'block', 'label'] as const
+const LEVELS = ['module', 'section', 'group', 'block'] as const
 type Level = (typeof LEVELS)[number]
 
-/** The step of the ramp each level takes, by the token that names it. */
+/** The type style each level takes, by the token that names it. */
 const TOKEN: Record<Level, string> = {
-  module: '--font-size-module',
-  section: '--font-size-section',
-  group: '--font-size-emphasis',
-  block: '--font-size-interface',
-  label: '--font-size-dense',
+  module: '--font-title',
+  section: '--font-heading',
+  group: '--font-label',
+  block: '--font-name',
 }
 
 /** A heading by what it is, the element its words are drawn in, and the level it heads. */
@@ -61,32 +60,46 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 
+/** How strong a heading is drawn: its size in pixels, then its weight. */
+type Strength = [size: number, weight: number]
+
+const atLeast = ([size, weight]: Strength, [over, overWeight]: Strength) =>
+  size > over || (size === over && weight >= overWeight)
+
 /**
- * Each heading at its level's step, and none at or over the size of a level above its own,
- * on the screen as it stands. Every heading named must be on screen, or nothing was measured.
+ * Each heading in its level's style, and none as strong as a level above its own, on the
+ * screen as it stands. Every heading named must be on screen, or nothing was measured.
  */
 async function expectScale(page: Page, screen: string, headings: Heading[]) {
-  const steps = await page.evaluate(
-    (tokens) =>
-      Object.fromEntries(
-        Object.entries(tokens).map(([level, token]) => [
-          level,
-          getComputedStyle(document.documentElement).getPropertyValue(token).trim(),
-        ]),
-      ),
-    TOKEN,
-  )
-  const read: { level: Level; sizes: string[]; what: string }[] = []
+  const steps = await page.evaluate((tokens) => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    const read = Object.entries(tokens).map(([level, token]) => {
+      probe.style.font = `var(${token})`
+      const { fontSize, fontWeight } = getComputedStyle(probe)
+      return [level, [Number.parseFloat(fontSize), Number(fontWeight)]] as const
+    })
+    probe.remove()
+    return Object.fromEntries(read)
+  }, TOKEN)
+  const read: { level: Level; strengths: Strength[]; what: string }[] = []
   for (const [what, selector, level] of headings) {
     const shown = page.locator(selector).filter({ visible: true })
     await expect(shown.first(), `${screen}: ${what} is on screen`).toBeVisible()
-    const sizes = await shown.evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).fontSize))
-    read.push({ what, level, sizes })
+    const strengths = await shown.evaluateAll((nodes) =>
+      nodes.map((node): [number, number] => {
+        const { fontSize, fontWeight } = getComputedStyle(node)
+        return [Number.parseFloat(fontSize), Number(fontWeight)]
+      }),
+    )
+    read.push({ what, level, strengths })
   }
-  const offStep = read.flatMap(({ what, level, sizes }) =>
-    sizes
-      .filter((size) => size !== steps[level])
-      .map((size) => `${what} ${size}, its level ${level} is ${steps[level]}`),
+  const offStep = read.flatMap(({ what, level, strengths }) =>
+    strengths
+      .filter((strength) => String(strength) !== String(steps[level]))
+      .map(
+        (strength) =>
+          `${what} ${strength.join('/')}, its level ${level} is ${steps[level]?.join('/')}`,
+      ),
   )
   // Soft, so a heading off its step still has its neighbours compared below.
   expect.soft(offStep, `${screen}: off its level's step`).toEqual([])
@@ -95,22 +108,20 @@ async function expectScale(page: Page, screen: string, headings: Heading[]) {
     read
       .filter((upper) => rank(upper.level) < rank(lower.level))
       .flatMap((upper) =>
-        lower.sizes
-          .filter((size) =>
-            upper.sizes.some((over) => Number.parseFloat(size) >= Number.parseFloat(over)),
-          )
-          .map((size) => `${lower.what} ${size} under ${upper.what} ${upper.sizes.join('/')}`),
+        lower.strengths
+          .filter((strength) => upper.strengths.some((over) => atLeast(strength, over)))
+          .map((strength) => `${lower.what} ${strength.join('/')} under ${upper.what}`),
       ),
   )
-  expect(notUnder, `${screen}: a heading as large as a level over it`).toEqual([])
+  expect(notUnder, `${screen}: a heading as strong as a level over it`).toEqual([])
 }
 
-test('the board names its columns at the label step', async ({ page }) => {
+test('the board names its columns as blocks', async ({ page }) => {
   await installBackend(page)
   await page.goto(boardRoute())
   await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
   await expectScale(page, 'the board', [
-    ['a column head', '.work-item-column .column-name .state-label', 'label'],
+    ['a column head', '.work-item-column .column-name .state-label', 'block'],
   ])
 })
 
@@ -172,7 +183,7 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
     cardName,
     ['the executions', '.drawer .executions h3', 'section'],
     ['a day of them', '.drawer .history-group h4', 'group'],
-    ["an attempt's details", '.drawer .attempt-context .disclosure-summary', 'label'],
+    ["an attempt's details", '.drawer .attempt-context .disclosure-summary', 'block'],
   ])
 
   await tab('Память').click()
@@ -186,7 +197,7 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
   await expectScale(page, "the card's relations", [
     cardName,
     ['a section', '.drawer .relations .section-header h3', 'section'],
-    ['a kind of link', '.drawer .relation-group .disclosure-summary', 'label'],
+    ['a kind of link', '.drawer .relation-group .disclosure-summary', 'block'],
   ])
 })
 
@@ -208,7 +219,7 @@ test("a question's groups stand under the card's discussion and in the questions
   const section = await firstOnShow(await openRequests(page))
   await expect(section.locator('.request-group-title').first()).toBeVisible()
   await expectScale(page, 'the questions that wait', [
-    ['a task asking', '.inbox .request-title', 'section'],
+    ['a task asking', '.inbox .request-title', 'module'],
     ["a question's group", '.inbox .request-group-title', 'group'],
   ])
 })
@@ -220,7 +231,7 @@ test('Settings and its Diagnostics step down from the module name', async ({ pag
   await expectScale(page, 'General', [
     moduleName,
     ['a section', '.settings-group .section-heading', 'section'],
-    ['a row', '.settings-row-label', 'label'],
+    ['a row', '.settings-row-label', 'group'],
   ])
 
   await page

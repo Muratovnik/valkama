@@ -767,9 +767,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 /* Named, because `& > span:last-child` was a rule about where the word sits in
    the markup rather than about what the word is. */
 .brand-name {
-  font-size: var(--font-size-module);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font: var(--font-label);
 }
 
 /* Everything under the head: the middle, then the foot at the floor of the rail. Every row of it
@@ -814,7 +812,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
 /* The room of the four built-in destinations, so the lists below do not drop when they arrive. */
 .nav-awaiting {
-  min-height: calc(4 * var(--size-control-height-compact) + 3 * var(--space-half));
+  min-height: calc(4 * var(--size-control-height));
 }
 
 .nav-live-group {
@@ -824,8 +822,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: calc(7 * var(--size-control-height));
 }
 
+/* The queue takes five parts of the height and the spaces four, since a session's row is as tall
+   as two spaces and more: at 900px that is four whole rows over eight whole spaces. */
 .nav-live {
-  flex: 1 1 50%;
+  flex: 5 1 0;
   max-height: max-content;
 
   &.nav-live-folded {

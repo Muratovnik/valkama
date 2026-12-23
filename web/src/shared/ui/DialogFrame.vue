@@ -412,7 +412,7 @@ function keepClear() {
 .dialog-frame-error {
   margin: 0;
   color: var(--color-danger);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .dialog-frame-writing {

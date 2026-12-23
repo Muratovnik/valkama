@@ -71,7 +71,6 @@ const authorSession = computed(() => (props.line.byPerson ? '' : actorSession(pr
    text inside the sheets beside it. */
 .mention {
   display: grid;
-  gap: var(--space-half);
   min-width: 0;
   padding-inline: var(--space-3);
 }

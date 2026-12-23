@@ -104,7 +104,6 @@ const label = computed(() => {
 <style scoped>
 .request-option-text {
   display: grid;
-  gap: var(--space-half);
   min-width: 0;
 }
 
@@ -118,7 +117,7 @@ const label = computed(() => {
 
 .request-option-label {
   min-width: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 

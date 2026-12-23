@@ -1,8 +1,8 @@
 /**
- * The Analytics panel lays out four levels, each with its own air and its own heading size: the
+ * The Analytics panel lays out four levels, each with its own air and its own heading style: the
  * groups of a section 24px apart, the blocks of a group 16px, the lines of a block 8px, and a
- * heading of 16px over a section, 15px over a group and 14px over a block, so no heading is the
- * size of the level over it. The panel shows one section at a time, so no two sections stand
+ * heading of 15px at 600 over a section, 13px at 600 over a group and at 500 over a block, so no
+ * heading is as strong as the one over it. The panel shows one section at a time, so no two sections stand
  * together to be measured.
  *
  * The quota is read with six accounts, as a workstation that holds six reads it: each account is
@@ -54,12 +54,15 @@ const gaps = (page: Page, selector: string) =>
     })
   }, selector)
 
-/** The computed size of the first heading `selector` finds, in pixels. */
-const size = (page: Page, selector: string) =>
+/** The computed size and weight of the first heading `selector` finds. */
+const style = (page: Page, selector: string) =>
   page
     .locator(selector)
     .first()
-    .evaluate((heading) => getComputedStyle(heading).fontSize)
+    .evaluate((heading) => {
+      const { fontSize, fontWeight } = getComputedStyle(heading)
+      return `${fontSize} ${fontWeight}`
+    })
 
 /** Opens a section of the quota from the rail. */
 async function openQuota(page: Page, width: number, height: number, section: string) {
@@ -83,14 +86,14 @@ test('at 1440×900 the task section keeps the air of its groups and blocks and t
     groups: await gaps(page, '.dimension-section > .level-body'),
     // The line to the table and the two charts side by side: blocks of a group.
     blocks: await gaps(page, '.dimension-charts > .level-body'),
-    block: await size(page, '.spending-bars .level-heading'),
-    table: await size(page, '.spending-table-title .level-heading'),
+    block: await style(page, '.spending-bars .level-heading'),
+    table: await style(page, '.spending-table-title .level-heading'),
   }
   await record(info, 'levels task 1440x900', seen)
   expect(seen.groups, 'the parts of the section').toEqual([24, 24, 24])
   expect(seen.blocks, 'the blocks of the charts').toEqual([16])
-  expect(seen.block, 'a chart’s heading').toBe('14px')
-  expect(seen.table, 'the table’s heading').toBe('14px')
+  expect(seen.block, 'a chart’s heading').toBe('13px 500')
+  expect(seen.table, 'the table’s heading').toBe('13px 500')
 })
 
 test('at 1440×900 the overview keeps the air of its groups and its cards', async ({
@@ -116,8 +119,8 @@ test('at 1440×900 the overview keeps the air of its groups and its cards', asyn
 })
 
 // The overview's cards are blocks of its group, as its chart is, so each card's heading is a
-// block's: 14px, in the type the chart's heading takes. They stood at 13px, the size of a label
-// over a block's lines. Read for the week and for «Now», whose hour only the long figures fill, each
+// block's, in the type the chart's heading takes. They stood in the type of a label over a
+// block's lines. Read for the week and for «Now», whose hour only the long figures fill, each
 // the chart's heading, «What changed» and the three cards of the tasks, the models and the projects.
 for (const period of ['week', 'now'])
   test(`at 1440×900 the overview of the ${period} heads its cards as blocks, as its chart`, async ({
@@ -144,7 +147,7 @@ for (const period of ['week', 'now'])
     )
     await record(info, `levels overview ${period} card headings`, types)
     const [chart] = types
-    expect(chart?.fontSize, 'the chart’s heading').toBe('14px')
+    expect(`${chart?.fontSize} ${chart?.fontWeight}`, 'the chart’s heading').toBe('13px 500')
     for (const { text, ...type } of types)
       expect.soft(type, `«${text}» in the type of a block’s heading`).toEqual({
         fontSize: chart?.fontSize,
@@ -175,9 +178,9 @@ for (const { width, height, tallest } of QUOTA_SIZES)
       accounts: await gaps(page, '.quota-panel .chart-section > .level-body'),
       parts: await gaps(page, '.quota-window-parts'),
       lines: await gaps(page, '.quota-window-summary'),
-      section: await size(page, '.quota-panel .chart-section > .level-head > .level-heading'),
-      group: await size(page, '.quota-account > .level-head > .level-heading'),
-      block: await size(page, '.quota-window > .level-head > .level-heading'),
+      section: await style(page, '.quota-panel .chart-section > .level-head > .level-heading'),
+      group: await style(page, '.quota-account > .level-head > .level-heading'),
+      block: await style(page, '.quota-window > .level-head > .level-heading'),
       surface: await page
         .locator('.quota-account')
         .first()
@@ -203,7 +206,7 @@ for (const { width, height, tallest } of QUOTA_SIZES)
     // windows, and the lines of what stands now closer still.
     expect(new Set(seen.parts), 'the parts of a window').toEqual(new Set([12]))
     expect(new Set(seen.lines), 'the lines of what stands now').toEqual(new Set([4]))
-    expect([seen.section, seen.group, seen.block]).toEqual(['16px', '15px', '14px'])
+    expect([seen.section, seen.group, seen.block]).toEqual(['15px 600', '13px 600', '13px 500'])
     expect(seen.surface.ground, 'an account on a surface').not.toBe('rgba(0, 0, 0, 0)')
     expect(seen.surface.radius).not.toBe('0px')
     const [week, model] = seen.work

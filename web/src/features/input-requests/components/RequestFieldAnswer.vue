@@ -104,12 +104,12 @@ const textValue = computed(() => (typeof props.value === 'string' ? props.value 
 .request-answer-label {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
   overflow-wrap: anywhere;
 }
 
 .request-answer-text {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 /* A quote under the field, set in as a reply to a prompt is, and signed as the comment on
@@ -126,6 +126,6 @@ const textValue = computed(() => (typeof props.value === 'string' ? props.value 
 }
 
 .request-answer-note-label {
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 </style>

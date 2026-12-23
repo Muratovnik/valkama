@@ -377,6 +377,7 @@ defineExpose({ show })
   & > .chart-cell {
     vertical-align: middle;
     padding-block: var(--space-3);
+    font: var(--font-detail);
   }
 }
 
@@ -418,9 +419,7 @@ defineExpose({ show })
 }
 
 .volumes-goal-reference {
-  margin-block-end: var(--space-half);
   color: var(--color-text-muted);
-  font: var(--font-detail);
   font-variant-numeric: tabular-nums;
 }
 

@@ -139,7 +139,7 @@ watch(
 
 [data-syntax='operator'] {
   color: var(--color-command-operator);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 [data-syntax='comment'] {

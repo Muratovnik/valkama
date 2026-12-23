@@ -115,7 +115,7 @@ const outcome = computed(() => {
 .comment-list-label {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .comment-list-note {
@@ -123,12 +123,12 @@ const outcome = computed(() => {
   gap: var(--space-half);
   min-width: 0;
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 .comment-list-note-label {
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 /* The line and the way to change it at the row's end, under it where the row has no room. */

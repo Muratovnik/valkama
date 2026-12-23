@@ -168,7 +168,7 @@ const describedBy = computed(() => (props.folded ? descriptionId : undefined))
    window, and its line runs down the strip, so what it may not outgrow is the strip's height. */
 .overlay-resizer-name {
   min-height: 0;
-  font: var(--font-note);
+  font: var(--font-detail);
   writing-mode: sideways-lr;
 }
 

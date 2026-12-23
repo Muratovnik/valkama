@@ -103,7 +103,7 @@ const countId = `${useId()}-count`
     gap: var(--space-1);
     justify-content: center;
     height: auto;
-    min-height: var(--size-control-height-compact);
+    min-height: var(--size-control-height);
     padding: 0;
     background: none;
     border-radius: var(--radius-control);
@@ -127,7 +127,7 @@ const countId = `${useId()}-count`
 
 .fold-count {
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 </style>

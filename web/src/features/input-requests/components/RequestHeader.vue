@@ -208,9 +208,11 @@ defineExpose({ height })
   display: none;
 }
 
-.request-title {
+/* The question is the object the section holds open, so its title is the screen's name. */
+.request-header > .request-title {
   margin-block-end: var(--space-2);
   margin-inline: calc(var(--request-sheet-inset));
+  font: var(--font-title);
   overflow-wrap: anywhere;
 }
 

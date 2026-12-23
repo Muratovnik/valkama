@@ -489,14 +489,14 @@ defineExpose({ choices: computed(() => data.value?.choices) })
   max-width: 84ch;
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 
 .mcp-read-total {
   margin: 0;
   color: var(--color-text);
-  font: var(--font-row-title);
+  font: var(--font-name);
 }
 
 .mcp-tool {

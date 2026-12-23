@@ -158,7 +158,7 @@
   }
 }
 
-/* The names are set solid (`--font-count`), so their glyphs hang a pixel or two past the last
+/* The names are set solid (`--font-line`), so their glyphs hang a pixel or two past the last
    line; the room under it keeps them inside the plot, which the frame is as tall as. Without it
    the frame scrolls up and down by that pixel and shows a bar for it. */
 .period-axis {

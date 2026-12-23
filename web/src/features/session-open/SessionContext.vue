@@ -196,7 +196,7 @@ async function attach() {
 .session-context-line {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 

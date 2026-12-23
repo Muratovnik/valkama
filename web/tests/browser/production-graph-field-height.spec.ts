@@ -203,7 +203,7 @@ for (const [width, height] of [
   // With scope on the toolbar, the graph reaches its floor in shorter windows.
   [1600, 460],
   [390, 520],
-  [390, 597],
+  [390, 584],
   [1024, 420],
   [844, 340],
   [844, 300],

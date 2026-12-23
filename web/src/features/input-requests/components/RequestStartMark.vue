@@ -43,8 +43,8 @@ const { t } = useI18n()
 
 .request-start-box {
   flex: none;
-  inline-size: var(--font-size-interface);
-  block-size: var(--font-size-interface);
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
   margin: 0;
 }
 </style>

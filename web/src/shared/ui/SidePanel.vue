@@ -99,8 +99,7 @@ const indent = computed(() =>
 
 .side-panel-title {
   margin: 0;
-  font-size: var(--font-size-module);
-  font-weight: 700;
+  font: var(--font-title);
   letter-spacing: -0.02em;
 }
 

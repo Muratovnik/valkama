@@ -360,7 +360,7 @@ defineExpose({ uploading })
   padding: 0;
   margin-bottom: var(--space-label-value);
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .comment-list-fact {

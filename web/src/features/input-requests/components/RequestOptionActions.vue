@@ -101,7 +101,7 @@ const rows = computed(() =>
 
 .option-actions-label {
   margin: 0;
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .option-actions-list {

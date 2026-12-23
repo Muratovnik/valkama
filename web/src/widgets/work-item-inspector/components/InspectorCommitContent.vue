@@ -142,7 +142,7 @@ const finding = computed(() => {
 .peek-subject {
   flex: none;
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 

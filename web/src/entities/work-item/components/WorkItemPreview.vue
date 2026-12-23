@@ -207,7 +207,7 @@ const copied = useWorkItemCopy(
 .preview-title {
   margin: 0;
   color: var(--color-tooltip-text);
-  font: var(--font-row-title);
+  font: var(--font-name);
   overflow-wrap: anywhere;
 }
 

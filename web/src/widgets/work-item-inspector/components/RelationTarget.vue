@@ -27,7 +27,7 @@ const emit = defineEmits<{ open: [reference: string] }>()
 .relation-target {
   display: grid;
   grid-template-columns: minmax(8ch, max-content) minmax(0, 1fr);
-  gap: var(--space-half) var(--space-2);
+  gap: 0 var(--space-2);
   align-content: center;
   align-items: baseline;
   width: 100%;
@@ -65,7 +65,7 @@ const emit = defineEmits<{ open: [reference: string] }>()
 
 .link-title {
   color: var(--color-text);
-  font: var(--font-line);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 

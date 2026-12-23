@@ -4,7 +4,8 @@
   gap: var(--space-1);
   align-items: center;
   min-height: var(--size-control-height);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  padding: calc(var(--space-1) - var(--space-hair)) var(--space-2)
+    calc(var(--space-1) - var(--space-hair)) var(--space-3);
   border: 1px solid var(--color-rule-strong);
   background: var(--color-control-surface);
   border-radius: var(--radius-control);
@@ -58,7 +59,7 @@
   padding: 0;
   border: 0;
   color: inherit;
-  font: var(--font-control);
+  font: var(--font-name);
   background: transparent;
   outline: 0;
 
@@ -71,7 +72,7 @@
 
 /* A press goes through them to the field, whose hint they are part of. */
 .combo-shown {
-  font: var(--font-control);
+  font: var(--font-name);
   pointer-events: none;
 }
 
@@ -126,7 +127,7 @@
 
 .combo-title {
   display: block;
-  font: var(--font-row-title);
+  font: var(--font-name);
   overflow-wrap: anywhere;
 }
 

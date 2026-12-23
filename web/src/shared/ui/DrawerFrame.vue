@@ -346,7 +346,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-pinned-title {
   grid-area: lead;
   margin: 0;
-  font: var(--font-name);
+  font: var(--font-label);
 }
 
 .drawer-frame-action {
@@ -498,7 +498,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-name {
   min-width: 0;
   margin: 0;
-  font: var(--font-drawer-title);
+  font: var(--font-title);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }

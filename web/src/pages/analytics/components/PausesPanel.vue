@@ -442,7 +442,7 @@ const distributionHeading = computed(() =>
 .pauses-chart-caption {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .pauses-panel-note {

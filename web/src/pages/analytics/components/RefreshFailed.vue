@@ -93,7 +93,7 @@ const failed = computed(() => props.failed ?? standing.failed.value)
   align-items: center;
   margin: 0;
   color: var(--color-text);
-  font: var(--font-detail);
+  font: var(--font-line);
   white-space: nowrap;
 }
 
@@ -106,6 +106,9 @@ const failed = computed(() => props.failed ?? standing.failed.value)
   flex: 0 1 auto;
   min-width: 0;
   padding-inline: var(--space-1);
+
+  /* Two lines of the words stay under the height of the bar's row. */
+  line-height: var(--line-height-line);
   text-align: start;
   white-space: inherit;
 }

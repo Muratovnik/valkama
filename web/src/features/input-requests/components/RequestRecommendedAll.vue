@@ -244,7 +244,7 @@ defineExpose({ entries })
 
 .request-recommended-title {
   margin: 0;
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 .request-recommended-result,
@@ -252,7 +252,7 @@ defineExpose({ entries })
   min-width: 0;
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .request-recommended-list {

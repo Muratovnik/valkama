@@ -123,7 +123,7 @@ const goalStyle = computed(() => ({ '--nav-row-goal-letters': `${props.line.plac
   padding: var(--space-nav-row) 0;
   border: 0;
   color: inherit;
-  font: var(--font-detail);
+  font: var(--font-line);
   text-align: start;
   text-decoration: none;
   background: none;

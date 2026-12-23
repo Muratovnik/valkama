@@ -133,7 +133,7 @@ const unknown = computed(() => {
 
 .usage-quota-caption {
   color: var(--color-text-muted);
-  font: var(--font-group-heading);
+  font: var(--font-name);
 }
 
 /* An account, its week and its percent on a line that wraps between them, never inside one. */

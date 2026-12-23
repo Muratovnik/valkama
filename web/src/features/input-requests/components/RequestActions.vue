@@ -204,8 +204,7 @@ defineExpose({ focusWayOut })
 :slotted(*) {
   position: relative;
   inset-inline-start: calc(
-    var(--request-row-inset, var(--space-3)) +
-      (var(--font-size-interface) - var(--size-control-inline)) / 2
+    var(--request-row-inset, var(--space-3)) + (var(--space-4) - var(--size-control-inline)) / 2
   );
   margin-inline-end: auto;
 }

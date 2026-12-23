@@ -66,7 +66,7 @@ withDefaults(
 }
 
 .request-chosen-label {
-  font: var(--font-strong);
+  font: var(--font-label);
   overflow-wrap: anywhere;
 }
 

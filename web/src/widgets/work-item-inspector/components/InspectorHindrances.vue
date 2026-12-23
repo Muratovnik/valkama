@@ -126,7 +126,7 @@ const blockerTone = semanticStatePresentation({
   gap: var(--space-2);
   align-items: baseline;
   color: var(--color-text);
-  font: var(--font-line);
+  font: var(--font-detail);
 }
 
 .blocker-text {
@@ -137,7 +137,6 @@ const blockerTone = semanticStatePresentation({
 /* The space after it is a character, so the line keeps it when it is copied or read out. */
 .blocker-label {
   color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 
 /* A glyph's baseline is its bottom edge; the margin sets it a little below the
