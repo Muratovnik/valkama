@@ -94,7 +94,7 @@ test('the grouped preview names the recipient and selected writes before any ans
   await expect(preview).toContainText(TICK_LINE)
   await expect(preview).not.toContainText(BLOCK_LINE)
   await expect(preview).not.toContainText('Owner choice')
-  await expect(preview.getByRole('button', { name: 'Accept 1' })).toBeVisible()
+  await expect(preview.getByRole('button', { name: 'Send answers: 1' })).toBeVisible()
   await section.screenshot({ path: info.outputPath('review-selected-writes-390.png') })
   await preview.getByRole('button', { name: 'Close preview' }).click()
   await expect(preview).toHaveCount(0)

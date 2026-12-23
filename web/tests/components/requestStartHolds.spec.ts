@@ -178,7 +178,7 @@ describe('starting all of them', () => {
     await press(wrapper, 'Start all: 3')
     expect(started()).toEqual([])
     expect(wrapper.get('.confirm-message').text()).toBe(
-      'Start all that wait for your word: 3? Agents will be able to take the open tasks under them: 9.',
+      'Start all at once: 3? Agents will be able to take the open tasks under them: 9.',
     )
     await press(wrapper, 'Yes, start 3')
     expect(started().map(([reference]) => reference)).toEqual(['TASK-101', 'TASK-102', 'TASK-103'])

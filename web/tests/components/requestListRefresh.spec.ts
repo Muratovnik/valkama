@@ -266,7 +266,7 @@ describe('answering while the list is read again', () => {
     const wrapper = hub()
     await flushPromises()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
 
     // The poll reads the list while both answers are out: the server still lists both, at the

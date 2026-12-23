@@ -6,8 +6,8 @@
  * It chooses for the person only on their press, and sends only on a second one. The first opens
  * in place the list of what would go, a row per question (`RequestRecommendedRow`), split by what
  * comes of it (`recommendedSections`): what is not to be done and what is put off stand first,
- * since among many rows that take work on they went unread. Accept N sends what is ticked, each
- * by its own record (`useRecommendedReview`). With all of it sent the list closes; a question
+ * since among many rows that take work on they went unread. «Send answers» sends what is ticked,
+ * each by its own record (`useRecommendedReview`). With all of it sent the list closes; a question
  * that did not go stays in it with its reason, to be sent again. Focus stays here meanwhile and
  * comes, after, to the line that says how many went.
  *

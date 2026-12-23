@@ -173,7 +173,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(rows[1]?.text()).not.toContain('For this question only')
     expect(answerInputRequest).not.toHaveBeenCalled()
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(vi.mocked(answerInputRequest).mock.calls[0]?.slice(1)).toEqual([
       { route: 'drop', manual: 'keep', text: 'Keep the [old](docs/main.md) notes' },
       'For this question only',
@@ -197,7 +197,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(row.get('[data-row-why]').text()).toContain('changed or closed')
     expect(row.get('input').attributes('disabled')).toBeDefined()
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
-    await press(wrapper, 'Accept 1')
+    await press(wrapper, 'Send answers: 1')
     expect(sentTitles()).toEqual(['Second question'])
   })
 
@@ -218,7 +218,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(wrapper.get('.request-recommended-left').text()).toBe(
       'No matching recommendation for 1\u{A0}more.',
     )
-    expect(button(wrapper, 'Accept 2').exists()).toBe(true)
+    expect(button(wrapper, 'Send answers: 2').exists()).toBe(true)
     expect((wrapper.props() as { drafts: unknown }).drafts).toEqual({})
     expect(answerInputRequest).not.toHaveBeenCalled()
   })
@@ -231,9 +231,9 @@ describe('accepting what is recommended in all the blocks', () => {
     })
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    const accept = button(wrapper, 'Accept 2')
+    const accept = button(wrapper, 'Send answers: 2')
     ;(accept.element as HTMLElement).focus()
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(
       vi
         .mocked(answerInputRequest)
@@ -280,7 +280,7 @@ describe('accepting what is recommended in all the blocks', () => {
     )
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     const uncertain = await showRow(wrapper, 'Second question')
     expect(uncertain.get('.request-foot [role="alert"]').text()).toContain('could not be confirmed')
     expect(checkedLabels(uncertain)).toEqual(['Merge'])
@@ -303,8 +303,8 @@ describe('accepting what is recommended in all the blocks', () => {
     vi.mocked(fetchInputRequest).mockResolvedValue(structuredClone(second))
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
-    await press(wrapper, 'Accept 1')
+    await press(wrapper, 'Send answers: 2')
+    await press(wrapper, 'Send answers: 1')
     expect(sentTitles()).toEqual(['First question', 'Second question', 'Second question'])
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 1 of 1.')
     expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
@@ -317,8 +317,8 @@ describe('accepting what is recommended in all the blocks', () => {
     vi.mocked(fetchInputRequest).mockResolvedValue(answered(second))
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
-    await press(wrapper, 'Accept 1')
+    await press(wrapper, 'Send answers: 2')
+    await press(wrapper, 'Send answers: 1')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 1 of 1.')
   })
@@ -332,8 +332,8 @@ describe('accepting what is recommended in all the blocks', () => {
     vi.mocked(fetchInputRequest).mockResolvedValue(newer)
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
-    await press(wrapper, 'Accept 1')
+    await press(wrapper, 'Send answers: 2')
+    await press(wrapper, 'Send answers: 1')
     expect(sentTitles()).toEqual(['First question', 'Second question'])
     expect(wrapper.get('.request-recommended-result').text()).toContain('Not confirmed — 1')
     expect(wrapper.get('.request-recommended-item').text()).toContain('Second question')
@@ -343,7 +343,7 @@ describe('accepting what is recommended in all the blocks', () => {
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 2 of 2.')
   })
 
@@ -351,14 +351,14 @@ describe('accepting what is recommended in all the blocks', () => {
     vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    const accept = button(wrapper, 'Accept 2')
+    const accept = button(wrapper, 'Send answers: 2')
     ;(accept.element as HTMLElement).focus()
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     // Filled, the questions recommend nothing more; what was sent stays listed under the press.
     expect(accept.attributes('aria-disabled')).toBe('true')
     expect(document.activeElement).toBe(accept.element)
     expect(wrapper.findAll('.request-recommended-item')).toHaveLength(2)
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
   })
 
@@ -366,7 +366,7 @@ describe('accepting what is recommended in all the blocks', () => {
     const wrapper = list()
     await reviewRecommendations(wrapper)
     await wrapper.setProps({ entries: structuredClone([first, second, third]) })
-    expect(button(wrapper, 'Accept 2').exists()).toBe(true)
+    expect(button(wrapper, 'Send answers: 2').exists()).toBe(true)
     const added = structuredClone(second)
     added.request.title = 'New arrival'
     added.request.request_id = '77777777-7777-4777-8777-777777777777'
@@ -376,9 +376,9 @@ describe('accepting what is recommended in all the blocks', () => {
       waiting: new Set(entries.map((entry) => requestIdentity(entry))),
     })
     expect(wrapper.get('.request-recommended-list').text()).not.toContain('New arrival')
-    expect(button(wrapper, 'Accept 2').exists()).toBe(true)
+    expect(button(wrapper, 'Send answers: 2').exists()).toBe(true)
     await reviewRecommendations(wrapper)
-    expect(button(wrapper, 'Accept 3').exists()).toBe(true)
+    expect(button(wrapper, 'Send answers: 3').exists()).toBe(true)
     await wrapper.get('button[aria-label="Close preview"]').trigger('click')
     expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
     expect(answerInputRequest).not.toHaveBeenCalled()

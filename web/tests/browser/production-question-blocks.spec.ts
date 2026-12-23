@@ -38,7 +38,7 @@ const WORDS = {
     suggested: 'suggested',
     closeReview: 'Close preview',
     acceptAll: 'Review recommendations',
-    acceptN: (n: number) => `Accept ${n}`,
+    acceptN: (n: number) => `Send answers: ${n}`,
     left: 'No matching recommendation for 1 more.',
     sentPart:
       'The server confirmed 2 of 3 on submission. Not confirmed — 1. Check each question for the latest status.',
@@ -62,7 +62,7 @@ const WORDS = {
     suggested: 'рекомендация',
     closeReview: 'Закрыть просмотр',
     acceptAll: 'Посмотреть рекомендации',
-    acceptN: (n: number) => `Принять ${n}`,
+    acceptN: (n: number) => `Отправить ответы: ${n}`,
     left: 'Без подходящей рекомендации — 1.',
     sentPart:
       'При отправке сервер подтвердил 2 из 3. Не подтверждено — 1. Текущий статус указан в каждом вопросе.',

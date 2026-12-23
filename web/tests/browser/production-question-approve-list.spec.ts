@@ -16,7 +16,7 @@ const WORDS = {
   en: {
     open: 'Review recommendations',
     title: 'Proposed answers',
-    accept: (n: number) => `Accept ${n}`,
+    accept: (n: number) => `Send answers: ${n}`,
     drop: 'Don’t do: 2',
     dropRow: 'Don’t do (3)',
     later: 'Put off: 2',
@@ -29,7 +29,7 @@ const WORDS = {
   ru: {
     open: 'Посмотреть рекомендации',
     title: 'Ответы к отправке',
-    accept: (n: number) => `Принять ${n}`,
+    accept: (n: number) => `Отправить ответы: ${n}`,
     drop: 'Не делать: 2',
     dropRow: 'Не делать (3)',
     later: 'Отложить: 2',
