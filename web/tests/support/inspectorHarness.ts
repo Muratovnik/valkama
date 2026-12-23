@@ -73,7 +73,7 @@ export const drawerFrameStub = {
   name: 'DrawerFrame',
   emits: ['close'],
   template:
-    '<div><slot name="identity" /><slot name="controls" /><slot name="facts" /><slot name="notices" /><slot name="tabs" /><slot /></div>',
+    '<div><slot name="identity" /><slot name="controls" /><slot name="facts" /><slot name="properties" /><slot name="notices" /><slot name="tabs" /><slot /></div>',
   methods: {
     holdFocus() {},
     position: () => 0,

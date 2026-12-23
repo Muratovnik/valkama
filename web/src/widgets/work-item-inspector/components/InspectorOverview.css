@@ -51,6 +51,7 @@
 
 /* The step's words read as a description's do: left to the page, they stood at 16px. */
 .next-step-text {
+  max-inline-size: var(--size-reading-line);
   margin: 0;
   color: var(--color-text);
   font: var(--font-reading);
@@ -117,6 +118,7 @@
 /* Its padding and this line height add up to the box's height, which centres the first
    line on the box however the text then wraps; the tighter line stood above it. */
 .step-text {
+  max-inline-size: var(--size-reading-line);
   padding-block: var(--space-1);
   color: var(--color-text);
   font: var(--font-detail);

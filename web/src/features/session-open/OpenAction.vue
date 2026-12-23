@@ -488,7 +488,7 @@ watch(
    controls can still wrap; above it only the name shortens, with the full ID on copy. */
 .open-action.named,
 .holder-read {
-  flex: 1 1 10em;
+  flex: 1 1 var(--size-holder-read, 10em);
   max-width: max-content;
   font-weight: inherit;
 }

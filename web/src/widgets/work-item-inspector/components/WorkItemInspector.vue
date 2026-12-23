@@ -583,7 +583,7 @@ defineExpose({ close, openFrom, dirty })
 
     <template
       v-if="item && !missing"
-      #facts="{ pinned }"
+      #facts
     >
       <InspectorGoalAnswer
         v-if="chain.contents.value"
@@ -591,18 +591,6 @@ defineExpose({ close, openFrom, dirty })
         :item="item"
         @contents="openContents"
         @open="openFrom"
-      />
-      <span
-        v-if="extraDate && !timing"
-        class="inspector-updated"
-        >{{ extraDate }}</span
-      >
-      <WorkItemTiming
-        v-if="extraDate && timing"
-        class="inspector-timing"
-        :timing="timing"
-        :updated-at="item.updated_at"
-        standalone
       />
       <InspectorTriageDecision
         v-if="writable && underReview"
@@ -614,6 +602,12 @@ defineExpose({ close, openFrom, dirty })
         @decided="triageDecided"
         @changed="emit('changed')"
       />
+    </template>
+
+    <template
+      v-if="item && !missing"
+      #properties="{ pinned }"
+    >
       <InspectorFacts
         ref="facts"
         :action-pinned="pinned"
@@ -630,6 +624,19 @@ defineExpose({ close, openFrom, dirty })
         @fact="changeFacts"
         @filter="(token) => emit('filter', token)"
         @open="openFrom"
+      />
+      <!-- The date a phone's identity line has no room for: last, since it answers least. -->
+      <span
+        v-if="extraDate && !timing"
+        class="inspector-updated"
+        >{{ extraDate }}</span
+      >
+      <WorkItemTiming
+        v-if="extraDate && timing"
+        class="inspector-timing"
+        :timing="timing"
+        :updated-at="item.updated_at"
+        standalone
       />
     </template>
 

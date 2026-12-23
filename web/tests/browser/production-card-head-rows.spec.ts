@@ -1,8 +1,10 @@
 /**
  * The head of a card as labelled rows, in the built application, in the registry's order
  * (`FACET_ORDER`): the priority, the state, the labels, who is on it with the action about
- * them, and the parent, each named in one column with its value on the name's line. The facts stood as one run of chips the owner read as tags,
- * work, status, priority and the next task mixed together.
+ * them, and the parent, each named with its value on the name's line. On a wide card the names
+ * stand in one column and people under a rule; on a narrow one the named facts follow one another
+ * along the line. The facts stood as one run of chips the owner read as tags, work, status,
+ * priority and the next task mixed together.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -12,6 +14,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
+import { bottomOf, box } from './cardHeadPage.ts'
 import { tokenInk } from './contrast.ts'
 import { finishedCard, heldCard, openPlanFor, shortHolderCard } from './openSessionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -35,6 +38,8 @@ const GROUP_GAP = 2 * ROW_GAP + 1
 const ROW_HEIGHT = 36
 const WIDE = 1280
 const PHONE = 390
+/** Between the five facts, the holder's after the labels: a phone's run of them has no rule. */
+const GAPS = { [WIDE]: [ROW_GAP, ROW_GAP, GROUP_GAP, ROW_GAP], [PHONE]: [4, 4, 4, 4] }
 const BLOCKED_ROWS = ['Состояние', 'Ответственный', 'Приоритет', 'Метки']
 
 interface Opened {
@@ -88,12 +93,6 @@ async function openHead(page: Page, opened: Opened = {}) {
   return drawer
 }
 
-async function box(locator: Locator) {
-  const bounds = await locator.boundingBox()
-  if (!bounds) throw new Error('not laid out')
-  return { ...bounds, bottom: bounds.y + bounds.height, right: bounds.x + bounds.width }
-}
-
 const inkOf = (target: Locator) => target.evaluate((node) => getComputedStyle(node).color)
 
 const middle = (bounds: { height: number; y: number }) => bounds.y + bounds.height / 2
@@ -102,11 +101,6 @@ const middle = (bounds: { height: number; y: number }) => bounds.y + bounds.heig
 async function valuesEdge(drawer: Locator) {
   const { x } = await box(row(drawer, 'Состояние').value)
   return x
-}
-
-async function bottomOf(target: Locator) {
-  const { bottom } = await box(target)
-  return bottom
 }
 
 /** The row a name leads: its name and its value, which share the block's columns. */
@@ -126,20 +120,31 @@ const wordsOf = (name: Locator) =>
     return { left, right, top, bottom, middle: (top + bottom) / 2 }
   })
 
+/** The card with the item it waits on under another title. */
+const waitingOn = (card: object, title: string) => ({
+  ...card,
+  links: workItem.links.map((link) => ({ ...link, title })),
+})
+
 async function expectWaitSpacing(drawer: Locator) {
   const reason = await box(drawer.locator('[data-hindrance="link"]'))
   const state = await box(row(drawer, 'Состояние').value)
   const holder = await box(row(drawer, 'Ответственный').value)
   expect(reason.y - state.bottom).toBeCloseTo(8, 0)
   expect(holder.y - reason.bottom).toBeCloseTo(12, 0)
-  expect(reason.x).toBeCloseTo(state.x, 0)
+  // Under the state's value where values share an edge, else from the card's own.
+  const name = await box(row(drawer, 'Состояние').label)
+  const area = await box(drawer)
+  expect(reason.x).toBeCloseTo(area.width >= 960 ? state.x : name.x, 0)
   return reason.height
 }
 
 test('a wait belongs to the state even when its title wraps beside the board', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await page.setViewportSize({ width: 1440, height: 900 })
-  await installBackend(page, { card: shortHolderCard })
+  // One line of the wide card and more than one of the narrow one.
+  const title = `${blockedWorkItem.title} for every view`
+  await installBackend(page, { card: (read) => waitingOn(shortHolderCard(read), title) })
   await page.goto(boardRoute())
   await page.locator(`li[data-reference="${workItem.reference}"]`).click()
   await placeCardRight(page)
@@ -162,7 +167,7 @@ test('a wait belongs to the state even when its title wraps beside the board', a
   ).toBeVisible()
 })
 
-for (const width of [WIDE, PHONE]) {
+for (const width of [WIDE, PHONE] as const) {
   test(`a blocked card leads with the reason and the responsible person at ${width}px`, async ({
     page,
   }) => {
@@ -209,16 +214,15 @@ for (const width of [WIDE, PHONE]) {
     expect(middle(question)).toBeCloseTo(middle(state), 0)
 
     const values = await Promise.all(names.map((name) => box(row(drawer, name).value)))
+    const labels = await Promise.all(names.map((name) => box(row(drawer, name).label)))
     for (const [index, value] of values.entries()) {
       expect(value.height, names[index]).toBe(ROW_HEIGHT)
-      // Every value starts at one edge, however long the name before it.
-      expect(value.x, names[index]).toBeCloseTo(values[0].x, 0)
+      // Every value starts at one edge, however long its name; on a phone it follows the name.
+      const start = new Map([[WIDE, values[0].x]]).get(width) ?? labels[index].right + 7
+      expect(Math.abs(value.x - start), names[index]).toBeLessThanOrEqual(1)
     }
     const gaps = values.slice(1).map((value, index) => value.y - values[index].bottom)
-    for (const [index, gap] of gaps.entries()) {
-      const next = names[index + 1]
-      expect(gap, next).toBeCloseTo(next === 'Исполнитель' ? GROUP_GAP : ROW_GAP, 0)
-    }
+    expect(gaps.map((gap) => Math.round(gap))).toEqual(GAPS[width])
     // Each name stands on its value's line, in the quiet ink.
     const quiet = await tokenInk(page, '--color-text-muted')
     for (const name of names) {
@@ -277,7 +281,7 @@ test('with no labels the row holds only the «+», and adds no room under it', a
   expect(holder.y - (await bottomOf(labels.value))).toBeCloseTo(GROUP_GAP, 0)
 })
 
-for (const width of [WIDE, PHONE]) {
+for (const width of [WIDE, PHONE] as const) {
   test(`with one fact the head keeps its rows and adds no room, at ${width}px`, async ({
     page,
   }) => {
@@ -298,8 +302,8 @@ for (const width of [WIDE, PHONE]) {
       'Ранее отвечал',
     ])
     const holderBox = await box(holder.value)
-    const labelsBox = await box(row(drawer, 'Метки').value)
-    expect(holderBox.y - labelsBox.bottom).toBeCloseTo(GROUP_GAP, 0)
+    const labelsEnd = await bottomOf(row(drawer, 'Метки').value)
+    expect(holderBox.y - labelsEnd).toBeCloseTo(GAPS[width][2], 0)
     expect(holderBox.height).toBe(ROW_HEIGHT)
   })
 }

@@ -62,7 +62,15 @@
   flex-wrap: wrap;
 }
 
-@container drawer (width < 520px) {
+/* In a wide card's column the way to the session goes under the name before the name is cut. */
+@container drawer (width >= 960px) {
+  .card-holder-value {
+    --size-holder-read: max-content;
+  }
+}
+
+/* On a phone and in a wide card's column. */
+@container drawer (width < 520px) or (width >= 960px) {
   /* Leave room for the copy button and the session link beside the name.
      Keep the gaps between targets and the full height of each button. */
   .card-holder-link {

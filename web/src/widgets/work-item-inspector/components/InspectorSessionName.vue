@@ -25,7 +25,8 @@ const identity = computed(() => {
     ...('agent' in person && person.agent ? { agent_id: person.agent } : {}),
   }
 })
-// Keep the dot with the preceding word and the comma with the final one.
+// Keep the dot with the preceding word and the comma with the final one. The copy button stands
+// after the comma: before it, its room read as a space in front of the comma.
 const words = computed(() =>
   holderName(props.person.label, sessionLabel?.(actorSession(props.person.label)))
     .split(/ (?!·)/)
@@ -49,13 +50,12 @@ const words = computed(() =>
           v-if="word.identity"
           :session="word.identity.session_id"
           :identity="word.identity"
-        /><template v-else>{{ word.text }}</template
-        >{{ word.after }}</span
-      ></template
-    ><SessionCopy
-      v-if="!identity && person.session"
-      :session="person.session"
-  /></span>
+          hide-copy /><template v-else>{{ word.text }}</template
+        >{{ word.after
+        }}<SessionCopy
+          v-if="person.session && at === words.length - 1"
+          :session="person.session" /></span></template
+  ></span>
 </template>
 
 <style scoped>

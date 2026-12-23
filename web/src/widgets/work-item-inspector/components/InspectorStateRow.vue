@@ -58,7 +58,6 @@ const props = defineProps<{
   spaceReading: boolean
   workflow: PlanningWorkflow | null
   writable: boolean
-  pairState?: boolean
 }>()
 
 const emit = defineEmits<{ fact: [change: FactChange]; question: [] }>()
@@ -268,7 +267,6 @@ defineExpose({ requestMove })
   <div
     class="card-row card-facts"
     data-fact="state"
-    :class="{ 'pair-state': pairState }"
   >
     <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.state') }}</span>
     <div class="card-row-value">
@@ -407,6 +405,12 @@ defineExpose({ requestMove })
 <style scoped src="./InspectorFactRows.css"></style>
 
 <style scoped>
+/* What a move asks stands under the state, across the card. */
+.card-facts:has(> .state-move-prompt) {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+
 /* A chip is as wide as what it names, not the row. */
 .card-state {
   flex: 0 0 auto;
@@ -455,20 +459,11 @@ defineExpose({ requestMove })
 }
 
 .state-move-prompt {
+  flex-basis: 100%;
   grid-column: 1 / -1;
 }
 
 .card-state-action {
   font: var(--font-name);
-}
-
-@container paired (width >= 560px) {
-  .pair-state .card-row-label {
-    grid-column: 3;
-  }
-
-  .pair-state .card-row-value {
-    grid-column: 4;
-  }
 }
 </style>

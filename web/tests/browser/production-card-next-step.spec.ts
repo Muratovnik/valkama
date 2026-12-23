@@ -162,6 +162,8 @@ for (const width of [1280, 390]) {
       page,
     }) => {
       const drawer = await openCard(page, list(9, [0, 1]), { longRead: true, width })
+      // A wide card's head is short: a low window keeps the list out of sight at both widths.
+      await page.setViewportSize({ width, height: 560 })
       const checklist = drawer.locator('.checklist')
       await expect(checklist).not.toBeInViewport()
       const all = drawer.getByRole('button', { name: 'Все условия' })

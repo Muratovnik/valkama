@@ -521,6 +521,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 }
 
 .agent-step {
+  max-inline-size: var(--size-reading-line);
   margin: 0;
   color: var(--color-text);
   font: var(--font-detail);

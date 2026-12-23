@@ -99,6 +99,17 @@ const drawnLines = (target: Locator) =>
     return rects.map(({ left, right, top, bottom }) => ({ left, right, top, bottom }))
   })
 
+/** The top of an element's first words, whatever box holds them. */
+const wordsTop = (target: Locator) =>
+  target.evaluate((node) => {
+    const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    let text = words.nextNode()
+    while (text && !text.textContent?.trim()) text = words.nextNode()
+    range.selectNodeContents(text ?? node)
+    return range.getBoundingClientRect().top
+  })
+
 /** What is drawn around an element itself: a ground, an edge, a ring or a shadow. */
 const surround = (target: Locator) =>
   target.evaluate((node) => {
@@ -117,7 +128,10 @@ const surround = (target: Locator) =>
 const BARE = { background: 'rgba(0, 0, 0, 0)', border: 0, outline: 'none', shadow: 'none' }
 
 for (const locale of ['ru', 'en'] as const)
-  for (const width of [1280, 390]) {
+  for (const { width, column, gap } of [
+    { width: 1280, column: true, gap: 8 + 1 + 8 },
+    { width: 390, column: false, gap: 4 },
+  ]) {
     const at = `${locale} at ${width}`
 
     for (const waiting of [false, true])
@@ -150,10 +164,13 @@ for (const locale of ['ru', 'en'] as const)
         expect(labelWords.top).toBeGreaterThanOrEqual(holder.bottom - 1)
         expect(labelWords.bottom < labels.y).toBe(waiting)
         expect(holder.y > labels.bottom).toBe(!waiting)
-        // The followers and their name share a line, the followers on the values' edge.
+        // The followers and their name share a line.
         const [nameWords] = await drawnLines(names.first())
-        expect(Math.abs(nameWords.top - labelWords.top)).toBeLessThanOrEqual(1.5)
-        expect(nameWords.left, `${at}: the names against the values`).toBeCloseTo(holder.x, 0)
+        const tops = [await wordsTop(names.first()), await wordsTop(label)]
+        expect(tops[0]).toBeCloseTo(tops[1], 0)
+        // On the values' edge where the values share one, else right after their name.
+        expect(Math.abs(nameWords.left - holder.x) < 0.5, `${at}: one edge`).toBe(column)
+        expect(nameWords.left - labelWords.right, `${at}: beside the label`).toBeGreaterThan(7)
         expect(await surround(line)).toEqual(BARE)
         expect(await surround(names.first())).toEqual(BARE)
       })
@@ -171,10 +188,10 @@ for (const locale of ['ru', 'en'] as const)
         await expect(drawer.locator('.card-holder-value')).toBeVisible()
         await expect(drawer.locator('.card-subscribers')).toHaveCount(0)
         const holder = await box(drawer.locator('.card-holder-value'))
-        // On this blocked card priority follows the holder directly across the rule.
-        // Each side keeps exactly one row gap, with no track left for absent subscribers.
+        // On this blocked card priority follows the holder directly, on a wide card across the
+        // rule with one row gap on each side: no track is left for absent subscribers.
         const next = await box(drawer.locator('.card-priority-row .card-row-value'))
-        expect(next.y - holder.bottom).toBeCloseTo(8 + 1 + 8, 0)
+        expect(next.y - holder.bottom).toBeCloseTo(gap, 0)
       })
   }
 

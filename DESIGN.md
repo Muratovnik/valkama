@@ -86,6 +86,8 @@ spacing:
   panel: "16px"
   section: "36px"
   page-gutter: "clamp(20px, 2.5vw, 32px)"
+  reading-line: "64ch"
+  properties-column: "360px"
   column-gutter: "24px"
   control-height: "36px"
   control-inline: "28px"
@@ -2225,7 +2227,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   tabs of «Needs my answer» — scrolls in a `ChoiceStrip`, which
   fades the end a choice is cut at and keeps the chosen one, and the one the
   keyboard reaches, clear of that fade: the strip of its own faded nothing and
-  kept the chosen by the browser's nearest edge. A segment not
+  kept the chosen by the browser's nearest edge. While a row scrolls it keeps
+  room for the button back outside it, so on a phone, whose inset is 12px, a
+  card's sections start 12px in from its text. A segment not
   pressed takes the hovered ground and the main ink under the pointer, a step
   under the pressed one's ground; the ink alone was a step of grey a reader
   pointing at a two-segment row did not see. Settings rows in one group share a
@@ -3693,13 +3697,28 @@ awaits that; an empty goal says «Внутри пока нет задач.». Th
 answer comes and shows no figure until then: a slow read says the wait's word, a failed one that
 the contents could not be read, with «Повторить», and a failed refresh keeps the last answer and says so.
 It stands on every tab, so choosing one moves nothing. An item of an attached store has no such line.
-Keep 8px between facts and a fine rule with 8px on each side
-between the properties and the people working on the item. On a blocked item,
+**Reading line.** No line of a card's text runs past 80 characters: the description, the
+conditions, the outcome, the comments, the questions and an agent's words stop at
+`--size-reading-line`, 64 of the face's `0`, whatever the card's width, and so do the messages of a
+conversation. It is one token, which `RichBlocks` gives to paragraphs and headings where the host
+asks (`--rich-line-limit`); a table and a code sample keep the width of their column, and a picture
+its own size. Across a tab at 1600px a line ran to 163 characters.
+**Properties beside the text.** From 960px of the card's own width the properties stand in a
+column of 360px at its end, from the title's line down, and scroll with the text; the title, the
+line of a goal, the tabs and the section keep the rest. A narrower card, a phone's, half of a pair
+or a tab at 1024px, keeps them under the title as one compact run: each name beside its value, the
+facts one after another along the line and 4px between lines, a fact moving to the next line whole.
+The card's width decides and never the window's.
+In the column keep 8px between facts and a fine rule with 8px on each side
+between the properties and the people working on the item; the run draws no rule. On a blocked item,
 keep the state, reason and person responsible together before the other properties.
-Each row starts with its name in the quiet ink in
-one column, «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
+Each fact starts with its name in the quiet ink, in the column on one edge,
+«Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
 and «Родитель», with the value on the name's baseline; a run of chips with no names read as
-one heap of state, priority, holder and tags. The rows stand in the registry's order
+one heap of state, priority, holder and tags. When a phone's identity line has no room for the
+date, the date ends the properties, its words on the card's edge. Between two participants the
+comma follows the name and the copy button follows the comma. The card starts at
+`--size-page-inset`, where every section does. The rows stand in the registry's order
 (`FACET_ORDER`), the order the new-task dialog asks in and every surface reads an item's
 facets in; the template only draws each row, and the parent once stood before the labels
 because the template put it there. The state is its own transition menu, said

@@ -129,6 +129,7 @@ const label = computed(() => {
 .request-option-note,
 .request-option-description,
 .request-option-excerpt {
+  max-inline-size: var(--rich-line-limit, none);
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
