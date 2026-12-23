@@ -42,6 +42,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = ROOT / "tests" / "agent_probes"
 #: The directories this module reads whole, as tests/affected.py takes them.
 READS_DIRECTORIES = ("tests/agent_probes/cases",)
+#: The document of a probe's workspace, not the repository's own.
+NAMES_ONLY = ("README.md",)
 FAKE = SAMPLES / "fake_client.py"
 
 

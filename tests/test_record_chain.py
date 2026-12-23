@@ -2,12 +2,13 @@
 
 Every tree is a copy of a repository made once here, with its second worktree, as in
 `tests/test_run_record.py`. Which test modules a change reaches is a stand-in, as
-`tests/chain_fixtures.py` says; one test here holds the real one to this checkout.
+`tests/chain_fixtures.py` says.
 
 What a chain owes for each kind of step has a module of its own beside this one, each a
 process of its own under `tests/parallel.py`: `test_record_chain_specs.py` and
 `test_record_chain_browser.py` for the browser suite, `test_record_chain_packages.py` for the
 npm steps and `test_record_chain_units.py` for the Python tests and the release check.
+`test_record_chain_checkout.py` holds the rules to the files of this checkout.
 """
 
 from __future__ import annotations
@@ -15,8 +16,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import posixpath
-import re
 import sys
 import unittest
 from collections.abc import Mapping, Sequence
@@ -42,10 +41,6 @@ from tests.chain_fixtures import (
     ChainCase,
     Step,
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-#: The directories this module reads whole, as tests/affected.py takes them.
-READS_DIRECTORIES = ("web/tests/browser",)
 
 
 class ConfigurationTests(ChainCase):
@@ -578,198 +573,6 @@ class ListTests(test_run_record.TreeCase):
         self.assertEqual({"tmp/specs.txt": ["a.spec.ts", "b.spec.ts"]}, steps[0]["lists"])
         self.assertEqual({"tmp/none.txt": None}, steps[1]["lists"])
         self.assertNotIn("lists", steps[2])
-
-
-class ThisCheckoutTests(unittest.TestCase):
-    def test_the_reach_is_this_checkouts_import_graph_and_refuses_another_tree(self) -> None:
-        reach = record_chain.reach_for(str(ROOT))
-        # test_docs_lifecycle reads DESIGN.md by name, as every document at the top.
-        self.assertIn("tests.test_docs_lifecycle", reach.reached(["DESIGN.md"]))
-        # Both read every guide, by a path built from parts, and name none of them.
-        self.assertLessEqual(
-            {"tests.test_docs_lifecycle", "tests.test_docs_retired_words"},
-            set(reach.reached(["docs/guides/new-thing.md"])),
-        )
-        self.assertIn("tests.test_record_chain", reach.modules)
-        with self.assertRaisesRegex(record_chain.ReachRefusedError, "that tree's own"):
-            record_chain.reach_for(str(ROOT / "tmp"))
-
-    def test_every_file_a_browser_source_climbs_out_of_web_to_is_one_the_browser_rule_reads(
-        self,
-    ) -> None:
-        web = ROOT / "web"
-        sources = [web / "playwright.config.ts", web / "vite.config.ts"]
-        sources += sorted(path for path in (web / "tests" / "browser").rglob("*") if path.is_file())
-        names = record_chain.Names(str(ROOT))
-        config = (web / "playwright.config.ts").read_text(encoding="utf-8")
-        # The configuration starts the real server in its first branch, the one with a store,
-        # whose one project runs the `server-` specs; the other branch runs none of them.
-        start, end = config.index("? defineConfig("), config.index(": defineConfig(")
-        project = rf"name: 'server',\s+testMatch: /[^\n]*{re.escape(record_chain._SERVER_SPEC.pattern)}\$/"
-        self.assertRegex(config[start:end], project)
-        self.assertNotIn("server-", config[end:])
-        found: dict[str, set[str]] = {}
-        for source in sources:
-            text = source.read_text(encoding="utf-8")
-            for climb in re.finditer(r"(?:\.\./)+[\w.][\w./-]*", text):
-                target = (source.parent / climb[0]).resolve()
-                if target.is_relative_to(web) or not target.is_relative_to(ROOT):
-                    continue
-                path = target.relative_to(ROOT).as_posix()
-                in_store = source.name == "playwright.config.ts" and start < climb.start() < end
-                found.setdefault(path, set()).add("with a store" if in_store else source.name)
-        self.assertEqual({"with a store"}, found.get("valkama.py"), "the configuration starts it")
-        self.assertIn(record_chain.BROWSER_READS[0], found, "a production spec renders it")
-        for path, named_by in found.items():
-            with self.subTest(path=path, sources=sorted(named_by)):
-                read = record_chain.reads(record_chain.BROWSER, path, names)
-                self.assertTrue(read or not record_chain.placed(path))
-                # What only the server reads is named by nothing but what runs on it.
-                if record_chain.serves(path):
-                    others = {name for name in named_by if name != "with a store"}
-                    self.assertTrue(all(map(record_chain.is_server_spec, others)), others)
-
-    def test_every_file_a_desktop_source_climbs_out_of_desktop_to_is_one_the_desktop_rule_reads(
-        self,
-    ) -> None:
-        # A module or test there reads outside its package as `path.join(__dirname, '..', ...)`,
-        # and the package's build names a file outside it as a `../` path; other `../` text in
-        # a test is a request it makes up, not a read.
-        desktop = ROOT / "desktop"
-        joined = re.compile(r"path\.join\(\s*__dirname,\s*'\.\.'((?:,\s*'[^']+')+)\s*\)")
-        tracked = record_chain._git(str(ROOT), "ls-files", "-z", "--", "desktop")
-        names = record_chain.Names(str(ROOT))
-        found: dict[str, set[str]] = {}
-        for source in tracked:
-            text = (ROOT / source).read_text(encoding="utf-8")
-            climbs = [
-                "/".join(["..", *re.findall(r"'([^']+)'", parts[1])])
-                for parts in joined.finditer(text)
-            ]
-            if source == "desktop/package.json":
-                climbs += re.findall(r"(?:\.\./)+[\w.][\w./-]*", text)
-            for climb in climbs:
-                path = (desktop / climb).resolve().relative_to(ROOT).as_posix()
-                found.setdefault(path, set()).add(source)
-        self.assertLessEqual(
-            {
-                "tests/fixtures/folder-samples.json",
-                "tests/fixtures/scheme-command-samples.json",
-                "web/tests/fixtures/custom-command-samples.json",
-                "windows/valkama.ico",
-            },
-            set(found),
-            "three tests read their fixtures and the build and the source run name the icon",
-        )
-        for path, named_by in found.items():
-            with self.subTest(path=path, sources=sorted(named_by)):
-                self.assertTrue((ROOT / path).is_file(), "a climb names a tracked file")
-                self.assertTrue(record_chain.reads(record_chain.DESKTOP, path, names))
-        # The controls: the rule reads its own package whole, and not a fixture beside those.
-        self.assertTrue(record_chain.reads(record_chain.DESKTOP, "desktop/build/x.nsh", names))
-        self.assertFalse(
-            record_chain.reads(record_chain.DESKTOP, "tests/fixtures/other.json", names)
-        )
-
-    def test_every_import_of_a_file_of_web_tests_is_a_name_the_spec_reach_follows(self) -> None:
-        # An independent reading of an import: a statement's relative specifier, or a dynamic
-        # import's, and the module it resolves to. Text that only quotes an import is no import.
-        relative = r"""['"](\.{1,2}/[^'"]+)['"]"""
-        statement = re.compile(
-            rf"^[ \t]*(?:(?:(?:import|export)\b[^'\"\n]*?|\}})[ \t]*\bfrom|import)[ \t]*{relative}",
-            re.MULTILINE,
-        )
-        dynamic = re.compile(rf"\bimport\(\s*{relative}\s*\)")
-        tracked = set(record_chain._git(str(ROOT), "ls-files", "-z", "--", "web"))
-        reach = record_chain.SpecReach(str(ROOT))
-        edges = 0
-        for source in sorted(tracked):
-            if not source.startswith(record_chain.WEB_TESTS) or not source.endswith(
-                (".ts", ".mts")
-            ):
-                continue
-            text = (ROOT / source).read_text(encoding="utf-8")
-            for named in statement.findall(text) + dynamic.findall(text):
-                base = posixpath.normpath(posixpath.join(posixpath.dirname(source), named))
-                target = next(
-                    (f for f in (base, f"{base}.ts", f"{base}.mts") if f in tracked), None
-                )
-                with self.subTest(source=source, specifier=named):
-                    self.assertIsNotNone(target, f"{source} imports {named}, no tracked file")
-                if target is None or not target.startswith(record_chain.WEB_TESTS):
-                    continue
-                edges += 1
-                with self.subTest(source=source, target=target):
-                    self.assertIn(source, reach.namers(target))
-        self.assertGreater(edges, 1000, "the suite's sources import one another by relative paths")
-
-    def test_what_the_configuration_the_runner_and_the_harness_load_reaches_every_spec(
-        self,
-    ) -> None:
-        reach = record_chain.SpecReach(str(ROOT))
-        # What `web/playwright.config.ts`, `allowedRun.ts` and `harness.html` import or name.
-        loaded = [
-            "browserRun.ts",
-            "clipboardSpecs.ts",
-            "serverStore.ts",
-            "timedChecks.ts",
-            "keptShots.setup.ts",
-            "servedApp.setup.ts",
-            "lockHolderReporter.ts",
-            "vite.config.ts",
-            "runSummary.ts",
-            "allowedRun.ts",
-            "harness.ts",
-            "harness.css",
-            "../heavyLock.ts",
-        ]
-        for name in loaded:
-            path = posixpath.normpath(record_chain.SUITE + name)
-            with self.subTest(path=path):
-                self.assertIsInstance(reach.reach(path), str)
-        # The controls: a spec is an input of itself alone, and a page helper of the specs
-        # that import it.
-        spec = "production-card-notes.spec.ts"
-        self.assertEqual({spec: "changed"}, reach.reach(record_chain.SUITE + spec))
-        helper = reach.reach(record_chain.SUITE + "cardNotesPage.ts")
-        if not isinstance(helper, dict):
-            self.fail(f"cardNotesPage.ts reaches every spec through {helper}")
-        self.assertIn(spec, helper)
-        self.assertLess(len(helper), 10)
-
-    def test_every_tracked_path_is_placed_or_listed_as_an_input_of_every_step(self) -> None:
-        def declared(path: str) -> bool:
-            top, nested, _ = path.partition("/")
-            return record_chain.placed(path) or top + ("/" if nested else "") in (
-                record_chain.EVERY_STEP
-            )
-
-        tracked = record_chain._git(str(ROOT), "ls-files", "-z")
-        self.assertGreater(len(tracked), 100)
-        self.assertEqual([], [path for path in tracked if not declared(path)])
-        tops = {path.split("/", 1)[0] + ("/" if "/" in path else "") for path in tracked}
-        for name in record_chain.EVERY_STEP:
-            with self.subTest(name=name):
-                self.assertIn(name, tops, "an entry no tracked path has is stale")
-                self.assertFalse(record_chain.placed(name.rstrip("/") + "/x"))
-        # The controls: a new top-level directory or file is neither.
-        self.assertFalse(declared("newtop/file.txt"))
-        self.assertFalse(declared("NEWFILE"))
-
-    def test_every_file_the_served_server_reads_beside_it_is_one_the_browser_rule_reads(
-        self,
-    ) -> None:
-        from server.ops import toast, tray
-
-        names = record_chain.Names(str(ROOT))
-        found = [*tray.assets(str(ROOT)), *toast.assets(str(ROOT))]
-        self.assertEqual(4, len(found))
-        for full in found:
-            path = Path(full).relative_to(ROOT).as_posix()
-            with self.subTest(path=path):
-                self.assertTrue(record_chain.placed(path))
-                self.assertTrue(record_chain.reads(record_chain.BROWSER, path, names))
-                self.assertTrue(record_chain.serves(path), "only the real server reads it")
 
 
 class PlaceTests(unittest.TestCase):

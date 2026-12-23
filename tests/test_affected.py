@@ -24,6 +24,9 @@ import tests
 from server import processes
 from tests import affected, record_chain
 
+#: The paths of the changes made up here.
+NAMES_ONLY = ("README.md", "web/tests")
+
 
 def graph(imports: Mapping[str, tuple[str, ...]], *modules: str) -> grimp.ImportGraph:
     """A graph of `importer: (imported, ...)`, with `modules` that import nothing."""
@@ -129,6 +132,23 @@ class NamedFilesTest(unittest.TestCase):
             {"tests.test_imports_the_reader"},
             self.selected("tests/fixtures/schema-8.sql", sources),
         )
+
+    def test_a_path_a_module_says_it_only_names_reaches_neither_it_nor_its_importers(self) -> None:
+        writes = 'NAMES_ONLY = ("README.md", "web/tests")\n(place / "README.md").write_text("web/tests/browser")\n'
+        sources = {
+            "tests/reader.py": writes,
+            "tests/test_doc.py": 'TEXT = (ROOT / "README.md").read_text()\n',
+        }
+        self.assertEqual({"tests.test_doc"}, self.selected("README.md", sources))
+        self.assertEqual(set(), self.selected("web/tests/browser/a.spec.ts", sources))
+        # The controls: the same text without the declaration, and a file of that name elsewhere.
+        named = {"tests/reader.py": writes.split("\n", 1)[1]}
+        importer = {"tests.test_imports_the_reader"}
+        self.assertEqual(importer, self.selected("README.md", named))
+        self.assertEqual(importer, self.selected("web/tests/browser/a.spec.ts", named))
+        self.assertEqual(importer, self.selected("lib/README.md", {"tests/reader.py": writes}))
+        with self.assertRaisesRegex(affected.DeclarationError, "^tests/reader.py: NAMES_ONLY"):
+            self.selected("README.md", {"tests/reader.py": 'NAMES_ONLY = ("README.md")\n'})
 
     def test_a_python_file_outside_the_graph_is_named_too(self) -> None:
         # `valkama.py` and the fixture scripts a test runs are no module of the graph.
@@ -508,6 +528,18 @@ class HistoryTest(unittest.TestCase):
         self.assertLessEqual(
             {"tests.test_docs_lifecycle", "tests.test_docs_retired_words"}, set(chosen)
         )
+
+    def test_an_edit_of_the_readme_reaches_its_readers_and_no_test_that_writes_one(self) -> None:
+        chosen = set(affected.select(["README.md"], self.graph, self.sources))
+        self.assertLessEqual({"tests.test_docs_lifecycle", "tests.test_docs_retired_words"}, chosen)
+        self.assertFalse({"tests.test_launcher", "tests.test_git_hook"} & chosen)
+
+    def test_a_browser_spec_reaches_the_test_that_reads_the_suite_and_no_importer_of_the_chain(
+        self,
+    ) -> None:
+        spec = "web/tests/browser/production-card-notes.spec.ts"
+        chosen = affected.select([spec], self.graph, self.sources)
+        self.assertEqual({"tests.test_record_chain_checkout"}, set(chosen))
 
     def test_a_new_judged_case_reaches_the_judge_test_that_a_helper_reads_it_for(self) -> None:
         # `agent_probes.load_cases(JUDGED, None)` reads the directory inside the

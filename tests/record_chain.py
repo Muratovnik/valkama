@@ -32,14 +32,18 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   change of one reaches every test module (`EVERY_TEST`);
 - `coverage report`, and `windows/release.py coverage-margin`, which compares
   the same data with the floor, read every Python file, the Python tools'
-  configuration and whatever reaches a test module;
+  configuration and whatever reaches a test module, but the TypeScript, Vue and CSS of
+  `web/` (`WEB_SOURCES`): a Python test checks one as text and runs none of it;
 - ruff and vulture read the Python files under the paths they name, all of them
   when they name none, and their configuration, `pyproject.toml` among it; mypy
   and lint-imports follow imports, so they read every Python file and their
   configuration; semgrep reads `server/` and `valkama.py`. A ruff or vulture
   command with a word this does not know reads every Python file;
 - an npm, npx or node command run in `web/` reads everything under `web/` but
-  `web/dist`, and every file a source there names. An untouched, passed `npm test`
+  `web/dist`, and every file a source there names, by the rule of
+  `tests/web_mentions.py`: a comment or a sentence that mentions a file does not
+  read it. `npm run check:tokens` reads the files `TOKEN_READS` lists and no
+  other. An untouched, passed `npm test`
   in `web/` covers the `npm run NAME` steps its `test` script runs, expanded
   through the scripts those run, so a touched one of them needs no record of its
   own. The other way round, an untouched pass of every script `test` names, which
@@ -48,7 +52,10 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 - the browser suite (`test:browser`, `playwright`) reads, spec by spec, the spec
   and the modules of `web/tests` it reaches by name (`SpecReach`), and for every
   spec the rest of `web/` but `web/dist` and the modules `BROWSER_ROOTS` do not
-  load, with `BROWSER_READS`. What only the real server reads, `SERVER_READS`,
+  load, with `BROWSER_READS`. The settings of the linters, `LINT_SETTINGS`, are
+  no input of it while nothing it loads names them, nor is a change of
+  `web/package.json` that leaves the scripts a browser run starts and everything
+  but the scripts as they were. What only the real server reads, `SERVER_READS`,
   is read by the specs of the `server` project alone, which the configuration
   runs on that server when a store is named; a run ran them only when its log
   shows that project ran (a line of it starts `[server]`), and, as with the
@@ -110,7 +117,10 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from server import git_worktrees
-from tests import affected, run_record, unit_environment
+from tests import affected, run_record, unit_environment, web_mentions
+
+#: The rules below name these; what they read of them is in the tree `check` is given.
+NAMES_ONLY = ("DESIGN.md", "desktop", "tests/fixtures", "web", "windows")
 
 #: What a step is, for what it reads.
 NEWEST = "newest"
@@ -138,7 +148,7 @@ GATE_CONFIG = ".heavy-gate.toml"
 VULTURE_WHITELIST = "vulture_whitelist.py"
 PLACED_FILES = ("valkama.py", "pyproject.toml", GATE_CONFIG, VULTURE_WHITELIST)
 #: The tracked top-level paths that stay an input of every step: no rule here says
-#: which steps read them. `tests/test_record_chain.py` holds every tracked path to a
+#: which steps read them. `tests/test_record_chain_checkout.py` holds every tracked path to a
 #: placed one or to this list, so a new top-level path does not get that silently.
 EVERY_STEP = (
     ".betterleaks.toml",
@@ -185,7 +195,7 @@ WEB_BUILD = "web/dist/"
 BROWSER_READS = ("desktop/startup_page.js",)
 #: The files outside `desktop/` an npm, npx or node command run there reads: the fixtures three of
 #: its tests read by a path that climbs out of it, and the icon its build and its source run name.
-#: `tests/test_record_chain.py` holds every path a desktop source climbs out of it to, to this list.
+#: `tests/test_record_chain_checkout.py` holds every path a desktop source climbs out of it to, to this list.
 DESKTOP_READS = (
     "tests/fixtures/folder-samples.json",
     "tests/fixtures/scheme-command-samples.json",
@@ -194,7 +204,7 @@ DESKTOP_READS = (
 )
 #: What only the real server reads, which the configuration starts for the `server` project
 #: alone: `server/`, its entry point, and the tray's and the toast's files in `windows/`.
-#: `tests/test_record_chain.py` holds every path a browser source climbs out of `web/` to, and
+#: `tests/test_record_chain_checkout.py` holds every path a browser source climbs out of `web/` to, and
 #: every file those two read, to this list, to `BROWSER_READS` or to a path not placed.
 SERVER_READS = (
     "server/",
@@ -217,6 +227,36 @@ BROWSER_ROOTS = (
     "web/playwright.config.ts",
     "web/tests/browser/allowedRun.ts",
     "web/tests/browser/harness.html",
+)
+#: The settings of the linters in `web/`, which a browser run reads only if what it loads
+#: names one (`SpecReach.settings_reader`).
+LINT_SETTINGS = re.compile(
+    r"web/(?:(?:eslint|stylelint)[^/]*|knip\.json|\.(?:jscpd|oxlintrc|prettierrc)[^/]*"
+    r"|\.prettierignore)"
+)
+WEB_PACKAGE = "web/package.json"
+#: The scripts a browser run starts: its own two, and the build the configuration runs for the
+#: `server` project. `tests/test_record_chain_checkout.py` holds every script a browser source
+#: names to one these reach.
+BROWSER_SCRIPTS = ("test:browser", "test:browser:allowed", "build")
+_NPM_RUN = re.compile(r"\bnpm (?:run )?([a-z][\w:-]*)")
+#: The web sources a Python test only checks as text, by ending.
+WEB_SOURCES = (".ts", ".mts", ".vue", ".css")
+#: What `npm run check:tokens` reads: the script, the palette and each file that copies it.
+#: `tests/test_record_chain_checkout.py` runs the check with no other file allowed to it.
+TOKEN_READS = (
+    WEB_PACKAGE,
+    "web/scripts/sync-tokens.mjs",
+    "web/src/app/styles/tokens.css",
+    "web/index.html",
+    "web/src/shared/lib/kindColors.ts",
+    "web/src/shared/lib/uiSystem.ts",
+    "web/public/favicon.svg",
+    "windows/make_icon.py",
+    "desktop/main.js",
+    "desktop/startup_page.js",
+    "server/ops/desktop_app.py",
+    "DESIGN.md",
 )
 #: The files of `web/tests` that reach only the specs naming them; a spec may read any other
 #: file there, a fixture or a page, by a path it builds, so a change of one touches every spec.
@@ -282,8 +322,8 @@ def reaches_every_test(path: str) -> bool:
 @dataclass(frozen=True)
 class Placement:
     """What one step is: its kind, for a unittest run the tests it ran, None for all,
-    and the program it ran them on, and for a Python step the paths whose Python it
-    reads, None for every one."""
+    and the program it ran them on, for a Python step the paths whose Python it
+    reads, and for a web step the files it reads, None for every one."""
 
     kind: str
     units: frozenset[str] | None = None
@@ -490,6 +530,8 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         return Placement(NEWEST)
     elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "web"):
         browser = any("test:browser" in word or "playwright" in word for word in arguments)
+        if tool == "npm" and arguments == ["run", "check:tokens"]:
+            return Placement(WEB, scope=TOKEN_READS)
         return Placement(BROWSER if browser else WEB)
     elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "desktop"):
         return Placement(DESKTOP)
@@ -774,25 +816,58 @@ def _ancestor(top: str, commit: str, head: str) -> bool:
     return found.returncode == 0
 
 
+def _web_texts(top: str, *paths: str) -> dict[str, str]:
+    """The text of each tracked file under `paths`, `web/dist` aside, by its path."""
+
+    texts = {}
+    for name in _git(top, "ls-files", "-z", "--", *paths):
+        if name.startswith(WEB_BUILD):
+            continue
+        try:
+            texts[name] = (Path(top) / name).read_bytes().decode("utf-8", "ignore")
+        except OSError:
+            continue
+    return texts
+
+
 class Names:
-    """Whether a tracked source under `web/`, `web/dist` aside, names a path."""
+    """Whether a tracked source under `web/`, `web/dist` aside, names a path it may read.
+
+    The whole texts answer first, and only the few that hold a name they gave are read again
+    without the mentions `web_mentions.readable` takes out.
+    """
 
     def __init__(self, top: str) -> None:
         self._top = top
+        self._texts: dict[str, str] = {}
         self._naming: affected._Naming | None = None
+        self._readable: dict[str, affected._Naming] = {}
+        self._named: dict[str, bool] = {}
 
     def names(self, path: str) -> bool:
+        if path not in self._named:
+            self._named[path] = self._any_names(path)
+        return self._named[path]
+
+    def _any_names(self, path: str) -> bool:
         if self._naming is None:
-            texts = []
-            for name in _git(self._top, "ls-files", "-z", "web"):
-                if name.startswith(WEB_BUILD):
-                    continue
-                try:
-                    texts.append((Path(self._top) / name).read_bytes().decode("utf-8", "ignore"))
-                except OSError:
-                    continue
-            self._naming = affected._Naming("\n".join(texts))
-        return self._naming.names(path)
+            self._texts = _web_texts(self._top, "web")
+            self._naming = affected._Naming("\n".join(self._texts.values()))
+        if not self._naming.names(path):
+            return False
+        pure = PurePosixPath(path)
+        by_directory = pure.parent.as_posix() in self._naming.strings
+        return any(
+            self._source(name).names(path)
+            for name, text in self._texts.items()
+            if pure.name in text or (by_directory and pure.parent.name in text)
+        )
+
+    def _source(self, name: str) -> affected._Naming:
+        if name not in self._readable:
+            text = web_mentions.readable(name, self._texts[name])
+            self._readable[name] = affected._Naming(text)
+        return self._readable[name]
 
 
 def _words(text: str) -> str:
@@ -807,19 +882,36 @@ def _words(text: str) -> str:
     return "\n".join(f"'{word}'" for part in parts for word in part.split() if "'" not in word)
 
 
+def _named_files(text: str, modules: Sequence[str] = SPEC_MODULES) -> set[str]:
+    """The file names the strings of a web source end in, and the words of those with a space; a
+    relative one without an extension is each of `modules` of that name."""
+
+    naming = affected._Naming(f"{text}\n{_words(text)}")
+    found = set(naming.tails)
+    for string in naming.strings:
+        tail = string.rsplit("/", 1)[-1]
+        if string.startswith(("./", "../")) and "." not in tail:
+            found.update(tail + suffix for suffix in modules)
+    return found
+
+
 class SpecReach:
     """Which specs of the browser suite a changed file of `web/tests` reaches, by what names it.
 
     A file is reached by every file of `web/tests` and of `BROWSER_ROOTS` that names it as
     `tests/affected.py` reads a name: a string, or a word of one, that ends in its file name, or,
-    for a module, a relative one without its extension. Every import names its module so, and so
+    for a module, a relative one without its extension. A mention in a comment or a sentence
+    (`web_mentions.readable`) is none. Every import names its module so, and so
     does a read of a file by its name. A spec is an input of itself alone: what names a spec, as
     the runner's lists do, does not read it.
     """
 
     def __init__(self, top: str) -> None:
         self._top = top
-        self._namers: dict[str, set[str]] | None = None
+        self._texts: dict[str, str] = {}
+        self._mentions: dict[str, set[str]] | None = None
+        self._tails: dict[str, frozenset[str]] = {}
+        self._web: dict[str, str] = {}
         self._reached: dict[str, str | dict[str, str]] = {}
         self._served: list[str] | None = None
 
@@ -831,29 +923,44 @@ class SpecReach:
             self._served = sorted(name for name in names if is_server_spec(name))
         return self._served
 
-    def _index(self) -> dict[str, set[str]]:
-        if self._namers is None:
-            namers: dict[str, set[str]] = defaultdict(set)
-            for name in _git(self._top, "ls-files", "-z", "--", WEB_TESTS, *BROWSER_ROOTS):
-                try:
-                    text = (Path(self._top) / name).read_bytes().decode("utf-8", "ignore")
-                except OSError:
-                    continue
-                naming = affected._Naming(f"{text}\n{_words(text)}")
-                for tail in naming.tails:
-                    namers[tail].add(name)
-                for string in naming.strings:
-                    tail = string.rsplit("/", 1)[-1]
-                    if string.startswith(("./", "../")) and "." not in tail:
-                        for suffix in SPEC_MODULES:
-                            namers[tail + suffix].add(name)
-            self._namers = namers
-        return self._namers
-
     def namers(self, path: str) -> set[str]:
         """The files that name `path`."""
 
-        return self._index().get(PurePosixPath(path).name, set())
+        if self._mentions is None:
+            self._mentions = defaultdict(set)
+            self._texts = _web_texts(self._top, WEB_TESTS, *BROWSER_ROOTS)
+            for source, text in self._texts.items():
+                for tail in _named_files(text):
+                    self._mentions[tail].add(source)
+        name = PurePosixPath(path).name
+        return {
+            source for source in self._mentions.get(name, ()) if name in self._read_names(source)
+        }
+
+    def _read_names(self, source: str) -> frozenset[str]:
+        """The file names `source` holds outside the mentions nothing opens."""
+
+        if source not in self._tails:
+            text = web_mentions.readable(source, self._texts[source])
+            self._tails[source] = frozenset(_named_files(text))
+        return self._tails[source]
+
+    def settings_reader(self, path: str) -> str | None:
+        """What a browser run loads that names `path`, a file of the linters' settings, if
+        anything does. A TypeScript project lists such a file only for the type check."""
+
+        name = PurePosixPath(path).name
+        stem = name.split(".", 1)[0] or name
+        self._web = self._web or _web_texts(self._top, "web")
+        for source, text in self._web.items():
+            if stem not in text or LINT_SETTINGS.fullmatch(source) or source == WEB_PACKAGE:
+                continue
+            if re.fullmatch(r"web/tsconfig[^/]*\.json", source):
+                continue
+            named = _named_files(web_mentions.readable(source, text), (".js", *SPEC_MODULES))
+            if name in named and not (source.startswith(WEB_TESTS) and not self.reach(source)):
+                return source
+        return None
 
     def reach(self, path: str) -> str | dict[str, str]:
         """The specs a changed `path` of `web/tests` reaches, each with how; or, when every spec
@@ -893,6 +1000,12 @@ def _in_web(path: str) -> bool:
     return path.startswith("web/") and not path.startswith(WEB_BUILD)
 
 
+def _web_source(path: str) -> bool:
+    """Whether `path` is a script or a style of `web/`, which no Python test runs."""
+
+    return _in_web(path) and path.endswith(WEB_SOURCES)
+
+
 def configures_python(path: str) -> bool:
     """Whether `path` is a file a Python tool takes its configuration from."""
 
@@ -902,7 +1015,7 @@ def configures_python(path: str) -> bool:
 def reads(kind: str, path: str, web_names: Names, scope: tuple[str, ...] | None = None) -> bool:
     """Whether a step of `kind` reads `path`; a unittest run's paths are its modules'.
 
-    `scope` is a Python step's: the paths whose Python it reads, None for every one.
+    `scope` is a Python step's or a web step's: what it reads, None for every one.
     """
 
     if kind in (PYTHON, SEMGREP, WEB, BROWSER) and PurePosixPath(path).name == ATTRIBUTES:
@@ -913,6 +1026,8 @@ def reads(kind: str, path: str, web_names: Names, scope: tuple[str, ...] | None 
         return configures_python(path) or (path.endswith(PYTHON_SOURCES) and _in_scope(path, scope))
     if kind == SEMGREP:
         return path.startswith("server/") or path == "valkama.py"
+    if kind == WEB and scope is not None:
+        return path in scope
     if kind == WEB:
         return _in_web(path) or (not path.startswith("web/") and web_names.names(path))
     if kind == BROWSER:
@@ -945,6 +1060,8 @@ class Link:
     changed: list[str] = field(default_factory=list)
     unknown_inputs: str | None = None
     gate_kinds: frozenset[str] = frozenset()
+    #: Whether `web/package.json` changed only in scripts no browser run starts.
+    package_unread: bool = False
 
     @property
     def tree(self) -> Mapping[str, object]:
@@ -1086,12 +1203,37 @@ def _gate_settings(top: str, revision: str) -> tuple[dict, dict[str, dict]]:
     return config, by_name
 
 
+def _browser_package(top: str, revision: str) -> dict[str, object]:
+    """What a browser run reads of `web/package.json` at `revision`: everything but its scripts,
+    and of those the ones `BROWSER_SCRIPTS` reach, or every one when a script starts npm in a
+    way this does not follow. Empty when the file cannot be read."""
+
+    try:
+        package = json.loads("\0".join(_git(top, "show", f"{revision}:{WEB_PACKAGE}")))
+        scripts = dict(package.pop("scripts"))
+        pending, reached = list(BROWSER_SCRIPTS), {}
+        while pending:
+            name = pending.pop()
+            for run in (f"pre{name}", name, f"post{name}"):
+                if run in scripts and run not in reached:
+                    body = reached[run] = str(scripts[run])
+                    started = _NPM_RUN.findall(body)
+                    if len(started) != len(re.findall(r"\b(?:npm|npx|pnpm|yarn)\b", body)):
+                        return {**package, "scripts": scripts}
+                    pending += started
+    except OSError, ValueError, TypeError, KeyError, AttributeError:
+        return {}
+    return {**package, "scripts": reached}
+
+
 def _place_configuration(
     link: Link, current: Mapping[str, object], ran_on: Mapping[str, str]
 ) -> None:
     top, head = str(current["worktree"]), str(current["head"])
     listed = current.get("paths")
     uncommitted = ran_on.keys() | (listed.keys() if isinstance(listed, dict) else set())
+    if WEB_PACKAGE in link.changed and WEB_PACKAGE not in uncommitted:
+        link.package_unread = _browser_package(top, link.head) == _browser_package(top, head) != {}
     attr_files = [path for path in link.changed if PurePosixPath(path).name == ATTRIBUTES]
     if attr_files:
         # A dirty record names a blob but may never have written it to Git's object store.
@@ -1367,11 +1509,16 @@ def _judge(
             reach = reach_for(top)
         expected = _Handoff(top, paths, reach)
 
-    def reached(link: Link) -> dict[str, str]:
+    found: dict[tuple[str, ...], dict[str, str]] = {}
+
+    def reached(link: Link, but: Callable[[str], bool] | None = None) -> dict[str, str]:
         nonlocal reach
         if reach is None:
             reach = reach_for(top)
-        return reach.reached(path for path in link.changed if placed(path))
+        paths = tuple(path for path in link.changed if placed(path) and not (but and but(path)))
+        if paths not in found:
+            found[paths] = reach.reached(paths)
+        return found[paths]
 
     # Each step as placed, and for an earlier record the path that touches it.
     plain: list[tuple[Link, Mapping[str, object], tuple[object, ...], str | None]] = []
@@ -1573,7 +1720,7 @@ def _touched(
     placement: Placement,
     unplaced: str | None,
     web_names: Names,
-    reached: Callable[[Link], dict[str, str]],
+    reached: Callable[..., dict[str, str]],
 ) -> str | None:
     """What touches a step that is not a unittest run, or None when it counts."""
 
@@ -1598,7 +1745,7 @@ def _touched(
         )
         if python is not None:
             return f"reads {python}, which changed {since}"
-        module, why = next(iter(reached(link).items()), (None, ""))
+        module, why = next(iter(reached(link, _web_source).items()), (None, ""))
         return None if module is None else f"reads {module}, which {why} {since}"
     path = next(
         (path for path in link.changed if reads(kind, path, web_names, placement.scope)), None
@@ -1783,6 +1930,10 @@ def _browsed(
         return run
     for path in link.changed:
         if not reads(BROWSER, path, web_names):
+            continue
+        if path == WEB_PACKAGE and link.package_unread:
+            continue
+        if LINT_SETTINGS.fullmatch(path) and spec_reach.settings_reader(path) is None:
             continue
         reached: str | dict[str, str] = path
         if serves(path):

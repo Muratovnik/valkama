@@ -300,9 +300,13 @@ may read by its path,
 reaches every module; ruff and vulture read the Python files under the paths they
 name, and mypy and lint-imports every Python file, each with `pyproject.toml`;
 a command in `web/` reads `web/` but
-`web/dist` and every file a source there names, as `DESIGN.md` is by the token
-check `npm test` runs; a browser spec reads itself, the modules of `web/tests` it
-imports or names, the rest of `web/` but `web/dist`, `BROWSER_READS`, and, for a
+`web/dist` and every file a source there names in code, as `DESIGN.md` is by the
+token check `npm test` runs, while a mention in a comment or a sentence is no read
+(`tests/web_mentions.py`), and `npm run check:tokens` reads only `TOKEN_READS`; a
+browser spec reads itself, the modules of `web/tests` it imports or names, the rest
+of `web/` but `web/dist`, the linters' settings that nothing it loads names
+(`LINT_SETTINGS`) and the scripts of `web/package.json` no browser run starts,
+`BROWSER_READS`, and, for a
 `server-` spec in a run whose log shows its project ran, `SERVER_READS`; a failed
 run counts once a newer run passed each spec that did not pass, if a change
 reached it; the vendored
@@ -566,9 +570,12 @@ worker, or a step the record chain sent to `integration`, found the failure.
 
 - `python tests/affected.py BASE..HEAD` selects and runs the targeted tests;
   `--staged --list --why` before a commit shows the selection and why each
-  module is in it. Do not trim the selection by hand: hand-picked runs left a
-  module that imports the change red for the next worker. For `web/` it prints
-  the `npx vitest related` command; it selects no browser spec.
+  module is in it. A module that names a file of the repository and reads it only
+  in a tree it makes up lists the path in `NAMES_ONLY`; a test refuses the entry
+  when the module builds that path from `__file__`. Do not trim the selection by
+  hand: hand-picked runs left a module that imports the change red for the next
+  worker. For `web/` it prints the `npx vitest related` command; it selects no
+  browser spec.
 - A change that refuses a call it used to let through — a new guard, a new
   refusal, a narrower claim — breaks the tests whose setup makes that call,
   whatever they test. Find them with `git grep -l <tool or route> -- tests` and
