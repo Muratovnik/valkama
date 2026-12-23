@@ -74,7 +74,8 @@ Each command below runs in `web/`:
   its configuration selects, and the list of the whole suite does not fit a
   Windows command line; the
   runner writes the list to a file Playwright reads, refuses an empty list or a
-  missing list file before Playwright starts, and ends with each project's count
+  missing list file before Playwright starts, and an option npm kept to itself
+  because the `--` before it was lost, and ends with each project's count
   and the total, to compare with what the run was meant to select. `--list`
   shows the selection without running it; `--specs=<file>` runs the specs a file
   names, one a line, each by its file name, that name without `.spec.ts` or its

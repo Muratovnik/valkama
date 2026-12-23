@@ -59,6 +59,7 @@ export function runner(
   const prepareApp = vi.fn(() => Promise.resolve(0))
   const io: RunnerIo = {
     configuration: () => Promise.resolve({ projects: store ? [server] : projects, workers: 8 }),
+    environment: () => ({}),
     playwright,
     prepareApp,
     readList: (file) => lists[file] ?? null,

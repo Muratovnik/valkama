@@ -64,6 +64,49 @@ const ownValues: Record<string, string> = {
   '--with-clipboard': `a clipboard spec's name, or ${everyClipboardSpec}`,
 }
 
+/** Playwright's options that take no value or an optional one and select or slow what runs. */
+const playwrightSwitches = [
+  '--debug',
+  '--headed',
+  '--last-failed',
+  '--list',
+  '--only-changed',
+  '--pass-with-no-tests',
+  '--shuffle',
+  '--ui',
+]
+
+/** An option of npm's own as well: npm names it in the environment whoever set it. */
+const npmsOwn = new Set(['--browser'])
+
+/**
+ * The options npm took for its own instead of passing them on, as it does with every option
+ * before the `--` of `npm run <script> -- <options>`: it only warns, and names each to the script
+ * as `npm_config_<option>`. A shell can drop that `--` on the way, as PowerShell drops an unquoted
+ * one, and a run that lost its `--specs` is the whole suite. An option the script was given as
+ * well is not lost.
+ */
+export function optionsNpmTook(
+  argv: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): string[] {
+  const given = new Set(
+    argv.map((word) => {
+      const flag = word.split('=', 1)[0]
+      return playwrightValueFlags.get(flag) ?? flag
+    }),
+  )
+  const known = new Set([
+    ...Object.keys(ownValues),
+    ...playwrightValueFlags.values(),
+    ...playwrightSwitches,
+  ])
+  return [...known].filter((flag) => {
+    const variable = `npm_config_${flag.slice('--'.length).replaceAll('-', '_')}`
+    return env[variable] !== undefined && !given.has(flag) && !npmsOwn.has(flag)
+  })
+}
+
 /** The next argument as a flag's value; one that is itself an option is not taken for one. */
 function nextValue(flag: string, rest: string[]): string {
   const value = rest[0]

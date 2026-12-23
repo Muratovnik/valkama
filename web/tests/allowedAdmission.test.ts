@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { runAllowed } from './browser/allowedRun.ts'
 import { allowed, many, runner, serverSpecs } from './support/allowedRunIo.ts'
 
+/** An outer npm run was given a list, and this one names its own. */
+const outerSpecs = () => ({ npm_config_specs: 'outer.txt' })
+/** What npm names for a run that lost nothing: its own settings. */
+const npmAlone = () => ({
+  npm_config_cache: 'c',
+  npm_config_browser: 'edge',
+  npm_config_yes: 'true',
+})
+
 describe('Playwright admission requests', () => {
   it('runs under a store when it names the server project, in either form', async () => {
     for (const argv of [['--project=server'], ['--project', 'server']]) {
@@ -78,5 +87,37 @@ describe('Playwright admission requests', () => {
       size: 13,
       want: expected,
     })
+  })
+
+  it('refuses a run whose option npm kept, rather than start the suite without it', async () => {
+    // As npm 11 names them to the script when the `--` before them is lost.
+    const lost = {
+      npm_config_specs: '--specs',
+      npm_config_project: '--project',
+      npm_config_list: '--list',
+      npm_config_with_clipboard: '--with-clipboard',
+      npm_config_max_failures: '--max-failures',
+    }
+    for (const [variable, flag] of Object.entries(lost)) {
+      const { io, playwright, prepareApp, said } = runner({}, many, false, true)
+      const environment = () => ({ [variable]: 'true' })
+      expect(await runAllowed([], { ...io, environment })).toBe(2)
+      expect(said).toEqual([
+        expect.stringContaining(`Refused, no test ran: npm took ${flag} for its own`),
+      ])
+      expect(prepareApp).not.toHaveBeenCalled()
+      expect(playwright).not.toHaveBeenCalled()
+    }
+  })
+
+  it('runs the option npm also names when the run was given it, and the suite under npm alone', async () => {
+    const listed = runner({ 'one.txt': allowed[0] }, many, false, true)
+    const argv = ['--specs', 'one.txt']
+    expect(await runAllowed(argv, { ...listed.io, environment: outerSpecs })).toBe(0)
+    expect(listed.written).toEqual([[allowed[0]]])
+
+    const suite = runner({}, many, false, true)
+    expect(await runAllowed([], { ...suite.io, environment: npmAlone })).toBe(0)
+    expect(suite.written).toEqual([[...allowed, ...many]])
   })
 })

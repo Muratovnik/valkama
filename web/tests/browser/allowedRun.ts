@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import type { PlaywrightTestConfig } from '@playwright/test'
 
 import { lockedCommand, spawnInherited } from '../heavyLock.ts'
-import { everyClipboardSpec, parseArguments, Refusal } from './allowedOptions.ts'
+import { everyClipboardSpec, optionsNpmTook, parseArguments, Refusal } from './allowedOptions.ts'
 import type { Request } from './allowedOptions.ts'
 import { harnessPortFor, portVariable, settleHarnessPort } from './browserPorts.ts'
 import { clipboardOptIn, clipboardSpecs } from './clipboardSpecs.ts'
@@ -55,6 +55,8 @@ import { timedList } from './timedChecks.ts'
  * name, by that name without `.spec.ts` or by its path, and so does `--with-clipboard`, which also
  * takes `all`; an option of the runner's or of Playwright's that needs a value takes it after `=`
  * or as the next word (`--grep "a|b"`). A word that is no option and no option's value is refused.
+ * So is a run whose options npm kept to itself because the `--` before them was lost on the way
+ * (`optionsNpmTook`): without its `--specs` it would be the whole suite.
  *
  *   npm run test:browser:allowed -- --list                 what would run, and the total
  *   npm run test:browser:allowed -- --specs=<file>         the specs a file names, one a line
@@ -82,6 +84,8 @@ interface BrowserLease {
 export interface RunnerIo {
   /** The configuration Playwright will load, with clipboard specs let in. */
   configuration: () => Promise<{ projects: readonly ProjectRule[]; workers?: number | string }>
+  /** The environment npm started the run in, which names the options npm kept to itself. */
+  environment: () => NodeJS.ProcessEnv
   /**
    * Runs Playwright with these arguments and resolves with its exit code; `clipboard` says
    * whether its configuration may select the clipboard specs, `lease` gives the size of the
@@ -293,7 +297,20 @@ function refuseUnrecorded(request: Request, size: number, store: boolean): void 
     )
 }
 
+/** Refuses a run whose options npm took: it would start as a wider run than the one asked for. */
+function refuseLostOptions(argv: readonly string[], io: RunnerIo): void {
+  const taken = optionsNpmTook(argv, io.environment())
+  if (taken.length > 0)
+    throw new Refusal(
+      `npm took ${taken.join(', ')} for its own instead of passing it on, since no "--" came ` +
+        'before it: give the options after one, as npm run test:browser:allowed -- ' +
+        "--specs=<file>, and in PowerShell quote each one, '--', when the command goes " +
+        'through another program',
+    )
+}
+
 async function planRun(argv: readonly string[], io: RunnerIo) {
+  refuseLostOptions(argv, io)
   const request = parseArguments(argv)
   const store = io.storeNamed()
   if (store && !request.projects.some((name) => name.toLowerCase() === 'server'))
@@ -452,6 +469,7 @@ export const realIo: RunnerIo = {
     })
   },
   configuration: loadConfiguration,
+  environment: () => process.env,
   // In a process of its own, because Vite sets NODE_ENV in the one it builds in.
   prepareApp: () =>
     spawnInherited(
