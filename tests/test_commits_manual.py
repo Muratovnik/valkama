@@ -232,6 +232,21 @@ class RefusalTests(ManualCase):
                 self.assertEqual({"group": "commits", "index": 1}, error["step"])
                 self.assertEqual(f"commits[1]: {message}", error["message"])
 
+    def test_a_commit_of_a_nested_repository_names_that_repository(self) -> None:
+        """A project registered at an outer repository while its code lives in an inner one."""
+
+        t1 = self.task("Nested")
+        inner = self.place.repository / "inner"
+        self.place.git(self.place.repository, "init", "-q", "-b", "main", str(inner))
+        self.place.commit(inner, "deep")
+        commit = self.place.head(inner)
+        self.assertEqual(
+            f"commits[0]: [commit] {commit[:9]} is not a commit in {PROJECT}: it is in inner, a"
+            " repository of its own inside the project's root. Register inner as a project, or"
+            " move the project's root to it, to attach its commits",
+            self.refused(t1, {"repository": PROJECT, "hash": commit[:9]})["message"],
+        )
+
     def test_a_start_two_commits_share_is_ambiguous(self) -> None:
         """Seven shared digits take some 16,000 commits to find, so Git's two answers are
         given here: no commit by that start, and two objects that begin with it."""

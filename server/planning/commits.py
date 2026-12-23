@@ -1446,6 +1446,8 @@ _HASH = re.compile(r"[0-9a-f]{7,64}")
 _WHOLE = (40, 64)
 #: How long the project's repository may take to answer one question.
 _GIT_SECONDS = 10.0
+#: How many repositories inside a project's root a refusal looks for the commit in.
+_MOST_NESTED = 20
 #: What one entry of the group did, as `applied.commits` lists it.
 ATTACHED = "attached"
 REMOVED = "removed"
@@ -1630,7 +1632,51 @@ def _resolved(project: dict[str, str], wanted: str) -> str:
         raise model.PlanningError(
             f"[commit] {wanted} is ambiguous in {repository}: send more digits"
         )
-    raise model.PlanningError(f"[commit] {wanted} is not a commit in {repository}")
+    raise model.PlanningError(
+        f"[commit] {wanted} is not a commit in {repository}{_nested_with(root, wanted)}"
+    )
+
+
+def _nested_with(root: str, wanted: str) -> str:
+    """The end of a refusal that says which repository inside the project's root has the
+    commit, when one does: it is not the repository the project is registered at."""
+
+    for folder in _repositories_in(root):
+        found = git_worktrees.git_text(
+            folder, "rev-parse", "--verify", "--quiet", f"{wanted}^{{commit}}", timeout=_GIT_SECONDS
+        )
+        if found.returncode == 0 and found.stdout.strip().startswith(wanted):
+            inside = os.path.relpath(folder, root).replace("\\", "/")
+            return (
+                f": it is in {inside}, a repository of its own inside the project's root."
+                f" Register {inside} as a project, or move the project's root to it, to attach"
+                " its commits"
+            )
+    return ""
+
+
+def _repositories_in(root: str) -> list[str]:
+    """The repositories one or two folders below `root`, its linked worktrees left out: a
+    worktree's `.git` is a file."""
+
+    found: list[str] = []
+    level = [root]
+    for _depth in range(2):
+        below: list[str] = []
+        for folder in level:
+            try:
+                with os.scandir(folder) as entries:
+                    below.extend(
+                        entry.path
+                        for entry in entries
+                        if entry.is_dir(follow_symlinks=False) and not entry.name.startswith(".")
+                    )
+            except OSError:
+                continue
+        repositories = [path for path in below if os.path.isdir(os.path.join(path, ".git"))]
+        found.extend(repositories)
+        level = [path for path in below if path not in repositories]
+    return found[:_MOST_NESTED]
 
 
 def _described(project: dict[str, str], whole: str) -> tuple[str, str | None]:

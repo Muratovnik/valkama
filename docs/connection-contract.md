@@ -4436,6 +4436,7 @@ An entry is refused with `invalid_request`:
 | --- | --- |
 | a project the registry does not record | `[commit] <repository> is not a registered project: <ids>` |
 | a hash its repository holds no commit of, or one that is no hash | `[commit] <hash> is not a commit in <repository>` |
+| a commit of another repository one or two folders inside the project's root | the same, ending `: it is in <folder>, a repository of its own inside the project's root. Register <folder> as a project, or move the project's root to it, to attach its commits` |
 | a commit a rewrite replaced that no branch or tag has | `[commit] <repository> <hash> was rewritten as <newer> and no branch or tag has it: attach <newer>` |
 | a start of a hash, on a machine without the project's root | `[commit] <repository> has no root on this machine, so the short hash <hash> cannot be resolved: send the full hash` |
 | a start that more than one object of the repository begins with | `[commit] <hash> is ambiguous in <repository>: send more digits` |
