@@ -111,7 +111,8 @@ Prototypes run before this decision (Claude Code 2.1.304, Codex Desktop
    at migration, snapshot and restore, not on every open.
 
 7. **Transcripts are archived locally.** A session's transcript is copied
-   into Valkama's local storage when the session ends, kept while an open
+   into Valkama's local storage when the session ends, or has been silent for
+   seven days without sending an end, kept while an open
    item refers to the session and for at least 90 days after it closes, and
    excluded from exports and publication artifacts. Transcripts can contain
    secrets and personal data; access and retention stay explicit.
