@@ -119,11 +119,13 @@ without the variable. `ui-page-clipboard.spec.ts` checks the page's clipboard
 itself, and is the one spec off the list that may write and ask for it.
 On Windows the gated Playwright commands sample `GetClipboardSequenceNumber`
 just before launch and through exit, after the lease and earlier lock waits.
-The report gives the starting and ending sequence. For each single increment
-it checks whether the current owner's process belongs to the run or to an
-external process tree. Sequence gaps, unstable metadata and unconfirmed owners
-are unattributed. Ownership describes the clipboard state when sampled, so
-any change makes an ordinary run fail the unchanged-clipboard check. Explicit
+The report gives the starting and ending sequence. One copy moves the sequence
+by several numbers. For each move the wrapper checks whether the current owner's
+process belongs to the run or to an external process tree. A write with no owner
+window and unstable metadata are unattributed. Moves that are all external, a
+person's copies among them, leave an ordinary run's result alone; a run-owned or
+unattributed one fails it. Two programs that write within one 10 ms sample are
+seen as the later one. Explicit
 clipboard runs still report observations. If the sequence is unavailable or
 Playwright runs without the gate wrapper, read the sequence manually at the
 launch boundaries and confirm equality for an ordinary run.

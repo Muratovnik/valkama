@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import subprocess
+import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from ctypes import wintypes
@@ -14,7 +15,8 @@ from server.processes import process_table, windows_handle
 
 Attribution = Literal["run-owned", "external", "unattributed"]
 _CLIPBOARD_OPT_IN = "VALKAMA_BROWSER_CLIPBOARD"
-_POLL_SECONDS = 0.05
+# Two writers inside one interval are seen as the later one alone.
+_POLL_SECONDS = 0.01
 
 
 def observes(words: Sequence[str]) -> bool:
@@ -43,6 +45,10 @@ class WindowsClipboard:
         self.user.GetClipboardSequenceNumber.restype = wintypes.DWORD
         self.user.GetClipboardOwner.argtypes = []
         self.user.GetClipboardOwner.restype = wintypes.HWND
+        self.user.OpenClipboard.argtypes = [wintypes.HWND]
+        self.user.OpenClipboard.restype = wintypes.BOOL
+        self.user.CloseClipboard.argtypes = []
+        self.user.CloseClipboard.restype = wintypes.BOOL
         self.user.GetWindowThreadProcessId.argtypes = [
             wintypes.HWND,
             ctypes.POINTER(wintypes.DWORD),
@@ -60,6 +66,19 @@ class WindowsClipboard:
 
     def sequence(self) -> int:
         return int(self.user.GetClipboardSequenceNumber())
+
+    def readable(self) -> bool:
+        """Whether this process may open the clipboard at all, tried for a second.
+
+        The sequence is 0 both without that access and before anything was copied since
+        sign-in. Opening changes nothing; another program may hold the clipboard open.
+        """
+        for _attempt in range(100):
+            if self.user.OpenClipboard(None):
+                self.user.CloseClipboard()
+                return True
+            time.sleep(0.01)
+        return False
 
     def owner(self) -> tuple[int, int] | None:
         window = self.user.GetClipboardOwner()
@@ -118,9 +137,7 @@ def origin(
     return "unattributed"
 
 
-def identify(
-    windows: WindowsClipboard, root: int, root_start: int | None, sequence: int
-) -> Attribution:
+def identify(windows: WindowsClipboard, root: int, root_start: int | None) -> Attribution:
     owner = windows.owner()
     if owner is None or root_start is None:
         return "unattributed"
@@ -141,33 +158,32 @@ def identify(
         table=processes,
         started=windows.started,
     )
-    if (
-        windows.owner() != owner
-        or windows.started(pid) != owner_start
-        or windows.sequence() != sequence
-    ):
+    if windows.owner() != owner or windows.started(pid) != owner_start:
         return "unattributed"
     return source
 
 
 class Observation:
-    def __init__(self, sequence: int) -> None:
+    """The changes a run saw. One copy moves the sequence by several numbers: it counts the
+    emptying, every format and the formats Windows derives from them."""
+
+    def __init__(self, sequence: int, *, readable: bool = True) -> None:
         self.first = self.last = sequence
+        self.readable = readable
         self.changes: Counter[Attribution] = Counter()
-        if not sequence:
+        if not readable:
             self.changes["unattributed"] += 1
 
-    def sample(self, sequence: int, identify_owner: Callable[[int], Attribution]) -> None:
+    def sample(self, sequence: int, identify_owner: Callable[[], Attribution]) -> None:
         if sequence == self.last:
             return
-        source = (
-            identify_owner(sequence) if self.last and sequence == self.last + 1 else "unattributed"
-        )
-        self.changes[source] += 1
+        # A counter that went back belongs to another clipboard or to none.
+        self.changes[identify_owner() if sequence > self.last else "unattributed"] += 1
         self.last = sequence
 
     def report(self, say: Callable[[str], None]) -> None:
-        prefix = f"Windows clipboard sequence {self.first or 'unavailable'} -> {self.last or 'unavailable'}"
+        first, last = (self.first, self.last) if self.readable else ("unavailable",) * 2
+        prefix = f"Windows clipboard sequence {first} -> {last}"
         if not self.changes:
             say(f"{prefix}: unchanged")
         else:
@@ -187,7 +203,8 @@ def run(words: Sequence[str], environment: Mapping[str, str], say: Callable[[str
         code = subprocess.call(words, env=environment)
         return code or int(environment.get(_CLIPBOARD_OPT_IN) != "1")
 
-    observation = Observation(windows.sequence())
+    first = windows.sequence()
+    observation = Observation(first, readable=bool(first) or windows.readable())
     with subprocess.Popen(words, env=environment) as child:
         try:
             root_start = windows.started(child.pid)
@@ -195,7 +212,7 @@ def run(words: Sequence[str], environment: Mapping[str, str], say: Callable[[str
             def sample() -> None:
                 observation.sample(
                     windows.sequence(),
-                    lambda sequence: identify(windows, child.pid, root_start, sequence),
+                    lambda: identify(windows, child.pid, root_start),
                 )
 
             while True:
@@ -212,11 +229,11 @@ def run(words: Sequence[str], environment: Mapping[str, str], say: Callable[[str
             child.kill()
             raise
     observation.report(say)
-    if not observation.first or not observation.last:
+    if not observation.readable:
         say(
             "Windows clipboard sequence unavailable: check it manually at the Playwright boundaries"
         )
-    if observation.changes and environment.get(_CLIPBOARD_OPT_IN) != "1":
-        say("Playwright run did not establish an unchanged Windows clipboard")
+    if set(observation.changes) - {"external"} and environment.get(_CLIPBOARD_OPT_IN) != "1":
+        say("Playwright run did not establish that it left the Windows clipboard alone")
         return code or 1
     return code
