@@ -752,6 +752,7 @@ match is weak, and an item with no attached commit cannot show.
 | Refusal | What to do |
 | --- | --- |
 | `revision_conflict` | Someone wrote since your read: read the item, then retry on the new `revision`. |
+| `store_busy` | Other sessions were writing and nothing of the call was written: send the same call again. |
 | A claim held by another | Take other work, or take it over only on an instruction (`force: true`). |
 | `workflow_guard` with `[executor]` | Claim the item or a step before moving it to an active state. |
 | `workflow_guard` with `[acceptance]` | Send `acceptance: "assignment"` only on the owner's word; otherwise leave the item to the owner to accept. |

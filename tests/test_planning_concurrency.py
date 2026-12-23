@@ -28,7 +28,7 @@ import unittest
 from collections.abc import Callable
 from unittest import mock
 
-from server import store
+from server import mcp_surface, sqlite_snapshot, store
 from server.planning import api as planning_api
 from server.planning import calls, model, read_model, service
 from server.planning import store as planning_store
@@ -75,6 +75,68 @@ class PlanningConcurrencyTests(unittest.TestCase):
             "SELECT COUNT(*) FROM work_item_events WHERE action = ?", (action,)
         ).fetchone()
         return int(row[0])
+
+    # -- waiting for a turn to write -----------------------------------------
+
+    def link_and_comment(self) -> dict:
+        """One MCP call that links two items and comments, answered as a client gets it."""
+
+        return mcp_surface._tool_answer(
+            self.conn,
+            {
+                "name": "apply_work_item_changes",
+                "arguments": {
+                    "id": "QA-1",
+                    "links": [{"other": "QA-2", "kind": "relates-to"}],
+                    "comment": {"body": "Linked"},
+                },
+            },
+            None,
+            mcp_surface._Client(),
+            via_tunnel=False,
+        )
+
+    def test_a_call_takes_the_moment_between_two_writes_of_a_busy_writer(self) -> None:
+        """A script writing back to back frees the lock for milliseconds at a time.
+
+        SQLite's own wait soon looks only every 100 ms and can miss each of those
+        moments, so the call looks for itself, a few milliseconds apart.
+        """
+
+        self.item("Source")
+        self.item("Target")
+        rival = self.open()
+        rival.execute("BEGIN IMMEDIATE")
+        looks: list[float] = []
+
+        def paused(seconds: float) -> None:
+            looks.append(seconds)
+            if len(looks) == 3:
+                rival.rollback()
+
+        self.conn.execute("PRAGMA busy_timeout = 1000")
+        with mock.patch.object(sqlite_snapshot.time, "sleep", paused):
+            answer = self.link_and_comment()
+        self.assertFalse(answer["isError"], answer)
+        self.assertEqual(3, len(looks))
+        self.assertLess(max(looks), 0.02)
+        self.assertEqual(1000, self.conn.execute("PRAGMA busy_timeout").fetchone()[0])
+
+    def test_a_call_that_waited_out_its_turn_is_refused_in_words_and_can_be_repeated(self) -> None:
+        self.item("Source")
+        self.item("Target")
+        rival = self.open()
+        rival.execute("BEGIN IMMEDIATE")
+        self.conn.execute("PRAGMA busy_timeout = 30")
+        refused = self.link_and_comment()
+        rival.rollback()
+        self.assertTrue(refused["isError"])
+        self.assertEqual("store_busy", refused["structuredContent"]["error"]["code"])
+        self.assertIn("send the same call again", refused["structuredContent"]["error"]["message"])
+        for table in ("work_item_links", "work_item_comments"):
+            written = self.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            self.assertEqual(0, written, table)
+        self.assertFalse(self.link_and_comment()["isError"])
 
     # -- the claim itself ----------------------------------------------------
 

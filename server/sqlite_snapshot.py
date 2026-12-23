@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+
+#: Between two tries for a write lock another connection holds.
+_LOCK_POLL_SECONDS = 0.001
 
 
 @contextmanager
@@ -21,11 +25,46 @@ def read_snapshot(conn: sqlite3.Connection) -> Iterator[None]:
         conn.rollback()
 
 
+def is_busy(error: BaseException) -> bool:
+    """Whether another connection's lock refused this; extended codes keep the primary one."""
+
+    code = getattr(error, "sqlite_errorcode", None) or 0
+    return code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+def begin_write(conn: sqlite3.Connection) -> None:
+    """`BEGIN IMMEDIATE`, waiting for another writer up to the connection's busy timeout.
+
+    SQLite's own wait soon looks only every 100 ms. A script that writes back to back
+    leaves the lock free for a few milliseconds between two writes, so that wait can
+    miss every gap until the timeout and refuse a write the store had room for.
+    """
+
+    allowed = int(conn.execute("PRAGMA busy_timeout").fetchone()[0])
+    deadline = time.monotonic() + allowed / 1000
+    if allowed:
+        conn.execute("PRAGMA busy_timeout = 0")
+    try:
+        while True:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                return
+            except sqlite3.OperationalError as error:
+                # An older snapshot this connection still reads from never becomes writable.
+                stale = error.sqlite_errorcode == sqlite3.SQLITE_BUSY_SNAPSHOT
+                if stale or not is_busy(error) or time.monotonic() >= deadline:
+                    raise
+            time.sleep(_LOCK_POLL_SECONDS)
+    finally:
+        if allowed:
+            conn.execute(f"PRAGMA busy_timeout = {allowed}")
+
+
 def write_lock(conn: sqlite3.Connection) -> None:
     """Lock before reading to decide a write. The caller owns the eventual commit."""
 
     if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
+        begin_write(conn)
 
 
 @contextmanager
@@ -59,7 +98,7 @@ def atomic_write(conn: sqlite3.Connection) -> Iterator[None]:
 def immediate_write(conn: sqlite3.Connection) -> Iterator[None]:
     """Require a fresh transaction when the result must be durable on return."""
 
-    conn.execute("BEGIN IMMEDIATE")
+    begin_write(conn)
     try:
         yield
         # In driver autocommit mode commit() and rollback() do nothing.

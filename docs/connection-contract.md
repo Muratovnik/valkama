@@ -283,6 +283,11 @@ API sends, both as the text content and as `structuredContent`:
 argument (an unknown one, a missing one, a `limit` or `offset` that is not an
 integer: `invalid_request`) as much as for a guard refusal or a stale write.
 
+A write waits up to five seconds for its turn while other sessions write to the
+store. One that did not get it is refused with `store_busy`: nothing of the call was
+written, and the same call can be sent again. Over HTTP the same store answers with
+status 503.
+
 A work item named by reference or id that no item answers to is refused with
 `not_found`, and over HTTP with status 404, wherever it is named: the item a
 read or a write is about, a `parent`, the other end of a link, or a step of a

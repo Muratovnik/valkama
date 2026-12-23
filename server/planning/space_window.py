@@ -36,6 +36,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from ..projects import project_registry, registry_owner, space_binding
+from ..sqlite_snapshot import begin_write
 from ..store_identity.metadata import read_store_metadata
 from ..store_identity.primitives import ContractError
 from ..store_identity.refs import planning_space_ref
@@ -483,7 +484,7 @@ def save(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     try:
         with registry_owner.binding_guard(registry_owner.projection_path()):
             # Each registry operation commits at its own point relative to the file writes.
-            conn.execute("BEGIN IMMEDIATE")
+            begin_write(conn)
             try:
                 return _save(conn, payload)
             except BaseException:
