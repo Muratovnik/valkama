@@ -107,49 +107,109 @@ for (const [locale, width, group] of [
   })
 }
 
-test('a repeat click reverses a moving column and reduced motion settles immediately', async ({
-  page,
-}) => {
-  await serve(page, 'en', 390)
-  await page.goto(boardRoute())
+const UNFOLDING = `[data-column-track="${identity(951)}"]`
+
+/**
+ * Unfolds the column, holds it partway, presses the fold and reads the column's width: as the
+ * press found it, as the way back starts, partway along that way, and once it has ended by itself.
+ * Each is read at a place of the motion's own time, so none depends on how fast a frame comes.
+ */
+async function reverseMidway(page: Page) {
   const unfold = toggle(page, WORDS.en.unfold)
   const fold = toggle(page, WORDS.en.fold)
   await expect(unfold).toBeVisible()
-  await board(page).evaluate((element) => {
-    // Hold the real transition partway through so a second pointer action races
-    // the transition rather than Playwright's round trip to the browser.
-    element.addEventListener(
-      'click',
-      () => {
-        requestAnimationFrame(() => {
-          const [animation] = element.getAnimations()
-          const duration = animation?.effect?.getComputedTiming().duration
-          if (!animation || typeof duration !== 'number') return
-          animation.pause()
-          animation.currentTime = duration / 3
-        })
-      },
-      { once: true, capture: true },
-    )
-  })
+  const track = board(page).locator(UNFOLDING)
+  const width = () => track.evaluate((element) => element.getBoundingClientRect().width)
   const animations = () =>
     board(page).evaluate((element) => element.getAnimations().map((a) => a.playState))
+  /** Holds the motion the next press starts at `share` of its time, before a frame has passed. */
+  const holdNext = (share: number) =>
+    board(page).evaluate((element, at) => {
+      element.addEventListener(
+        'click',
+        () => {
+          requestAnimationFrame(() => {
+            const [animation] = element.getAnimations()
+            const duration = animation?.effect?.getComputedTiming().duration
+            if (!animation || typeof duration !== 'number') return
+            animation.pause()
+            animation.currentTime = duration * at
+          })
+        },
+        { once: true, capture: true },
+      )
+    }, share)
+
+  await holdNext(1 / 3)
   await unfold.click()
   await expect.poll(animations).toEqual(['paused'])
   await expect(fold).toBeFocused()
-  const width = await board(page)
-    .locator(`[data-column-track="${identity(951)}"]`)
-    .evaluate((element) => element.getBoundingClientRect().width)
-  expect(width).toBeGreaterThan(40)
-  expect(width).toBeLessThan(250)
+  const held = await width()
+
+  await holdNext(0)
   await fold.click()
   await expect(unfold).toBeFocused()
   await expect(unfold).toHaveAttribute('aria-expanded', 'false')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(animations).toEqual(['paused'])
+  const start = await width()
+  await board(page).evaluate((element) => {
+    const [animation] = element.getAnimations()
+    const duration = animation?.effect?.getComputedTiming().duration
+    if (!animation || typeof duration !== 'number') throw new Error('nothing moves back')
+    animation.currentTime = duration / 3
+  })
+  const between = await width()
+  await board(page).evaluate((element) => {
+    for (const animation of element.getAnimations()) animation.play()
+  })
   await expect.poll(animations).toEqual([])
+  return { held, start, between, end: await width() }
+}
+
+/** What a press on a moving column got wrong: nothing for a way back from the width in sight. */
+function reversalFaults({ held, start, between, end }: Awaited<ReturnType<typeof reverseMidway>>) {
+  return [
+    held > 40 && held < 250 ? '' : `not held partway: ${held}`,
+    Math.abs(start - held) <= 1 ? '' : 'jumped as the way back started',
+    between > 40 && between < held ? '' : 'did not move toward the fold',
+    end === 40 ? '' : `ended at ${end}`,
+  ].filter(Boolean)
+}
+
+test('a repeat click reverses a moving column from the width in sight', async ({ page }) => {
+  await serve(page, 'en', 390)
+  await page.goto(boardRoute())
+  expect(reversalFaults(await reverseMidway(page))).toEqual([])
+
+  const unfold = toggle(page, WORDS.en.unfold)
+  const fold = toggle(page, WORDS.en.fold)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(unfold).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(fold).toBeFocused()
+  expect(await board(page).evaluate((element) => element.getAnimations().length)).toBe(0)
   await expect
     .poll(() => sight(board(page), 'deferred'))
     .toMatchObject({ track: true, focus: true, end: 48 })
+})
+
+test('a way back that starts from the whole width is told from one that does not', async ({
+  page,
+}) => {
+  // The control of the check above: the second motion alone starts from the unfolded width.
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    let moves = 0
+    Element.prototype.animate = function (keyframes, options) {
+      const [property, values] = Object.entries(keyframes ?? {})[0] ?? []
+      if (!this.matches('[data-board-columns]') || !property || !Array.isArray(values))
+        return animate.call(this, keyframes, options)
+      moves += 1
+      const from = moves === 2 ? '318px' : String(values[0])
+      return animate.call(this, { [property]: [from, String(values[1])] }, options)
+    }
+  })
+  await serve(page, 'en', 390)
+  await page.goto(boardRoute())
+  expect(reversalFaults(await reverseMidway(page))).toContain('jumped as the way back started')
 })
