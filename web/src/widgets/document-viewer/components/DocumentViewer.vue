@@ -448,6 +448,7 @@ async function copyPath() {
    than the head's, and its gutter is kept on both sides so that the text centred in it
    stands under the head whether or not the text scrolls. */
 .document-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   padding: var(--space-5) max(var(--space-6), var(--document-column-inset, 0px)) var(--space-8);

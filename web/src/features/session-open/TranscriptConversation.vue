@@ -418,6 +418,7 @@ defineExpose({ jumps, labelFor })
 }
 
 .transcript-command {
+  position: relative;
   flex: 1 1 20ch;
   min-width: 0;
   max-height: 3lh;

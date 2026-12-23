@@ -464,6 +464,7 @@ const noFindings = computed(() =>
 }
 
 .inbox-panel {
+  position: relative;
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 60rem);

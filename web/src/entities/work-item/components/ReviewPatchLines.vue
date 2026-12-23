@@ -257,6 +257,7 @@ const unsendable = computed(() => !entered.value.trim() || overLimit(entered.val
 }
 
 .note {
+  position: relative;
   display: grid;
   flex: none;
   gap: var(--space-2);
@@ -269,6 +270,7 @@ const unsendable = computed(() => !entered.value.trim() || overLimit(entered.val
 }
 
 .code {
+  position: relative;
   flex: 1 1 auto;
   box-sizing: border-box;
   width: 100%;

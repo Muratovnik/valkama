@@ -256,6 +256,7 @@ async function back(index: number) {
 }
 
 .transcript-path {
+  position: relative;
   display: flex;
   gap: var(--space-1);
   align-items: center;

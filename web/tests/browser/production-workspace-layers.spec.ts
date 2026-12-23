@@ -33,8 +33,19 @@ test('the board, conversation and card share the workspace ground', async ({ pag
   const pane = page.locator('[data-workspace-panel]:visible')
   const board = await ground(pane)
   expect(board).toBeTruthy()
+  // Whether the browser lays the board out: a tab left behind takes no part in a resize.
+  const laidOut = () => tile.evaluate((node) => node.checkVisibility())
+  expect(await laidOut()).toBe(true)
   await tile.click()
   await expect(visibleCard(page)).toBeVisible()
+  expect(await laidOut()).toBe(false)
+  // A short section leaves no strip of the card outside what scrolls.
+  await visibleCard(page)
+    .getByRole('tab', { name: /^Memory/u })
+    .click()
+  const scroller = visibleCard(page).locator('[data-overlay-scroller]')
+  const [body, panel] = [await box(scroller), await box(pane)]
+  expect(body.y + body.height).toBeCloseTo(panel.y + panel.height, 0)
   const card = await ground(pane)
   const id = identity(101)
   await streams.live(

@@ -120,6 +120,9 @@ test('the rail is resized from its edge by the keys and the pointer, and keeps i
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x - 140, y, { steps: 4 })
+  // The rail and the workspace follow the pointer; nothing waits for the release.
+  expect(await railWidth(page)).toBe(340)
+  expect(await main()).toBe(340)
   await page.mouse.up()
   expect(await railWidth(page)).toBe(340)
   await page.mouse.move(x - 140, y)

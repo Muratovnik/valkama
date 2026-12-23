@@ -209,6 +209,7 @@ const NO_VALUE = undefined
 <style scoped>
 /* The choice list's surface: the overlay edge is the one line it draws. */
 .option-groups {
+  position: relative;
   max-height: var(--size-option-groups-max-height);
   padding: var(--space-1);
   border: 1px solid var(--color-rule-strong);

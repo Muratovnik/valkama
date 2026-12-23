@@ -476,6 +476,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-notices {
   display: flex;
   flex-wrap: wrap;
+  grid-row: 2;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-5) var(--space-3) var(--size-page-inset);
 }
@@ -498,6 +499,10 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   --space-dialog-inset: var(--size-page-inset);
 
   position: relative;
+
+  /* Named, not placed by order: with no notice to stand in the second row, the body took that
+     row, as tall as its content, and a short section scrolled inside half an empty card. */
+  grid-row: 3;
   min-height: 0;
   overflow-y: auto;
   outline: none;

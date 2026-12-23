@@ -325,6 +325,7 @@ function keepOnMove(event: PointerEvent) {
    keys bring the entry they reach into view. Unheld, a long menu ran past the window's foot,
    or, opened upwards, past its top, with entries no pointer could reach. */
 .menu-popup {
+  position: relative;
   min-width: 200px;
   max-width: min(360px, calc(100vw - 24px));
   max-height: var(--reka-dropdown-menu-content-available-height);

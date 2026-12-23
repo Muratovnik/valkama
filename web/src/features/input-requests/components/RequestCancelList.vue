@@ -120,6 +120,7 @@ defineExpose({ takeFocus: () => moveFocus(lead.value) })
 .request-cancel-list {
   --step-room: none;
 
+  position: relative;
   display: grid;
   flex: 1 1 100%;
   gap: var(--space-1);

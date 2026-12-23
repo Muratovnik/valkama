@@ -579,6 +579,7 @@ function toggleFrame(frameId: string) {
 
 <style scoped>
 .graph {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

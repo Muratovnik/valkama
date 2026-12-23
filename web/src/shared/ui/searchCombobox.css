@@ -83,6 +83,7 @@
 }
 
 .combo-popup {
+  position: relative;
   width: var(--reka-combobox-trigger-width);
   max-width: calc(100vw - 24px);
   max-height: min(320px, var(--reka-combobox-content-available-height));

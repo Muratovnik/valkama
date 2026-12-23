@@ -254,6 +254,7 @@ function swap(event: MouseEvent) {
 }
 
 .reader-tabs {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   gap: var(--space-1);

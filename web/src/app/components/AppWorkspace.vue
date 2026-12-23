@@ -853,13 +853,15 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   overflow: auto;
   container: main workspace / inline-size;
 
-  /* Keep the scroll container and its measured rows at their real size. A child
-     can set visibility back to visible (Vue Flow does this for measured nodes).
-     Suppress the whole panel's paint as well, including such descendants. */
+  /* A tab left behind keeps its scroll places and measured rows, and costs the window
+     nothing: its content is neither laid out nor painted until it is shown again. Laid out
+     with the rest, thirteen open tabs made every step of a drag on the divider a third of a
+     second long. A child can set visibility back to visible (Vue Flow does this for measured
+     nodes), which skipped content does not paint either. */
   &[inert] {
-    opacity: 0;
     pointer-events: none;
     visibility: hidden;
+    content-visibility: hidden;
   }
 }
 

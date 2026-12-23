@@ -374,6 +374,7 @@ defineExpose({ drawTo, readingOrder, reveal })
   /* The sticky lane headings and the scroll inset share this row's height. */
   --lanes-head-block: var(--size-control-height);
 
+  position: relative;
   height: 100%;
   min-height: 0;
   padding-inline: var(--space-1);

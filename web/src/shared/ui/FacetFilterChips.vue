@@ -266,6 +266,7 @@ defineExpose({ focusLast })
   --space-facet-ring-room: calc(var(--size-focus-ring) + var(--space-half));
   --size-facet-row: calc(var(--reach-target) + var(--space-1));
 
+  position: relative;
   max-block-size: calc(
     clamp(
         var(--size-facet-row),

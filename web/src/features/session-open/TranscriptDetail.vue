@@ -157,6 +157,7 @@ watch(
 }
 
 .transcript-output {
+  position: relative;
   width: 100%;
   max-height: min(18lh, 38dvh);
   padding: var(--space-3);

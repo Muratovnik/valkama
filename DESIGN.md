@@ -906,6 +906,15 @@ and only fades the end of a strip that scrolls on past it.
   and down when expanded. Its hover fill and focus ring stay inside the column.
   `production-card-list-edges.spec.ts` and `production-settings-layout.spec.ts`
   measure the control and the drawn stroke in both states.
+- A box that scrolls holds what is placed inside it: it is the containing block of its
+  absolutely placed content (`position: relative`). A label only a screen reader hears stood far
+  down a question, was placed against the frame around the question instead, and stretched that
+  frame to twice the window: the page had a scroll bar of its own beside the question's.
+  `check:ui-system` refuses a scroller that holds nothing.
+- A tab left behind keeps its scroll places and costs the window nothing: its content is not
+  laid out until it is shown again. What changes a width (the divider between two panes, the
+  edge of the rail) therefore follows the pointer in every place alike, and nothing moves a
+  guide line and waits for the release.
 - Vertical rhythm inside a component is one `gap` declared by the container,
   never a margin per child. Three regions of a card each setting their own
   margin is how the card came to read tighter at the top than at the bottom

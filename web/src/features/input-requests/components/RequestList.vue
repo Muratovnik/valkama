@@ -671,6 +671,7 @@ defineExpose({
      let the text show under it. */
   --size-stuck-bottom: calc(-1 * var(--space-2));
 
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);

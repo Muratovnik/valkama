@@ -115,6 +115,7 @@ const indicator = (row: Row) => (row.icon === 'close' ? 'minus' : 'check')
 }
 
 .filter-rows {
+  position: relative;
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
   max-height: min(32vh, 20rem);

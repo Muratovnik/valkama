@@ -274,6 +274,7 @@ defineExpose({ reveal })
 .section-table-frame {
   --section-table-slack: 0px;
 
+  position: relative;
   max-block-size: var(
     --size-section-table-limit,
     calc(100dvh - var(--size-section-table-over, 13rem) + var(--section-table-slack, 0px))

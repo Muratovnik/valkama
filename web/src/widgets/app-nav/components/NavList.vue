@@ -200,6 +200,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 }
 
 .nav-list-body {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;

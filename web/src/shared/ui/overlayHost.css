@@ -121,6 +121,7 @@
    at 640px however wide the monitor gets, so what its fields can afford is a question
    about the dialog; the window kept answering a different one. */
 .overlay-pane-main {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

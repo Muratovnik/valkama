@@ -19,6 +19,7 @@
 }
 
 .choice-viewport {
+  position: relative;
   max-height: min(320px, var(--reka-select-content-available-height));
   padding: var(--space-1);
   overflow-y: auto;

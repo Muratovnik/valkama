@@ -698,6 +698,7 @@ defineExpose({
 }
 
 .board-matches {
+  position: relative;
   display: grid;
   max-block-size: min(30vh, 12rem);
   padding: 0;

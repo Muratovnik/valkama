@@ -289,6 +289,7 @@ function chooseFile(file: string) {
   min-height: 0;
 
   &.continuous {
+    position: relative;
     gap: var(--space-3);
     overflow: auto;
   }
@@ -308,6 +309,7 @@ function chooseFile(file: string) {
 }
 
 .files {
+  position: relative;
   align-self: start;
   min-width: 0;
   min-height: 0;

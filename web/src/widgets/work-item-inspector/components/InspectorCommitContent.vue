@@ -126,6 +126,7 @@ const finding = computed(() => {
 
 <style scoped>
 .peek {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -160,6 +161,7 @@ const finding = computed(() => {
 }
 
 .peek-detail {
+  position: relative;
   max-height: calc(20 * 1lh);
   padding: var(--space-2) var(--space-3);
   margin: 0;

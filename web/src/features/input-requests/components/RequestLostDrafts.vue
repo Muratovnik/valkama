@@ -43,6 +43,7 @@ const { t } = useI18n()
 <style scoped>
 /* However much was written, half of the section stays the list's: the rest scrolls here. */
 .lost-drafts {
+  position: relative;
   display: grid;
   flex: none;
   gap: var(--space-3);

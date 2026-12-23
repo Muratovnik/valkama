@@ -313,6 +313,7 @@ function focused(event: FocusEvent) {
   --strip-fade-start: black;
   --strip-fade-end: black;
 
+  position: relative;
   overflow-x: auto;
 
   &.tabs-only {

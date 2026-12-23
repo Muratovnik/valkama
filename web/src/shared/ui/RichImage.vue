@@ -107,6 +107,7 @@ const failed = ref(false)
 
 /* At its own pixels, scrolled in both directions inside the dialog when it is larger. */
 .rich-image-full {
+  position: relative;
   max-block-size: calc(100dvh - 12rem);
   overflow: auto;
   overscroll-behavior: contain;

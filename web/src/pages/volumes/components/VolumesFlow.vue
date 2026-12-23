@@ -238,6 +238,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 
 /* A long period's days scroll in the table's own frame rather than lengthening the page. */
 .volumes-flow-days {
+  position: relative;
   max-block-size: 24rem;
   overflow: auto;
 }

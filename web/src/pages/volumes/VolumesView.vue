@@ -465,6 +465,7 @@ defineExpose({
 .volumes-chips {
   --filter-chip-shrink: 1;
 
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);

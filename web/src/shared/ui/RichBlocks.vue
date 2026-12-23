@@ -239,6 +239,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 }
 
 .rich-pre {
+  position: relative;
   padding: var(--space-2) var(--space-3);
   margin: 0;
   font: var(--font-code);
@@ -315,6 +316,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
    of breaking, as a table on a code host does: broken mid-word it read as two words and
    copied as none, and the frame scrolls already. */
 .rich-table-frame {
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
 

@@ -474,6 +474,7 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   --list-slot-size: var(--size-control-inline);
   --list-reference-start: calc(var(--space-list-inset) + var(--list-slot-size) + var(--space-1));
 
+  position: relative;
   height: 100%;
   min-height: 0;
   background: var(--color-surface);

@@ -36,6 +36,7 @@ import {
 } from './ui-system/native-titles.mjs'
 import { ONE_LINE_COPIES, scanOneLineCopies } from './ui-system/one-line.mjs'
 import { scanRevealCopies } from './ui-system/reveal.mjs'
+import { scanScrollers } from './ui-system/scrollers.mjs'
 import { COPIED_PAINT, scanSemanticStateOwnership } from './ui-system/semantic-states.mjs'
 import { collectVueSources, defaultSourceRoot } from './ui-system/sources.mjs'
 import { scanStateNames, STATE_NAME_READS } from './ui-system/state-names.mjs'
@@ -87,6 +88,7 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanTreeRoles(sources),
     ...scanControlSizes(sources, sizes),
     ...scanFocusRingWidths(sources),
+    ...scanScrollers(sources),
     ...scanScopeEscapes(sources),
     ...scanFloatingPartScopes(sources),
   ]

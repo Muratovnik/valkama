@@ -18,6 +18,7 @@
   --period-fade-start: black;
   --period-fade-end: black;
 
+  position: relative;
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-inline: contain;

@@ -170,6 +170,7 @@ const cannotRestore = (description: string) =>
 }
 
 .version-text {
+  position: relative;
   width: 100%;
   min-width: 0;
   max-height: calc(12 * 1lh);

@@ -122,6 +122,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 }
 
 .child-list {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   max-block-size: 100%;

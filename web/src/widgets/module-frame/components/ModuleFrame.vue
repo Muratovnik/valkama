@@ -23,6 +23,7 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
 
 <style scoped>
 .module-frame {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
