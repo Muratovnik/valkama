@@ -6,8 +6,8 @@ edit of it an input of the web's tests and its build. `readable` takes out of a 
 mentions nothing can open, and leaves everything else:
 
 - a comment that begins its line, unless a tool may take a path from it: a triple-slash or
-  `#` directive, a type's `import(...)`, or an `@` tag that is not one of prose (`PROSE_TAGS`).
-  A comment after code on its line stays;
+  `#` directive, a type's `import(...)`, or an `@` tag that is not one of prose (`PROSE_TAGS`)
+  nor the start of a package's name in backticks. A comment after code on its line stays;
 - a quoted string, or strings joined with `+`, that is a sentence: four plain words in a row
   with a word among them that commands do not have, or a Cyrillic one. A string that is a path
   whole stays, and so does a command. A string holding a quote mark stays too, since the marks
@@ -41,7 +41,9 @@ _MARKUP_COMMENT = re.compile(r"^[ \t]*<!--.*?-->", re.MULTILINE | re.DOTALL)
 #: In a stylesheet a string is taken first, so that a `/*` inside one opens no comment.
 _STYLE = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|(/\*.*?\*/)", re.DOTALL)
 _IGNORE_COMMENT = re.compile(r"^#[^\n]*", re.MULTILINE)
-_DIRECTIVE = re.compile(rf"^\s*(?://|/\*|<!--)[/#]|\bimport\(|@(?!(?:{'|'.join(PROSE_TAGS)})\b)")
+_DIRECTIVE = re.compile(
+    rf"^\s*(?://|/\*|<!--)[/#]|\bimport\(|(?<!`)@(?!(?:{'|'.join(PROSE_TAGS)})\b)"
+)
 
 _JSON_STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 _QUOTED = r"""(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\\n]|\\.)*`)"""
