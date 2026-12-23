@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from ..projects import project_registry
@@ -68,7 +69,7 @@ class PlanningStream:
             self._inputs = inputs
             self._space_id = (model["planning_space"] or {}).get("planning_space_id")
             self._items = [
-                {key: item[key] for key in ("work_item_id", "reference", "checklist")}
+                {key: item[key] for key in ("work_item_id", "reference", "claim_ref", "checklist")}
                 for item in model["work_items"]
             ]
             self._claims = {
@@ -90,11 +91,12 @@ class PlanningStream:
         if self._claims:
             rows = conn.execute(
                 "SELECT work_item_id, planning_space_id, claim_ref, claim_call_id"
-                " FROM work_items WHERE claim_ref != ''"
+                " FROM work_items WHERE work_item_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(list(self._claims)),),
             )
             for row in rows:
                 identity = str(row["work_item_id"])
-                if identity in self._claims and self._claims[identity] != leases.state(
+                if self._claims[identity] != leases.state(
                     conn, row, settings=settings, asked=identity in asked
                 ):
                     return False

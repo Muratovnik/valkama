@@ -31,7 +31,7 @@ import sqlite3
 from collections.abc import Iterator
 
 from ..hooks import normalize
-from . import mentions
+from . import mentions, states
 from .model import parse_human_id
 
 NEXT_WRITE = "next_write"
@@ -90,9 +90,8 @@ def held_steps(conn: sqlite3.Connection) -> dict[str, str]:
 
     held: dict[str, str] = {}
     for row in conn.execute(
-        "SELECT w.work_item_id, w.checklist FROM work_items w"
-        " JOIN workflow_states s ON s.state_id = w.state_id"
-        " WHERE s.is_terminal = 0 AND w.checklist LIKE '%(session %'"
+        f"SELECT w.work_item_id, w.checklist FROM {states.OPEN_ITEMS}"  # noqa: S608 - constant fragment
+        " WHERE w.checklist LIKE '%(session %'"
     ):
         for step in json.loads(row[1]):
             holder = step.get("claimed_by")

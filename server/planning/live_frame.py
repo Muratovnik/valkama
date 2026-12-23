@@ -67,18 +67,13 @@ from . import (
 
 #: Every open item and every pinned one, with all their ancestors, in one read. Only a
 #: checklist a session's holder could stand in is parsed; the rest reads as no steps.
-#: The open items are found through `work_items_state` from the open states, which the
-#: CROSS JOIN holds the planner to: a scan of every item ever filed cost twice as much.
 _ITEMS = (
     "WITH RECURSIVE shown(id) AS ("  # noqa: S608 - fixed SQL fragments, values bound separately
-    " SELECT w.work_item_id FROM workflow_states s"
-    " CROSS JOIN workflows f ON f.workflow_id = s.workflow_id"
-    " CROSS JOIN work_items w"
-    " ON w.planning_space_id = f.planning_space_id AND w.state_id = s.state_id"
-    " WHERE s.is_terminal = 0"
+    f" SELECT w.work_item_id FROM {states.OPEN_ITEMS}"
     " UNION SELECT work_item_id FROM pinned_work_items),"
     f" {lineage.up('lineage', 'SELECT id FROM shown')}"
     " SELECT w.work_item_id, w.number, w.title, w.kind, w.parent_id, w.updated_at,"
+    " w.claim_ref,"
     " CASE WHEN w.checklist LIKE '%(session %' THEN w.checklist ELSE '[]' END AS checklist,"
     " p.key, s.key AS state_key, s.name AS state_name, s.category AS state_category,"
     " s.is_terminal, s.position AS state_position,"
@@ -263,7 +258,12 @@ def _placed(conn: sqlite3.Connection) -> tuple[list[_Item], live_work.Placement]
     for item, row in zip(items, rows, strict=True):
         steps = _steps(str(row["checklist"]))
         records.append(
-            {"work_item_id": item.identity, "reference": item.reference, "checklist": steps}
+            {
+                "work_item_id": item.identity,
+                "reference": item.reference,
+                "claim_ref": str(row["claim_ref"]),
+                "checklist": steps,
+            }
         )
         for step in steps if not item.is_terminal else ():
             if step["claimed_by"] and not step["done"]:

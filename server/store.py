@@ -883,9 +883,10 @@ def read_only(path: str, *, immutable: bool = False) -> Iterator[sqlite3.Connect
         conn.close()
 
 
-def connect_for_read() -> sqlite3.Connection:
+def connect_for_read(*, across_threads: bool = False) -> sqlite3.Connection:
     """The store for a request that commits nothing: `connect()` without a bring-up it
-    does not need.
+    does not need. `across_threads` lets threads that take turns share the connection,
+    and refuses a store that needs the bring-up.
 
     `connect()` holds the migration lock across the whole bring-up, which on a store
     already at this build's schema still runs every check and the picture sweep, tens
@@ -901,8 +902,12 @@ def connect_for_read() -> sqlite3.Connection:
     """
 
     try:
-        conn = sqlite3.connect(file_uri(db_path(), "rw"), uri=True, timeout=5)
+        conn = sqlite3.connect(
+            file_uri(db_path(), "rw"), uri=True, timeout=5, check_same_thread=not across_threads
+        )
     except sqlite3.OperationalError:
+        if across_threads:
+            raise
         return connect()
     try:
         current = int(conn.execute("PRAGMA user_version").fetchone()[0]) == STORE_SCHEMA_VERSION
@@ -915,6 +920,8 @@ def connect_for_read() -> sqlite3.Connection:
         conn.close()
         raise
     conn.close()
+    if across_threads:
+        raise sqlite3.OperationalError("the store is not at this build's schema")
     return connect()
 
 

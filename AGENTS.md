@@ -72,7 +72,7 @@ and the installer.
 The server lives in `server/`, split into domain and surfaces. Domain modules
 answer questions about the store and know nothing about who asked: `store`,
 `sessions`, `session_open`, `federation`, `refs`, `released`, `documents`, `runner`, `processes`,
-`git_worktrees`, `static_assets`, `watchers`, `app_shell`, `ui_state`, plus the
+`git_worktrees`, `static_assets`, `watchers`, `shared_reads`, `app_shell`, `ui_state`, plus the
 `planning/`, `executions/`, `platform/`, `store_identity/`, `memory/`,
 `projects/`, `alerts/`, `ops/` and `telemetry/` subpackages. The four
 surfaces own no domain rule: `mcp_surface`, `mcp_front`, `http_surface` and
