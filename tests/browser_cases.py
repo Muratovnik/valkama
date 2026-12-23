@@ -97,10 +97,11 @@ def _bundles(old: Mapping | None, new: Mapping | None) -> list[str]:
     return [f"bundle: {changed} files differ, {old['digest'][:12]} -> {new['digest'][:12]}"]
 
 
-def compare(old: Path, new: Path, say: Callable[[str], None]) -> int:
+def compare(old: Path, new: Path, say: Callable[[str], None], *, whole_files: bool = True) -> int:
     """Say each difference on a line of its own and return SAME, DIFFERENT or UNREADABLE.
 
     A file only one run selected is named once, not case by case: a list run selects a part.
+    Without `whole_files` it is not named at all, for a run of a list known to be a part.
     """
 
     try:
@@ -115,7 +116,7 @@ def compare(old: Path, new: Path, say: Callable[[str], None]) -> int:
     for word, here, there in (("gone", before, after), ("new", after, before)):
         only = [case for case in here if case not in there]
         files = sorted({file for _, file, _, _ in only} - kept)
-        lines += [f"{word} file: {file}" for file in files]
+        lines += [f"{word} file: {file}" for file in files if whole_files]
         lines += [
             f"{word}: {_named(case)} — {here[case]}" for case in sorted(only) if case[1] in kept
         ]

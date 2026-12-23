@@ -364,8 +364,9 @@ the SHA-256 of each file of the bundle it verified in
 `logs/browser-cases-<run>.json` there, for as long as the record is kept.
 `python tests/run_record.py cases OLD NEW` names what two such runs differ in:
 tests gone, new or ended otherwise, a run that did not finish, another bundle.
-Read it before you carry a spec's result from one run to another, since a file
-passes with a test missing. `check` does not compare them.
+A file passes with a test missing, so `check` compares each browser run of a chain with
+the last earlier run of any of its specs and names the differences beside its verdict,
+which they leave as it is: read them before you take a spec's result from the newer run.
 `check --specs-out FILE` writes what of the browser
 suite the chain needs run again, as `check --help` says; the `server-` specs
 of a list run apart, with `--project=server` and `VALKAMA_BROWSER_STORE`

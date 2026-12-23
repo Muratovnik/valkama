@@ -102,6 +102,11 @@ again (`BrowserRerun`): no spec, when each browser run counts as it is; the
 specs a change reaches that no record ran untouched; or the whole suite, when a
 change touches a run as a whole, a browser run is weighed whole and touched, or
 no record holds a browser run. What failed is the verdict's to say, not this.
+
+Where a browser run repeats specs an earlier one of the chain ran, it also names what differs
+between the tests of the two (`tests/browser_cases.py`): a spec file passes both times with a
+test gone. The difference is for the reader, since a change may drop a test on purpose, and
+leaves the verdict as it is.
 """
 
 from __future__ import annotations
@@ -117,7 +122,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from server import git_worktrees
-from tests import affected, run_record, unit_environment, web_mentions
+from tests import affected, browser_cases, run_record, unit_environment, web_mentions
 from tests.step_command import (
     INTERPRETER_VALUED,
     Unwrapped,
@@ -1717,9 +1722,10 @@ def _judge(
     if browser_whole:
         rerun = BrowserRerun(whole=True)
 
+    cases = _case_differences(browsed)
     if problems:
-        return run_record.REFUSED, "refused: " + "; ".join(problems), rerun
-    code, said = _verdict(links, counting, required, excused, repaired, repeats, replaced)
+        return run_record.REFUSED, "\n".join(["refused: " + "; ".join(problems), *cases]), rerun
+    code, said = _verdict(links, counting, required, excused, repaired, repeats, replaced, cases)
     if expected is not None and code == run_record.PASSED:
         by_entry = {id(entry): ran for _, entry, ran, _ in runs}
         for owner, entry in counting:
@@ -2221,6 +2227,62 @@ def _browser_repeats(runs: Sequence[_Browsed]) -> dict[int, str]:
     return caught
 
 
+_CASES = re.compile(r"^Cases: \d+ in logs/(browser-cases-[\w.-]+\.json)$", re.MULTILINE)
+#: How many differences of one pair of runs `check` names; `run_record.py cases` names all.
+_CASES_NAMED = 20
+
+
+def _case_file(run: _Browsed) -> Path | None:
+    """Where a browser run kept its tests, None for one that ended early or was made before it did."""
+
+    found = _CASES.findall(_log_text(run.link, run.entry))
+    return run.link.logs() / found[-1] if found else None
+
+
+def _case_differences(runs: Sequence[_Browsed]) -> list[str]:
+    """How the tests of each browser run differ from the last earlier run of any of its specs."""
+
+    said: list[str] = []
+    for run in runs:
+        new = _case_file(run)
+        earlier = [
+            other
+            for other in runs
+            if other is not run
+            and _single_worker_key(other)[0] == _single_worker_key(run)[0]
+            and other.served == run.served
+            and (other.specs is None or run.specs is None or other.specs & run.specs)
+            and _after(run, other)
+        ]
+        # The last one: none of the others ran after it.
+        before = next(
+            (one for one in earlier if not any(_after(other, one) for other in earlier)), None
+        )
+        if new is None or before is None:
+            continue
+        pair = (
+            f"tests of {run.entry['name']} in {run.link.path} against {before.entry['name']}"
+            f" in {before.link.path}"
+        )
+        old = _case_file(before)
+        if old is None:
+            said.append(f"{pair}: not compared, the earlier run kept no list of its tests")
+            continue
+        lines: list[str] = []
+        whole = run.specs is None and before.specs is None
+        code = browser_cases.compare(old, new, lines.append, whole_files=whole)
+        if code == browser_cases.SAME:
+            continue
+        said.append(f"{pair}:")
+        said += [f"  {line}" for line in lines[:_CASES_NAMED]]
+        if len(lines) > _CASES_NAMED:
+            said.append(
+                f"  and {len(lines) - _CASES_NAMED} more lines:"
+                f" python tests/run_record.py cases {old} {new}"
+            )
+    return said
+
+
 def single_record_browser_repeats(path: Path, record: dict) -> dict[int, str]:
     """The same browser repeat rule when `check` has only one exact record."""
 
@@ -2430,6 +2492,7 @@ def _verdict(
     repaired: Collection[int] = (),
     repeats: Mapping[int, str] | None = None,
     replaced: Sequence[str] = (),
+    cases: Sequence[str] = (),
 ) -> tuple[int, str]:
     repeated = repeats or {}
 
@@ -2481,6 +2544,7 @@ def _verdict(
     body = head + "\n".join(lines) + "\n"
     if replaced:
         body += f"failed, then passed in a later run of the same step: {', '.join(replaced)}\n"
+    body += "".join(f"{line}\n" for line in cases)
     if failed:
         return run_record.FAILED, body + f"failed: {', '.join(failed)}"
     return run_record.PASSED, body + "passed"

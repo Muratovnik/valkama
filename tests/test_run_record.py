@@ -18,6 +18,7 @@ import unittest
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 from unittest import mock
 
 from server import git_worktrees, processes, store_lock
@@ -487,7 +488,7 @@ class RunTests(TreeCase):
         said_first: list[str] = []
 
         def step(run: isolated.Run, log: Path, environment: Mapping[str, str]) -> int:
-            said_first.append(str(sys.stdout.getvalue()))  # type: ignore[attr-defined]
+            said_first.append(cast("io.StringIO", sys.stdout).getvalue())
             return real(run, log, environment)
 
         with mock.patch.object(isolated, "_run_step", side_effect=step):

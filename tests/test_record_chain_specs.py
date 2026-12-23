@@ -378,6 +378,8 @@ class SpecTests(SuiteCase):
             record = json.loads(path.read_text(encoding="utf-8"))
             record["started"] = f"2026-12-10T12:00:{start:02d}+03:00"
             record["finished"] = f"2026-12-10T12:00:{finish:02d}+03:00"
+            for step in record["steps"]:  # as a record kept them before each step had its times
+                del step["started"], step["finished"]
             path.write_text(json.dumps(record), encoding="utf-8")
 
         code, said = self.judged(first, second, required=["browser-suite"])

@@ -222,6 +222,76 @@ class InterruptedBrowserTests(SuiteCase):
             self.assertIn("stopped exit=1", output.getvalue())
 
 
+class CaseTests(SuiteCase):
+    """The tests of a repeated browser run beside those of the run it repeats, before it counts."""
+
+    def ran(self, run: str, step: Step, *tests: tuple[str, str], kept: bool = True) -> Path:
+        """A record of `step` whose run kept `tests`, each a spec and a title."""
+
+        name = f"browser-cases-{run}.json"
+        said = f"{step[4]}Cases: {len(tests)} in logs/{name}\n" if kept else step[4]
+        path = self.record(run, [TYPOS, SUBJECTS, (*step[:4], said)])
+        cases = [
+            {
+                "project": "production",
+                "file": spec,
+                "title": title,
+                "repeat": 0,
+                "expected": "passed",
+                "outcome": "expected",
+                "statuses": ["passed"],
+            }
+            for spec, title in tests
+        ]
+        run_of = {"format": 1, "status": "passed", "errors": 0, "bundle": None, "cases": cases}
+        (path.parent / "logs" / name).write_text(json.dumps(run_of), encoding="utf-8")
+        return path
+
+    def test_a_test_gone_from_a_spec_that_still_passes_is_named_before_the_run_counts(self) -> None:
+        full = self.ran("full", WHOLE, (ONE, "opens"), (ONE, "closes"), (TWO, "opens"))
+        self.change(f"web/tests/browser/{ONE}")
+        self.specs([ONE])
+        again = self.ran("again", BROWSER, (ONE, "opens"), (ONE, "reopens"))
+
+        code, said = self.judged(again, full)
+
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn(
+            f"tests of browser-specs in {again} against browser-suite in {full}:\n"
+            "  bundle: not known for both\n"
+            f"  gone: [production] {ONE}: closes — passed\n"
+            f"  new: [production] {ONE}: reopens — passed\n",
+            said,
+        )
+        self.assertNotIn(TWO, said, "a list run is known to select a part")
+        self.assertTrue(said.rstrip().endswith("passed"), said)
+        # The control: the difference is told of a chain that is refused as well.
+        self.change(f"web/tests/browser/{TWO}")
+        code, said = self.judged(self.record("later", [TYPOS, SUBJECTS]), again, full)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"gone: [production] {ONE}: closes", said)
+
+    def test_a_run_made_before_tests_were_kept_is_said_to_be_uncompared(self) -> None:
+        full = self.ran("full", WHOLE, (ONE, "opens"), kept=False)
+        self.change(f"web/tests/browser/{ONE}")
+        self.specs([ONE])
+
+        code, said = self.judged(self.ran("again", BROWSER, (ONE, "opens")), full)
+
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("not compared, the earlier run kept no list of its tests", said)
+
+    def test_runs_of_other_specs_are_not_held_against_each_other(self) -> None:
+        self.specs([TWO])
+        two = self.ran("two", BROWSER, (TWO, "opens"))
+        self.specs([ONE])
+
+        code, said = self.judged(self.ran("one", BROWSER, (ONE, "opens")), two)
+
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertNotIn("tests of ", said)
+
+
 class SpecsOutTests(SuiteCase):
     """`check --specs-out FILE` writes what of the browser suite a chain needs run again, told
     apart by the first line, and leaves the verdict as the check gives it without the option."""
