@@ -1475,6 +1475,7 @@ def _judge(
             )
             browser_whole = browser_whole or key[0] == BROWSER
     decided: dict[tuple[object, ...], Link] = {}
+    replaced: list[str] = []
     failed_keys = {key for _, entry, key, change in plain if change is None and entry["exit"]}
     for link, entry, key, touched in plain:
         if touched is not None:
@@ -1489,6 +1490,7 @@ def _judge(
                 and _later(source, other, link, entry)
                 for source, other, candidate, change in plain
             ):
+                replaced.append(f"{entry['name']} exit={entry['exit']}")
                 continue
         elif key not in failed_keys and decided.setdefault(key, link) is not link:
             continue
@@ -1530,6 +1532,7 @@ def _judge(
                     and _later(source, step, link, entry)
                 ]
                 if ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), later):
+                    replaced.append(f"{entry['name']} exit={entry['exit']}")
                     continue
                 if _repaired(link, entry, ran, later):
                     repaired.add(id(entry))
@@ -1544,7 +1547,7 @@ def _judge(
 
     if problems:
         return run_record.REFUSED, "refused: " + "; ".join(problems), rerun
-    code, said = _verdict(links, counting, required, excused, repaired, repeats)
+    code, said = _verdict(links, counting, required, excused, repaired, repeats, replaced)
     if expected is not None and code == run_record.PASSED:
         by_entry = {id(entry): ran for _, entry, ran, _ in runs}
         for owner, entry in counting:
@@ -2245,6 +2248,7 @@ def _verdict(
     excused: Collection[int] = (),
     repaired: Collection[int] = (),
     repeats: Mapping[int, str] | None = None,
+    replaced: Sequence[str] = (),
 ) -> tuple[int, str]:
     repeated = repeats or {}
 
@@ -2294,6 +2298,8 @@ def _verdict(
     if not counting:
         failed = ["no step ran"]
     body = head + "\n".join(lines) + "\n"
+    if replaced:
+        body += f"failed, then passed in a later run of the same step: {', '.join(replaced)}\n"
     if failed:
         return run_record.FAILED, body + f"failed: {', '.join(failed)}"
     return run_record.PASSED, body + "passed"

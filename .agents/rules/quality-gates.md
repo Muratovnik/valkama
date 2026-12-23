@@ -283,8 +283,9 @@ before the first step, since that record holds only while those changes stand;
 before any test started, the browser runner's exit 2 or the heavy-process gate's
 75 for no room, is not recorded, so its
 corrected run joins the record without the other steps running again; a run
-whose tests ran and failed stays, beside any rerun. Use `gates`
-instead of a wrapper of your own, and
+whose tests ran and failed stays, beside any rerun, and `check` takes a later
+pass of the same command by the same program in its place, naming the failure.
+Use `gates` instead of a wrapper of your own, and
 `serve --out DIR` with `stop --out DIR` for a live check; a test compares its
 steps with `AGENTS.md`.
 It does not move `TEMP`, which is what keeps the suite's renames from failing

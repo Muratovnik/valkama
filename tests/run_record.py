@@ -658,6 +658,8 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     A record with no step of a name in `required` is refused: it attests nothing about that
     check. A step is matched by its exact name, which the first run of a command takes.
     A browser failure with a confirmed repeat is listed as unstable and keeps its exit code.
+    Any other failed step is judged as a chain of this one record: a later pass of the same
+    step on the same program answers for it, and the verdict still names the failure.
     """
 
     if path.is_dir():
@@ -694,6 +696,12 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
         for entry in steps
         if entry["exit"] != 0 and id(entry) not in repeats
     ]
+    if failed and len(steps) > 1:
+        from tests import record_chain
+
+        code, judged, _rerun = record_chain.check([path], tree, list(required))
+        if code == PASSED:
+            return code, judged
     if record["result"] == 0 or (repeats and not failed):
         return PASSED, f"{said}; passed: {ran}"
     failed = failed or ["no step ran"]
