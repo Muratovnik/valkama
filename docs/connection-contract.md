@@ -1391,7 +1391,7 @@ nothing in it:
 | --- | --- |
 | `comments` | `count`, `threads` (the roots) and `chars`, the length of every body and report |
 | `events` | `count` and `chars`, the length of every `detail` |
-| `questions` | `count` and `open`, the questions to the owner, and `addressed_open`, the open requests asked of agent sessions; it stands while any of them is above 0 |
+| `questions` | `count`, the questions to the owner and the [lists](#a-list-on-a-comment); `open`, the questions that wait for an answer; `lists_open`, the open lists, which nobody waits for; and `addressed_open`, the open requests asked of agent sessions. It stands while any of them is above 0 |
 | `sections` | `count`, and only for a description longer than 2,000 characters; a shorter one is cheaper to read whole |
 | `claim` | `count`, 1 while somebody holds the item |
 | `commits` | `count`, the commits attached now |
@@ -6319,9 +6319,11 @@ changed: p10-steps +lock −glob; p12 later→accept; p15 comment: Frozen until 
 An agent reads a question three ways:
 
 - The `questions` part of `get_work_item`, which the card counts in its `parts`
-  as `count`, `open` and `addressed_open`:
-  `{"total": 6, "open": 2, "items": […], "truncated": true, "addressed_open": 0}`.
-  At most 5 items, the open ones first and then the newest closed. A request asked
+  as `count`, `open`, `lists_open` and `addressed_open`:
+  `{"total": 6, "open": 2, "lists_open": 1, "items": […], "truncated": true, "addressed_open": 0}`.
+  At most 5 items: the open questions first, then the open lists, then the newest
+  closed. A [list on a comment](#a-list-on-a-comment) is in `total` but never in `open`:
+  the owner is not told of it, so an item with `open` 0 waits for no answer. A request asked
   of an agent session is none of them and counts in none of the numbers but
   `addressed_open`, the open ones. The full record of the HTTP read has no such
   key; an HTTP read that names the part does.

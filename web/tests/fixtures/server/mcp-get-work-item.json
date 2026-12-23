@@ -45,7 +45,8 @@
     },
     "questions": {
       "count": 3,
-      "open": 2,
+      "open": 1,
+      "lists_open": 1,
       "addressed_open": 0
     },
     "mentions": {
