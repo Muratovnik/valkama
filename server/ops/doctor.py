@@ -2114,6 +2114,20 @@ def _attempts_from_listener(groups: dict[str, list[dict]], port: int) -> None:
     groups["store"] = [answer if row is local else row for row in groups["store"]]
 
 
+def _same_build(served: Mapping[str, object], identity: Mapping[str, object]) -> bool:
+    """Whether two runtimes differ only in the directory they run from.
+
+    An installed release is a copy of a commit, so from the checkout it was pinned
+    from its identity always differs, while the code and the interface are the same.
+    """
+
+    def digests(runtime: Mapping[str, object]) -> list[object]:
+        halves = (runtime.get("backend"), runtime.get("static"))
+        return [half.get("sha256") if isinstance(half, Mapping) else None for half in halves]
+
+    return None not in digests(identity) and digests(served) == digests(identity)
+
+
 def _listener_check(port: int, identity: Mapping[str, object]) -> dict:
     """Whether the listener on this port serves the checkout it was started from.
 
@@ -2146,12 +2160,15 @@ def _listener_check(port: int, identity: Mapping[str, object]) -> dict:
             presentation_code="listener-offline",
             parameters={"port": port},
         )
-    if served.get("identity") == identity.get("identity"):
+    same_directory = served.get("identity") == identity.get("identity")
+    if same_directory or _same_build(served, identity):
         return _check(
             "listener",
             "Listener identity",
             "ok",
-            f"the listener on {port} serves this checkout",
+            f"the listener on {port} serves this checkout"
+            if same_directory
+            else f"the listener on {port} serves this same build from another directory",
             presentation_code="listener-current",
             parameters={"port": port},
         )
@@ -2160,8 +2177,8 @@ def _listener_check(port: int, identity: Mapping[str, object]) -> dict:
         "Listener identity",
         "fail",
         f"the listener on {port} serves a different build than this checkout",
-        "Stop that process and start it again from here; until then a browser check"
-        " inspects the bundle the last build replaced.",
+        "Publish this checkout with `launcher install`, which restarts a listener held on"
+        " demand; until then a browser check inspects the bundle the last build replaced.",
         presentation_code="listener-stale",
         parameters={"port": port},
     )

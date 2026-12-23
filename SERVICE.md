@@ -155,7 +155,10 @@ one, and starts `serve` with the verified Python/shim pair when the port is
 free. It prints one JSON outcome line (`reused`, `started`, `stale` or `failed`,
 and `serving` with `--serve`, where the command itself becomes the server) and
 its progress as JSON lines on stderr. Neither uses a checkout entry point,
-desktop install record, `VALKAMA_SCRIPT` or interpreter override.
+desktop install record, `VALKAMA_SCRIPT` or interpreter override. Run from a
+checkout, the command answers `failed` before it reads or stops anything and
+names the installed command to use: a runtime identity includes the directory it
+runs from, so a checkout cannot recognize the installed server as current.
 
 The backend identity covers `valkama.py`, Python modules under `server/`, and
 `VERSION`; the UI identity covers the built files under `web/dist/`. Development

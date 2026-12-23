@@ -330,9 +330,22 @@ def machine_effects(
     *,
     start: Callable[[], Started | None] | None = None,
 ) -> Effects:
-    """The effects on this machine. `start` replaces the detached server start."""
+    """The effects on this machine. `start` replaces the detached server start.
+
+    Only the installed release may act on its port. A runtime identity names the
+    directory it runs from, so to any other copy of the code, the same commit
+    included, the installed server looks stale: it would be stopped, and the one
+    started in its place, the same release again, would never match either.
+    """
 
     current = launcher.managed_status(directory)
+    if Path(str(current["source_script"])) != launcher.source_script():
+        raise launcher.LauncherError(
+            f"this command runs from {launcher.source_script().parent}, not from the installed "
+            f"release {current.get('revision')}; nothing was stopped or started. Run it with "
+            f"the same options through the installed command: "
+            f'"{current["command"]}" launcher ensure-listener --port {port}'
+        )
 
     def start_detached() -> Started | None:
         environment = dict(os.environ)
