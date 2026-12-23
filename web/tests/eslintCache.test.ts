@@ -87,10 +87,8 @@ describe('a run over a warm cache', () => {
   it('finds in an unchanged file the cycle an edit of another file closed', async () => {
     const cachedRun = [runner, 'eslint', '.', '--cache']
     // The control: the whole configuration through a cache of its own, without the second pass.
-    const control = [
-      ...[eslint, '.', '--config', 'eslint.config.ts', '--cache', '--cache-strategy', 'content'],
-      ...['--cache-location', join(checkout, 'control')],
-    ]
+    const options = '. --config eslint.config.ts --cache --cache-strategy content --cache-location'
+    const control = [eslint, ...options.split(' '), join(checkout, 'control')]
     write('src/shared/lib/first.ts', "export { second } from '@/shared/lib/second.ts'\n")
     write('src/shared/lib/second.ts', 'export const second = 1\n')
     expect(await Promise.all([cyclesFound(cachedRun), cyclesFound(control)])).toEqual([[], []])
