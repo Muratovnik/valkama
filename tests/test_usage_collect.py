@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from server import housekeeping
-from server.telemetry import usage_collect
+from server.telemetry import usage_collect, usage_targets
 from tests.usage_fixtures import HOUR, Case
 
 
@@ -249,6 +249,31 @@ class ReadingTests(Case):
         self.conn.commit()
         self.read()
         self.assertEqual(20.0, self.seconds())
+
+    def test_an_open_session_long_silent_is_looked_at_now_and_then(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        run.end_turn(10)
+        self.conn.execute("UPDATE sessions SET last_seen = '2020-01-01T00:00:00Z'")
+        self.conn.commit()
+        with mock.patch("time.monotonic", return_value=1000.0) as clock:
+            self.read()
+            self.read()
+            run.prompt(100)
+            run.end_turn(110)
+            self.read()
+            self.assertEqual(10.0, self.seconds(), "settled")
+            clock.return_value += usage_targets.QUIET_LOOK_SECONDS
+            self.read()
+            self.assertEqual(20.0, self.seconds(), "looked at again")
+            self.read()
+            run.prompt(200)
+            run.end_turn(210)
+            self.conn.execute("UPDATE sessions SET last_seen = '2020-01-02T00:00:00Z'")
+            self.conn.commit()
+            self.read()
+            self.assertEqual(30.0, self.seconds(), "heard from")
 
     def test_a_reader_that_lost_the_race_writes_nothing(self) -> None:
         run = self.session()
