@@ -124,6 +124,33 @@ test('an item is created with a goal found by search, a label the space has and 
   })
 })
 
+for (const lines of [3, 8])
+  test(`what ${lines} conditions make is said in sight under them at 1440 × 900`, async ({
+    page,
+  }) => {
+    const { dialog } = await openComposer(page, 1440)
+    const conditions = dialog.getByRole('textbox', { name: 'Conditions', exact: true })
+    const hint = dialog.getByText(`Will add ${lines} conditions.`)
+    /** Whether the hint itself is what a point in its middle shows, and nothing over it. */
+    const inSight = () =>
+      hint.evaluate((words) => {
+        const { height, left, top } = words.getBoundingClientRect()
+        const shown = [top + 2, top + height - 2].map((y) => document.elementFromPoint(left + 4, y))
+        return shown.every((element) => element === words)
+      })
+    // With no title yet, the form's own note stands over the foot.
+    await conditions.click()
+    for (let line = 1; line < lines; line += 1) await page.keyboard.type(`Step ${line}\n`)
+    await page.keyboard.type('Last')
+    await expect(hint).toBeVisible()
+    await expect(dialog.getByText('Enter a title.')).toBeVisible()
+    await expect.poll(inSight).toBe(true)
+    await dialog.getByRole('textbox', { name: 'Title' }).fill('Ship the parser')
+    await expect(dialog.getByText('Enter a title.')).toBeHidden()
+    await conditions.focus()
+    await expect.poll(inSight).toBe(true)
+  })
+
 test('a title and a description of the allowed length are created whole, and longer ones wait whole in their fields', async ({
   page,
 }) => {

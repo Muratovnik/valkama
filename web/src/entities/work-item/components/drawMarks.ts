@@ -153,12 +153,14 @@ export function drawChip(chip: ChipDrawing, extraClass = ''): VNode {
 }
 
 /**
- * A surface whose lines centre a mark against a state's word — the card and the hover
- * card — trims a mark's word and its glyph's line to their letters, as the state trims
+ * A surface whose lines centre a mark against a state's word — the card, the hover card
+ * and a search result — trims a mark's word and its glyph's line to their letters, as the state trims
  * its own, so all of them centre on the same middle and stand on one baseline. Other
  * surfaces line a mark up by its baseline or beside marks alone, and keep the box.
  */
-const trims = (surface: FacetSurface) => surface === 'card' || surface === 'preview'
+const trims = (surface: FacetSurface) =>
+  surface === 'card' || surface === 'preview' || surface === 'finder'
+
 /**
  * A word keeps to one line and ends in an ellipsis short of room (`.one-line`), save in the
  * hover card, where an item is read in full and a long word wraps under its glyph.

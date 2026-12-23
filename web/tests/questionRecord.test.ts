@@ -136,9 +136,9 @@ describe('the questions their recommendation answers', () => {
     expect(recommendedAnswers([answered, readonly], empty).ready).toEqual([])
   })
 
-  it('takes only the questions of a choice', () => {
+  it('leaves out, and counts, a question of a kind that offers no proposal', () => {
     const other: QuestionRecord = { ...asked([route]), kind: 'goal', answers: [] }
-    expect(recommendedAnswers([other], empty)).toEqual({ ready: [], rest: [] })
+    expect(recommendedAnswers([other], empty)).toEqual({ ready: [], rest: [other] })
   })
 })
 

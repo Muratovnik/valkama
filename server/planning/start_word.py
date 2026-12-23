@@ -18,6 +18,8 @@ any depth.
   neither claims work there nor moves it into an active state (`refusal`). Work a session
   holds already stays with it, and a person's own claim, launch or move goes through and
   leaves the hold.
+- **Listing it** (`waiting`): the read of the owner's questions carries the holds beside
+  them, each with the open tasks under it, so the owner starts work from one place.
 - **Lifting it**: the owner answers its question, or an agent sends the step `start` with
   `when: now` and the owner's words. No other answer, decline or withdrawal ends it.
 - **Ending it** (`end`): it goes unanswered once the goal no longer stands accepted and
@@ -34,7 +36,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from . import calls, leases, lineage, model, participation, questions, request_model
@@ -246,6 +248,55 @@ def waited_on(conn: sqlite3.Connection, items: Iterable[str]) -> dict[str, str]:
     return waited
 
 
+#: Each goal or stage named, with how many open tasks stand under it at any depth.
+_TASKS_UNDER = (
+    f"WITH RECURSIVE {lineage.down('under', 'SELECT value, value FROM json_each(?)', roots=True)}"  # noqa: S608 - fixed SQL fragments, values bound separately
+    " SELECT i.work_item_id, i.parent_id, i.kind, i.title, p.key, i.number,"
+    " SUM(w.kind <> ? AND s.is_terminal = 0) AS open_tasks"
+    " FROM under u JOIN work_items i ON i.work_item_id = u.root"
+    " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+    " JOIN work_items w ON w.work_item_id = u.id"
+    " JOIN workflow_states s ON s.state_id = w.state_id GROUP BY u.root"
+)
+
+
+def waiting(
+    conn: sqlite3.Connection, clauses: Sequence[str] = (), parameters: Sequence[object] = ()
+) -> list[dict]:
+    """The goals and stages waiting for the owner's word, the longest wait first, of those the
+    `clauses` on `work_items i` keep.
+
+    `open_tasks` counts the open tasks under one at any depth, and `waits_on` names the
+    nearest goal or stage over it that is held too: starting it alone lets no work go. Four
+    statements however many wait, and one when none does.
+    """
+
+    found = questions.start_holds_on(conn, " AND ".join(clauses) or "1 = 1", parameters)
+    if not found:
+        return []
+    named = json.dumps([str(row["work_item_id"]) for row in found])
+    items = {
+        str(row["work_item_id"]): row
+        for row in conn.execute(_TASKS_UNDER, (named, model.CONTAINER_KIND))
+    }
+    over = waited_on(conn, (str(row["parent_id"]) for row in items.values() if row["parent_id"]))
+    rows = []
+    for held in found:
+        item = items[str(held["work_item_id"])]
+        rows.append(
+            {
+                "request_id": str(held["request_id"]),
+                "reference": model.human_id(str(item["key"]), int(item["number"])),
+                "title": str(item["title"]),
+                "kind": model.outward_kind(item["kind"], item["parent_id"]),
+                "open_tasks": int(item["open_tasks"]),
+                "since": str(held["created_at"]),
+                "waits_on": over.get(str(item["parent_id"])),
+            }
+        )
+    return sorted(rows, key=lambda row: (row["since"], *model.parse_human_id(row["reference"])))
+
+
 def _mine(conn: sqlite3.Connection, row: sqlite3.Row, author: str | None) -> bool:
     """Whether the caller holds the item already: its claim, or one of its steps, by any
     agent of the caller's session, or a launch of the person's that runs on it. That launch
@@ -282,4 +333,5 @@ __all__ = [
     "refuse_reserved",
     "resume",
     "waited_on",
+    "waiting",
 ]

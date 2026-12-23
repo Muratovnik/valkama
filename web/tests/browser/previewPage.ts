@@ -14,6 +14,7 @@ import { installBackend } from './backend.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import type { Leg } from './hintFramesPage.ts'
 import { stroke } from './hintFramesPage.ts'
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { now, spaceScope } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { SPACE, spaceModel } from './served/preview.ts'
@@ -183,11 +184,9 @@ export async function openHub(
   await installQuestions(page, [asked({ prompt: HUB_PROMPT })])
   const reads = await serveBrief(page, items)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-  await page.getByRole('button', { name: /^Needs my answer/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  await expect(dialog).toHaveCSS('transform', 'none')
-  await expect(reference(dialog, 'MAIN-12')).toBeVisible()
-  return { dialog, reads }
+  const section = await firstOnShow(await openRequests(page))
+  await expect(reference(section, 'MAIN-12')).toBeVisible()
+  return { section, reads }
 }
 
 export { held, SPACE, spaceModel } from './served/preview.ts'

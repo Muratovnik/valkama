@@ -228,7 +228,7 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
   align-items: center;
   width: var(--board-visible-width);
   min-width: 0;
-  min-height: calc(var(--size-control-height-compact) + var(--space-1));
+  min-height: calc(var(--size-control-height) + var(--space-1));
   padding-block-start: var(--space-1);
   padding-inline-start: calc(var(--space-1) + var(--lane-chevron-size) + var(--space-2));
   margin-block-start: calc(-1 * var(--space-1));
@@ -263,7 +263,7 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
    the keyboard reaching one scrolled the board back to clear it: they count that room as theirs
    (`WorkItemLaneToggle` keeps the same for its own). */
 .lane-action {
-  scroll-margin-block-start: calc(-1 * (var(--size-control-height-compact) + var(--space-2)));
+  scroll-margin-block-start: calc(-1 * (var(--size-control-height) + var(--space-2)));
 }
 
 /* The state, the counts, the note of work out of sight and a goal's actions: beside the title
@@ -314,7 +314,7 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
 .lane-counts {
   flex: 0 0 auto;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 
@@ -324,7 +324,7 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
   flex: 0 1 auto;
   min-width: 0;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 
@@ -347,7 +347,7 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
     position: absolute;
     inset-block-start: var(--space-1);
     inset-inline-end: 0;
-    block-size: var(--size-control-height-compact);
+    block-size: var(--size-control-height);
     margin: 0;
   }
 }

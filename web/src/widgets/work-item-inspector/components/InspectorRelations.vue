@@ -352,7 +352,6 @@ async function remove(link: Link) {
    and its count are one line of the group heading's type, in the ink every disclosure's
    words wear, and a folded group's states follow in the quieter detail. */
 .relation-group {
-  --font-disclosure: var(--font-group-heading);
   --space-disclosure-gap: var(--space-1);
 }
 

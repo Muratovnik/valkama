@@ -650,7 +650,8 @@ it. It is no question waiting for the owner: it raises no alert, stands in no co
 of open questions, in no list of a space's open questions and in no `question` of
 `withheld`, stops no lease and keeps no goal from closing. Only the server writes a
 field of that id: a request that names one is refused. The goal's record names the
-question in `start_on_word`.
+question in `start_on_word`, and the interface's read of what waits lists it apart
+from the questions, in [`start_holds`](#the-panel-of-open-questions).
 
 While it stands:
 
@@ -1924,10 +1925,11 @@ gets the app page with `404`. It reads no store. Its route is
 `/modules/planning/global?panel=questions`, and it reaches the desktop app and the
 browser under the same conditions as a card.
 
-`panel=questions` is an order to the page, not part of a route. The page opens the panel
-and takes the parameter out of the address, so a reload or Back does not open it again
-after it was closed. A window already showing a current page opens the panel over what
-it shows and does not move, so a draft stays where it is.
+`panel=questions` is an order to the page, not part of a route. The panel is the page's
+«Needs my answer» section: the page opens it and puts the section's own address,
+`/modules/requests/global`, in place of the order, so a reload stays there. A window
+already showing a current page opens the section in its one tab, as it was left, and
+keeps the other tabs with their drafts.
 
 The panel holds the questions that wait for a person. A
 [list on a comment](#a-list-on-a-comment) waits for nobody, so the panel neither
@@ -2025,6 +2027,18 @@ when `status` names anything but `pending` and when `reference` names one item.
 A source the read could not reach is named in `coverage` and has no line. A space read
 as its board holds it has its own line, its stack whole: a card stands in its own space's
 stack, and the line links to the space's board, not to one project of it.
+
+On the same reads as `triage_due`, and empty on any other, `start_holds` lists the goals and
+stages that wait for the owner's word to start, the longest wait first, such as
+`[{"target": {"space_ref": {"data_scope_id": "…", "space_key": "MAIN"}, "reference": "MAIN-12", "writable": true}, "request_id": "…", "title": "Export", "kind": "goal", "open_tasks": 12, "since": "2026-12-01T09:00:00Z", "waits_on": null}]`.
+`request_id` is the question that is the hold, `open_tasks` the open tasks under the goal or stage
+at any depth, `since` when it was held, and `waits_on` the nearest goal or stage over it that is
+held too, by reference, or `null`: while that one waits, starting this one lets no work go. The
+owner put the work off, so a hold is no question left unanswered: it is in neither `items` and
+`total` nor any number of `waiting`. The scope keeps the holds as it keeps the questions, by the
+goal or stage they stand on: as the space's board holds it with `other_spaces` and `project_id`,
+and none of them under `task_kind` or `task_label`. A person starts one by the write its card sends,
+`POST /api/planning/work-item/apply` with `{"id": "MAIN-12", "start": {"when": "now"}}`.
 
 ### The card's waiting question
 
@@ -2897,7 +2911,7 @@ of another space that the space's items name keeps only the space's own.
 | `period` | the period asked for, with `from` and `to` each at its own offset and `utc_offset` at the start |
 | `filter` | the filter asked for, `{"kinds": [...], "labels": [...]}` with each in the order named and once, or `null` when the read names no `kind` and no `label` |
 | `measured_from` | the start of the first stretch of agent work counted to an item in this store, as the usage rows hold it, or `null` when none is: an item started before it may have spent more than its usage says (see [How much work an item took](#how-much-work-an-item-took)) |
-| `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions window says it skipped is skipped here too and counted in no number |
+| `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions section says it skipped is skipped here too and counted in no number |
 | `attached_work` | `true` when a `global` read counts a store attached beside the one this service writes that holds at least one work item: its work is in `counts.categories` and `counts.waiting_owner`, and not in the sections below them. `false` otherwise, and always for a `space` read |
 | `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages`, `oldest` and `unreviewed`: how many of the cards in `triage` wait in the triage stack with no review's mark, `null` for every other category; under a filter `goals` and `stages` are `null` |
 | `counts.task_labels` | sorted, distinct labels of the tasks counted in `categories`, including tasks under goals and stages. The same scope, period and filters apply. A goal or stage contributes no labels of its own. |
@@ -3183,7 +3197,7 @@ card, and `changed_at`. The category counts open the corresponding board filters
 Like the unfiltered Volumes read, they include cards from other spaces that name a
 project bound to this space. The categories cover only part of the board, so their
 sum can be above or below `work_item_count`. The count of what waits for the owner is of the
-same scope, so it opens the questions window narrowed to the space's board. The directory also counts spaces in attached stores because
+same scope, so it opens «Needs my answer» narrowed to the space's board. The directory also counts spaces in attached stores because
 none of the numbers needs usage data.
 
 ```json
@@ -6345,6 +6359,11 @@ keys more, and its `answer` holds only what says more than a verdict does:
   `answered_at`.
 
 A question without a verdict field has neither key and reads as above.
+
+A `request_id` the store holds no question by, as after its item was deleted, is `not_found`
+(404) wherever a call names one, so a reader tells a question that is gone from a read that
+failed. A question asked on an item since merged into another is read under the survivor's
+`reference` and `work_item_id`.
 
 The whole form -- `get_work_item_request`, the list with `full: true`, an export and
 the interface's reads (`GET /api/modules/planning/request` and

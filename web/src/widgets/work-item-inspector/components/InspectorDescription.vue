@@ -103,8 +103,8 @@ useDraftSource('description', () => editing.value && draft.value !== props.item.
 })
 /** Longer than the server takes, which the editor says: kept whole and not sent. */
 const long = computed(() => overLimit(draft.value, TEXT_LIMITS.description))
-/** Lines of it shown at first: fewer over conditions, whose start belongs on the first screen. */
-const held = computed(() => (props.item.checklist.length ? 8 : 12))
+/** Lines of it shown at first. */
+const HELD_LINES = 12
 const editLabel = computed(() =>
   t(props.item.description ? 'workItem.editDescription' : 'workItem.addDescription'),
 )
@@ -276,7 +276,7 @@ const draftTitle = computed(() =>
       v-else-if="item.description"
       class="description-copy"
       :text="item.description"
-      :lines="held"
+      :lines="HELD_LINES"
     />
     <DataEmptyState
       v-else
@@ -327,7 +327,7 @@ const draftTitle = computed(() =>
 
 .description-copy {
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 </style>

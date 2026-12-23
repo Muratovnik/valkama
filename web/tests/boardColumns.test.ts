@@ -36,10 +36,11 @@ describe('the order of the columns', () => {
 
 describe('the width of a column', () => {
   it('fits as many whole columns as the floor allows and shares the width between them', () => {
-    // A 1440px window leaves the board 1116px: four columns, the fifth starts at the edge.
-    const width = columnWidth(1116, 7, 8)
-    expect(width).toBeCloseTo((1116 - 3 * 8) / 4)
-    expect(4 * (width ?? 0) + 3 * 8).toBeCloseTo(1116)
+    // A 1440px window leaves the board 1104px beside the navigation at its default width:
+    // four columns, the fifth starts at the edge.
+    const width = columnWidth(1104, 7, 8)
+    expect(width).toBeCloseTo((1104 - 3 * 8) / 4)
+    expect(4 * (width ?? 0) + 3 * 8).toBeCloseTo(1104)
   })
 
   it('shares all of the width when every column fits', () => {

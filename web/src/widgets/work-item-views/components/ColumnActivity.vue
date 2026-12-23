@@ -38,7 +38,7 @@ const label = computed(() =>
     <template v-if="working !== 0">
       <span
         v-tooltip.detail="hint"
-        class="column-working"
+        class="column-working one-line"
         >{{ label }}</span
       >
       <span class="visually-hidden">{{ hint }}</span>
@@ -47,7 +47,8 @@ const label = computed(() =>
 </template>
 
 <style scoped>
-/* Only the activity can move down. The total always travels with the state. */
+/* One line in every lane, so their tiles start level. The activity gives way first and its hint
+   says it whole; the total always travels with the state. */
 .column-summary,
 .column-stage {
   display: flex;
@@ -58,20 +59,22 @@ const label = computed(() =>
 
 .column-summary {
   --color-state-dot: currentcolor;
+}
 
-  flex-wrap: wrap;
+.column-count {
+  flex: none;
 }
 
 .column-count,
 .column-working {
-  flex: none;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .column-working {
+  flex: 0 9999 auto;
   color: var(--color-text-muted);
 }
 </style>

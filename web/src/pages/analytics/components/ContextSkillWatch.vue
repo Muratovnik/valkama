@@ -335,7 +335,7 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
 .skill-watch-name {
   min-width: 0;
   max-inline-size: 100%;
-  font: var(--font-row-title);
+  font: var(--font-name);
   overflow-wrap: anywhere;
 }
 

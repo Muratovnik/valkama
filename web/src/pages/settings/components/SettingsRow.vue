@@ -73,6 +73,9 @@ const { t } = useI18n()
   align-items: center;
   min-width: 0;
   padding: var(--space-3) var(--space-4);
+
+  /* The rule is part of the inset, so a row stays on the four-pixel grid. */
+  padding-block-end: calc(var(--space-3) - var(--space-hair));
   border-bottom: 1px solid var(--color-rule);
 
   /* Centred, a name hung half way down a stack, beside nothing it names. On the first

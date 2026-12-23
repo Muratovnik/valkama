@@ -8,10 +8,11 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
+import type { ModuleId, PlatformRendererModuleId } from '@/shared/api/platformModuleContract.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
+import { showQuestion } from './inboxPage.ts'
 import type { LiveStreams } from './liveWorkPage.ts'
 import { globalScope } from './planningFixtures.ts'
 import {
@@ -46,11 +47,17 @@ const CHOICES = {
  * What a reader leaves chosen in every section. One the rail does not list says so, and the first
  * test holds it to that.
  */
-const MARKS: Record<ModuleId, ((page: Page) => Promise<void>) | 'unlisted' | null> = {
+const MARKS: Record<
+  PlatformRendererModuleId | 'memory',
+  ((page: Page) => Promise<void>) | 'unlisted' | null
+> = {
   ...CHOICES,
   // The spaces' overview has no choice of its own: its tab and its place are all of it.
   planning: null,
   memory: 'unlisted',
+  requests: async (page) => {
+    await showQuestion(visibleWorkspace(page), 'What of part 3?')
+  },
   settings: async (page) => {
     const section = visibleWorkspace(page).getByRole('tab', { name: 'Diagnostics' })
     await section.click()
@@ -59,7 +66,7 @@ const MARKS: Record<ModuleId, ((page: Page) => Promise<void>) | 'unlisted' | nul
 }
 
 const sections = moduleRegistrations().flatMap(({ manifest: { module_id } }) => {
-  const mark = MARKS[module_id]
+  const mark = MARKS[module_id as keyof typeof MARKS]
   return mark === 'unlisted' ? [] : [{ module: module_id, mark }]
 })
 
@@ -67,7 +74,9 @@ test('every section the rail lists is walked below', async ({ page }) => {
   await serveSections(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
   await expect(destination(page, 'planning')).toBeVisible()
-  await expect(page.locator('.nav-item')).toHaveCount(sections.length)
+  // «Needs my answer» stands over the list of sections, in a row of its own.
+  await expect(destination(page, 'requests')).toBeVisible()
+  await expect(page.locator('.nav-item')).toHaveCount(sections.length - 1)
 })
 
 /**
@@ -230,7 +239,7 @@ for (const module of ['analytics', 'decisions', 'volumes'] as const) {
     await expect(openTabs(page)).toHaveCount(1)
     const before = await openTabs(page).allTextContents()
 
-    await chooseScope(page, SECOND_TITLE, 'bar')
+    await chooseScope(page, SECOND_TITLE, 'section')
     await expect(page).toHaveURL(new RegExp(`/modules/${module}/space/.*/${SECOND_KEY}`, 'u'))
     await expect(openTabs(page)).toHaveCount(1)
     await expect(openTabs(page)).toContainText(SECOND_KEY)

@@ -56,6 +56,7 @@ it('loads only module authority and context, and never opens global feeds', asyn
   await flushPromises()
   expect(feed.modules.value.map((module) => module.module_id)).toEqual([
     'planning',
+    'requests',
     'analytics',
     'decisions',
     'volumes',
@@ -74,6 +75,7 @@ it('retains committed authority after refresh fails with safe typed copy', async
   await feed.refreshAll()
   expect(feed.modules.value.map((module) => module.module_id)).toEqual([
     'planning',
+    'requests',
     'analytics',
     'decisions',
     'volumes',

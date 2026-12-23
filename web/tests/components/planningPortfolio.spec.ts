@@ -327,7 +327,7 @@ describe('«All spaces»', () => {
     },
   )
 
-  it('opens what waits in the questions window on that space, and the rest on its board', async () => {
+  it('opens what waits in the questions section on that space, and the rest on its board', async () => {
     const [main] = spaces
     if (!main?.numbers) throw new Error('expected a space')
     const view = portfolio('en', [{ ...main, numbers: { ...main.numbers, review: 1, blocked: 1 } }])

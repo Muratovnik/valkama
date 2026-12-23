@@ -424,7 +424,7 @@ onScopeDispose(() => markWatch?.disconnect())
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-tooltip-border);
   color: var(--color-tooltip-text);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
   white-space: pre-line;
   background: var(--color-tooltip-surface);

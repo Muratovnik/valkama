@@ -32,9 +32,9 @@ for (const locale of ['ru-RU', 'en-US']) {
       await expect(headers).toHaveCount(2)
       const board = headers.first().getByRole('tab')
       await board.click()
-      await expect(board.locator('[aria-current=true]')).toHaveCSS('font-weight', '700')
+      await expect(board.locator('[aria-current=true]')).toHaveCSS('font-weight', '600')
       await card.press('Enter')
-      await expect(card.locator('[aria-current=true]')).toHaveCSS('font-weight', '700')
+      await expect(card.locator('[aria-current=true]')).toHaveCSS('font-weight', '600')
       await headers.last().getByRole('button', { name: arrange }).press('Enter')
       await page
         .getByRole('menuitem', { name: ru ? /^В группу 1/u : /^Move to group 1/u })

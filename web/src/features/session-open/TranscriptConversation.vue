@@ -357,7 +357,7 @@ defineExpose({ jumps, labelFor })
 }
 
 .transcript-group {
-  --font-disclosure: var(--font-note);
+  --font-disclosure: var(--font-detail);
 
   grid-template-columns: minmax(0, 1fr);
 }
@@ -387,7 +387,7 @@ defineExpose({ jumps, labelFor })
   justify-self: center;
   padding: var(--space-1) var(--space-3);
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   background: var(--color-surface-sheet);
   border-radius: var(--radius-control);
   pointer-events: none;
@@ -412,7 +412,7 @@ defineExpose({ jumps, labelFor })
   inset-inline-end: calc(-1 * var(--space-1));
   padding-inline: var(--space-1);
   color: var(--color-surface-sheet);
-  font: var(--font-note);
+  font: var(--font-detail);
   background: var(--color-text);
   border-radius: var(--radius-control);
 }
@@ -440,6 +440,6 @@ defineExpose({ jumps, labelFor })
   align-items: center;
   padding: 0 var(--space-transcript-inset) var(--space-3);
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 </style>

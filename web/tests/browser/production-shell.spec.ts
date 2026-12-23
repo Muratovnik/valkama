@@ -107,7 +107,7 @@ for (const moduleId of PLATFORM_MODULE_IDS) {
       })
       await page.goto(href)
       await expect(page.locator('.app-shell')).toBeVisible()
-      await expect(page.locator('.nav-item[aria-current="page"]')).toHaveCount(1)
+      await expect(page.locator(':is(.nav-item, .work-action)[aria-current="page"]')).toHaveCount(1)
       await expect(page).toHaveURL(new RegExp(`/modules/${moduleId}/${scopeKind}`))
       await expect(page.locator(marker)).toBeVisible()
       expect(errors).toEqual([])

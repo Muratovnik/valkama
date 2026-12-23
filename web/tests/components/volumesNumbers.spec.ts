@@ -3,7 +3,7 @@
  * is the page's contract in DESIGN.md («Volumes»): ten numbers on top, an open category's and the
  * first question's with their age; an open category's number opens the board of the scope
  * narrowed to it with the page's kind and label, Done and Cancelled the Work list with the page's
- * kind, label and «Closed in a period» for its period, «Waiting for me» the questions window in
+ * kind, label and «Closed in a period» for its period, «Waiting for me» the questions section in
  * either scope with the page's kind and label, so it lists what the number counts, and a number
  * that opens nothing — every category in every space — is a figure whose hint says why.
  */
@@ -173,7 +173,7 @@ describe('the Volumes page’s numbers', () => {
     expect(went[0].state).toEqual({ cat: 'ready', kind: 'task,bug,improvement', labels: 'ui' })
   })
 
-  it('opens the questions window on the scope from «Waiting for me», and on every space at the top', async () => {
+  it('opens the questions section on the scope from «Waiting for me», and on every space at the top', async () => {
     for (const scope of [SPACE, PROJECT, GLOBAL]) {
       const page = mountPage(
         volumesDouble(() =>
@@ -195,7 +195,7 @@ describe('the Volumes page’s numbers', () => {
     expect(went).toEqual([])
   })
 
-  it('opens the questions window with the page’s kind and label, in a space and at the top', async () => {
+  it('opens the questions section with the page’s kind and label, in a space and at the top', async () => {
     const views: Record<string, string>[] = [
       { kind: 'bug' },
       { label: 'ui' },

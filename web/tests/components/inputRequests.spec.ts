@@ -4,7 +4,6 @@ import type { PropType } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import { useInputRequests } from '@/features/input-requests/composables/useInputRequests.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
@@ -22,15 +21,10 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
-import {
-  answered,
-  requestEntry,
-  requestList,
-  twoQuestions,
-  unavailableSource,
-} from '../support/inputRequests.ts'
+import { answered, requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels, radioLabel, radios } from '../support/radioAnswers.ts'
+import { requestRows, RequestsHost, rowTitles } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -50,7 +44,7 @@ const button = (wrapper: Wrapper, name: string) => present(buttons(wrapper, name
 const describedMessage = (wrapper: Wrapper, control: { attributes: (name: string) => unknown }) =>
   wrapper.get(`#${String(present(control.attributes('aria-describedby'), 'aria-describedby'))}`)
 function hub(locale: 'en' | 'ru' = 'en') {
-  const wrapper = mount(InputRequestsHub, {
+  const wrapper = mount(RequestsHost, {
     props: { open: true },
     attachTo: document.body,
     global: { plugins: plugins(locale), stubs: { teleport: true } },
@@ -292,9 +286,13 @@ describe('human input requests', () => {
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([requestEntry(), second]))
     const wrapper = hub()
     await flushPromises()
+    expect(requestRows(wrapper)).toHaveLength(2)
     await answer(wrapper, 'No')
-    expect(checkedLabels(wrapper, 0)).toEqual(['No'])
-    expect(checkedLabels(wrapper, 1)).toEqual([])
+    expect(checkedLabels(wrapper)).toEqual(['No'])
+    await requestRows(wrapper)[1]?.trigger('click')
+    expect(checkedLabels(wrapper)).toEqual([])
+    await requestRows(wrapper)[0]?.trigger('click')
+    expect(checkedLabels(wrapper)).toEqual(['No'])
   })
 
   it('declines without inventing an answer and shows the confirmed result', async () => {
@@ -367,7 +365,7 @@ describe('human input requests', () => {
   // Answering takes away the buttons that held focus. Focus used to fall to the
   // page under the modal, the answered card moved to the end of the list, and
   // the header still counted it while the rail did not.
-  it('keeps an answered question in place and moves focus and the count on', async () => {
+  it('keeps an answered question in place and shows the next one, with focus and the count', async () => {
     const [newer, older] = twoQuestions()
     vi.mocked(fetchInputRequests)
       .mockResolvedValueOnce(requestList([newer, older]))
@@ -375,8 +373,10 @@ describe('human input requests', () => {
     vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(newer))
     const wrapper = hub()
     await flushPromises()
-    const titles = () => wrapper.findAll('.request-card h3').map((heading) => heading.text())
+    const titles = () => rowTitles(wrapper)
+    const shown = () => wrapper.findAll('.request-card h3').map((heading) => heading.text())
     expect(titles()).toEqual(['Newer question', 'Older question'])
+    expect(shown()).toEqual(['Newer question'])
     expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 2')
     await answer(wrapper, 'Yes', 0)
     await button(wrapper, 'Send').trigger('click')
@@ -384,7 +384,8 @@ describe('human input requests', () => {
     expect(titles()).toEqual(['Newer question', 'Older question'])
     expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 1, incomplete: false }])
     expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 1')
-    // Focus is on the next question as a whole, which its heading names.
+    // The next question is on show, with focus on it as a whole, which its heading names.
+    expect(shown()).toEqual(['Older question'])
     const label = document.activeElement?.getAttribute('aria-labelledby') ?? ''
     expect(document.activeElement?.classList.contains('request-card')).toBe(true)
     expect(document.querySelector(`[id="${label}"]`)?.textContent).toBe('Older question')
@@ -395,14 +396,15 @@ describe('human input requests', () => {
     await answer(wrapper, 'Yes', 0)
     await button(wrapper, 'Send').trigger('click')
     await flushPromises()
-    expect(titles()).toEqual(['Newer question', 'Older question'])
+    // The one answered before is put aside by now, under the day's answers.
+    expect(titles()).toEqual(['Older question'])
+    expect(wrapper.text()).toContain('Answered in the last day (1+)')
     expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 0, incomplete: false }])
-    expect(wrapper.get('.request-status').text()).toBe(
-      'Waiting for an answer: 0 — the blocks of questions below have closed.',
-    )
+    expect(wrapper.get('.request-status').text()).toBe('No questions left to answer.')
     // With nothing left to answer, focus stays on the card just answered, described by how
     // it ended. The count line at the top took it once and scrolled the list away.
-    const ended = present(wrapper.findAll('.request-card')[1], 'older card')
+    expect(shown()).toEqual(['Older question'])
+    const ended = wrapper.get('.request-card')
     expect(ended.get('.request-state').text()).toMatch(/^You answered/u)
     expect(document.activeElement).toBe(ended.element)
   })
@@ -414,26 +416,5 @@ describe('human input requests', () => {
     expect(own.text()).not.toContain('user')
     const byAgent = card(answered(requestEntry(), 'codex-session-1'))
     expect(byAgent.get('.request-state').text()).toMatch(/^Answered by agent codex-session-1/u)
-  })
-
-  it('names why each skipped source was not read, as the task finder does', async () => {
-    vi.mocked(fetchInputRequests).mockResolvedValue({
-      ...requestList([]),
-      coverage: [
-        unavailableSource('DETACHED', 'store_not_attached'),
-        unavailableSource('FAILING', 'requests_unavailable'),
-        unavailableSource('STRANGE', 'a raw server sentence'),
-      ],
-    })
-    const wrapper = hub()
-    await flushPromises()
-    const notes = wrapper.findAll('[data-coverage-note="source"]').map((note) => note.text())
-    expect(notes).toEqual([
-      'DETACHED: Store not attached',
-      'FAILING: Questions could not be read',
-      'STRANGE: Could not be read',
-    ])
-    expect(wrapper.text()).not.toContain('source unavailable')
-    expect(wrapper.text()).not.toContain('a raw server sentence')
   })
 })

@@ -1436,6 +1436,15 @@ class PlanningScopeHttpTests(unittest.TestCase):
             }
         )
         self.assertEqual(409, self.request("/api/modules/planning/request?" + query)[0])
+        absent = urlencode(
+            {
+                "scope_kind": "space",
+                **self.refs["primary"],
+                "id": "00000000-0000-4000-8000-000000000404",
+            }
+        )
+        status, refusal = self.request("/api/modules/planning/request?" + absent)
+        self.assertEqual((404, "not_found"), (status, refusal["error"]["code"]))
         status, refusal = self.request(
             "/api/modules/planning/request/decline",
             {

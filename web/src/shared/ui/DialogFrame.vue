@@ -154,6 +154,22 @@ function ringOf(control: HTMLElement) {
 }
 
 /**
+ * Where a text field ends with what it says of itself under it: its hint belongs to it, so the
+ * field scrolls until both are in sight wherever they fit together, and again as typing makes it
+ * taller. Conditions counted what they make behind the words over the foot, where nobody saw it.
+ */
+function lowerEnd(control: HTMLElement, box: DOMRect) {
+  if (!control.matches('input, textarea')) return box.bottom
+  const told = (control.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => id && body.value?.querySelector(`#${CSS.escape(id)}`))
+    .filter((words): words is Element => words instanceof Element && !said.value?.contains(words))
+    .map((words) => words.getBoundingClientRect())
+    .filter((words) => words.height > 1 && words.top >= box.bottom)
+  return Math.max(box.bottom, ...told.map(({ bottom }) => bottom))
+}
+
+/**
  * The control focused from the keyboard in the body is scrolled until it stands whole with its
  * ring in what the body shows: under the body's top edge, and over the words while they stand at
  * its lower edge, else over that edge itself. A text area too tall for that keeps the line its
@@ -185,7 +201,9 @@ function keepClear() {
     focused instanceof HTMLTextAreaElement && whole.height + 2 * ring > lower - top
       ? caretLine(focused)
       : whole
-  const under = box.bottom + ring - lower
+  const low = box === whole ? lowerEnd(focused, whole) : box.bottom
+  const end = low - whole.top + 2 * ring > lower - top ? box.bottom : low
+  const under = end + ring - lower
   const over = top - (box.top - ring)
   if (under > 0) scroller.scrollBy({ top: Math.ceil(under) })
   else if (over > 0) scroller.scrollBy({ top: -Math.min(Math.ceil(over), Math.floor(-under)) })
@@ -250,6 +268,7 @@ function keepClear() {
         :class="{ 'is-steady': steadyScroll, 'reader-body': reader }"
         :style="bodyRoom"
         @focusin="keepClear"
+        @input="keepClear"
       >
         <slot />
         <!-- A refused submit is announced where the operator is looking: at the
@@ -412,7 +431,7 @@ function keepClear() {
 .dialog-frame-error {
   margin: 0;
   color: var(--color-danger);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .dialog-frame-writing {

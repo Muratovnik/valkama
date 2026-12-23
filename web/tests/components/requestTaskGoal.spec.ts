@@ -33,6 +33,7 @@ import card from '../fixtures/server/card.json'
 import proposed from '../fixtures/server/request-proposed-goal.json'
 import { firstAnswer, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
+import { keepsChoice } from '../support/requestsHost.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
@@ -122,6 +123,7 @@ function list(entry: InputRequestEntry) {
       result: requestList([entry]),
       waiting: new Set([requestIdentity(entry)]),
       waitingTab: waitingTab(entry),
+      ...keepsChoice(() => wrapper),
       onDraft: (key: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [key]: draft } })

@@ -370,12 +370,12 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
               t('workItem.revealCard', { state: revealTarget })
             }}</span>
           </VButton></template
-        ><template v-if="filtered || restored">
-          <template v-if="reading || !revealTarget"> · </template>
-          <VButton
+        ><template v-if="filtered || restored"
+          >{{ BETWEEN
+          }}<VButton
             size="compact"
             variant="ghost"
-            class="workspace-match-action"
+            class="workspace-match-action workspace-reset"
             :aria-description="resetDescription"
             @click="reset"
             >{{ resetLabel }}</VButton
@@ -453,7 +453,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
 
   .workspace-filter {
     position: static;
@@ -474,7 +474,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
 }
 
 .workspace-action {
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   margin-inline-start: auto;
 }
 
@@ -539,7 +539,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   min-block-size: 1lh;
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-detail);
   font-variant-numeric: tabular-nums;
 }
 
@@ -563,6 +563,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   white-space: normal;
 }
 
+/* A control on its own ground needs room from the fact before it, not a dot. */
+.workspace-reset {
+  margin-inline-start: var(--space-2);
+}
+
 .workspace-locate {
   display: none;
 }
@@ -571,7 +576,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   min-width: 0;
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-detail);
   font-variant-numeric: tabular-nums;
 }
 
@@ -640,7 +645,7 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
     flex: 1 1 min-content;
     align-content: center;
     order: 2;
-    min-block-size: var(--size-control-height-compact);
+    min-block-size: var(--size-control-height);
   }
 
   .workspace-commands {

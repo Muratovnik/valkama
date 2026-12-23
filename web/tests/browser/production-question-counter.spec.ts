@@ -1,8 +1,8 @@
 /**
- * The way through «Needs my answer» in the dialog's head: «Question N of M», M counting the
- * blocks still waiting and N the one being read, and the steps to the one before and after,
- * which bring that block's head up to the top of the list. A block answered here folds where it
- * stands and goes under «Answered in the last day» only at a read that moves nothing from under the reader.
+ * The way through «Needs my answer» in the section's head: «Question N of M», M counting the
+ * questions still waiting and N the one on show, and the steps to the one before and after,
+ * which put it on show in its place. A question answered here stays in the list, saying so, and
+ * goes under «Answered in the last day» only at a read that moves nothing from under the reader.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -10,7 +10,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
 import { box } from './editorPage.ts'
-import { inboxTab } from './inboxPage.ts'
+import { firstOnShow, inboxTab, openRequests, rowOf, showQuestion, toList } from './inboxPage.ts'
 import { asked, routeField, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -45,13 +45,9 @@ async function openList(page: Page, entries: InputRequestEntry[], width = 1280, 
   const opened = await openQuestion(page, entries)
   await page.keyboard.press('Escape')
   await expect(opened.drawer).toHaveCount(0)
-  await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
-  const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
-  await expect(dialog).toHaveCSS('transform', 'none')
+  const section = await firstOnShow(await openRequests(page))
   const words = WORDS[locale ?? 'en']
-  const group = dialog.getByRole('group', { name: words.group })
-  // The dialog stands before the list's code has arrived, and the way through it comes with
-  // the list.
+  const group = section.getByRole('group', { name: words.group })
   await expect(group.getByRole('button')).toHaveCount(3)
   const [count, up, down] = await group.getByRole('button').all()
   if (!count || !up || !down) throw new Error('no way through the list')
@@ -60,14 +56,14 @@ async function openList(page: Page, entries: InputRequestEntry[], width = 1280, 
   await page.evaluate(() => document.fonts.ready)
   return {
     ...opened,
-    dialog,
+    section,
     group,
     count,
     place,
     up,
     down,
     words,
-    scroller: dialog.locator('.dialog-frame-body'),
+    scroller: section.locator('.request-reader'),
   }
 }
 
@@ -76,10 +72,10 @@ const settle = (page: Page) =>
   page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )
-const block = (dialog: Locator, title: string) =>
-  dialog
+const block = (section: Locator, title: string) =>
+  section
     .locator('.request-card')
-    .filter({ has: dialog.page().getByRole('heading', { name: title, exact: true }) })
+    .filter({ has: section.page().getByRole('heading', { name: title, exact: true }) })
 
 /** How many lines the words of an element stand on, read off their text's own boxes. */
 const lines = (locator: Locator) =>
@@ -89,26 +85,10 @@ const lines = (locator: Locator) =>
     return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
   })
 
-/**
- * Where a block stands in the list, whatever the list has scrolled by: focus moving on to the next
- * question after an answer scrolls it, and that is not the block moving.
- */
-async function inList(card: Locator) {
-  // A background read can scroll the list between two Playwright calls. Read both in one frame.
-  return card.evaluate((element) => {
-    const list = element.closest('.request-list')
-    if (!list) throw new Error('Expected the block inside the question list')
-    const at = element.getBoundingClientRect()
-    const frame = list.getBoundingClientRect()
-    return { x: at.x - frame.x, y: at.y - frame.y, width: at.width, height: at.height }
-  })
-}
-
-/** Whether the head of this block stands at the very top of the list. */
-async function onTop(dialog: Locator, scroller: Locator, title: string) {
-  const head = await box(block(dialog, title).locator('.request-header'))
-  const panel = await box(scroller)
-  return Math.abs(head.y - panel.y) < 1
+/** Whether this block is on show and read from its beginning. */
+async function onTop(section: Locator, scroller: Locator, title: string) {
+  await expect(block(section, title)).toBeVisible()
+  return scroller.evaluate((node) => node.scrollTop === 0)
 }
 
 /** The vertical middles of these, which stand on one line when they agree. */
@@ -145,33 +125,36 @@ for (const locale of ['en', 'ru'] as const) {
   test(`the count stands on the tab, with no navigation for a single question, ${locale}`, async ({
     page,
   }) => {
-    const { dialog, group, place, requests, words } = await openList(
+    const { section, group, place, requests, words } = await openList(
       page,
       blocks(2, 1),
       390,
       locale,
     )
-    const status = dialog.locator('.request-toolbar .request-status[role="status"]')
-    const line = dialog.locator('.request-toolbar')
-    const first = dialog.locator('[data-request-waiting]').first()
+    const status = section.locator('.request-toolbar .request-status[role="status"]')
+    const line = section.locator('.request-toolbar')
     const below = async () => {
-      const tabs = await box(dialog.getByRole('tablist'))
-      const question = await box(first)
-      return question.y - tabs.y - tabs.height
+      const bar = await box(section.locator('.inbox-bar'))
+      const question = await box(section.locator('[data-request-waiting]').first())
+      return question.y - bar.y - bar.height
     }
-    await expect(inboxTab(dialog, 'answer')).toHaveText(/ 2$/u)
     await expect(place).toHaveText(`${words.place} 1 ${words.of} 2`)
+    await toList(section).click()
+    // The list and the question stand in turn, and the way through is the question's.
+    await expect(group).toHaveCount(0)
+    await expect(inboxTab(section, 'answer')).toHaveText(/ 2$/u)
     await expect(line).toHaveCSS('clip-path', 'inset(50%)')
     const gap = await below()
     // Nothing stands between the tabs and the first question, seen or not.
     expect(gap).toBeLessThanOrEqual(16)
     requests.settle(id(1), { status: 'answered', answers: { f0: 'move' }, answered_by: 'user' })
     await page.clock.runFor(POLL)
-    await expect(group).toHaveCount(0)
     await expect(status).toHaveText(locale === 'ru' ? 'Ждут ответа: 1' : 'Waiting for an answer: 1')
     await expect(line).toHaveCSS('clip-path', 'inset(50%)')
-    await expect(inboxTab(dialog, 'answer')).toHaveText(/ 1$/u)
+    await expect(inboxTab(section, 'answer')).toHaveText(/ 1$/u)
     expect(await below()).toBe(gap)
+    await showQuestion(section, 'Block 1')
+    await expect(group).toHaveCount(0)
   })
 
   for (const width of [1280, 390] as const) {
@@ -214,28 +197,30 @@ for (const locale of ['en', 'ru'] as const) {
   test(`under a phone's width each of the three answers across 44px, ${locale}`, async ({
     page,
   }) => {
-    const { dialog, count, place, up, down } = await openList(page, blocks(3, 1), 390, locale)
+    const { section, count, place, up, down } = await openList(page, blocks(3, 1), 390, locale)
     await page.mouse.move(0, 0)
     for (const control of [count, up, down]) expect(await missesAcross44(control)).toEqual([])
-    const title = await box(dialog.locator('.overlay-header-name'))
-    const close = await box(dialog.locator('.overlay-header-close'))
+    // The row stands under the way back: its words begin the line and its steps end it.
+    const way = await box(toList(section))
+    const commands = await box(section.locator('.inbox-commands'))
     const last = await box(down)
     const number = await box(place)
     const first = await box(count)
-    expect(Math.abs(number.x - title.x)).toBeLessThan(1)
-    expect(Math.abs(last.x - close.x)).toBeLessThan(1)
-    const betweenTargets = first.y - close.y - close.height
+    expect(Math.abs(number.x - way.x)).toBeLessThan(1)
+    expect(Math.abs(last.x + last.width - commands.x - commands.width)).toBeLessThan(1)
+    // Each target reaches half of what 44px leaves past the drawn box.
+    const reach = 44 - commands.height
+    const betweenTargets = first.y - commands.y - commands.height - reach
     expect(betweenTargets).toBeGreaterThanOrEqual(0)
     expect(betweenTargets).toBeLessThanOrEqual(4)
   })
 }
 
-test('in a wide head the count and the steps stand on the title’s line, beside the way out', async ({
+test('with room for both the count and the steps stand on the line of the tabs', async ({
   page,
 }) => {
-  const { dialog, count, up, down } = await openList(page, blocks(3, 1))
-  const close = dialog.locator('.overlay-header-close')
-  expect(spread(await middles([count, up, down, close]))).toBeLessThan(1)
+  const { section, count, up, down } = await openList(page, blocks(3, 1))
+  expect(spread(await middles([section.getByRole('tablist'), count, up, down]))).toBeLessThan(1)
 })
 
 test('a long queue names its full length from the first count and keeps the first choice through End', async ({
@@ -252,13 +237,13 @@ test('a long queue names its full length from the first count and keeps the firs
     })
     observer.observe(document, { childList: true, subtree: true, characterData: true })
   })
-  const { count, dialog, requests } = await openList(page, blocks(100, 1))
+  const { count, section, requests } = await openList(page, blocks(100, 1))
   await expect(count).toHaveAccessibleName('Question 1 of 100')
   const firstCount = await page.evaluate(
     () => (window as unknown as { __firstQuestionCount?: string }).__firstQuestionCount,
   )
   expect(firstCount).toBe('Question 1 of 100')
-  const firstChoice = block(dialog, 'Block 1').getByRole('radio', {
+  const firstChoice = block(section, 'Block 1').getByRole('radio', {
     name: 'Keep the comments',
     exact: true,
   })
@@ -266,165 +251,150 @@ test('a long queue names its full length from the first count and keeps the firs
   await count.press('End')
   await expect(count).toHaveAccessibleName('Question 100 of 100')
   await count.press('Enter')
-  await expect(block(dialog, 'Block 100').getByRole('radio').first()).toBeFocused()
+  await expect(block(section, 'Block 100').getByRole('radio').first()).toBeFocused()
   await count.press('Home')
   await expect(count).toHaveAccessibleName('Question 1 of 100')
   await expect(firstChoice).toBeChecked()
   expect(requests.writes).toHaveLength(0)
 })
 
-test('the steps bring the next and the previous block up under the head, and say which it is', async ({
+test('the steps put the next and the previous question on show from its top, and say which it is', async ({
   page,
 }) => {
-  const { dialog, count, place, up, down, scroller } = await openList(page, blocks(5))
+  const { section, count, place, up, down, scroller } = await openList(page, blocks(5))
   await expect(place).toHaveText('Question 1 of 5')
   await down.click()
   await settle(page)
   await expect(place).toHaveText('Question 2 of 5')
-  expect(await onTop(dialog, scroller, 'Block 2')).toBe(true)
+  expect(await onTop(section, scroller, 'Block 2')).toBe(true)
+  // Read to its end, it leaves the next one to be read from its own beginning.
+  await scroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
   // Pressed again where it stands, it goes on: nothing rose under it.
   await down.click()
   await settle(page)
   await expect(place).toHaveText('Question 3 of 5')
-  expect(await onTop(dialog, scroller, 'Block 3')).toBe(true)
+  expect(await onTop(section, scroller, 'Block 3')).toBe(true)
   await up.click()
   await settle(page)
   await expect(place).toHaveText('Question 2 of 5')
-  expect(await onTop(dialog, scroller, 'Block 2')).toBe(true)
+  expect(await onTop(section, scroller, 'Block 2')).toBe(true)
   await expect(up).toBeFocused()
   // The keys walk from any of the three, and focus stays where it is.
   await page.keyboard.press('ArrowDown')
   await settle(page)
   await expect(place).toHaveText('Question 3 of 5')
-  expect(await onTop(dialog, scroller, 'Block 3')).toBe(true)
+  expect(await onTop(section, scroller, 'Block 3')).toBe(true)
   await page.keyboard.press('Home')
   await settle(page)
   await expect(place).toHaveText('Question 1 of 5')
-  expect(await onTop(dialog, scroller, 'Block 1')).toBe(true)
+  expect(await onTop(section, scroller, 'Block 1')).toBe(true)
   await page.keyboard.press('End')
   await settle(page)
   await expect(place).toHaveText('Question 5 of 5')
-  await expect(block(dialog, 'Block 5').locator('.request-header')).toBeInViewport()
+  await expect(block(section, 'Block 5').locator('.request-header')).toBeInViewport()
   await page.keyboard.press('ArrowUp')
   await settle(page)
   await expect(place).toHaveText('Question 4 of 5')
   await expect(up).toBeFocused()
-  // The count goes to where the block being read is answered.
+  // The count goes to where the question on show is answered.
   await count.press('Enter')
-  await expect(block(dialog, 'Block 4').getByRole('radio').first()).toBeFocused()
+  await expect(block(section, 'Block 4').getByRole('radio').first()).toBeFocused()
 })
 
-test('the count follows the block whose head stands at the top as the list scrolls', async ({
-  page,
-}) => {
-  const { dialog, place, scroller } = await openList(page, blocks(4))
-  for (const title of ['Block 2', 'Block 3', 'Block 1']) {
-    await block(dialog, title).evaluate((node) => node.scrollIntoView({ block: 'start' }))
-    await settle(page)
+test('the count follows the row chosen in the list', async ({ page }) => {
+  const { section, place } = await openList(page, blocks(4))
+  for (const title of ['Block 2', 'Block 4', 'Block 1']) {
+    await showQuestion(section, title)
+    await expect(rowOf(section, title)).toHaveAttribute('aria-current', 'true')
+    await expect(section.locator('.request-row[aria-current]')).toHaveCount(1)
     await expect(place).toHaveText(`Question ${title.at(-1)} of 4`)
   }
-  await scroller.evaluate((node) => {
-    node.scrollTop = node.scrollHeight
-  })
-  await settle(page)
-  await expect(place).toHaveText('Question 4 of 4')
 })
 
-test('an answered block folds where it stands and goes under «Answered» at a read that moves nothing', async ({
+test('an answered question keeps its place in the list and goes under «Answered» at a read that moves nothing', async ({
   page,
 }) => {
-  const { dialog, place } = await openList(page, blocks(3, 1))
-  const first = block(dialog, 'Block 1')
-  const second = block(dialog, 'Block 2')
-  const status = dialog.locator('.request-toolbar .request-status')
-  await expect(place).toHaveText('Question 1 of 3')
-  // Answered here, by the pointer.
+  const { section, place } = await openList(page, blocks(3, 1))
+  const second = await showQuestion(section, 'Block 2')
+  const [above, own] = [rowOf(section, 'Block 1'), rowOf(section, 'Block 2')]
+  const status = section.locator('.request-toolbar .request-status')
+  await expect(place).toHaveText('Question 2 of 3')
   await second.getByRole('radio').first().check()
-  const above = await inList(first)
-  const { y: top } = await inList(second)
+  const before = [await box(above), await box(own)]
   await send(second).click()
-  await expect(second.locator('.request-state')).toContainText('You answered')
-  expect(await inList(first)).toEqual(above)
-  expect(await inList(second)).toMatchObject({ y: top })
-  // Focus went on to the next block waiting, the second of two, whose head now stands at the top.
-  await expect(block(dialog, 'Block 3')).toBeFocused()
+  // The next one waiting is on show with the keyboard on it, and the list has not moved.
+  await expect(block(section, 'Block 3')).toBeFocused()
+  await expect(own).toContainText('Answer received')
+  expect([await box(above), await box(own)]).toEqual(before)
   await expect(place).toHaveText('Question 2 of 2')
   await expect(status).toHaveText('Waiting for an answer: 2')
-  // The next read, with the pointer still resting on it: it stays.
+
+  // The next read, with the pointer on the row under it, which its going would move: it stays.
+  await rowOf(section, 'Block 3').hover()
   await page.clock.runFor(POLL)
-  expect(await inList(second)).toMatchObject({ y: top })
-  const fold = dialog.getByRole('button', { name: /^Answered in the last day/u })
+  await expect(own).toHaveCount(1)
+  const fold = section.getByRole('button', { name: /^Answered in the last day/u })
   await expect(fold).toHaveText('Answered in the last day')
 
-  // A read the person asks for from above the blocks: it goes, and nothing above it moves.
-  await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
+  // Asked for from above the rows: it goes, and nothing above it moves.
+  await section.getByRole('button', { name: 'Refresh', exact: true }).click()
   // Until the day is read, what was answered here is the least there is.
   await expect(fold).toHaveText('Answered in the last day (1+)')
-  await expect(second).toHaveCount(0)
-  expect(await inList(first)).toEqual(above)
-  await expect(place).toHaveText(/ of 2$/u)
-  // It opens in place: the press stays where it was and the block stands under it.
-  // Where the press stands once it is in view to be pressed, in the window and in the list.
-  await fold.scrollIntoViewIfNeeded()
+  await expect(own).toHaveCount(0)
+  expect(await box(above)).toEqual(before[0])
+  await expect(place).toHaveText('Question 2 of 2')
+  // It opens in place: the press stays where it was and the row stands under it, and the
+  // answer is there to be read and corrected.
   const press = await box(fold)
-  const pressInList = await inList(fold)
   await fold.click()
-  await expect(second).toBeVisible()
+  await expect(own).toBeVisible()
   await expect(fold).toHaveText('Answered in the last day (1)')
   const { x, y, height } = press
   expect(await box(fold)).toMatchObject({ x, y, height })
-  expect(await inList(fold)).toMatchObject({ y: pressInList.y })
-  const opened = await box(second)
-  expect(opened.y).toBeGreaterThan(press.y + press.height)
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  const below = await box(own)
+  expect(below.y).toBeGreaterThan(press.y + press.height)
+  const answer = await showQuestion(section, 'Block 2')
+  await expect(answer.locator('.request-state')).toContainText('You answered')
+  await expect(answer.getByRole('button', { name: 'Change answer', exact: true })).toBeVisible()
+  await expect(place).toHaveText('Waiting for an answer: 2')
 })
 
 test('a block answered elsewhere while it holds a choice here no longer counts, and stays', async ({
   page,
 }) => {
-  const { dialog, place, requests } = await openList(page, blocks(3, 1))
-  const first = block(dialog, 'Block 1')
+  const { section, place, requests } = await openList(page, blocks(3, 1))
+  const first = block(section, 'Block 1')
   await first.getByRole('radio').first().check()
   requests.settle(id(0), { status: 'answered', answers: { f0: 'move' }, answered_by: 'user' })
   await page.clock.runFor(POLL)
   await expect(first.locator('.request-state')).toContainText('Answered')
-  await expect(place).toHaveText('Question 1 of 2')
-  await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
+  await expect(place).toHaveText('Waiting for an answer: 2')
+  await expect(section.locator('.request-toolbar .request-status')).toHaveText(
     'Waiting for an answer: 2',
   )
   // A read from above it does not put it aside: it holds what was chosen and never sent.
-  await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await section.getByRole('button', { name: 'Refresh', exact: true }).click()
   await page.clock.runFor(POLL)
   await expect(first).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /^Answered/u })).toHaveText(
+  await expect(section.getByRole('button', { name: /^Answered/u })).toHaveText(
     'Answered in the last day',
   )
 })
 
-test('a read while the keyboard stands after an answered block leaves it where it is', async ({
+test('a read while the keyboard stands on a row under an answered one leaves it where it is', async ({
   page,
 }) => {
-  const { dialog } = await openList(page, blocks(3, 1))
-  const second = block(dialog, 'Block 2')
+  const { section } = await openList(page, blocks(3, 1))
+  const second = await showQuestion(section, 'Block 2')
   await second.getByRole('radio').first().check()
   await send(second).press('Enter')
-  await expect(second.locator('.request-state')).toContainText('You answered')
-  // Focus went on to the next block waiting, after it.
-  await expect(block(dialog, 'Block 3')).toBeFocused()
+  await expect(block(section, 'Block 3')).toBeFocused()
+  await rowOf(section, 'Block 3').focus()
   await page.mouse.move(0, 0)
   await page.clock.runFor(POLL)
   await page.clock.runFor(POLL)
-  await expect(second).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /^Answered/u })).toHaveText(
+  await expect(rowOf(section, 'Block 2')).toHaveCount(1)
+  await expect(section.getByRole('button', { name: /^Answered/u })).toHaveText(
     'Answered in the last day',
   )
-})
-
-test('no rail of bars is left at the start edge', async ({ page }) => {
-  const { dialog } = await openList(page, blocks(3))
-  await expect(dialog.getByRole('navigation')).toHaveCount(0)
-  // The list's words start where the head's do, with nothing standing in the inset.
-  const title = await box(dialog.locator('.overlay-header-name'))
-  const card = await box(dialog.locator('.request-card').first())
-  expect(Math.abs(card.x - title.x)).toBeLessThanOrEqual(1)
 })

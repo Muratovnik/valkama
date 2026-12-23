@@ -82,7 +82,7 @@ defineSlots<{ actions?: (scope: { size: typeof ACTION_SIZE }) => unknown }>()
 
 .section-header-count {
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 

@@ -388,9 +388,9 @@ function submit() {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
-  padding: var(--space-2) 0;
+  padding: var(--space-2) 0 calc(var(--space-2) - var(--space-hair));
   border-bottom: 1px solid var(--color-rule);
-  font: var(--font-line);
+  font: var(--font-detail);
 
   &[data-change] {
     background: var(--color-surface-muted);

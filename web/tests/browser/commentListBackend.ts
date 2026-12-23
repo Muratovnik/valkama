@@ -89,13 +89,17 @@ export const measure = (article: Locator) =>
   article.evaluate((node) => {
     // This body is serialized and evaluated in the page, so a module-scope
     // helper would not be in scope here.
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
     const drawnLeft = (element: Element | null) => {
       if (!element) return null
       const parts =
         element instanceof SVGElement
-          ? [...element.querySelectorAll('path, polyline, line')].map((part) =>
-              part.getBoundingClientRect(),
+          ? [...element.querySelectorAll<SVGGraphicsElement>('path, polyline, line')].map(
+              (part) => {
+                // The box of a stroked shape is its middle line's: half the stroke is drawn past it.
+                const { left, width } = part.getBoundingClientRect()
+                const stroke = Number.parseFloat(getComputedStyle(part).strokeWidth)
+                return { left: left - (stroke * (part.getScreenCTM()?.a ?? 1)) / 2, width }
+              },
             )
           : (() => {
               const range = document.createRange()

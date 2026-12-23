@@ -125,11 +125,11 @@ for (const width of [1280, 390] as const)
   test(`at ${width}px the list says the evidence over the answers, and a return says what to fix`, async ({
     page,
   }) => {
-    const { dialog, record, requests } = await openKinds(page, [ofPurpose(null), review()], width, {
+    const { section, requests, show } = await openKinds(page, [ofPurpose(null), review()], width, {
       prepare: serves(page, { checklist, verification, summary }),
     })
-    await inboxTab(dialog, 'accept').click()
-    const one = record(PROMPT)
+    await inboxTab(section, 'accept').click()
+    const one = await show(PROMPT)
     const line = one.locator('[data-evidence-line]')
     await expect(line).toHaveText(LINES.en)
     expect(await top(line)).toBeLessThan(await top(one.locator('[data-request-answers]')))

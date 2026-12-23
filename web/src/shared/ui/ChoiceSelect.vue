@@ -353,7 +353,10 @@ defineExpose({
   align-items: center;
   width: 100%;
   min-height: var(--size-control-height);
-  padding: var(--space-2) var(--space-3);
+
+  /* What a 24px icon leaves of the control's height, so a trigger with one stands level with a
+     trigger without. */
+  padding: calc(var(--space-2) - var(--space-half)) var(--space-3);
   border: 0;
   color: var(--color-text);
   text-align: left;
@@ -375,11 +378,10 @@ defineExpose({
   grid-template-columns: 24px minmax(0, 1fr) 18px;
 }
 
-/* The compact trigger stands as tall as a compact segmented track beside it,
-   and is no wider than its value needs, as a compact segment is. */
+/* The compact trigger stands as tall as the segmented track beside it, and is no wider than
+   its value needs, as a compact segment is. */
 .choice-select.size-compact .choice-trigger {
   gap: var(--space-2);
-  min-height: var(--size-control-height-compact);
   padding: 0 var(--space-2) 0 var(--space-3);
 }
 
@@ -388,7 +390,6 @@ defineExpose({
 .choice-select:is(.size-fact, .size-heading) .choice-trigger {
   grid-template-columns: minmax(0, 1fr) 14px;
   gap: var(--space-1);
-  min-height: var(--size-control-height-compact);
   padding: 0 var(--space-1) 0 var(--space-2);
 }
 
@@ -399,7 +400,7 @@ defineExpose({
 
 .choice-select.size-heading .choice-trigger {
   .choice-title {
-    font: var(--font-column-head);
+    font: var(--font-name);
   }
 }
 
@@ -444,7 +445,7 @@ defineExpose({
 
 .choice-title {
   display: block;
-  font: var(--font-row-title);
+  font: var(--font-name);
 
   &.placeholder {
     color: var(--color-text-muted);

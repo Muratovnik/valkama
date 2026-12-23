@@ -11,7 +11,7 @@ apart from the rest, since the owner checks work there rather than chooses:
 | `accept` | the reviews |
 | `count` | both |
 
-The questions window lists them, the side panel and the window's title show `count`, and a
+The questions section lists them, the side panel and the window's title show `count`, and a
 space's card in the portfolio and the top of Volumes show `count` of their scope. Each
 reads its questions in its own way, since one lists them and the others only count, and
 all of them add up here (`tally`), so the numbers of one scope agree. Findings that wait
@@ -127,7 +127,7 @@ def tally(purposes: Iterable[object], waiting: int) -> dict[str, int]:
 
 
 def rows(conn: sqlite3.Connection, waiting: Sequence[Session]) -> list[dict]:
-    """The waiting sessions as the questions window lists them.
+    """The waiting sessions as the questions section lists them.
 
     `title` and `folder` are what a person knows the session by (`live_sessions.names`),
     `reference` and `task` the item it works on, and `space_ref` the space it stands in,

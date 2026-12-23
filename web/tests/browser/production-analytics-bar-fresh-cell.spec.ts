@@ -49,11 +49,11 @@ const freshState = (page: Page, label: string) =>
     probe.style.color = 'var(--color-text-muted)'
     fresh?.append(probe)
     probe.style.backgroundColor = 'var(--color-success)'
-    probe.style.font = 'var(--font-detail)'
+    probe.style.font = 'var(--font-line)'
     const tokens = getComputedStyle(probe)
     const muted = tokens.color
     const liveInk = tokens.backgroundColor
-    const detailSize = Number.parseFloat(tokens.fontSize)
+    const detailWeight = Number(tokens.fontWeight)
     probe.remove()
     const group = document.querySelector(`[role="radiogroup"][aria-label="${name}"]`)
     const periods = [...(group?.querySelectorAll('[role="radio"]') ?? [])]
@@ -75,7 +75,7 @@ const freshState = (page: Page, label: string) =>
       last: rect(last),
       track: rect(group),
       periods: periods.length,
-      detailSize,
+      detailWeight,
       activeInk: chosen ? getComputedStyle(chosen).color : null,
       ink: freshPaint?.color ?? null,
       mutedInk: muted,
@@ -98,9 +98,8 @@ const freshState = (page: Page, label: string) =>
         },
       periodsCut: cut,
       size: fresh ? Number.parseFloat(getComputedStyle(fresh).fontSize) : Number.NaN,
-      periodSize: periods[0]
-        ? Number.parseFloat(getComputedStyle(periods[0]).fontSize)
-        : Number.NaN,
+      weight: fresh ? Number(getComputedStyle(fresh).fontWeight) : Number.NaN,
+      periodWeight: periods[0] ? Number(getComputedStyle(periods[0]).fontWeight) : Number.NaN,
     }
   }, label)
 
@@ -147,7 +146,7 @@ function expectCaption(name: string, state: FreshState, cell: boolean, live: boo
   })
 
   if (cell) {
-    expect.soft(state.size, `${name}: caption size`).toBeLessThan(state.periodSize)
+    expect.soft(state.weight, `${name}: caption weight`).toBeLessThan(state.periodWeight)
     expect.soft(age.top, `${name}: caption on the last row`).toBeGreaterThanOrEqual(last.top)
     expect.soft(age.bottom, `${name}: caption on the last row`).toBeLessThanOrEqual(last.bottom)
     expect.soft(track.right - age.right, `${name}: clear inset`).toBeGreaterThanOrEqual(6)
@@ -163,7 +162,7 @@ function expectCaption(name: string, state: FreshState, cell: boolean, live: boo
   } else {
     expect.soft(age.top, `${name}: caption under periods`).toBeGreaterThan(track.bottom)
     expect.soft(refresh.left - age.right, `${name}: gap to the refresh`).toBeGreaterThanOrEqual(3)
-    expect.soft(state.size, `${name}: detail type`).toBe(state.detailSize)
+    expect.soft(state.weight, `${name}: caption weight`).toBe(state.detailWeight)
     expect.soft(clock, `${name}: the clock below the track`).toBeNull()
   }
 

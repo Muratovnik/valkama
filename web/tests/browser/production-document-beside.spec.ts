@@ -1,12 +1,13 @@
 import { expect } from '@playwright/test'
 
-import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
+import { aCardAsking, LINK, linkIn } from './documentBackend.ts'
 import {
   CARD_TITLE,
   expectWidth,
   inWindow,
   leading,
   openBesideCard,
+  openTheQuestion,
   paneOf,
   readingTabs,
   samePlace,
@@ -167,37 +168,25 @@ test('Tab crosses both panes and reaches the workspace divider', async ({ page }
   await expect(pane.locator(':focus')).toHaveCount(1)
 })
 
-test('from the questions waiting for an answer: beside the dialog, and nothing in it sends', async ({
+test('from the questions waiting for an answer: beside the section, and nothing in it sends', async ({
   page,
 }) => {
-  await page.setViewportSize(WINDOW)
-  const { drawer, requests } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-  await page.keyboard.press('Escape')
-  await expect(drawer).toHaveCount(0)
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-  const hub = page.getByRole('dialog', { name: HUB_TITLE })
-  await settled(hub)
-  const link = linkIn(hub, LINK)
+  const { section, link, requests } = await openTheQuestion(page)
   await link.focus()
   await page.keyboard.press('Enter')
 
-  const { pane, title, target, close } = paneOf(page)
-  const edge = page.getByRole('separator', { name: /^Document(?: width$|: )/u })
+  const { pane, title, target, edge } = paneOf(page)
   await expect(target).toBeFocused()
-  await expect(page.getByRole('dialog')).toHaveCount(1)
-  await expect(page.getByRole('region', { name: HUB_TITLE })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(section.locator('.request-card')).toBeVisible()
   await shot(page, 'beside-questions-1500')
 
-  await settled(hub)
-  // The pair stands centred, with the dialog at its own width.
-  const dialog = await inWindow(page, page.getByRole('region', { name: HUB_TITLE }))
-  const paneBox = await inWindow(page, pane)
-  expect(dialog?.width).toBe(640)
-  const left = dialog?.x ?? 0
-  const right = WINDOW.width - (paneBox?.x ?? 0) - (paneBox?.width ?? 0)
-  expect(Math.abs(left - right)).toBeLessThanOrEqual(1)
-  // Their heads are level.
-  expect(dialog?.y).toBe(paneBox?.y)
+  // The pair fills the workspace from the navigation to the window's edge, with nothing over it.
+  const [left, right] = await Promise.all([section, pane].map((each) => inWindow(page, each)))
+  const grip = await inWindow(page, edge)
+  expect((left?.x ?? 0) + (left?.width ?? 0)).toBe(grip?.x)
+  expect((grip?.x ?? 0) + (grip?.width ?? 0)).toBe(right?.x)
+  expect((right?.x ?? 0) + (right?.width ?? 0)).toBe(WINDOW.width)
 
   // A press on anything in the document answers nothing.
   const sent = requests.writes.length
@@ -210,12 +199,10 @@ test('from the questions waiting for an answer: beside the dialog, and nothing i
   await title.click()
   expect(requests.writes).toHaveLength(sent)
 
-  await close.click()
+  await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(0)
   await expect(link).toBeFocused()
-  await expect(hub).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(hub).toHaveCount(0)
+  await expect(section).toBeVisible()
 })
 
 test('narrowing keeps the focused document, the draft and the reading place', async ({ page }) => {

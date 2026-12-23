@@ -15,9 +15,9 @@ import { pageAt, record, serve } from './analyticsPage.ts'
 import { drawnColours } from './contrast.ts'
 import { test } from './test.ts'
 
-/** Moves the pointer onto the panel's heading, away from every row. */
+/** Moves the pointer onto the bar, away from every row. */
 async function pointAway(page: Page) {
-  const heading = await page.locator('.module-title').boundingBox()
+  const heading = await page.locator('.period-bar').boundingBox()
   await page.mouse.move((heading?.x ?? 0) + 2, (heading?.y ?? 0) + 2)
 }
 

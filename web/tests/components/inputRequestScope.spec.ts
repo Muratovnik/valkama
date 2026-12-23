@@ -1,7 +1,7 @@
 /**
- * The questions window narrowed to one scope. The oracle is the window's contract in DESIGN.md
+ * The questions section narrowed to one scope. The oracle is the section's contract in DESIGN.md
  * («Questions waiting for an answer» and «Volumes»): opened from a place narrowed to a space, or
- * to a project of it, the window lists the questions on what the space's board holds, narrowed
+ * to a project of it, the section lists the questions on what the space's board holds, narrowed
  * to the project when the place was and to the Volumes page's kind and label when it has them,
  * read narrowed by the server, and says so; a chip names the space, the project by the name the
  * context bar gives it, the kind and the label, and removing it brings every space's questions
@@ -12,7 +12,6 @@ import { defineComponent, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
@@ -24,6 +23,7 @@ import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 import { chooseInMenu, inboxMenu, inboxTab } from '../support/inboxMenu.ts'
 import { requestEntry, requestList } from '../support/inputRequests.ts'
+import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -77,17 +77,17 @@ const SPACES = [
 
 const wrappers: ReturnType<typeof mount>[] = []
 
-/** The window under a root that holds its scope, as the shell does, and clears it for every space. */
+/** The section under a root that holds its scope, as the shell does, and clears it for every space. */
 function hub(locale: 'en' | 'ru', scope: QuestionScope | null) {
   const counts: unknown[] = []
   const Root = defineComponent({
-    components: { InputRequestsHub },
+    components: { RequestsHost },
     setup() {
       provideSpaceNames(ref(SPACES))
       return { scope: ref(scope), counted: (value: unknown) => counts.push(value) }
     },
     template:
-      '<InputRequestsHub :open="true" :scope="scope" @narrow="scope = $event" @count="counted" />',
+      '<RequestsHost :open="true" :scope="scope" @narrow="scope = $event" @count="counted" />',
   })
   const wrapper = mount(Root, {
     attachTo: document.body,
@@ -122,7 +122,7 @@ afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
 })
 
-describe('the questions window narrowed to a space', () => {
+describe('the questions section narrowed to a space', () => {
   it('switches between only this space, all spaces and its board with shared projects', async () => {
     const shared = elsewhere()
     const unrelated = elsewhere()
@@ -226,7 +226,7 @@ describe('the questions window narrowed to a space', () => {
     expect(shown()).toEqual(['Confirm deployment'])
     expect(chip()?.textContent.trim()).toBe('Requests space · Alpha app')
     expect(document.body.textContent).toContain('On the board of Requests space, project Alpha app')
-    // The rail's count is every space's, whatever the window is narrowed to.
+    // The rail's count is every space's, whatever the section is narrowed to.
     expect(counts.at(-1)).toEqual({ value: 2, incomplete: false })
   })
 
@@ -274,7 +274,7 @@ describe('the questions window narrowed to a space', () => {
   })
 })
 
-describe('the questions window under the Volumes page’s kind and label', () => {
+describe('the questions section under the Volumes page’s kind and label', () => {
   it('reads the page’s filter and says it in the chip and the subtitle', async () => {
     hub('en', BUGS)
     await flushPromises()

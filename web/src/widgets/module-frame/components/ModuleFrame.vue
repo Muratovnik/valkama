@@ -33,19 +33,12 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
 }
 
 /* The frame around it already paints the workspace; a second copy of the same
-   value on the centered column only made the two harder to keep equal. */
+   value on the column only made the two harder to keep equal. */
 .module-frame-content {
   position: relative;
   width: min(var(--size-module-column), 100%);
   min-height: 100%;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--space-5);
-  margin: 0 auto;
-}
-
-@container main (width <= 586px) {
-  .module-frame-content {
-    padding-inline-start: var(--space-3);
-  }
+  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--size-page-inset);
 }
 
 @container workspace (width <= 696px) {
@@ -56,11 +49,17 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
 
 /* A module that lays out the whole of the frame itself, scrolling its own parts: Analytics is
    a bar over a rail and a panel, each of which scrolls, Agent decisions a bar over a table in
-   its own frame, and Volumes a bar over a panel of sections that scrolls, so the frame holds it
-   at its own size
+   its own frame, Volumes a bar over a panel of sections that scrolls, and «Needs my answer» a
+   bar over a list and a question that scroll apart, so the frame holds it at its own size
    and has nothing of it to scroll. It stands after the narrow frame's room at the foot and
    takes that room away: such a module keeps its own, inside the part that scrolls. */
-.module-frame-content:is(.module-sessions, .module-analytics, .module-decisions, .module-volumes) {
+.module-frame-content:is(
+  .module-requests,
+  .module-sessions,
+  .module-analytics,
+  .module-decisions,
+  .module-volumes
+) {
   width: 100%;
   height: 100%;
   padding: 0;

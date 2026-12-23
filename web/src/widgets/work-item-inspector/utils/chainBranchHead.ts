@@ -37,7 +37,7 @@ export function labelHeight(stacked: boolean): number {
   return stacked ? LANE_LABEL_STACKED : LANE_LABEL
 }
 
-export const countWidth = (text: string) => tabularWidth(text, '--font-count', text.length * 7)
+export const countWidth = (text: string) => tabularWidth(text, '--font-line', text.length * 7)
 const HEAD_GAP = 8
 export const LABEL_GAP = 6
 
@@ -74,7 +74,7 @@ export interface HeadPlace {
  * stacked the short lanes' labels into a staircase away from what they named.
  */
 export function laneHead(texts: LaneTexts, spot: HeadSpot, width: number): HeadPlace {
-  const name = tabularWidth(texts.name, '--font-group-heading', texts.name.length * 8.5 * 1.1)
+  const name = tabularWidth(texts.name, '--font-name', texts.name.length * 8.5 * 1.1)
   const counts = countWidth(texts.counts)
   const free = (left: number, right: number) =>
     left >= 0 &&

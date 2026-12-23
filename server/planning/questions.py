@@ -76,7 +76,8 @@ _OF_THESE = (
 )
 _ASKED = _PENDING + _OF_THESE
 #: The open holds of the same.
-_HOLDS = _FACTS + " WHERE r.status = 'pending' AND " + START_HOLD + _OF_THESE
+_HELD = _FACTS + " WHERE r.status = 'pending' AND " + START_HOLD
+_HOLDS = _HELD + _OF_THESE
 _BY_ITEM = " AND r.work_item_id IN (SELECT value FROM json_each(?))"
 _HISTORY = _FACTS + " WHERE " + OWNER_ASKED + _BY_ITEM
 _LIVE_EXECUTION = frozenset({"starting", "running"})
@@ -162,10 +163,15 @@ def open_on(
     `parameters` for its placeholders, such as the items a read of a space holds.
     """
 
-    escaped = where.replace("{", "{{").replace("}", "}}")
     at = request_model.now()
-    rows = _read(conn, f"{_PENDING} AND ({escaped})", tuple(parameters))
+    rows = _read(conn, f"{_PENDING} AND ({_escaped(where)})", tuple(parameters))
     return [row for row in rows if lapse(row, at) is None]
+
+
+def _escaped(where: str) -> str:
+    """A caller's condition, kept whole by the `format` that names the requests' table."""
+
+    return where.replace("{", "{{").replace("}", "}}")
 
 
 def asked(
@@ -194,6 +200,14 @@ def start_holds(
     """
 
     return _read(conn, _HOLDS, (json.dumps(sorted(set(spaces))), json.dumps(sorted(set(items)))))
+
+
+def start_holds_on(
+    conn: sqlite3.Connection, where: str, parameters: Sequence[object] = ()
+) -> list[sqlite3.Row]:
+    """The open holds of the goals and stages `where` keeps, a condition as `open_on` takes it."""
+
+    return _read(conn, f"{_HELD} AND ({_escaped(where)})", tuple(parameters))
 
 
 #: A question to the owner, by its id, answered, with the source of the call that gave

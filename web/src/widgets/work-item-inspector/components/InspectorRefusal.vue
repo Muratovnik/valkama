@@ -137,7 +137,7 @@ function force() {
 
 .refusal-title {
   color: var(--color-danger);
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 .refusal-steps {
@@ -154,7 +154,7 @@ function force() {
   gap: var(--space-1) var(--space-2);
   align-items: center;
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .refusal-reason {

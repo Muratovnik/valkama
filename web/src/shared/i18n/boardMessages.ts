@@ -14,8 +14,8 @@ export const boardMessages = {
     onlyOutside: 'All matches are outside the columns',
     revealCard: 'First · {state}',
     revealFirst: 'Go to the first card on the board',
-    columnWorking: 'Agents working on: {count}',
-    columnNoSignal: 'Activity unknown',
+    columnWorking: 'Agents: {count}',
+    columnNoSignal: 'Agents: ?',
     columnSignalHint: 'Activity data for this column is unavailable.',
     columnActivity:
       'Work detected on {working} of {total} cards in this stage. One session can hold several cards.',
@@ -79,8 +79,8 @@ export const boardMessages = {
     onlyOutside: 'Все совпадения вне колонок',
     revealCard: 'Первая · {state}',
     revealFirst: 'Перейти к первой карточке на доске',
-    columnWorking: 'Агенты выполняют: {count}',
-    columnNoSignal: 'Активность неизвестна',
+    columnWorking: 'Агенты: {count}',
+    columnNoSignal: 'Агенты: ?',
     columnSignalHint: 'Данные об активности в этой колонке недоступны.',
     columnActivity:
       'Признаки работы есть у {working} из {total} карточек на этом этапе. Одна сессия может держать несколько карточек.',

@@ -164,7 +164,7 @@ test('card and analytics previews cover their headers and cancel without splitti
   }
   await check(tabs.getByRole('tab', { name: /MAIN-264/u }))
   await page.locator('.nav-item.module-analytics').click()
-  await expect(page.locator('.context-bar:visible')).toBeVisible()
+  await expect(page.locator('.period-bar:visible')).toBeVisible()
   await check(tabs.getByRole('tab', { name: /Analytics/u }))
 })
 

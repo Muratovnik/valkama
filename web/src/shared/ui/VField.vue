@@ -140,7 +140,7 @@ const describedBy = computed(
   padding-block-end: var(--space-label-value);
   margin-block-end: calc(-1 * var(--space-label-value));
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 /* The error over the hint, as two rows of the field stand. */

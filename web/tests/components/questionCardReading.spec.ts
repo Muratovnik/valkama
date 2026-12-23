@@ -7,7 +7,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
@@ -17,6 +16,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answerField, asked, groupAsked, waitingWrite } from '../support/purposeQuestions.ts'
+import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -35,7 +35,7 @@ afterEach(() => {
 
 async function open(entry: InputRequestEntry) {
   vi.mocked(fetchInputRequests).mockResolvedValue(requestList([entry]))
-  const wrapper = mount(InputRequestsHub, {
+  const wrapper = mount(RequestsHost, {
     props: { open: true },
     attachTo: document.body,
     global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },

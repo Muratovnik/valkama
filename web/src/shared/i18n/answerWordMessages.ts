@@ -79,14 +79,14 @@ export const answerWordMessages = {
       },
       triage: {
         do: 'The goal is accepted, and agents can take the ticked findings at once.',
-        do_word: 'Agents do not take the findings until you press “Start” on the goal’s card.',
+        do_word: 'Agents do not take the findings until you press “Start”.',
         later: 'The goal waits with the ticked findings until the date you choose.',
         later_by: 'The goal waits with the ticked findings until {until}.',
         drop: 'The goal and the ticked findings are cancelled.',
       },
       goal: {
         do: 'The goal is accepted, and agents can take its tasks at once.',
-        do_word: 'Agents do not take the goal’s tasks until you press “Start” on its card.',
+        do_word: 'Agents do not take the goal’s tasks until you press “Start”.',
         later: 'The goal waits until the date you choose.',
         drop: 'The goal and the open work under it are cancelled.',
       },
@@ -213,14 +213,14 @@ export const answerWordMessages = {
       },
       triage: {
         do: 'Цель будет принята, и агенты смогут сразу взять отмеченные находки.',
-        do_word: 'Агенты не возьмут находки, пока вы не нажмёте «Начать» в карточке цели.',
+        do_word: 'Агенты не возьмут находки, пока вы не нажмёте «Начать».',
         later: 'Цель с отмеченными находками будет ждать выбранного срока.',
         later_by: 'Цель с отмеченными находками будет ждать до {until}.',
         drop: 'Цель и отмеченные находки будут отменены.',
       },
       goal: {
         do: 'Цель будет принята, и агенты смогут сразу взять её задачи.',
-        do_word: 'Агенты не возьмут задачи цели, пока вы не нажмёте «Начать» в её карточке.',
+        do_word: 'Агенты не возьмут задачи цели, пока вы не нажмёте «Начать».',
         later: 'Цель будет ждать выбранного срока.',
         drop: 'Цель и открытая работа под ней будут отменены.',
       },

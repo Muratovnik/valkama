@@ -43,6 +43,7 @@ import InspectorHindrances from '@/widgets/work-item-inspector/components/Inspec
 import InspectorHolderRows from '@/widgets/work-item-inspector/components/InspectorHolderRows.vue'
 import InspectorStateRow from '@/widgets/work-item-inspector/components/InspectorStateRow.vue'
 import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
+import { provideFactLinks } from '@/widgets/work-item-inspector/utils/provideFactLinks.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
 import MissingPlaces from '@/features/session-open/MissingPlaces.vue'
@@ -57,7 +58,6 @@ import type { FacetId } from '@/entities/work-item/utils/facets.ts'
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
-import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import RichText from '@/shared/ui/RichText.vue'
 
@@ -106,17 +106,18 @@ const ROW_FACETS: ReadonlySet<FacetId> = new Set([
   'state',
 ])
 const ROWS = FACET_ORDER.filter((facet) => ROW_FACETS.has(facet))
-const pairState = computed(
-  () => !isBlocked(props.item) && props.item.state?.category !== 'deferred',
+/** Stopped or put-off work says its state first, with why and with who holds it. */
+const stateLeads = computed(
+  () => isBlocked(props.item) || props.item.state?.category === 'deferred',
 )
 const rows = computed(() =>
-  pairState.value
-    ? ROWS
-    : ([
+  stateLeads.value
+    ? ([
         'state',
         'holder',
         ...ROWS.filter((facet) => facet !== 'state' && facet !== 'holder'),
-      ] as const),
+      ] as const)
+    : ROWS,
 )
 
 const { t, d } = useI18n()
@@ -170,21 +171,10 @@ const parentRow = computed(
   () => hasParent.value || (props.spaceReading && Boolean(props.item.parent_id)),
 )
 
-/**
- * An item of the card's space named in the facts — the parent, the blocker a reason waits on —
- * links as the layers above say it does, with its address and its hover card, and opens
- * through the host, which asks about a draft first and keeps the way back. The facts stand
- * above the card's body and outside its layer, so they bring this part of it with them.
- */
-provideReferenceLinks((reference, parent) => {
-  const link = parent(reference)
-  const own = props.item.reference
-  return link &&
-    reference.kind === 'work-item' &&
-    referenceSpaceKey(reference.value) === referenceSpaceKey(own)
-    ? { ...link, open: () => emit('open', reference.value) }
-    : link
-})
+provideFactLinks(
+  () => props.item.reference,
+  (reference) => emit('open', reference),
+)
 
 function when(value: string): string {
   const date = new Date(value)
@@ -197,11 +187,7 @@ defineExpose({ actionCell, requestMove })
 </script>
 
 <template>
-  <div
-    class="card-facts-block"
-    :class="{ 'pair-state': pairState }"
-  >
-    <!-- Each row is a label and its fact, laid into the block's columns; a row draws no box. -->
+  <div class="card-facts-block">
     <template
       v-for="facet in rows"
       :key="facet"
@@ -212,7 +198,6 @@ defineExpose({ actionCell, requestMove })
           :asking="asking"
           :busy="busy"
           :item="item"
-          :pair-state="pairState"
           :space-reading="spaceReading"
           :workflow="workflow"
           :writable="writable"
@@ -225,7 +210,7 @@ defineExpose({ actionCell, requestMove })
         v-else-if="facet === 'priority'"
         class="card-row card-priority-row"
         data-fact="priority"
-        :class="{ 'card-group-start': !pairState }"
+        :class="{ 'card-group-start': stateLeads }"
       >
         <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.priority') }}</span>
         <div class="card-row-value">
@@ -265,7 +250,7 @@ defineExpose({ actionCell, requestMove })
       </div>
       <div
         v-else-if="facet === 'labels' && labelsShown"
-        class="card-row"
+        class="card-row card-labels-row"
         data-fact="labels"
       >
         <span class="card-row-label">{{ t('workItem.labels') }}</span>
@@ -291,7 +276,7 @@ defineExpose({ actionCell, requestMove })
       />
       <div
         v-else-if="facet === 'parent' && parentRow"
-        class="card-row"
+        class="card-row card-parent-row"
         data-fact="parent"
       >
         <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.parent') }}</span>

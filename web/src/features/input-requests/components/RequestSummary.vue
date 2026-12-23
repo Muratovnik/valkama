@@ -224,7 +224,7 @@ function wordOf(field: InputRequestField) {
 
 .request-summary-counts {
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 
@@ -271,7 +271,7 @@ function wordOf(field: InputRequestField) {
 .request-summary-heading {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .request-summary-point {
@@ -281,7 +281,7 @@ function wordOf(field: InputRequestField) {
 }
 
 .request-summary-label {
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 .request-summary-word,

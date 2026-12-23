@@ -1,5 +1,6 @@
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 import { linkLabel } from '@/app/composables/useTranscriptPanes.ts'
+import { requestsSection } from '@/app/moduleViews.ts'
 
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
@@ -179,6 +180,9 @@ function workspaceIcon(row: Entry) {
 
 const isBoard = (row: Entry) =>
   row.kind === 'module' && row.route.module_id === 'planning' && row.route.scope.kind === 'space'
+
+/** «Needs my answer» keeps the question on show while a document it names is read beside it. */
+export const asks = (row?: Entry) => row?.kind === 'module' && requestsSection(row.route)
 
 export function boardKey(row: Entry, entries: readonly Entry[]) {
   return row.kind === 'card' && row.route.module_id === 'planning'

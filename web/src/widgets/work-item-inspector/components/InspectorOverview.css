@@ -51,9 +51,10 @@
 
 /* The step's words read as a description's do: left to the page, they stood at 16px. */
 .next-step-text {
+  max-inline-size: var(--size-reading-line);
   margin: 0;
   color: var(--color-text);
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 
@@ -80,7 +81,7 @@
    toggle together — a 7px hit target beside a sentence is a target nobody can
    use — while a reference in the text stays a link of its own. Both stand at
    the inline height of the action beside them rather than a form control's: at
-   the 40px every button inherits, a one-line step pushed the line naming its
+   the height every button inherits, a one-line step pushed the line naming its
    holder as far from it as the next step was, and its text stood above the box.
    That floor beats a stated height, so the height alone does not lift it.
    What it draws is the mark, so the mark stands on the list's edge, under the heading's first
@@ -117,9 +118,10 @@
 /* Its padding and this line height add up to the box's height, which centres the first
    line on the box however the text then wraps; the tighter line stood above it. */
 .step-text {
+  max-inline-size: var(--size-reading-line);
   padding-block: var(--space-1);
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 
   &.writable {
@@ -142,11 +144,11 @@
   flex-wrap: wrap;
   grid-column: 2;
   gap: 0 var(--space-3);
-  align-items: baseline;
+  align-items: center;
   min-width: 0;
   min-height: var(--size-control-inline);
   padding-bottom: var(--space-1);
-  margin-top: calc(-1 * var(--space-1));
+  margin-top: calc(-1 * var(--space-2));
   color: var(--color-text-tertiary);
   font: var(--font-detail);
 }
@@ -155,7 +157,7 @@
    its rhythm; what it says beside the holder is never cut, and the holder gives way. */
 .step-holder {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   min-width: 0;
   font: var(--font-detail);
   white-space: nowrap;

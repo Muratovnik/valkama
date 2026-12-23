@@ -2,14 +2,14 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
-import { paneOf, settled } from './documentBeside.ts'
+import { aCardAsking, LINK, linkIn } from './documentBackend.ts'
+import { openTheQuestion, paneOf, settled } from './documentBeside.ts'
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
 
 /**
  * A document opened from a text, in the built app with the real keyboard: from a card
- * into a workspace pane and from the questions waiting for an answer into a drawer.
+ * and from the questions waiting for an answer, into a workspace pane beside either.
  */
 
 function viewerOf(page: Page) {
@@ -53,29 +53,21 @@ test('from a card: beside it at 1100, at the anchor, and Escape comes back to th
   await expect(drawer).toBeVisible()
 })
 
-test('from the questions waiting for an answer: over the dialog, which stays', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 800 })
-  const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-  await page.keyboard.press('Escape')
-  await expect(drawer).toHaveCount(0)
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-  const hub = page.getByRole('dialog', { name: HUB_TITLE })
-  await expect(hub).toBeVisible()
-  const link = linkIn(hub, LINK)
+test('from the questions waiting for an answer: beside them, and Escape comes back to the link', async ({
+  page,
+}) => {
+  const { section, link } = await openTheQuestion(page, 1100)
   await link.focus()
   await page.keyboard.press('Enter')
-
-  const viewer = page.locator('.document-drawer')
-  await settled(viewer)
-  await expect(viewer.locator('.document-block.is-target')).toBeFocused()
+  const { pane, target } = paneOf(page)
+  await expect(target).toBeFocused()
   await requestedShot(page, 'questions-1100')
 
   await page.keyboard.press('Escape')
-  await expect(viewer).toHaveCount(0)
+  await expect(pane).toHaveCount(0)
   await expect(link).toBeFocused()
-  await expect(hub).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(hub).toHaveCount(0)
+  await expect(section).toBeVisible()
 })
 
 test('a line leads to its block, and links lead on and back to the same place', async ({

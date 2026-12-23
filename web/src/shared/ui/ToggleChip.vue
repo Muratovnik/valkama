@@ -67,11 +67,11 @@ const mark = computed(() => {
   flex: 0 0 auto;
   gap: var(--space-1);
   align-items: center;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   padding: 0 var(--space-3);
   border: 0;
   color: var(--color-text-muted);
-  font: var(--font-control);
+  font: var(--font-name);
   white-space: nowrap;
   background: var(--color-control-surface);
   border-radius: var(--radius-control);

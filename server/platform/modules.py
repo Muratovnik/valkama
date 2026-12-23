@@ -1,7 +1,8 @@
 """The modules this build ships, declared in code: the ``valkama-modules`` wire.
 
-Planning, Analytics, Agent decisions, Volumes, Memory and Settings are the product. Analytics is
-where agent work's usage is read -- time, tokens, an API-price estimate, subscription quota.
+Planning, Needs my answer, Analytics, Agent decisions, Volumes, Memory and Settings are the
+product. Analytics is where agent work's usage is read -- time, tokens, an API-price estimate,
+subscription quota.
 Its read model `analytics.usage` is `GET /api/analytics/usage`; `analytics.quota`, each
 account's quota windows now, is `GET /api/analytics/quota`, and one of its past windows
 `GET /api/analytics/quota/window`; `analytics.uses`, how often
@@ -11,6 +12,9 @@ Which of them exist is decided here, by the build, and nowhere else: no store ro
 records it and nothing turns one off. The list used to be rows in `platform_modules` that the Kernel seeded
 and Settings toggled; that table is still declared in `core` only so an
 existing store opens unchanged, and no code reads or writes it.
+
+Needs my answer (`requests`) is where a person answers what waits for them: the questions of
+`planning.requests`, served as `GET /api/planning/requests`, of every space or of one.
 
 Agent decisions is where the decisions agents took are read: the summary model
 `planning.decisions`, served as `GET /api/planning/decisions`.
@@ -162,6 +166,24 @@ _MODULES = (
         [],
     ),
     _module(
+        "requests",
+        "work",
+        "requests.title",
+        "message-square",
+        # Where the reader is and what it is narrowed to: web `requestsAddress.ts`.
+        ["section", "question", "kind", "labels", "own"],
+        ["planning.requests"],
+        ["planning.requests"],
+        ["module.requests.answer"],
+        ["module.requests.answer"],
+        ["requests"],
+        [],
+        ["project"],
+        [],
+        [],
+        [],
+    ),
+    _module(
         "analytics",
         "understand",
         "platform.modules.analytics",
@@ -282,7 +304,7 @@ _MODULES = (
 #: When the module list above last changed. A registration is never changed at
 #: runtime any more, so this is the one `updated_at` every registration reports;
 #: move it with a change to the list or to a manifest.
-DECLARED_AT = "2026-12-22T12:00:00Z"
+DECLARED_AT = "2026-12-22T18:00:00Z"
 
 
 def _registration(manifest: dict) -> dict:

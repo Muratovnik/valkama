@@ -118,7 +118,7 @@ function toggle(current: boolean) {
    control's weight rather than a heading's. */
 .toggle-state {
   min-width: 92px;
-  font: var(--font-field-label);
+  font: var(--font-name);
   text-align: left;
 }
 

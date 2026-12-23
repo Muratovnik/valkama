@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
@@ -15,6 +15,54 @@ interface ChainCard {
   readonly writable: boolean
 }
 
+/** One scope of the chain as last read, and whether that read runs or failed. */
+export interface ChainReading {
+  readonly chain: WorkItemChain | null
+  readonly failed: boolean
+  readonly loading: boolean
+  readonly load: () => Promise<void>
+}
+
+/**
+ * One scope of a root's chain, read while `root` names an item and again as `again` moves. A
+ * refresh keeps the last answer on screen; another root, or none, drops it.
+ */
+function useScopeRead(scope: ChainScope, root: () => string, again: () => unknown): ChainReading {
+  const answer = shallowRef<WorkItemChain | null>(null)
+  const loading = ref(false)
+  const failed = ref(false)
+  let identity = ''
+  let controller: AbortController | undefined
+
+  async function load() {
+    const id = root()
+    controller?.abort()
+    if (id !== identity) {
+      identity = id
+      answer.value = null
+      failed.value = false
+    }
+    loading.value = id !== ''
+    if (!id) return
+    const current = new AbortController()
+    controller = current
+    try {
+      const next = await fetchWorkItemChain(id, scope, current.signal)
+      if (current.signal.aborted) return
+      answer.value = next
+      failed.value = false
+    } catch {
+      if (!current.signal.aborted) failed.value = true
+    } finally {
+      if (!current.signal.aborted) loading.value = false
+    }
+  }
+
+  watch([root, again], () => void load(), { immediate: true })
+  onBeforeUnmount(() => controller?.abort())
+  return reactive({ chain: answer, failed, load, loading })
+}
+
 /**
  * The chain an open item heads, read once per open and again on every refresh
  * the inspector itself takes (`refreshToken`), so the card's composition is never
@@ -26,41 +74,62 @@ interface ChainCard {
  * The chain is keyed by the item's own id, which only the loaded record carries,
  * so the root is empty until the card has its item, and stays empty for an item
  * of an attached store, whose chain the endpoint cannot read: a card that is not
- * `writable`. It is read once per root and once per refresh, never twice for one
+ * `writable`. Each scope is read once per root and once per refresh, never twice for one
  * answer.
  *
  * A goal or a stage is read first as its contents, the work under it, and a task as its
  * chain, what grew from it: a task holds no work, so its contents are always empty. The
- * reader's choice, or the one Back or an address brings, holds over that.
+ * reader's choice, or the one Back or an address brings, holds over that. The contents of a
+ * goal or a stage are read whichever scope the reader chose, since the card's head says from
+ * them how much is left (`contents`).
  */
 export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: ChainCard) {
   const item = () => (card.writable ? record.value : null)
   const root = () => item()?.work_item_id ?? ''
-  const answer = shallowRef<{ chain: WorkItemChain; id: string; scope: ChainScope } | null>(null)
-  let identity = ''
+  const isContainer = () => {
+    const read = item()
+    return read !== null && WORK_ITEM_TREE.isContainer(read)
+  }
   const chosen = ref<ChainScope | null>(null)
   const scope = computed<ChainScope>({
-    get: () => {
-      const read = item()
-      return chosen.value ?? (read && WORK_ITEM_TREE.isContainer(read) ? 'tree' : 'chain')
-    },
+    get: () => chosen.value ?? (isContainer() ? 'tree' : 'chain'),
     set: (next) => {
       chosen.value = next
     },
   })
+  const again = () => card.refreshToken
+  const reads = {
+    tree: useScopeRead(
+      'tree',
+      () => (isContainer() || scope.value === 'tree' ? root() : ''),
+      again,
+    ),
+    chain: useScopeRead('chain', () => (scope.value === 'chain' ? root() : ''), again),
+  }
+  const shown = computed(() => reads[scope.value])
   /** The space the root stands in, which the reader's folds of its contents are kept by. */
   const space = computed(() => item()?.planning_space_id ?? '')
-  const loading = ref(false)
-  const failed = ref(false)
-  const sameItem = computed(() => (answer.value?.id === root() ? answer.value : null))
-  const chain = computed(() =>
-    sameItem.value?.scope === scope.value ? sameItem.value.chain : null,
+  const loading = computed(() => shown.value.loading)
+  const failed = computed(() => shown.value.failed)
+  const chain = computed(() => shown.value.chain)
+
+  /** The root as the latest answer of either scope gave it, for the item now open. */
+  const seen = shallowRef<{ id: string; root: WorkItemChain['root'] } | null>(null)
+  watch(
+    [() => reads.tree.chain, () => reads.chain.chain],
+    (next, previous) => {
+      const latest = next.find((one, index) => one && one !== previous[index])
+      if (latest) seen.value = { id: root(), root: latest.root }
+    },
+    { flush: 'sync' },
   )
-  const lastRoot = computed(() => sameItem.value?.chain.root ?? null)
-  let lastRequestedScope: ChainScope | undefined
-  /** Nothing more is coming: the section stands as tall as it will. */
+  const lastRoot = computed(() => (seen.value?.id === root() ? seen.value.root : null))
+
+  /** Nothing more is coming: the card stands as tall as it will. */
   const answered = computed(
-    () => !loading.value && (root() === '' || chain.value !== null || failed.value),
+    () =>
+      !Object.values(reads).some((read) => read.loading) &&
+      (root() === '' || chain.value !== null || failed.value),
   )
   /**
    * Show the chain for known work or a failure the reader can retry.
@@ -71,52 +140,32 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
     if (lastRoot.value) return lastRoot.value.totals.chain > 0
     return answered.value ? false : null
   })
-  let generation = 0
-  let controller: AbortController | undefined
 
-  function cancel() {
-    generation += 1
-    controller?.abort()
-    controller = undefined
-  }
-
-  async function load() {
-    const id = root()
-    const requestedScope = scope.value
-    if (id !== identity || requestedScope !== lastRequestedScope) failed.value = false
-    lastRequestedScope = requestedScope
-    if (id !== identity) {
-      identity = id
-      answer.value = null
-    }
-    cancel()
-    if (!id) {
-      loading.value = false
-      return
-    }
-    const current = generation
-    controller = new AbortController()
-    loading.value = true
-    try {
-      const next = await fetchWorkItemChain(id, requestedScope, controller.signal)
-      if (current !== generation) return
-      answer.value = { chain: next, id, scope: requestedScope }
-      failed.value = false
-    } catch {
-      if (current === generation) failed.value = true
-    } finally {
-      if (current === generation) loading.value = false
-    }
-  }
-
-  /** Another reading of the same root, which is a different question to the server. */
+  /**
+   * Another reading of the same root, which is a different question to the server: the contents
+   * kept for the head are asked again as they are shown.
+   */
   function setScope(next: ChainScope) {
     if (next === scope.value) return
     scope.value = next
+    if (next === 'tree' && isContainer()) void reads.tree.load()
   }
 
-  watch([root, scope, () => card.refreshToken], () => void load(), { immediate: true })
+  const load = () => shown.value.load()
+  /** The work under a goal or a stage, whichever scope is shown; null for a task. */
+  const contents = computed(() => (root() && isContainer() ? reads.tree : null))
 
-  onBeforeUnmount(cancel)
-  return { answered, chain, failed, grown, lastRoot, load, loading, scope, setScope, space }
+  return {
+    answered,
+    chain,
+    contents,
+    failed,
+    grown,
+    lastRoot,
+    load,
+    loading,
+    scope,
+    setScope,
+    space,
+  }
 }

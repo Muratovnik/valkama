@@ -11,6 +11,7 @@ import type { Locator, Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { asked, crowdedField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
@@ -41,45 +42,53 @@ const innerLeft = (box: Locator) =>
     ),
   )
 
-async function openQuestions(page: Page, width: number) {
+async function openNewTask(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 })
-  const { drawer } = await openQuestion(page, [asked({ fields: [crowdedField] })])
-  await page.keyboard.press('Escape')
-  await expect(drawer).toHaveCount(0)
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  await expect(dialog.locator('.request-option').first()).toBeVisible()
+  await installBackend(page)
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+  await page.getByRole('button', { name: 'New task' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New task' })
   await expect(dialog).toHaveCSS('transform', 'none')
   return dialog
 }
 
-test('on a phone the questions take the whole width, and an option its share of it', async ({
+test('on a phone a dialog takes the whole width, with one inset for its head and body', async ({
   page,
 }) => {
-  const dialog = await openQuestions(page, 390)
+  const dialog = await openNewTask(page, 390)
   expect(await across(dialog)).toEqual({ left: 0, width: 390 })
   const frame = dialog.locator('.dialog-frame')
   await expect(frame).toHaveCSS('border-radius', '0px')
-  // Head, body and foot keep one inset, so the title stands over the first line of the list.
+  // The title stands over the first line of the body.
   const body = dialog.locator('.dialog-frame-body')
   expect(await contentLeft(body)).toBe((await innerLeft(frame)) + 16)
-  const title = await across(dialog.getByRole('heading', { name: 'Needs my answer' }))
+  const title = await across(dialog.getByRole('heading', { name: 'New task' }))
   expect(title.left).toBe(await contentLeft(body))
-  // What an option says has most of the window, not half of it.
-  const text = await across(dialog.locator('.request-option-line').first())
-  expect(text.width).toBeGreaterThanOrEqual(260)
 })
 
-test('in a wide window the questions float at their own width, inset as before', async ({
-  page,
-}) => {
-  const dialog = await openQuestions(page, 1500)
-  expect(await across(dialog)).toEqual({ left: 430, width: 640 })
+test('in a wide window a dialog floats in the middle, inset as before', async ({ page }) => {
+  const dialog = await openNewTask(page, 1500)
+  const { left, width } = await across(dialog)
+  expect(width).toBeLessThan(1500)
+  expect(left).toBe(Math.round((1500 - width) / 2))
   const frame = dialog.locator('.dialog-frame')
   await expect(frame).toHaveCSS('border-radius', '10px')
   expect(await contentLeft(dialog.locator('.dialog-frame-body'))).toBe(
     (await innerLeft(frame)) + 24,
   )
+})
+
+test('on a phone the questions take the whole width, and what an option says has most of it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { drawer } = await openQuestion(page, [asked({ fields: [crowdedField] })])
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  const section = await firstOnShow(await openRequests(page))
+  expect(await across(section)).toEqual({ left: 0, width: 390 })
+  const text = await across(section.locator('.request-option-line').first())
+  expect(text.width).toBeGreaterThanOrEqual(260)
 })
 
 test('on a phone the finder takes the width too, and still stands just under the top', async ({
@@ -101,12 +110,7 @@ test('in a narrow window two fields side by side keep their inputs level, whatev
   page,
 }) => {
   // The project and the labels share a row at every width, each named above its input.
-  await page.setViewportSize({ width: 560, height: 844 })
-  await installBackend(page)
-  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-  await page.getByRole('button', { name: 'New task' }).click()
-  const dialog = page.getByRole('dialog', { name: 'New task' })
-  await expect(dialog).toHaveCSS('transform', 'none')
+  const dialog = await openNewTask(page, 560)
   const project = await dialog.getByRole('combobox', { name: 'Project' }).boundingBox()
   const labels = await dialog.locator('.combo-box').first().boundingBox()
   expect(project?.x ?? 0).toBeLessThan(labels?.x ?? 0)

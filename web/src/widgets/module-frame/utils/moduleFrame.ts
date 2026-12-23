@@ -2,6 +2,7 @@ import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
 
 export const MODULE_FRAME_SCROLL_OWNER = 'module-frame' as const
 const MODULE_FRAME_MODULES = [
+  'requests',
   'sessions',
   'improvements',
   'analytics',

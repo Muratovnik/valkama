@@ -427,7 +427,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
 }
 
 .executor-exchange-label {
-  font: var(--font-field-label);
+  font: var(--font-name);
 
   &:not(:first-child) {
     margin-block-start: var(--space-2);

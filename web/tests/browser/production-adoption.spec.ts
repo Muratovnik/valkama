@@ -7,6 +7,7 @@ import { present } from '../support/present.ts'
 import { installBackend } from './backend.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
+import { firstOnShow, openRequests, requestsRow } from './inboxPage.ts'
 import { installInputRequestBackend } from './inputRequestBackend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import {
@@ -134,7 +135,7 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
   const requests = await installInputRequestBackend(page)
   await page.goto('/')
   // The top bar centres the icon and the count together, without squeezing the glyph.
-  const opener = page.getByRole('button', { name: /^Needs my answer/ })
+  const opener = requestsRow(page)
   await expect(opener.locator('.action-count')).toHaveText('1')
   const [box, glyph, count] = await Promise.all(
     [opener, opener.locator('svg'), opener.locator('.action-count')].map(async (part) =>
@@ -149,19 +150,18 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
     expect(part.y).toBeGreaterThanOrEqual(box.y)
   }
   await expect(opener.locator('.action-count')).toHaveCSS('font-weight', '600')
-  await opener.click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  const choice = dialog.getByRole('radiogroup', { name: /Should deployment proceed\?/u })
+  const section = await firstOnShow(await openRequests(page))
+  const choice = section.getByRole('radiogroup', { name: /Should deployment proceed\?/u })
   const no = choice.getByRole('radio', { name: 'No', exact: true })
   // Yes and No only: a comment, not a row of its own, stands for the person's own option.
   await expect(choice.getByRole('radio')).toHaveCount(2)
   await expect(choice.getByRole('radio', { checked: true })).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await section.getByRole('button', { name: 'Send', exact: true }).click()
   // The refusal stands at the field, which takes focus, and brings no second Refresh.
   await expect(choice).toHaveAttribute('aria-invalid', 'true')
   await expect(choice).toHaveAccessibleDescription('Choose Yes or No.')
   await expect(choice.getByRole('radio', { name: 'Yes', exact: true })).toBeFocused()
-  await expect(dialog.getByRole('button', { name: /^(Refresh|Check status)$/ })).toHaveCount(1)
+  await expect(section.getByRole('button', { name: /^(Refresh|Check status)$/ })).toHaveCount(1)
   expect(requests.writes).toEqual([])
   // One key answers it, and the message leaves with the fix.
   await page.keyboard.press('ArrowDown')
@@ -170,20 +170,18 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
   await expectNoSilentClipping(page, 'Question at 390px')
   await page.screenshot({ path: testInfo.outputPath('question-narrow.png') })
   // Passing the two alternatives must leave the explicit No intact until Send.
-  await tabToSend(dialog)
+  await tabToSend(section)
   await expect(no).toBeChecked()
   expect(requests.writes).toEqual([])
   await page.keyboard.press('Enter')
-  await expect(dialog.locator('.request-state')).toContainText('You answered')
-  await expect(dialog.locator('.request-option.is-chosen')).toContainText('No')
+  await expect(section.locator('.request-state')).toContainText('You answered')
+  await expect(section.locator('.request-option.is-chosen')).toContainText('No')
   // Nothing is left to answer: focus stays on the card just answered, described by how
   // it ended, with its ring showing, rather than on the count line at the top.
-  const answered = dialog.locator('.request-card')
+  const answered = section.locator('.request-card')
   await expect(answered).toBeFocused()
   await expect(answered).toHaveCSS('outline-style', 'solid')
-  await expect(
-    dialog.getByText('Waiting for an answer: 0 — the blocks of questions below have closed.'),
-  ).toBeVisible()
+  await expect(section.getByText('No questions left to answer.')).toBeVisible()
   expect(requests.writes).toEqual([
     {
       data_scope_id: spaceRef.data_scope_id,
@@ -194,14 +192,16 @@ test('a required boolean remains unanswered until No is submitted and confirmed'
       answers: { proceed: false },
     },
   ])
-  await dialog.getByRole('button', { name: 'Close questions', exact: true }).click()
-  await page.getByRole('button', { name: /^Needs my answer/ }).click()
+  await page.getByRole('button', { name: 'Close Needs my answer', exact: true }).click()
+  await expect(section).toHaveCount(0)
+  await openRequests(page)
   // Read again with nothing of the reader on it, it stands under «Answered in the last day», folded.
-  await dialog.getByRole('button', { name: /^Answered in the last day/u }).click()
-  await expect(dialog.locator('.request-state')).toContainText('You answered')
-  await expect(dialog.locator('.request-option.is-chosen')).toContainText('No')
+  await section.getByRole('button', { name: /^Answered in the last day/u }).click()
+  await section.locator('.request-row').click()
+  await expect(section.locator('.request-state')).toContainText('You answered')
+  await expect(section.locator('.request-option.is-chosen')).toContainText('No')
   // The number in the head of the block is the way to its task.
-  await dialog.locator('.request-header').getByRole('link').click()
+  await section.locator('.request-header').getByRole('link').click()
   const inCard = page.locator('.drawer .request-card')
   await expect(inCard.locator('.request-state')).toContainText('You answered')
   await page.reload()
@@ -218,9 +218,8 @@ for (const status of [409, 503]) {
     const requests = await installInputRequestBackend(page)
     requests.failNext(status)
     await page.goto('/')
-    await page.getByRole('button', { name: /^Needs my answer/ }).click()
-    const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-    const card = dialog.locator('.request-card')
+    const section = await firstOnShow(await openRequests(page))
+    const card = section.locator('.request-card')
     const no = card.getByRole('radio', { name: 'No', exact: true })
     await no.check()
     await card.getByRole('button', { name: 'Send', exact: true }).click()
@@ -229,8 +228,9 @@ for (const status of [409, 503]) {
     await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
     await card.getByRole('button', { name: 'Check status', exact: true }).click()
     await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
-    await dialog.getByRole('button', { name: 'Close questions', exact: true }).click()
-    await page.getByRole('button', { name: /^Needs my answer/ }).click()
+    await page.getByRole('button', { name: 'Close Needs my answer', exact: true }).click()
+    await expect(section).toHaveCount(0)
+    await openRequests(page)
     await expect(no).toBeChecked()
     await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
     await card.getByRole('button', { name: 'Send', exact: true }).click()

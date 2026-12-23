@@ -1,8 +1,8 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { aCardAsking, HUB_TITLE, LINK, linkIn } from './documentBackend.ts'
-import { openBesideCard, paneOf, settled, shot } from './documentBeside.ts'
+import { LINK, linkIn } from './documentBackend.ts'
+import { openBesideCard, openTheQuestion, paneOf, settled, shot } from './documentBeside.ts'
 import { EDITOR } from './documentEditorPlan.ts'
 import { addressOf, openPage } from './documentPageSurface.ts'
 import { test } from './test.ts'
@@ -111,31 +111,11 @@ test('beside a card: Refresh to a deleted file keeps focus on the title, under t
 
 test.describe('the editor is offered in every host, and for a file too large to show', () => {
   test('beside the questions waiting for an answer', async ({ page }) => {
-    await page.setViewportSize({ width: 1500, height: 900 })
-    const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-    await page.keyboard.press('Escape')
-    await expect(drawer).toHaveCount(0)
-    await page.getByRole('button', { name: /^Needs my answer/u }).click()
-    const hub = page.getByRole('dialog', { name: HUB_TITLE })
-    await settled(hub)
-    await linkIn(hub, LINK).click()
+    const { link } = await openTheQuestion(page)
+    await link.click()
     const { pane, target } = paneOf(page)
     await expect(target).toBeFocused()
     await expect(pane.getByRole('button', { name: EDITOR, exact: true })).toBeVisible()
-  })
-
-  test('over the questions waiting for an answer', async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 800 })
-    const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-    await page.keyboard.press('Escape')
-    await expect(drawer).toHaveCount(0)
-    await page.getByRole('button', { name: /^Needs my answer/u }).click()
-    const hub = page.getByRole('dialog', { name: HUB_TITLE })
-    await settled(hub)
-    await linkIn(hub, LINK).click()
-    const viewer = page.locator('.document-drawer')
-    await settled(viewer)
-    await expect(viewer.getByRole('button', { name: EDITOR, exact: true })).toBeVisible()
   })
 
   test('on the page of a file too large to show', async ({ page }) => {

@@ -6,7 +6,17 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
-import { chooseInMenu, inboxMenu, inboxTab } from './inboxPage.ts'
+import {
+  chooseInMenu,
+  firstOnShow,
+  inboxMenu,
+  inboxTab,
+  leaveQuestion,
+  requestsRow,
+  requestsSection,
+  showList,
+  showQuestion,
+} from './inboxPage.ts'
 import { IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
 import { openedLinks } from './openSessionPage.ts'
 import {
@@ -28,7 +38,6 @@ test.describe('space ownership across a shared project', () => {
       height: 844,
       theme: 'dark',
       space: 'Разработка и сопровождение клиентских приложений',
-      title: 'Ждут моего ответа',
       own: 'Вопросы в пространстве «Разработка и сопровождение клиентских приложений»',
       only: 'Только карточки этого пространства',
       back: /Показать вопросы всех пространств/u,
@@ -39,14 +48,13 @@ test.describe('space ownership across a shared project', () => {
       height: 720,
       theme: 'light',
       space: 'Development and maintenance of customer applications',
-      title: 'Needs my answer',
       own: 'Questions in Development and maintenance of customer applications',
       only: 'Only this space’s own cards',
       back: /Show every space’s questions/u,
     },
   ] as const) {
     test(`${sample.locale} keeps each question in its own space`, async ({ page }) => {
-      const { locale, width, height, theme, space, title, own, only, back } = sample
+      const { locale, width, height, theme, space, own, only, back } = sample
       await page.setViewportSize({ width, height })
       await page.emulateMedia({ colorScheme: theme })
       await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
@@ -89,24 +97,26 @@ test.describe('space ownership across a shared project', () => {
         })
       })
       await page.goto(portfolio)
-      const hub = page.getByRole('dialog', { name: title })
-      await page.getByRole('button', { name: new RegExp(title, 'u') }).tap()
-      await expect(hub.locator('[data-request-waiting]')).toHaveCount(2)
+      const hub = requestsSection(page)
+      await requestsRow(page).tap()
+      await expect(hub.locator('.request-row')).toHaveCount(2)
       await chooseInMenu(hub, 'space', space)
-      await expect(hub.locator('[data-request-waiting]')).toHaveCount(2)
+      await expect(hub.locator('.request-row')).toHaveCount(2)
       await inboxMenu(hub).tap()
       await page.getByRole('menuitemcheckbox', { name: only }).tap()
       await expect(hub.getByText(own)).toBeVisible()
-      await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
-      await expect(hub.getByText('Keep original?')).toBeVisible()
+      await expect(hub.locator('.request-row')).toHaveCount(1)
+      await firstOnShow(hub)
+      await expect(hub.locator('.request-prompt')).toHaveText('Keep original?')
+      await showList(hub)
       expect(await hub.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
       await hub.getByRole('button', { name: back }).tap()
       await expect(hub.getByText(own)).toHaveCount(0)
-      await expect(hub.locator('[data-request-waiting]')).toHaveCount(2)
-      await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: new RegExp(title, 'u') }).click()
+      await expect(hub.locator('.request-row')).toHaveCount(2)
+      await page.goBack()
+      await requestsRow(page).click()
       await expect(hub.locator('[data-part="scope"]')).toHaveCount(0)
-      await expect(hub.getByText('Choose another?')).toBeVisible()
+      await showQuestion(hub, 'Choose another?')
     })
   }
 })
@@ -196,8 +206,8 @@ test('retry saves the opened turn without reopening it or answering a question',
     return route.fulfill({ json: { items: [{ ...turn, ...row }], has_more: false } })
   })
   await page.goto(portfolio)
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-  const hub = page.getByRole('dialog', { name: 'Needs my answer' })
+  await requestsRow(page).click()
+  const hub = requestsSection(page)
   await expect(inboxTab(hub, 'news')).toHaveText('New 1')
   await inboxTab(hub, 'news').click()
   const first = hub.getByRole('listitem').filter({ hasText: 'First turn' })
@@ -210,7 +220,7 @@ test('retry saves the opened turn without reopening it or answering a question',
   const receipt = { event_id: 31, session: IN_DESKTOP }
   expect(receipts).toEqual([receipt, receipt])
   await inboxTab(hub, 'answer').click()
-  await expect(hub.locator('[data-request-waiting]')).toHaveCount(1)
+  await expect(hub.locator('.request-row')).toHaveCount(1)
   expect(requests.writes).toHaveLength(0)
 })
 
@@ -220,7 +230,7 @@ for (const size of [
 ]) {
   const { width } = size
 
-  test(`the menu narrows the window to a space, with what is new one tab away at ${width}`, async ({
+  test(`the menu narrows the questions to a space, with what is new one tab away at ${width}`, async ({
     page,
   }, info) => {
     await page.setViewportSize(size)
@@ -229,7 +239,7 @@ for (const size of [
     await expect(cards).toHaveCount(8)
     const main = cards.first()
     await expect(main.locator('.space-key')).toHaveText('MAIN')
-    const inbox = page.getByRole('button', { name: /^Needs my answer/u })
+    const inbox = requestsRow(page)
     await expect(inbox).toBeInViewport({ ratio: 1 })
     const details = main.getByRole('button', { name: 'Space contents' })
     await details.click()
@@ -238,10 +248,18 @@ for (const size of [
     await expect(page.locator('[data-part="new-space"]')).toBeVisible()
     await page.screenshot(shot(info, `waiting-${width}.png`))
     await inbox.press('Enter')
-    const hub = page.getByRole('dialog', { name: 'Needs my answer' })
+    const hub = requestsSection(page)
+    await expect(hub).toBeVisible()
+    // The rail stays beside the tab it opened, and so does the keyboard on it, there and back.
+    await expect(inbox).toBeFocused()
+    await page.goBack()
+    await expect(details).toBeVisible()
+    await expect(inbox).toBeFocused()
+    await inbox.press('Enter')
     const selected = hub.getByRole('tab', { selected: true })
     await expect(selected).toHaveText('Answer 1')
     await chooseInMenu(hub, 'space', 'Main')
+    await firstOnShow(hub)
     const choice = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
     await expect(choice).toBeVisible()
     const scope = requests.reads
@@ -250,6 +268,7 @@ for (const size of [
     expect(scope?.get('data_scope_id')).toBe(spaceRef.data_scope_id)
     expect(scope?.get('space_key')).toBe('MAIN')
     expect(scope?.get('other_spaces')).toBe('true')
+    await showList(hub)
     await expect(hub.getByText('On the board of Main')).toBeVisible()
     await inboxTab(hub, 'news').click()
     await expect(hub.getByText('No unopened turn results.')).toBeVisible()
@@ -259,41 +278,42 @@ for (const size of [
       .click()
     await expect(hub.locator('[data-part="scope"]')).toHaveCount(0)
     expect(scope?.has('project_id')).toBe(false)
+    await firstOnShow(hub)
     await choice.check()
     await send(hub).click()
     await expect(hub.locator('.request-state')).toContainText('You answered')
     expect(requests.writes).toHaveLength(1)
-    await page.keyboard.press('Escape')
+    const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+    const home = tabs.getByRole('tab', { name: 'Spaces', exact: true })
+    await home.click()
     await expect(hub).toBeHidden()
-    await expect(inbox).toBeFocused()
     const resume = main.getByRole('button', { name: 'Open space MAIN' })
     await inbox.click()
+    await leaveQuestion(hub)
     await expect(selected).toHaveText('Answer 0')
     await inboxTab(hub, 'news').click()
     await expect(selected).toHaveText('New 0')
     await expect(hub.getByText('No unopened turn results.')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(inbox).toBeFocused()
-    await page.getByRole('button', { name: /^Needs my answer/u }).click()
-    await expect(selected).toHaveText('Answer 0')
-    await page.keyboard.press('Escape')
+    // The tab is left as it stood: what is new is still on show.
+    await home.click()
+    await inbox.click()
+    await expect(selected).toHaveText('New 0')
+    await expect(tabs.getByRole('tab', { name: 'Needs my answer', exact: true })).toHaveCount(1)
+    await home.click()
     await resume.click()
     const filter = page.getByRole('combobox', { name: 'Filter work' })
     await filter.fill('MAIN-264')
     await inbox.click()
     await expect(hub).toBeVisible()
-    await page.keyboard.press('Escape')
+    await page.goBack()
     await expect(filter).toHaveValue('MAIN-264')
-    await page
-      .getByRole('tablist', { name: 'Open tabs' })
-      .getByRole('tab', { name: 'Spaces', exact: true })
-      .click()
+    await home.click()
     await resume.click()
     await expect(filter).toHaveValue('MAIN-264')
   })
 }
 
-test('«Awaiting answer» on a card opens the window on that space and a zero takes no row', async ({
+test('«Awaiting answer» on a card opens the questions of that space and a zero takes no row', async ({
   page,
 }) => {
   const requests = await waitingLast(page)
@@ -303,14 +323,18 @@ test('«Awaiting answer» on a card opens the window on that space and a zero ta
   const row = main.locator('[data-number="waiting_owner"]')
   await expect(row).toHaveAccessibleName('Awaiting answer (1) · Open what waits for you in MAIN')
   await row.press('Enter')
-  const hub = page.getByRole('dialog', { name: 'Needs my answer' })
+  const hub = requestsSection(page)
   await expect(hub.getByText('On the board of Main')).toBeVisible()
   await expect(hub.getByRole('tab', { selected: true })).toHaveText('Answer 1')
   const read = requests.reads
     .map((raw) => new URLSearchParams(raw))
     .find((query) => query.get('scope_kind') === 'space')
   expect([read?.get('space_key'), read?.get('other_spaces')]).toEqual(['MAIN', 'true'])
-  await page.keyboard.press('Escape')
+  // The keyboard's place went out of sight with the page, so its own tab takes it, and the page's
+  // tab gives it back to what opened the section.
+  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
+  await expect(tabs.getByRole('tab', { name: /^Needs my answer/u })).toBeFocused()
+  await tabs.getByRole('tab', { name: 'Spaces', exact: true }).click()
   await expect(row).toBeFocused()
 })
 
@@ -321,8 +345,16 @@ test('a card unfolds alone and the others keep the height they rest at', async (
   await expect(cards).toHaveCount(8)
   const heights = () =>
     cards.evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().height)))
+  /** How many heights each row of cards holds: one where they stand level. */
+  const shapes = () =>
+    cards.evaluateAll((all) => {
+      const boxes = all.map((card) => card.getBoundingClientRect())
+      return [...new Set(boxes.map(({ top }) => top))].map(
+        (row) => new Set(boxes.filter(({ top }) => top === row).map(({ height }) => height)).size,
+      )
+    })
   const rest = await heights()
-  expect(new Set(rest).size).toBe(1)
+  expect(await shapes()).toEqual([1, 1, 1])
   const main = cards.first()
   await main.getByRole('button', { name: 'Space contents' }).click()
   await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
@@ -331,13 +363,9 @@ test('a card unfolds alone and the others keep the height they rest at', async (
   expect(others).toEqual(rest.slice(1))
   // Narrower, the cards rest at another height, and still the open one alone stands taller.
   await page.setViewportSize({ width: 900, height: 900 })
-  const shapes = async () => {
-    const [first, ...rows] = await heights()
-    return { alone: first > rows[0], heights: new Set(rows).size }
-  }
-  await expect.poll(shapes).toEqual({ alone: true, heights: 1 })
+  await expect.poll(shapes).toEqual([2, 1, 1, 1])
   await main.getByRole('button', { name: 'Space contents' }).click()
-  await expect.poll(async () => new Set(await heights()).size).toBe(1)
+  await expect.poll(shapes).toEqual([1, 1, 1, 1])
 })
 
 test('a status opens its board filter and reset brings the other categories back', async ({

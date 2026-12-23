@@ -60,7 +60,7 @@ const passThrough = { template: '<div><slot /></div>' }
 const drawerFrame = {
   // The frame's head apart from its content.
   template:
-    '<div><div class="frame-head"><slot name="identity" /><slot name="title" /><slot name="controls" /><slot name="facts" /><slot name="notices" /><slot name="tabs" /></div><slot /></div>',
+    '<div><div class="frame-head"><slot name="identity" /><slot name="title" /><slot name="controls" /><slot name="facts" /><slot name="properties" /><slot name="notices" /><slot name="tabs" /></div><slot /></div>',
   methods: {
     holdFocus() {},
     position: () => 0,

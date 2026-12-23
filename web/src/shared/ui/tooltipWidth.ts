@@ -23,7 +23,7 @@ function tokens() {
  */
 export function hintWidth(lines: readonly string[]): number {
   const { px, font } = tokens()
-  const note = font('--font-note')
+  const note = font('--font-detail')
   return Math.max(0, ...lines.map((line) => drawnWidth(line, note))) + 2 * (px('--space-2') + 1)
 }
 
@@ -33,7 +33,7 @@ export const readableWidth = (font: string) => drawnWidth('0'.repeat(16), font)
 /** Natural width and minimum readable width of a grid hint, including padding and borders. */
 export function bodyWidths(body: TooltipBody): { least: number; width: number } {
   const { px, font } = tokens()
-  const [note, label] = [font('--font-note'), font('--font-label')]
+  const [note, label] = [font('--font-detail'), font('--font-label')]
   const widest = (texts: readonly (string | undefined)[], drawn = note, figures?: Figures) =>
     Math.max(0, ...texts.map((text = '') => drawnWidth(text, drawn, figures)))
   // `.tooltip-body`: the room between columns, and the swatch's size.

@@ -245,9 +245,15 @@
   clip-path: inset(50%);
 }
 
-/* Labels keep one text line at rest. Each face has the same inset in both
+/* A tile and a list row give each run of marks one line (`--font-line`). Labels keep one text line
+   at rest. Each face has the same inset in both
    views, since they share the chip metrics that decide which words fit. */
 .facet-marks:is([data-surface='tile'], [data-surface='list']) {
+  &,
+  & .label-chip {
+    font: var(--font-line);
+  }
+
   .label-chip.filters {
     min-block-size: 1lh;
   }

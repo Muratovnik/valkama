@@ -1,14 +1,15 @@
 /**
  * A heading says its level before it is read (DESIGN.md, System rules): the type scale gives
- * each level one size in every module — the module's name `module`, a section `section`, a
- * group `emphasis`, a block `interface` and the label over a block's lines `dense` — so no
- * heading is the size of the level over it.
+ * each level one size and one weight in every module — the name of the screen or of the open
+ * object, a section, a group in it and a block — so no heading is as strong as the one over it.
+ * Three sizes hold the levels, so the weight parts a group from a block at one size.
  *
  * Each surface chose its headings' sizes on its own, and a drawer set its sections a step
- * smaller than a page: a card's section stood at a group's 15px with its day groups at 15px
- * under it, and in Diagnostics «Needs attention» stood at the 16px of the section over it.
- * Where the context bar stacks its controls under the module's name, the name stepped down to
- * a section's 16px, the size of the first section under it.
+ * smaller than a page: a card's section stood at a group's size with its day groups at the same
+ * one under it, and in Diagnostics «Needs attention» stood at the size of the section over it.
+ *
+ * A section is named by its tab and nowhere else on the screen, so its strongest heading is a
+ * section's, and its name is a heading for a screen reader alone.
  *
  * Memory has no screen of its own (its address opens Work); what it shows a person is the
  * card's Memory tab, measured here with the card.
@@ -23,23 +24,24 @@ import { REVIEW_PROMPT, reviewFields } from '../support/reviewQuestion.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { memoryRecord } from './served/cards.ts'
 import { test } from './test.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 /** The levels, from the top down. */
-const LEVELS = ['module', 'section', 'group', 'block', 'label'] as const
+const LEVELS = ['module', 'section', 'group', 'block'] as const
 type Level = (typeof LEVELS)[number]
 
-/** The step of the ramp each level takes, by the token that names it. */
+/** The type style each level takes, by the token that names it. */
 const TOKEN: Record<Level, string> = {
-  module: '--font-size-module',
-  section: '--font-size-section',
-  group: '--font-size-emphasis',
-  block: '--font-size-interface',
-  label: '--font-size-dense',
+  module: '--font-title',
+  section: '--font-heading',
+  group: '--font-label',
+  block: '--font-name',
 }
 
 /** A heading by what it is, the element its words are drawn in, and the level it heads. */
@@ -51,7 +53,6 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-const moduleName: Heading = ['the module name', '.context-bar .module-title', 'module']
 const cardName: Heading = ["the card's name", '.drawer .drawer-frame-name', 'module']
 
 test.beforeEach(async ({ page }) => {
@@ -60,32 +61,46 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 
+/** How strong a heading is drawn: its size in pixels, then its weight. */
+type Strength = [size: number, weight: number]
+
+const atLeast = ([size, weight]: Strength, [over, overWeight]: Strength) =>
+  size > over || (size === over && weight >= overWeight)
+
 /**
- * Each heading at its level's step, and none at or over the size of a level above its own,
- * on the screen as it stands. Every heading named must be on screen, or nothing was measured.
+ * Each heading in its level's style, and none as strong as a level above its own, on the
+ * screen as it stands. Every heading named must be on screen, or nothing was measured.
  */
 async function expectScale(page: Page, screen: string, headings: Heading[]) {
-  const steps = await page.evaluate(
-    (tokens) =>
-      Object.fromEntries(
-        Object.entries(tokens).map(([level, token]) => [
-          level,
-          getComputedStyle(document.documentElement).getPropertyValue(token).trim(),
-        ]),
-      ),
-    TOKEN,
-  )
-  const read: { level: Level; sizes: string[]; what: string }[] = []
+  const steps = await page.evaluate((tokens) => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    const read = Object.entries(tokens).map(([level, token]) => {
+      probe.style.font = `var(${token})`
+      const { fontSize, fontWeight } = getComputedStyle(probe)
+      return [level, [Number.parseFloat(fontSize), Number(fontWeight)]] as const
+    })
+    probe.remove()
+    return Object.fromEntries(read)
+  }, TOKEN)
+  const read: { level: Level; strengths: Strength[]; what: string }[] = []
   for (const [what, selector, level] of headings) {
     const shown = page.locator(selector).filter({ visible: true })
     await expect(shown.first(), `${screen}: ${what} is on screen`).toBeVisible()
-    const sizes = await shown.evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).fontSize))
-    read.push({ what, level, sizes })
+    const strengths = await shown.evaluateAll((nodes) =>
+      nodes.map((node): [number, number] => {
+        const { fontSize, fontWeight } = getComputedStyle(node)
+        return [Number.parseFloat(fontSize), Number(fontWeight)]
+      }),
+    )
+    read.push({ what, level, strengths })
   }
-  const offStep = read.flatMap(({ what, level, sizes }) =>
-    sizes
-      .filter((size) => size !== steps[level])
-      .map((size) => `${what} ${size}, its level ${level} is ${steps[level]}`),
+  const offStep = read.flatMap(({ what, level, strengths }) =>
+    strengths
+      .filter((strength) => String(strength) !== String(steps[level]))
+      .map(
+        (strength) =>
+          `${what} ${strength.join('/')}, its level ${level} is ${steps[level]?.join('/')}`,
+      ),
   )
   // Soft, so a heading off its step still has its neighbours compared below.
   expect.soft(offStep, `${screen}: off its level's step`).toEqual([])
@@ -94,22 +109,20 @@ async function expectScale(page: Page, screen: string, headings: Heading[]) {
     read
       .filter((upper) => rank(upper.level) < rank(lower.level))
       .flatMap((upper) =>
-        lower.sizes
-          .filter((size) =>
-            upper.sizes.some((over) => Number.parseFloat(size) >= Number.parseFloat(over)),
-          )
-          .map((size) => `${lower.what} ${size} under ${upper.what} ${upper.sizes.join('/')}`),
+        lower.strengths
+          .filter((strength) => upper.strengths.some((over) => atLeast(strength, over)))
+          .map((strength) => `${lower.what} ${strength.join('/')} under ${upper.what}`),
       ),
   )
-  expect(notUnder, `${screen}: a heading as large as a level over it`).toEqual([])
+  expect(notUnder, `${screen}: a heading as strong as a level over it`).toEqual([])
 }
 
-test('the board names its columns at the label step', async ({ page }) => {
+test('the board names its columns as blocks', async ({ page }) => {
   await installBackend(page)
   await page.goto(boardRoute())
   await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
   await expectScale(page, 'the board', [
-    ['a column head', '.work-item-column .column-name .state-label', 'label'],
+    ['a column head', '.work-item-column .column-name .state-label', 'block'],
   ])
 })
 
@@ -126,12 +139,42 @@ test('the compact portfolio names itself in the tab and retains a semantic headi
   await expect(heading).toHaveText('Пространства')
   await expect(tab).toContainText('Пространства')
   await expect(heading).toHaveClass(/visually-hidden/u)
-  await expect(page.locator('.context-bar .module-title')).toHaveCount(0)
+  await expect(page.locator('.context-bar')).toHaveCount(0)
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
-  await expect(page.locator('.context-title.visually-hidden')).toHaveCount(1)
-  await page.setViewportSize({ width: 1280, height: 844 })
-  await expectScale(page, 'settings after widening', [moduleName])
+  await expect(heading).toHaveText('Настройки')
+  await expect(heading).toHaveClass(/visually-hidden/u)
 })
+
+for (const { module_id, name } of [
+  { module_id: 'analytics', name: 'Аналитика' },
+  { module_id: 'decisions', name: 'Решения агентов' },
+  { module_id: 'volumes', name: 'Объёмы' },
+  { module_id: 'settings', name: 'Настройки' },
+] as const)
+  test(`${module_id} says its name on its tab and draws it nowhere in its body`, async ({
+    page,
+  }) => {
+    await installBackend(page)
+    await page.goto(serializePlatformRoute({ module_id, scope: globalScope }))
+    await expect(page.getByRole('tab', { selected: true }).first()).toContainText(name)
+    const heading = page.getByRole('heading', { level: 1 })
+    await expect(heading).toHaveText(name)
+    await expect(heading).toHaveClass(/visually-hidden/u)
+    const stage = visibleWorkspace(page)
+    const head = stage.getByRole(module_id === 'settings' ? 'tablist' : 'radiogroup').first()
+    await expect(head).toBeVisible()
+    const drawn = await stage.evaluate(
+      (panel, words) =>
+        [...panel.querySelectorAll('*')].filter(
+          (node) =>
+            node.childElementCount === 0 &&
+            node.textContent?.trim() === words &&
+            !node.closest('.visually-hidden'),
+        ).length,
+      name,
+    )
+    expect(drawn).toBe(0)
+  })
 
 test("a card's sections, their groups and its Memory tab stand under the card's name", async ({
   page,
@@ -171,7 +214,7 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
     cardName,
     ['the executions', '.drawer .executions h3', 'section'],
     ['a day of them', '.drawer .history-group h4', 'group'],
-    ["an attempt's details", '.drawer .attempt-context .disclosure-summary', 'label'],
+    ["an attempt's details", '.drawer .attempt-context .disclosure-summary', 'block'],
   ])
 
   await tab('Память').click()
@@ -185,11 +228,11 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
   await expectScale(page, "the card's relations", [
     cardName,
     ['a section', '.drawer .relations .section-header h3', 'section'],
-    ['a kind of link', '.drawer .relation-group .disclosure-summary', 'label'],
+    ['a kind of link', '.drawer .relation-group .disclosure-summary', 'block'],
   ])
 })
 
-test("a question's groups stand under the card's discussion and in the questions' dialog", async ({
+test("a question's groups stand under the card's discussion and in the questions' section", async ({
   page,
 }) => {
   const { drawer, card } = await openQuestion(page, [
@@ -204,24 +247,21 @@ test("a question's groups stand under the card's discussion and in the questions
   ])
 
   await page.keyboard.press('Escape')
-  await page.locator('.app-nav .work-action').filter({ hasText: 'Ждут моего ответа' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Ждут моего ответа' })
-  await expect(dialog.locator('.request-group-title').first()).toBeVisible()
-  await expectScale(page, "the questions' dialog", [
-    ["the dialog's name", '[role=dialog] .overlay-header-name', 'module'],
-    ['a task asking', '[role=dialog] .request-title', 'section'],
-    ["a question's group", '[role=dialog] .request-group-title', 'group'],
+  const section = await firstOnShow(await openRequests(page))
+  await expect(section.locator('.request-group-title').first()).toBeVisible()
+  await expectScale(page, 'the questions that wait', [
+    ['a task asking', '.inbox .request-title', 'module'],
+    ["a question's group", '.inbox .request-group-title', 'group'],
   ])
 })
 
-test('Settings and its Diagnostics step down from the module name', async ({ page }) => {
+test('Settings and its Diagnostics step down from a section', async ({ page }) => {
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
   await expect(page.locator('.settings-group .section-heading').first()).toBeVisible()
   await expectScale(page, 'General', [
-    moduleName,
     ['a section', '.settings-group .section-heading', 'section'],
-    ['a row', '.settings-row-label', 'label'],
+    ['a row', '.settings-row-label', 'group'],
   ])
 
   await page
@@ -231,7 +271,6 @@ test('Settings and its Diagnostics step down from the module name', async ({ pag
   await expect(page.locator('.health-finding').first()).toBeVisible()
   await expect(page.locator('.health-passed-title').first()).toBeVisible()
   await expectScale(page, 'Diagnostics', [
-    moduleName,
     ['the diagnostics', '.installation-health .health-head .section-heading', 'section'],
     ['what needs attention', '.health-attention > .section-heading', 'group'],
     ['the passed checks', '.health-passed > .section-heading', 'group'],
@@ -247,7 +286,7 @@ test('Settings and its Diagnostics step down from the module name', async ({ pag
  */
 const outline = (page: Page) =>
   page.evaluate(() => {
-    const ranked = '.context-bar h1, .settings-page :is(h1, h2, h3, h4, h5, h6)'
+    const ranked = '[data-section-name], .settings-page :is(h1, h2, h3, h4, h5, h6)'
     const headings = [...document.querySelectorAll(ranked)].map((heading) => ({
       rank: Number(heading.tagName.slice(1)),
       words: (heading.textContent ?? '').replaceAll(/\s+/gu, ' ').trim(),

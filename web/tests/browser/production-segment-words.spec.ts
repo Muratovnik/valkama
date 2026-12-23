@@ -1,15 +1,15 @@
 /**
  * A segment's words against its room (DESIGN.md, Segmented choice and One-line labels), on the
  * one row of segments whose words come from the store: Participation's scope choice names the
- * space chosen in the context bar by its key, «Space MAIN», and the store takes a key of up to
+ * space chosen over the section by its key, «Space MAIN», and the store takes a key of up to
  * eight letters and digits. A wrapped row's column on a phone is narrower than «Пространство»
  * and eight wide letters: kept on one line and uncut, the words ran 64px past their segment's
  * edge at 320px. Every segment of the page keeps its words inside its room at every width; where
  * its column cuts them they end in an ellipsis and are whole in its hint and its name, and a
  * short key's words are never cut.
  *
- * The longest key's words fit their room at 1440, 1024 and 620px, and not at 320px, where one
- * column is narrower than them, scrollbar or none. At 390px alone whether they fit is read off the
+ * The longest key's words fit their room at 1440, 1024, 620 and 320px, and not at 256px in Russian,
+ * where one column is narrower than them, scrollbar or none. At 390px alone whether they fit is read off the
  * room the segment gives them: a scrollbar the panel draws takes room the window would give them,
  * and with one drawn, as a desktop's screen draws it, «Пространство WWWWWWWW» is cut there too.
  * Words that fit stand whole, with no ellipsis and no hint; words that do not end in an ellipsis,
@@ -37,7 +37,7 @@ const SHORT_KEY = 'MAIN'
 const WIDE = [1440, 1024, 620, 390] as const
 
 /**
- * The top bar leaves the section all of the window's width. At 320px the
+ * The top bar leaves the section all of the window's width but its inset. At 256px the
  * English caption fits; its longer Russian counterpart still needs a hint.
  */
 const LONG_FITS: Record<number, boolean | 'by the room'> = {
@@ -45,7 +45,7 @@ const LONG_FITS: Record<number, boolean | 'by the room'> = {
   1024: true,
   620: true,
   390: 'by the room',
-  256: false,
+  320: true,
 }
 
 /**
@@ -53,7 +53,7 @@ const LONG_FITS: Record<number, boolean | 'by the room'> = {
  * to it, and at 390px the room's own answer stands.
  */
 function fitsAt(width: number, roomHolds: boolean, locale: 'en' | 'ru') {
-  const pinned = width === 320 ? locale === 'en' : (LONG_FITS[width] ?? 'by the room')
+  const pinned = width === 256 ? locale === 'en' : (LONG_FITS[width] ?? 'by the room')
   if (pinned === 'by the room') return roomHolds
   expect(roomHolds, `${width}px: the segment's room holds the words whole`).toBe(pinned)
   return pinned

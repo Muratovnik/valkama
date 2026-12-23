@@ -502,21 +502,26 @@ async function submit() {
         v-model:preview="previewing"
         :label="t('workItem.description')"
         :suggest="suggest"
-        :rows="4"
+        :rows="3"
         :maxlength="TEXT_LIMITS.description"
         :disabled="busy"
         @submit="submit"
-      />
-      <VButton
-        v-if="canInsertExample"
-        class="composer-example"
-        type="button"
-        variant="ghost"
-        size="compact"
-        :disabled="busy"
-        @click="insertExample"
-        >{{ t('compose.insertBugExample') }}</VButton
       >
+        <template
+          v-if="canInsertExample"
+          #label-action
+        >
+          <VButton
+            class="composer-example"
+            type="button"
+            variant="text"
+            size="inline"
+            :disabled="busy"
+            @click="insertExample"
+            >{{ t('compose.insertBugExample') }}</VButton
+          >
+        </template>
+      </MarkdownEditor>
       <VTextInput
         v-model="conditions"
         :label="t('compose.conditions')"
@@ -572,8 +577,10 @@ async function submit() {
   font: var(--font-detail);
 }
 
+/* On the label's line: the button's room goes over and under it rather than into the form. */
 .composer-example {
-  justify-self: start;
+  margin-block: calc(1lh / 2 - var(--size-control-inline) / 2);
+  margin-inline-end: calc(-1 * var(--space-fill-inset));
 }
 
 .composer-triage {

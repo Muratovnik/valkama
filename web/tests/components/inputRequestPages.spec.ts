@@ -1,7 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import RequestList from '@/features/input-requests/components/RequestList.vue'
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
@@ -10,6 +9,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry, requestList, waitingOf } from '../support/inputRequests.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
+import { RequestsHost } from '../support/requestsHost.ts'
 
 const wrappers: ReturnType<typeof mount>[] = []
 
@@ -89,7 +89,7 @@ function serveChanging(answer: (call: number, offset: number) => ReturnType<type
 }
 
 function mountInbox() {
-  const wrapper = mount(InputRequestsHub, {
+  const wrapper = mount(RequestsHost, {
     props: { open: false },
     attachTo: document.body,
     global: {

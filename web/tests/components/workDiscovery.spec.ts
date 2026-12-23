@@ -123,7 +123,7 @@ describe('work discovery', () => {
     await input.setValue('  main-1201  ')
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
     expect(wrapper.get('tbody').text()).toContain('Late delivery milestone')
-    expect(wrapper.get('.workspace-figures').text()).toBe('1 of 1201 open · Reset')
+    expect(wrapper.get('.workspace-figures').text()).toBe('1 of 1201 open Reset')
     await input.setValue(' DELIVERY MILESTONE ')
     expect(wrapper.get('tbody').text()).toContain('MAIN-1201')
     await button(wrapper, 'Clear the text').trigger('click')

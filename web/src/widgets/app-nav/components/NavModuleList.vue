@@ -175,7 +175,6 @@ function currentState(module: ModuleManifest) {
 .nav-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-half);
   min-height: 0;
 }
 
@@ -187,14 +186,11 @@ function currentState(module: ModuleManifest) {
   align-items: center;
 }
 
-/* 13px, not 12px. A group heading is read to decide where to go, which is the
-   side of the floor the reading size is on; 12px is for chrome minutiae like a
-   column count. */
 .nav-group-heading {
   padding: 0 var(--space-3) var(--space-2);
   margin: 0;
   color: var(--color-navigation-text-muted);
-  font: var(--font-group-heading);
+  font: var(--font-name);
 }
 
 /* Kept in the document for readers, out of the layout: the entry beneath it
@@ -275,7 +271,7 @@ function currentState(module: ModuleManifest) {
   }
 
   .compact & {
-    min-height: var(--size-control-height-compact);
+    min-height: var(--size-control-height);
   }
 }
 
@@ -331,7 +327,7 @@ function currentState(module: ModuleManifest) {
 
   /* No line to print a number on, so the count shares the icon's cell and rides
      its top corner. Left in the single column it took a row of its own and made
-     the one entry that has a count 44px tall beside five that are 40px. A rule
+     the one entry that has a count taller than the five beside it. A rule
      for this existed in `shell.css` and was dead: it hung off a `.collapsed`
      class no template had rendered in a long time, so the container query is the
      first thing that has actually asked the question.

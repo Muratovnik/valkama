@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InstallationHealth from '@/pages/settings/components/InstallationHealth.vue'
@@ -28,7 +28,7 @@ const props = defineProps<{
   locale: string
   primaryWriteScopeId: string | null
   section: string
-  /** The space chosen in the context bar, whose own values Participation shows; null for all. */
+  /** The space chosen in the scope choice, whose own values Participation shows; null for all. */
   space: PlanningSpaceRef | null
   query?: string
 }>()
@@ -79,6 +79,10 @@ function selectSection(section: SettingsSection) {
 }
 const quotaFocused = computed(() => props.query === 'quota-poll')
 const pricesFocused = computed(() => props.query === 'price-update')
+/** Where the shell draws the choice of the space, which Participation is read by. */
+const scopeTarget = useTemplateRef<HTMLElement>('scopeTarget')
+
+defineExpose({ scopeTarget })
 </script>
 
 <template>
@@ -104,6 +108,11 @@ const pricesFocused = computed(() => props.query === 'price-update')
       :tabs="tabs"
       :value="activeSection"
     >
+      <div
+        v-show="activeSection === 'participation'"
+        ref="scopeTarget"
+        class="settings-page-scope"
+      />
       <SettingsGeneral
         v-if="activeSection === 'general'"
         :locale="locale"
@@ -174,13 +183,23 @@ const pricesFocused = computed(() => props.query === 'price-update')
   inset-block-start: 0;
   z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--size-column-gutter);
-  justify-content: flex-start;
-  align-items: center;
   min-width: 0;
   padding-block: var(--space-2);
+
+  /* The room it keeps over itself while it stays in sight is part of the page's own at rest, so
+     the sections stand as high here as the first row of any module. */
+  margin-block-start: calc(-1 * var(--space-2));
   background: var(--color-canvas);
+}
+
+/* Over the section it is read by, not beside the sections: there it had no room up to a window of
+   1024px, and opening the section pushed the page down by a row. */
+.settings-page-scope {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: 18rem;
+  min-block-size: var(--size-control-height);
+  margin-block-end: var(--space-3);
 }
 
 .settings-page-panel {

@@ -286,7 +286,7 @@ export const agentsInEveryState = () =>
 const SHORT_HOLDER = `claude (session ${IN_VSCODE})`
 
 /** The held card with that holder in the head, as most cards have it. */
-export const shortHolderCard = (read: Record<string, unknown>) => {
+export const shortHolderCard = (read: Record<string, unknown>, holder = SHORT_HOLDER) => {
   const card = heldCard(read)
-  return { ...card, claim_ref: SHORT_HOLDER, claim: { ...card.claim, holder: SHORT_HOLDER } }
+  return { ...card, claim_ref: holder, claim: { ...card.claim, holder } }
 }

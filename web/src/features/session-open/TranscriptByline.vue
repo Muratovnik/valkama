@@ -90,7 +90,7 @@ const hint = computed(() => {
   align-items: center;
   min-width: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 
   /* The sign travels with the name, including when a long name opens. Only
      the description, child action and time can move to a line of their own. */

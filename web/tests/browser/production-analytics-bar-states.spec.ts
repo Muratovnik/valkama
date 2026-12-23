@@ -258,7 +258,7 @@ const phoneBar = (page: Page, label: string) =>
       return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : null
     }
     /** What a property of the freshness's own reads as when it is set to `value`. */
-    const token = (fresh: HTMLElement, property: 'color' | 'fontSize', value: string) => {
+    const token = (fresh: HTMLElement, property: 'color' | 'fontWeight', value: string) => {
       const probe = document.createElement('span')
       probe.style.setProperty(property === 'color' ? 'color' : 'font', value)
       fresh.append(probe)
@@ -298,10 +298,10 @@ const phoneBar = (page: Page, label: string) =>
           ink: drawn.color === token(fresh, 'color', 'var(--color-text-muted)'),
         },
       type: drawn && {
-        size: Number.parseFloat(drawn.fontSize),
-        detail: fresh ? Number.parseFloat(token(fresh, 'fontSize', 'var(--font-detail)')) : 0,
-        period: Number.parseFloat(
-          getComputedStyle(track?.querySelector('[role="radio"]') ?? document.body).fontSize,
+        weight: Number(drawn.fontWeight),
+        detail: fresh ? Number(token(fresh, 'fontWeight', 'var(--font-line)')) : 0,
+        period: Number(
+          getComputedStyle(track?.querySelector('[role="radio"]') ?? document.body).fontWeight,
         ),
       },
       failure: rect(document.querySelector('.refresh-failed')),
@@ -355,9 +355,9 @@ function expectPhone(name: string, state: PhoneBar, reference: PhoneBar) {
       .soft(age.left, `${name}: the age before the free cell`)
       .toBeGreaterThanOrEqual(last.right)
     expect.soft(age.right, `${name}: the age past the track`).toBeLessThanOrEqual(track.right)
-    // A size under the periods' names, so it does not read as one of them.
+    // Lighter than the periods' names, so it does not read as one of them.
     expect
-      .soft(state.type?.size, `${name}: the freshness's type beside a period's`)
+      .soft(state.type?.weight, `${name}: the freshness's type beside a period's`)
       .toBeLessThan(state.type?.period ?? Number.NaN)
     expect.soft(age.top, `${name}: the age over the last line`).toBeGreaterThanOrEqual(last.top)
     expect.soft(age.bottom, `${name}: the age under the last line`).toBeLessThanOrEqual(last.bottom)
@@ -366,7 +366,7 @@ function expectPhone(name: string, state: PhoneBar, reference: PhoneBar) {
       .soft(fresh.top, `${name}: the freshness under the periods`)
       .toBeGreaterThanOrEqual(track.bottom)
     expect
-      .soft(state.type?.size, `${name}: the freshness's type`)
+      .soft(state.type?.weight, `${name}: the freshness's type`)
       .toBe(state.type?.detail ?? Number.NaN)
   }
   expect.soft(state.drawn, `${name}: the freshness drawn as the freshness`).toEqual({

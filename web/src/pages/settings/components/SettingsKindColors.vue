@@ -158,6 +158,7 @@ function resetAll() {
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
+  vertical-align: top;
   color: var(--color-kind-ink);
 }
 
@@ -174,7 +175,7 @@ function resetAll() {
 .kind-color-input {
   flex: none;
   inline-size: var(--size-control-target);
-  block-size: var(--size-control-height-compact);
+  block-size: var(--size-control-height);
   min-block-size: 0;
   padding: var(--space-1);
   background: var(--color-control-surface);

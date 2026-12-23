@@ -24,6 +24,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import asked from '../fixtures/server/request-triage-group.json'
 import { firstAnswer, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
+import { keepsChoice } from '../support/requestsHost.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/inputRequestApi.ts')>()),
@@ -88,7 +89,7 @@ const answered = (entry: InputRequestEntry, answers: InputRequestEntry['request'
 })
 
 /** The list as its host holds it: the drafts the list hands back, and nothing else. */
-function list(entry: InputRequestEntry, locale: 'en' | 'ru' = 'en') {
+async function list(entry: InputRequestEntry, locale: 'en' | 'ru' = 'en') {
   const wrapper: Wrapper = mount(RequestList, {
     props: {
       answered: [],
@@ -99,6 +100,7 @@ function list(entry: InputRequestEntry, locale: 'en' | 'ru' = 'en') {
       partial: false,
       result: requestList([entry]),
       waiting: new Set([requestIdentity(entry)]),
+      ...keepsChoice(() => wrapper),
       onDraft: (key: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [key]: draft } })
@@ -108,6 +110,7 @@ function list(entry: InputRequestEntry, locale: 'en' | 'ru' = 'en') {
     global: { plugins: [createAppI18n(locale)] },
   })
   wrappers.push(wrapper)
+  await flushPromises()
   return wrapper
 }
 const boxes = (wrapper: Wrapper) =>
@@ -149,8 +152,8 @@ afterEach(() => {
 })
 
 describe('a group of findings', () => {
-  it('shows the proposed goal with its conditions and every finding ticked', () => {
-    const wrapper = list(group())
+  it('shows the proposed goal with its conditions and every finding ticked', async () => {
+    const wrapper = await list(group())
     // The same button opens a plain form's editor in inputRequestAnswer.spec.ts.
     expect(wrapper.find('[aria-label^="Comment on the block of questions:"]').exists()).toBe(false)
     expect(wrapper.get('[data-kind-part="conditions"]').text()).toContain(
@@ -164,7 +167,7 @@ describe('a group of findings', () => {
   })
 
   it('holds from the start the room of the count each button says once a finding is unticked', async () => {
-    const wrapper = list(group())
+    const wrapper = await list(group())
     const rooms = () =>
       wrapper.findAll('.request-held').map((box) => box.attributes('data-room')?.split('\n'))
     const before = rooms()
@@ -180,9 +183,9 @@ describe('a group of findings', () => {
     expect(rooms()).toEqual(before)
   })
 
-  it('ends the line of a far day with one full stop', () => {
+  it('ends the line of a far day with one full stop', async () => {
     vi.useFakeTimers({ now: new Date(2020, 0, 1, 12), toFake: ['Date'] })
-    const wrapper = list(putOffProposed(), 'ru')
+    const wrapper = await list(putOffProposed(), 'ru')
     expect(wrapper.get('[data-request-effect]').text()).toBe(
       'Цель с отмеченными находками будет ждать до 2 января 2026.',
     )
@@ -192,7 +195,7 @@ describe('a group of findings', () => {
     vi.useFakeTimers({ now: new Date(2026, 0, 1, 12), toFake: ['Date'] })
     const entry = putOffProposed()
     vi.mocked(answerInputRequest).mockResolvedValue(answered(entry, { answer: 'later' }))
-    const wrapper = list(entry)
+    const wrapper = await list(entry)
     // The fourth answer, Don't do…, stands in the menu, whose button has no words.
     expect(answers(wrapper)).toEqual([
       'Approve: put off until January 2',
@@ -208,7 +211,7 @@ describe('a group of findings', () => {
     vi.useFakeTimers({ now: new Date(2026, 0, 1, 12), toFake: ['Date'] })
     const entry = putOffProposed()
     vi.mocked(answerInputRequest).mockResolvedValue(answered(entry, { answer: 'do' }))
-    const wrapper = list(entry)
+    const wrapper = await list(entry)
     await press(wrapper, 'Do')
     expect(sent()).toEqual([{ answer: 'do', items: ['main-28', 'main-29'] }])
   })
@@ -216,7 +219,7 @@ describe('a group of findings', () => {
   it('names how many go on the main answer once one is unticked, and sends only the ticked ones', async () => {
     const entry = group()
     vi.mocked(answerInputRequest).mockResolvedValue(answered(entry, { answer: 'do' }))
-    const wrapper = list(entry)
+    const wrapper = await list(entry)
     await present(boxes(wrapper)[1], 'the second finding').setValue(false)
     expect(answers(wrapper)).toContain('Approve: do (1)')
     expect(answers(wrapper)).not.toContain('Approve: do (2)')
@@ -227,7 +230,7 @@ describe('a group of findings', () => {
   })
 
   it('with no finding ticked offers the main answer and Put off… unavailable, the reason under them', async () => {
-    const wrapper = list(group())
+    const wrapper = await list(group())
     await untickAll(wrapper)
     const reason = wrapper.get('.request-blocked')
     expect(reason.text()).toBe(UNTICKED)
@@ -246,7 +249,7 @@ describe('a group of findings', () => {
   })
 
   it('holds the room of the reason under the answers while the question waits, ticked or not', async () => {
-    const wrapper = list(group())
+    const wrapper = await list(group())
     const room = () => wrapper.get('.request-blocked-place').attributes('data-room')
     expect(room()).toBe(UNTICKED)
     expect(wrapper.find('.request-blocked').exists()).toBe(false)
@@ -256,7 +259,7 @@ describe('a group of findings', () => {
   })
 
   it('keeps Put off unavailable for the same reason once nothing is ticked, said once', async () => {
-    const wrapper = list(group())
+    const wrapper = await list(group())
     await press(wrapper, 'Put off…')
     await wrapper.get('input[type="date"]').setValue('2099-03-01')
     expect(button(wrapper, 'Put off').attributes()).not.toHaveProperty('disabled')
@@ -274,7 +277,7 @@ describe('a group of findings', () => {
   it('drops the whole group with nothing ticked, its asking confirmed in the box beside it', async () => {
     const entry = group()
     vi.mocked(answerInputRequest).mockResolvedValue(answered(entry, { answer: 'drop' }))
-    const wrapper = list(entry)
+    const wrapper = await list(entry)
     await untickAll(wrapper)
     await press(wrapper, 'Don’t do (0)…')
     expect(answerInputRequest).not.toHaveBeenCalled()
@@ -285,8 +288,8 @@ describe('a group of findings', () => {
     expect(sent()).toEqual([{ answer: 'drop' }])
   })
 
-  it('takes nothing ticked where the question cannot be written', () => {
-    const wrapper = list(group({ writable: false }))
+  it('takes nothing ticked where the question cannot be written', async () => {
+    const wrapper = await list(group({ writable: false }))
     expect(boxes(wrapper).map((box) => box.element.disabled)).toEqual([true, true])
   })
 
@@ -295,7 +298,7 @@ describe('a group of findings', () => {
     vi.mocked(answerInputRequest)
       .mockRejectedValueOnce(new InputRequestError('cancel_list', 409, { cancelList: REFUSED }))
       .mockResolvedValueOnce(answered(entry, { answer: 'do' }))
-    const wrapper = list(entry)
+    const wrapper = await list(entry)
     await press(wrapper, 'Don’t do…')
     await press(wrapper, 'Don’t do')
     expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 1 · Dependents: 0')
@@ -314,7 +317,7 @@ describe('a group of findings', () => {
     vi.mocked(answerInputRequest)
       .mockRejectedValueOnce(new InputRequestError('cancel_list', 409, { cancelList: REFUSED }))
       .mockResolvedValueOnce(answered(entry, { answer: 'drop' }))
-    const wrapper = list(entry)
+    const wrapper = await list(entry)
     await press(wrapper, 'Don’t do…')
     expect(answerInputRequest).not.toHaveBeenCalled()
     await press(wrapper, 'Don’t do')

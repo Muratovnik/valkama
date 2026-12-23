@@ -67,8 +67,8 @@ const showOpen = (page: Page) =>
   page.locator('.graph [role="radio"]', { hasText: 'Open' }).first().click()
 
 /**
- * The smallest text a card draws on the screen now, and the floor of the type ramp
- * (`--font-size-meta`, DESIGN.md: «12px is the floor»). Every element in a card with words of
+ * The smallest text a card draws on the screen now, and the floor of the type scale
+ * (`--font-size-count`, the number in a badge, DESIGN.md). Every element in a card with words of
  * its own counts, at its computed size times the camera's zoom.
  */
 async function cardText(page: Page, zoom: number) {
@@ -85,7 +85,7 @@ async function cardText(page: Page, zoom: number) {
         .filter((element) => element.getBoundingClientRect().width > 1)
         .map((element) => Number.parseFloat(getComputedStyle(element).fontSize) * scale)
       const floor = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--font-size-meta'),
+        getComputedStyle(document.documentElement).getPropertyValue('--font-size-count'),
       )
       return { smallest: Math.min(...sizes), floor }
     }, zoom)

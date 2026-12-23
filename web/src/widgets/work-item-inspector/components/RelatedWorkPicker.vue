@@ -427,7 +427,7 @@ function close() {
 
 .result-title {
   color: var(--color-text);
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
 }
 

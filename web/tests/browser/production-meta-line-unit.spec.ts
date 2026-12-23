@@ -24,6 +24,8 @@ const UNKNOWN = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
 const KNOWN = launchedSessionId
 /** A long agent name, one hyphen in it, that fits a phone's line alone but not with a date. */
 const LONG = 'retrospective-reviewer'
+/** One whose last word leaves its session's start no room on the narrowest phone. */
+const LONGER = 'retrospective-documentation'
 
 /** The card's talk with a session behind every agent, a long name in a reply, a report and a
  *  root, and a root that still waits for its reply. Beside a root's two icons at 390 and a
@@ -35,7 +37,7 @@ function talk() {
     3: `worker-a (session ${UNKNOWN})`,
     5: `worker-a (session ${KNOWN})`,
     8: `worker-b (session ${UNKNOWN})`,
-    9: `${LONG} (session ${UNKNOWN})`,
+    9: `${LONGER} (session ${UNKNOWN})`,
     10: `${LONG} (session ${KNOWN})`,
   }
   const rows = talkedOn().map((row) =>
@@ -84,7 +86,7 @@ for (const locale of ['en', 'ru'] as const)
   for (const width of [320, 390, 430, 560, 720, 1280]) {
     const at = `${locale} at ${width}`
 
-    // At 320 the reply's copy button leaves too little room for “reviewer” and the start.
+    // At 320 the reply's copy button leaves too little room for “documentation” and the start.
     const longReplyStart = width === 320 ? 'own line' : 'after the name'
 
     test(`${at}: a session follows its author's last word where it fits, then the date`, async ({

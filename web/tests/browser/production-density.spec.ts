@@ -378,7 +378,7 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
   const gap = await section
     .locator('.chain-summary')
     .evaluate((summary) => Number.parseFloat(getComputedStyle(summary).rowGap))
-  expect(firstRow - mapEnd - bounds.height - gap).toBeLessThanOrEqual(140)
+  expect(firstRow - mapEnd - bounds.height - gap).toBeLessThanOrEqual(144)
   await expect(section.locator('.chain-chart')).toHaveCount(0)
   // The scope and the way to the graph ride one row, the tab's first, above the map.
   const scope = await section.locator('.chain-scope').boundingBox()

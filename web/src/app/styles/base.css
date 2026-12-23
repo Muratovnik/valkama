@@ -29,6 +29,13 @@ h6 {
   font-weight: inherit;
 }
 
+/* The browser's `bolder` is 700, which the scale does not have. */
+strong,
+b,
+th {
+  font-weight: 600;
+}
+
 ul,
 ol {
   padding: 0;
@@ -131,7 +138,7 @@ html {
 body {
   margin: 0;
   color: var(--color-text);
-  font: var(--font-size-section)/var(--line-height-normal) var(--font-family-interface);
+  font: var(--font-detail);
   font-variant-numeric: tabular-nums;
   background: var(--color-navigation);
   overflow: hidden;

@@ -181,7 +181,7 @@ for (const width of [390, 1646]) {
       'underline',
     )
     await expect(input.locator('[data-syntax="string"]').first()).toHaveCSS('font-style', 'italic')
-    await expect(input.locator('[data-syntax="operator"]').first()).toHaveCSS('font-weight', '700')
+    await expect(input.locator('[data-syntax="operator"]').first()).toHaveCSS('font-weight', '600')
   })
 }
 

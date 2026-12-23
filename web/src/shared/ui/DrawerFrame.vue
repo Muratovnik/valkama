@@ -27,6 +27,10 @@ const emit = defineEmits<{ close: [] }>()
  * has to be answered or read wherever the reader is. Everything else is one scroller,
  * natively, 1:1: the title, the facts, the tabs, the content.
  *
+ * A record's properties have a slot of their own (`properties`, `data-drawer-properties`): under
+ * the title where the frame is narrow, in a column at its end where it is wide, by the frame's
+ * width and not the window's. They scroll with the rest either way.
+ *
  * No layout here depends on where the scroller stands. The tabs stick to its top, and
  * the bar answers the head leaving with two fades and no reflow: the title takes the
  * identity's place once the big title has passed under the bar, and the action fades
@@ -261,7 +265,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
       ref="body"
       class="drawer-frame-body"
       tabindex="-1"
-      :class="{ 'is-holding': holding }"
+      :class="{ 'is-holding': holding, 'has-properties': $slots.properties }"
       :style="{ '--size-stuck-top': `${tabsHeight}px` }"
       data-overlay-scroller
     >
@@ -286,6 +290,16 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
         >
           <slot
             name="facts"
+            :pinned="away.actionAway"
+          />
+        </div>
+        <div
+          v-if="$slots.properties"
+          class="drawer-frame-properties"
+          data-drawer-properties
+        >
+          <slot
+            name="properties"
             :pinned="away.actionAway"
           />
         </div>
@@ -334,7 +348,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   gap: var(--space-2);
   align-items: center;
   height: calc(var(--size-control-target) + 2 * var(--space-1));
-  padding-inline: var(--space-6);
+  padding-inline: var(--size-page-inset) var(--space-5);
 }
 
 .drawer-frame-identity {
@@ -346,7 +360,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-pinned-title {
   grid-area: lead;
   margin: 0;
-  font: var(--font-name);
+  font: var(--font-label);
 }
 
 .drawer-frame-action {
@@ -447,7 +461,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-6) var(--space-3);
+  padding: var(--space-1) var(--space-5) var(--space-3) var(--size-page-inset);
 }
 
 /* The scrollbar is paid for out of the end inset, so the scroller's content ends
@@ -463,6 +477,9 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   /* Only the control with a visible ring needs room for it. Reserving that room
      on the scroller also moved plain sections and rows pressed at the edge. */
   --size-focus-margin: var(--size-ring-room);
+
+  /* A strip of choices reaches its scroll buttons into the inset its host gives (`ChoiceStrip`). */
+  --space-dialog-inset: var(--size-page-inset);
 
   position: relative;
   min-height: 0;
@@ -480,7 +497,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-lead,
 .drawer-frame-tabs,
 .drawer-frame-content {
-  padding-inline: var(--space-6) calc(var(--space-6) - var(--size-scrollbar));
+  padding-inline: var(--size-page-inset) calc(var(--space-5) - var(--size-scrollbar));
 }
 
 .drawer-frame-lead {
@@ -498,12 +515,22 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-name {
   min-width: 0;
   margin: 0;
-  font: var(--font-drawer-title);
+  font: var(--font-title);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
 .drawer-frame-facts {
+  min-width: 0;
+
+  /* The host's facts come and go inside it; empty, it would leave a second gap. */
+  &:empty {
+    display: none;
+  }
+}
+
+/* Under the title on a narrow frame. */
+.drawer-frame-properties {
   min-width: 0;
 }
 
@@ -519,6 +546,24 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 
 .drawer-frame-content {
   padding-block: var(--space-6);
+}
+
+/* On a wide frame the properties stand beside everything under the bar and scroll with it. Out
+   of the flow, they set no height of the title's row and the tabs still stick for the whole
+   scroll; the foot's room is theirs too, for a section shorter than they are. The frame's own
+   width decides, so a side panel on a wide screen keeps them under the title. */
+@container drawer (width >= 960px) {
+  .has-properties > :is(.drawer-frame-lead, .drawer-frame-tabs, .drawer-frame-content) {
+    margin-inline-end: calc(var(--size-properties-column) + var(--space-6));
+  }
+
+  .drawer-frame-properties {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: calc(var(--space-5) - var(--size-scrollbar));
+    width: var(--size-properties-column);
+    padding-block-end: var(--space-6);
+  }
 }
 
 @container drawer (width < 520px) {

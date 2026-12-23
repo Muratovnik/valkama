@@ -42,11 +42,11 @@ const RAMP_LEADING = /^var\(--line-height-[a-z-]+\)$/
  * The `font` shorthand, which is how this app's typography is written.
  *
  * A rule on `font-size` alone would have covered a third of it: `font: 600
- * var(--font-size-dense)/var(--line-height-flat) var(--font-family-interface)` sets a size
+ * var(--font-size-interface)/var(--line-height-flat) var(--font-family-interface)` sets a size
  * without ever naming the property.
  *
  * Two forms pass. A type role — `font: var(--font-label)` — is the one to write:
- * `tokens.css` holds the 22 styles more than one rule spends, and naming one is
+ * `tokens.css` holds the ten styles this app writes in, and naming one is
  * how a rule stops assembling a size, a leading and a weight by hand. Assembling
  * one is still allowed, because a style written once is not duplication, and the
  * UI-system guard is what tells the two apart: it fails when a second rule
@@ -56,7 +56,7 @@ const RAMP_LEADING = /^var\(--line-height-[a-z-]+\)$/
  * leading is optional because a control that sets none inherits one; the family
  * is required because the shorthand resets it to the initial value when it is
  * left out, which is a silent way to lose the interface font. The weight slot
- * stays loose here on purpose — `check:ui-system` owns the four-stop weight
+ * stays loose here on purpose — `check:ui-system` owns the three-stop weight
  * scale in both the shorthand and the longhand, including the variable-font
  * range in `@font-face` that is a registration rather than a stop. One
  * invariant, one owner.
@@ -84,15 +84,17 @@ const RAMP_FONT =
 const LADDER_STEP = String.raw`var\(--space-[a-z\d-]+\)`
 
 /**
- * The two structural distances that are not steps in the rhythm.
+ * The three structural distances that are not steps in the rhythm.
  *
- * The page gutter is what a module keeps from the panel edge, and the column
- * gutter is how far apart two columns of one record stand. Both are properties
- * of a layout rather than of the vertical rhythm, and both had drifted into
- * several values before they were named — four clamps for the gutter, 24px and
- * 12px for the columns of two tables that show the same kind of thing.
+ * The page inset is the left edge every section starts on, the page gutter is
+ * what a module keeps from the panel's right edge, and the column gutter is how
+ * far apart two columns of one record stand. They are properties of a layout
+ * rather than of the vertical rhythm, and each had drifted into several values
+ * before it was named — 16px and 20px for the inset, four clamps for the
+ * gutter, 24px and 12px for the columns of two tables that show the same kind
+ * of thing.
  */
-const GUTTER = String.raw`var\(--size-(?:page|column)-gutter\)`
+const GUTTER = String.raw`var\(--size-(?:page-inset|page-gutter|column-gutter)\)`
 const COMPUTED = String.raw`(?:calc|clamp|min|max)\((?:[^()]|\([^()]*\))*\)`
 const spacing = (extra = '') =>
   new RegExp(

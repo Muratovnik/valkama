@@ -354,6 +354,16 @@ function press(event: MouseEvent) {
   grid-template-rows: auto;
 }
 
+/* Both lines of its words run to the row's edge, the most room the rail has for a state and its
+   time. Actions that stand in the line keep the row's inset. */
+.nav-row-two {
+  padding-inline-end: 0;
+
+  &.nav-row-touch .nav-row-actions {
+    margin-inline-end: var(--space-1);
+  }
+}
+
 /* Taller than the line it stands on, so it reaches over the row's edge under it and as far into
    the title's line above: its middle is the line's, whatever its own height. */
 .nav-row-actions {
@@ -417,7 +427,7 @@ function press(event: MouseEvent) {
   --space-nav-row: var(--space-2);
 
   .nav-row-link {
-    font: var(--font-control);
+    font: var(--font-name);
   }
 
   .nav-transcript-action {

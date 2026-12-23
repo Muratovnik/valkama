@@ -106,13 +106,17 @@ const blockerTone = semanticStatePresentation({
 <style scoped>
 .blockers {
   display: grid;
+  flex-basis: 100%;
   grid-column: 2 / -1;
   gap: var(--space-2);
   min-width: 0;
 
-  /* Keep the reason closer to its state than to the person responsible. */
-  padding: 0 0 var(--space-1);
-  margin: 0;
+  /* Keep the reason closer to its state than to the person responsible: 8px over it and 12 under
+     it, whatever the gap between the lines of facts it stands among. */
+  padding: 0;
+  margin-block: calc(var(--space-2) - var(--space-facts-row))
+    calc(var(--space-3) - var(--space-facts-row));
+  margin-inline: 0;
   list-style: none;
 }
 
@@ -126,7 +130,7 @@ const blockerTone = semanticStatePresentation({
   gap: var(--space-2);
   align-items: baseline;
   color: var(--color-text);
-  font: var(--font-line);
+  font: var(--font-detail);
 }
 
 .blocker-text {
@@ -137,7 +141,6 @@ const blockerTone = semanticStatePresentation({
 /* The space after it is a character, so the line keeps it when it is copied or read out. */
 .blocker-label {
   color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 
 /* A glyph's baseline is its bottom edge; the margin sets it a little below the

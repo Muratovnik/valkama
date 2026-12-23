@@ -87,7 +87,7 @@ const names = computed(() =>
 .unplaced {
   margin: var(--space-4) 0 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 /* A name wraps inside only where it is longer than the whole line. */

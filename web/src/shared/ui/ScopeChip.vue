@@ -41,7 +41,7 @@ const emit = defineEmits<{ exit: [] }>()
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   padding: 0 var(--space-3);
   border: 0;
   color: var(--color-text-muted);

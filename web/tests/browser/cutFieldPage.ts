@@ -163,7 +163,7 @@ export async function restAt(page: Page, point: { x: number; y: number }) {
 
 /** Longer than three lines of a board column, and than two lines of the card or the finder. */
 export const LONG_TITLE =
-  'Read an attached planning store that an older build wrote without migrating it, name every scope the read had to skip instead of dropping it, and say which of them a newer build can still open'
+  'Read every workspace of an attached planning database that an earlier build wrote, without migrating it; name each workspace the read had to skip, and which of them a newer build may somehow recover'
 
 /** The board, the item `workItemRef` names under `title` and `MAIN-265` under its short one. */
 export const openBoard = (page: Page, width: number, title = LONG_TITLE) =>

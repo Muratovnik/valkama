@@ -1,7 +1,7 @@
 /**
  * The Volumes page mounted under a shell of its own, against a double of the server's read
  * (`volumesDouble`): the shell writes back the address the page gives it, keeps the boards the
- * page opened (`went`) and the scope each ask for the questions window named (`questions`).
+ * page opened (`went`) and the scope each ask for the questions section named (`questions`).
  */
 import { defineComponent, h, ref } from 'vue'
 
@@ -59,7 +59,7 @@ function serve(double: Double, fail = 0, other: Route = () => null) {
   )
 }
 
-/** What the page asked of the shell: the boards it opened, and the questions window. */
+/** What the page asked of the shell: the boards it opened, and the questions section. */
 export const went: PlatformRoute[] = []
 export const shell = { questions: [] as (QuestionScope | null)[] }
 

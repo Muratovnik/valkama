@@ -30,6 +30,7 @@ import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
+import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
 
 import type {
   ModuleId,
@@ -112,9 +113,15 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const GROUPS: readonly NavigationGroup[] = ['work', 'understand', 'capabilities']
 
+/** «Needs my answer» has a row of its own over the sections, with its count. */
 const destinations = computed(() =>
-  GROUPS.flatMap((group) => props.modules.filter((module) => module.navigation_group === group)),
+  GROUPS.flatMap((group) =>
+    props.modules.filter(
+      (module) => module.navigation_group === group && module.module_id !== REQUESTS_MODULE,
+    ),
+  ),
 )
+const onRequests = computed(() => props.active === REQUESTS_MODULE)
 const planningIcon = computed(
   () =>
     destinations.value.find((module) => module.module_id === 'planning')?.icon_key ??
@@ -408,7 +415,9 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
       <NavWorkActions
         v-if="across"
         layout="top"
+        :current="onRequests"
         :pending-count="pendingRequestCount"
+        @prefetch="(trigger) => emit('prefetch', REQUESTS_MODULE, trigger)"
         @requests="openCommand('requests')"
       />
       <VButton
@@ -469,9 +478,11 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           :class="{ 'app-nav-compact': across }"
         >
           <NavWorkActions
+            :current="onRequests"
             :pending-count="pendingRequestCount"
             :layout="commandLayout"
             @find="openCommand('find')"
+            @prefetch="(trigger) => emit('prefetch', REQUESTS_MODULE, trigger)"
             @requests="openCommand('requests')"
           />
           <NavModuleList
@@ -729,7 +740,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 /* No rule under the brand and none down the right edge of the rail. The rail,
-   the context bar and the window are one ground now, so a line inside it divides
+   the row of tabs and the window are one ground now, so a line inside it divides
    nothing; the only edge worth drawing is the one where the workspace panel
    begins, and the panel draws it. */
 .nav-head {
@@ -756,9 +767,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 /* Named, because `& > span:last-child` was a rule about where the word sits in
    the markup rather than about what the word is. */
 .brand-name {
-  font-size: var(--font-size-module);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font: var(--font-label);
 }
 
 /* Everything under the head: the middle, then the foot at the floor of the rail. Every row of it
@@ -803,7 +812,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
 /* The room of the four built-in destinations, so the lists below do not drop when they arrive. */
 .nav-awaiting {
-  min-height: calc(4 * var(--size-control-height-compact) + 3 * var(--space-half));
+  min-height: calc(4 * var(--size-control-height));
 }
 
 .nav-live-group {
@@ -813,8 +822,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: calc(7 * var(--size-control-height));
 }
 
+/* The queue takes five parts of the height and the spaces four, since a session's row is as tall
+   as two spaces and more: at 900px that is four whole rows over eight whole spaces. */
 .nav-live {
-  flex: 1 1 50%;
+  flex: 5 1 0;
   max-height: max-content;
 
   &.nav-live-folded {

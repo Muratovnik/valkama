@@ -96,15 +96,18 @@ for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} «Put off…» puts the whole group off to a day or until a card closes`, async ({
     page,
   }) => {
-    const { group, requests } = await openGroups(page, { locale, width }, ['By a day', 'By a card'])
+    const { group, requests, show } = await openGroups(page, { locale, width }, [
+      'By a day',
+      'By a card',
+    ])
     const byDay = group('By a day')
-    await byDay.one.scrollIntoViewIfNeeded()
+    await show('By a day')
     await byDay.answer(words.later).click()
     await byDay.one.getByLabel(words.day).fill('2099-03-01')
     await byDay.answer(words.putOff).click()
 
     const byCard = group('By a card')
-    await byCard.one.scrollIntoViewIfNeeded()
+    await show('By a card')
     await byCard.answer(words.later).click()
     const combo = byCard.one.getByRole('combobox', { name: words.card })
     await combo.click()
@@ -174,7 +177,7 @@ for (const locale of ['en', 'ru'] as const) {
   test(`on a phone in ${locale} a scroll the reader makes after the refusal's list came still ends the asking`, async ({
     page,
   }) => {
-    // A phone's screen shorter than the question and its list, whatever the window's head takes.
+    // A phone's screen shorter than the question and its list, whatever the section's head takes.
     const { one, listed, requests } = await refuse(
       page,
       { locale, width: 390, height: 760 },
@@ -184,7 +187,7 @@ for (const locale of ['en', 'ru'] as const) {
     const asked = one.getByRole('alert').filter({ hasText: words.impact(1) })
     await expect(asked).toBeVisible()
     // The record scrolled the list to bring its answers into view, so there is room back up.
-    const scroller = page.getByRole('dialog').locator('.dialog-frame-body')
+    const scroller = page.locator('.request-reader')
     expect(await scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
 
     await page.mouse.wheel(0, -60)
@@ -212,14 +215,30 @@ const LONG = {
 const LONG_TITLE =
   'Проверка экспорта карточек в таблицу, включая длинные названия задач, комментарии, вложения и все статусы проектов. Протокол повторного запуска после перерыва, отмены и закрытия карточки с правками'
 
-for (const size of [
+/** What a screen leaves of the block's head: its reference, the air under it, a whole warning. */
+const ROOMY = { reference: true, air: 8, whole: 0.99, title: undefined }
+const SCREENS = [
   { locale: 'en', width: 390, height: 900 },
   { locale: 'en', width: 1280, height: 480, title: LONG_TITLE },
-  { locale: 'ru', width: 320, height: 480, title: LONG_TITLE },
+  // Too low for the reference as well: it scrolls away, and the warning stands.
+  { locale: 'ru', width: 320, height: 528, title: LONG_TITLE, reference: false },
+  // A phone on its side, the lowest that holds the warning and the answers at once, to the last
+  // pixel of the first number's digits.
+  {
+    locale: 'ru',
+    width: 640,
+    height: 360,
+    title: LONG_TITLE,
+    reference: false,
+    air: 0,
+    whole: 0.8,
+  },
   // The list's scrollbar costs the warning one more line at this width.
-  { locale: 'ru', width: 320, height: 556, title: LONG_TITLE },
-  { locale: 'ru', width: 640, height: 360, title: LONG_TITLE },
-] as const) {
+  { locale: 'ru', width: 320, height: 580, title: LONG_TITLE },
+  { locale: 'ru', width: 640, height: 450, title: LONG_TITLE },
+] as const
+
+for (const size of SCREENS.map((screen) => ({ ...ROOMY, ...screen }))) {
   test(`at ${size.width}×${size.height} in ${size.locale} a long refusal keeps its first line clear of the head and its answers in place while the list scrolls`, async ({
     page,
   }, testInfo) => {
@@ -235,17 +254,20 @@ for (const size of [
 
     // The record brought the answers into view, and the focused first line stands in view too:
     // under the record's head that sticks over the panel's top, and the answers over its foot.
-    const scroller = page.getByRole('dialog').locator('.dialog-frame-body')
+    const scroller = page.locator('.request-reader')
     const [panel, head, first, answer] = await Promise.all(
       [scroller, one.locator('[data-stuck-edge="start"]').first(), lead, confirm].map((found) =>
         box(found),
       ),
     )
     // The list keeps the compact gap even when scrolling rounds to a whole pixel.
-    expect(first.y - head.y - head.height).toBeGreaterThanOrEqual(8 - 1)
-    await expect(one.getByRole('link', { name: 'MAIN-264' })).toBeInViewport()
-    await expect(lead).toBeInViewport({ ratio: 0.99 })
-    await expect(listed.getByText('MAIN-400', { exact: true })).toBeInViewport({ ratio: 0.99 })
+    expect(first.y - head.y - head.height).toBeGreaterThanOrEqual(size.air - 1)
+    const reference = await box(one.getByRole('link', { name: 'MAIN-264' }))
+    expect(reference.y >= panel.y).toBe(size.reference)
+    await expect(lead).toBeInViewport({ ratio: size.whole })
+    await expect(listed.getByText('MAIN-400', { exact: true })).toBeInViewport({
+      ratio: size.whole,
+    })
     expect(answer.y + answer.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5)
     expect(await listed.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
       true,
@@ -286,3 +308,16 @@ for (const size of [
     await expect(one.locator('.request-title')).toBeInViewport()
   })
 }
+
+test('on a screen too low for the answers and the warning, the warning is a scroll away', async ({
+  page,
+}) => {
+  const size = { locale: 'ru', width: 320, height: 480, title: LONG_TITLE } as const
+  const { confirm, listed } = await refuse(page, size, LONG)
+  await expect(confirm).toBeInViewport({ ratio: 1 })
+  const answer = await box(confirm)
+  await page.mouse.move(answer.x + answer.width / 2, answer.y + answer.height / 2)
+  await page.mouse.wheel(0, -120)
+  await expect(listed.getByRole('alert')).toBeInViewport({ ratio: 0.99 })
+  await expect(listed.getByText('MAIN-400', { exact: true })).toBeInViewport({ ratio: 0.99 })
+})

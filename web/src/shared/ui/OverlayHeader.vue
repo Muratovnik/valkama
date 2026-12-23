@@ -131,7 +131,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
    title's first line, above it and under it. */
 .overlay-header {
   --overlay-header-reach: calc(
-    (var(--size-control-target) - var(--font-size-module) * var(--line-height-snug)) / 2
+    (var(--size-control-target) - var(--font-size-title) * var(--line-height-title)) / 2
   );
 
   display: flex;
@@ -183,14 +183,12 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   min-width: 0;
 }
 
-/* An overlay title is the module step, the same one the context bar spends on
+/* An overlay title is the title step, the same one the context bar spends on
    the module name. Four overlays had four sizes for this — 19, 20, 20, 21 —
    which is the drift the ramp exists to stop. */
 .overlay-header-name {
   margin: 0;
-  font-size: var(--font-size-module);
-  line-height: var(--line-height-snug);
-  font-weight: 700;
+  font: var(--font-title);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   outline: none;
@@ -205,8 +203,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   max-width: 65ch;
   margin: var(--space-2) 0 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-interface);
-  line-height: var(--line-height-normal);
+  font: var(--font-detail);
 }
 
 /* What the overlay is about is read after the title, so it is set as the subtitle is: a
@@ -216,7 +213,7 @@ defineExpose({ focusTitle: () => name.value?.focus({ preventScroll: true }) })
   display: block;
   margin-top: var(--space-2);
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 /* As tall as the way out, so that the icons of the row stand on one line. They are one

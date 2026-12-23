@@ -14,14 +14,10 @@ const spaceKey = (space: { data_scope_id: string; space_key: string }) =>
 /**
  * What the menu beside the tabs of «Needs my answer» holds, for the tab on show: the way to read
  * the questions, a list or one at a time, and their kind, while there is more than one of either;
- * accepting what is recommended; and the space the whole window is narrowed to. Narrowed to a
+ * accepting what is recommended; and the space the whole section is narrowed to. Narrowed to a
  * space alone, it also keeps the space's own cards or every card its board holds.
  */
-export function useInboxMenu(
-  inbox: Inbox,
-  scope: () => QuestionScope | null,
-  narrow: (scope: QuestionScope | null) => void,
-) {
+export function useInboxMenu(inbox: Inbox, narrow: (scope: QuestionScope | null) => void) {
   const { t } = useI18n()
   const spaces = useSpaceNames()
 
@@ -58,7 +54,7 @@ export function useInboxMenu(
 
   const places = computed<MenuEntry[]>(() => {
     if (!spaces.value.length) return []
-    const now = scope()
+    const now = inbox.scope
     const entries: MenuEntry[] = [
       {
         kind: 'choice',

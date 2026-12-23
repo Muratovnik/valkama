@@ -23,7 +23,7 @@ import {
   SECOND_TITLE,
   serveTwoSpaces,
 } from './twoSpaces.ts'
-import { boardScope, viewButton, visibleWorkspace } from './workspacePage.ts'
+import { boardScope, openBoardScope, viewButton, visibleWorkspace } from './workspacePage.ts'
 
 /** The address of a module in the second space, with nothing after it. */
 const secondAddress = (module: string) =>
@@ -220,14 +220,14 @@ for (const { locale, tab, shared, space } of [
       await participation.click()
       const sharedValues = page.getByRole('radio', { name: shared, exact: true })
       await expect(sharedValues).toBeChecked()
-      await chooseScope(page, spaceRef.space_key, 'bar')
+      await chooseScope(page, spaceRef.space_key, 'section')
       await expect(
         page.getByRole('radio', { name: `${space} ${spaceRef.space_key}` }),
       ).toBeChecked()
       await sharedValues.click()
       await expect(sharedValues).toBeChecked()
 
-      await chooseScope(page, SECOND_TITLE, 'bar')
+      await chooseScope(page, SECOND_TITLE, 'section')
       await expect(participation).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('radio', { name: `${space} ${SECOND_KEY}` })).toBeChecked()
       await expect(
@@ -249,13 +249,16 @@ for (const { locale, tab, shared, space } of [
 
 // With no space chosen the menu would hold «New space…» alone, which a report is no place for.
 for (const module_id of ['analytics', 'decisions', 'volumes'] as const)
-  test(`the bar of ${module_id} has a menu only for a space it acts on`, async ({ page }) => {
+  test(`the choices of ${module_id} have actions only for a space they act on`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await installBackend(page)
-    const menu = page.locator('[data-scope-choice="space-menu"]')
     await page.goto(serializePlatformRoute({ module_id, scope: spaceScope }))
-    await expect(menu).toBeVisible()
+    const inSpace = await openBoardScope(page, 'section')
+    await expect(inSpace.getByRole('group', { name: 'Space actions' })).toBeVisible()
     await page.goto(serializePlatformRoute({ module_id, scope: globalScope }))
-    await expect(page.locator('[data-scope-choice="space"]')).toBeVisible()
-    await expect(menu).toHaveCount(0)
+    const everywhere = await openBoardScope(page, 'section')
+    await expect(everywhere.locator('[data-scope-choice="space"]')).toBeVisible()
+    await expect(everywhere.getByRole('group')).toHaveCount(0)
   })

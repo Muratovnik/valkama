@@ -14,7 +14,7 @@ counts by category are the first section: work in an open category is counted as
 it stands now, with the card longest in it, and work that came to be completed or
 cancelled is counted when it came to stand there inside the period. Beside them
 stands what waits for the owner on the scope's items, by the one rule the questions
-window and the side panel count it by (`awaiting`), and the commits on no card of the
+section and the side panel count it by (`awaiting`), and the commits on no card of the
 scope's projects, or of the whole store, as the total of their list
 (`commits.unattached`). The goals come next: the open ones and those closed in the
 period, each with what it took over all its time and its stages under it
@@ -35,11 +35,11 @@ estimates of open tasks are judged by the whole store as without a filter; the t
 describes the done tasks that match.
 
 The read of every space counts its numbers by category and its questions waiting for
-the owner in every store the questions window reads every space from: the store this
+the owner in every store the questions section reads every space from: the store this
 service writes and each attached store beside it (`sources`), as «All spaces» lists
 them. A store an earlier build wrote is read as it is, and its states stand in the
 categories of before, so only its questions count. The read names each source it covers
-as the questions window names them (`coverage`), so a store that could not be read is
+as the questions section names them (`coverage`), so a store that could not be read is
 said rather than counted short in silence. The rest of the read is of the store this
 service writes alone: usage, the owner's decisions and the commits are written there, so
 the goals, the work outside goals, the flow, the estimates and the commits on no card are
@@ -205,7 +205,7 @@ class Sources(NamedTuple):
 
     #: The stores counted beside `conn`, open while the read runs.
     stores: tuple[sqlite3.Connection, ...]
-    #: Each source the read covers, as the questions window's read of every space names
+    #: Each source the read covers, as the questions section's read of every space names
     #: its own (`PlanningRouting.sources`): `space_ref`, `status` `searched` or
     #: `unavailable`, and the stable code of why in `reason`, or None.
     coverage: tuple[dict, ...]
@@ -215,12 +215,12 @@ class Sources(NamedTuple):
 def sources(conn: sqlite3.Connection, scope: Scope) -> Iterator[Sources]:
     """The stores a read counts beside `conn`, open while it reads, and the sources it covers:
     for every space, each attached store of a space «All spaces» lists
-    (`PlanningRouting.present_spaces`), the list the questions window reads every space by,
+    (`PlanningRouting.present_spaces`), the list the questions section reads every space by,
     and every source that list names; for one space, no store and that space alone.
 
     A source is skipped for the reason the routing gives (`unavailable_reason`), for
     `store_unreadable` when its store went away after the routing listed it, and for
-    `requests_unavailable` when its store keeps no questions, as the window skips them.
+    `requests_unavailable` when its store keeps no questions, as that section skips them.
     """
 
     if scope.space is not None:
@@ -497,7 +497,7 @@ def _unreviewed(
 def _waiting_owner(conn: sqlite3.Connection, request: Request) -> dict:
     """What waits for the owner in the scope (`awaiting`), in `conn` and the stores beside
     it: how many, how many of them are sessions waiting in their client, and the question
-    asked first. A store beside it that cannot answer is left out, as the questions window
+    asked first. A store beside it that cannot answer is left out, as the questions section
     skips it."""
 
     scope = request.matching()

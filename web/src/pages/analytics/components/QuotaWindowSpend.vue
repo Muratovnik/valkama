@@ -465,7 +465,7 @@ const again = computed(() => {
 .window-spend-title,
 .window-spend-title-room {
   margin: 0;
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .window-spend-body {

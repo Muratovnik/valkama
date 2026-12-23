@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * A document over what it was opened from: a drawer on the command layer, over a card,
- * which stays mounted under it with any draft in it, and over the questions waiting for
- * an answer. Escape closes it alone and gives focus back to the link that opened it, which
+ * A document over what it was opened from, where no tab of the workspace holds it: a drawer on
+ * the command layer, over a page that stays mounted under it. Escape closes it alone and gives focus back to the link that opened it, which
  * is the overlay host's to do.
  */
 import { computed } from 'vue'

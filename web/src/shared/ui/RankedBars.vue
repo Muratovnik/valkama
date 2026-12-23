@@ -419,7 +419,7 @@ function pressAside(row: PlacedRow, event: MouseEvent) {
 
   & .ranked-line {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-half) var(--space-2);
+    gap: 0 var(--space-2);
     padding-block: var(--space-half);
   }
 

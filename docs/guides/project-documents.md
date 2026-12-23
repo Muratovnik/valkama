@@ -16,8 +16,8 @@ not be read has its own status. Run the check again after a plan changes.
 A path to a project's file or folder in a work item's text, or a Markdown link to
 one, can be pressed. A Markdown file opens in Valkama's document viewer, read-only and
 at the `#kb:…` anchor, heading or `:42` line the path names: beside the card or the
-panel of open questions where the window has room for both, over them where it does
-not. Beside them, F6 moves between the two and the first Escape closes the document.
+question that names it where the window has room for both, in a tab of its own where it
+does not. Beside them, F6 moves between the two and the first Escape closes the document.
 A link in it to another Markdown file opens in the same place, and Back returns. The
 viewer's head opens the file in your editor at the line you are reading, and moves the
 document to a window of its own at `/doc?project=<id>&path=<relative>`, a browser tab

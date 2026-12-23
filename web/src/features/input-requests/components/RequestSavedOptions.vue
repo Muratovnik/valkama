@@ -111,10 +111,10 @@ const toggleLabel = computed(() => {
 .comment-list-mark {
   position: relative;
   display: inline-block;
-  inline-size: var(--font-size-interface);
-  block-size: var(--font-size-interface);
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
   margin-inline-end: var(--space-2);
-  translate: 0 calc((1lh - var(--font-size-interface)) / 2);
+  translate: 0 calc((1lh - var(--space-4)) / 2);
 }
 
 .comment-list-check {

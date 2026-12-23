@@ -97,7 +97,7 @@
 
 .chart-heading {
   color: var(--color-text-tertiary);
-  font: var(--font-column-head);
+  font: var(--font-name);
 }
 
 /* A series named at length, a task by its title, wraps over its figures instead of widening
@@ -110,12 +110,12 @@
 
 /* A name breaks between words and never inside one: its column is at least as wide as its
    longest word, and a table wider than its frame scrolls in it. Broken anywhere, the column kept
-   to its least 8em on a phone and «понедельник» lost its last letter to the next line. A name
+   to its least 7rem on a phone and «понедельник» lost its last letter to the next line. A name
    of one long run, an id, wraps at its hyphens. Where the table would run a sliver past its frame
    and the headings could not give it, the names' least gives it (`chartTableGive.ts`): a longer
    word still holds the column. */
 .chart-name {
-  min-inline-size: calc(8em - var(--chart-table-names-give, 0px));
+  min-inline-size: calc(7rem - var(--chart-table-names-give, 0px));
   color: var(--color-text);
   font: inherit;
   overflow-wrap: break-word;

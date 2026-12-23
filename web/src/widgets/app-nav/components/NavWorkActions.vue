@@ -8,11 +8,22 @@ import CountBadge from '@/shared/ui/CountBadge.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{ pendingCount: PendingCount | null; layout?: 'rail' | 'menu' | 'top' }>()
-const emit = defineEmits<{ find: []; requests: [] }>()
+const props = defineProps<{
+  pendingCount: PendingCount | null
+  /** «Needs my answer» is the section on show. */
+  current?: boolean
+  layout?: 'rail' | 'menu' | 'top'
+}>()
+const emit = defineEmits<{
+  find: []
+  prefetch: [trigger: 'hover' | 'focus']
+  requests: []
+}>()
 const { t } = useI18n()
 const onTop = computed(() => props.layout === 'top')
 const onRail = computed(() => props.layout === 'rail')
+/** Absent on another section: a false one is still read out by some readers. */
+const pageMark = computed(() => (props.current ? 'page' : undefined))
 const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.value }))
 </script>
 
@@ -46,6 +57,10 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
       v-tooltip.name="answerHint"
       class="work-action"
       type="button"
+      :class="{ current }"
+      :aria-current="pageMark"
+      @focus="emit('prefetch', 'focus')"
+      @pointerenter="emit('prefetch', 'hover')"
       @click="emit('requests')"
     >
       <VIcon
@@ -87,7 +102,6 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
 <style scoped>
 .work-actions {
   display: grid;
-  gap: var(--space-half);
 }
 
 .work-action {
@@ -107,7 +121,7 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
   cursor: pointer;
 
   .work-actions-rail & {
-    min-height: var(--size-control-height-compact);
+    min-height: var(--size-control-height);
 
     @container nav (width >= 150px) {
       gap: var(--space-nav-gap);
@@ -123,6 +137,30 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
   &:hover {
     color: var(--color-text-on-dark);
     background: var(--color-navigation-raised);
+  }
+
+  /* The section on show, marked as the other sections of the navigation are. */
+  &.current {
+    color: var(--color-text-on-dark);
+    background: var(--color-navigation-active);
+
+    .action-label {
+      font-weight: 600;
+    }
+
+    @media (forced-colors: active) {
+      color: HighlightText;
+      background: Highlight;
+      forced-color-adjust: none;
+
+      .action-count {
+        forced-color-adjust: auto;
+      }
+
+      &:focus-visible {
+        outline-color: Highlight;
+      }
+    }
   }
 }
 

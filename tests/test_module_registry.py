@@ -20,6 +20,7 @@ _EXPECTED_SECONDARY_CONTEXTS = {
         "global": ["project", "planning-space"],
         "space": ["planning-space", "work-item"],
     },
+    "requests": {"global": [], "space": []},
     "analytics": {"global": ["work-item"], "space": ["work-item"]},
     "decisions": {"global": ["work-item"], "space": ["work-item"]},
     "volumes": {"global": ["work-item"], "space": ["work-item"]},
@@ -312,12 +313,12 @@ class ModuleRegistryTests(unittest.TestCase):
             planning_api.handle_get(self.conn, "/api/planning/goal-volumes", {})
 
     def test_every_surface_answers_the_one_list_this_build_declares(self) -> None:
-        """The six modules, enabled and fixed, the same from every door."""
+        """The seven modules, enabled and fixed, the same from every door."""
 
         payload = platform_modules.modules_payload()
         self.assertEqual("valkama-modules", payload["interface_version"])
         self.assertEqual(
-            ["analytics", "decisions", "memory", "planning", "settings", "volumes"],
+            ["analytics", "decisions", "memory", "planning", "requests", "settings", "volumes"],
             [item["manifest"]["module_id"] for item in payload["modules"]],
         )
         for item in payload["modules"]:
@@ -343,7 +344,7 @@ class ModuleRegistryTests(unittest.TestCase):
         # A caller holding the answer cannot change the list behind it.
         payload["modules"][0]["manifest"]["title_key"] = "changed"
         payload["modules"].clear()
-        self.assertEqual(6, len(platform_modules.modules_payload()["modules"]))
+        self.assertEqual(7, len(platform_modules.modules_payload()["modules"]))
         self.assertNotEqual(
             "changed", platform_modules.modules_payload()["modules"][0]["manifest"]["title_key"]
         )

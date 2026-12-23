@@ -108,7 +108,8 @@ class ClaudeTests(unittest.TestCase):
         )
 
     def test_a_speed_no_page_prices_for_that_model_has_no_price(self) -> None:
-        self.assertIsNone(request_cost("claude-sonnet-5-5", ONE_OF_EACH, speed="fast"))
+        for model in ("claude-sonnet-5-6", "claude-sonnet-5-5"):
+            self.assertIsNone(request_cost(model, ONE_OF_EACH, speed="fast"))
         self.assertIsNone(request_cost("claude-opus-5-5", ONE_OF_EACH, speed="warp"))
 
     def test_a_search_is_charged_on_top_of_tokens(self) -> None:

@@ -149,7 +149,7 @@ Memory and Settings supply its supporting capabilities, and Analytics is where a
 person reads the usage and quota of agent work: time, tokens, an API-price
 estimate, subscription quota. Volumes is where a person reads how much work
 stands in each state, what it took and what is left. The module list is code:
-`server/platform/modules.py` declares the six modules, so adding one is a code
+`server/platform/modules.py` declares the modules, so adding one is a code
 change and nothing at runtime turns one on or off. `GET /api/modules` and the
 MCP tool `list_platform_modules` answer from that list without reading the
 store. Analytics holds the id of a retired flow-metrics module, and only the id
@@ -340,8 +340,10 @@ explicitly authorizes that hook mutation and its rollback:
   `typos`, the last as `python tests/run_record.py run --out DIR -- typos` so
   the record holds a step named `typos`. When the range touches `web/`, also run
   `npm run lint`, `npm run typecheck`, `npm run check:ui-system` and
-  `npm run lint:dead` there. An export the change leaves unused only fails the
-  whole `npm test`. Reuse an earlier step while its inputs are still valid:
+  `npm run lint:dead` there. After the first recorded step run the integrator's
+  `check` with `--handoff BASE`, as below: it names every step the range still
+  needs, `mypy` and the related Vitest files among them. An export the change
+  leaves unused only fails the whole `npm test`. Reuse an earlier step while its inputs are still valid:
   `python tests/run_record.py check NEW OLD ... --require typos` takes the
   records as a chain, the newest made at the tree as it is now, and names each
   step of an earlier one a change since touched, with the path; that step goes

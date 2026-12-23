@@ -220,7 +220,7 @@ function track(event: PointerEvent) {
   gap: var(--space-1) var(--space-4);
   align-items: center;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 
@@ -273,7 +273,7 @@ function track(event: PointerEvent) {
   inset-block-start: 0;
   inset-inline-start: 0;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 
@@ -324,6 +324,6 @@ function track(event: PointerEvent) {
   display: flex;
   justify-content: space-between;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
 }
 </style>

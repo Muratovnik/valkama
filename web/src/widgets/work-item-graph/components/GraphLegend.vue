@@ -217,7 +217,7 @@ const holdEntry = computed(() =>
   justify-content: flex-end;
   align-items: center;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-line);
 }
 
 /* Kept, not drawn: the place «Done» takes when the closed members are shown, and

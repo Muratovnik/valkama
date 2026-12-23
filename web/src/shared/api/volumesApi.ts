@@ -80,7 +80,7 @@ const categorySchema = strictObject({
 })
 
 /**
- * What waits for the owner in the scope, as the questions window counts it: the questions, and
+ * What waits for the owner in the scope, as the questions section counts it: the questions, and
  * the sessions waiting in their client, `sessions` of `count`. `oldest` is the question asked
  * first.
  */
@@ -325,7 +325,7 @@ const volumesSchema = strictObject({
   /** When usage was first counted to an item in this store; null before any was. */
   measured_from: boundedText(ISO, 96).nullable(),
   /**
-   * Each source the read covers, named as the questions window's read names its own: one it
+   * Each source the read covers, named as the questions section's read names its own: one it
    * could not read says why, and the numbers at the top count without it.
    */
   coverage: z.array(planningCoverageSchema),

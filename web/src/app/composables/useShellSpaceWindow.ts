@@ -1,7 +1,7 @@
 /**
  * The main store as the shell writes it, and the space window, which edits its spaces.
  *
- * The window is opened from the page of every space and from the context bar, and rendered
+ * The window is opened from the page of every space and from the scope choice, and rendered
  * once beside the other overlays. After a save the shell reads its spaces again and follows
  * the space, in the section it is in: into a new one, onto its new key from the old one, and to every space from one
  * that was removed. Any other save refreshes what is on screen, whose read says itself if it

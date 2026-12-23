@@ -1,10 +1,10 @@
 /**
  * The bar beside the reader's own span of days in the windows just wider than the two rows a
- * narrow bar always has, 1108 to 1440px beside the app's navigation, in either language, with and
+ * narrow bar always has, 1108 to 1520px beside the app's navigation, in either language, with and
  * without a refresh that failed. The oracle is the requirement: the bar is one line wherever that
  * line fits once it has given up all it can, a failure said included, and two rows, its last
  * give-up, wherever it does not. The line is fitted holding a failure's room, so it is one line or
- * two rows alike whether a refresh failed or not: about 1350px in English, 1390px in Russian.
+ * two rows alike whether a refresh failed or not: about 1415px in English, 1460px in Russian.
  *
  * At every width the read again stands inside the bar, no text the bar draws is cut by a box or
  * drawn past the bar's end, and pressing the read again scrolls nothing sideways. A failure is said
@@ -29,7 +29,7 @@ import { keepWindowErrors } from './windowErrors.ts'
 const OWN_DAYS = { period: 'custom', from: '2026-11-09', to: '2026-11-11' }
 
 /** Windows from just over the narrow bar's 50rem to where the one line has room again. */
-const BAND = [1108, 1200, 1280, 1320, 1360, 1400, 1440] as const
+const BAND = [1108, 1200, 1280, 1320, 1360, 1400, 1440, 1480, 1520] as const
 
 /** The failure's words, which the bar says with its retry, or without it on a line short of room. */
 const FAILED = { en: 'Could not refresh', ru: 'Не удалось обновить' }

@@ -391,12 +391,14 @@ for (const width of [1440, 390]) {
         drawer: node.getBoundingClientRect().width,
         title: measure('.drawer-frame-pinned-title'),
         tabs: measure('.inspector-tabs'),
+        text: measure('.description-copy'),
         question: measure('.drawer-frame-notices .confirm-strip'),
       }
     })
-    // The question and the sections take the drawer's width less its insets.
-    expect(widths.question).toBeGreaterThanOrEqual(widths.drawer - 48 - 1)
-    expect(widths.tabs).toBeGreaterThanOrEqual(widths.drawer - 48 - 12)
+    // The question takes the drawer's width less its insets, and the sections their text's.
+    expect(widths.question).toBeGreaterThanOrEqual(widths.drawer - 40 - 1)
+    expect(widths.text).toBeGreaterThan(300)
+    expect(widths.tabs).toBeGreaterThanOrEqual(widths.text - 1)
     expect(widths.title).toBeGreaterThan(0)
     await notices.getByRole('button', { name: 'Отмена' }).click()
     await expect(notices).toHaveCount(0)

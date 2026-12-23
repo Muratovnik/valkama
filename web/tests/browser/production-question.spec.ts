@@ -6,6 +6,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { asRoot } from '../support/threads.ts'
+import { firstOnShow, openRequests, requestsRow } from './inboxPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import {
   answerMark,
@@ -21,8 +22,7 @@ import { openQuestion, tabToSend } from './questionPage.ts'
 import { test } from './test.ts'
 import { cardTabClose } from './workspacePage.ts'
 
-const navCount = (page: Page) =>
-  page.getByRole('button', { name: /^Needs my answer/ }).locator('.action-count')
+const navCount = (page: Page) => requestsRow(page).locator('.action-count')
 
 test('a choice is only a choice until Send, then folds under the question and leaves the count', async ({
   page,
@@ -376,12 +376,13 @@ test('the history names a question by its title, with no read of its own', async
   expect(reads.filter((path) => path.includes('/planning/request'))).toHaveLength(before)
 })
 
-test('the hub shows the same widget, and an answer there reaches the card', async ({ page }) => {
+test('the section shows the same widget, and an answer there reaches the card', async ({
+  page,
+}) => {
   const { card } = await openQuestion(page, [asked()])
   await cardTabClose(page).click()
-  await page.getByRole('button', { name: /^Needs my answer/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  const hubCard = dialog.locator('.request-card')
+  const waiting = await openRequests(page)
+  const hubCard = waiting.locator('.request-card')
   await expect(hubCard.getByRole('radiogroup')).toHaveAccessibleName(new RegExp(ROUTE_ASKED, 'u'))
   await hubCard.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
   await send(hubCard).click()
@@ -417,14 +418,17 @@ test('a question long unanswered at phone width is not clipped, open or folded',
   await expectNoSilentClipping(page, 'Question folded at 390px')
 })
 
-test('a long unbroken task title does not push the hub’s card out of a phone', async ({ page }) => {
+test('a long unbroken task title does not push the section’s card out of a phone', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openQuestion(page, [
     asked({ title: 'loading/empty/error/unavailable/permission-denied/and/on/and/on/again' }),
   ])
   await cardTabClose(page).click()
-  await page.getByRole('button', { name: /^Needs my answer/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  await expect(send(dialog)).toBeInViewport({ ratio: 1 })
-  await expectNoSilentClipping(page, 'The hub at 390px')
+  const section = await openRequests(page)
+  await expect(section.locator('.request-row')).toBeInViewport({ ratio: 1 })
+  await expectNoSilentClipping(page, 'The list at 390px')
+  await expect(send(await firstOnShow(section))).toBeInViewport({ ratio: 1 })
+  await expectNoSilentClipping(page, 'The question from it at 390px')
 })

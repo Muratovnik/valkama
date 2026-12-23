@@ -117,7 +117,7 @@ const rangeError = computed(() =>
   flex: none;
   margin: 0;
   color: var(--color-text);
-  font: var(--font-control);
+  font: var(--font-name);
   font-variant-numeric: tabular-nums;
 }
 

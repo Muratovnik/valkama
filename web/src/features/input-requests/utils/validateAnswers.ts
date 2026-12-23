@@ -46,7 +46,7 @@ function blank(value: InputAnswers[string] | undefined): boolean {
  * `changing` is the revision of the answer being changed, null while no answer is: it
  * guards the write, so an answer that moved on under the form is a conflict and not
  * something overwritten. It lives here because the form has to survive what the draft
- * survives: a dialog closing and opening, and a card reading its questions again.
+ * survives: a section closing and opening, and a card reading its questions again.
  */
 export interface RequestDraft {
   answers: InputAnswers

@@ -158,16 +158,17 @@ const topInView = (card: Locator) =>
     return node.getBoundingClientRect().top - ring - (box?.getBoundingClientRect().top ?? 0)
   })
 
-test('in the list the next question above comes into view from its top edge, ring and all', async ({
+test('in the list the next question comes into view from its top edge, ring and all', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 })
-  const opened = await openQuestion(page, pair(20, 2))
-  const { next, top } = await inTheList(page, opened)
+  const opened = await openQuestion(page, pair(20, 20))
+  const { next, show, top } = await inTheList(page, opened)
+  await show('The lower question')
   await next.getByRole('radio', { name: 'Choice 1', exact: true }).click()
   // From the keyboard, which rings it, so the ring is in what must come into view.
   await send(next).press('Enter')
-  // The question still waiting is the one above, out of sight under the list's top edge.
+  // The one answered was read to its end, and the next is still read from its own beginning.
   await expect(top).toBeFocused()
   expect(await outline(top)).toBe('solid')
   expect(await topInView(top)).toBeGreaterThanOrEqual(0)
@@ -207,20 +208,20 @@ test('why a write or a read failed is ringed clear of its words, at a control co
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   const opened = await openQuestion(page, [asked()])
-  const { card, dialog } = await inTheList(page, opened)
+  const { card, section } = await inTheList(page, opened)
   await page.route('**/api/modules/planning/requests?*', (route) =>
     route.fulfill({ status: 500, json: {} }),
   )
-  const refresh = dialog.getByRole('button', { name: 'Refresh', exact: true })
+  const refresh = section.getByRole('button', { name: 'Refresh', exact: true })
   // A press takes focus to the reason and rings nothing; the same refresh from a key rings it.
   await refresh.click()
-  const toolbar = dialog.locator('.request-toolbar')
+  const toolbar = section.locator('.request-toolbar')
   const failed = toolbar.getByRole('alert')
   await expect(failed).toBeFocused()
   expect(await outline(failed)).toBe('none')
   await refresh.press('Enter')
   await expectLineRing(failed)
-  // Refresh is in the dialog head. With one question the failure has the whole row.
+  // Refresh is in the section's head. With one question the failure has the whole row.
   const row = await box(toolbar)
   const line = await box(failed)
   expect(line.x).toBeCloseTo(row.x, 0)

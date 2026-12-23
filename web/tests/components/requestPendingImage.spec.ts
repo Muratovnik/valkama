@@ -16,6 +16,7 @@ import { trackEditorUploads } from '@/shared/ui/editorUploads.ts'
 import { requestList, twoQuestions } from '../support/inputRequests.ts'
 import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
+import { keepsChoice, requestRows } from '../support/requestsHost.ts'
 import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -66,6 +67,7 @@ function questions() {
       recommendAll: true,
       result: requestList(entries),
       waiting: new Set(entries.map((entry) => requestIdentity(entry))),
+      ...keepsChoice(() => present(wrapper, 'the list')),
     },
     attachTo: document.body,
     global: { plugins: [createAppI18n('en')], stubs: { MarkdownEditor: Editor } },
@@ -102,12 +104,22 @@ it('blocks a group confirmation while its editor can still change the outgoing t
 it('holds only this question’s write, keeping the editor usable', async () => {
   const { list, key } = questions()
   await list.setProps({ drafts: { [key]: { ...EMPTY_DRAFT, answers: { route: 'skip' } } } })
+  await flushPromises()
   pending.value = true
   await flushPromises()
-  const send = list.findAll('button').filter((button) => button.text() === 'Send')
-  const one = present(send[0], 'first Send')
+  const sendOnShow = () =>
+    present(
+      list.findAll('button').find((button) => button.isVisible() && button.text() === 'Send'),
+      'Send',
+    )
+  const [upper, lower] = requestRows(list)
+  await present(lower, 'second row').trigger('click')
+  await flushPromises()
+  expect(sendOnShow().attributes('disabled')).toBeUndefined()
+  await present(upper, 'first row').trigger('click')
+  await flushPromises()
+  const one = sendOnShow()
   expect(one.attributes('disabled')).toBeDefined()
-  expect(send[1]?.attributes('disabled')).toBeUndefined()
   expect(list.get('textarea').attributes('disabled')).toBeUndefined()
   await one.trigger('click')
   expect(answerInputRequest).not.toHaveBeenCalled()

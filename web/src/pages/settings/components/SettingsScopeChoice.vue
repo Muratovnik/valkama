@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
  * Which values the scoped settings below it show: the shared ones, or those of the space
- * chosen in the context bar, which it starts on.
+ * chosen in the scope choice, which it starts on.
  *
- * Another space is chosen in the context bar, as everywhere, not by a second choice of
+ * Another space is chosen in the scope choice, as everywhere, not by a second choice of
  * space here. With «All spaces» there it has no space to offer: its one segment is the
  * shared values, and a line under it says where a space is chosen.
  */
@@ -17,7 +17,7 @@ import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 type SettingsScope = 'global' | 'space'
 
 const props = defineProps<{
-  /** The name of the space chosen in the context bar; null for all spaces. */
+  /** The name of the space chosen in the scope choice; null for all spaces. */
   space: string | null
 }>()
 

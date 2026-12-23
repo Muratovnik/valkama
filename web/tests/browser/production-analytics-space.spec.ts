@@ -17,6 +17,7 @@ import { PAUSES, pausesAnswer, pausesOf } from '../fixtures/pauses.ts'
 import { LEGEND_NAMES, record, serve } from './analyticsPage.ts'
 import { dataScopeId, shellSpaceFor, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { chooseScope } from './twoSpaces.ts'
 
 const SIDE = { data_scope_id: dataScopeId, space_key: 'SIDE' }
 const HOUR = 3600
@@ -104,8 +105,7 @@ for (const { width, locale } of runs) {
     await page.screenshot({ path: info.outputPath(`analytics-space-main-${locale}-${width}.png`) })
 
     const before = named.length
-    await page.locator('[data-scope-choice="space"] [role="combobox"]').click()
-    await page.getByRole('option', { name: /^SIDE/u }).click()
+    await chooseScope(page, '^SIDE', 'section')
     await expect(page).toHaveURL(new RegExp(`/modules/analytics/space/${dataScopeId}/SIDE`, 'u'))
     await expect(await timeFigure(page)).toHaveText(hours(5, locale))
     await expect(project).toHaveText(['side-project'])
@@ -158,8 +158,7 @@ for (const width of [1280, 390])
     expect(named).toEqual(['MAIN'])
     await page.screenshot({ path: info.outputPath(`analytics-space-pauses-main-${width}.png`) })
 
-    await page.locator('[data-scope-choice="space"] [role="combobox"]').click()
-    await page.getByRole('option', { name: /^SIDE/u }).click()
+    await chooseScope(page, '^SIDE', 'section')
     await expect(page).toHaveURL(new RegExp(`/modules/analytics/space/${dataScopeId}/SIDE`, 'u'))
     await expect(await pausesEnvironments(page)).toHaveCount(1)
     expect(named.length).toBeGreaterThan(1)

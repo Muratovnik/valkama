@@ -203,7 +203,7 @@ test('every entry is a row of the control height, and the menu stays in the wind
     const rows = await entries(page).evaluateAll((items) =>
       items.map((item) => item.getBoundingClientRect().height),
     )
-    for (const height of rows) expect(height).toBe(40)
+    for (const height of rows) expect(height).toBe(36)
     await page.keyboard.press('Escape')
   }
 })

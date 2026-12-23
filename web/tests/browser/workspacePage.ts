@@ -40,12 +40,15 @@ export async function chooseGrouping(page: Page, option: string, label = 'Groupi
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
-/** The board keeps both selectors in a dialog, even when it occupies one pane. */
-export const boardScope = (page: Page) =>
-  visibleWorkspace(page).locator('[data-scope-choice="board"]')
+/** Whose button opens the choices: a board's toolbar's, or a report's and Participation's bar's. */
+export type ScopeTrigger = 'board' | 'section'
 
-export async function openBoardScope(page: Page) {
-  await boardScope(page).click()
+/** The board keeps both selectors in a dialog, even when it occupies one pane. */
+export const boardScope = (page: Page, from: ScopeTrigger = 'board') =>
+  visibleWorkspace(page).locator(`[data-scope-choice="${from}"]`)
+
+export async function openBoardScope(page: Page, from: ScopeTrigger = 'board') {
+  await boardScope(page, from).click()
   return page.getByRole('dialog').filter({ has: page.locator('[data-scope-choice="space"]') })
 }
 

@@ -2,14 +2,14 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { aCardAsking, HUB_TITLE, LINK, linkIn, LONG_PATH } from './documentBackend.ts'
+import { aCardAsking, LINK, linkIn, LONG_PATH } from './documentBackend.ts'
 import {
   expectWidth,
   inWindow,
   openBesideCard,
+  openTheQuestion,
   paneOf,
   readingTabs,
-  settled,
   shot,
   WINDOW,
 } from './documentBeside.ts'
@@ -235,45 +235,41 @@ test.describe('in a forced palette', () => {
   })
 })
 
-/** The questions waiting for an answer, opened from the card, with the link pressed in them. */
+/** The section and the document its question names, side by side at `width`. */
 async function besideTheQuestions(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 900 })
-  const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
-  await page.keyboard.press('Escape')
-  await expect(drawer).toHaveCount(0)
-  await page.getByRole('button', { name: /^(Needs my answer|Ждут моего ответа)/u }).click()
-  const hub = page.getByRole('dialog')
-  await settled(hub)
-  // The one in the prompt: the task's number above the question is a link as well.
-  await hub.locator('.request-prompt .rich-reference').first().click()
+  const { section, link } = await openTheQuestion(page, width)
+  await link.click()
   await expect(page.locator('.document-block.is-target')).toBeFocused()
-  return hub
+  await expect(section).toBeVisible()
+  return section
 }
 
-test.describe('the questions, either side of their threshold', () => {
-  test('from 1160 the document stands beside them', async ({ page }) => {
-    const hub = await besideTheQuestions(page, 1160)
-    await expect(page.getByRole('region', { name: HUB_TITLE })).toBeVisible()
-    await settled(hub)
-    await inWindow(page, paneOf(page).pane)
-    await shot(page, 'beside-questions-threshold')
-  })
+test('beside the questions, each keeps the least width a pane reads at', async ({ page }) => {
+  const section = await besideTheQuestions(page, 992)
+  const panes = [section, paneOf(page).pane]
+  const widths = await Promise.all(panes.map((pane) => inWindow(page, pane)))
+  expect(widths.map((box) => box?.width)).toEqual([360, 360])
+  await shot(page, 'beside-questions-threshold')
+})
 
-  test('at 1159 it stands over them', async ({ page }) => {
-    await besideTheQuestions(page, 1159)
-    await expect(paneOf(page).pane).toHaveCount(0)
-    await expect(page.locator('.document-drawer')).toBeVisible()
-    await shot(page, 'over-questions-1159')
-  })
+test('with room for one pane the document takes the tab, and the questions keep theirs', async ({
+  page,
+}) => {
+  const { section, link } = await openTheQuestion(page, 731)
+  await link.click()
+  await expect(paneOf(page).target).toBeFocused()
+  await expect(section).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(section).toBeVisible()
+  await expect(link).toBeFocused()
 })
 
 test.describe('the questions in Russian', () => {
   test.use({ locale: 'ru-RU' })
 
   test('beside them, with the longer words', async ({ page }) => {
-    const hub = await besideTheQuestions(page, WINDOW.width)
-    await expect(page.getByRole('region', { name: 'Ждут моего ответа' })).toBeVisible()
-    await settled(hub)
+    await besideTheQuestions(page, WINDOW.width)
+    await expect(page.getByRole('region', { name: /^Документ: / })).toBeVisible()
     await shot(page, 'beside-questions-1500-ru')
   })
 })
@@ -281,10 +277,9 @@ test.describe('the questions in Russian', () => {
 test.describe('the questions in a forced palette', () => {
   test.use({ forcedColors: 'active' })
 
-  test('beside them, each pane in its own frame', async ({ page }) => {
-    const hub = await besideTheQuestions(page, WINDOW.width)
-    await expect(paneOf(page).pane).toHaveCSS('border-inline-start-style', 'solid')
-    await settled(hub)
+  test('beside them, with the line between the panes', async ({ page }) => {
+    await besideTheQuestions(page, WINDOW.width)
+    await expect(paneOf(page).edge.locator('.overlay-resizer-grip')).toHaveCSS('width', '2px')
     await shot(page, 'beside-questions-forced')
   })
 })
