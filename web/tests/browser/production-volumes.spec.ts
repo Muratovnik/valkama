@@ -1,7 +1,7 @@
 /**
  * The Volumes page in the real app, against a double of the server's read (`volumesDouble`), at
  * 1280px in English and at 390px in English and in Russian. The oracle is the page's contract in
- * DESIGN.md («Volumes»): the ten numbers stand in one row where every name has room and in as
+ * DESIGN.md («Volumes»): the eleven numbers stand in one row where every name has room and in as
  * many rows as the names need on a phone, never scrolling sideways or breaking a word; a
  * goal's volume and what it has left are read on its row of the goals' tree, a goal of five
  * levels among them; an open category's number opens the board narrowed to it; a space without
@@ -258,15 +258,15 @@ for (const size of SIZES) {
     test('a goal’s volume and what it has left are read on its row', async ({ page }, info) => {
       await openPage(page, size, () => volumesAnswer({ ...READY, goals: goals() }))
       const numbers = page.locator('[data-number]')
-      await expect(numbers).toHaveCount(10)
+      await expect(numbers).toHaveCount(11)
       const tops = await numberTops(page)
       // The current and period groups share a line where every name has room.
       expect(new Set(tops).size > 1, JSON.stringify(tops)).toBe(phone)
 
       // No word of a number is cut or broken, and the numbers never scroll sideways.
       const parts = await shortfalls(page, '[data-number] [data-part]')
-      // The ten labels and figures, plus the six ages the fixture supplies.
-      expect(parts).toHaveLength(26)
+      // The eleven labels and figures, plus the six ages the fixture supplies.
+      expect(parts).toHaveLength(28)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       expect(await numbersSideways(page)).toBeLessThanOrEqual(0)
       const row = page.locator('tr[data-reference="MAIN-10"]')
@@ -377,7 +377,7 @@ for (const size of SIZES) {
 
     test('a refresh that fails keeps what was shown and says so', async ({ page }, info) => {
       await openPage(page, size, () => volumesAnswer({ ...READY, goals: goals() }))
-      await expect(page.locator('[data-number]')).toHaveCount(10)
+      await expect(page.locator('[data-number]')).toHaveCount(11)
       const held = deferred<void>()
       let requests = 0
       await page.route('**/api/planning/volumes?*', async (route) => {
@@ -399,7 +399,7 @@ for (const size of SIZES) {
         await expect(page.getByText(words.retained)).toHaveCount(0)
         await expect(refresh).toHaveAccessibleName(words.refreshing)
         await expect(refresh).toBeInViewport()
-        await expect(page.locator('[data-number]')).toHaveCount(10)
+        await expect(page.locator('[data-number]')).toHaveCount(11)
         await refresh.evaluate((button: HTMLButtonElement) => button.click())
         await shoot(page, info, `refresh-pending-${tag}`)
       } finally {
@@ -411,7 +411,7 @@ for (const size of SIZES) {
       await expect(page.getByText(words.current)).toHaveCount(0)
       await expect(refresh).toBeEnabled()
       expect(requests).toBe(1)
-      await expect(page.locator('[data-number]')).toHaveCount(10)
+      await expect(page.locator('[data-number]')).toHaveCount(11)
       await shoot(page, info, `refresh-failed-${tag}`)
       await page.setViewportSize({ width: 320, height: 480 })
       await expect(page.getByText(words.retained)).toBeInViewport()

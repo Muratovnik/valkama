@@ -4,7 +4,8 @@
  * to their line, and its table stacked where its columns do not fit. This is the one place that
  * says how, read by each section as its own scoped style — the goals (`VolumesGoals`), the work
  * outside goals (`VolumesOutside`), the flow (`VolumesFlow`), the estimates (`VolumesEstimates`)
- * and the commits on no card (`VolumesCommits`).
+ * the commits on no card (`VolumesCommits`) and the closed cards whose code is not merged
+ * (`VolumesUnlanded`).
  */
 .volumes-heading {
   display: flex;

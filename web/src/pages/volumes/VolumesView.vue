@@ -23,7 +23,8 @@ import { useI18n } from 'vue-i18n'
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
  * «Waiting for me» the questions section narrowed to the page's space, project, kinds and labels
  * (`requests`), so it lists the questions the number counts, and «Commits on no card» opens their
- * list over the report (`VolumesCommits`), where an attach reads the page again. Over them a
+ * list over the report (`VolumesCommits`), where an attach reads the page again, as «Closed, code
+ * not merged» does its cards (`VolumesUnlanded`), read on their own (`useVolumesUnlanded`). Over them a
  * source the read could not reach is said as the questions section says it (`VolumesCoverage`).
  * Under them the goals' tree (`VolumesGoals`), the work outside goals (`VolumesOutside`), the flow
  * (`VolumesFlow`) and the estimates (`VolumesEstimates`), which count the main store alone and say
@@ -45,10 +46,12 @@ import VolumesGoals from '@/pages/volumes/components/VolumesGoals.vue'
 import VolumesNumbers from '@/pages/volumes/components/VolumesNumbers.vue'
 import VolumesOutside from '@/pages/volumes/components/VolumesOutside.vue'
 import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
+import VolumesUnlanded from '@/pages/volumes/components/VolumesUnlanded.vue'
 import VolumesVerdict from '@/pages/volumes/components/VolumesVerdict.vue'
 import { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.ts'
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
+import { useVolumesUnlanded } from '@/pages/volumes/composables/useVolumesUnlanded.ts'
 import { volumeDays } from '@/pages/volumes/utils/volumeDays.ts'
 import type { VolumesTarget } from '@/pages/volumes/utils/volumesTargets.ts'
 import { readView, SECTIONS, writeView } from '@/pages/volumes/utils/volumesView.ts'
@@ -199,6 +202,14 @@ const { open: commitsOpen, unread: commitsUnread, said: attachNotice } = commits
 const commitsScope = computed(() => JSON.stringify([space.value, project.value]))
 watch(commitsScope, commits.reset)
 
+const unlanded = useVolumesUnlanded(() => ({ project: project.value, space: space.value }))
+const { count: unlandedCount, open: unlandedOpen, state: unlandedState } = unlanded
+function refresh() {
+  const report = read.refresh()
+  void unlanded.refresh()
+  return report
+}
+
 function open(target: VolumesTarget) {
   if (read.pending.value) return
   switch (target.kind) {
@@ -220,6 +231,10 @@ function open(target: VolumesTarget) {
       commits.show()
       break
     }
+    case 'unlanded': {
+      unlandedOpen.value = true
+      break
+    }
     case 'none': {
       break
     }
@@ -235,7 +250,7 @@ const emptyDescription = computed(() => {
 
 const bar = useTemplateRef<{ scopeTarget: HTMLElement | null }>('bar')
 defineExpose({
-  refresh: read.refresh,
+  refresh,
   scopeTarget: computed(() => bar.value?.scopeTarget ?? null),
 })
 </script>
@@ -310,7 +325,7 @@ defineExpose({
           class="volumes-refresh"
           :label="t('volumes.refresh')"
           :reading="read.reading.value"
-          @click="read.refresh"
+          @click="refresh"
         />
       </template>
     </PeriodBar>
@@ -348,6 +363,8 @@ defineExpose({
                 :now="snapshotTime"
                 :period="payload.period"
                 :scope="scope"
+                :unlanded="unlandedCount"
+                :unlanded-open="unlandedOpen"
                 :view="view"
                 @open="open"
               />
@@ -412,6 +429,20 @@ defineExpose({
       <VolumesCommits
         :key="commitsScope"
         :commits="commits"
+      />
+    </DialogFrame>
+    <DialogFrame
+      placement="start"
+      :as-form="false"
+      :close-label="t('volumes.unlanded.hide')"
+      :open="unlandedOpen"
+      :title="t('volumes.unlanded.label')"
+      reader
+      @close="unlandedOpen = false"
+    >
+      <VolumesUnlanded
+        :state="unlandedState"
+        @retry="unlanded.refresh"
       />
     </DialogFrame>
   </section>
