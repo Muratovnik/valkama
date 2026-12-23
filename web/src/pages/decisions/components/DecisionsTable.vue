@@ -300,8 +300,10 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
   font: var(--font-detail);
 }
 
+/* A record's words wrap in every column. */
 .decisions-table .chart-cell {
   vertical-align: top;
+  font: var(--font-detail);
 }
 
 /* Anchor the guide to the date in columns and to the whole record in a stack.

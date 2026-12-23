@@ -394,7 +394,7 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 }
 
 .space-title {
-  font: var(--font-name);
+  font: var(--font-heading);
 }
 
 .space-key,
@@ -444,11 +444,11 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 .numbers-absent {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .space-count {
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .open-space {
@@ -458,7 +458,7 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 
 .projects-names {
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .project-list {

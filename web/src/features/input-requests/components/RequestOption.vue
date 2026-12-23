@@ -182,7 +182,7 @@ const describedBy = computed(() => {
   align-items: start;
   min-width: 0;
   padding: var(--space-2) var(--space-3);
-  font: var(--font-editor);
+  font: var(--font-reading);
 
   .is-pressable > & {
     cursor: pointer;
@@ -196,12 +196,12 @@ const describedBy = computed(() => {
 /* Sized by the type and centred on the first line by its height, however the label wraps. Its
    margin is the step to the words, which the row's column has only where a control stands. */
 :slotted(.request-option-input) {
-  inline-size: var(--font-size-interface);
-  block-size: var(--font-size-interface);
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
   margin-block: 0;
   margin-inline: 0 var(--space-2);
   font: inherit;
-  translate: 0 calc((1lh - var(--font-size-interface)) / 2);
+  translate: 0 calc((1lh - var(--space-4)) / 2);
 }
 
 /* The label's first line and the press that ends it meet (`LineEnd`): the row aligns the two by
@@ -218,7 +218,7 @@ const describedBy = computed(() => {
 
 /* The baseline it lends is that of the label's line. */
 .request-option-end {
-  font: var(--font-editor);
+  font: var(--font-reading);
 
   /* Let the baseline centre the first line in its own target. A short folded row
      must not lend the bottom of its disclosure to the next one. */
@@ -236,7 +236,7 @@ const describedBy = computed(() => {
 
   /* A line's height, as the row's words stand: a header's control would make the row taller. */
   .is-dense > .request-option-end > & {
-    --size-control-height-compact: var(--size-control-inline);
+    --size-control-height: var(--size-control-inline);
 
     position: relative;
     margin-inline-end: 0;
@@ -252,7 +252,7 @@ const describedBy = computed(() => {
   .is-dense .request-option-toggle::before {
     content: '';
     position: absolute;
-    inset: calc((var(--size-control-height-compact) - var(--reach-target)) / 2);
+    inset: calc((var(--size-control-height) - var(--reach-target)) / 2);
   }
 }
 
@@ -262,11 +262,11 @@ const describedBy = computed(() => {
 :is(.request-option-detail, .request-option-actions, .request-option-below) {
   grid-column: 2;
   padding: 0 var(--space-3) var(--space-2) 0;
-  margin-block-start: calc(var(--space-half) - var(--space-2));
+  margin-block-start: calc(-1 * var(--space-2));
 
   .is-dense > & {
     padding: 0 0 var(--space-1);
-    margin-block-start: calc(var(--space-half) - var(--space-1));
+    margin-block-start: calc(-1 * var(--space-1));
   }
 }
 
@@ -276,7 +276,7 @@ const describedBy = computed(() => {
 }
 
 .request-option-below {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 </style>
 

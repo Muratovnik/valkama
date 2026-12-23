@@ -125,7 +125,7 @@ const emit = defineEmits<{ whole: [] }>()
   gap: var(--space-2) var(--space-3);
   align-items: center;
   min-inline-size: 0;
-  min-block-size: var(--size-control-height-compact);
+  min-block-size: var(--size-control-height);
   color: var(--color-text-muted);
 }
 

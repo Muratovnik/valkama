@@ -193,6 +193,6 @@ defineExpose({ focusField, undecided: computed(() => undecided.value.length) })
 .request-review-count {
   min-width: 0;
   margin: 0;
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 </style>

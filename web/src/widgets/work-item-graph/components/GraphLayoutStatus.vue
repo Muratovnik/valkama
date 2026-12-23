@@ -94,6 +94,6 @@ const { shown: noticed } = useLoadingPresence(() => props.pending, {
   height: 24px;
   margin: 0 auto 0 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 </style>

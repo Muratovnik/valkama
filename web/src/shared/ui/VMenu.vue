@@ -360,7 +360,7 @@ function keepOnMove(event: PointerEvent) {
   align-items: center;
   min-height: var(--size-control-height);
   padding: 0 var(--space-2);
-  font: var(--font-row-title);
+  font: var(--font-name);
   border-radius: var(--radius-status);
   outline: none;
   cursor: pointer;

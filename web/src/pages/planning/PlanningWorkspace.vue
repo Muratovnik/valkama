@@ -787,7 +787,7 @@ defineExpose({
 .outside-only {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-line);
 }
 
 .board-matches {

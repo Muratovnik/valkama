@@ -25,7 +25,7 @@
   align-items: center;
   margin: 0;
   color: var(--color-text);
-  font: var(--font-group-heading);
+  font: var(--font-name);
 }
 
 .chain-group-mark {
@@ -130,7 +130,7 @@
    its usual width, 571px of list, left them 177px. The holder keeps its column. */
 @container chain-members (width < 660px) {
   .chain-row {
-    row-gap: var(--space-half);
+    row-gap: 0;
   }
 
   .chain-row-title {
@@ -186,7 +186,7 @@
   padding: 0;
   border: 0;
   color: var(--color-text-muted);
-  font: var(--font-group-heading);
+  font: var(--font-name);
   background: none;
   cursor: pointer;
 

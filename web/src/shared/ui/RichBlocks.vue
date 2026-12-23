@@ -213,25 +213,19 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 /* A file's own outline, a step apart per level and all under the viewer's title. */
 .rich-document-heading {
   margin: 0;
-  line-height: var(--line-height-snug);
-  font-weight: 600;
+  font: var(--font-heading);
   overflow-wrap: anywhere;
 
-  &.level-2 {
-    font-size: var(--font-size-module);
-  }
-
   &.level-3 {
-    font-size: var(--font-size-section);
+    font-weight: 500;
   }
 
-  &.level-4 {
-    font-size: var(--font-size-emphasis);
+  &:is(.level-4, .level-5, .level-6) {
+    font: var(--font-label);
   }
 
-  &.level-5,
-  &.level-6 {
-    font-size: var(--font-size-interface);
+  &:is(.level-5, .level-6) {
+    font-weight: 500;
   }
 
   &.level-6 {
@@ -366,11 +360,15 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 
 .rich-table {
   min-width: 100%;
+
+  /* Collapsed, a rule gave half of itself to the row above, and the row left the grid. */
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .rich-cell {
   vertical-align: top;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2) calc(var(--space-1) - var(--space-hair));
   border-bottom: 1px solid var(--color-rule);
   text-align: start;
 }

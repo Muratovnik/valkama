@@ -652,6 +652,6 @@ defineExpose({
 }
 
 .request-prompt {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 </style>

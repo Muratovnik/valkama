@@ -48,16 +48,18 @@ test('a track owns the row and derives its segments, so it matches the button be
   // The height is on the outermost box. Set on the segment instead, the track
   // added its 2px inset on top and no toolbar could line up.
   declares(segmented, '.segmented', 'min-height:var(--size-control-height)')
-  for (const [selector, height] of [
-    ['.segmented-option', '--size-control-height'],
-    ['.segmented.size-compact .segmented-option', '--size-control-height-compact'],
-  ]) {
-    const declarations = declarationsOf(segmented, selector)
-    assert.ok(
-      declarations.some((each) => insetHeight(height).test(each)),
-      `${selector}: ${declarations.join(';')}`,
-    )
-  }
+  const option = declarationsOf(segmented, '.segmented-option')
+  assert.ok(
+    option.some((each) => insetHeight('--size-control-height').test(each)),
+    option.join(';'),
+  )
+  // The compact one is narrower and never lower: neighbours of one level stand level.
+  const compact = declarationsOf(segmented, '.segmented.size-compact .segmented-option')
+  assert.deepEqual(
+    compact.filter((each) => each.includes('height')),
+    [],
+  )
+  assert.ok(compact.length > 0)
   // The track's inset and the gap between segments are the same sub-grid step,
   // which is what makes a pressed segment sit inside the track evenly.
   declares(segmented, '.segmented', 'gap:var(--space-half)')
@@ -65,12 +67,15 @@ test('a track owns the row and derives its segments, so it matches the button be
   // A segment's label and a button's label are the same type, so they name the
   // same role. Spelled out, they were the same three declarations in two files
   // with no way to know about each other.
-  declares(segmented, '.segmented-option', 'font:var(--font-control)')
+  declares(segmented, '.segmented-option', 'font:var(--font-name)')
 })
 
 test('labelled controls use their row height unless the host requires a larger target', () => {
   declares(button, '.button', '--size-button-row:var(--size-control-height)')
-  declares(button, '.button.size-compact', '--size-button-row:var(--size-control-height-compact)')
+  // The compact button is narrower and never lower.
+  const compact = declarationsOf(button, '.button.size-compact')
+  assert.ok(compact.length > 0)
+  assert.ok(!compact.some((each) => each.startsWith('--size-button-row')), compact.join(';'))
   declares(button, '.button.size-inline', '--size-button-row:var(--size-control-inline)')
   declares(
     button,
@@ -83,7 +88,7 @@ test('labelled controls use their row height unless the host requires a larger t
     '.workspace-command',
     '--size-button-target:var(--size-control-target)',
   )
-  declares(button, '.button', 'font:var(--font-control)')
+  declares(button, '.button', 'font:var(--font-name)')
   declares(choice, '.choice-trigger', 'min-height:var(--size-control-height)')
   // The bar gives its choice control the same height inside its own scope.
   assert.match(

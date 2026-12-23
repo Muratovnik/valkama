@@ -342,7 +342,7 @@ defineExpose({ takeFocus })
 
 .answer-role {
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .request-choices {
@@ -366,7 +366,7 @@ defineExpose({ takeFocus })
   padding: 0;
   margin-bottom: var(--space-label-value);
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 /* The plain label and the one a field waiting for its verdict wears share one box, which is
@@ -408,14 +408,14 @@ defineExpose({ takeFocus })
 .request-legend-note {
   position: relative;
   inset-inline-end: calc(
-    var(--space-half) + (var(--size-control-height-compact) - var(--size-control-inline)) / 2
+    var(--space-half) + (var(--size-control-height) - var(--size-control-inline)) / 2
   );
 
   /* The touch target can occupy the label's inset on each side. Where the
      choices are flush with the label there is no inset to borrow. */
   margin-block: clamp(
     -1 * var(--space-label-value),
-    var(--size-control-height-compact) - var(--size-control-inline),
+    var(--size-control-height) - var(--size-control-inline),
     0px
   );
 }

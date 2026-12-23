@@ -28,9 +28,9 @@ const CARD = serializePlatformRoute({
 })
 
 /** `--size-control-height`: a form's row. */
-const FIELD = 40
-/** `--size-control-height-compact`: what a section's heading gives its actions. */
-const HEADER_ACTION = 36
+const FIELD = 36
+/** The same height: what a section's heading gives its actions. */
+const HEADER_ACTION = FIELD
 /** `--size-control-inline`: a line of content, the labels row's «+» and its chips. */
 const INLINE = 28
 

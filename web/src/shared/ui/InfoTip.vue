@@ -242,7 +242,7 @@ defineExpose({ close })
   padding: var(--space-3);
   border: 1px solid var(--color-tooltip-border);
   color: var(--color-tooltip-text);
-  font: var(--font-note);
+  font: var(--font-detail);
   text-align: start;
   background: var(--color-tooltip-surface);
   border-radius: var(--radius-control);

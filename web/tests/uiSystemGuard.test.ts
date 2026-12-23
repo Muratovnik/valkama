@@ -195,10 +195,7 @@ test('a literal control height is rejected inside the band and ignored outside i
     scanControlSizes(control('min-height: 44px'), new Map())[0],
     /writes 1 literal control height/,
   )
-  assert.match(
-    scanControlSizes(control('height: 36px'), new Map())[0],
-    /--size-control-height-compact/,
-  )
+  assert.match(scanControlSizes(control('height: 36px'), new Map())[0], /--size-control-inline/)
   assert.deepEqual(
     scanControlSizes(control('min-block-size: 40px'), new Map([['future/Control.vue', 1]])),
     [],
@@ -211,11 +208,7 @@ test('a literal control height is rejected inside the band and ignored outside i
 
   // The tokens are the way through, including the pointer target for a control
   // with no label to widen it.
-  for (const token of [
-    '--size-control-height',
-    '--size-control-height-compact',
-    '--size-control-target',
-  ]) {
+  for (const token of ['--size-control-height', '--size-control-inline', '--size-control-target']) {
     assert.deepEqual(scanControlSizes(control(`min-height: var(${token})`), new Map()), [])
   }
 
@@ -267,11 +260,11 @@ test('off-scale weights are rejected as hierarchy devices', () => {
   const weight = scanFixture(
     'future/LaneHead.vue',
     scoped(
-      '.head { font-weight: 650; } .sub { font: 620 var(--font-size-dense)/var(--line-height-flat) var(--font-family-interface); }',
+      '.head { font-weight: 700; } .sub { font: 620 var(--font-size-interface)/var(--line-height-flat) var(--font-family-interface); }',
     ),
   )
   assert.equal(weight.length, 2)
-  assert.ok(weight.every((message) => /off the 400\/500\/600\/700 scale/.test(message)))
+  assert.ok(weight.every((message) => /off the 400\/500\/600 scale/.test(message)))
 
   // A variable-font registration is a range, not a stop on the scale.
   assert.deepEqual(
@@ -292,7 +285,7 @@ test('a component names the semantic tier, never a palette primitive', () => {
   const palette = [
     ':root {',
     '  --color-gray-900: #181818;',
-    '  --font-size-dense: 13px;',
+    '  --font-size-interface: 13px;',
     '  --color-canvas: var(--color-gray-900);',
     '}',
   ].join('\n')
@@ -300,7 +293,7 @@ test('a component names the semantic tier, never a palette primitive', () => {
   const reached = scanFixtures({
     'app/styles/tokens.css': palette,
     'future/Panel.vue': scoped(
-      '.a { background: var(--color-gray-900); color: var(--color-canvas); font-size: var(--font-size-dense); }',
+      '.a { background: var(--color-gray-900); color: var(--color-canvas); font-size: var(--font-size-interface); }',
     ),
   })
   assert.equal(reached.length, 1)
@@ -312,7 +305,7 @@ test('a component names the semantic tier, never a palette primitive', () => {
     scanFixtures({
       'app/styles/tokens.css': palette,
       'future/Panel.vue': scoped(
-        '.a { background: var(--color-canvas); font-size: var(--font-size-dense); }',
+        '.a { background: var(--color-canvas); font-size: var(--font-size-interface); }',
       ),
     }),
     [],
@@ -361,16 +354,16 @@ test('layout asks its container, not the window', () => {
 
 test('the second rule to assemble a type style by hand is the one that fails', () => {
   const shorthand = scoped(
-    '.a { font: 600 var(--font-size-dense)/var(--line-height-flat) var(--font-family-interface); }',
+    '.a { font: 600 var(--font-size-interface)/var(--line-height-flat) var(--font-family-interface); }',
   )
   const longhands = scoped(
-    '.b { font-size: var(--font-size-dense); font-weight: 600; line-height: var(--line-height-flat); }',
+    '.b { font-size: var(--font-size-interface); font-weight: 600; line-height: var(--line-height-flat); }',
   )
   // Spelled two ways, so the rule is comparing the style rather than the text.
   const violations = scanFixtures({ 'future/A.vue': shorthand, 'future/B.vue': longhands })
   assert.equal(violations.length, 1)
   assert.match(violations[0], /future\/B\.vue/)
-  assert.match(violations[0], /600 dense\/flat sans/)
+  assert.match(violations[0], /600 interface\/flat sans/)
   assert.match(violations[0], /--font-\* role/)
   // One rule may assemble whatever no other rule assembles.
   assert.deepEqual(scanFixtures({ 'future/A.vue': shorthand }), [])
@@ -389,7 +382,7 @@ test('a rule that leaves the leading to inheritance has not assembled a style', 
   // token can carry: the `font` shorthand always sets a leading. `.fact-count`
   // names a size and a weight on `CountBadge`'s own root and leaves the leading
   // to the badge, which sets it solid so a number is the height of its digits.
-  const partial = scoped('.a { font-size: var(--font-size-emphasis); font-weight: 600; }')
+  const partial = scoped('.a { font-size: var(--font-size-reading); font-weight: 600; }')
   assert.deepEqual(
     scanFixtures({ 'future/A.vue': partial, 'future/B.vue': partial.replace('.a', '.b') }),
     [],

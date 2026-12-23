@@ -67,6 +67,6 @@ const waitWord = computed(() => (showWait.value ? t('platform.states.loading') :
 
 .agent-tool {
   color: var(--color-text);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 </style>

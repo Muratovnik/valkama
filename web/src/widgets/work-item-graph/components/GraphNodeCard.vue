@@ -475,7 +475,7 @@ const liveStyle = computed(() =>
 .flow-node-title {
   display: -webkit-box;
   align-self: center;
-  font: var(--font-row-title);
+  font: var(--font-name);
   overflow-wrap: anywhere;
   overflow: hidden;
   -webkit-box-orient: vertical;

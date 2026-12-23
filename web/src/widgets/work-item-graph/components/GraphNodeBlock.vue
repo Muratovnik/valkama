@@ -200,8 +200,7 @@ watch(() => reference, fitReference, { flush: 'post' })
 
   position: relative;
   color: var(--color-text-on-action);
-  font: var(--font-drawer-title);
-  font-weight: 700;
+  font: var(--font-title);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transform: scale(var(--overview-reference-scale));

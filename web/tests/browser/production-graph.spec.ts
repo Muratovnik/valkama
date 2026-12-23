@@ -130,7 +130,7 @@ for (const { width, framing } of [
       await assertSettledGraph(page, 3)
       const terminal = page.locator('.flow-node-card.is-terminal')
       await expect(terminal).toHaveCSS('opacity', '1')
-      await expect(terminal.locator('.flow-node-title')).toHaveCSS('font-size', '14px')
+      await expect(terminal.locator('.flow-node-title')).toHaveCSS('font-size', '13px')
       await page.getByRole('radio', { name: 'Open · 2', exact: true }).click()
       await assertSettledGraph(page, 2)
     }

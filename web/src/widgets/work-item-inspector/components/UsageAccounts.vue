@@ -117,7 +117,7 @@ const marks = computed<PlacedTick[]>(() => {
   for (const change of strip.value.changes) {
     const text = String(change.number)
     const edge = edgeOf(change.start)
-    const size = tabularWidth(text, '--font-count', text.length * 10)
+    const size = tabularWidth(text, '--font-line', text.length * 10)
     const shift = { start: 0, middle: size / 2, end: size }
     const left = Math.max(0, Math.min(width.value - size, width.value * change.start - shift[edge]))
     if (width.value && left < right) continue

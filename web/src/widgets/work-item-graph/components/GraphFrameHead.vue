@@ -248,7 +248,9 @@ function onOpenBlur() {
   /* The chevron's corner the goal's button leaves to the fold: as wide as the chevron and
      the air after it, as tall as the reference line (`--font-detail`) and the air under it. */
   --notch-inline: calc(16px + var(--space-1));
-  --notch-block: calc(var(--font-size-dense) * var(--line-height-snug) + var(--space-half));
+  --notch-block: calc(
+    var(--font-size-interface) * var(--line-height-interface) + var(--space-half)
+  );
 
   /* A ring's air from what it encloses, and its own width. */
   --ring-air: var(--space-half);
@@ -379,7 +381,7 @@ function onOpenBlur() {
 .graph-frame-title {
   display: -webkit-box;
   color: var(--color-text);
-  font: var(--font-row-title);
+  font: var(--font-name);
   overflow-wrap: anywhere;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -388,7 +390,7 @@ function onOpenBlur() {
 
 .graph-frame-inside {
   color: var(--color-text);
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 /* Zoomed out, the header is a band that still reads and is easy to hit: its words
@@ -408,8 +410,8 @@ function onOpenBlur() {
      buttons, and its air, keep the share of the words they have at the reading size, 2px
      of 13: kept at that size, far out the ring was a speck beside them (`GraphFrameFold`). */
   --lead-grow: var(--grow);
-  --lead-size: calc(var(--font-size-module) * var(--lead-grow));
-  --lead-row: calc(var(--lead-size) * var(--line-height-snug));
+  --lead-size: calc(var(--font-size-title) * var(--lead-grow));
+  --lead-row: calc(var(--lead-size) * var(--line-height-title));
   --ring-air: calc(var(--lead-size) * 0.15);
   --ring: calc(var(--lead-size) * 0.15);
 
@@ -462,8 +464,7 @@ function onOpenBlur() {
     flex: 0 0 auto;
     max-width: calc(100% / var(--inside-grow));
     height: calc(1lh * var(--inside-grow));
-    font: var(--font-drawer-title);
-    font-weight: 700;
+    font: var(--font-title);
     transform: scale(var(--inside-grow));
     transform-origin: left top;
   }

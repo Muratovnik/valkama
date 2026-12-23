@@ -49,7 +49,6 @@ const routeOf = (entry: LiveEntry) =>
 <style scoped>
 .nav-rows {
   display: grid;
-  gap: var(--space-half);
   padding: 0;
   margin: 0;
   list-style: none;

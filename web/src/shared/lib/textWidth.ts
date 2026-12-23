@@ -64,7 +64,7 @@ export function drawnWidth(text: string, font: string, figures: Figures = 'propo
 export const canvasFont = (style: CSSStyleDeclaration, weight = style.fontWeight) =>
   `${style.fontStyle} ${weight} ${style.fontSize} ${style.fontFamily}`
 
-/** The font a token of the style system names (`--font-count`), as a canvas takes it. */
+/** The font a token of the style system names (`--font-line`), as a canvas takes it. */
 const tokenFont = (token: string) =>
   typeof document === 'undefined'
     ? ''

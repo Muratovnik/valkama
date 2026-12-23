@@ -325,7 +325,7 @@ const submitLabel = computed(() => {
 .space-notice {
   padding: var(--space-3) var(--space-4);
   margin: 0;
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
   background: var(--color-surface-muted);
   border-radius: var(--radius-card);
 }

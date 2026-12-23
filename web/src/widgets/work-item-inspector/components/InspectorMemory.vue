@@ -367,13 +367,13 @@ function when(value: string): string {
 .quiet {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .memory-error {
   margin: 0;
   color: var(--color-danger);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .memory-list,

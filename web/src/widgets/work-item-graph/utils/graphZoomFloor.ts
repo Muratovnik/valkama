@@ -9,10 +9,10 @@
  *
  * The floor is not a picked number. It is the type ramp's floor over the smallest text a
  * card draws, both read from the tokens the page runs on: the card writes its facts and its
- * state in `--font-detail` and `--font-line`, the smallest of its sizes, `--font-size-dense`;
- * and no text is set below `--font-size-meta` («Seven steps, and 12px is the floor»,
- * `DESIGN.md`). So at the floor a card's smallest text stands at 12px on the screen and its
- * title at 13. Not the reading floor of 13px over 13, the card's own size: a card 264px wide
+ * state in `--font-detail` and `--font-line`, both `--font-size-interface`; and no text is
+ * set below `--font-size-count`, the number in a badge (`DESIGN.md`). So at the floor a
+ * card's text stands at 12px on the screen. Not the 13px it is read at over the card's own 13,
+ * which allows no zoom out at all: a card 264px wide
  * with the 16px the keyboard keeps clear on each side then needs 296px, more than the field
  * a 390px window leaves, so every Tab into the field and every arrow moved the camera the
  * operator had placed. A card that took a smaller size, or a ramp that moved, moves the floor
@@ -22,10 +22,10 @@
 import { GRAPH_ZOOM_MIN } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
 /** The size of the smallest text a card draws: its facts and its state. */
-const CARD_SMALLEST_TEXT = '--font-size-dense'
+const CARD_SMALLEST_TEXT = '--font-size-interface'
 
 /** The least size of any text, the type ramp's floor. */
-const TYPE_FLOOR = '--font-size-meta'
+const TYPE_FLOOR = '--font-size-count'
 
 /**
  * Written as `1` on the flow by `GraphField` where the workspace is phone-wide, the one

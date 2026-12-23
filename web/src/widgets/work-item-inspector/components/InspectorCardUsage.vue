@@ -164,7 +164,7 @@ const figures = computed(() => {
 
 .goal-label {
   margin: var(--space-2) 0 0;
-  font: var(--font-row-title);
+  font: var(--font-name);
 }
 
 .goal-spend > .metric-label {

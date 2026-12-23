@@ -40,28 +40,41 @@ colors:
 
 typography:
   scale:
-    meta: "12px"
-    dense: "13px"
-    interface: "14px"
-    emphasis: "15px"
-    section: "16px"
-    module: "18px"
-  display:
+    count: "12px"
+    interface: "13px"
+    reading: "15px"
+    title: "18px"
+  title:
     fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
-    fontSize: "1.5rem"
-    lineHeight: 1.3
+    fontSize: "18px"
+    fontWeight: 600
+    lineHeight: "24px"
+  heading:
+    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: "24px"
+  reading:
+    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontSize: "15px"
+    lineHeight: "24px"
   interface:
     fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
-    fontSize: "1rem"
-    lineHeight: 1.5
-  control:
+    fontSize: "13px"
+    lineHeight: "20px"
+  line:
     fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
-    fontSize: "0.875rem"
-    lineHeight: 1.4
+    fontSize: "13px"
+    lineHeight: "16px"
+  count:
+    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontSize: "12px"
+    fontWeight: 600
+    lineHeight: "16px"
   metadata:
     fontFamily: "'Cascadia Mono', Consolas, monospace"
-    fontSize: "0.8125rem"
-    lineHeight: 1.3
+    fontSize: "13px"
+    lineHeight: "20px"
 rounded:
   control: "8px"
   panel: "10px"
@@ -74,8 +87,8 @@ spacing:
   section: "36px"
   page-gutter: "clamp(20px, 2.5vw, 32px)"
   column-gutter: "24px"
-  control-height: "40px"
-  control-height-compact: "36px"
+  control-height: "36px"
+  control-inline: "28px"
   control-target: "44px"
   nav-expanded: "260px"
   nav-collapsed: "64px"
@@ -133,10 +146,10 @@ and only fades the end of a strip that scrolls on past it.
   by side stand that far apart one under the other, so the air after every part of a section
   is the same whichever view each block shows: the day chart stood 16px under a ring, whose
   drawing reaches its block's foot, and its heading read as stuck to it. A heading says
-  its level before it is read: the type scale gives each level one size in every
-  module — the module's name `module` 18px, a section `section` 16px, a group
-  `emphasis` 15px, a block `interface` 14px and a label over a block's lines
-  `dense` 13px — so no heading is the size of the level over it. Everything on a line of a
+  its level before it is read, by its size and weight together, the same in every module:
+  the screen's or the open object's name is 18px at 600, a section 15px at 600, a group
+  13px at 600, a block 13px at 500, and a label over a block's lines takes the quieter
+  ink — so no heading is as strong as the one over it. Everything on a line of a
   heading's row shares one centre line — the heading, an icon-only control, a text button, a
   switch. In particular, the actions menu stays centred beside the quota account name
   even when the name wraps. With no group level, an account of the quota stood
@@ -402,8 +415,11 @@ and only fades the end of a strip that scrolls on past it.
   nothing. The document's `spacing:` block is not generated yet.
 - How tall a control stands and how large a pointer target it offers are two
   measurements with two tokens. `--size-control-height` is the row a control
-  occupies and belongs on its outermost box; `--size-control-height-compact` is the
-  same idea for a control riding a dense header. `--size-control-target` is the
+  occupies in a toolbar, a form or a dialog, 36px, and belongs on its outermost box;
+  `--size-control-inline` is the same for a control inside a row of content, 28px. There is
+  no third: the switches of one page stood at 40 and 36px beside each other while a second
+  toolbar height existed. A `compact` control is narrower, never lower.
+  `--size-control-target` is the
   pointer area, and it is spent only where there is no label to widen the box —
   an icon button, a tag in a card foot, a 22px switch — where the extra pixels
   go on a hit area rather than on the drawing: under a finger or on a phone-wide
@@ -429,18 +445,18 @@ and only fades the end of a strip that scrolls on past it.
   inset. `check:ui-system` keeps a ledger of literal heights in the 28-56px
   band, exact in both directions like the line ledger. The base rule gives every
   `button` the control's height, so a button that is a line of text and not a
-  control gives it back: a tile's title stood centred in 40px with up to 22px of
+  control gives it back: a tile's title stood centred in a control's height with a
   hole around it, and a list row's reference moved the row's shared baseline down
   13px, for as long as nothing compared the two boxes. A compact field gives it
-  back too, or it stands 4px over the compact controls beside it.
+  back too, or it stands over the controls beside it.
 - **Controls of one row are one size.** A row's owner names the size, not each
   control in it: `SectionHeader` hands its actions slot one size, compact, so a
   section's switch and its button cannot drift apart again — the chain's heading
   held a 36px scope switch beside a 28px «На графе». A label chip standing alone
   is drawn across the whole 28px it is pressed across, the height of the «+»
   beside it, rather than as tall as its words. A field holding chips keeps the
-  field's height: a chip's remove button gives the base rule's 40px back, which
-  had stood the new-task labels field 52px tall beside a 40px parent field. A field's
+  field's height: a chip's remove button gives the base rule's height back, which
+  had stood the new-task labels field 12px taller than the parent field beside it. A field's
   advice for an empty field is its placeholder, never a hint under one field of a
   pair, which stands that field taller than its neighbour.
   `production-row-controls.spec.ts` measures each such row's heights and top edges.
@@ -532,19 +548,30 @@ and only fades the end of a strip that scrolls on past it.
   next column's text.
 - A type style is one decision, so it is one token. A size, a leading and a
   weight are read together and mean nothing apart, and 139 rules were assembling
-  them by hand out of 8 sizes, 5 leadings and 4 weights — 47 distinct styles, 22
-  of them written more than once in files that had no way to know about each
-  other. `tokens.css` names those 22 as `--font-<role>`, a whole `font`
-  shorthand under one name, and a component writes `font: var(--font-label)`.
+  them by hand. `tokens.css` names ten as `--font-<role>`, a whole `font`
+  shorthand under one name, and a component writes `font: var(--font-label)`:
+
+  | Role | Size/leading, weight | What it is for |
+  |---|---|---|
+  | `title` | 18/24, 600 | the name of the screen or of the open object |
+  | `heading` | 15/24, 600 | a section inside a card, a report or a document; a leading figure |
+  | `reading` | 15/24, 400 | text a person reads or writes at length |
+  | `label` | 13/20, 600 | a group inside a section, a label over lines |
+  | `name` | 13/20, 500 | a control, a tab, a tile's title, a block, a field and a column head |
+  | `detail` | 13/20, 400 | everything else: the body's own style |
+  | `line` | 13/16, 400 | a row that holds one line, a tile's facts, and the queue's titles, two lines at most |
+  | `chip` | 13/16, 500 | a chip and a count standing in a line |
+  | `count` | 12/16, 600 | the number inside a badge |
+  | `code` | 13/20 mono | code and what is compared character by character |
+
+  A name exists for a look, not for a place: two roles of one size, leading and weight are
+  one role, and the second name is removed. There were 22, with four leadings at the 13px
+  size alone.
   `check:ui-system` fails the *second* rule to assemble a style by hand: a style
   written once is not duplication and stays where it is written. A rule that
   decides two of the three slots and leaves the third to inheritance has not
   assembled a style and is not asked to name one — a role token cannot express
   it, because the shorthand always sets a leading.
-  Naming the 22 left a finding in plain sight rather than fixing it: the reading
-  size carries four leadings and the 600 weight carries four more, which is more
-  type styles than one product needs. Merging them changes the interface, so it
-  is a decision with an owner — but it is now one decision in one file.
   A type role is not a utility class and does not become one. The class still
   says what the element is and lives with the element; only the value is shared,
   exactly as a colour is. A `.text-label` in `base.css` would put a class a
@@ -618,22 +645,34 @@ and only fades the end of a strip that scrolls on past it.
   character by character. A timestamp is read rather than compared and stays in
   the interface font; six of them set in mono is what made the session ledger
   look like a log file.
-- Use the six named type sizes. The smallest is 12px. Establish hierarchy
-  through weight and the three text tones. When the content will not fit,
-  reconsider what must be visible together before shrinking the type.
-- 12px is chrome, 13px is the reading floor. Text a person reads to decide —
-  titles, labels, tags, states, counts they act on — is 13px or larger; 12px is
-  reserved for chrome minutiae such as a column count or an axis label. The
-  interface once held 131 declarations at 12px against 22 at 14px, which is an
-  interface typeset at its own floor and why it read as too small.
-- Weights come in four stops: 400, 500, 600, 700. Seven ad-hoc stops (620, 650,
+- Text has three sizes. 13px is the interface: lists, tiles, tables, controls, labels and
+  code. 15px is reading and writing, and the headings inside a card or a report. 18px is
+  the name of the screen or of the open object, once on a screen; where a module says its
+  name in the tab instead — a board, a phone's module — nothing stands at 18px. The three
+  stand 15 to 20% apart, which the eye tells apart; the six before them, 12, 13, 14, 15, 16
+  and 18px, stood 7% apart where they met, and a screen of them read as one size drawn
+  unevenly. Everything between two sizes is said by weight, by the three text tones and by
+  room. When the content will not fit, reconsider what must be visible together before
+  shrinking the type.
+- 12px is the number inside a badge and nothing else. Every word a person reads is 13px or
+  larger.
+- A leading is a whole step of the four-pixel grid: 16px where a row holds one line, 20px
+  for the interface, 24px for reading and headings. It is a ratio of the size and grows
+  with it, so text at 200% keeps its lines apart; no box of a fixed height holds text.
+- **A row stands on the four-pixel grid.** A row of a list, a board or a table is a whole
+  number of 4px steps tall, so lists beside each other keep one rhythm. The insets come
+  from the spacing scale, and a rule drawn between rows is taken out of the row's own
+  inset. Rows had come out at 57.4, 74.5 and 117.4px from the leadings of six sizes.
+  `production-type-scale.spec.ts` reads every text and every row of the main screens, on a
+  desktop and on a phone.
+- Weights come in three stops: 400, 500, 600. Seven ad-hoc stops (620, 650,
   680, 720, 750…) crept in and made near-equal text argue about emphasis;
   `check:ui-system` rejects a weight outside the scale.
 - A scan surface — a board card, a table row — uses at most two type sizes: one
   for its title, one for everything else. Rank inside the row comes from tone
   and weight, never from a third size.
 - A screen decides what leads, and on a scan surface one thing does. The
-  `--font-row-title` role stands at 500, a step under a section's heading; what
+  `--font-name` role stands at 500, a step under a section's heading; what
   stops the work and who holds it take the muted ink, and identity and labels the
   tertiary one. The role stood at 600, which put 73% of a board's characters at a
   heading's weight while the same title in a list row stood at 400: earlier work
@@ -2727,7 +2766,7 @@ already carry. Hover text and accessible names give the holder, the detected
 state and any known request or stale claim. Waiting alone neither confirms a
 finished turn nor asks a person to act.
 Printed as a name and a «Захват устарел» beside it, the holder was the loudest line
-of a tile after the title and stood it 28px taller. Only the title takes the full ink and the row-title weight; a finished
+of a tile after the title and stood it 28px taller. Only the title takes the full ink and the name weight; a finished
 item's takes the muted ink, so a column of a thousand closed items does not stand
 level with the work still open. Labels on a tile or list row have a quiet face
 with an inset at each end. Their 28px targets reach into the air around the
@@ -3127,7 +3166,7 @@ frame whose fold did so gives the zoom back as it opens again (below); a
 refresh still moves nothing. The fit is worked out from the drawing and the field and
 never reads that limit, or a field that grew could not be fitted. In a phone-wide
 workspace the camera also goes no further out than the zoom at which a card's smallest
-text stands at the ramp's floor: 12px over that text's 13, both read from the tokens
+text stands at the scale's floor: 12px over that text's 13, both read from the tokens
 (`graphZoomFloor.ts`). At 390px the whole space fitted only where a card's words were specks.
 The floor is not the 13px reading floor, the card's own size: a card and the air the keyboard
 keeps clear round it would then be wider than a 390px window's field, and every step into the
@@ -4702,14 +4741,14 @@ two over two over one; only where their count leaves no such cell does it take t
 periods wrapping in what it leaves. Standing at that end whatever their count, it left them 182 to
 206px, one column of five lines. In that cell the freshness never reads as a period: it is words,
 not a button; it takes no ground, edge or pressed state of its own, the track's ground under it
-being the periods'; it is set a size under the periods' names, in the caption size, 12px against
-their 13, in the muted ink it has elsewhere and never a lighter one; it sits on the last line's
+being the periods'; it is set at the regular weight against the periods' 500,
+in the muted ink it has elsewhere and never a lighter one; it sits on the last line's
 height with an inset from the end of the track, where
 a period's name stands in the middle of its column; and assistive technology reads it as the
 freshness, outside the choice, which holds the periods alone. A small clock of the type's size
 stands before it there in every state, before a live period's mark, so the age reads as a time;
 its room is held with the widest age's, so nothing moves when it comes, and at 320px it cuts
-none of the periods' names. In a period's size and ink and 12px short of the refresh's edge,
+none of the periods' names. In a period's weight and ink and 12px short of the refresh's edge,
 «1 мин» read as a sixth period, lined up with nothing, and at 399px in Russian the six cells
 stood as a grid of three over two. A refresh
 that fails keeps what is shown and says so in words before the age at every width, «Could not
@@ -4825,7 +4864,7 @@ The answer leads the conversation and the calls are its log. The answer that end
 stands whole, by the client's own record of the turn's end and never by its place in the
 list, so an answer arriving opens once and nothing that follows it folds it. A record that
 does not say so, as older ones do not, folds like any long message, at 16 lines. Messages
-are set at 15/24 (`--font-editor`), as a card's description and a question are.
+are set at 15/24 (`--font-reading`), as a card's description and a question are.
 
 A call and its result are one row, at the call's place, even when other calls stand between
 them. A row is 28px high with no gap to the next, its name in the regular weight of the
@@ -4993,7 +5032,7 @@ model and puts the focus ring on the control, within its cell. One stylesheet ow
 The page's levels are the four of the spacing rule: a section of the panel, a group in it such
 as an account of the quota, a block such as a chart or a window, and the block's lines, with
 the headings the type scale gives each level (System rules); the quota's section and the
-account in it both stood at 16px and the same weight. A heading's element follows how the levels
+account in it once stood at one size and one weight. A heading's element follows how the levels
 nest, not its size: under the module's name, the page's `h1`, a section's heading is an `h2` and
 each heading one rank under the heading of the level around it. A section's heading and its
 charts' and table's all stood at `h2`, and a screen reader's list of headings read them as peers.
@@ -5861,7 +5900,7 @@ to, the drawn-line ledger, and invariants that span files. `check:tokens`
 compares generated output with tracked copies. `tokens:sync` writes updates.
 
 When a rule is expressible as a value list it belongs to stylelint, so that a
-violation has one owner and one message; the four-stop weight scale stays with
+violation has one owner and one message; the three-stop weight scale stays with
 the guard because it is a numeric range with an `@font-face` exception that no
 value list can state. `tests/styleRules.test.ts` asks the real linter with the
 real config, because a configured rule that never runs reports the invariant as

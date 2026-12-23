@@ -175,7 +175,7 @@ const cannotRestore = (description: string) =>
   max-height: calc(12 * 1lh);
   padding: var(--space-2);
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   background: var(--color-surface-recess);

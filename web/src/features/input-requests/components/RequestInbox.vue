@@ -243,7 +243,7 @@ const noFindings = computed(() =>
         @answer="toAnswer"
         @go="go"
       />
-      <div class="inbox-commands">
+      <div class="inbox-commands reach-compact-row">
         <VButton
           v-if="refreshable"
           ref="refreshButton"
@@ -438,7 +438,7 @@ const noFindings = computed(() =>
 .inbox-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2) var(--space-3);
   align-items: center;
   min-width: 0;
 }
@@ -454,7 +454,6 @@ const noFindings = computed(() =>
 
 .inbox-commands {
   display: flex;
-  gap: var(--space-1);
   align-items: center;
 }
 
@@ -493,6 +492,8 @@ const noFindings = computed(() =>
 .inbox-note {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

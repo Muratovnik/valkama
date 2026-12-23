@@ -146,7 +146,7 @@ const toggleLabel = computed(() =>
   align-items: center;
   min-width: 0;
   max-width: max-content;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   padding: 0 var(--space-2) 0 var(--space-1);
   margin-inline-start: calc(-1 * var(--space-1) - var(--lane-chevron-size) - var(--space-2));
   border: 0;
@@ -166,7 +166,7 @@ const toggleLabel = computed(() =>
 .lane-toggle,
 .lane-fold,
 .lane-part {
-  scroll-margin-block-start: calc(-1 * (var(--size-control-height-compact) + var(--space-2)));
+  scroll-margin-block-start: calc(-1 * (var(--size-control-height) + var(--space-2)));
 }
 
 /* By stage the line is no press of its own: its chevron folds and each part opens a card. */
@@ -194,7 +194,7 @@ const toggleLabel = computed(() =>
   flex: 0 0 auto;
   justify-content: center;
   align-items: center;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
 
   &:hover {
     background: var(--color-surface-hover);
@@ -253,6 +253,6 @@ const toggleLabel = computed(() =>
 
 /* The title gives way: the reference and the state beside it are shorter and say whose it is. */
 .lane-title {
-  font: var(--font-row-title);
+  font: var(--font-name);
 }
 </style>

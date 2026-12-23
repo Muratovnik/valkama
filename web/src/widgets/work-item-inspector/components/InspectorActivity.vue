@@ -386,13 +386,13 @@ const sourceMessages = {
 
 .entry-title {
   color: var(--color-text);
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 .entry-at {
   flex: 0 0 auto;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 
@@ -408,7 +408,7 @@ const sourceMessages = {
 .entry-detail {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 

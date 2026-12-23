@@ -350,7 +350,7 @@ function chooseFile(file: string) {
     --color-button-fill: var(--color-surface-active);
     --color-button-fill-hover: var(--color-button-fill);
 
-    font-weight: 700;
+    font-weight: 600;
   }
 }
 
@@ -371,7 +371,7 @@ function chooseFile(file: string) {
 }
 
 .reviewed {
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .status:empty {

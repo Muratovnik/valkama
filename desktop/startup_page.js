@@ -235,7 +235,7 @@ function renderSkeletonPage(view, navWidth) {
 :root { color-scheme: dark;${width} --sk-rail: clamp(200px, var(--sk-chosen, ${NAV_DEFAULT_WIDTH}px), max(200px, min(480px, 100vw - 500px))); }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: ${c.background}; }
-body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 'Segoe UI', system-ui, sans-serif; }
+body { overflow: hidden; color: ${c.text}; font: 400 13px/calc(20 / 13) 'Inter Variable', 'Segoe UI', system-ui, sans-serif; }
 /* Startup layout */
 .sk {
   position: fixed;
@@ -266,14 +266,14 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
   --sk-module-gap: var(--space-3, 12px);
 }
 .sk-list {
-  --sk-height: var(--size-control-height-compact, 36px);
+  --sk-height: var(--size-control-height, 36px);
   display: flex;
   flex-direction: column;
   padding: var(--space-2, 8px) var(--sk-gutter);
 }
 .sk-foot {
-  --sk-height: var(--size-control-height, 40px);
-  --sk-tool: var(--size-control-height-compact, 36px);
+  --sk-height: var(--size-control-height, 36px);
+  --sk-tool: var(--size-control-height, 36px);
   margin-top: auto;
   padding: 0 calc(var(--sk-gutter) + 2 * var(--sk-tool)) 16px var(--sk-gutter);
 }
@@ -396,7 +396,7 @@ body { overflow: hidden; color: ${c.text}; font: 400 14px/1.5 'Inter Variable', 
 /* What the window waits for, said only once the wait is long enough to read it. */
 .sk-status { display: grid; gap: 8px; justify-items: center; max-width: 440px; padding: 24px; text-align: center; animation: appear 160ms ease-out ${delay}ms both; }
 @keyframes appear { from { opacity: 0; } }
-h1 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; display: flex; align-items: center; gap: 8px; }
+h1 { margin: 0; font-size: 15px; font-weight: 600; line-height: calc(24 / 15); display: flex; align-items: center; gap: 8px; }
 .sk-loading-mark { fill: currentColor; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.4; } }
 p { margin: 0; color: ${c.muted}; }
@@ -452,18 +452,18 @@ html, body { height: 100%; margin: 0; }
 body {
   display: grid; place-items: center; padding: 32px;
   background: ${c.background}; color: ${c.text};
-  font: 400 14px/1.5 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  font: 400 13px/calc(20 / 13) 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
 }
 main { width: min(560px, 100%); display: grid; gap: 12px; }
 .brand { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: ${c.muted}; letter-spacing: 0.02em; }
-h1 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; display: flex; align-items: center; gap: 8px; }
+h1 { margin: 0; font-size: 18px; font-weight: 600; line-height: calc(24 / 18); display: flex; align-items: center; gap: 8px; }
 h1::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: ${c[view.tone]}; }
 p { margin: 0; color: ${c.muted}; }
 details { margin-top: 4px; border-top: 1px solid ${c.rule}; padding-top: 12px; }
 summary { cursor: pointer; color: ${c.muted}; font-size: 13px; }
-pre { margin: 8px 0 0; padding: 12px; border-radius: 8px; background: ${c.raised}; color: ${c.text}; font: 400 12px/1.5 'Cascadia Mono', consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+pre { margin: 8px 0 0; padding: 12px; border-radius: 8px; background: ${c.raised}; color: ${c.text}; font: 400 13px/calc(20 / 13) 'Cascadia Mono', consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
 .actions { display: flex; gap: 8px; margin-top: 8px; }
-.button { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 8px; background: ${c.control}; color: ${c.text}; font-weight: 500; text-decoration: none; }
+.button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; background: ${c.control}; color: ${c.text}; font-weight: 500; text-decoration: none; }
 .button.primary { background: ${c.action}; color: ${c.actionText}; }
 .button:focus-visible, summary:focus-visible { outline: 2px solid ${c.focus}; outline-offset: 2px; }
 </style>

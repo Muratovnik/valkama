@@ -387,7 +387,7 @@ const describedBy = computed(() => {
    reference says which it is, and gives way to the title. */
 .tile-stage {
   color: var(--color-text-tertiary);
-  font: var(--font-detail);
+  font: var(--font-line);
 }
 
 /* The glyphs and a folded exception say on hover what they stand for; both
@@ -466,7 +466,7 @@ const describedBy = computed(() => {
   position: relative;
   z-index: 1;
   display: -webkit-box;
-  font: var(--font-row-title);
+  font: var(--font-name);
   overflow-wrap: anywhere;
   overflow: hidden;
   -webkit-box-orient: vertical;

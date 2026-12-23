@@ -106,7 +106,7 @@ onUnmounted(() => {
 .confirm-message {
   margin: 0;
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 

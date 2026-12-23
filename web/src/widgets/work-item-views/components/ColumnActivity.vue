@@ -66,7 +66,7 @@ const label = computed(() =>
 .column-working {
   flex: none;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

@@ -279,7 +279,7 @@ const answerIdentity = computed(() =>
 }
 
 .request-prompt {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 /* A reply to the prompt above it, set in from it as a quote is. */
@@ -299,7 +299,7 @@ const answerIdentity = computed(() =>
   align-items: flex-start;
   margin: 0;
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .request-reply-warning-mark {
@@ -313,12 +313,12 @@ const answerIdentity = computed(() =>
   gap: var(--space-half);
   min-width: 0;
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 .request-reply-note-label {
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .request-closed {

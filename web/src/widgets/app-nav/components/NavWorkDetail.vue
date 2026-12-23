@@ -90,7 +90,7 @@ const place = computed(() => `${props.line.state ? BEFORE : ''}${props.line.plac
   min-inline-size: 0;
   block-size: 1lh;
   color: var(--nav-row-aside-ink, var(--color-navigation-text-muted));
-  font-size: var(--font-size-meta);
+  font: var(--font-line);
   overflow: hidden;
 }
 

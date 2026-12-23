@@ -53,6 +53,6 @@
   }
 
   .reach-compact-row {
-    gap: max(var(--space-1), var(--size-control-target) - var(--size-control-height-compact));
+    gap: max(var(--space-1), var(--size-control-target) - var(--size-control-height));
   }
 }

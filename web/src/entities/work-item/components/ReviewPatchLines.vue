@@ -323,7 +323,7 @@ const emptyNote = computed(() => !entered.value.trim())
 
 .sign {
   grid-column: 2;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .source {

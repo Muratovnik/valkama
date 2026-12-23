@@ -113,7 +113,7 @@ export function useListWords(
     { font: '--font-line', word: (item) => item.title },
     { font: '--font-detail', word: goalCellOf },
     { font: '--font-detail', word: projectCellOf },
-    { font: '--font-field-label', word: (item) => facetWord(item, 'state') },
+    { font: '--font-name', word: (item) => facetWord(item, 'state') },
     { font: '--font-detail', word: (item) => facetWord(item, 'priority') },
     { font: '--font-detail', word: holderOf },
     { font: '--font-detail', word: (item) => facetWord(item, 'steps') },

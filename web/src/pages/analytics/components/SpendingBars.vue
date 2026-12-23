@@ -251,6 +251,6 @@ const scaleLabel = computed(() => {
 <style scoped>
 .breakdown-scale {
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 </style>

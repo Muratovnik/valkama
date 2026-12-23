@@ -381,7 +381,7 @@ async function close() {
 .quota-past-line {
   justify-self: start;
   max-width: 100%;
-  line-height: var(--line-height-snug);
+  line-height: var(--line-height-interface);
   text-align: start;
   white-space: normal;
 }

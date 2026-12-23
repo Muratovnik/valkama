@@ -507,19 +507,19 @@ test('the control tier keeps the drawing and the pointer target apart', () => {
     return Number.parseInt(raw, 10)
   }
   const row = px('--size-control-height')
-  const compact = px('--size-control-height-compact')
+  const inline = px('--size-control-inline')
   const target = px('--size-control-target')
   assert.ok(row < target, 'the row and the pointer target have collapsed into one number again')
   assert.ok(target >= 44, `a pointer target of ${target}px is below the 44px this product keeps`)
-  assert.ok(compact < row, 'the compact size is not smaller than the row it densifies')
+  assert.ok(inline < row, 'a control in a row is not lower than one in a toolbar')
   for (const [name, size] of [
     ['--size-control-height', row],
-    ['--size-control-height-compact', compact],
+    ['--size-control-inline', inline],
   ] as const) {
     assert.equal(size % 4, 0, `${name} is ${size}px, off the four-pixel grid`)
   }
   // A track subtracts its own inset from the row, so the segments inside it
-  // have to fit: two insets and a line of 14px text at the tight leading.
+  // have to fit: two insets and a line of 13px text at its 20px leading.
   assert.ok(row - 2 * 2 >= 32, 'a segment derived from the row no longer has room for its text')
 })
 

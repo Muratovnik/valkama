@@ -535,8 +535,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   /* The line a title stands on, held while it has none. */
   min-height: 1lh;
   margin: 0;
-  font-size: var(--font-size-module);
-  font-weight: 600;
+  font: var(--font-title);
   letter-spacing: -0.01em;
 }
 

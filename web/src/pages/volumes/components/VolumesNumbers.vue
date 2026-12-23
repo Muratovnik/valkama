@@ -338,7 +338,6 @@ function press(number: VolumesNumber) {
   display: grid;
   flex: 1;
   grid-template-rows: auto auto auto;
-  gap: var(--space-half);
   align-content: start;
   min-width: 0;
   padding: var(--space-2);
@@ -379,7 +378,7 @@ function press(number: VolumesNumber) {
 .volumes-number-figure {
   grid-row: 1;
   color: var(--color-text);
-  font: var(--font-section-title);
+  font: var(--font-heading);
   font-variant-numeric: tabular-nums;
 }
 

@@ -63,7 +63,7 @@ function walk(event: KeyboardEvent) {
 
 <template>
   <div
-    class="request-navigator"
+    class="request-navigator reach-compact-row"
     role="group"
     :class="{ stretched }"
     :aria-label="t('requests.hub.nav')"
@@ -117,7 +117,6 @@ function walk(event: KeyboardEvent) {
 /* A group of icons, closer to each other than to what stands beside the group. */
 .request-navigator {
   display: flex;
-  gap: var(--space-1);
   align-items: center;
   min-width: 0;
 }
@@ -149,3 +148,5 @@ function walk(event: KeyboardEvent) {
   }
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

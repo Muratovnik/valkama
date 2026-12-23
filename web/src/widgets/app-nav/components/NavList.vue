@@ -183,7 +183,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
   display: flex;
   flex: none;
   align-items: center;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   background: var(--color-navigation-raised);
   border-radius: var(--radius-control);
 
@@ -202,10 +202,8 @@ defineExpose({ focusHeading: () => placeFocus(heading.value?.querySelector('butt
 .nav-list-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-half);
   align-content: start;
   min-height: 0;
-  padding-block-start: var(--space-half);
   overflow-y: auto;
   overscroll-behavior: contain;
 

@@ -102,7 +102,6 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
 <style scoped>
 .work-actions {
   display: grid;
-  gap: var(--space-half);
 }
 
 .work-action {
@@ -122,7 +121,7 @@ const answerHint = computed(() => ({ text: t('requests.title'), clipped: !onTop.
   cursor: pointer;
 
   .work-actions-rail & {
-    min-height: var(--size-control-height-compact);
+    min-height: var(--size-control-height);
 
     @container nav (width >= 150px) {
       gap: var(--space-nav-gap);

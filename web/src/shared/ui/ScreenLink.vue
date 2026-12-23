@@ -26,8 +26,7 @@ withDefaults(defineProps<{ href: string; chevron?: boolean }>(), { chevron: true
   gap: var(--space-1);
   align-items: center;
   color: var(--color-accent);
-  font-size: var(--font-size-dense);
-  font-weight: 600;
+  font: var(--font-label);
   text-underline-offset: 0.2em;
 
   &:hover {

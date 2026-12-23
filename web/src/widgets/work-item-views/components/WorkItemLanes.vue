@@ -377,7 +377,7 @@ defineExpose({ drawTo, readingOrder, reveal })
 
   /* The sticky lane headings and the scroll inset share this row's height.
      Reserve the activity line even while its text fits beside the count. */
-  --lanes-head-block: var(--size-control-height-compact);
+  --lanes-head-block: var(--size-control-height);
 
   height: 100%;
   min-height: 0;
@@ -392,7 +392,7 @@ defineExpose({ drawTo, readingOrder, reveal })
      own heading is read for the rest (`useLaneClearance`). Sideways, a column
      stops where the tracks start, inside the room kept for the rings. */
   scroll-padding-block: calc(
-      var(--lanes-head-block) + var(--size-control-height-compact) + var(--space-1) + var(--space-2)
+      var(--lanes-head-block) + var(--size-control-height) + var(--space-1) + var(--space-2)
     )
     var(--space-2);
   scroll-padding-inline: var(--space-1);
@@ -400,7 +400,9 @@ defineExpose({ drawTo, readingOrder, reveal })
   container: board-lanes / inline-size;
 
   &.with-activity {
-    --lanes-head-block: calc(var(--size-control-height-compact) + var(--font-size-dense));
+    --lanes-head-block: calc(
+      var(--size-control-height) + var(--font-size-interface) * var(--line-height-line)
+    );
   }
 }
 
@@ -436,7 +438,7 @@ defineExpose({ drawTo, readingOrder, reveal })
   padding: var(--space-3) var(--space-1) var(--space-1);
   margin: 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-1));
   outline: none;
-  contain-intrinsic-size: auto calc(var(--size-control-height-compact) + var(--space-3));
+  contain-intrinsic-size: auto calc(var(--size-control-height) + var(--space-3));
 
   /* A lane that holds focus is laid out wherever it stands, and the moment focus leaves it
      one out of sight stops being. A press inside took focus out to the page, and a lane just

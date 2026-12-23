@@ -57,7 +57,7 @@ test('the file rules read past a URL and a glob the same way', () => {
   const weight = scanUiSources([
     { file: 'future/a.css', source: '.a { background: url(//x.png); font-weight: 800; }' },
   ])
-  assert.deepEqual(weight, ['future/a.css: font-weight 800 is off the 400/500/600/700 scale'])
+  assert.deepEqual(weight, ['future/a.css: font-weight 800 is off the 400/500/600 scale'])
   const colour = scanUiSources([
     {
       file: 'shared/lib/tint.ts',

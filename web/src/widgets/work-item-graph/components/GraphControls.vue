@@ -110,7 +110,7 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
 .control-glyph {
   display: block;
   color: var(--color-text);
-  font: 600 var(--font-size-emphasis)/var(--line-height-flat) var(--font-family-interface);
+  font: var(--font-heading);
 }
 
 .graph-controls {
@@ -143,7 +143,9 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
 .graph-fit-feedback {
   flex: 1 1 16rem;
   color: var(--color-text-muted);
-  font: var(--font-detail);
+
+  /* Two lines of it stay under the buttons' height, so the field keeps its own. */
+  font: var(--font-line);
 }
 
 .control-button {

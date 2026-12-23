@@ -208,7 +208,9 @@ for (const locale of ['en', 'ru'] as const) {
     const first = await box(count)
     expect(Math.abs(number.x - way.x)).toBeLessThan(1)
     expect(Math.abs(last.x + last.width - commands.x - commands.width)).toBeLessThan(1)
-    const betweenTargets = first.y - commands.y - commands.height
+    // Each target reaches half of what 44px leaves past the drawn box.
+    const reach = 44 - commands.height
+    const betweenTargets = first.y - commands.y - commands.height - reach
     expect(betweenTargets).toBeGreaterThanOrEqual(0)
     expect(betweenTargets).toBeLessThanOrEqual(4)
   })

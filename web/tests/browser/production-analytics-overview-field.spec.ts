@@ -312,7 +312,7 @@ const twoFrames = (page: Page) =>
   )
 
 /** A window tall enough that the field stands over its floor, in the room under the cards. */
-const TALL = { width: 1440, height: 1400 }
+const TALL = { width: 1440, height: 1480 }
 
 /** The field stands at the room the panel leaves it, over its floor, and nothing was reported. */
 async function expectFieldAtRoom(page: Page, errors: () => Promise<string[]>) {

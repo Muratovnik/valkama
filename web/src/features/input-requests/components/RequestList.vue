@@ -748,7 +748,7 @@ defineExpose({
   min-width: min(10ch, 100%);
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .request-error {

@@ -276,7 +276,7 @@ defineExpose({
   padding: var(--space-2) var(--space-text-input-inline);
   border: 1px solid var(--color-rule-strong);
   color: var(--color-text);
-  font: var(--font-control);
+  font: var(--font-name);
   background: var(--color-control-surface);
   border-radius: var(--radius-control);
 
@@ -296,8 +296,8 @@ defineExpose({
   /* The floor too: the base rule's control height outranks a height, so a compact
      field stood 4px taller than the compact controls beside it. */
   &.size-compact {
-    block-size: var(--size-control-height-compact);
-    min-block-size: var(--size-control-height-compact);
+    block-size: var(--size-control-height);
+    min-block-size: var(--size-control-height);
   }
 
   /* A refused value doubles the field's edge, inside it so nothing moves, and keeps it
@@ -345,7 +345,7 @@ textarea.control {
   min-height: calc(var(--text-area-rows) * 1lh + var(--space-4) + 2px);
   max-height: var(--size-text-area-max-height);
   field-sizing: content;
-  font: var(--font-editor);
+  font: var(--font-reading);
   resize: none;
 }
 
@@ -371,7 +371,7 @@ textarea.control.bare {
 /* A box of its own: an observer reports nothing of an inline box. */
 .placeholder-ghost {
   display: inline-block;
-  font: var(--font-control);
+  font: var(--font-name);
   white-space: nowrap;
 }
 

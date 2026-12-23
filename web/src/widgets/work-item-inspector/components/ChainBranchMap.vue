@@ -430,7 +430,7 @@ function countId(lane: LaneDrawing): string {
   padding: 0;
   border: 0;
   color: var(--color-text);
-  font: var(--font-group-heading);
+  font: var(--font-name);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   background: none;
@@ -464,7 +464,7 @@ function countId(lane: LaneDrawing): string {
   max-width: 100%;
   margin-inline-start: auto;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 
@@ -482,7 +482,7 @@ function countId(lane: LaneDrawing): string {
 .branch-map-reference {
   position: absolute;
   color: var(--color-text-muted);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;

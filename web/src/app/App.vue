@@ -805,7 +805,7 @@ const { resumeScope } = usePlatformEntryRestore({
 
 <style scoped>
 .awaiting-workspace {
-  margin-block-start: calc(var(--size-control-height-compact) + 2 * var(--space-1));
+  margin-block-start: calc(var(--size-control-height) + 2 * var(--space-1));
 }
 
 .standalone-document {

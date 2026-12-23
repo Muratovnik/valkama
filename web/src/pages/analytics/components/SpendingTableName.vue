@@ -184,7 +184,7 @@ function inspect() {
   & .chart-detail {
     display: inline;
     margin-inline-start: var(--space-2);
-    line-height: var(--line-height-tight);
+    line-height: var(--line-height-line);
   }
 }
 

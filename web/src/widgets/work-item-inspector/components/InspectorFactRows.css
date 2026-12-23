@@ -27,7 +27,7 @@
   &.beside-chip {
     align-self: start;
     padding-inline-end: var(--space-half);
-    margin-block-start: calc(var(--size-control-height-compact) / 2 - var(--size-text-middle));
+    margin-block-start: calc(var(--size-control-height) / 2 - var(--size-text-middle));
     margin-inline-end: calc(-1 * var(--space-half));
   }
 }
@@ -47,6 +47,6 @@
   gap: var(--space-2) var(--space-3);
   align-items: center;
   min-width: 0;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   margin: 0;
 }

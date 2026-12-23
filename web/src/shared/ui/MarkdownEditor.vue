@@ -455,7 +455,7 @@ defineExpose({
 
 .markdown-label {
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 /* The one frame: the hairline and the radius a text field has, around all three
@@ -515,7 +515,7 @@ defineExpose({
   position: absolute;
   inset: 0;
   padding: var(--space-2) var(--space-3);
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-y: auto;
 
   /* The frame's edge is what answers focus here too. */
