@@ -972,7 +972,8 @@ the board or resumes its existing tab. Its accessible name includes the space ke
 The second choice appears only in
 a space with more than one project to choose, and an address that
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
-come first. Each external project names its source space, for example «From SIDE».
+come first. External projects follow under the heading «From other spaces», and each names
+its source space, for example «From SIDE».
 Choosing it filters the current space. The new work form shows the same project and
 source and submits the selected identifier. The form names an external project's home
 in its title when the new task will open there. A task under a parent stays in the parent's

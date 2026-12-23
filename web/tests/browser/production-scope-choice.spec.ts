@@ -92,8 +92,18 @@ async function serveScopes(page: Page, lang = 'ru') {
       const response = planningReadFor(query)
       return answer(response.body, response.status)
     }
+    const second = {
+      project_id: SECOND_PROJECT,
+      display_name: 'Second project',
+      root: 'C:/work/second',
+      default: false,
+    }
     return answer({
       ...planningReadModel,
+      planning_space: {
+        ...planningSpace,
+        projects: [...planningSpace.projects, second],
+      },
       work_items: planningReadModel.work_items.filter(
         (item) => item.reference === blockedWorkItem.reference,
       ),
@@ -149,6 +159,12 @@ for (const lang of ['en', 'ru']) {
       await projectChoice(page).click()
       const side = page.getByRole('option', { name: /Side project/u })
       await expect(side).toContainText(across)
+      const others = page.getByRole('group', {
+        name: lang === 'ru' ? 'Из других пространств' : 'From other spaces',
+        exact: true,
+      })
+      await expect(others.getByRole('option')).toHaveText([/Side project/u])
+      await expect(others.getByText(/^(?:Из других пространств|From other spaces)$/u)).toBeVisible()
       await requestedShot(page, `project-origin-${lang}-${width}`)
       await side.click()
       await expect(boardScope(page)).toHaveAccessibleDescription('MAIN · Side project')
@@ -201,6 +217,35 @@ for (const lang of ['en', 'ru']) {
       await expect(page).toHaveURL(serializePlatformRoute(planningTargetRoute(target)))
     })
   }
+}
+
+for (const { scope, shown, projects } of [
+  // The whole space: the default project, which the server reads from a request naming none.
+  { scope: spaceScope, shown: 'Example Project', projects: undefined },
+  {
+    scope: { ...spaceScope, project_ref: { project_id: SECOND_PROJECT } },
+    shown: 'Second project',
+    projects: [SECOND_PROJECT],
+  },
+]) {
+  test(`a new task shows the project it is sent with: ${shown}`, async ({ page }) => {
+    await serveScopes(page, 'en')
+    const sent: Record<string, unknown>[] = []
+    await page.route('**/api/planning/work-items', (route) => {
+      sent.push(route.request().postDataJSON() as Record<string, unknown>)
+      return route.fulfill({ json: workItem })
+    })
+    await page.goto(serializePlatformRoute({ module_id: 'planning', scope }))
+    await page.getByRole('button', { name: 'New task', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'New task', exact: true })
+    const project = dialog.getByRole('combobox', { name: 'Project', exact: true })
+    await expect(project).toHaveText(shown)
+    await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Own work')
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect.poll(() => sent.length).toBe(1)
+    expect(sent[0]).toMatchObject({ space: planningSpace.planning_space_id, title: 'Own work' })
+    expect(sent[0]?.projects).toEqual(projects)
+  })
 }
 
 function expectScopeNearFilter(width: number, trigger: DOMRect, field: DOMRect) {

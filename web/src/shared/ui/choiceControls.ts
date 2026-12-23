@@ -26,6 +26,8 @@ export interface ChoiceOption {
   value: string
   description?: string
   disabled?: boolean
+  /** The heading the option stands under; neighbours that name the same one share it. */
+  group?: string
   icon?: ControlIconName
   /**
    * The label as the runs a list draws it in, where it holds a work item's title
@@ -70,6 +72,17 @@ export function choicesMatching<T extends ChoiceOption>(options: readonly T[], q
   return needle
     ? options.filter((option) => holdsTerm(`${option.label} ${option.description ?? ''}`, needle))
     : [...options]
+}
+
+/** The options in their order, cut where the heading they stand under changes. */
+export function choiceRuns<T extends ChoiceOption>(options: readonly T[]) {
+  const runs: { group: string | undefined; options: T[] }[] = []
+  for (const option of options) {
+    const last = runs.at(-1)
+    if (last && last.group === option.group) last.options.push(option)
+    else runs.push({ group: option.group, options: [option] })
+  }
+  return runs
 }
 
 /**
