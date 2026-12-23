@@ -228,6 +228,19 @@ program first on `PATH` for that step (`release.program_environment`). When
 semgrep installs in `.venv` without downgrading other tools, its pin can move into
 `requirements-dev.txt` and its declaration go.
 
+Integrate the branches that are ready together as one batch, so that the long
+steps run once for all of them.
+
+1. Merge the branches one after another. After each merge run
+   `python tests/isolated.py gates --out DIR --only quick`.
+2. Prepare the bundle and run the remaining steps once, on the final head.
+3. When a test fails, find the merge that broke it in a worktree of its own:
+   `git bisect start --first-parent HEAD BASE`, then
+   `git bisect run python -m unittest <module>`, where BASE is the head of `main`
+   the batch started from. End with `git bisect reset`.
+4. Return the failure to that branch or fix it on the integrated head. The other
+   branches stay in the batch.
+
 Prepare the integrated bundle before recording the history audit, gates or
 browser runs. This step belongs to the integrator after merging the sources.
 

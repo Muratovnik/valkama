@@ -370,8 +370,8 @@ explicitly authorizes that hook mutation and its rollback:
   `python tests/run_record.py check --specs-out FILE` over that head's record
   and those of the branch and of main's head names as touched, and of the
   browser suite what FILE names, as `.agents/rules/quality-gates.md` says.
-  Only one browser suite goes on a machine at a time: two at once fail tests
-  that pass alone.
+  Browser runs may go at once, in one checkout or several: each takes ports of
+  its own and the gate counts their cores.
   The runner, `npm test` and the whole `unittest` suite go through the
   machine's heavy-process gate, with the kinds `.heavy-gate.toml` declares: in
   an agent's session a run that finds no room exits 75, and
