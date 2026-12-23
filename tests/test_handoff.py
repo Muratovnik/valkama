@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests import affected, record_chain, run_record, unit_environment
-from tests import test_record_chain as chain
+from tests import chain_fixtures as chain
 
 
 class HandoffTests(chain.ChainCase):
