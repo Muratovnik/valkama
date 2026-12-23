@@ -842,9 +842,10 @@ def _unpriced_usage_check(path: str) -> dict:
         "warn",
         f"{len(missing)} model(s) spent tokens with no price, so every cost that includes"
         f" them reads low: {listed}" + (f". {unpriceable}" if unlisted else ""),
-        "Add each model's public API price to server/telemetry/usage_prices.py and raise"
-        " PRICE_BOOK. Requests read after that are priced, and the background reader reads"
-        " the runs holding such rows again once, which prices them too.",
+        "Open Settings, Model prices, and press Update, or switch on automatic updates there."
+        " A model LiteLLM's public list names gets its price, and the background reader reads"
+        " the runs holding such rows again once, which prices them too. A model it does not"
+        " name waits for a Valkama release.",
         presentation_code="usage-prices-missing",
         parameters={"models": listed, "count": len(missing)},
     )

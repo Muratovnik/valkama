@@ -62,9 +62,8 @@ from typing import TYPE_CHECKING
 
 from .. import utc
 from ..planning import ladder
-from . import liveness
+from . import liveness, usage_prices
 from .usage_context import MICROS, Split
-from .usage_prices import PRICE_BOOK
 from .usage_prices import TOKEN_COLUMNS as TOKEN_COLUMNS
 from .usage_sources import CALL, SKILL
 from .usage_steps import ADVISOR_MODEL, AGENT, EFFORT, ENVIRONMENT, ORGANIZATION, Part, Step
@@ -552,7 +551,7 @@ class Ledger:
             row.tokens[kind] = row.tokens.get(kind, 0) + count
         if cost is not None:
             row.cost = (row.cost or 0.0) + cost
-            row.book = PRICE_BOOK
+            row.book = usage_prices.book()
         for skill in self.open_windows:
             window = row.windows.setdefault(skill, Window())
             window.requests += int(first)

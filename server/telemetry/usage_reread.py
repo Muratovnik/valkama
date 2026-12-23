@@ -57,9 +57,8 @@ from .. import store, transcript_roots
 from ..hooks.asked import QUESTION_TOOL
 from ..hooks.light import UnwritableError, open_light
 from ..sqlite_snapshot import write_transaction
-from . import liveness, rollouts, usage_prices, usage_rebuild
+from . import liveness, price_updates, rollouts, usage_prices, usage_rebuild
 from .usage_collect import PASS_SECONDS, Collector, Rereading
-from .usage_prices import PRICE_BOOK
 from .usage_states import CALL, HUMAN_PERMISSION
 from .usage_steps import COPY, COPY_SECONDS
 from .usage_store import READING, UNPRICED_RUNS
@@ -91,9 +90,9 @@ _WAITING_RUN = (
 def mark_priced(conn: sqlite3.Connection) -> int:
     """Make stale every run with tokens of a model this table now prices and no cost for them.
 
-    Once per price table: a run checked against this one is not marked again, so a run
-    that is refused, or whose cost stays unknown for another reason, is not read again
-    at every start. How many runs it marked.
+    Once per set of prices (`usage_prices.book`): a run checked against this one is not
+    marked again, so a run that is refused, or whose cost stays unknown for another
+    reason, is not read again at every start. How many runs it marked.
     """
 
     runs = sorted(
@@ -105,13 +104,13 @@ def mark_priced(conn: sqlite3.Connection) -> int:
     )
     if not runs:
         return 0
-    marked = 0
+    marked, book = 0, usage_prices.book()
     with write_transaction(conn):
         for run_id in runs:
             marked += conn.execute(
                 "UPDATE usage_runs SET reading = 0, reread_refused = NULL, refused_reading = NULL,"
                 " priced_with = ? WHERE id = ? AND COALESCE(priced_with, '') != ?",
-                (PRICE_BOOK, run_id, PRICE_BOOK),
+                (book, run_id, book),
             ).rowcount
     return marked
 
@@ -248,7 +247,8 @@ class Reader:
         self.collector = Collector(conn, store_path)
         self.conn = conn
         self.store_path = store_path
-        self._priced = False
+        #: The prices the runs without a cost were last checked against.
+        self._priced = ""
         self._corrected = False
         self._prepared: _Prepared | None = None
         self._roots: tuple[str, ...] = ()
@@ -264,9 +264,10 @@ class Reader:
         """Read what is new, then stale runs, for about `seconds`; whether anything is left."""
 
         deadline = time.monotonic() + seconds
-        if not self._priced:
+        price_updates.load(self.store_path)
+        if self._priced != usage_prices.book():
             mark_priced(self.conn)
-            self._priced = True
+            self._priced = usage_prices.book()
         if not self._corrected and os.path.isfile(liveness.path_for(self.store_path)):
             mark_questions(self.conn)
             mark_copies(self.conn)

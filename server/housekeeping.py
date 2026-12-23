@@ -75,7 +75,7 @@ from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
 from .quota import samples as quota_samples
 from .sqlite_snapshot import immediate_write
-from .telemetry import liveness, usage_reread
+from .telemetry import liveness, price_updates, usage_reread
 
 #: The whole budget of what runs before the first request. A client gives an
 #: MCP server some seconds to start (Codex ten by default), and interpreter
@@ -90,6 +90,10 @@ TRANSCRIPT_SWEEP_THREAD = "valkama-transcript-sweep"
 PLANNING_SWEEP_THREAD = "valkama-planning-sweep"
 #: Between the planning sweep's passes.
 PLANNING_SWEEP_SECONDS = 600.0
+#: The thread of the price updates, by name.
+PRICES_THREAD = "valkama-price-updates"
+#: Between its looks at whether the price list is due.
+PRICES_PAUSE_SECONDS = 300.0
 #: The tick's thread, by name.
 PULSE_THREAD = "valkama-liveness-tick"
 #: The usage reader's thread, by name.
@@ -329,6 +333,37 @@ def start_backups(report: Callable[[str], None]) -> Background | None:
             _say_once(said, "", f"daily backup failed: {_describe(error)}", report)
 
     return _periodic("daily-backups", PLANNING_SWEEP_SECONDS, backup)
+
+
+def start_prices(report: Callable[[str], None]) -> Background:
+    """Fetch model prices when they are due, while the owner's switch is on.
+
+    The switch is read before each look, so turning it off needs no word to this thread.
+    Only the main listener starts it: another one on the same store would ask twice.
+    """
+
+    path = store.db_path()
+    said: dict[str, str] = {}
+
+    def update() -> None:
+        try:
+            state = price_updates.read(path)
+            if not state.auto:
+                return
+            conn = ingest.open_light(path, store.STORE_SCHEMA_VERSION)
+            with contextlib.closing(conn):
+                price_updates.load(path)
+                if price_updates.due(state, price_updates.unpriced(conn), time.time()):
+                    state = price_updates.refresh(conn, path)
+        except Exception as error:  # noqa: BLE001 -- retry on the next pass
+            _say_once(said, "", f"price update did not run: {_describe(error)}", report)
+            return
+        if state.failure is not None:
+            _say_once(said, "", f"model prices were not updated: {state.failure}", report)
+        else:
+            said.clear()
+
+    return _periodic(PRICES_THREAD, PRICES_PAUSE_SECONDS, update, delay=USAGE_START_SECONDS)
 
 
 def start_archive_compression(report: Callable[[str], None]) -> Background | None:

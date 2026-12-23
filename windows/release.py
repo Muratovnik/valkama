@@ -74,7 +74,6 @@ import sysconfig
 import tempfile
 import time
 import tomllib
-import urllib.request
 import zipfile
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -920,47 +919,8 @@ def scope(release_version: str) -> int:
     return subprocess.run(command, check=False).returncode
 
 
-#: LiteLLM's public price list (BerriAI/litellm, MIT). The check reads it to compare
-#: and copies nothing from it.
-LITELLM_PRICES = (
-    "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
-)
-PRICE_SOURCE_TIMEOUT = 30.0
-#: The LiteLLM field for each kind the table prices, in USD per token. LiteLLM names a
-#: vendor's longer cache retention by its length, which `_LONGER_CACHE` supplies.
-_LITELLM_FIELDS = {
-    "input": "input_cost_per_token",
-    "cached_read": "cache_read_input_token_cost",
-    "cache_write_5m": "cache_creation_input_token_cost",
-    "cache_write_1h": "cache_creation_input_token_cost_above_{longer}",
-    "output": "output_cost_per_token",
-}
-_LONGER_CACHE = {"anthropic": "1hr", "openai": "12hr"}
-#: A price LiteLLM gives prompts over some length, which the table must model too.
-_LITELLM_LONG = re.compile(r"input_cost_per_token_above_(\d+)k_tokens")
-_DATED = re.compile(r"-\d{8}$")
-
-
 class PriceCheckError(RuntimeError):
     """The price stage fails, and the message says what differs or what could not be read."""
-
-
-def fetch_price_list() -> Mapping[str, object]:
-    """LiteLLM's price list, or a refusal saying it could not be read."""
-
-    try:
-        with urllib.request.urlopen(LITELLM_PRICES, timeout=PRICE_SOURCE_TIMEOUT) as answer:
-            document = json.loads(answer.read().decode("utf-8"))
-    except (OSError, ValueError) as failure:
-        raise PriceCheckError(
-            f"release check: LiteLLM's price list could not be read from {LITELLM_PRICES}:"
-            f" {failure}. No price was compared, so the check does not pass."
-        ) from failure
-    if not isinstance(document, dict):
-        raise PriceCheckError(
-            f"release check: {LITELLM_PRICES} is not a price list. No price was compared."
-        )
-    return document
 
 
 def server_module(name: str, *parts: str) -> ModuleType | None:
@@ -986,6 +946,18 @@ def price_table() -> ModuleType:
     module = server_module("valkama_usage_prices", "telemetry", "usage_prices.py")
     if module is None:
         raise PriceCheckError("release check: the server's price table cannot be loaded")
+    return module
+
+
+def price_list() -> ModuleType:
+    """The server's reader of LiteLLM's public price list (BerriAI/litellm, MIT).
+
+    The check compares with the list and copies nothing from it.
+    """
+
+    module = server_module("valkama_price_list", "telemetry", "price_list.py")
+    if module is None:
+        raise PriceCheckError("release check: the reader of the price list cannot be loaded")
     return module
 
 
@@ -1020,82 +992,77 @@ def compare_prices(table: ModuleType, document: Mapping[str, object]) -> PriceCo
     new model can precede their update. A price only one side has is a difference.
     """
 
+    source = price_list()
     differences: list[str] = []
     notes: list[str] = []
     compared = 0
     for model, listing in sorted(table.listings().items()):
-        entries = sorted(
-            (key, entry)
-            for key, entry in document.items()
-            if isinstance(entry, dict)
-            and entry.get("litellm_provider") == listing.vendor
-            and (key == model or (listing.vendor == "anthropic" and _DATED.sub("", key) == model))
-        )
+        entries = source.entries(document, model, listing.vendor)
         if not entries:
             notes.append(f"{model}: not listed there")
             continue
         compared += 1
-        tiers = [("", "", listing.rates)]
+        tiers = [(None, "", listing.rates)]
         if listing.long is not None:
             tiers.append(
-                (
-                    f"_above_{listing.long_prompt // 1000}k_tokens",
-                    f" over {listing.long_prompt} prompt tokens",
-                    listing.long,
-                )
+                (listing.long_prompt, f" over {listing.long_prompt} prompt tokens", listing.long)
             )
         for key, entry in entries:
-            for suffix, length, rates in tiers:
+            for long_prompt, length, rates in tiers:
                 for kind in table.PRICED_KINDS:
-                    field = (
-                        _LITELLM_FIELDS[kind].format(longer=_LONGER_CACHE[listing.vendor]) + suffix
-                    )
+                    field = source.field(listing.vendor, kind, long_prompt)
                     ours = getattr(rates, kind)
-                    theirs = entry.get(field)
-                    if isinstance(theirs, bool) or not isinstance(theirs, int | float):
+                    theirs = source.price(entry, field)
+                    if theirs is None:
                         if ours is not None:
                             notes.append(f"{model} {kind}{length}: {key} lists no {field}")
                         continue
-                    theirs = theirs * 1_000_000
                     if ours is None or not math.isclose(ours, theirs, rel_tol=1e-9, abs_tol=1e-12):
                         differences.append(
                             f"{model} {kind}{length}: Valkama {_per_million(ours)},"
                             f" LiteLLM ({key}) {_per_million(theirs)}"
                         )
-            for field in sorted(entry):
-                match = _LITELLM_LONG.fullmatch(field)
-                if match and int(match.group(1)) * 1000 != listing.long_prompt:
-                    differences.append(
-                        f"{model}: LiteLLM ({key}) prices prompts over {match.group(1)}k"
-                        " tokens apart, and Valkama has no long prices at that length"
-                    )
+            differences += [
+                f"{model}: LiteLLM ({key}) prices prompts over {long_prompt // 1000}k"
+                " tokens apart, and Valkama has no long prices at that length"
+                for long_prompt in source.long_prompts(entry)
+                if long_prompt != listing.long_prompt
+            ]
     return PriceComparison(differences, notes, compared)
 
 
 def check_prices(
-    fetch: Callable[[], Mapping[str, object]] = fetch_price_list,
+    fetch: Callable[[], Mapping[str, object]] | None = None,
     table: ModuleType | None = None,
 ) -> list[str]:
     """The price stage: the lines to print when it passes, or a refusal naming each difference."""
 
-    found = compare_prices(table or price_table(), fetch())
+    source = price_list()
+    try:
+        document = (fetch or source.fetch)()
+    except source.PriceListError as failure:
+        raise PriceCheckError(
+            f"release check: LiteLLM's price list could not be read from {source.URL}:"
+            f" {failure}. No price was compared, so the check does not pass."
+        ) from failure
+    found = compare_prices(table or price_table(), document)
     if not found.compared:
         # An empty answer or a list in another shape would otherwise pass with every
         # model "not listed there".
         raise PriceCheckError(
-            f"release check: {LITELLM_PRICES} lists none of the table's models, so it is"
+            f"release check: {source.URL} lists none of the table's models, so it is"
             " not the price list this check reads. No price was compared."
         )
     if found.differences:
         listed = "\n".join(f"  - {line}" for line in (*found.differences, *found.notes))
         raise PriceCheckError(
             f"release check: {len(found.differences)} price(s) differ from LiteLLM's list at"
-            f" {LITELLM_PRICES}:\n{listed}\n"
+            f" {source.URL}:\n{listed}\n"
             "Check each against the vendor's own pricing page before changing"
             " server/telemetry/usage_prices.py: the page decides, not this list."
         )
     return [
-        f"release check: the prices of {found.compared} model(s) agree with {LITELLM_PRICES}",
+        f"release check: the prices of {found.compared} model(s) agree with {source.URL}",
         *found.notes,
     ]
 

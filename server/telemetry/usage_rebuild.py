@@ -57,7 +57,15 @@ from typing import Any
 
 from .. import store, store_backups
 from ..sqlite_snapshot import immediate_write
-from . import liveness, rollouts, usage_claims, usage_collect, usage_timeline
+from . import (
+    liveness,
+    price_updates,
+    rollouts,
+    usage_claims,
+    usage_collect,
+    usage_prices,
+    usage_timeline,
+)
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT
 from .usage_collect import Collector, Reading, Rereading
 from .usage_ledger import (
@@ -69,7 +77,6 @@ from .usage_ledger import (
     write_listing_shares,
     write_rows,
 )
-from .usage_prices import PRICE_BOOK
 from .usage_store import READING
 from .usage_targets import Finder, Target
 
@@ -198,6 +205,7 @@ def rebuild(
     if not os.path.isfile(liveness.path_for(store_path)):
         report.refused = "no-liveness"
         return report
+    price_updates.load(store_path)
     collector = Collector(conn, store_path)
     if session is None:
         runs = conn.execute("SELECT * FROM usage_runs ORDER BY id").fetchall()
@@ -433,7 +441,7 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
         conn.execute(
             "UPDATE usage_runs SET reading = ?, reread_refused = NULL, refused_reading = NULL,"
             " reread_at = ?, priced_with = ? WHERE id = ?",
-            (READING, stamp(time.time()), PRICE_BOOK, run_id),
+            (READING, stamp(time.time()), usage_prices.book(), run_id),
         )
 
 
