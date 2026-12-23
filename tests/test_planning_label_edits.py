@@ -373,8 +373,8 @@ class AlikeTests(unittest.TestCase):
             ("indexes", "indexing"),
             ("Agent-Hub", "agenthub"),
             ("blocked", "blocker"),
-            ("permisions", "permissions"),
-            ("recieve", "receive"),
+            ("kortvel", "kortavel"),
+            ("zarnviop", "zarnivop"),
             ("perf", "performance"),
             ("eval", "evaluation"),
         ):
