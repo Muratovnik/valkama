@@ -2309,7 +2309,9 @@ disk.
 A server listening for connections reads the clients' transcripts in the background
 into usage rows: how long an agent actually worked, on which item, with which model,
 and what its requests spent. A live item's numbers are about a minute old, and history
-fills in at a second of reading every six. No message or command text is stored.
+fills in at about a second of reading every six or seven. A session still open that has
+given no sign for a day is looked at every ten minutes. No message or command text is
+stored.
 
 The time between two neighbouring records of one transcript counts as work, except:
 
