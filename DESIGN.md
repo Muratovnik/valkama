@@ -776,6 +776,9 @@ and only fades the end of a strip that scrolls on past it.
   state five names. «Строим граф…» is not a read but the layout of what was read: it keeps
   its words and its longer delay over a drawing (600 ms), and once shown it stays as long
   as any wait does. A search told to open its first match says that instead of the word.
+  A list that is typed into (`SearchCombobox`) says the word in itself while its options are
+  being read or searched, a failed read or search says so there, and only an answer lets it
+  say that nothing matches. A new value can be typed whole all the while.
 - A wait is announced once, when it is shown: its word is written into a `role="status"`
   region that stands, empty, before the wait begins, and leaves it with the mark. A region
   drawn together with its words is not reliably announced, and one that held them from the

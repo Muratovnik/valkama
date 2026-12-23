@@ -235,6 +235,7 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
                   :model-value="card?.value ?? ''"
                   :options="options"
                   :empty-label="cards.emptyLabel.value"
+                  :waiting="cards.waiting.value"
                   :placeholder="t('volumes.commits.cardHint')"
                   :disabled="sending"
                   :error="row.failure"
