@@ -136,6 +136,78 @@ class ConfigurationTests(ChainCase):
         self.assertNotIn("step browser-specs", said)
 
 
+class CommandFormTests(ChainCase):
+    """One check under two commands is one check where the record proves it, and only there."""
+
+    tools: Mapping[str, str | None] = {"python": "3.15.3", "mypy": "2.5.0"}
+
+    def mypy(
+        self,
+        run: str,
+        *argv: str,
+        code: int = 0,
+        home: str | None = None,
+        tools: Mapping[str, str | None] | None = None,
+    ) -> Path:
+        path = self.record(run, [TYPOS, ("mypy", list(argv), "", code, "")])
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["tools"] = dict(self.tools if tools is None else tools)
+        if home is not None:
+            data["steps"][1]["environment_home"] = home
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path
+
+    def test_a_tool_and_python_m_of_one_environment_answer_for_each_other(self) -> None:
+        own = ["C:/work/.venv/Scripts/mypy.EXE"]
+        module = ["C:/work/.venv/Scripts/python.exe", "-m", "mypy"]
+        linked = ["C:/other/.venv/Scripts/python.exe", "-m", "mypy"]
+        for code in (0, 1):
+            earlier = self.mypy(f"own-{code}", *own, code=code, home="c:/work/.venv")
+            unlinked = self.mypy(f"legacy-{code}", *own, code=code)
+            if code == 0:
+                self.write("server/app.py", "print('two')\n")
+                self.commit("fix: say two")
+                refused = run_record.REFUSED
+            else:
+                refused = run_record.FAILED
+            with self.subTest(code=code):
+                same = self.mypy("same", *module, home="c:/work/.venv")
+                through_link = self.mypy("link", *linked, home="c:/work/.venv")
+                for newer in (same, through_link):
+                    result, said = self.judged(newer, earlier)
+                    self.assertEqual(run_record.PASSED, result, said)
+                # A record made before the environment was kept says it by its path alone.
+                self.assertEqual(
+                    run_record.PASSED, self.judged(self.mypy("old", *module), unlinked)[0]
+                )
+                for name, newer in {
+                    "another environment": self.mypy("a", *linked, home="c:/other/.venv"),
+                    "a link not followed": self.mypy("b", *linked),
+                    "another version": self.mypy(
+                        "c", *module, home="c:/work/.venv", tools={**self.tools, "mypy": "2.6.0"}
+                    ),
+                    "an unknown version": self.mypy("d", *module, home="c:/work/.venv", tools={}),
+                    "an option": self.mypy("e", module[0], "-O", *module[1:], home="c:/work/.venv"),
+                    "other files": self.mypy("f", *module, "server", home="c:/work/.venv"),
+                    "a program outside one": self.mypy("g", "C:/Python315/Scripts/mypy.exe"),
+                }.items():
+                    if name == "a program outside one" and code == 0:
+                        continue  # The same words of the same program, which a pass may repeat.
+                    with self.subTest(newer=name):
+                        self.assertEqual(refused, self.judged(newer, earlier)[0])
+
+    def test_an_owner_audit_carries_the_plain_one_and_not_the_other_way_round(self) -> None:
+        owner: Step = (AUDIT[0], [*AUDIT[1], "--owner"], *AUDIT[2:])
+        plain, strict = self.record("plain", [AUDIT]), self.record("strict", [owner])
+        self.write("docs/guides/use.md", "how to use it\n")
+        self.commit("docs: say how to use it")
+        code, said = self.judged(self.record("now", [owner]), plain)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertEqual(run_record.REFUSED, self.judged(self.record("now", [AUDIT]), strict)[0])
+        failed: Step = (*owner[:3], 1, "")
+        self.assertEqual(run_record.REFUSED, self.judged(self.record("now", [failed]), plain)[0])
+
+
 class DocumentTests(ChainCase):
     def test_a_document_commit_after_a_record_is_accepted_with_a_record_of_typos_and_subjects(
         self,

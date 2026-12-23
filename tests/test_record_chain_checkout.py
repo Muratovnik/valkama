@@ -210,6 +210,11 @@ class ThisCheckoutTests(unittest.TestCase):
                 self.assertTrue(record_chain.reads(record_chain.BROWSER, path, names))
                 self.assertTrue(record_chain.serves(path), "only the real server reads it")
 
+    def test_the_unit_tests_of_the_web_are_known_to_run_whole(self) -> None:
+        for words in (["test"], ["run", "test:unit"]):
+            entry = {"argv": ["npm", *words], "cwd": str(ROOT / "web")}
+            self.assertEqual(record_chain._Vitest("all"), record_chain._vitest(entry, str(ROOT)))
+
     def test_nothing_a_browser_run_loads_names_the_settings_of_a_linter(self) -> None:
         reach = record_chain.SpecReach(str(ROOT))
         tracked = record_chain._git(str(ROOT), "ls-files", "-z", "--", "web")

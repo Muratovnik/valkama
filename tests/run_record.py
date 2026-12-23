@@ -937,6 +937,7 @@ def run(
             " test module or check --handoff asks for"
         )
     started = now("microseconds")
+    home = unit_environment.environment_home(started_as)
     given = {**environment, RECORD_VARIABLE: str(out)}
     pending: list[dict[str, object]] = []
     evidence: dict[str, object] = {}
@@ -956,6 +957,8 @@ def run(
         running.unlink()
     else:
         entry = step(words, argv, cwd, running, code)
+        if home is not None:
+            entry["environment_home"] = home
         entry.update(evidence, started=started, finished=now("microseconds"))
         if lists:
             entry["lists"] = dict(lists)

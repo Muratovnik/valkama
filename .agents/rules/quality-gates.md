@@ -351,7 +351,12 @@ step a change touched through one stays refused until a record runs that module.
 A passed `npm test` in `web/` counts for the web steps its `test`
 script runs, including those the scripts it runs reach, so a touched one of them
 needs no run of its own. Passes of every script `test` names, as `gates` runs them,
-count for `npm test` the same way. The same step is the same words in the same directory, for
+count for `npm test` the same way. A pass of the whole `npm run test:unit`, alone or in
+`npm test`, counts for a touched `vitest related` or `test:unit:files` selection, and a
+`vitest related` run for one of fewer of its sources, unless a word may narrow it, as
+`--project` does. `mypy`, ruff and vulture count for `python -m` of the same `.venv` and
+version, and `audit --history --owner` for the audit without `--owner`. Otherwise the
+same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
 own `tests/run_record.py`. Reuse a passing step on the integrated head when its

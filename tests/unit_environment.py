@@ -18,6 +18,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from server import git_worktrees
 from tests.step_command import unwrapped
 from windows import release
 
@@ -134,6 +135,20 @@ def _snapshot(program: Path) -> dict[str, str]:
         }
     except OSError, ValueError:
         return {}
+
+
+def environment_home(program: str) -> str | None:
+    """The development environment a program stands in, by its real path, None outside one.
+
+    A worktree links its `.venv` to the main checkout's, and the link goes with the worktree,
+    so a record keeps where it led while the step ran.
+    """
+
+    path = Path(program)
+    prefix = path.parent.parent
+    if not path.is_absolute() or prefix.name != ".venv" or not (prefix / "pyvenv.cfg").is_file():
+        return None
+    return git_worktrees.canonical(prefix)
 
 
 def mode(environment: Mapping[str, str]) -> str:

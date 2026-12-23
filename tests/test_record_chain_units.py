@@ -15,6 +15,7 @@ from unittest import mock
 
 import grimp
 
+from server import git_worktrees
 from tests import affected, isolated, record_chain, run_record, unit_environment, worktree
 from tests.chain_fixtures import REACHES, SUBJECTS, TYPOS, UNIT, ChainCase, Step
 from windows import release
@@ -640,6 +641,17 @@ class LinkedEnvironmentTests(ChainCase):
         refused(restored)
         point(earlier, shared)
         refused(restored)
+
+    def test_the_environment_of_a_program_is_where_its_link_leads(self) -> None:
+        shared, link = self.root / "shared" / ".venv", self.repo / ".venv"
+        self.install_sample(shared)
+        worktree.link_directory(link, shared)
+        self.addCleanup(worktree.unlink_directory, link)
+        program = release.environment_interpreter(link).executable
+        home = unit_environment.environment_home(str(program))
+        self.assertEqual(git_worktrees.canonical(shared), home)
+        self.assertIsNone(unit_environment.environment_home(sys.executable + "/none"))
+        self.assertIsNone(unit_environment.environment_home("mypy"))
 
     def test_runner_options_need_not_reach_its_worker(self) -> None:
         prefix = self.root / ".venv"

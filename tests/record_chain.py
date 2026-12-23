@@ -83,6 +83,14 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   `EVERY_STEP` lists those, and a test holds each tracked path to a placed one
   or to that list.
 
+A run is carried as well by one that ran all of it under another command: a
+`vitest related` or `test:unit:files` selection by a pass of the whole `test:unit`,
+alone or in `npm test`, or of a wider selection of its kind; `mypy`, ruff and
+vulture by `python -m` of the same `.venv` and version; a release audit by the same
+one with `--owner`. A word that may narrow a run, a project or a test name, or an
+environment the record does not tell, leaves two commands two steps, and so does
+the worker count of a browser run, since its order may be what a repeat was for.
+
 The same step is the same command in the same directory, whatever wrapper of the
 heavy-process gate it ran in (`tests/step_command.py`), by its words after the program, and for the browser runner its words but the list file it read, whose
 specs `run` kept: the part of the suite it ran. A unittest run is the one step whose
@@ -696,6 +704,84 @@ def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
                 return frozenset()
             paths.add(name)
     return frozenset(paths)
+
+
+def _related_files(argv: Sequence[str]) -> frozenset[str]:
+    """The files `npx vitest related --run FILE ...` was given, none when it says anything else
+    that may narrow the run, such as a project or a test name."""
+
+    if program_stem(argv[0] if argv else "") != "npx" or list(argv[1:3]) != ["vitest", "related"]:
+        return frozenset()
+    words = [word for word in argv[3:] if not re.fullmatch(r"--maxWorkers=\d+", word)]
+    files = [word for word in words if word != "--run"]
+    if "--run" not in words or any(word.startswith("-") for word in files):
+        return frozenset()
+    return frozenset(files)
+
+
+@dataclass(frozen=True)
+class _Vitest:
+    """What a run of the web's unit tests selected: `all`, the test `files` named, or the tests
+    `related` to the sources named."""
+
+    selected: str
+    files: frozenset[str] = frozenset()
+
+    def covers(self, other: _Vitest) -> bool:
+        """Whether every test of `other` is one of these, on one tree."""
+
+        return self.selected == "all" or (
+            self.selected == other.selected and other.files <= self.files
+        )
+
+
+#: The last command of `test:unit`: Vitest over every project and file of its configuration.
+_WHOLE_VITEST = "node tests/unitRun.ts"
+
+
+def _vitest(entry: Mapping[str, object], top: str) -> _Vitest | None:
+    if files := _vitest_files(entry):
+        return _Vitest("files", files)
+    if files := _related_files(_argv(entry)):
+        return _Vitest("related", files)
+    # A word after the script may be a filter, so only the bare command is the whole run.
+    script = _npm_script(entry)
+    bare = _argv(entry)[1:] in (["test"], ["run", "test"], ["run", "test:unit"])
+    if not bare or (script == "test" and "test:unit" not in _test_expansion(top)):
+        return None
+    whole = str(_web_scripts(top).get("test:unit", "")).split("&&")[-1].strip()
+    return _Vitest("all") if whole == _WHOLE_VITEST else None
+
+
+#: The Python tools a record may name by their own program or as `python -m`: one installation of
+#: one runs the same code either way, on the interpreter beside it.
+_MODULE_TOOLS = frozenset({"mypy", "ruff", "vulture"})
+
+
+def _installed_tool(link: Link, entry: Mapping[str, object]) -> tuple[object, ...] | None:
+    """A tool's step whichever way its command names the tool, None where that is not known.
+
+    Known is the environment the program stands in, `.venv` alone, and the versions the record
+    says; the interpreter's options are none of the tool's, so a command with any has no other form.
+    """
+
+    argv = _argv(entry)
+    tool = program_stem(argv[0]) if argv else ""
+    words = argv[1:]
+    if tool.startswith("python") and argv[1:2] == ["-m"] and len(argv) > 2:
+        tool, words = argv[2], argv[3:]
+    if tool not in _MODULE_TOOLS or not os.path.isabs(argv[0]):
+        return None
+    prefix = os.path.dirname(os.path.dirname(os.path.normpath(argv[0])))
+    if os.path.basename(prefix) != ".venv":
+        return None
+    home = str(entry.get("environment_home") or os.path.normcase(prefix))
+    tools = link.record.get("tools")
+    versions = [tools.get(name) for name in ("python", tool)] if isinstance(tools, dict) else []
+    if not versions or not all(versions):
+        return None
+    where = identity(entry, str(link.tree.get("worktree", "")))[1]
+    return (tool, tuple(words), where, home, *versions)
 
 
 def _npm_runs(script: str) -> list[str]:
@@ -1422,12 +1508,8 @@ class _Handoff:
                     self.scripts.discard("typecheck")
                 elif len(args) == 2 and args[0] == "run":
                     self.scripts.discard(args[1])
-            elif program == "npx" and args[:2] == ["vitest", "related"]:
-                files = [arg for arg in args[2:] if not arg.startswith("--maxWorkers=")]
-                if "--run" in files and not any(
-                    arg.startswith("-") and arg != "--run" for arg in files
-                ):
-                    self.related.difference_update(files)
+            else:
+                self.related.difference_update(_related_files(argv))
             return
         if where != git_worktrees.canonical(root):
             return
@@ -1635,15 +1717,27 @@ def _judge(
     # The whole suite again when no record has a browser run, or when a touched one is weighed
     # whole, its list unread, so that no spec of it is known to be untouched.
     browser_whole = not browsed and not any(key[0] == BROWSER for _, _, key, _ in plain)
-    passed_selections: list[tuple[Link, frozenset[str]]] = []
+    passed_keys = {
+        key for _, entry, key, touched in plain if touched is None and entry["exit"] == 0
+    }
+    selections = [
+        tests
+        for _, entry, key, touched in plain
+        if key[0] == WEB
+        and touched is None
+        and entry["exit"] == 0
+        and (tests := _vitest(entry, top))
+    ]
+    forms = {id(entry): _installed_tool(link, entry) for link, entry, _, _ in plain}
+    valid_forms = {forms[id(entry)] for _, entry, _, touched in plain if touched is None} - {None}
     for link, entry, key, touched in plain:
-        if key[0] == WEB and entry["exit"] == 0 and (files := _vitest_files(entry)):
-            if touched is None:
-                passed_selections.append((link, files))
-            elif any(owner is not link and files <= ran for owner, ran in passed_selections):
+        if touched is None or key in valid or forms[id(entry)] in valid_forms:
+            continue
+        if key[0] == WEB and (ran_then := _vitest(entry, top)):
+            if any(ran.covers(ran_then) for ran in selections):
                 continue
         by_npm_test = key[0] == WEB and _npm_script(entry) in tested
-        if touched is not None and key not in valid and not by_npm_test:
+        if not by_npm_test and _owner_audit(key) not in passed_keys:
             problems.append(
                 f"{link.path}: step {entry['name']} {touched}, and no record has it untouched"
                 f"{_namesake(link, entry, key, plain)}"
@@ -1661,11 +1755,16 @@ def _judge(
             passes = [
                 source
                 for source, other, candidate, change in plain
-                if program is not None
-                and candidate == key
-                and change is None
+                if change is None
                 and other["exit"] == 0
-                and _launcher(source, other) == program
+                and (
+                    (
+                        program is not None
+                        and candidate == key
+                        and _launcher(source, other) == program
+                    )
+                    or (forms[id(entry)] is not None and forms[id(other)] == forms[id(entry)])
+                )
                 and _later(source, other, link, entry)
             ]
             if passes:
@@ -1747,6 +1846,18 @@ def _judge(
             return run_record.REFUSED, said + "\n" + why, rerun
         said += f"\nhandoff {handoff}..HEAD passed"
     return code, said, rerun
+
+
+def _owner_audit(key: tuple[object, ...]) -> tuple[object, ...] | None:
+    """The same release audit with `--owner`, which checks all this one does and requires the
+    owner's policy and guards besides; None for any other step and for that audit itself."""
+
+    kind, program, words, *rest = key
+    if not isinstance(words, tuple) or "audit" not in words or "--owner" in words:
+        return None
+    if not any(program_stem(str(word)) == "relkit" for word in words):
+        return None
+    return (kind, program, (*words, "--owner"), *rest)
 
 
 def _namesake(
