@@ -1,6 +1,10 @@
-/* The holder's words take one line beside the action; only where they cannot does the name
-   give way. */
+/* The holder's words take one line beside the action. Where they cannot, the way to the session
+   goes under the name, and so does the session's own start, which stands in the name's button;
+   only a name wider than the whole line gives way. */
 .card-holder-value {
+  --size-holder-read: max-content;
+  --holder-read-wrap: wrap;
+
   flex-wrap: nowrap;
   gap: var(--space-2);
   max-width: 100%;
@@ -62,17 +66,7 @@
   flex-wrap: wrap;
 }
 
-/* In a wide card's column the way to the session goes under the name before the name is cut, and
-   so does the session's own start, which stands in the name's button. */
-@container drawer (width >= 960px) {
-  .card-holder-value {
-    --size-holder-read: max-content;
-    --holder-read-wrap: wrap;
-  }
-}
-
-/* On a phone and in a wide card's column. */
-@container drawer (width < 520px) or (width >= 960px) {
+@container drawer (width < 520px) {
   /* Leave room for the copy button and the session link beside the name.
      Keep the gaps between targets and the full height of each button. */
   .card-holder-link {

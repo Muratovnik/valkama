@@ -581,9 +581,6 @@
      sample keep the width of their column. */
   --size-reading-line: 64ch;
 
-  /* The column a wide card keeps its properties in, beside its text. */
-  --size-properties-column: 360px;
-
   /* How far apart two columns of one record stand. A real `<table>` spends half
      of it inside each cell and a grid spends all of it as the gap, which is why
      the two had drifted to 24px and 12px for the same idea: in the grid the
@@ -641,6 +638,11 @@
      a control's height it made every checklist step two rows tall and pulled the
      line under the step away from it. 28px still clears the 24px AA target. */
   --size-control-inline: 28px;
+
+  /* How tall a label's face is drawn on every surface, whatever the height of its line of text:
+     13px words in it keep about the same room over their capitals and under their foot as at
+     their ends. */
+  --size-chip-face: 20px;
 
   /* How wide a scrollbar is. A panel that scrolls spends it from its own end
      inset, so content stays centred between its edges whether or not the bar

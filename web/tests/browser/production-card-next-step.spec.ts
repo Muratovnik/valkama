@@ -1,11 +1,12 @@
 /**
  * The next step on a card's first screen, in the built application: a quiet line naming
- * what it is and where it stands in the list, the step's words, and the way to the rest.
- * It stood as a heading of its own, «Что дальше», which did not say it was a step.
+ * what it is and where it stands in the list, and the step's words. It offers no way of its
+ * own to the list, which stands under the description. It stood as a heading of its own,
+ * «Что дальше», which did not say it was a step.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -59,9 +60,9 @@ async function openCard(
   return drawer
 }
 
-for (const [locale, words, all] of [
-  ['ru', 'Следующее условие · 3 из 9', 'Все условия'],
-  ['en', 'Next condition · 3 of 9', 'All conditions'],
+for (const [locale, words] of [
+  ['ru', 'Следующее условие · 3 из 9'],
+  ['en', 'Next condition · 3 of 9'],
 ] as const) {
   test(`the step says what it is and where it stands in the list, in ${locale}`, async ({
     page,
@@ -70,7 +71,7 @@ for (const [locale, words, all] of [
     const next = drawer.locator('.next-step')
     await expect(next.locator('.next-step-label')).toHaveText(words)
     await expect(next.locator('.next-step-text')).toHaveText('The step number 3')
-    await expect(next.getByRole('button', { name: all })).toBeVisible()
+    await expect(next.getByRole('button')).toHaveCount(0)
     // The old heading is gone from the whole screen, and the block has none of its own.
     await expect(drawer.getByRole('heading', { name: /Что дальше|What comes next/u })).toHaveCount(
       0,
@@ -87,18 +88,16 @@ test('the number is the step’s place in the list and not how many are done', a
   await expect(drawer.locator('.next-step-text')).toHaveText('The step number 1')
 })
 
-test('the only step has no count and no way to itself', async ({ page }) => {
+test('the only step has no count', async ({ page }) => {
   const drawer = await openCard(page, list(1))
   const next = drawer.locator('.next-step')
   await expect(next.locator('.next-step-label')).toHaveText('Следующее условие')
-  await expect(next.getByRole('button')).toHaveCount(0)
 })
 
-test('the last open step of several still counts and still leads to the list', async ({ page }) => {
+test('the last open step of several still counts', async ({ page }) => {
   const drawer = await openCard(page, list(3, [0, 1]))
   const next = drawer.locator('.next-step')
   await expect(next.locator('.next-step-label')).toHaveText('Следующее условие · 3 из 3')
-  await expect(next.getByRole('button', { name: 'Все условия' })).toBeVisible()
 })
 
 test('a dependency takes precedence over the next open condition', async ({ page }) => {
@@ -144,55 +143,10 @@ test('the line is quiet and the words read as a description’s, with little hei
   expect(await next.locator('.next-step-label').ariaSnapshot()).not.toContain('·')
 })
 
-/** What the heading of the list draws after each way of pressing. */
-const RING_AFTER: Record<string, string> = { mouse: 'none', keyboard: 'solid' }
-
-/** The two ways a reader presses a button. */
-const PRESSES = {
-  mouse: (button: Locator) => button.click(),
-  keyboard: async (button: Locator) => {
-    await button.focus()
-    await button.page().keyboard.press('Enter')
-  },
-}
-
-for (const width of [1280, 390]) {
-  for (const [input, press] of Object.entries(PRESSES)) {
-    test(`all steps goes to the list by ${input} and takes focus there, at ${width}px`, async ({
-      page,
-    }) => {
-      const drawer = await openCard(page, list(9, [0, 1]), { longRead: true, width })
-      // A wide card's head is short: a low window keeps the list out of sight at both widths.
-      await page.setViewportSize({ width, height: 560 })
-      const checklist = drawer.locator('.checklist')
-      await expect(checklist).not.toBeInViewport()
-      const all = drawer.getByRole('button', { name: 'Все условия' })
-      await expect(all).toBeVisible()
-      await press(all)
-      const head = drawer.locator('.checklist-head')
-      await expect(head).toBeFocused()
-      await expect(head).toBeInViewport({ ratio: 1 })
-      // It comes to rest under the sticky sections and not behind them, ringed after a key
-      // only: the owner chose no ring after a pointer action.
-      const tabs = await drawer.locator('.drawer-frame-tabs').boundingBox()
-      const rest = await head.boundingBox()
-      expect(rest?.y ?? 0).toBeGreaterThanOrEqual((tabs?.y ?? 0) + (tabs?.height ?? 0) - 1)
-      await expect(head).toHaveCSS('outline-style', RING_AFTER[input])
-      await expect(head).toContainText('2/9')
-    })
-  }
-}
-
 test('at a phone’s width the block keeps to its line and passes the rules', async ({ page }) => {
   const drawer = await openCard(page, list(9, [0, 1]), { width: 390 })
   const next = drawer.locator('.next-step')
   await expect(next).toBeVisible()
-  const line = await next.evaluate((node) => {
-    const label = node.querySelector('.next-step-label')?.getBoundingClientRect()
-    const button = node.querySelector('button')?.getBoundingClientRect()
-    return { label: label?.top ?? 0, labelBottom: label?.bottom ?? 0, button: button?.top ?? 99 }
-  })
-  expect(line.button).toBeLessThan(line.labelBottom)
   await expectNoSilentClipping(page, 'the next step on a phone')
   const results = await new AxeBuilder({ page })
     .include('.drawer .next-step')

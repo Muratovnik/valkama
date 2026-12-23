@@ -25,9 +25,8 @@ import { useI18n } from 'vue-i18n'
 
 import { useIntersectionObserver } from '@vueuse/core'
 
-import ColumnActivity from '@/widgets/work-item-views/components/ColumnActivity.vue'
+import ColumnTotal from '@/widgets/work-item-views/components/ColumnTotal.vue'
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
-import { columnSummary } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -64,7 +63,6 @@ const emit = defineEmits<{
 }>()
 
 const stateName = useStateName()
-const summary = computed(() => columnSummary(props.state, props.items, props.live))
 const name = computed(() => stateName(props.state))
 const { t } = useI18n()
 const foldLabel = computed(() => t('workItem.columnFold.fold', { state: name.value }))
@@ -115,10 +113,9 @@ defineExpose({ drawTo })
     :data-category="props.state.category"
   >
     <header class="column-head">
-      <ColumnActivity
+      <ColumnTotal
         class="column-title"
-        :count="summary.count"
-        :working="summary.working"
+        :count="props.items.length"
       >
         <h2 class="column-name">
           <SemanticState
@@ -129,7 +126,7 @@ defineExpose({ drawTo })
           />
           <span class="visually-hidden">{{ name }}</span>
         </h2>
-      </ColumnActivity>
+      </ColumnTotal>
       <VButton
         v-tooltip.name="foldLabel"
         class="column-fold-button"
@@ -143,6 +140,7 @@ defineExpose({ drawTo })
         @click="emit('fold')"
       >
         <VIcon
+          class="column-fold-sign"
           name="chevron-left"
           :size="16"
         />
@@ -190,9 +188,9 @@ defineExpose({ drawTo })
 <style scoped>
 /* A ground the sheets lie on, separated by a tonal step and a radius rather
    than by an outline. The end inset is the start inset less the scrollbar the
-   stack keeps a gutter for, so a sheet stands centred in its lane whether the
-   lane scrolls or not. It used to sit 12px from the start and 22px from the
-   end, which read as every card shifted towards the left. */
+   stack keeps a gutter for, whether the lane scrolls or not. The bar is drawn 2px
+   inside its strip, so its thumb stands 4px from the lane's edge, and the stack
+   keeps the same 4px between its sheets and the thumb. */
 .work-item-column {
   display: flex;
   flex-direction: column;
@@ -218,7 +216,10 @@ defineExpose({ drawTo })
     flex: 0 0 auto;
     gap: var(--space-2);
     align-items: center;
-    padding: 0 calc(var(--size-scrollbar)) var(--space-2) 0;
+    padding: 0 0 var(--space-2);
+
+    /* To the lane's own edge, over the scrollbar's strip. */
+    margin-inline-end: calc(var(--size-scrollbar) - var(--space-3));
   }
 
   .column-name {
@@ -227,9 +228,29 @@ defineExpose({ drawTo })
     margin: 0;
   }
 
+  /* The sign stands over the thumb of the lane's scrollbar, the two on one middle 7px from
+     the lane's edge. So close to the edge a press's ground would be cut by it, and the press
+     answers with the sign's ink alone, as a folded lane's strip does; its box and what a finger
+     presses reach in from the edge. The sign's own box is wider than its ink and passes the
+     lane's edge by a pixel. */
   .column-fold-button {
+    --color-button-fill-hover: transparent;
+
     flex-shrink: 0;
+    justify-content: flex-end;
     margin-inline-start: auto;
+
+    &:focus-visible {
+      outline-offset: calc(-1 * var(--size-focus-ring));
+    }
+
+    &::before {
+      inset-inline: min(0px, 100% - var(--size-control-target)) 0;
+    }
+  }
+
+  .column-fold-sign {
+    margin-inline-end: calc(-1 * var(--space-hair));
   }
 
   &.moving {
@@ -238,17 +259,19 @@ defineExpose({ drawTo })
     .column-head {
       position: relative;
       min-block-size: calc(var(--size-control-inline) + var(--space-2));
-      padding-inline-end: min(100%, var(--size-control-inline) + var(--space-3));
+      padding-inline-end: min(100%, var(--size-control-inline) + var(--space-2));
     }
 
     .column-title {
       overflow: clip;
     }
 
+    /* Over the last of the way the sign moves from over the scrollbar to the middle of the
+       strip, where the folded lane draws its own. */
     .column-fold-button {
       position: absolute;
       inset-block-start: 0;
-      inset-inline-end: var(--space-1);
+      inset-inline-end: max(0px, 13px - (var(--board-fold-width) - 40px) / 4);
     }
   }
 }
@@ -262,7 +285,7 @@ defineExpose({ drawTo })
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 72px;
-  padding: var(--space-1) 0;
+  padding: var(--space-1) var(--space-half) var(--space-1) 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
   scroll-padding-block: var(--space-2);

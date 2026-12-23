@@ -1235,7 +1235,7 @@ change of the set it replaces have no order that is the one the caller meant;
 so is a label named in both. `applied.update` names the fields sent, and the
 call row's `reason` names `labels` only when the set changed.
 
-A board or list preview submits one row at a time to
+An edit of several items shown before it is written goes one item at a time to
 `POST /api/planning/work-item/reviewed-field`. Each row names `id`,
 `expected_revision` and at least one of `priority`, `labels_add` and `labels_remove`,
 which are written together as one revision. The response is the full work item. A row

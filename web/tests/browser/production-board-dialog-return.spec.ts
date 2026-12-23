@@ -14,7 +14,6 @@ import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
 const work = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
-const label = 'review-890'
 const title = 'Вернуться к выпуску · MAIN-264'
 const dialogForTask = (page: Page) => page.getByRole('dialog', { name: 'New task', exact: true })
 const taskName = (page: Page) =>
@@ -24,15 +23,13 @@ async function board(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 })
   await installBackend(page)
   const writes: string[] = []
-  for (const endpoint of ['work-items', 'work-item/reviewed-field']) {
-    await page.route(`**/api/planning/${endpoint}`, async (route) => {
-      writes.push(route.request().url())
-      await route.fulfill({
-        status: 409,
-        json: { error: { code: 'revision_conflict', message: 'no submission expected' } },
-      })
+  await page.route('**/api/planning/work-items', async (route) => {
+    writes.push(route.request().url())
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: 'revision_conflict', message: 'no submission expected' } },
     })
-  }
+  })
   await page.goto(work)
   const start = page.locator('.portfolio-space [data-part="open-space"]')
   await expect(start).toHaveCount(1)
@@ -97,35 +94,6 @@ test('Back takes the retained board composer off the screen and Forward returns 
   await close.click()
   await expect(path.owner).toHaveCount(0)
   expect(path.writes).toEqual([])
-})
-
-test('Back takes the retained bulk edit off the screen and Forward returns the selection', async ({
-  page,
-}) => {
-  const path = await board(page, 1440)
-  const start = page.getByRole('button', { name: 'Bulk edit tasks…', exact: true })
-  await start.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Bulk edit tasks', exact: true })
-  const pick = path.tiles.getByRole('checkbox', { name: /Select MAIN-265 /u })
-  const actions = page.getByRole('region', { name: 'Bulk edit tasks', exact: true })
-  await pick.check()
-  await expect(actions.getByRole('status')).toContainText('Selected: 1')
-  const act = actions.getByRole('button', { name: 'Choose action (1)' })
-  await act.press('Enter')
-  const field = dialog.getByRole('combobox', { name: 'Add labels', exact: true })
-  await field.fill(label)
-  await leaveAndReturn(page, path, dialog)
-  await expect(dialog.getByRole('button', { name: `Remove label ${label}` })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Preview (1)', exact: true })).toBeEnabled()
-  await dialog.getByRole('button', { name: 'Edit selection' }).click()
-  await expect(dialog).toBeHidden()
-  await expect(pick).toBeChecked()
-  await expect(act).toBeFocused()
-  expect(path.writes).toEqual([])
-  await page.keyboard.press('Escape')
-  await expect(actions).toBeHidden()
-  await expect(pick).toHaveCount(0)
-  await expect(start).toBeFocused()
 })
 
 async function choose(page: Page, query: string) {

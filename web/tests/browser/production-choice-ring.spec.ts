@@ -7,12 +7,14 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+
 import { installBackend } from './backend.ts'
 import { boardRoute, serve } from './boardPage.ts'
 import { frames } from './frames.ts'
-import { projectId, spaceRef } from './planningFixtures.ts'
+import { projectId, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope, currentWorkspaceTab, openBoardScope } from './workspacePage.ts'
+import { openScope, scopeButton } from './workspacePage.ts'
 
 /**
  * What holds focus, and whether it is drawn ringed, two frames after the last change: a key or a
@@ -88,11 +90,19 @@ async function openChoices(page: Page, width: number) {
   await expect(page.locator('.work-item-board [data-reference]').first()).toBeVisible()
 }
 
-test('a first press on the desktop opens the board scope and a space choice rings nothing', async ({
+/** A report over the main space, whose bar keeps the button of the scope. */
+async function openReport(page: Page, options: Parameters<typeof installBackend>[1] = {}) {
+  await installBackend(page, options)
+  await page.goto(serializePlatformRoute({ module_id: 'decisions', scope: spaceScope }))
+  await expect(scopeButton(page)).toBeVisible()
+}
+
+test('a first press on the desktop opens a report’s scope and a space choice rings nothing', async ({
   page,
 }) => {
-  await openChoices(page, 1280)
-  const dialog = await openBoardScope(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openReport(page)
+  const dialog = await openScope(page)
   await expect(dialog).toHaveAccessibleName('Space and project')
   await chooseWithPointer(
     page,
@@ -176,10 +186,8 @@ for (const width of [1280, 390])
       projects: [{ project_id: projectId, display_name: 'Example Project' }],
       other_space_projects: [],
     }))
-    await installBackend(page, { contextSpaces })
-    await serve(page)
-    await page.goto(boardRoute())
-    const dialog = await openBoardScope(page)
+    await openReport(page, { contextSpaces })
+    const dialog = await openScope(page)
     const space = dialog.getByRole('combobox', { name: 'Space', exact: true })
     await space.press('Enter')
     const search = page.getByRole('searchbox', { name: 'Find a space' })
@@ -213,10 +221,8 @@ test('scope search cancels, tabs between choices and commits the focused result'
     projects,
     other_space_projects: [],
   }))
-  await installBackend(page, { contextSpaces })
-  await serve(page)
-  await page.goto(boardRoute())
-  const dialog = await openBoardScope(page)
+  await openReport(page, { contextSpaces })
+  const dialog = await openScope(page)
   const space = dialog.getByRole('combobox', { name: 'Space', exact: true })
   const project = dialog.getByRole('combobox', { name: 'Project', exact: true })
   const search = page.getByRole('searchbox', { name: 'Find a project' })
@@ -243,9 +249,8 @@ test('scope search cancels, tabs between choices and commits the focused result'
   await search.press('ArrowDown')
   await expect(page.getByRole('option', { name: 'Example Project' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(boardScope(page)).toHaveAccessibleDescription('MAIN · Example Project')
-  await expect(currentWorkspaceTab(page)).toBeFocused()
-  await openBoardScope(page)
+  await expect(scopeButton(page)).toHaveAccessibleName(/MAIN · Example Project$/u)
+  await openScope(page)
   await space.press('Enter')
   await expect(spaces).toHaveValue('')
   await spaces.fill('Workspace 6')

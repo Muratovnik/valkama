@@ -57,34 +57,31 @@ export async function confirmDrop(page: Page, writes: readonly unknown[]) {
   await prompt.getByRole('button', { name: 'Close task' }).click()
 }
 
-/** The state, its total and the activity stand on one line, each whole, in every column. */
-export async function expectColumnActivity(
+/** The state and its total stand on one line, each whole, and nothing counts agents there. */
+export async function expectColumnTotal(
   header: Locator,
-  expected: { count: string; label: string; state: string },
+  expected: { count: string; state: string },
 ) {
   const state = header.locator('[data-dimension="work-item-state"][data-state="active"]')
   const name = state.getByText(expected.state, { exact: true })
   const total = header.locator('[data-column-total]')
-  const activity = header.getByText(expected.label, { exact: true })
   await expect(total).toHaveText(expected.count)
   await expect(total).toBeVisible()
   await expect(name).toBeVisible()
-  await expect(activity).toBeVisible()
+  await expect(header).not.toContainText(/Agents|Агенты/u)
   await header.page().evaluate(() => document.fonts.ready)
-  const [frame, stage, totalBox, activityBox] = await Promise.all(
-    [header, state, total, activity].map((part) => part.boundingBox()),
+  const [frame, stage, totalBox] = await Promise.all(
+    [header, state, total].map((part) => part.boundingBox()),
   )
-  if (!frame || !stage || !totalBox || !activityBox)
-    throw new Error('The active column lost its heading')
-  for (const word of [name, total, activity]) {
+  if (!frame || !stage || !totalBox) throw new Error('The active column lost its heading')
+  for (const word of [name, total]) {
     expect(await word.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   }
-  for (const box of [stage, totalBox, activityBox]) {
+  for (const box of [stage, totalBox]) {
     expect(box.x).toBeGreaterThanOrEqual(frame.x - 1)
     expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
   }
   expectBeside(stage, totalBox)
-  expectBeside(totalBox, activityBox)
 }
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>

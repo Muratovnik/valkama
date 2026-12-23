@@ -21,7 +21,7 @@ import {
   workItemRef,
 } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope, selectView, visibleCard, windowNaming } from './workspacePage.ts'
+import { expectBoardOf, selectView, visibleCard, windowNaming } from './workspacePage.ts'
 import { pairOnWideScreen } from './workspacePlacement.ts'
 
 /** The address of the fixture space's Planning, with nothing after it. */
@@ -57,7 +57,7 @@ test('«All spaces» opens a space using the current context wire contract', asy
   await expect(space).toBeVisible()
   await space.getByRole('button', { name: /Open space/i }).click()
   await expect(page).toHaveURL(SPACE_ADDRESS)
-  await expect(boardScope(page)).toHaveAccessibleDescription(spaceRef.space_key)
+  await expectBoardOf(page, spaceRef.space_key)
   await expect(page.locator('.work-item-board')).toBeVisible()
   expect(platformReads.find((entry) => entry.startsWith('/api/planning?'))).toContain(
     `data_scope_id=${dataScopeId}`,
@@ -346,8 +346,8 @@ test('an address that names no section is the main region and claims no section'
   }
 })
 
-// An address naming a space this workstation lacks says which one, in the page and in
-// the space choice, and offers the spaces that exist.
+// An address naming a space this workstation lacks says which one and offers the spaces
+// that exist.
 // The missing space's address is not the place to come back to; the space chosen instead is.
 test('a missing space is named, and only the existing space chosen instead is remembered', async ({
   page,
@@ -361,7 +361,6 @@ test('a missing space is named, and only the existing space chosen instead is re
     }),
   )
   await expect(page.locator('.planning-missing-space')).toContainText('GONE')
-  await expect(page.locator('.operating-scope:visible [role="combobox"]')).toContainText('GONE')
   await page.clock.runFor(1000)
   expect(prefsWrites).toEqual([])
 

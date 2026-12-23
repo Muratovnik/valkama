@@ -29,7 +29,7 @@ import {
 import { describedText, measureDialog } from './spaceWindowMeasures.ts'
 import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
-import { boardScope, openBoardScope } from './workspacePage.ts'
+import { expectBoardOf, openScope, scopeButton } from './workspacePage.ts'
 
 test('the rail edits its own space without switching boards and creates separately', async ({
   page,
@@ -168,10 +168,10 @@ for (const size of SIZES) {
           author: 'user',
         },
       ])
-      await expect(boardScope(page)).toHaveAccessibleDescription('ATS')
+      await expectBoardOf(page, 'ATS')
     })
 
-    test('the portfolio and board create a space and the board configures its own space', async ({
+    test('the portfolio and a report create a space and the report configures its own space', async ({
       page,
     }) => {
       const state = world()
@@ -192,17 +192,17 @@ for (const size of SIZES) {
 
       await page.goto(
         serializePlatformRoute({
-          module_id: 'planning',
+          module_id: 'decisions',
           scope: { kind: 'space', space_ref: ref('ATL') },
         }),
       )
-      const choices = await openBoardScope(page)
+      const choices = await openScope(page)
       await expect(choices.locator('[data-scope-choice="space"]')).toContainText('ATL')
       await choices.getByRole('button', { name: words.createEntry }).click()
       await expect(created.getByLabel(words.name, { exact: true })).toBeFocused()
       await page.keyboard.press('Escape')
-      await expect(boardScope(page)).toBeFocused()
-      await boardScope(page).click()
+      await expect(scopeButton(page)).toBeFocused()
+      await scopeButton(page).click()
       // A slow or failed read must not revert to the previous creation's title.
       await page.route('**/api/planning/space/form*', (route) => route.fulfill({ status: 503 }), {
         times: 1,
@@ -215,8 +215,8 @@ for (const size of SIZES) {
       await expect(edited.locator('[data-project]')).toHaveCount(2)
       await page.keyboard.press('Escape')
       await expect(edited).toBeHidden()
-      await expect(boardScope(page)).toBeFocused()
-      await boardScope(page).click()
+      await expect(scopeButton(page)).toBeFocused()
+      await scopeButton(page).click()
       await choices.getByRole('button', { name: addProject }).click()
       const adding = page.getByRole('dialog', { name: words.addTitle })
       const search = adding.getByRole('combobox', { name: words.add })
@@ -265,11 +265,11 @@ for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height })
       await page.goto(
         serializePlatformRoute({
-          module_id: 'planning',
+          module_id: 'decisions',
           scope: { kind: 'space', space_ref: ref('ATL') },
         }),
       )
-      const choices = await openBoardScope(page)
+      const choices = await openScope(page)
       await expect(choices.locator('[data-scope-choice="space"]')).toContainText('ATL')
       await expect(choices.getByRole('button', { name: words.createEntry })).toHaveCount(0)
       await expect(

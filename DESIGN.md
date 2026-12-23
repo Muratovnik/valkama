@@ -461,14 +461,19 @@ and only fades the end of a strip that scrolls on past it.
 - **Controls of one row are one size.** A row's owner names the size, not each
   control in it: `SectionHeader` hands its actions slot one size, compact, so a
   section's switch and its button cannot drift apart again — the chain's heading
-  held a 36px scope switch beside a 28px «На графе». A label chip standing alone
-  is drawn across the whole 28px it is pressed across, the height of the «+»
-  beside it, rather than as tall as its words. A field holding chips keeps the
+  held a 36px scope switch beside a 28px «На графе». A field holding chips keeps the
   field's height: a chip's remove button gives the base rule's height back, which
   had stood the new-task labels field 12px taller than the parent field beside it. A field's
   advice for an empty field is its placeholder, never a hint under one field of a
   pair, which stands that field taller than its neighbour.
   `production-row-controls.spec.ts` measures each such row's heights and top edges.
+- **A label gives its words the same room on every side.** Its face is 20px tall
+  (`--size-chip-face`) with 4px at the ends on every surface, a tile, a list row, the card and
+  the hover card alike, which leaves about 5px between the drawn letters and each edge. A line of
+  text already holds room over its capitals and under their foot, so equal padding round the line
+  drew the words closer to the ends than to the top. The face is what is drawn; the press reaches
+  28px, the height of the «+» beside it on the card. `labelInsets.ts` measures the letters' ink
+  against the face, not the line's box.
 - **A menu draws a value as its button does.** A list of priorities, kinds or states
   — the card's state and priority, the new task's kind and priority, the filter's
   kinds, priorities and states — draws each value with the registry's mark
@@ -489,8 +494,8 @@ and only fades the end of a strip that scrolls on past it.
   the other on a phone, where a chip and the input took two lines in half the dialog; the
   project is named above its input as the labels are, so the two inputs stand level. It
   used to ask for the description between the two pairs.
-  A label typed and not chosen from the list is kept when focus leaves its field, by the rule the
-  bulk edit's labels take from the same field (`SearchCombobox`, `keepTyped`).
+  A label typed and not chosen from the list is kept when focus leaves its field
+  (`SearchCombobox`, `keepTyped`).
 - **A line is a condition.** «Условия» in the new-task dialog is a plain text field: each line
   becomes a step of the new item's checklist, in order, in the same write as the item. An empty
   line is none, and the mark of a pasted list («-», «- [ ]», «1.») is dropped, so the hint under
@@ -500,16 +505,17 @@ and only fades the end of a strip that scrolls on past it.
   line, where it takes no row of the form. The server's limits, 100 conditions of 1000
   characters, are said over the dialog's foot while the text breaks one, naming the line and by
   how much, and the create button waits; the text is never cut (`conditionLines`).
-- **Keep the whole label.** In the new item, on the card, in a bulk change and in
-  participation settings, a label can have 64 Unicode code points after trimming.
+- **Keep the whole label.** In the new item, on the card and in participation settings, a
+  label can have 64 Unicode code points after trimming.
   Leave longer text available to edit and explain the limit before a change.
   An unbroken label wraps in the settings row.
 - **«Новая работа» says what the new work is and where it starts.** A stage is a goal
   under a parent, so the kind offers no stage of its own: «Цель» chosen with a parent reads
   «Этап», with a stage's mark, and is sent as a goal, which the server makes a stage
   (`composerKinds`). A stage offered on its own was refused for want of a parent. The
-  project field starts on the project the workspace stands on, the one the scope narrows
-  to or else the space's default, and offers the space's projects; the dialog names a
+  project field starts on the project the workspace stands on: the one the address narrows
+  to, else the one project the filter lets through, else the space's default. It offers the
+  space's projects; the dialog names a
   project only where another than the default is chosen, and the server reads the default
   otherwise. A goal or stage holds the work of any project and names none, which the server
   enforces, so for one the field says «Любой проект», takes no choice and says why in its
@@ -940,12 +946,11 @@ same way, not a record that could not be loaded.
 The logo and the section «Spaces» in navigation lead to the same overview and tab. Its grid
 replaces the scope picker. Keep its page heading visible in compact layouts and
 available to screen readers at every width. Offer creation once above the cards.
-The board opens both labelled scope choices from «Space and project» beside its filter.
-In a narrow pane the space key and arrow identify that button. Place the available
-space actions below the choices and separate creation from configuration. A report opens the
-same choices from the first control of its bar and Participation from the row of its sections;
-there the button says the space chosen, and the dialog has actions only for a space it can act
-on. The first
+A board has no scope choice: its tab names the space, its filter narrows it to a project, and
+another space is opened from the overview. A report opens both labelled scope choices from the
+first control of its bar and Participation from the row of its sections. The button says the
+space chosen. Place the space actions below the choices, only for a space the dialog can act on,
+and separate creation from configuration. The first choice
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
@@ -965,7 +970,8 @@ at rest: at the height of the fullest of all, a row of quiet spaces held empty l
 card. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
 the others keep the height they rest at, and only the rows below move down. Show up to four project
 names on separate lines. For longer lists open all projects in a dialog.
-Each project opens the board narrowed to that project. Give the state labels
+Each project opens the board narrowed to that project. The board says so in a chip over its
+columns, «Project: Example», whose cross gives the whole space back. Give the state labels
 the same starting edge as the space name, with the hover fill extending past it.
 The full-width «Open space» at the foot opens
 the board or resumes its existing tab. Its accessible name includes the space key.
@@ -987,7 +993,7 @@ writable space of the main store is chosen, stands the menu «Space actions». I
 folder draft, Enter adds the project to the draft. The outer save waits for that draft
 to be added or cancelled. «New space…» stands last and requires a writable main store;
 with nothing else to offer, at all spaces for one, the bar has no menu, and a space is created
-from the overview, from the rail's «+» or from the board's choices. Where the workspace is 586px wide or
+from the overview or from the rail's «+». Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
 after it.
 
@@ -1224,22 +1230,7 @@ they were; with room it opens the rail on its conversations, and its icon is the
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
-Selecting tasks in bulk takes open work: «Открытые на экране» and «Открытые по фильтру» name how many
-open tasks each takes, and closed ones are added only by «Вместе с закрытыми», which stands where the
-filter matches any.
-One pass changes the labels and the priority: «К действию» opens one step with the labels to add, the
-labels to take off, offered from those the selected tasks carry, and the priority, «Не менять» until
-one is chosen. Focus starts in the labels to add, and a label typed there and not chosen from the
-list is kept when focus leaves the field. The preview leads with what each part changes and on how
-many tasks, then says each task's old and new values; a task is written in one write.
-«Вернуть все» takes the whole pass back in one press, from its results and, once its window has
-closed and after a reload, from a strip under the view that says how many tasks it changed and until
-when it can be returned: a day, or until the next pass, in this browser. Putting the strip away
-drops the offer. The return takes back only what the pass set. A priority somebody has changed since,
-a label whose return would accept the task or has no room, and a task that is gone stay as they are,
-each named with its reason; a write whose answer never came is offered again (`useBulkPass`).
-On the narrow Work bar the current view keeps its name. The bulk edit
-button keeps its icon and hint so Reset fits beside the count. Air parts Reset from the count,
+On the narrow Work bar the current view keeps its name. Air parts Reset from the count,
 not a dot, which stood loose at the end of the line. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
@@ -2588,15 +2579,20 @@ the one-off cheaper than the shared thing.
 ### Work
 
 Work presents board, list, and graph views from the same Planning read model.
-The first row starts with a switch named for the current view. It lists
-«Kanban», «List» and «Graph» and marks the current view. Keep the name
-visible even on a phone. Keep «Saved views» available in all three views.
-On a board or list, separate buttons open grouping and sorting. Follow
-these controls with the space and project picker, search and primary action
-at compact height. Where space runs short, search and the primary action
-continue on the next line, in keyboard order. Keep an ordinary reference
-readable beside the clear button. A long query scrolls to the caret during
-editing. The counts describe how much of the available work is shown. Where all of it is in
+The first row reads from what is looked for to what is made: the search, the view,
+«Filters», grouping, sorting, «Saved views» and, at the far end, «New task», all at compact
+height with one 8px step between them. The search takes the room the rest leaves. The view's
+switch is named for the current view, lists «Kanban», «List» and «Graph» and marks the current
+one. Keep the name visible even on a phone. Keep «Saved views» available in all three views;
+grouping and sorting stand on a board and a list alone. Where space runs short, the search and
+the primary action keep the first line and the view's controls take the next one whole. Keep an
+ordinary reference readable beside the clear button. A long query scrolls to the caret during
+editing.
+
+The line under the row says how much of the available work is shown, what narrows it and the way
+back. A board nothing narrows has its counts in its columns, so there the line takes no height
+and is only read out. While the filter's values are open the line keeps its height, so the next
+press finds the same value. Where all of the work is in
 triage, they name both numbers a reader meets there: every card in triage, and the new ones, which
 no triage review has marked: «324 in triage, 117 of them new». Narrowed to the new ones, the line
 says «117 new of 324 in triage».
@@ -2621,10 +2617,7 @@ shows that duration beside the task, falling back to the activity age for an
 item without an entry time.
 
 «New task» starts a task in the selected scope. The form title follows
-the chosen type. In board selection mode, show checkboxes and keep the
-action bar below the work. Distinguish cards on screen, all matches and
-the selection. Changing the filter ends the previous selection. Preview
-the changes before applying them. The list keeps its selection dialog.
+the chosen type.
 
 «Keyboard shortcuts» in navigation describes actions for the current view, then those of
 the panel and the tabs under a heading of their own. It lists only the keys that work as the
@@ -2708,17 +2701,15 @@ in an expanded lane into view and focus it. Keep empty lanes within reach
 and respect a manual scroll.
 Opening a task from current work keeps the project on the board behind it,
 even for a task outside the project. Changing spaces clears the project.
-The board's count follows its tiles in the selected grouping. Name goals and stages
-outside the columns separately, with both their total and their open count. Cards
-from another space whose native state has no column remain reachable above the
-board, named with that space and state. Count them there only. They neither create
-an empty lane nor add to a project's lane total. Open them in their own space in the same
-store and preserve the source tab's filter. A column's live count says how many tasks agents are
-working on; several agents on one task still count as one task. It is short, «Agents: 1»,
-or «Agents: ?» while nothing tells, on the
-line of the state and its total, with the sentence in its hint, so the tiles of every lane start
-on one line: «Agents working on: 1» took a second line of the head and started its lane lower
-than the rest. A column is never under 268px, which keeps four of them beside the rail at 1440px.
+The board's count follows its tiles in the selected grouping. Say nothing unasked of what the
+columns leave out, goals, stages and another space's cards in a state of their own: the list and
+the graph draw them. What a filter finds among them stands above the board, another space's card
+named with that space and state. Count it there only. It neither creates
+an empty lane nor adds to a project's lane total. Open it in its own space in the same
+store and preserve the source tab's filter. A column's head says its state and its total alone;
+the tiles say which of them agents are working on. A column is never under 268px, which keeps
+four of them beside the rail at 1440px. A tile keeps 4px from the scrollbar's thumb, and the sign
+that folds the column stands over the scrollbar, on its middle.
 A goal's progress, lane state, and active work share the same semantic palette.
 Aggregate activity under a goal belongs to its lane's head, including its compact state,
 and to its frame on the graph, where it is the one sign of work moving
@@ -3725,14 +3716,13 @@ conditions, the outcome, the comments, the questions and an agent's words stop a
 conversation. It is one token, which `RichBlocks` gives to paragraphs and headings where the host
 asks (`--rich-line-limit`); a table and a code sample keep the width of their column, and a picture
 its own size. Across a tab at 1600px a line ran to 163 characters.
-**Properties beside the text.** From 960px of the card's own width the properties stand in a
-column of 360px at its end, from the title's line down, and scroll with the text; the title, the
-line of a goal, the tabs and the section keep the rest. A narrower card, a phone's, half of a pair
-or a tab at 1024px, keeps them under the title as one compact run: each name beside its value, the
-facts one after another along the line and 4px between lines, a fact moving to the next line whole.
-The card's width decides and never the window's.
-In the column keep 8px between facts and a fine rule with 8px on each side
-between the properties and the people working on the item; the run draws no rule. On a blocked item,
+**Properties under the title.** At every width of the card its properties stand under the title,
+one under another, and scroll with the text: the names in a column as wide as the longest, the
+values on one edge beside them. Beside the text, in a column of their own at a wide card's end,
+they stood far from the name they describe and moved between two places as the card's width
+changed.
+Keep 8px between facts and a fine rule with 8px on each side
+between the properties and the people working on the item. On a blocked item,
 keep the state, reason and person responsible together before the other properties.
 Each fact starts with its name in the quiet ink, in the column on one edge,
 «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
@@ -3922,13 +3912,11 @@ reason behind it. In the card's own list each done condition carries the same wo
 it. The changed files the outcome does not name are a number under the conditions, their list
 behind it, and only once an outcome is written: before that there is nothing to miss them from,
 and two hundred paths pushed the conditions out of sight. The description is held to
-twelve lines, over conditions as well: at the reading size they still start on the first screen of
-a desktop window.
+twelve lines, over conditions as well.
 Otherwise Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
-its words as a description reads, with no heading over one sentence. «Все условия» at the end
-of that line goes to the conditions and puts focus on their heading; the only condition has
-neither the number nor a way to itself.
+its words as a description reads, with no heading over one sentence. The only condition has no
+number. The conditions stand under the description, and the line offers no press of its own.
 A section of a card that holds nothing and offers nothing is absent, rather than a
 heading and a sentence saying so on the first screen: the «Agents» tab and «Conditions»
 stand only while they have something in them, and a step arriving with the live stream's next

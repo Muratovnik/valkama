@@ -239,7 +239,7 @@ for (const module of ['analytics', 'decisions', 'volumes'] as const) {
     await expect(openTabs(page)).toHaveCount(1)
     const before = await openTabs(page).allTextContents()
 
-    await chooseScope(page, SECOND_TITLE, 'section')
+    await chooseScope(page, SECOND_TITLE)
     await expect(page).toHaveURL(new RegExp(`/modules/${module}/space/.*/${SECOND_KEY}`, 'u'))
     await expect(openTabs(page)).toHaveCount(1)
     await expect(openTabs(page)).toContainText(SECOND_KEY)

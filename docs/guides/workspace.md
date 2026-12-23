@@ -34,10 +34,12 @@ from other spaces on shared projects. Choose a state to open its board
 filter. **Triage** counts tasks, goals and stages. The other states count tasks
 only. **Review** and **Blocked** appear only while they hold a task.
 
-On a board, select **Space and project** beside the filter. In a narrow pane
-look for the space key and arrow. Choose a project to narrow the board and
-use that project for new work. **Configure space…** opens the current space's
-settings. **New space…** opens a blank form. Only available actions appear.
+Select a project in the space's card to open the board narrowed to it. New
+work then starts in that project. The chip above the columns names the
+project. Select it to return to the whole space. The gear on the card,
+**Configure space**, opens the space's settings and its list of projects.
+**New space** above the cards opens a blank form. Only available actions
+appear.
 
 Select **Needs my answer**, then **New** to
 [read unopened results](planning.md#opening-a-turn-result).
@@ -106,9 +108,11 @@ continues to follow activity across spaces.
 
 ## Choosing a project
 
-Choose a space and one of its projects from the **Space and project** button,
-beside the filter on a board and first in the bar of a report, where it shows
-the current choice. **All projects** includes work without a
+On a board, use the **Project** filter, or open the board from the project's
+name in the space's card on **Spaces**. New work starts in the project when the
+filter lets through only one. In a report, choose a space and one of its
+projects from the first button of its bar, which shows the current choice.
+**All projects** includes work without a
 project in that space. A project marked **From SIDE**, for example, belongs
 to SIDE. Selecting it filters the current space without switching to SIDE.
 When creating work, check the project in the form. A task for an external

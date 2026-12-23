@@ -27,9 +27,8 @@ const emit = defineEmits<{ close: [] }>()
  * has to be answered or read wherever the reader is. Everything else is one scroller,
  * natively, 1:1: the title, the facts, the tabs, the content.
  *
- * A record's properties have a slot of their own (`properties`, `data-drawer-properties`): under
- * the title where the frame is narrow, in a column at its end where it is wide, by the frame's
- * width and not the window's. They scroll with the rest either way.
+ * A record's properties have a slot of their own (`properties`, `data-drawer-properties`), under
+ * the title at every width, and scroll with the rest.
  *
  * No layout here depends on where the scroller stands. The tabs stick to its top, and
  * the bar answers the head leaving with two fades and no reflow: the title takes the
@@ -265,7 +264,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
       ref="body"
       class="drawer-frame-body"
       tabindex="-1"
-      :class="{ 'is-holding': holding, 'has-properties': $slots.properties }"
+      :class="{ 'is-holding': holding }"
       :style="{ '--size-stuck-top': `${tabsHeight}px` }"
       data-overlay-scroller
     >
@@ -529,7 +528,6 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   }
 }
 
-/* Under the title on a narrow frame. */
 .drawer-frame-properties {
   min-width: 0;
 }
@@ -546,24 +544,6 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 
 .drawer-frame-content {
   padding-block: var(--space-6);
-}
-
-/* On a wide frame the properties stand beside everything under the bar and scroll with it. Out
-   of the flow, they set no height of the title's row and the tabs still stick for the whole
-   scroll; the foot's room is theirs too, for a section shorter than they are. The frame's own
-   width decides, so a side panel on a wide screen keeps them under the title. */
-@container drawer (width >= 960px) {
-  .has-properties > :is(.drawer-frame-lead, .drawer-frame-tabs, .drawer-frame-content) {
-    margin-inline-end: calc(var(--size-properties-column) + var(--space-6));
-  }
-
-  .drawer-frame-properties {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: calc(var(--space-5) - var(--size-scrollbar));
-    width: var(--size-properties-column);
-    padding-block-end: var(--space-6);
-  }
 }
 
 @container drawer (width < 520px) {

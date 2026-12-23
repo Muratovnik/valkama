@@ -8,13 +8,14 @@
  * built application: what each change sends, and where a chip's words stand in it.
  */
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { boxOf } from './filterPage.ts'
+import { expectEvenLabels } from './labelInsets.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -47,35 +48,19 @@ async function openCard(page: Page, width: number, slow = 0) {
   return { drawer, sent }
 }
 
-/** How far a chip's words stand from each end of its face. */
-const insets = (face: Locator) =>
-  face.evaluate((node) => {
-    const range = document.createRange()
-    range.selectNodeContents(node)
-    const words = range.getBoundingClientRect()
-    const box = node.getBoundingClientRect()
-    return { start: words.left - box.left, end: box.right - words.right }
-  })
-
 for (const width of [1280, 390]) {
-  test(`a chip stands its words in its middle and only filters, at ${width}px`, async ({
+  test(`a chip gives its words the same room on every side and only filters, at ${width}px`, async ({
     page,
   }) => {
     const { drawer } = await openCard(page, width)
     const chips = drawer.locator('.card-labels li:has(.label-chip)')
     await expect(chips).toHaveCount(2)
-    for (const chip of await chips.all()) {
-      const { start, end } = await insets(chip.locator('.chip-face'))
-      expect(
-        Math.abs(start - end),
-        `${await chip.textContent()}: ${start} and ${end}`,
-      ).toBeLessThanOrEqual(0.5)
-      // The chip is its filter button and nothing else.
-      await expect(chip.getByRole('button')).toHaveCount(1)
-    }
+    // The chip is its filter button and nothing else.
+    for (const chip of await chips.all()) await expect(chip.getByRole('button')).toHaveCount(1)
+    const faces = drawer.locator('.card-labels .chip-face')
+    await expectEvenLabels(faces, 2)
     await drawer.locator('.card-labels .label-chip').first().hover()
-    const { start, end } = await insets(drawer.locator('.card-labels .chip-face').first())
-    expect(Math.abs(start - end)).toBeLessThanOrEqual(0.5)
+    await expectEvenLabels(faces, 2)
   })
 }
 

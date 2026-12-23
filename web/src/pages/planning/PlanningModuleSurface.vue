@@ -132,9 +132,11 @@ const { t } = useI18n()
 const {
   externalProject,
   listedSpace,
+  newWorkProject,
   open,
   openIdentity,
   projectId,
+  projectName,
   selection: routeSelection,
   space: boundSpace,
   spaceResourceRef: boundSpaceResourceRef,
@@ -526,9 +528,8 @@ async function refresh() {
   reconnect()
 }
 
-const scopeTarget = computed(() => workspace.value?.scopeTarget ?? null)
 const keyView = computed(() => workspace.value?.stageView)
-defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable, keyView })
+defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
 </script>
 
 <template>
@@ -550,6 +551,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       ref="workspace"
       :model="shownModel ?? model ?? readingModel"
       :project="projectId"
+      :project-name="projectName"
       :reading="!model"
       :creating="composerOpen && !model"
       :route-state="route.state"
@@ -574,7 +576,6 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
       @retry-chain="retryChain"
       @create="openComposer"
       @cancel-create="composerOpen = false"
-      @fields-changed="loadPlanning"
       @exit-chain="narrow(null)"
       @exit-branch="exitBranch"
       @find="(text) => emit('find', text)"
@@ -623,7 +624,7 @@ defineExpose({ scopeTarget, forCard, openComposer, refresh, selectedId, writable
     :projects="model.planning_space.projects"
     :external-project="externalProject"
     :external-workflow="externalWorkflow"
-    :project="workspaceProject"
+    :project="newWorkProject"
     @close="composerOpen = false"
     @created="itemCreated"
     @retry-context="retryComposerContext"

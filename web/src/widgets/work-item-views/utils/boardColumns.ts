@@ -16,7 +16,6 @@
  */
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
-import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 /** The narrowest a column is drawn; at 1440px four of them fit beside the rail. */
@@ -51,22 +50,6 @@ export function byState(
       state,
       items: items.filter((item) => item.state?.state_id === state.state_id),
     }))
-}
-
-/** A missing activity read is different from a read with no agent working on these cards. */
-export function columnSummary(
-  state: WorkflowState,
-  items: readonly WorkItemBrief[],
-  live: Readonly<Record<string, LiveWork>> | undefined,
-) {
-  const count = items.length
-  if (state.category !== 'active' || !count) return { count, working: 0 }
-  if (!live) return { count, working: null }
-  let working = 0
-  for (const item of items) {
-    if (live[item.work_item_id]?.state === 'working') working += 1
-  }
-  return { count, working }
 }
 
 /** Columns already in workflow order, the terminal ones moved last and kept in that order. */

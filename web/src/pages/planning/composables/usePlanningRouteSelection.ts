@@ -1,5 +1,7 @@
 import { computed } from 'vue'
 
+import { NO_PROJECT, readWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
+
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import {
   planningSpaceEntity,
@@ -60,18 +62,38 @@ export function usePlanningRouteSelection(inputs: RouteInputs) {
 
   /**
    * The project the workspace stands on: the one the scope narrows to, else the space's
-   * default one. The card's Memory searches it and a new work item starts on it. A space with
-   * no project has none, and an empty string is what the card and the new-work dialog render
-   * as that, where `undefined` would be a missing prop.
+   * default one. The card's Memory searches it. A space with no project has none, and an
+   * empty string is what the card and the new-work dialog render as that, where `undefined`
+   * would be a missing prop.
    */
   const workspaceProject = computed(
     () => projectId.value ?? listedSpace.value?.default_project ?? '',
   )
 
+  /** A project of the space, or one of another space that its items name. */
+  const knownProject = (id: string | undefined) =>
+    [
+      ...(listedSpace.value?.projects ?? []),
+      ...(listedSpace.value?.other_space_projects ?? []),
+    ].find((one) => one.project_id === id)
+
+  /** What the project the scope narrows to is called; none before the spaces are read. */
+  const projectName = computed(() => knownProject(projectId.value)?.display_name)
+
+  /**
+   * The project a new work item starts on: the one the views are narrowed to, by the scope or
+   * by a filter that lets through a single project, else the workspace's.
+   */
+  const newWorkProject = computed(() => {
+    const picked = readWorkFilter(inputs.route().state).project ?? []
+    const [only] = picked.length === 1 && picked[0] !== NO_PROJECT ? picked : []
+    return projectId.value ?? knownProject(only)?.project_id ?? workspaceProject.value
+  })
+
   const externalProject = computed(() => {
     const source = listedSpace.value
     const project = source?.other_space_projects.find(
-      (one) => one.project_id === workspaceProject.value,
+      (one) => one.project_id === newWorkProject.value,
     )
     if (!project || !source) return null
     // A key alone can also name an attached store's space. Only a binding in
@@ -108,9 +130,11 @@ export function usePlanningRouteSelection(inputs: RouteInputs) {
   return {
     externalProject,
     listedSpace,
+    newWorkProject,
     open,
     openIdentity,
     projectId,
+    projectName,
     selection,
     space,
     spaceResourceRef,

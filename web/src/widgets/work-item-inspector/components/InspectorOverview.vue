@@ -216,28 +216,13 @@ defineExpose({
       v-if="nextStep"
       class="next-step"
     >
-      <div class="next-step-line">
-        <p class="next-step-label">
-          {{ t('workItem.nextStep.label') }}
-          <template v-if="nextStepPlace">
-            <span aria-hidden="true">·</span>
-            {{ nextStepPlace }}
-          </template>
-        </p>
-        <VButton
-          v-if="nextStepPlace"
-          class="next-step-all"
-          variant="text"
-          size="inline"
-          @click="revealChecklist"
-        >
-          {{ t('workItem.nextStep.all') }}
-          <VIcon
-            name="arrow-down"
-            :size="14"
-          />
-        </VButton>
-      </div>
+      <p class="next-step-label">
+        {{ t('workItem.nextStep.label') }}
+        <template v-if="nextStepPlace">
+          <span aria-hidden="true">·</span>
+          {{ nextStepPlace }}
+        </template>
+      </p>
       <p class="next-step-text">
         <RichText
           :source="nextStep.text"

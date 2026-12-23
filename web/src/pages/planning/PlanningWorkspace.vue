@@ -22,15 +22,12 @@ import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
 
-import { useBulkWindow } from '@/pages/planning/composables/useBulkWindow.ts'
 import { useListVisit } from '@/pages/planning/composables/useListVisit.ts'
 import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensus.ts'
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilter.ts'
 import { usePlanningReturn } from '@/pages/planning/composables/usePlanningReturn.ts'
-import PlanningBulkEdit from '@/pages/planning/PlanningBulkEdit.vue'
-import PlanningBulkUndo from '@/pages/planning/PlanningBulkUndo.vue'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
@@ -93,8 +90,10 @@ const props = defineProps<{
   graphFocus?: number
   /** How the address groups the views; a view that does not offer it draws none. */
   grouping?: ViewGrouping
-  /** The project the scope narrows to; none while «All projects» is chosen. */
+  /** The project the address narrows the space to; none for the whole space. */
   project?: string
+  /** What that project is called, once the space's projects are read. */
+  projectName?: string
   /** The space is being read: the bar stands, and the stage says so in place of a view. */
   reading?: boolean
   selectedId?: string | null
@@ -107,7 +106,6 @@ const emit = defineEmits<{
   'create': []
   'exit-branch': []
   'exit-chain': []
-  'fields-changed': []
   'find': [text: string]
   'group': [grouping: ViewGrouping]
   'open': [reference: string]
@@ -129,11 +127,10 @@ const keyHelp = ref(false)
 function workspaceShortcut(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return
   if (event.key === 'Escape' && !bar.value?.panelOpen) {
-    if (!props.creating && !selectingOnBoard.value) return
+    if (!props.creating) return
     event.preventDefault()
     event.stopPropagation()
-    if (props.creating) emit('cancel-create')
-    else closeBulk()
+    emit('cancel-create')
     return
   }
   const command = taskShortcut(event, props.writable)
@@ -157,10 +154,6 @@ export type PlanningViewMode = 'graph' | 'kanban' | 'list'
  * says it is loading, or that it failed and can be retried.
  */
 const stageView = ref<PlanningViewMode>(props.view)
-const { boardPicking, bulkOpen, bulkUndone, closeBulk, selectingOnBoard, undoBulk } = useBulkWindow(
-  stageView,
-  () => bar.value?.focusBulk(),
-)
 let releaseTimer: ReturnType<typeof setTimeout> | undefined
 function releaseGraph() {
   clearTimeout(releaseTimer)
@@ -202,7 +195,6 @@ const {
 const offered = (mode: PlanningViewMode) =>
   VIEW_GROUPINGS[mode].includes(props.grouping ?? 'none') ? (props.grouping ?? 'none') : 'none'
 const boardGrouping = computed(() => offered('kanban'))
-const boardFilter = computed(() => (boardPicking.value ? filter.value : undefined))
 const listGrouping = computed(() => offered('list'))
 /** The order the board and the list draw in, which the address keeps (`viewSortRoute`). */
 const sort = computed(() => sortOf(props.routeState))
@@ -320,37 +312,6 @@ const barGrouping = computed<ViewGrouping | null>(() =>
 )
 const barGroupings = computed(() => VIEW_GROUPINGS[stageView.value])
 /** The order of the view on the stage; the graph is drawn by its links and has none. */
-const bulkItems = computed(() => {
-  const own = matchedItems.value.filter(
-    (item) =>
-      !item.other_space && item.planning_space_id === props.model.planning_space?.planning_space_id,
-  )
-  return orderedWork(own, sort.value, standingName, {
-    locale: locale.value,
-    space: props.model.work_items,
-  })
-})
-const canBulk = computed(() =>
-  Boolean(
-    props.spaceRef &&
-    props.writable &&
-    !props.reading &&
-    stageView.value !== 'graph' &&
-    !props.chainPending,
-  ),
-)
-watch(
-  [
-    () => props.viewPlace,
-    () => props.project,
-    () => props.view,
-    () => props.chain?.root.work_item_id,
-    canBulk,
-  ],
-  () => {
-    bulkOpen.value = false
-  },
-)
 const barSort = computed(() => (stageView.value === 'graph' ? null : sort.value))
 /**
  * The space's projects where the list names each row's: a space of several with «All
@@ -365,12 +326,6 @@ const listProjects = computed(() => {
 const listKind = computed(
   () => `${listTree.value?.grouping ?? 'flat'}:${listProjects.value ? 'projects' : 'one'}`,
 )
-/**
- * What the view leaves out of the counts: the graph's parents, which the bar
- * says as a sentence, and the grouped board's goals, which it says as rows.
- */
-const barExclusion = computed(() => census.exclusion.value)
-
 /**
  * What the stage stands for: a read under way, or the views. The panel holds the stage for
  * the whole life of the workspace and draws the views in its slot, so the rule of a wait
@@ -427,24 +382,14 @@ const returnLabel = computed(() => {
   })
 })
 const boardVisible = computed(() => matchedItems.value.length > boardMatches.value.length)
-// The unfiltered disclosure counts only other spaces. Keep the total in the
-// bar when some of those cards have local columns or a filter mixes in goals.
-const barCounts = computed(() => {
-  const total = counts.value
-  return stageReady.value &&
-    !filtered.value &&
-    total.elsewhere &&
-    total.elsewhere === boardMatches.value.length
-    ? { ...total, elsewhere: 0 }
-    : total
-})
+const narrowed = computed(() =>
+  props.project ? { id: props.project, name: props.projectName ?? props.project } : undefined,
+)
 const boardMatchesTitle = computed(() =>
-  t(filtered.value ? 'workItem.outsideMatches' : 'workItem.countsExclude.otherSpaces', {
-    count: boardMatches.value.length,
-  }),
+  t('workItem.outsideMatches', { count: boardMatches.value.length }),
 )
 const boardMatchesHost = computed(() =>
-  filtered.value && (!boardVisible.value || boardMatches.value.length === 1) ? 'div' : VDisclosure,
+  !boardVisible.value || boardMatches.value.length === 1 ? 'div' : VDisclosure,
 )
 const showBoard = computed(
   () => stageView.value === 'kanban' && stageReady.value && boardVisible.value,
@@ -472,9 +417,6 @@ const visit = useListVisit({
   view: () => listView.value ?? boardView.value,
   workspace: () => workspace.value,
 })
-const bulkAvailable = computed(
-  () => canBulk.value && matchedItems.value.some((item) => !item.other_space),
-)
 const emptyProject = computed(() => (props.project ? props.spaceRef : undefined))
 const emptyTitle = computed(() =>
   t(props.project || props.chain ? 'workBrief.emptyScope' : 'workBrief.emptySpace'),
@@ -491,9 +433,7 @@ const hiddenDescription = computed(() =>
     reads the texts of every project's tasks. */
 const searched = computed(() => filter.value.text.trim())
 const everywhere = computed(() => t('workItem.filter.everywhere.row', { text: searched.value }))
-const scopeTarget = computed(() => bar.value?.scopeTarget ?? null)
 defineExpose({
-  scopeTarget,
   toggleFilter,
   visit,
   stageView,
@@ -504,7 +444,6 @@ defineExpose({
   <main
     ref="workspace"
     class="workspace"
-    :class="{ picking: boardPicking }"
     :aria-label="t('modules.planning')"
     @focusin="rememberFocus"
   >
@@ -512,14 +451,11 @@ defineExpose({
       ref="bar"
       :reveal-target="boardView?.revealTarget"
       :busy="stale"
-      :bulk="bulkAvailable || boardPicking"
-      :selecting="boardPicking"
       :reading="reading"
       :creating="creating"
       :categories="categories"
       :chain="chipChain"
-      :counts="barCounts"
-      :exclusion="barExclusion"
+      :counts="counts"
       :filter="filter"
       :filtered="filtered"
       :grouping="barGrouping"
@@ -531,16 +467,16 @@ defineExpose({
       :route-state="savedState"
       :return-label="returnLabel"
       :view-place="viewPlace"
-      :filter-project="project"
+      :narrowed="narrowed"
       :view="view"
       :writable="writable"
       :access-pending="accessPending"
       @return="returnToSource"
       @reveal="revealFirst"
-      @bulk="bulkOpen = !bulkOpen"
       @update:filter="setFilter"
       @create="emit('create')"
       @exit-chain="emit('exit-chain')"
+      @exit-project="spaceRef && emit('open-space', spaceRef)"
       @find="(text) => emit('find', text)"
       @group="(value) => emit('group', value)"
       @sort="setSort"
@@ -617,7 +553,7 @@ defineExpose({
         >
           <template #summary>{{ boardMatchesTitle }}</template>
           <p
-            v-if="filtered && !boardVisible"
+            v-if="!boardVisible"
             class="outside-only"
           >
             {{ t('workItem.onlyOutside') }}
@@ -692,7 +628,7 @@ defineExpose({
         :projects="model.planning_space?.projects ?? null"
         :sort="field.sort"
         :live="model.live_work"
-        :writable="writable && !boardPicking"
+        :writable="writable"
         @chain="(reference) => emit('show-chain', reference)"
         @filter="toggleFilter"
         @open="openFromView"
@@ -718,27 +654,6 @@ defineExpose({
         @sort="setSort"
       />
     </div>
-    <PlanningBulkEdit
-      v-if="bulkOpen && canBulk && spaceRef"
-      ref="bulkEdit"
-      :items="bulkItems"
-      :space="spaceRef"
-      :board-filter="boardFilter"
-      :matches="matchedItems.length"
-      :panel-open="bar?.panelOpen"
-      @changed="emit('fields-changed')"
-      @close="closeBulk"
-      @undo="undoBulk"
-    />
-    <PlanningBulkUndo
-      v-if="writable && spaceRef"
-      ref="bulkUndo"
-      :key="spaceRef.space_key"
-      :space="spaceRef"
-      :quiet="bulkOpen"
-      @changed="emit('fields-changed')"
-      @close="bulkUndone"
-    />
   </main>
 </template>
 
@@ -773,17 +688,6 @@ defineExpose({
   }
 }
 
-/* In a short pane a wrapped filter and the actions can leave only the column
-   heading. Reserve a tile and let the pane reach the remaining controls. */
-.workspace.picking {
-  overflow-y: auto;
-
-  .workspace-stage {
-    min-block-size: min(60dvh, 8.5rem);
-    contain: size;
-  }
-}
-
 .outside-only {
   margin: 0;
   color: var(--color-text-muted);
@@ -815,11 +719,6 @@ defineExpose({
 @container workspace (width <= 624px) {
   .workspace {
     padding-inline-end: var(--size-page-inset);
-
-    &.picking {
-      gap: var(--space-2);
-      padding-block: var(--space-2);
-    }
   }
 }
 

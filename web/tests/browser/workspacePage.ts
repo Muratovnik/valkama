@@ -40,16 +40,37 @@ export async function chooseGrouping(page: Page, option: string, label = 'Groupi
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
-/** Whose button opens the choices: a board's toolbar's, or a report's and Participation's bar's. */
-export type ScopeTrigger = 'board' | 'section'
+/** The button of a report's bar and of Participation that says the scope and opens its choices.
+ *  A board has none: its tab names the space. */
+export const scopeButton = (page: Page) =>
+  visibleWorkspace(page).locator('[data-scope-choice="section"]')
 
-/** The board keeps both selectors in a dialog, even when it occupies one pane. */
-export const boardScope = (page: Page, from: ScopeTrigger = 'board') =>
-  visibleWorkspace(page).locator(`[data-scope-choice="${from}"]`)
-
-export async function openBoardScope(page: Page, from: ScopeTrigger = 'board') {
-  await boardScope(page, from).click()
+export async function openScope(page: Page) {
+  await scopeButton(page).click()
   return page.getByRole('dialog').filter({ has: page.locator('[data-scope-choice="space"]') })
+}
+
+/** A space's board is what the reader is at: its tab is the one selected, its view on the bar. */
+export async function expectBoardOf(page: Page, spaceKey: string) {
+  await expect(currentWorkspaceTab(page)).toHaveAccessibleName(new RegExp(`\\b${spaceKey}\\b`, 'u'))
+  await expect(viewButton(page)).toBeVisible()
+}
+
+/** The page of spaces, by the rail; a phone keeps the rail's entries behind one button. */
+export async function openSpaces(page: Page) {
+  const narrow = page.getByRole('button', { name: 'Sections', exact: true })
+  if (await narrow.isVisible()) await narrow.click()
+  await page.locator('.nav-item.module-planning:visible').click()
+}
+
+/** Go to a space's board from the page of spaces, the way a person leaves one board for another. */
+export async function openSpaceBoard(page: Page, name: string) {
+  await openSpaces(page)
+  await visibleWorkspace(page)
+    .getByRole('article')
+    .filter({ hasText: name })
+    .locator('[data-part="open-space"]')
+    .click()
 }
 
 const literal = (text: string) => text.replace(/[$()*+.?[\\\]^{|}]/gu, '\\$&')

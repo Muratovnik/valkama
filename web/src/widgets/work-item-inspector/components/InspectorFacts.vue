@@ -250,7 +250,7 @@ defineExpose({ actionCell, requestMove })
       </div>
       <div
         v-else-if="facet === 'labels' && labelsShown"
-        class="card-row card-labels-row"
+        class="card-row"
         data-fact="labels"
       >
         <span class="card-row-label">{{ t('workItem.labels') }}</span>

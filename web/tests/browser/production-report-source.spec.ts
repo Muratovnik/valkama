@@ -15,7 +15,7 @@ import { record, serve } from './analyticsPage.ts'
 import { attachedSpaceRef, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { chooseScope } from './twoSpaces.ts'
-import { boardScope } from './workspacePage.ts'
+import { scopeButton } from './workspacePage.ts'
 
 const archived = { kind: 'space' as const, space_ref: attachedSpaceRef }
 const spaces = [
@@ -24,7 +24,7 @@ const spaces = [
   { ...shellSpaceFor({ ...attachedSpaceRef, space_key: 'AWAY' }), name: 'Remote' },
 ]
 type Report = 'analytics' | 'decisions' | 'volumes'
-const picker = (page: Page) => boardScope(page, 'section')
+const picker = scopeButton
 const event = (page: Page) =>
   page.getByRole('link', { name: /Open the decision event for MAIN-1/u })
 
@@ -37,7 +37,7 @@ const SAID: Record<string, RegExp> = {
 const says = (page: Page, name: string) => expect(picker(page)).toContainText(SAID[name] ?? name)
 
 async function choose(page: Page, name: string) {
-  await chooseScope(page, name, 'section')
+  await chooseScope(page, name)
   await says(page, name)
 }
 

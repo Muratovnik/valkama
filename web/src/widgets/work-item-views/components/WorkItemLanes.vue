@@ -41,7 +41,6 @@ import { useColumnsInView } from '@/widgets/work-item-views/composables/useColum
 import { useLandedCells } from '@/widgets/work-item-views/composables/useLandedCells.ts'
 import { useLaneClearance } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import { useLaneCollapse } from '@/widgets/work-item-views/composables/useLaneCollapse.ts'
-import { columnSummary } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import { drawnInCell, outOfSight } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardLane, HeldIn } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
@@ -160,11 +159,8 @@ const stateItems = computed(() => {
 const columns = computed(() =>
   props.states.map((state) => ({
     state,
-    ...columnSummary(state, stateItems.value.get(state.state_id) ?? [], props.live),
+    count: stateItems.value.get(state.state_id)?.length ?? 0,
   })),
-)
-const hasActivityLine = computed(() =>
-  columns.value.some(({ state, working }) => !isFoldedState(state) && working !== 0),
 )
 const tileActivity = computed(() => props.live ?? {})
 
@@ -266,7 +262,7 @@ defineExpose({ drawTo, readingOrder, reveal })
   <div
     ref="scroller"
     class="work-item-lanes"
-    :class="{ dragging, 'with-activity': hasActivityLine }"
+    :class="{ dragging }"
     :style="{
       '--column-count': props.states.length,
       '--column-width': columnWidth,
@@ -375,8 +371,7 @@ defineExpose({ drawTo, readingOrder, reveal })
   /* One track list for the header row and every lane. */
   --lane-tracks: repeat(var(--column-count), var(--column-width));
 
-  /* The sticky lane headings and the scroll inset share this row's height.
-     Reserve the activity line even while its text fits beside the count. */
+  /* The sticky lane headings and the scroll inset share this row's height. */
   --lanes-head-block: var(--size-control-height);
 
   height: 100%;
@@ -398,12 +393,6 @@ defineExpose({ drawTo, readingOrder, reveal })
   scroll-padding-inline: var(--space-1);
   scroll-snap-type: x proximity;
   container: board-lanes / inline-size;
-
-  &.with-activity {
-    --lanes-head-block: calc(
-      var(--size-control-height) + var(--font-size-interface) * var(--line-height-line)
-    );
-  }
 }
 
 /* Every row of the board lays itself on the same tracks, so a state stands at

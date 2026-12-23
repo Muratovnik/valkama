@@ -1,18 +1,20 @@
-/* A row of the card's facts: a label and its fact. On a narrow card the rows follow one another
-   along the line, each as wide as what it says; in a wide card's column they are laid into the
-   block's two columns (`InspectorFacts.css`) and draw no box of their own. */
+/* A row of the card's facts: a label and its fact, laid into the block's two columns
+   (`InspectorFacts.css`), with no box of its own. */
 .card-row {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  min-width: 0;
-  max-width: 100%;
+  display: contents;
+}
+
+/* The divider occupies a grid row so the two groups still share their label column. */
+.card-group-start::before {
+  content: '';
+  grid-column: 1 / -1;
+  border-block-start: 1px solid var(--color-rule);
 }
 
 /* The quiet ink a label takes, one line, on its fact's line: the row's items share a
    baseline, so the label stands on the words of the chip, the name or the first label. */
 .card-row-label {
-  flex: none;
+  grid-column: 1;
   color: var(--color-text-muted);
   font: var(--font-detail);
   white-space: nowrap;
@@ -41,30 +43,10 @@
 .card-row-value {
   display: flex;
   flex-wrap: wrap;
+  grid-column: 2 / -1;
   gap: var(--space-2) var(--space-3);
   align-items: center;
   min-width: 0;
   min-height: var(--size-control-height);
   margin: 0;
-}
-
-@container drawer (width >= 960px) {
-  .card-row {
-    display: contents;
-  }
-
-  .card-row-label {
-    grid-column: 1;
-  }
-
-  .card-row-value {
-    grid-column: 2 / -1;
-  }
-
-  /* The divider occupies a grid row so the two groups still share their label column. */
-  .card-group-start::before {
-    content: '';
-    grid-column: 1 / -1;
-    border-block-start: 1px solid var(--color-rule);
-  }
 }

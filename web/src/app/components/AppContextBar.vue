@@ -15,12 +15,12 @@
  * with more than one project to choose, one of them. A project of another space that
  * items of this one name stands in that list with its own space's key under its name.
  *
- * In a tab the tab identifies the module. A board's toolbar, a report's bar and the head of
- * Participation each keep a place (`inlineTarget`) for one button that opens the same choices in
- * a dialog, with actions for this space together and creation separate. On a report the button
- * says the scope itself (`saysScope`), and the dialog has actions only for a space it acts on.
- * `data-scope-choice` identifies that trigger (`board`, or `section`), the space and project
- * selectors and the space-menu of the full bar, which stands while no tab is open yet.
+ * In a tab the tab identifies the module. A report's bar and the head of Participation each keep
+ * a place (`inlineTarget`) for one button that says the scope chosen and opens the same choices
+ * in a dialog, with actions only for a space it acts on. A board has no such button: its tab
+ * names the space, its filters narrow it to a project, and the spaces are a page of their own.
+ * `data-scope-choice` identifies that trigger (`section`), the space and project selectors and
+ * the space-menu of the full bar, which stands while no tab is open yet.
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -55,8 +55,6 @@ const props = defineProps<{
   inlineTarget?: HTMLElement | null
   /** The report reads only the main store while the picker also offers attached spaces. */
   primaryOnly?: boolean
-  /** The button names the scope chosen: a page that is read by it says which one it is. */
-  saysScope?: boolean
   suspended?: boolean
   /** A compact workspace already names this pane on its selected tab. */
   titleInTab?: boolean
@@ -306,9 +304,7 @@ const scopeDescription = computed(() =>
 const choicesLabel = computed(() =>
   t(props.hideProjects ? 'platform.scope.label' : 'platform.scope.choices'),
 )
-const inlineName = computed(() =>
-  props.saysScope ? `${choicesLabel.value}: ${scopeDescription.value}` : choicesLabel.value,
-)
+const inlineName = computed(() => `${choicesLabel.value}: ${scopeDescription.value}`)
 /** The one name a bar short of room says: what the page is narrowed to, the project before the
  * space, so figures of one project never stand under the space's name alone. */
 const shortScope = computed(() => {
@@ -316,9 +312,7 @@ const shortScope = computed(() => {
   if (selectedProject.value) return selectedProject.value.label
   return scope?.kind === 'space' ? scope.space_ref.space_key : t('platform.scope.globalShort')
 })
-const inlineEntries = computed(() =>
-  props.saysScope && !menuShown.value ? [] : spaceEntries.value,
-)
+const inlineEntries = computed(() => (menuShown.value ? spaceEntries.value : []))
 
 const spaceChoice = useTemplateRef<{ show: () => void }>('spaceChoice')
 /** Opens the choice of a space, for a page whose way out is to choose one. */
@@ -367,7 +361,6 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
     :to="inline"
   >
     <VButton
-      v-if="saysScope"
       v-tooltip.name="inlineName"
       class="scope-said"
       size="compact"
@@ -383,33 +376,6 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
         name="chevron-down"
         :size="14"
       />
-    </VButton>
-    <VButton
-      v-else
-      v-tooltip.name="t('platform.scope.choices')"
-      size="compact"
-      variant="ghost"
-      data-scope-choice="board"
-      aria-haspopup="dialog"
-      :aria-description="scopeDescription"
-      :aria-label="t('platform.scope.choices')"
-      reach
-      @click="choosing = true"
-    >
-      <span class="scope-name">{{ t('platform.scope.choices') }}</span>
-      <span class="scope-key one-line">{{
-        openSpace?.space_key ?? t('platform.scope.label')
-      }}</span>
-      <VIcon
-        name="chevron-down"
-        :size="14"
-      />
-      <span
-        v-if="selectedProject"
-        v-tooltip.clipped="selectedProject.label"
-        class="scope-project-name one-line"
-        >{{ selectedProject.label }}</span
-      >
     </VButton>
     <DialogFrame
       :open="choosing"
@@ -508,10 +474,6 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   }
 }
 
-.scope-key {
-  display: none;
-}
-
 /* The bar the button stands in says which of the two it has room for. */
 .scope-said {
   flex-shrink: 1;
@@ -524,22 +486,6 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
 
 .scope-short {
   display: var(--scope-short, none);
-}
-
-.scope-project-name {
-  max-width: 16cqi;
-}
-
-@container workspace (width <= 840px) {
-  .scope-key {
-    display: inline-block;
-    max-width: 12cqi;
-  }
-
-  .scope-name,
-  .scope-project-name {
-    display: none;
-  }
 }
 
 .scope-actions {

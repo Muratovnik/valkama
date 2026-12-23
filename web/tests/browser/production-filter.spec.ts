@@ -15,7 +15,6 @@ import { openBoard, serve } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { chooseGrouping } from './workspacePage.ts'
 import { placeCardRight } from './workspacePlacement.ts'
 
 const board = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
@@ -62,35 +61,48 @@ for (const width of [1440, 1024]) {
     expect(Math.abs((primary?.x ?? 0) + (primary?.width ?? 0) - geometry.end)).toBeLessThanOrEqual(
       0.5,
     )
-    // A filter does not make the bar taller.
+    // A filter adds one line under the row, and a longer one adds nothing more.
+    const height = () =>
+      page.locator('.workspace-head').evaluate((head) => head.getBoundingClientRect().height)
     await field(page).fill('MAIN')
     await expect(page.locator('.workspace-figures')).toContainText('Reset')
-    const filtered = await page.locator('.workspace-head').boundingBox()
-    expect(filtered?.height).toBe(geometry.height)
+    const filtered = await height()
+    expect(filtered).toBeGreaterThan(geometry.height)
+    expect(filtered).toBeLessThanOrEqual(84)
+    await field(page).fill('MAIN-26')
+    await expect(page.locator('.workspace-figures')).toContainText('Reset')
+    expect(await height()).toBe(filtered)
     await expectNoSilentClipping(page, `Work bar at ${width}px`)
   })
 }
 
-test('the board explains containers outside columns at wide and phone widths', async ({ page }) => {
-  // The board's own fixture has goals to draw as rows; the flat board is the start.
+test('the board says nothing of goals and other spaces unasked, and gives the line to its columns', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   await serve(page)
   await openBoard(page, {})
-  const rows = page.locator('.workspace-rows')
-  await expect(rows).toBeVisible()
-  await expect(rows).toContainText('Goals and stages outside columns:')
-  await chooseGrouping(page, 'By goal')
-  await expect(rows).toBeVisible()
-  await expect(rows).toContainText('Goals and stages outside columns:')
-  await chooseGrouping(page, 'No grouping')
-  await expect(rows).toBeVisible()
-  // The explanation remains available when the line wraps on a phone.
-  await page.setViewportSize({ width: 390, height: 844 })
-  await chooseGrouping(page, 'By goal')
-  await expect(page.locator('.workspace-figures')).toBeVisible()
-  await expect(rows).toBeVisible()
-  await expectNoSilentClipping(page, 'Board population at 390px')
+  const head = page.locator('.workspace-head')
+  const columns = page.locator('.work-item-board')
+  const between = async () => {
+    const [bar, board] = await Promise.all([
+      page.locator('.workspace-tools').boundingBox(),
+      columns.boundingBox(),
+    ])
+    return Math.round((board?.y ?? 0) - (bar?.y ?? 0) - (bar?.height ?? 0))
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(head).not.toContainText(/outside columns|other spaces/u)
+    // The row of controls is all the bar draws, so the board starts one step under it.
+    expect(await between(), `at ${width}px`).toBeLessThanOrEqual(16)
+  }
+  // A filter has something to say, and says it in a line of its own.
+  await field(page).fill('board')
+  await field(page).press('Escape')
+  await expect(page.locator('.workspace-figures')).toContainText('Reset')
+  expect(await between()).toBeGreaterThan(28)
 })
 
 test('a filter survives a reload and Back, because the address holds it', async ({ page }) => {
@@ -234,14 +246,12 @@ for (const width of [1440, 1024, 390]) {
   })
 }
 
-test('on a phone the filter and create action wrap together below the view controls and scope', async ({
+test('on a phone the search and the create action stand in one row over the view controls', async ({
   page,
 }) => {
   await open(page, 390, 844)
   const first = await page
-    .locator(
-      '[data-workspace-view], [data-scope-choice="board"], .workspace-filter, .workspace-action',
-    )
+    .locator('.workspace-filter, [data-workspace-view], .filter-trigger, .workspace-action')
     .evaluateAll((elements) =>
       elements.map((element) => {
         const box = element.getBoundingClientRect()
@@ -249,10 +259,10 @@ test('on a phone the filter and create action wrap together below the view contr
       }),
     )
   expect(first).toHaveLength(4)
-  const [view, scope, filter, create] = first
-  expect(scope.top).toBe(view.top)
-  expect(filter.top).toBeGreaterThanOrEqual(view.bottom)
-  expect(create.top).toBe(filter.top)
+  const [search, view, filters, create] = first
+  expect(create.top).toBe(search.top)
+  expect(view.top).toBeGreaterThanOrEqual(search.bottom)
+  expect(filters.top).toBe(view.top)
   await field(page).press('ArrowDown')
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   await page.getByRole('option', { name: 'phase-1' }).click()
@@ -290,11 +300,11 @@ for (const width of [312, 390]) {
   })
 }
 
-test('on a phone the field’s hint fits it, and a filter turned on does not make the bar taller', async ({
+test('on a phone the field’s hint fits it, and a filter turned on moves none of the controls', async ({
   page,
 }) => {
   await open(page, 390, 844)
-  // The field has its own row here. Its longer hint fits after the scope moved up.
+  // The field shares its row with the one action, and the view's controls stand under it.
   await expect(field(page)).toHaveAttribute('placeholder', 'Search by reference or title')
   await expect(field(page)).toHaveAccessibleName('Filter work')
   const hint = await field(page).evaluate((input: HTMLInputElement) => {
@@ -311,35 +321,32 @@ test('on a phone the field’s hint fits it, and a filter turned on does not mak
     }
   })
   expect(hint.text, JSON.stringify(hint)).toBeLessThanOrEqual(hint.room)
-  // The panel button and the count share a line below search.
   const line = async () =>
     page.locator('.workspace-head').evaluate((head) => {
       const box = (selector: string) =>
         head.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect()
       return {
         height: head.getBoundingClientRect().height,
-        selectors: box('.workspace-filter').top - box('[data-workspace-view]').top,
-        rowBottom: box('.workspace-filter').bottom,
-        openerTop: box('.workspace-opener').top,
-        openerBottom: box('.workspace-opener').bottom,
+        field: box('.workspace-filter').toJSON(),
+        view: box('[data-workspace-view]').toJSON(),
+        filters: box('.filter-trigger').toJSON(),
         figuresTop: box('.workspace-figures').top,
       }
     })
   const resting = await line()
-  expect(resting.openerTop).toBeGreaterThanOrEqual(resting.rowBottom)
-  expect(resting.openerBottom - resting.openerTop).toBeLessThanOrEqual(44)
-  expect(resting.selectors).toBe(44)
-  expect(
-    resting.height - resting.selectors - (resting.openerBottom - resting.rowBottom),
-  ).toBeLessThanOrEqual(100)
-  expect(resting.figuresTop).toBe(resting.openerTop)
-  // A filter's reset rides the counts' line without another line, so the work
-  // does not move as a filter turns on.
+  expect(resting.view.top).toBeGreaterThanOrEqual(resting.field.bottom)
+  expect(resting.filters.top).toBe(resting.view.top)
+  expect(resting.filters.left).toBeGreaterThan(resting.view.right)
+  expect(resting.height).toBeLessThanOrEqual(100)
+  // What a filter finds and the way out of it take a line under both rows.
   await field(page).fill('MAIN')
   await expect(page.locator('.workspace-figures')).toContainText('Reset')
   const filtered = await line()
-  expect(filtered.height).toBe(resting.height)
-  expect(filtered.figuresTop).toBe(resting.figuresTop)
+  expect(filtered.field).toEqual(resting.field)
+  expect(filtered.view).toEqual(resting.view)
+  expect(filtered.figuresTop).toBeGreaterThanOrEqual(filtered.view.bottom)
+  // One line of a press's height and the step over it.
+  expect(filtered.height - resting.height).toBeLessThanOrEqual(8 + 44)
   await expectNoSilentClipping(page, 'Work bar at 390px with a filter')
 })
 

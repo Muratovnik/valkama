@@ -83,11 +83,6 @@ test('labelled controls use their row height unless the host requires a larger t
     'min-height:max(var(--size-button-row),var(--size-button-target,0px))',
   )
   declares(button, '.button', 'min-width:var(--size-button-target,auto)')
-  declares(
-    sourceCode('pages/planning/PlanningWorkspaceBar.vue'),
-    '.workspace-command',
-    '--size-button-target:var(--size-control-target)',
-  )
   declares(button, '.button', 'font:var(--font-name)')
   declares(choice, '.choice-trigger', 'min-height:var(--size-control-height)')
   // The bar gives its choice control the same height inside its own scope.

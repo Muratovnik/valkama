@@ -16,17 +16,8 @@ import type { Page } from '@playwright/test'
 import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import {
-  boardRoute,
-  cell,
-  drag,
-  expectColumnActivity,
-  lane,
-  shot,
-  sight,
-  tiles,
-} from './boardPage.ts'
-import { activity, GOAL, serve, STAGE, toggle, WORDS } from './columnFoldFixture.ts'
+import { boardRoute, cell, drag, expectColumnTotal, lane, shot, sight, tiles } from './boardPage.ts'
+import { GOAL, serve, STAGE, toggle, WORDS } from './columnFoldFixture.ts'
 import type { Move } from './columnFoldFixture.ts'
 import { test } from './test.ts'
 import { pairOnWideScreen } from './workspacePlacement.ts'
@@ -50,10 +41,9 @@ for (const locale of ['en', 'ru'] as const)
       await expect(strip).toHaveCount(1)
       await expect(board(page).locator('.work-item-column')).toHaveCount(7)
       const active = page.locator('[data-column-track][data-state="dev"] > header')
-      await expectColumnActivity(active, {
+      await expectColumnTotal(active, {
         state: { en: 'In progress', ru: 'В работе' }[locale],
         count: '1',
-        label: activity[locale],
       })
       expect(await active.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       const unfold = toggle(page, words.unfold)
@@ -191,20 +181,6 @@ for (const locale of ['en', 'ru'] as const)
       )
       // Back selects the board. A wide window keeps the card in the adjacent pane.
       await expect(page.locator('.drawer')).toBeVisible({ visible: width === 1280 })
-      await expect(page.locator('.workspace-rows')).toBeVisible()
-      const overlap = await page.locator('.workspace-commands').evaluate((menu) => {
-        const commands = menu.getBoundingClientRect()
-        return [...document.querySelectorAll('.workspace-fact')].some((fact) =>
-          [...fact.getClientRects()].some(
-            (box) =>
-              box.top < commands.bottom &&
-              box.bottom > commands.top &&
-              box.right > commands.left &&
-              box.left < commands.right,
-          ),
-        )
-      })
-      expect(overlap).toBe(false)
       await expect(stageLane).toBeVisible()
       await head
         .getByRole('button', { name: `${words.open} MAIN-604 · ${STAGE}`, exact: true })
@@ -358,15 +334,14 @@ test('a drop in its own column asks nothing, and a phone shows one column at a t
 })
 
 for (const locale of ['en', 'ru'] as const)
-  test(`activity stays beside the total on a narrower track (${locale})`, async ({ page }) => {
+  test(`the total stays beside the state on a narrower track (${locale})`, async ({ page }) => {
     await serve(page, locale, 1458)
     await page.goto(boardRoute())
     const header = page.locator('[data-column-track][data-state="dev"] > header')
     await expect(header.locator('[data-column-fold]')).toBeVisible()
-    await expectColumnActivity(header, {
+    await expectColumnTotal(header, {
       state: { en: 'In progress', ru: 'В работе' }[locale],
       count: '1',
-      label: activity[locale],
     })
   })
 
@@ -398,6 +373,39 @@ test('every column folds to its count and reopens from the keyboard', async ({ p
   await expect(cell(board(page), 'ready').locator('li[data-reference]')).toHaveCount(6)
   expect(moves).toEqual([])
 })
+
+for (const width of [1920, 1440, 390])
+  test(`a tile keeps 4px from the scrollbar, and the fold sign stands over the bar at ${width}px`, async ({
+    page,
+  }) => {
+    await serve(page, 'en', width, { done: 40 })
+    await page.goto(boardRoute())
+    const done = page.locator('[data-column-track][data-state="done"]')
+    await done.scrollIntoViewIfNeeded()
+    await expect(done.locator('li[data-reference]').first()).toBeVisible()
+    const drawn = await done.evaluate((lane) => {
+      const box = lane.querySelector<HTMLElement>('[data-column-scroll]')
+      const tile = lane.querySelector('[data-board-tile]')?.getBoundingClientRect()
+      const sign = lane.querySelector('[data-column-fold] svg')?.getBoundingClientRect()
+      if (!box || !tile || !sign) throw new Error('The lane lost a part')
+      const bar = box.offsetWidth - box.clientWidth
+      // The thumb is drawn inside its bar by a clear border of its own.
+      const inside = Number.parseFloat(
+        getComputedStyle(box, '::-webkit-scrollbar-thumb').borderLeftWidth,
+      )
+      const end = box.getBoundingClientRect().right
+      return {
+        bar,
+        gap: end - bar + inside - tile.right,
+        overflows: box.scrollHeight > box.clientHeight,
+        off: sign.left + sign.width / 2 - (end - bar / 2),
+      }
+    })
+    expect(drawn.overflows).toBe(true)
+    expect(drawn.bar).toBeGreaterThan(0)
+    expect(drawn.gap).toBeCloseTo(4, 0)
+    expect(Math.abs(drawn.off)).toBeLessThanOrEqual(0.5)
+  })
 
 test('fast scrolling reaches the entire Done archive without leaving the end between pages', async ({
   page,

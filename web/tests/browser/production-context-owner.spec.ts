@@ -5,7 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { globalScope, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope, openBoardScope } from './workspacePage.ts'
+import { openScope, scopeButton, viewButton } from './workspacePage.ts'
 
 test('The Spaces tab, rail and logo open the same overview and Back restores board shortcuts', async ({
   page,
@@ -19,13 +19,13 @@ test('The Spaces tab, rail and logo open the same overview and Back restores boa
     .filter({ hasText: 'MAIN' })
     .locator('[data-part="open-space"]')
     .click()
-  await expect(boardScope(page)).toBeVisible()
+  await expect(viewButton(page)).toBeVisible()
   const address = page.url()
   await page
     .getByRole('tablist', { name: 'Open tabs' })
     .getByRole('tab', { name: 'Spaces', exact: true })
     .click()
-  await expect(boardScope(page)).toBeHidden()
+  await expect(viewButton(page)).toBeHidden()
   const overview = page.getByRole('main', { name: 'Spaces' })
   await expect(overview).toBeVisible()
   await expect(overview.locator('[data-part="open-space"]')).toHaveCount(2)
@@ -38,22 +38,22 @@ test('The Spaces tab, rail and logo open the same overview and Back restores boa
   ]) {
     await page.goBack()
     await expect(page).toHaveURL(address)
-    await expect(boardScope(page)).toBeVisible()
+    await expect(viewButton(page)).toBeVisible()
     await entry.press('Enter')
     await expect(overview).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Spaces', selected: true })).toHaveCount(1)
   }
   await page.goBack()
   await expect(page).toHaveURL(address)
-  await expect(boardScope(page)).toBeVisible()
+  await expect(viewButton(page)).toBeVisible()
   await page.keyboard.press('/')
   await expect(page.getByRole('combobox', { name: 'Filter work' })).toBeFocused()
 })
 
-test('In the board chooser, Escape leaves the space list before the dialog', async ({ page }) => {
+test('In a report’s chooser, Escape leaves the space list before the dialog', async ({ page }) => {
   await installBackend(page, { includeEmptySpace: true })
-  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-  const dialog = await openBoardScope(page)
+  await page.goto(serializePlatformRoute({ module_id: 'decisions', scope: spaceScope }))
+  const dialog = await openScope(page)
   const picker = dialog.locator('[data-scope-choice="space"]').getByRole('combobox')
   await picker.click()
   const list = page.getByRole('listbox')
@@ -64,5 +64,5 @@ test('In the board chooser, Escape leaves the space list before the dialog', asy
   await expect(picker).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-  await expect(boardScope(page)).toBeFocused()
+  await expect(scopeButton(page)).toBeFocused()
 })

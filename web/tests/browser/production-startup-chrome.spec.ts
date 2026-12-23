@@ -23,7 +23,7 @@ import { installBackend } from './backend.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { globalScope, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope } from './workspacePage.ts'
+import { expectBoardOf } from './workspacePage.ts'
 
 /** What the chrome showed at one moment; a place that paints nothing reads as ''. */
 interface Sample {
@@ -33,8 +33,11 @@ interface Sample {
   board: boolean
   /** Each entry of the rail that is drawn, by its kind and words, at its top-left corner. */
   rail: Record<string, [number, number]>
+  /** The choice of a space, which only the bar that stands before a tab opens may show. */
   scope: string
   t: number
+  /** The open tab, which names a board by its space. */
+  tab: string
   title: string
 }
 
@@ -62,9 +65,12 @@ function sampleChrome() {
       bar: document.querySelector('.context-bar') !== null,
       board: document.querySelector('.work-item-board') !== null,
       rail,
-      scope:
-        document.querySelector('[data-scope-choice="board"]')?.getAttribute('aria-description') ??
-        words(document.querySelector('.operating-scope [role="combobox"]')),
+      scope: words(document.querySelector('.operating-scope [role="combobox"]')),
+      tab: words(
+        document.querySelector(
+          '[data-workspace-tabs] [role="tab"][aria-selected="true"] [aria-hidden="true"]:not(svg)',
+        ),
+      ),
       title: words(document.querySelector(':is(.context-bar .module-title, [data-section-name])')),
     }
     const key = JSON.stringify(next)
@@ -142,10 +148,7 @@ async function launch(
     await expect(page.locator('[data-section-name]')).toHaveText(/\S/u)
     await expect(page.locator('[data-scope-choice]')).toHaveCount(0)
   } else {
-    await expect(boardScope(page)).toHaveAccessibleDescription(scope)
-    await expect(
-      page.getByRole('tab', { selected: true, name: new RegExp(scope, 'u') }),
-    ).toBeVisible()
+    await expectBoardOf(page, scope)
   }
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
@@ -154,7 +157,7 @@ async function launch(
 }
 
 /** The values a place took, in order, each once, leaving out the frames it stood empty. */
-function shown(samples: Sample[], place: 'scope' | 'title'): string[] {
+function shown(samples: Sample[], place: 'scope' | 'tab' | 'title'): string[] {
   const values: string[] = []
   for (const sample of samples) {
     const value = sample[place]
@@ -226,8 +229,8 @@ for (const { name, address, holds, title, scope } of launches) {
     // Each is its own finding, so a run reports every one that fails.
     const titles = shown(samples, 'title')
     expect.soft(titles, 'the title').toEqual(scope === null || titles.length ? [title] : [])
+    expect.soft(shown(samples, 'tab'), 'the tab').toEqual([scope ?? title])
     const scopes = shown(samples, 'scope')
-    expect.soft(scopes.length > 0, 'whether the scope is named').toBe(scope !== null)
     expect
       .soft(
         scopes.every((value) => value.startsWith(scope ?? '')),

@@ -128,10 +128,7 @@ const surround = (target: Locator) =>
 const BARE = { background: 'rgba(0, 0, 0, 0)', border: 0, outline: 'none', shadow: 'none' }
 
 for (const locale of ['ru', 'en'] as const)
-  for (const { width, column, gap } of [
-    { width: 1280, column: true, gap: 8 + 1 + 8 },
-    { width: 390, column: false, gap: 4 },
-  ]) {
+  for (const width of [1280, 390]) {
     const at = `${locale} at ${width}`
 
     for (const waiting of [false, true])
@@ -168,8 +165,8 @@ for (const locale of ['ru', 'en'] as const)
         const [nameWords] = await drawnLines(names.first())
         const tops = [await wordsTop(names.first()), await wordsTop(label)]
         expect(tops[0]).toBeCloseTo(tops[1], 0)
-        // On the values' edge where the values share one, else right after their name.
-        expect(Math.abs(nameWords.left - holder.x) < 0.5, `${at}: one edge`).toBe(column)
+        // On the edge every value shares.
+        expect(nameWords.left, `${at}: one edge`).toBeCloseTo(holder.x, 0)
         expect(nameWords.left - labelWords.right, `${at}: beside the label`).toBeGreaterThan(7)
         expect(await surround(line)).toEqual(BARE)
         expect(await surround(names.first())).toEqual(BARE)
@@ -188,10 +185,10 @@ for (const locale of ['ru', 'en'] as const)
         await expect(drawer.locator('.card-holder-value')).toBeVisible()
         await expect(drawer.locator('.card-subscribers')).toHaveCount(0)
         const holder = await box(drawer.locator('.card-holder-value'))
-        // On this blocked card priority follows the holder directly, on a wide card across the
-        // rule with one row gap on each side: no track is left for absent subscribers.
+        // On this blocked card priority follows the holder across the rule, with one row gap on
+        // each side: no track is left for absent subscribers.
         const next = await box(drawer.locator('.card-priority-row .card-row-value'))
-        expect(next.y - holder.bottom).toBeCloseTo(gap, 0)
+        expect(next.y - holder.bottom).toBeCloseTo(8 + 1 + 8, 0)
       })
   }
 

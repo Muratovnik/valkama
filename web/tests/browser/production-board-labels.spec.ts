@@ -12,6 +12,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { centre, openBoard, openList, serve } from './boardPage.ts'
 import { drawnColours } from './contrast.ts'
+import { expectEvenLabels } from './labelInsets.ts'
 import { brief, identity, serveSpace, stateOf } from './longSpace.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -116,6 +117,24 @@ const views = [
     item: (page: Page, id: number) => page.getByRole('row').filter({ hasText: `MAIN-${id}` }),
   },
 ]
+
+for (const { view, open } of views)
+  // A list as narrow as a phone prints no labels.
+  for (const width of view === 'board' ? [1440, 390] : [1440])
+    test(`a label of the ${view} gives its words the same room on every side at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await installBackend(page)
+      await serveSpace(page, [
+        brief(301, stateOf(1), { labels: ['Handoff', 'ui'] }),
+        brief(302, stateOf(1), { labels: ['метка'] }),
+      ])
+      await open(page)
+      const faces = page.locator('[data-reference] .chip-face, tbody .chip-face')
+      await expect(faces.first()).toBeVisible()
+      await expectEvenLabels(faces, 3)
+    })
 
 for (const { view, open, item } of views)
   test(`the ${view} opens all labels and filters by a hidden label from the keyboard`, async ({

@@ -115,10 +115,10 @@ for (const width of [1280, 390])
       }
       await drawer.locator('.inspector-tabs').getByRole('tab').first().click()
 
-      // The labels row: each chip's face as tall as the «+» after it, on its top edge.
+      // The labels row: each chip is pressed across the height of the «+» after it.
       const labels = drawer.locator('.card-labels')
       expectOneRow(
-        await edges(labels.locator('.label-chip, .chip-face, .item-labels-add > button')),
+        await edges(labels.locator('.label-chip, .item-labels-add > button')),
         INLINE,
         'labels row',
       )

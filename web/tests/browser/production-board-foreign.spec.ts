@@ -1,6 +1,5 @@
 /** A foreign native state remains reachable without changing the store that owns the card. */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
 
 import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -112,11 +111,10 @@ for (const [source, width, closed] of [
     const sourceRoute = {
       module_id: 'planning',
       scope: { kind: 'space' as const, space_ref: source },
-      state: boardState(closed),
+      state: { view: 'kanban', query: 'SIDE-73', labels: 'shared' },
     }
     await page.goto(serializePlatformRoute(sourceRoute))
     const link = page.locator('.board-matches [data-reference="SIDE-73"]')
-    await reveal(page, closed)
     await expect(link).toContainText(`From Side · ${state.name}`)
     await expect(link).toBeVisible()
     await link.click()
@@ -146,21 +144,9 @@ for (const [source, width, closed] of [
     expect(parsePlatformRoute(page.url())).toEqual(sourceRoute)
   })
 
-async function reveal(page: Page, closed: boolean) {
-  if (!closed) return
-  const trigger = page.getByRole('button', { name: 'Work from other spaces (1)' })
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByText('From Side · Side completed')).toBeHidden()
-  await trigger.tap()
-  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-}
-
 function nativeName(closed: boolean) {
   return closed ? 'Side completed' : 'Side running'
 }
 function nativeCategory(closed: boolean) {
   return closed ? ('completed' as const) : ('active' as const)
-}
-function boardState(closed: boolean): Record<string, string> {
-  return closed ? { view: 'kanban' } : { view: 'kanban', query: 'SIDE-73', labels: 'shared' }
 }

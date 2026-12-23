@@ -262,10 +262,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'features/session-open/TranscriptChildren.vue <VButton> v-tooltip.detail="row.hiddenId"',
     'the full subagent identifier behind its short form in the parent conversation',
   ],
-  [
-    'widgets/work-item-views/components/ColumnActivity.vue <span> v-tooltip.detail="hint"',
-    'the difference between cards with recent work, cards at a stage and sessions that hold several cards',
-  ],
   // Both rows of an agent with no label, named by its type or by the start of its id.
   [
     'widgets/work-item-inspector/components/InspectorAgents.vue <span> v-tooltip.detail="hint"',

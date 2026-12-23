@@ -9,7 +9,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { boardRoute, expectColumnActivity, shot } from './boardPage.ts'
+import { boardRoute, expectColumnTotal, shot } from './boardPage.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { cardOf, finderAnswer, SPACE, WORKFLOW } from './served/stateNames.ts'
 import { test } from './test.ts'
@@ -98,7 +98,7 @@ test.describe('in Russian', () => {
     const track = `[data-column-track="${active?.state_id}"]`
     const headingSelector = grouped ? track : `${track} > header`
 
-    test(`the activity count leaves the state name readable in a narrow ${grouped ? 'grouped' : 'plain'} column`, async ({
+    test(`the total leaves the state name readable in a narrow ${grouped ? 'grouped' : 'plain'} column`, async ({
       page,
     }, info) => {
       await page.setViewportSize({ width: 1180, height: 844 })
@@ -106,13 +106,9 @@ test.describe('in Russian', () => {
       await page.goto(boardRoute(grouped ? { group: 'goal' } : {}))
       const heading = page.locator(headingSelector)
       await expect(heading).toHaveCount(1)
-      await expectColumnActivity(heading, {
-        state: 'В работе',
-        count: '1',
-        label: grouped ? 'Агенты: 1' : 'Агенты: ?',
-      })
+      await expectColumnTotal(heading, { state: 'В работе', count: '1' })
       await heading.scrollIntoViewIfNeeded()
-      await page.screenshot(shot(info, grouped ? 'lane-activity.png' : 'column-activity.png'))
+      await page.screenshot(shot(info, grouped ? 'lane-total.png' : 'column-total.png'))
     })
   }
 

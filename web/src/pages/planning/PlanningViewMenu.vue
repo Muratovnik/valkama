@@ -7,6 +7,8 @@
  * The graph has no grouping or sort. A list column chosen from its header stays
  * available in the sort dialog for as long as it defines the order.
  *
+ * The bar's filters stand in the default slot, between which view it is and how it is arranged.
+ *
  * A saved view keeps the address options and the full filter under a name. Choosing one
  * restores that state. Among equal views the one most recently chosen or saved is checked. Saving
  * asks for a name in a small dialog; the view checked can be deleted.
@@ -251,6 +253,7 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
         </VButton>
       </template>
     </VMenu>
+    <slot />
     <VMenu
       v-if="groups.length"
       size="compact"
@@ -326,15 +329,27 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
   display: flex;
   flex: none;
   align-items: center;
+
+  /* The step between the search, these and the action, which stand in one row. */
+  &.reach-compact-row {
+    gap: var(--space-2);
+  }
 }
 
-/* At exactly 44px between centres the next icon caught the last half-pixel of
-   a tap. Leave clearance on both sides of Sort, the middle of the three icons. */
+/* Under the search and the action, which share the row over it (`PlanningWorkspaceBar`). */
+@container workspace (width <= 624px) {
+  .view-controls {
+    flex: 1 1 100%;
+    order: 2;
+  }
+}
+
+/* Sort is the middle of the three icons. */
 .view-sort-trigger {
-  margin-inline: var(--space-1);
+  margin-inline: var(--space-reach-clearance);
 }
 
-/* Leave the full name and each icon's touch target beside the space picker. */
+/* Leave the full name and each icon's touch target beside the filters. */
 @container workspace (width < 380px) {
   .view-chevron {
     display: none;

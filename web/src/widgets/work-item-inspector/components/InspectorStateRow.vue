@@ -405,12 +405,6 @@ defineExpose({ requestMove })
 <style scoped src="./InspectorFactRows.css"></style>
 
 <style scoped>
-/* What a move asks stands under the state, across the card. */
-.card-facts:has(> .state-move-prompt) {
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-}
-
 /* A chip is as wide as what it names, not the row. */
 .card-state {
   flex: 0 0 auto;
@@ -458,8 +452,8 @@ defineExpose({ requestMove })
   font: var(--font-line);
 }
 
+/* What a move asks stands under the state, across the card. */
 .state-move-prompt {
-  flex-basis: 100%;
   grid-column: 1 / -1;
 }
 

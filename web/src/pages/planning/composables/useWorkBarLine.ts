@@ -1,11 +1,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type {
-  CensusExclusion,
-  TriageCount,
-} from '@/pages/planning/composables/usePlanningCensus.ts'
-import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
+import type { TriageCount } from '@/pages/planning/composables/usePlanningCensus.ts'
 
 import type { ClosedPeriod } from '@/entities/work-item/utils/closedPeriod.ts'
 
@@ -20,18 +16,13 @@ type LineInput = () => {
     total: number
     triage?: TriageCount | null
   }
-  /** What the current view leaves outside its columns. */
-  exclusion: CensusExclusion | null
   /** The filter differs from the empty one. */
   filtered: boolean
-  /** How the view on the stage is grouped; null for a view with no grouping. */
-  grouping: ViewGrouping | null
 }
 
 /**
  * The facts of the line under the Work bar's row, each its own words: how much of the open work
- * the filter lets through, the other spaces' cards, closed matches and the containers
- * outside a board's columns.
+ * the filter lets through, the other spaces' cards and the closed matches.
  */
 export function useWorkBarLine(input: LineInput, range: () => ClosedPeriod | undefined) {
   const { t } = useI18n()
@@ -78,12 +69,5 @@ export function useWorkBarLine(input: LineInput, range: () => ClosedPeriod | und
       ? t('workItem.filter.closedToo', { closed: matchedClosed }, matchedClosed)
       : ''
   })
-  /** The population's goals and stages that are not tiles in this board. */
-  const rows = computed(() => {
-    const { exclusion: left } = input()
-    return left?.kind === 'containers'
-      ? t('workItem.countsExclude.containers', { count: left.count, open: left.open }, left.count)
-      : ''
-  })
-  return { closed, counts, elsewhere, rows }
+  return { closed, counts, elsewhere }
 }

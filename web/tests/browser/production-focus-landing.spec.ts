@@ -7,20 +7,14 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-
-import { installBackend } from './backend.ts'
 import { listEntry, openList } from './commentListBackend.ts'
 import { LINK } from './documentBackend.ts'
 import { openFromCard, paneOf } from './documentFocusMoves.ts'
 import { openCard } from './editorPage.ts'
 import { frames } from './frames.ts'
 import { requestedShot } from './keptShots.ts'
-import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
-import { openChecklist } from './served/cardParts.ts'
 import { test } from './test.ts'
 import { talkedOn } from './threadFixtures.ts'
 
@@ -162,27 +156,6 @@ for (const input of INPUTS) {
     })
     await page.keyboard.type('A reply')
     expect(await edge()).toEqual(shown)
-  })
-
-  test(`the checklist's head takes focus from All conditions, ringed only after a key: ${input}`, async ({
-    page,
-  }) => {
-    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.setViewportSize({ width: 1280, height: 700 })
-    await installBackend(page, openChecklist)
-    await page.goto(
-      serializePlatformRoute({
-        module_id: 'planning',
-        scope: spaceScope,
-        entity: planningWorkItemEntity(workItemRef),
-      }),
-    )
-    const drawer = page.locator('.drawer')
-    await expect(drawer).toHaveCSS('transform', 'none')
-    await expect(drawer.locator('.next-step-text')).toHaveText('The step number 3')
-    await act(drawer.getByRole('button', { name: 'All conditions', exact: true }), input)
-    expect(await landing(page, drawer.locator('.checklist-head'), input)).toEqual(RING_AFTER[input])
   })
 
   test(`why a send failed takes focus, ringed only after a key: ${input}`, async ({ page }) => {

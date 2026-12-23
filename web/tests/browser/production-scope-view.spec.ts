@@ -23,7 +23,13 @@ import {
   SECOND_TITLE,
   serveTwoSpaces,
 } from './twoSpaces.ts'
-import { boardScope, openBoardScope, viewButton, visibleWorkspace } from './workspacePage.ts'
+import {
+  expectBoardOf,
+  openScope,
+  openSpaceBoard,
+  viewButton,
+  visibleWorkspace,
+} from './workspacePage.ts'
 
 /** The address of a module in the second space, with nothing after it. */
 const secondAddress = (module: string) =>
@@ -46,34 +52,13 @@ for (const view of ['graph', 'list'] as const) {
     await serveTwoSpaces(page)
     await page.goto(firstSpace({ view }))
     await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
-    await chooseScope(page, SECOND_TITLE)
+    await openSpaceBoard(page, SECOND_TITLE)
     await inSecond(page)
     await expectEmptyView(page, view)
     expect(addressState(page)).toEqual({ view })
-  })
 
-  test(`the ${view} stays open through all spaces, whichever way back is taken`, async ({
-    page,
-  }) => {
-    await serveTwoSpaces(page)
-    await page.goto(firstSpace({ view }))
-    await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
-
-    await chooseScope(page, 'All spaces')
-    const second = visibleWorkspace(page)
-      .locator('.portfolio-space')
-      .filter({ hasText: SECOND_TITLE })
-    await second.getByRole('button', { name: /Open space/iu }).click()
-    await inSecond(page)
-    await expectEmptyView(page, view)
-
-    await chooseScope(page, 'All spaces')
-    await expect(visibleWorkspace(page).locator('.portfolio-space')).toHaveCount(2)
-    await visibleWorkspace(page)
-      .getByRole('article')
-      .filter({ hasText: spaceRef.space_key })
-      .locator('[data-part="open-space"]')
-      .click()
+    // And back, by the same page of spaces.
+    await openSpaceBoard(page, spaceRef.space_key)
     await expect(visibleWorkspace(page).locator(SURFACES[view])).toBeVisible()
     expect(addressState(page)).toEqual({ view })
   })
@@ -91,7 +76,7 @@ test('the board’s grouping stays from one space to another', async ({ page }) 
     await expect(page.getByRole('menu')).toHaveCount(0)
   }
   await grouped()
-  await chooseScope(page, SECOND_TITLE)
+  await openSpaceBoard(page, SECOND_TITLE)
   await inSecond(page)
   await grouped()
   expect(addressState(page)).toEqual({ group: 'goal' })
@@ -130,7 +115,7 @@ for (const [view, width] of [
     await expect(drawnView.first()).toBeVisible()
     const before = await bar.boundingBox()
 
-    await chooseScope(page, SECOND_TITLE)
+    await openSpaceBoard(page, SECOND_TITLE)
     await inSecond(page)
     // The same bar, where it was, with the view, the grouping on the board and the filter.
     await expect(bar).toBeVisible()
@@ -156,7 +141,7 @@ test('the board stays the board, with nothing in the address', async ({ page }) 
   await serveTwoSpaces(page)
   await page.goto(firstSpace())
   await expect(page.locator('.work-item-board')).toBeVisible()
-  await chooseScope(page, SECOND_TITLE)
+  await openSpaceBoard(page, SECOND_TITLE)
   await expect(page).toHaveURL(secondAddress('planning'))
   await expectEmptyView(page, 'kanban')
 })
@@ -167,14 +152,17 @@ test('a filter and a chain stay with their space, and Back finds them there', as
   const left = firstSpace(state)
   await page.goto(left)
   await expect(page.getByRole('combobox', { name: 'Filter work' })).toHaveValue('gateway')
-  await chooseScope(page, SECOND_TITLE)
+  await openSpaceBoard(page, SECOND_TITLE)
   await inSecond(page)
   expect(addressState(page)).toEqual({ view: 'list' })
   await expect(page.getByRole('combobox', { name: 'Filter work' })).toHaveValue('')
 
+  // Back passes the page of spaces the way there went through.
+  await page.goBack()
+  await expect(visibleWorkspace(page).locator('.portfolio-space')).toHaveCount(2)
   await page.goBack()
   await expect(page).toHaveURL(left)
-  await expect(boardScope(page)).toHaveAccessibleDescription(spaceRef.space_key)
+  await expectBoardOf(page, spaceRef.space_key)
   await expect(page.getByRole('combobox', { name: 'Filter work' })).toHaveValue('gateway')
   expect(addressState(page)).toEqual(state)
 })
@@ -191,7 +179,7 @@ test('a card closed before the move stays closed', async ({ page }) => {
   await expect(page.locator('.drawer')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.drawer')).toHaveCount(0)
-  await chooseScope(page, SECOND_TITLE)
+  await openSpaceBoard(page, SECOND_TITLE)
   await inSecond(page)
   await expect(page.locator('.drawer')).toHaveCount(0)
   expect(new URL(page.url()).searchParams.get('entity')).toBeNull()
@@ -220,14 +208,14 @@ for (const { locale, tab, shared, space } of [
       await participation.click()
       const sharedValues = page.getByRole('radio', { name: shared, exact: true })
       await expect(sharedValues).toBeChecked()
-      await chooseScope(page, spaceRef.space_key, 'section')
+      await chooseScope(page, spaceRef.space_key)
       await expect(
         page.getByRole('radio', { name: `${space} ${spaceRef.space_key}` }),
       ).toBeChecked()
       await sharedValues.click()
       await expect(sharedValues).toBeChecked()
 
-      await chooseScope(page, SECOND_TITLE, 'section')
+      await chooseScope(page, SECOND_TITLE)
       await expect(participation).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('radio', { name: `${space} ${SECOND_KEY}` })).toBeChecked()
       await expect(
@@ -255,10 +243,10 @@ for (const module_id of ['analytics', 'decisions', 'volumes'] as const)
     await page.setViewportSize({ width: 1280, height: 800 })
     await installBackend(page)
     await page.goto(serializePlatformRoute({ module_id, scope: spaceScope }))
-    const inSpace = await openBoardScope(page, 'section')
+    const inSpace = await openScope(page)
     await expect(inSpace.getByRole('group', { name: 'Space actions' })).toBeVisible()
     await page.goto(serializePlatformRoute({ module_id, scope: globalScope }))
-    const everywhere = await openBoardScope(page, 'section')
+    const everywhere = await openScope(page)
     await expect(everywhere.locator('[data-scope-choice="space"]')).toBeVisible()
     await expect(everywhere.getByRole('group')).toHaveCount(0)
   })

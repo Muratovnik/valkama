@@ -75,10 +75,8 @@ test('`/` from the page comes to the field and opens the menu', async ({ page })
 
 test('Tab reaches the field without opening the menu, and ↓ opens it', async ({ page }) => {
   await board(page)
-  await page.getByRole('button', { name: 'Saved views', exact: true }).focus()
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Space and project' })).toBeFocused()
-  await page.keyboard.press('Tab')
+  await page.locator('[data-workspace-view]').focus()
+  await page.keyboard.press('Shift+Tab')
   await expect(field(page)).toBeFocused()
   await expanded(page, 'false')
   await page.keyboard.press('ArrowDown')
@@ -291,7 +289,10 @@ test('a press in the open field keeps the menu; a press elsewhere closes it', as
   await field(page).press('ArrowDown')
   await field(page).click()
   await expanded(page, 'true')
-  await page.locator('.workspace-stage').click({ position: { x: 4, y: 4 } })
+  // The menu opens under the field at the bar's start, so the stage's far corner is outside it.
+  const stage = page.locator('.workspace-stage')
+  const width = await stage.evaluate((node) => node.clientWidth)
+  await stage.click({ position: { x: width - 4, y: 4 } })
   await expanded(page, 'false')
 
   // The view's menu stands beside it, and a press there is not a press in the menu.

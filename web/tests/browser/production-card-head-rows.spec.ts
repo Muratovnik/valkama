@@ -1,10 +1,9 @@
 /**
  * The head of a card as labelled rows, in the built application, in the registry's order
  * (`FACET_ORDER`): the priority, the state, the labels, who is on it with the action about
- * them, and the parent, each named with its value on the name's line. On a wide card the names
- * stand in one column and people under a rule; on a narrow one the named facts follow one another
- * along the line. The facts stood as one run of chips the owner read as tags, work, status,
- * priority and the next task mixed together.
+ * them, and the parent, one under another at every width, each named with its value on the
+ * name's line. The names stand in one column and people under a rule. The facts stood as one run
+ * of chips the owner read as tags, work, status, priority and the next task mixed together.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -38,8 +37,8 @@ const GROUP_GAP = 2 * ROW_GAP + 1
 const ROW_HEIGHT = 36
 const WIDE = 1280
 const PHONE = 390
-/** Between the five facts, the holder's after the labels: a phone's run of them has no rule. */
-const GAPS = { [WIDE]: [ROW_GAP, ROW_GAP, GROUP_GAP, ROW_GAP], [PHONE]: [4, 4, 4, 4] }
+/** Between the five facts, the holder's after the labels. */
+const GAPS = [ROW_GAP, ROW_GAP, GROUP_GAP, ROW_GAP]
 const BLOCKED_ROWS = ['Состояние', 'Ответственный', 'Приоритет', 'Метки']
 
 interface Opened {
@@ -132,10 +131,8 @@ async function expectWaitSpacing(drawer: Locator) {
   const holder = await box(row(drawer, 'Ответственный').value)
   expect(reason.y - state.bottom).toBeCloseTo(8, 0)
   expect(holder.y - reason.bottom).toBeCloseTo(12, 0)
-  // Under the state's value where values share an edge, else from the card's own.
-  const name = await box(row(drawer, 'Состояние').label)
-  const area = await box(drawer)
-  expect(reason.x).toBeCloseTo(area.width >= 960 ? state.x : name.x, 0)
+  // Under the state's value, on the edge the values share.
+  expect(reason.x).toBeCloseTo(state.x, 0)
   return reason.height
 }
 
@@ -217,12 +214,12 @@ for (const width of [WIDE, PHONE] as const) {
     const labels = await Promise.all(names.map((name) => box(row(drawer, name).label)))
     for (const [index, value] of values.entries()) {
       expect(value.height, names[index]).toBe(ROW_HEIGHT)
-      // Every value starts at one edge, however long its name; on a phone it follows the name.
-      const start = new Map([[WIDE, values[0].x]]).get(width) ?? labels[index].right + 7
-      expect(Math.abs(value.x - start), names[index]).toBeLessThanOrEqual(1)
+      // Every value starts at one edge, however long its name, and after the longest of them.
+      expect(Math.abs(value.x - values[0].x), names[index]).toBeLessThanOrEqual(1)
+      expect(value.x - labels[index].right, names[index]).toBeGreaterThanOrEqual(8)
     }
     const gaps = values.slice(1).map((value, index) => value.y - values[index].bottom)
-    expect(gaps.map((gap) => Math.round(gap))).toEqual(GAPS[width])
+    expect(gaps.map((gap) => Math.round(gap))).toEqual(GAPS)
     // Each name stands on its value's line, in the quiet ink.
     const quiet = await tokenInk(page, '--color-text-muted')
     for (const name of names) {
@@ -303,7 +300,7 @@ for (const width of [WIDE, PHONE] as const) {
     ])
     const holderBox = await box(holder.value)
     const labelsEnd = await bottomOf(row(drawer, 'Метки').value)
-    expect(holderBox.y - labelsEnd).toBeCloseTo(GAPS[width][2], 0)
+    expect(holderBox.y - labelsEnd).toBeCloseTo(GROUP_GAP, 0)
     expect(holderBox.height).toBe(ROW_HEIGHT)
   })
 }

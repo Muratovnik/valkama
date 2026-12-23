@@ -1,10 +1,9 @@
 import { createPinia, setActivePinia } from 'pinia'
 /**
  * Every number above the stage counts one population: the space, or a chain
- * with its root. A view that draws fewer items says what it leaves out, so the
- * reader can add the numbers on screen up to the counts line; the grouped
- * board's goals are said by its lanes, not by the bar. The filter is the
- * workspace's: every view's `filter` event reaches it, and the address keeps it.
+ * with its root. What the board has no column for is said only where a filter found
+ * it. The filter is the workspace's: every view's `filter` event reaches it, and the
+ * address keeps it.
  */
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
 
@@ -203,7 +202,7 @@ describe('one population above the stage', () => {
   })
 
   it.each(['none', 'goal', 'stage', 'project'] as const)(
-    'keeps a foreign native state reachable in the %s board, with and without a filter',
+    'shows a foreign native state above the %s board only where a filter found it',
     async (grouping) => {
       const other_space = { key: 'SIDE', name: 'Side' }
       const state_id = '71111111-0000-4000-8000-000000000211'
@@ -215,30 +214,21 @@ describe('one population above the stage', () => {
       const wrapper = workspace({ grouping, model: { ...model, work_items: [...space, row] } })
       try {
         await flushPromises()
-        const summary = 'Work from other spaces (1)'
-        const trigger = getButton(wrapper, summary)
-        expect(trigger.attributes('aria-expanded')).toBe('false')
-        await trigger.trigger('click')
-        await flushPromises()
-        const reference = wrapper.get('button[data-reference="SIDE-73"]')
-        expect(reference.isVisible()).toBe(true)
-        expect(reference.text()).toContain('From Side')
-        expect(countsLine(wrapper)).not.toContain('from other spaces')
+        expect(wrapper.find('[data-reference="SIDE-73"]').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('Work from other spaces')
         expect(wrapper.find('[data-lane="space:SIDE"]').exists()).toBe(false)
         await wrapper.get('input[role="combobox"]').setValue('SIDE-73')
         const match = wrapper.get('button[data-reference="SIDE-73"]')
         expect(match.isVisible()).toBe(true)
+        expect(match.text()).toContain('From Side')
         expect(countsLine(wrapper)).toContain('1 from other spaces')
         expect(wrapper.findAll('[data-reference="SIDE-73"]')).toHaveLength(1)
-        expect(countsLine(wrapper)).not.toContain('Goals and stages')
         await match.trigger('click')
         expect(wrapper.emitted('open')).toEqual([['SIDE-73']])
         expect(wrapper.get('input[role="combobox"]').element).toHaveProperty('value', 'SIDE-73')
         const aligned = boardItem(74, 'todo', { other_space, reference: 'SIDE-74' })
         const work_items = [...space, row, aligned]
         await wrapper.setProps({ model: { ...model, work_items }, routeState: {} })
-        expect(wrapper.text()).toContain(summary)
-        expect(countsLine(wrapper)).toContain('2 from other spaces')
         for (const view of ['list', 'graph'] as const) {
           await wrapper.setProps({ view })
           expect(countsLine(wrapper)).toContain('2 from other spaces')
@@ -288,7 +278,7 @@ describe('one population above the stage', () => {
   it('gives the chain chip the number the counts line says, the board drawing its members', () => {
     const wrapper = workspace({ chain: chain() })
     expect(wrapper.get('.workspace-chip').text()).toBe('With discoveries · MAIN-1 · 3')
-    expect(countsLine(wrapper)).toBe('3 open of 3 · Goals and stages outside columns: 1 (1 open)')
+    expect(countsLine(wrapper)).toBe('3 open of 3')
     // The board draws the members: the root goal is under way, and a goal under way is no
     // tile (`standsAsTile`).
     const tiles = wrapper
@@ -330,13 +320,13 @@ describe('one population above the stage', () => {
     wrapper.unmount()
   })
 
-  it('says how many goals the grouped board draws as rows, and counts the rest in its columns', () => {
+  it('counts in the grouped board’s columns all but the goals that head its lanes', () => {
     const wrapper = workspace({ grouping: 'goal' })
-    expect(countsLine(wrapper)).toBe('5 open of 7 · Goals and stages outside columns: 2 (1 open)')
+    expect(countsLine(wrapper)).toBe('5 open of 7')
     const totals = wrapper.findAll('[data-column-total]')
     expect(totals).toHaveLength(boardWorkflow.states.length)
     const columns = totals.reduce((sum, count) => sum + Number(count.text()), 0)
-    // Two goals head lanes: the number the lanes' own head is to say.
+    // Two goals head lanes.
     expect(columns + 2).toBe(7)
   })
 
@@ -346,14 +336,10 @@ describe('one population above the stage', () => {
     // MAIN-1 heads a lane; MAIN-10 to MAIN-13 are tiles; all five are open.
     const line = wrapper.get('.workspace-figures')
     expect(line.get('.workspace-fact').text()).toBe('5 of 5 open')
-    expect(line.get('.workspace-rows').text()).toBe(
-      '· Goals and stages outside columns: 1 (1 open)',
-    )
     expect(line.findAll('button').map((button) => button.text())).toEqual([
       'First · Backlog',
       'Reset',
     ])
-    expect(wrapper.find('.workspace-left-out').exists()).toBe(false)
   })
 
   it('keeps multiple outside matches together and the first tile reachable', async () => {
@@ -392,18 +378,13 @@ describe('one population above the stage', () => {
     },
   )
 
-  it('promises no groups for the whole-space graph, which draws its parents as frames', () => {
-    const wrapper = workspace({ view: 'graph' })
-    expect(countsLine(wrapper)).toBe('5 open of 7')
-    expect(wrapper.find('.workspace-left-out').exists()).toBe(false)
-  })
-
-  it('names containers omitted by flat and project columns, while the list and graph draw them', async () => {
+  it('counts goals and stages with the work in every view, whether it draws them or not', async () => {
     for (const grouping of ['none', 'project'] as const) {
-      expect(countsLine(workspace({ view: 'kanban', grouping }))).toBe(
-        '5 open of 7 · Goals and stages outside columns: 2 (1 open)',
-      )
+      const board = workspace({ view: 'kanban', grouping })
+      expect(countsLine(board)).toBe('5 open of 7')
+      expect(board.text()).not.toContain('outside columns')
     }
+    expect(countsLine(workspace({ view: 'graph' }))).toBe('5 open of 7')
     const list = workspace({ view: 'list' })
     expect(countsLine(list)).toBe('5 open of 7')
     expect(await goalSpent(list)).toBe('Spent 2\u{A0}h · 30K tokens')

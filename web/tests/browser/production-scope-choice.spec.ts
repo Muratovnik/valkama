@@ -1,10 +1,11 @@
 /**
- * The scope choice of the context bar: «All spaces», then a space, then — in a space with
- * more than one project — one of its projects, a project of another space standing there
- * with its space's key. What is chosen is what the board, the list and the graph show. An
- * address in the retired form, which named a project, opens nothing: it says so and offers
- * the choice of a space, and carries nothing of itself over. A space's saved views stay
- * with the space whatever the scope narrows to.
+ * What the work views and a report show, and where it is chosen. A board has no choice of its
+ * own: the page of spaces opens it, whole or narrowed to one of its projects, and the narrowed
+ * one says so and gives the whole space back. A report's button offers «All spaces», then a
+ * space, then — in a space with more than one project — one of its projects, a project of
+ * another space standing there with its space's key. An address in the retired form, which
+ * named a project, opens nothing: it says so and offers the choice of a space, and carries
+ * nothing of itself over. A space's saved views stay with the space, narrowed or not.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -33,7 +34,7 @@ import {
 import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
 import { listed } from './savedViewsPage.ts'
 import { test } from './test.ts'
-import { boardScope, openBoardScope, visibleWorkspace } from './workspacePage.ts'
+import { openScope, scopeButton, visibleWorkspace } from './workspacePage.ts'
 
 const SECOND_PROJECT = 'second-project'
 const SIDE = { data_scope_id: dataScopeId, space_key: 'SIDE' }
@@ -128,14 +129,47 @@ async function choose(trigger: ReturnType<typeof spaceChoice>, page: Page, name:
   await expect(page.getByRole('listbox')).toHaveCount(0)
 }
 
+/** A board of the first space, whole or narrowed to one project, and the filter it opens with. */
+const boardOf = (project?: string, state?: Record<string, string>) =>
+  serializePlatformRoute({
+    module_id: 'planning',
+    scope: { ...spaceScope, ...(project ? { project_ref: { project_id: project } } : {}) },
+    state,
+  })
+const REPORT = serializePlatformRoute({ module_id: 'decisions', scope: spaceScope })
+
 for (const lang of ['en', 'ru']) {
   const all = lang === 'ru' ? 'В MAIN' : 'In MAIN'
   const from = lang === 'ru' ? 'Из SIDE' : 'From SIDE'
   const across = lang === 'ru' ? 'В MAIN · из SIDE' : 'In MAIN · from SIDE'
   const create = lang === 'ru' ? 'Новая задача' : 'New task'
+  const chip = lang === 'ru' ? 'Проект: Side project' : 'Project: Side project'
+  const inSide = lang === 'ru' ? 'Новая задача в SIDE' : 'New task in SIDE'
 
-  for (const width of [1440, 1024, 720, 390]) {
-    test(`project origin and creation payload, ${lang} at ${width}`, async ({ page }) => {
+  for (const width of [1440, 390])
+    test(`a report says where each project comes from, ${lang} at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await serveScopes(page, lang)
+      await page.goto(REPORT)
+      await openScope(page)
+      await expect(projectChoice(page)).toContainText(all)
+      await projectChoice(page).click()
+      const side = page.getByRole('option', { name: /Side project/u })
+      await expect(side).toContainText(across)
+      await requestedShot(page, `project-origin-${lang}-${width}`)
+      await side.click()
+      await expect(scopeButton(page)).toHaveAccessibleName(/MAIN · Side project$/u)
+      await openScope(page)
+      await expect(projectChoice(page)).toContainText(across)
+      await expect(spaceChoice(page)).toContainText('MAIN')
+      await page.keyboard.press('Escape')
+      await expect(scopeButton(page)).toBeFocused()
+    })
+
+  for (const width of [1440, 1024, 720, 390])
+    test(`new work goes to the project the board is narrowed to, by its address or its filter, ${lang} at ${width}`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 900 })
       await serveScopes(page, lang)
       const sent: Record<string, unknown>[] = []
@@ -143,35 +177,23 @@ for (const lang of ['en', 'ru']) {
         sent.push(route.request().postDataJSON() as Record<string, unknown>)
         return route.fulfill({ json: { ...workItem, reference: 'SIDE-264' } })
       })
-      await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-      await openBoardScope(page)
-      await expect(projectChoice(page)).toContainText(all)
-      await projectChoice(page).click()
-      const side = page.getByRole('option', { name: /Side project/u })
-      await expect(side).toContainText(across)
-      await requestedShot(page, `project-origin-${lang}-${width}`)
-      await side.click()
-      await expect(boardScope(page)).toHaveAccessibleDescription('MAIN · Side project')
-      await openBoardScope(page)
-      await expect(projectChoice(page)).toContainText(across)
-      await expect(spaceChoice(page)).toContainText('MAIN')
-      await page.keyboard.press('Escape')
-      await expect(boardScope(page)).toBeFocused()
-      const reset = page.getByRole('button', {
-        name: lang === 'ru' ? 'Все проекты' : 'All projects',
-        exact: true,
-      })
-      await expect(reset).toBeVisible()
-      await reset.click()
-      await openBoardScope(page)
-      await expect(projectChoice(page)).toContainText(all)
-      await choose(projectChoice(page), page, /Side project/u)
-      await expect(reset).toBeVisible()
-      await page.getByRole('button', { name: create, exact: true }).click()
       const dialog = page.getByRole('dialog')
-      await expect(dialog).toHaveAccessibleName(
-        lang === 'ru' ? 'Новая задача в SIDE' : 'New task in SIDE',
-      )
+      const openForm = page.getByRole('button', { name: create, exact: true })
+      await page.goto(boardOf('side-project'))
+      const narrowed = visibleWorkspace(page).getByText(chip, { exact: true })
+      await expect(narrowed).toBeInViewport({ ratio: 1 })
+      await openForm.click()
+      await expect(dialog).toHaveAccessibleName(inSide)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await narrowed.click()
+      await expect(page).toHaveURL(new RegExp(`/space/${dataScopeId}/MAIN$`, 'u'))
+      await expect(narrowed).toHaveCount(0)
+
+      // The whole space, its filter letting through that one project.
+      await page.goto(boardOf(undefined, { proj: 'side-project' }))
+      await openForm.click()
+      await expect(dialog).toHaveAccessibleName(inSide)
       const project = dialog.getByRole('combobox', {
         name: lang === 'ru' ? 'Проект' : 'Project',
         exact: true,
@@ -200,25 +222,18 @@ for (const lang of ['en', 'ru']) {
       const target = { space_ref: SIDE, reference: 'SIDE-264', writable: true }
       await expect(page).toHaveURL(serializePlatformRoute(planningTargetRoute(target)))
     })
-  }
 }
 
-function expectScopeNearFilter(width: number, trigger: DOMRect, field: DOMRect) {
-  // A phone keeps the space beside the view and gives the filter the next row.
-  // In either layout the two controls stay within one compact gap.
-  const gap = 8
-  if (width === 390) {
-    expect(trigger.bottom).toBeLessThan(field.top)
-    expect(field.top - trigger.bottom).toBeLessThanOrEqual(gap)
-    expect(trigger.left - field.right).toBeLessThanOrEqual(gap)
-  } else {
-    expect(trigger.right).toBeLessThan(field.left)
-    expect(field.left - trigger.right).toBeLessThanOrEqual(gap)
-    expect(
-      Math.abs(trigger.y + trigger.height / 2 - field.y - field.height / 2),
-    ).toBeLessThanOrEqual(1)
+test('new work with several projects in the filter, or an unknown one, stays with the space', async ({
+  page,
+}) => {
+  await serveScopes(page, 'en')
+  for (const project of [`side-project,${projectId}`, 'retired-project', '%-side-project']) {
+    await page.goto(boardOf(undefined, { proj: project }))
+    await page.getByRole('button', { name: 'New task', exact: true }).click()
+    await expect(page.getByRole('dialog'), project).toHaveAccessibleName('New task')
   }
-}
+})
 
 for (const width of [1280, 760, 390]) {
   test.describe(`at ${width}px`, () => {
@@ -227,7 +242,7 @@ for (const width of [1280, 760, 390]) {
     })
 
     for (const view of ['kanban', 'list', 'graph'] as const) {
-      test(`the ${view} shows the work of the scope chosen, space and then project`, async ({
+      test(`the ${view} shows the work of the space, and of the one project it is narrowed to`, async ({
         page,
       }) => {
         const { reads } = await serveScopes(page)
@@ -243,54 +258,36 @@ for (const width of [1280, 760, 390]) {
           .filter({ hasText: 'MAIN' })
           .locator('[data-part="open-space"]')
           .click()
-        await expect(boardScope(page)).toHaveAccessibleDescription('MAIN')
         await expect(heading).toHaveCount(0)
         const surface = visibleWorkspace(page).locator(SURFACES[view])
         await expect(surface).toContainText(workItem.title)
         await expect(surface).toContainText(blockedWorkItem.title)
-        await openBoardScope(page)
-        await expect(projectChoice(page)).toContainText('Все проекты')
+        // A board chooses no scope of its own.
+        await expect(page.locator('[data-scope-choice]')).toHaveCount(0)
         expect(reads.at(-1)).toBeNull()
         await requestedShot(page, `scope-space-${view}-${width}`)
 
-        await choose(projectChoice(page), page, /Second project/u)
-        await expect(page).toHaveURL(
-          new RegExp(
-            `/modules/planning/space/${dataScopeId}/MAIN/project/${SECOND_PROJECT}(\\?|$)`,
-            'u',
-          ),
-        )
+        await page.goto(boardOf(SECOND_PROJECT, { view }))
         await expect(surface).toContainText(blockedWorkItem.title)
         await expect(surface).not.toContainText(workItem.title)
         expect(reads.at(-1)).toBe(SECOND_PROJECT)
 
-        // Returning to the whole space restores its own unfiltered read.
-        const readsBeforeReturn = [...reads]
-        await expect(boardScope(page)).toHaveAccessibleDescription('MAIN · Second project')
-        await openBoardScope(page)
-        await choose(projectChoice(page), page, /Все проекты/u)
+        // The chip gives the whole space back, in the view the reader is in.
+        await visibleWorkspace(page).getByText('Проект: Second project', { exact: true }).click()
+        await expect(page).toHaveURL(new RegExp(`/space/${dataScopeId}/MAIN(\\?|$)`, 'u'))
         await expect(surface).toContainText(workItem.title)
         await expect(surface).toContainText(blockedWorkItem.title)
-        await openBoardScope(page)
-        await expect(projectChoice(page)).toContainText('Все проекты')
-        expect(reads).toEqual(readsBeforeReturn)
+        expect(reads.at(-1)).toBeNull()
       })
     }
 
-    test('the scope stays next to the filter and stacks both choices in one dialog', async ({
-      page,
-    }) => {
+    test('a report’s button stacks both choices in one dialog', async ({ page }) => {
       await serveScopes(page)
-      await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-      const scope = boardScope(page)
-      const filter = page.getByRole('combobox', { name: 'Фильтр работы' })
-      await expect(scope).toHaveAccessibleName('Пространство и проект')
-      await expect(filter).toBeInViewport()
+      await page.goto(REPORT)
+      const scope = scopeButton(page)
+      await expect(scope).toHaveAccessibleName(/^Пространство и проект: MAIN/u)
       const box = (locator: typeof scope) =>
         locator.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect)
-      const trigger = await box(scope)
-      const field = await box(filter)
-      expectScopeNearFilter(width, trigger, field)
       await scope.press('Enter')
       await expect(spaceChoice(page)).toBeVisible()
       await expect(projectChoice(page)).toBeVisible()
@@ -308,8 +305,8 @@ for (const width of [1280, 760, 390]) {
       page,
     }) => {
       await serveScopes(page)
-      await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-      await openBoardScope(page)
+      await page.goto(REPORT)
+      await openScope(page)
       await expect(spaceChoice(page)).toContainText('MAIN')
       await projectChoice(page).click()
       const side = page.getByRole('option', { name: /Side project/u })
@@ -319,8 +316,8 @@ for (const width of [1280, 760, 390]) {
 
       // A space with one project has nothing to narrow.
       await choose(spaceChoice(page), page, /^SIDE/u)
-      await expect(page).toHaveURL(new RegExp(`/modules/planning/space/${dataScopeId}/SIDE`, 'u'))
-      await openBoardScope(page)
+      await expect(page).toHaveURL(new RegExp(`/modules/decisions/space/${dataScopeId}/SIDE`, 'u'))
+      await openScope(page)
       await expect(spaceChoice(page)).toContainText('SIDE')
       await expect(projectChoice(page)).toHaveCount(0)
     })
@@ -351,15 +348,17 @@ for (const width of [1280, 760, 390]) {
         const views = { [place]: [{ name: 'Columns', state: { view: 'kanban', group: 'goal' } }] }
         localStorage.setItem('valkama-settings', JSON.stringify({ views }))
       }, `${dataScopeId}:MAIN`)
-      await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-      await expect(visibleWorkspace(page).locator('[data-reference]').first()).toBeVisible()
-      expect(await listed(page, 'ru')).toEqual(['Columns'])
-      await openBoardScope(page)
-      await choose(projectChoice(page), page, /Second project/u)
-      await expect(visibleWorkspace(page).locator('[data-reference]').first()).toBeVisible()
-      expect(await listed(page, 'ru')).toEqual(['Columns'])
-      await openBoardScope(page)
-      await choose(spaceChoice(page), page, /^SIDE/u)
+      for (const project of [undefined, SECOND_PROJECT]) {
+        await page.goto(boardOf(project))
+        await expect(visibleWorkspace(page).locator('[data-reference]').first()).toBeVisible()
+        expect(await listed(page, 'ru')).toEqual(['Columns'])
+      }
+      await page.goto(
+        serializePlatformRoute({
+          module_id: 'planning',
+          scope: { kind: 'space', space_ref: SIDE },
+        }),
+      )
       expect(await listed(page, 'ru')).toEqual([])
     })
   })
@@ -376,8 +375,8 @@ test('scrolling to external projects keeps neighbouring names readable', async (
     space_key: 'SIDE',
   }))
   await installBackend(page, { contextSpaces: [{ ...main, other_space_projects }] })
-  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
-  await openBoardScope(page)
+  await page.goto(REPORT)
+  await openScope(page)
   await projectChoice(page).click()
   const last = page.getByRole('option', { name: /Linked 23/u })
   await last.scrollIntoViewIfNeeded()

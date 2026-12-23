@@ -760,8 +760,6 @@ export const ru = {
     },
     viewLabel: 'Представление',
     countsExclude: {
-      containers: 'Цели и этапы вне колонок: {count} (открытых: {open})',
-      otherSpaces: 'Задачи из других пространств ({count})',
       fromSpace: 'Из пространства {space} · {state}',
     },
     ...boardMessages.ru,

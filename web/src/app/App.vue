@@ -634,9 +634,8 @@ const { resumeScope } = usePlatformEntryRestore({
                 {{ moduleName(tab.manifest) }}
               </h1>
               <AppContextBar
-                v-if="isBoard(tab.route) || (inlineTarget(tab.key) && !hidesScopes(tab.route))"
-                :says-scope="!isBoard(tab.route)"
-                :title="moduleName(tab.manifest, isBoard(tab.route))"
+                v-if="inlineTarget(tab.key) && !hidesScopes(tab.route)"
+                :title="moduleName(tab.manifest)"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
                 :title-in-tab="compact"

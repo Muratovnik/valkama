@@ -255,11 +255,7 @@
   }
 
   .label-chip.filters {
-    min-block-size: 1lh;
-  }
-
-  .chip-face {
-    padding: 0 var(--space-1);
+    min-block-size: var(--size-chip-face);
   }
 
   &:is([data-surface='list'], :has(.label-disclosure[aria-expanded='true'])) {
@@ -347,7 +343,7 @@
 
 /* The box is what a pointer hits and the face is what is drawn: a button keeps
    the 28px a line of content may spend on a target, and the chip inside it
-   stays the height of its text, as a chip that only names a label does. */
+   stays its own height (`--size-chip-face`), as a chip that only names a label does. */
 .label-chip {
   /* Above a stretched open target drawn earlier in the same container. */
   position: relative;
@@ -377,11 +373,14 @@
   }
 }
 
-/* The words stand in the middle of the face, the same room at either end, on one line
-   (`.one-line`). */
+/* The words stand in the middle of the face with the same room on every side, on one line
+   (`.one-line`). A line of text already holds about 3px over its capitals and under their foot,
+   so the face adds to it only what brings that room up to the one at the ends: padding of one
+   number around the line drew the words closer to the top and the bottom than to the ends. */
 .chip-face {
   max-width: 100%;
-  padding: var(--space-hair) var(--space-2);
+  padding-block: calc(var(--size-chip-face) / 2 - 0.5lh);
+  padding-inline: var(--space-1);
   background: var(--color-chip-face);
   border-radius: var(--radius-status);
 
@@ -399,13 +398,6 @@
     outline: 1px solid;
     outline-offset: -1px;
   }
-}
-
-/* A chip standing alone, outside a run of marks — the card's labels row — is drawn as tall
-   as the 28px it is pressed across, so it stands at the height of the «+» after it. A face
-   as tall as its words stood 9px short of that button inside the same row. */
-.label-chip.filters:not(.facet-chip) > .chip-face {
-  padding-block: calc(var(--size-control-inline) / 2 - 0.5lh);
 }
 
 /* The finder's detail is one line, and its run keeps to it: a state's name, the space's own

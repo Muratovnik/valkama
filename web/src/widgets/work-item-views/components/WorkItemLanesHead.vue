@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
  * their own. Each column offers folding after its count, and a folded one stands here
  * as its narrow strip (`WorkItemColumnFold`), its chevron and its count.
  */
-import ColumnActivity from '@/widgets/work-item-views/components/ColumnActivity.vue'
+import ColumnTotal from '@/widgets/work-item-views/components/ColumnTotal.vue'
 import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemColumnFold.vue'
 
 import type { WorkflowState } from '@/shared/api/planningModel.ts'
@@ -18,7 +18,7 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  columns: readonly { count: number; state: WorkflowState; working: number | null }[]
+  columns: readonly { count: number; state: WorkflowState }[]
   folded: ReadonlySet<string>
   movingColumn?: string
 }>()
@@ -36,7 +36,7 @@ const foldLabel = (state: WorkflowState) =>
 <template>
   <div class="lanes-head">
     <template
-      v-for="{ state, count, working } in props.columns"
+      v-for="{ state, count } in props.columns"
       :key="state.state_id"
     >
       <WorkItemColumnFold
@@ -52,10 +52,9 @@ const foldLabel = (state: WorkflowState) =>
         :class="{ moving: columnIsMoving(state) }"
         :data-column-track="state.state_id"
       >
-        <ColumnActivity
+        <ColumnTotal
           class="lanes-state-words"
           :count="count"
-          :working="working"
         >
           <SemanticState
             class="lanes-state-name"
@@ -63,7 +62,7 @@ const foldLabel = (state: WorkflowState) =>
             :state="state.category"
             :label="stateName(state)"
           />
-        </ColumnActivity>
+        </ColumnTotal>
         <VButton
           v-tooltip.name="foldLabel(state)"
           class="lanes-fold"

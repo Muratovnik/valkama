@@ -124,36 +124,6 @@ else's intervening change keeps its revision and the card shows the conflict.
 A label change that accepted a task, or whose reversal could accept a task in
 triage, has no restore action. The editor keeps its own text undo.
 
-From a writable board or list, choose **Bulk edit tasks…**.
-
-- On the board, check the cards you want to change. **Open on screen**
-  selects eligible open cards currently in view. **Open matches** includes open
-  tasks in folded columns and beyond the screen. Closed tasks are left out;
-  **Closed ones too** appears when the filter matches any and adds them. Check the selection count in the
-  bottom bar before choosing an action. Changing the board filter clears
-  the selection.
-- In the list, check individual tasks or Shift-click two rows to select a
-  range. Searching keeps your selection and shows how many selected tasks
-  are hidden. **Select only open shown** replaces the selection with the
-  open tasks among the displayed rows. **Replace with open matches** selects
-  every open local match and drops selections outside the filter. **Replace
-  with all matches, closed too** adds the closed ones.
-
-Choose what to change: labels to add, labels to remove, a priority, or all
-of them in one pass. The preview says how many tasks each part changes and
-shows the old and new values of each task.
-The Apply count excludes tasks already at those values.
-You can pause after the current task. Continue in the same dialog to apply
-the remaining changes. Each row has its own revision and result. If it changed meanwhile, read the current version and decide whether
-to apply that row again. A label that would also accept the task is refused.
-
-**Undo all** returns the whole pass at once. It stands in the results and,
-after you close the window or reload the page, in a strip under the board or
-list for 24 hours or until your next bulk edit. The pass is remembered in the
-browser where you made it. Undo returns only what the pass changed: a priority
-someone changed later stays, and so do later edits of other fields. The window
-lists each task it left and why.
-
 ## Several changes in one call
 
 An agent that finishes a step usually makes several writes to one card: tick it,

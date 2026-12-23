@@ -14,7 +14,6 @@ import { openBoard, serve } from './boardPage.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope } from './workspacePage.ts'
 
 /** Half the target, less half a pixel so a probe lands inside a 44px box, not on its edge. */
 const REACH = 21.5
@@ -84,12 +83,6 @@ for (const [mode, state, width, hasTouch] of [
       await openBoard(page, state)
       await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeVisible()
       await page.evaluate(async () => document.fonts.ready)
-      const scope = boardScope(page)
-      await expect(scope).toBeInViewport({ ratio: 1 })
-      const saved = page.getByRole('button', { name: 'Saved views', exact: true })
-      const end = await saved.evaluate((node) => node.getBoundingClientRect().right)
-      const start = await scope.evaluate((node) => node.getBoundingClientRect().left)
-      expect(start - end).toBeGreaterThanOrEqual(8)
       const icons = await shortReaches(page.locator('.workspace-head'))
       expect(icons.map(({ name }) => name)).toEqual(expect.arrayContaining(required))
       expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])

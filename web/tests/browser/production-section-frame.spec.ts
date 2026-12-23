@@ -18,7 +18,7 @@ import { pageAt, serve } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { globalScope, projectId, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
-import { boardScope, visibleWorkspace } from './workspacePage.ts'
+import { scopeButton, visibleWorkspace } from './workspacePage.ts'
 
 type Report = 'analytics' | 'decisions' | 'volumes'
 
@@ -118,7 +118,7 @@ for (const report of ['analytics', 'decisions', 'volumes'] as const)
       await page.setViewportSize({ width, height: 844 })
       await serveReport(page, report)
       await page.goto(serializePlatformRoute({ module_id: report, scope: spaceScope }))
-      const scope = boardScope(page, 'section')
+      const scope = scopeButton(page)
       await expect(scope).toHaveAccessibleName(/^Space.*: MAIN/u)
       await expect(page.locator('.context-bar')).toHaveCount(0)
       await expect(visibleWorkspace(page).locator('.period-bar')).toContainText('MAIN')
@@ -152,7 +152,7 @@ for (const report of ['analytics', 'decisions', 'volumes'] as const)
       await serveReport(page, report)
       const scope = { ...spaceScope, project_ref: { project_id: projectId } }
       await page.goto(serializePlatformRoute({ module_id: report, scope }))
-      const said = boardScope(page, 'section')
+      const said = scopeButton(page)
       await expect(said).toHaveAccessibleName(/MAIN.* · Example Project$/u)
       // What is drawn, and not the words the bar hides for want of room.
       await expect(said).toContainText('Example', { useInnerText: true })
@@ -174,7 +174,7 @@ for (const width of [1440, 1024, 390])
     }
     const before = await tops()
     await sections.getByRole('tab', { name: 'Participation' }).click()
-    await expect(boardScope(page, 'section')).toBeVisible()
+    await expect(scopeButton(page)).toBeVisible()
     expect(await tops()).toEqual(before)
   })
 

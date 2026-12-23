@@ -43,7 +43,6 @@ function bar(
       'categories': ['triage', 'active'] as const,
       'chain': null,
       'counts': COUNTS,
-      'exclusion': null,
       'filter': EMPTY_WORK_FILTER,
       'filtered': false,
       'grouping': 'none' as const,
@@ -110,9 +109,20 @@ describe('the work bar', () => {
     expect(row.find('[role="radiogroup"]').exists()).toBe(false)
     expect(row.get('button[aria-label="View: Kanban"]').text()).toBe('Kanban')
     expect(row.get('input[role="combobox"]').attributes('aria-label')).toBe('Filter work')
-    const menu = row.get('.menu-stub[aria-label="View"]').element
-    const field = row.get('input[role="combobox"]').element
-    expect(menu.compareDocumentPosition(field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    // From what is looked for to what is made: the search, the view, the filters, then how the
+    // view is arranged and kept.
+    const controls = [
+      'input[role="combobox"]',
+      '.menu-stub[aria-label="View"]',
+      '.filter-trigger',
+      '.menu-stub[aria-label="Grouping"]',
+      '.menu-stub[aria-label="Saved views"]',
+      '.workspace-action',
+    ].map((selector) => row.get(selector).element)
+    for (const [index, control] of controls.slice(1).entries())
+      expect(controls[index]?.compareDocumentPosition(control)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
     // Presets and individual grouping values stay out of the row.
     const buttons = row.findAll('button').map((button) => button.text())
     for (const word of ['Workable', 'Has an assignee', 'Has a holder', 'Assigned', 'By goal'])
@@ -178,15 +188,13 @@ describe('the work bar', () => {
     expect(wrapper.get('[data-workspace-view]').text()).toBe('Graph')
   })
 
-  it('switches modes independently from grouping, saved views and task actions', async () => {
-    const wrapper = bar({ bulk: true })
+  it('switches modes independently from grouping and saved views', async () => {
+    const wrapper = bar()
     expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
       'View',
       'Grouping',
       'Saved views',
     ])
-    await wrapper.get('button[aria-label="Bulk edit tasks…"]').trigger('click')
-    expect(wrapper.emitted('bulk')).toEqual([[]])
     const { entries } = viewMenu(wrapper)
     const mode = entries[0]
     if (mode?.kind !== 'choice') throw new Error('Missing view modes')
@@ -223,31 +231,6 @@ describe('the work bar', () => {
       expect(wrapper.get('.workspace-figures').text()).toBe(line)
     },
   )
-
-  it.each([
-    ['en', 1, 'Goals and stages outside columns: 1 (1 open)'],
-    ['en', 2, 'Goals and stages outside columns: 2 (1 open)'],
-    ['ru', 1, 'Цели и этапы вне колонок: 1 (открытых: 1)'],
-    ['ru', 2, 'Цели и этапы вне колонок: 2 (открытых: 1)'],
-    ['ru', 5, 'Цели и этапы вне колонок: 5 (открытых: 1)'],
-    ['ru', 21, 'Цели и этапы вне колонок: 21 (открытых: 1)'],
-  ] as const)('says how many containers are outside columns (%s, %i)', (locale, goals, text) => {
-    const wrapper = bar(
-      { grouping: 'goal', exclusion: { kind: 'containers', count: goals, open: 1 } },
-      locale,
-    )
-    // Unfiltered, the rows come last on the counts line: no Reset follows them.
-    expect(wrapper.get('.workspace-figures').text().endsWith(`· ${text}`)).toBe(true)
-  })
-
-  it('keeps the exclusion for a flat board and removes it when the view draws containers', async () => {
-    const wrapper = bar({ grouping: 'none', exclusion: { kind: 'containers', count: 2, open: 1 } })
-    expect(wrapper.get('.workspace-figures').text()).toContain(
-      'Goals and stages outside columns: 2 (1 open)',
-    )
-    await wrapper.setProps({ grouping: null, exclusion: null })
-    expect(wrapper.get('.workspace-figures').text()).not.toContain('outside columns')
-  })
 
   it.each([
     ['en', [42, 319, 0], '42 of 319 open Reset'],
@@ -400,16 +383,6 @@ describe('the work bar', () => {
     expect(wrapper.emitted<[WorkFilter]>('update:filter')?.at(-1)?.[0]).toEqual({ text: '' })
   })
 
-  it('leaves the grouped board’s goals to the lanes, and says nothing is left out of the graph', async () => {
-    const wrapper = bar({ grouping: 'goal' })
-    expect(wrapper.find('.workspace-left-out').exists()).toBe(false)
-    await wrapper.setProps({ grouping: null, view: 'graph', exclusion: null })
-    expect(wrapper.find('.workspace-left-out').exists()).toBe(false)
-    // The same line where something is left out: what the view holds was not all read.
-    await wrapper.setProps({ stored: false })
-    expect(wrapper.find('.workspace-left-out').exists()).toBe(true)
-  })
-
   it('says when the address cannot keep the whole filter', () => {
     const wrapper = bar({ stored: false, filtered: true, filter: { text: 'x' } })
     expect(wrapper.text()).toContain('a reload keeps only part of it')
@@ -423,6 +396,35 @@ describe('the work bar', () => {
     await chip.trigger('click')
     expect(wrapper.emitted('exit-chain')).toHaveLength(1)
   })
+
+  it('names the one project the address narrows the space to, and leaves it on request', async () => {
+    const wrapper = bar({ narrowed: { id: 'alpha', name: 'Alpha' } })
+    const chip = wrapper.get('.workspace-chip')
+    expect(chip.text()).toBe('Project: Alpha')
+    await chip.trigger('click')
+    expect(wrapper.emitted('exit-project')).toHaveLength(1)
+    await wrapper.setProps({ narrowed: undefined })
+    expect(wrapper.find('.workspace-chip').exists()).toBe(false)
+  })
+
+  it.each([
+    ['a filter', { filtered: true, filter: { text: 'x' } }],
+    ['another view', { view: 'list' as const }],
+    ['one project', { narrowed: { id: 'alpha', name: 'Alpha' } }],
+    ['a chain', { chain: { reference: 'MAIN-1', scope: 'chain' as const } }],
+    ['a saved view to go back from', { restored: true }],
+    ['a way back', { returnLabel: 'Back to the filter' }],
+    ['a filter the address cannot keep', { stored: false }],
+    ['a store that cannot be written', { writable: false }],
+  ])(
+    'gives the line of state no room on a board nothing narrows, and some with %s',
+    async (_, props) => {
+      const wrapper = bar()
+      expect(wrapper.get('.workspace-status').attributes('data-quiet')).toBe('true')
+      await wrapper.setProps(props)
+      expect(wrapper.get('.workspace-status').attributes('data-quiet')).toBeUndefined()
+    },
+  )
 
   it('passes the filter’s search over every project up to the page', async () => {
     const wrapper = bar()

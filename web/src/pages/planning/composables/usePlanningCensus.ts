@@ -31,9 +31,6 @@ const isOpen = (item: WorkItemBrief) => item.open
 /** A card of another space that names this space's project: the read holds it, the space does not. */
 const isElsewhere = (item: WorkItemBrief) => Boolean(item.other_space)
 
-/** Items the view on the stage leaves out of its own counts, and why. */
-export type CensusExclusion = { count: number; kind: 'containers'; open: number }
-
 /** The cards of a filter that asks for triage, how many of them are new, and all in triage. */
 export type TriageCount = { fresh: number; matched: number; total: number }
 
@@ -134,41 +131,16 @@ export function usePlanningCensus(input: CensusInput) {
     })
   })
 
-  /** Matches outside local columns: foreign states and containers not named by a lane. */
+  /**
+   * What the filter found and the board has no column for: foreign states and containers not
+   * named by a lane. With no filter nobody asked for them, and the board says nothing of them.
+   */
   const boardMatches = computed(() => {
-    if (input().view !== 'kanban') return []
-    if (!filtered.value) return matched.value.filter((item) => aboveBoard(item))
+    if (input().view !== 'kanban' || !filtered.value) return []
     const heads = new Set(lanes.value.map((lane) => lane.goal?.work_item_id))
     return matched.value.filter(
       (item) => aboveBoard(item) || (!standsAsTile(item) && !heads.has(item.work_item_id)),
     )
-  })
-
-  /**
-   * Columns omit accepted goals and stages in every grouping. Grouped lanes can
-   * also use an unaccepted container as their heading. Name the difference between
-   * the population and the actual tiles; under a filter count only its matches.
-   * The list and graph draw containers themselves, as rows, nodes or frames.
-   */
-  const exclusion = computed<CensusExclusion | null>(() => {
-    const { grouping, view } = input()
-    if (view !== 'kanban') return null
-    const items = (filtered.value ? matched.value : counted.value).filter(
-      (item) => !isElsewhere(item),
-    )
-    const tiles =
-      grouping === 'none'
-        ? items.filter(standsAsTile)
-        : lanes.value.flatMap((lane) => lane.items).filter((item) => !isElsewhere(item))
-    const shown = new Set(tiles.map((item) => item.work_item_id))
-    const heads = items.filter((item) => !shown.has(item.work_item_id))
-    return heads.length
-      ? {
-          kind: 'containers',
-          count: heads.length,
-          open: heads.filter((item) => isOpen(item)).length,
-        }
-      : null
   })
 
   return {
@@ -176,7 +148,6 @@ export function usePlanningCensus(input: CensusInput) {
     boardMatches,
     counted,
     counts,
-    exclusion,
     filtered,
     matched,
     matches,

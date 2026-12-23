@@ -1,6 +1,6 @@
 /**
  * Where a card's parts stand by the card's own width, in the built app: how long a line of its
- * text runs, its properties beside the text or over it, and the one edge everything starts on.
+ * text runs, its properties under the title, and the one edge everything starts on.
  * The oracle is DESIGN.md: 80 characters a line at most, a table and a code sample at the column's
  * width, and the inset of the sections, 20px and 12 in a narrow panel.
  */
@@ -82,50 +82,35 @@ async function places(drawer: Locator) {
   }
 }
 
-test('properties stand beside the text on a wide card and over it on a narrow one', async ({
-  page,
-}) => {
-  const drawer = await openCard(page, 'ru', 1600, { description: TEXT, unblocked: true })
-  const beside = async () => {
-    const { priority, state, text, title } = await places(drawer)
-    expect(priority.x).toBeGreaterThan(text.right)
-    expect(state.x).toBe(priority.x)
-    expect(state.y).toBeGreaterThan(priority.bottom)
-    // They start with the title, not under it.
-    expect(priority.y).toBeLessThan(title.bottom)
-  }
-  /** Over the tabs, on the card's edge; whether the first two facts share a line. */
-  const above = async (inset = 20) => {
-    const { card, priority, state, tabs } = await places(drawer)
-    expect(priority.x - card.x).toBe(inset)
-    expect(state.bottom).toBeLessThan(tabs.y)
-    return Math.abs(state.y - priority.y) < 2
-  }
-  await beside()
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await beside()
-
-  // The card decides and not the window: held to a panel's width, it is a narrow one.
-  await page.setViewportSize({ width: 1600, height: 1000 })
-  await drawer.evaluate((card) => {
-    card.style.maxWidth = '700px'
-  })
-  expect(await above()).toBe(true)
-  await drawer.evaluate((card) => {
-    card.style.maxWidth = ''
-  })
-  await beside()
-
-  await page.setViewportSize({ width: 1024, height: 768 })
-  expect(await above()).toBe(true)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await above(12)
-})
-
-for (const width of [1600, 1440])
-  test(`the holder's name stands whole beside a wide card's text at ${width}px`, async ({
+for (const [width, inset] of [
+  [1920, 20],
+  [1440, 20],
+  [1024, 20],
+  [390, 12],
+] as const)
+  test(`properties stand under the title one under another, over the tabs, at ${width}px`, async ({
     page,
   }) => {
+    const drawer = await openCard(page, 'ru', width, { description: TEXT, unblocked: true })
+    const facts = drawer.locator('.card-row')
+    await expect(facts.nth(2)).toBeAttached()
+    const { card, tabs, text, title } = await places(drawer)
+    const names = await facts
+      .locator('.card-row-label')
+      .evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().toJSON()))
+    expect(names.length).toBeGreaterThanOrEqual(4)
+    expect(names[0].top).toBeGreaterThan(title.bottom)
+    for (const [index, name] of names.entries()) {
+      expect(name.left - card.x).toBe(inset)
+      expect(name.top).toBeGreaterThanOrEqual(names[index - 1]?.bottom ?? 0)
+      expect(name.bottom).toBeLessThan(tabs.y)
+    }
+    // Nothing stands beside the text: it has the card's width to itself.
+    expect(text.y).toBeGreaterThan(tabs.bottom)
+  })
+
+for (const width of [1600, 1440])
+  test(`the holder's name and session stand whole on one line at ${width}px`, async ({ page }) => {
     const drawer = await openCard(page, 'ru', width, {
       held: `claude agent a28448b71e9c4d203 (session ${IN_VSCODE})`,
       unblocked: true,
@@ -134,10 +119,10 @@ for (const width of [1600, 1440])
     const name = holder.locator('.open-action-name')
     await expect(name).toHaveText('claude agent a28448b71e9c4d203')
     expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
-    // The session's own start goes under the name, on its edge.
+    // The card's width leaves the session's own start room after the name.
     const [words, id] = await Promise.all([box(name), box(holder.locator('.holder-id'))])
-    expect(id.x).toBeCloseTo(words.x, 0)
-    expect(id.y).toBeGreaterThanOrEqual(words.bottom)
+    expect(id.x).toBeGreaterThan(words.right)
+    expect(id.y).toBeLessThan(words.bottom)
   })
 
 /** A session at work under the goal, as the card's read lists it. */

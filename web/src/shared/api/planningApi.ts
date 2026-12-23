@@ -475,30 +475,6 @@ export async function updateWorkItemFacts(input: {
   return validateWorkItemRecord(await write('/api/planning/work-item/update', { ...input }))
 }
 
-/** A previewed field edit must not cause a workflow transition when a label rule fires. */
-/** What a reviewed edit of one task changes: its priority, its labels, or both at once. */
-export interface ReviewedEdit {
-  labels_add?: string[]
-  labels_remove?: string[]
-  priority?: string
-}
-
-export async function updateReviewedFields(
-  id: string,
-  revision: number,
-  edit: ReviewedEdit,
-): Promise<WorkItem> {
-  const item = validateWorkItemRecord(
-    await write('/api/planning/work-item/reviewed-field', {
-      id,
-      expected_revision: revision,
-      ...edit,
-    }),
-  )
-  if (item.work_item_id !== id) throw new Error('Unexpected edited work item')
-  return item
-}
-
 export async function publishWorkItemReport(input: {
   id: string
   make_current: boolean

@@ -106,17 +106,15 @@ const blockerTone = semanticStatePresentation({
 <style scoped>
 .blockers {
   display: grid;
-  flex-basis: 100%;
   grid-column: 2 / -1;
   gap: var(--space-2);
   min-width: 0;
 
-  /* Keep the reason closer to its state than to the person responsible: 8px over it and 12 under
-     it, whatever the gap between the lines of facts it stands among. */
+  /* Keep the reason closer to its state than to the person responsible: 12px under it, the
+     rows' own 8 over it. */
   padding: 0;
-  margin-block: calc(var(--space-2) - var(--space-facts-row))
-    calc(var(--space-3) - var(--space-facts-row));
-  margin-inline: 0;
+  margin: 0;
+  margin-block-end: calc(var(--space-3) - var(--space-2));
   list-style: none;
 }
 

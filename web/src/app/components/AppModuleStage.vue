@@ -196,7 +196,7 @@ function forCard(reference: string, show: () => void) {
 /** Where the module on show keeps the choice of its space. */
 const scopeTarget = computed(
   () =>
-    [planningSurface, analyticsSurface, decisionsSurface, volumesSurface, settingsSurface]
+    [analyticsSurface, decisionsSurface, volumesSurface, settingsSurface]
       .map(({ value }) => value?.scopeTarget)
       .find(Boolean) ?? restrictedScope.value,
 )

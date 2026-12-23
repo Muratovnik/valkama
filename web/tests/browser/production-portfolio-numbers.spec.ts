@@ -361,7 +361,11 @@ test('select a project from a long list and return to the overview', async ({ pa
   const list = page.getByRole('button', { name: 'Projects in MAIN (6)' })
   await list.press('Enter')
   await page.getByRole('dialog').getByRole('button', { name: 'Example Project' }).press('Enter')
-  await expect(page.locator('[data-scope-choice="board"]')).toContainText('Example Project')
+  // The board says the project it is narrowed to, and one press gives the whole space back.
+  const chip = page.getByRole('button', {
+    name: 'Show the whole space, not only the project Example Project',
+  })
+  await expect(chip).toHaveText('Project: Example Project')
   await expect(page).toHaveURL(
     serializePlatformRoute({
       module_id: 'planning',

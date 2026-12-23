@@ -105,7 +105,7 @@ for (const { width, locale } of runs) {
     await page.screenshot({ path: info.outputPath(`analytics-space-main-${locale}-${width}.png`) })
 
     const before = named.length
-    await chooseScope(page, '^SIDE', 'section')
+    await chooseScope(page, '^SIDE')
     await expect(page).toHaveURL(new RegExp(`/modules/analytics/space/${dataScopeId}/SIDE`, 'u'))
     await expect(await timeFigure(page)).toHaveText(hours(5, locale))
     await expect(project).toHaveText(['side-project'])
@@ -158,7 +158,7 @@ for (const width of [1280, 390])
     expect(named).toEqual(['MAIN'])
     await page.screenshot({ path: info.outputPath(`analytics-space-pauses-main-${width}.png`) })
 
-    await chooseScope(page, '^SIDE', 'section')
+    await chooseScope(page, '^SIDE')
     await expect(page).toHaveURL(new RegExp(`/modules/analytics/space/${dataScopeId}/SIDE`, 'u'))
     await expect(await pausesEnvironments(page)).toHaveCount(1)
     expect(named.length).toBeGreaterThan(1)

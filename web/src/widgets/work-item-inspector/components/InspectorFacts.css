@@ -1,26 +1,16 @@
-/* One compact run of facts on a narrow card, each name beside its value, wrapping between two
-   facts and never inside one that fits a line. A value includes any actions on it, so they
-   wrap together. In a wide card's column the names stand in a column as wide as the longest. */
+/* The facts under the card's title, one under another at every width: the names in a column as
+   wide as the longest, the values on one edge beside them. A value includes any actions on it,
+   so they wrap together. */
 .card-facts-block {
   /* Peer values read in one ink. The state dot and priority glyph retain their tones. */
   --color-state-label: var(--color-text-muted);
   --color-facet-quiet: var(--color-text-muted);
-  --space-facts-row: var(--space-1);
 
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-facts-row) var(--space-4);
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  align-items: baseline;
   min-width: 0;
-}
-
-/* The picker stands in the labels' place and needs a line of its own to be typed in. */
-.card-labels-row:has([role='combobox']) {
-  flex: 1 0 100%;
-
-  & .card-row-value {
-    flex: 1 1 auto;
-  }
 }
 
 /* A chip is as wide as what it names, not the row. */
@@ -63,22 +53,10 @@
 }
 
 .card-missing {
-  flex-basis: 100%;
   grid-column: 1 / -1;
 }
 
 .card-accepted {
   color: var(--color-text);
   font: var(--font-detail);
-}
-
-@container drawer (width >= 960px) {
-  .card-facts-block {
-    --space-facts-row: var(--space-2);
-
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: var(--space-facts-row) var(--space-4);
-    align-items: baseline;
-  }
 }

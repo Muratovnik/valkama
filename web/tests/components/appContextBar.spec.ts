@@ -98,7 +98,7 @@ function mountSaid(scope: OperatingScope) {
   const place = document.body.appendChild(document.createElement('div'))
   const wrapper = mount(AppContextBar, {
     attachTo: document.body,
-    props: { inlineTarget: place, saysScope: true, scope, spaces: SPACES, title: 'Volumes' },
+    props: { inlineTarget: place, scope, spaces: SPACES, title: 'Volumes' },
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
   })
   wrappers.push(wrapper)

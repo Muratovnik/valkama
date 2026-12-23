@@ -202,12 +202,12 @@ test('a finished cell is a line of text with no ground, until a tile can land th
 const allOneRow = async (page: Page) =>
   page.locator('.workspace-tools').evaluate((row) =>
     [
+      'input[role="combobox"]',
       '[data-workspace-view]',
+      '.filter-trigger',
       'button[aria-label="Grouping"]',
       'button[aria-label^="Sort:"]',
       'button[aria-label="Saved views"]',
-      '[data-scope-choice="board"]',
-      'input[role="combobox"]',
       '.workspace-action',
     ].map((selector) => {
       const box = row.querySelector(selector)?.getBoundingClientRect()
@@ -221,6 +221,8 @@ const viewMenu = (page: Page) =>
 async function groupFromKeyboard(page: Page, choice: string) {
   await viewMenu(page).focus()
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(grouping(page)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menu')).toBeVisible()
@@ -229,7 +231,9 @@ async function groupFromKeyboard(page: Page, choice: string) {
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
-test('the keyboard reaches every view control on the way to the filter', async ({ page }) => {
+test('the keyboard reaches every view control on the way from the search to the new task', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   await serve(page)
@@ -245,6 +249,11 @@ test('the keyboard reaches every view control on the way to the filter', async (
   // Every control of the row stands at one top and one height.
   expect(new Set(await allOneRow(page)).size).toBe(1)
 
+  // The search comes first, then the view.
+  await page.locator('.workspace-tools input[role="combobox"]').focus()
+  await page.keyboard.press('Tab')
+  await expect(viewMenu(page)).toBeFocused()
+
   // A keyboard choice restores the grouping trigger. Tab continues in reading order.
   await groupFromKeyboard(page, 'By goal')
   await expect(grouping(page)).toBeFocused()
@@ -255,9 +264,7 @@ test('the keyboard reaches every view control on the way to the filter', async (
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Saved views' })).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Space and project' })).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(page.locator('.workspace-tools input[role="combobox"]')).toBeFocused()
+  await expect(page.locator('.workspace-action')).toBeFocused()
   await groupFromKeyboard(page, 'No grouping')
   await expect(page.locator('.board-lane')).toHaveCount(0)
   expect(new Set(await allOneRow(page)).size).toBe(1)
@@ -267,7 +274,7 @@ test('the keyboard reaches every view control on the way to the filter', async (
 const barControls = (page: Page) =>
   page
     .locator(
-      '[data-workspace-view], button[aria-label="Grouping"], button[aria-label^="Sort:"], button[aria-label="Saved views"], [data-scope-choice="board"], .filter-box, .workspace-action',
+      '[data-workspace-view], button[aria-label="Grouping"], button[aria-label^="Sort:"], button[aria-label="Saved views"], .filter-trigger, .filter-box, .workspace-action',
     )
     .evaluateAll((controls) =>
       controls
