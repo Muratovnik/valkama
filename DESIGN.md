@@ -2599,12 +2599,13 @@ ordinary reference readable beside the clear button. A long query scrolls to the
 editing.
 
 The line under the row says how much of the available work is shown, what narrows it and the way
-back. A board nothing narrows has its counts in its columns, so there the line takes no height
-and is only read out. While the filter's values are open the line keeps its height, so the next
-press finds the same value. Where all of the work is in
-triage, they name both numbers a reader meets there: every card in triage, and the new ones, which
-no triage review has marked: «324 in triage, 117 of them new». Narrowed to the new ones, the line
-says «117 new of 324 in triage».
+back. A board nothing narrows has its counts in its columns and a graph on its own bar, so there
+the line takes no height and is only read out, and going from one to the other moves nothing.
+While the filter's values are open the line keeps its height, so the next press finds the same
+value. Where all of the work is in triage, the line names both numbers a
+reader meets there: every card in triage, and the new ones, which no triage review has marked:
+«324 in triage, 117 of them new». Narrowed to the new ones, the line says «117 new of 324 in
+triage».
 
 The board groups by goal, stage or project. The list groups by goal or
 project. Both offer «No grouping». The graph uses frames for grouping.

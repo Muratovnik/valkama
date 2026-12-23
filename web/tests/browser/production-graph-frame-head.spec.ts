@@ -42,8 +42,8 @@ const foldOf = (page: Page, n: number) =>
 const heightOf = (frame: Locator) =>
   frame.evaluate((element) => (element as HTMLElement).offsetHeight)
 
-async function openField(page: Page, width = 1500, items = SPACE) {
-  await page.setViewportSize({ width, height: 900 })
+async function openField(page: Page, width = 1500, items = SPACE, height = 900) {
+  await page.setViewportSize({ width, height })
   await serveSpace(page, items)
   await page.goto(graphRoute({}))
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
@@ -309,9 +309,10 @@ async function zoomToFoldControl(page: Page) {
 test('in All a mixed fold promises every card at reading, overview and far zoom', async ({
   page,
 }) => {
-  // One goal with two open and three closed cards. Empty goals hold the fit zoom low.
+  // One goal with two open and three closed cards. Empty goals and a low window hold the fit
+  // zoom low.
   const items = AMONG_MANY.filter((item) => item.number <= 6 || item.number >= 1000)
-  await openField(page, 1500, items)
+  await openField(page, 1500, items, 800)
   await page.getByRole('radio', { name: /^Все/u }).click()
   const frame = frameOf(page, OPEN)
   const inside = frame.locator('.graph-frame-inside')

@@ -1,6 +1,6 @@
 /**
- * The counts line of the work views' bar at a phone's width, in both languages, on the list
- * and the graph; the board says its counts in its columns.
+ * The counts line of the work views' bar at a phone's width, in both languages, on the list; the
+ * board says its counts in its columns and the graph on its own bar.
  *
  * «… открытых из … и 2 из других пространств» is the longest the line says without a filter:
  * where it does not fit on one line it breaks between its facts, before «и 2 из других
@@ -20,46 +20,43 @@ import { test } from './test.ts'
 
 const ELSEWHERE = { en: 'and 2 from other spaces', ru: 'и 2 из других пространств' } as const
 
-async function open(page: Page, locale: 'en' | 'ru', view: string) {
+async function open(page: Page, locale: 'en' | 'ru') {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
   await installBackend(page)
   await page.route('**/api/planning?*', (route) =>
     route.fulfill(spaceAnswer(new URL(route.request().url()).searchParams, countsRead())),
   )
-  await page.goto(boardRoute({ view }))
+  await page.goto(boardRoute({ view: 'list' }))
 }
 
 for (const locale of ['en', 'ru'] as const)
-  for (const view of ['list', 'graph'])
-    test(`the counts line stands inside the bar at 390px (${view}, ${locale})`, async ({
-      page,
-    }) => {
-      await open(page, locale, view)
-      const counts = page.getByRole('status').filter({ hasText: ELSEWHERE[locale] })
-      await expect(counts).toHaveCount(1)
-      const bar = page.locator('header', { has: counts })
-      await expect(bar).toHaveCount(1)
-      // The words' own boxes, line by line: the line's box shrinks with the bar, and words
-      // that do not break run past it while it stays inside.
-      const words = await counts.evaluate(
-        (line, head) => {
-          const frame = (head as Element).getBoundingClientRect()
-          const range = document.createRange()
-          range.selectNodeContents(line)
-          const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
-          return {
-            lines: rects.length,
-            outside: rects.filter(
-              (rect) =>
-                rect.left < frame.left - 1 ||
-                rect.right > frame.right + 1 ||
-                rect.right > document.documentElement.clientWidth,
-            ).length,
-          }
-        },
-        await bar.elementHandle(),
-      )
-      expect(words.lines).toBeGreaterThan(0)
-      expect(words.outside).toBe(0)
-    })
+  test(`the counts line stands inside the bar at 390px (${locale})`, async ({ page }) => {
+    await open(page, locale)
+    const counts = page.getByRole('status').filter({ hasText: ELSEWHERE[locale] })
+    await expect(counts).toHaveCount(1)
+    const bar = page.locator('header', { has: counts })
+    await expect(bar).toHaveCount(1)
+    // The words' own boxes, line by line: the line's box shrinks with the bar, and words
+    // that do not break run past it while it stays inside.
+    const words = await counts.evaluate(
+      (line, head) => {
+        const frame = (head as Element).getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(line)
+        const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
+        return {
+          lines: rects.length,
+          outside: rects.filter(
+            (rect) =>
+              rect.left < frame.left - 1 ||
+              rect.right > frame.right + 1 ||
+              rect.right > document.documentElement.clientWidth,
+          ).length,
+        }
+      },
+      await bar.elementHandle(),
+    )
+    expect(words.lines).toBeGreaterThan(0)
+    expect(words.outside).toBe(0)
+  })

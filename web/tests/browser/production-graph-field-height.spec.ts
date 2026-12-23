@@ -162,6 +162,8 @@ for (const [width, height] of [
   [390, 660],
   [390, 600],
   [390, 599],
+  // The shortest phone whose row still stands above the floor.
+  [390, 532],
   [1280, 720],
   [1280, 900],
   [1280, 800],
@@ -200,10 +202,9 @@ async function showGraphSection(page: Page) {
 }
 
 for (const [width, height] of [
-  // With scope on the toolbar, the graph reaches its floor in shorter windows.
-  [1600, 460],
+  // The space stands on its tab, not on the toolbar, so only a window this short reaches the floor.
+  [1600, 432],
   [390, 520],
-  [390, 584],
   [1024, 420],
   [844, 340],
   [844, 300],

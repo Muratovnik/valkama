@@ -10,9 +10,9 @@
  *
  * The line under it answers the filter: how much of the open work it lets
  * through, with the way back out of it, and what the views are narrowed to. The held
- * count rides its condition in the filter's menu. A board nothing narrows says its
- * counts in its columns, so the line takes no room there (`data-quiet`) and is read
- * out alone.
+ * count rides its condition in the filter's menu. Over a stage that says the counts itself,
+ * which a board does in its columns and a graph on its bar (`countsOnStage`), the line takes no
+ * room until something narrows the work (`data-quiet`) and is read out alone.
  */
 import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -64,6 +64,8 @@ const props = defineProps<{
     total: number
     triage?: TriageCount | null
   }
+  /** The view on the stage says how much work there is itself. */
+  countsOnStage: boolean
   /** The filter differs from the empty one. */
   filtered: boolean
   /** How the view on the stage is grouped; null for a view with no grouping. */
@@ -143,19 +145,15 @@ const {
   () => props,
   () => filter.value.closed,
 )
-const quietBoard = computed(
+const quietCounts = computed(
   () =>
-    props.view === 'kanban' &&
-    !props.filtered &&
-    !props.restored &&
-    !props.chain &&
-    !props.narrowed,
+    props.countsOnStage && !props.filtered && !props.restored && !props.chain && !props.narrowed,
 )
-/** Nothing on the line but the counts a quiet board only reads out. Absent rather than false:
- *  the styles ask for the attribute alone. */
+/** Nothing on the line but counts that are only read out. Absent rather than false: the styles
+ *  ask for the attribute alone. */
 const quietLine = computed(
   () =>
-    (quietBoard.value &&
+    (quietCounts.value &&
       !props.returnLabel &&
       props.stored &&
       (props.writable || Boolean(props.accessPending))) ||
@@ -332,7 +330,7 @@ defineExpose({ focusField, panelOpen })
       <p
         class="workspace-figures"
         role="status"
-        :class="{ 'visually-hidden': quietBoard }"
+        :class="{ 'visually-hidden': quietCounts }"
         :aria-busy="countsBusy"
       >
         <template v-if="closedFirst"

@@ -305,6 +305,10 @@ const chipChain = computed(() =>
     ? { reference: props.chain.root.reference, scope: props.chain.scope }
     : null,
 )
+/** A board counts in its columns and a graph on its bar, which over a chain says its total alone. */
+const countsOnStage = computed(
+  () => props.view === 'kanban' || (props.view === 'graph' && !props.chain),
+)
 /** The grouping of the view on the stage, and what it offers; the graph has none. */
 const barGrouping = computed<ViewGrouping | null>(() =>
   stageView.value === 'graph' ? null : offered(stageView.value),
@@ -454,6 +458,7 @@ defineExpose({
       :categories="categories"
       :chain="chipChain"
       :counts="counts"
+      :counts-on-stage="countsOnStage"
       :filter="filter"
       :filtered="filtered"
       :grouping="barGrouping"

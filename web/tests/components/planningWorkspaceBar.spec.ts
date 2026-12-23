@@ -43,6 +43,7 @@ function bar(
       'categories': ['triage', 'active'] as const,
       'chain': null,
       'counts': COUNTS,
+      'countsOnStage': true,
       'filter': EMPTY_WORK_FILTER,
       'filtered': false,
       'grouping': 'none' as const,
@@ -409,7 +410,7 @@ describe('the work bar', () => {
 
   it.each([
     ['a filter', { filtered: true, filter: { text: 'x' } }],
-    ['another view', { view: 'list' as const }],
+    ['a view that says no counts itself', { view: 'list' as const, countsOnStage: false }],
     ['one project', { narrowed: { id: 'alpha', name: 'Alpha' } }],
     ['a chain', { chain: { reference: 'MAIN-1', scope: 'chain' as const } }],
     ['a saved view to go back from', { restored: true }],
@@ -417,7 +418,7 @@ describe('the work bar', () => {
     ['a filter the address cannot keep', { stored: false }],
     ['a store that cannot be written', { writable: false }],
   ])(
-    'gives the line of state no room on a board nothing narrows, and some with %s',
+    'gives the line of state no room over a stage that says the counts, and some with %s',
     async (_, props) => {
       const wrapper = bar()
       expect(wrapper.get('.workspace-status').attributes('data-quiet')).toBe('true')
