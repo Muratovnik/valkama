@@ -13,12 +13,12 @@ export const WORKSPACE_PAIR_WIDTH = 2 * INSPECTOR_MIN_WIDTH + WORKSPACE_GRIP
 /**
  * The rail, dragged or stepped by its right edge: the width it starts at, the narrowest and
  * the widest a reader can make it, and the room it always leaves the workspace beside it, so
- * that at 761px the default still fits beside a single pane. A pair needs both
+ * that at 761px the rail still has 261px beside a single pane. A pair needs both
  * minimum widths and its grip before the rail can take its place beside them.
  */
 export const NAV_WIDTH_STORAGE_KEY = 'valkama-navigation-width'
 export const NAV_ICON_WIDTH = 64
-export const NAV_DEFAULT_WIDTH = 260
+export const NAV_DEFAULT_WIDTH = 272
 export const NAV_MIN_WIDTH = 200
 export const NAV_MAX_WIDTH = 480
 export const NAV_WORKSPACE_ROOM = 500

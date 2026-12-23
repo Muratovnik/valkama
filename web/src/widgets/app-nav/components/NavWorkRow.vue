@@ -354,6 +354,16 @@ function press(event: MouseEvent) {
   grid-template-rows: auto;
 }
 
+/* Both lines of its words run to the row's edge: at the rail's first width a state and its time
+   stand whole there with a pixel to spare. Actions that stand in the line keep the row's inset. */
+.nav-row-two {
+  padding-inline-end: 0;
+
+  &.nav-row-touch .nav-row-actions {
+    margin-inline-end: var(--space-1);
+  }
+}
+
 /* Taller than the line it stands on, so it reaches over the row's edge under it and as far into
    the title's line above: its middle is the line's, whatever its own height. */
 .nav-row-actions {

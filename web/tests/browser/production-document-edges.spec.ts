@@ -34,7 +34,7 @@ for (const [input, activate] of [
     const { pane, body, edge, target } = paneOf(page)
     await expect(target).toBeFocused()
     await edge.press('ArrowRight')
-    await expect(edge).toHaveAttribute('aria-valuenow', '630')
+    await expect(edge).toHaveAttribute('aria-valuenow', '624')
     const top = await body.evaluate((node) => node.scrollTop)
     const split = page.getByRole('button', { name: 'Arrange the selected tab', exact: true })
     const plan = page.getByRole('menuitem', { name: 'Show docs/plan.md on the right' })
@@ -46,7 +46,7 @@ for (const [input, activate] of [
     await expect(edge).toHaveCount(0)
     await expect(tabs.card).toHaveAttribute('aria-selected', 'true')
     await expect(tabs.plan).toBeVisible()
-    await expectWidth(page, drawer, WINDOW.width - 260)
+    await expectWidth(page, drawer, WINDOW.width - 272)
     await shot(page, `beside-card-joined-${input}`)
     // Split now occupies the exact point just pressed to join. Move the
     // pointer before the new action, as the menu's stray-press guard requires.
@@ -55,7 +55,7 @@ for (const [input, activate] of [
     await expect(split).toHaveAttribute('aria-expanded', 'true')
     await activate(plan)
     await expect(pane).toBeVisible()
-    await expect(edge).toHaveAttribute('aria-valuenow', '630')
+    await expect(edge).toHaveAttribute('aria-valuenow', '624')
     await expect.poll(() => body.evaluate((node) => node.scrollTop)).toBe(top)
 
     await page.getByRole('button', { name: 'Close docs/plan.md' }).click()
@@ -98,22 +98,22 @@ test('one divider respects both minimum widths and keeps its ratio as the window
   const { edge, pane, target } = paneOf(page)
   await expect(target).toBeFocused()
   await expect(edge).toHaveAttribute('aria-valuemin', '360')
-  await expect(edge).toHaveAttribute('aria-valuemax', '868')
-  await expect(edge).toHaveAttribute('aria-valuenow', '614')
+  await expect(edge).toHaveAttribute('aria-valuemax', '856')
+  await expect(edge).toHaveAttribute('aria-valuenow', '608')
   await edge.press('Home')
   await expect(edge).toHaveAttribute('aria-valuenow', '360')
   await expectWidth(page, pane, 360)
-  await expectWidth(page, drawer, 868)
+  await expectWidth(page, drawer, 856)
   await edge.press('End')
-  await expect(edge).toHaveAttribute('aria-valuenow', '868')
-  await expectWidth(page, pane, 868)
+  await expect(edge).toHaveAttribute('aria-valuenow', '856')
+  await expectWidth(page, pane, 856)
   await expectWidth(page, drawer, 360)
 
   await page.setViewportSize({ width: 1800, height: 900 })
-  const left = Math.round((1528 * 868) / 1228)
+  const left = Math.round((1516 * 856) / 1216)
   await expect(edge).toHaveAttribute('aria-valuenow', String(left))
   await expectWidth(page, pane, left)
-  await expectWidth(page, drawer, 1528 - left)
+  await expectWidth(page, drawer, 1516 - left)
 })
 
 test('following a document link retains the original draft and asks only on closing its card', async ({
@@ -245,7 +245,7 @@ async function besideTheQuestions(page: Page, width: number) {
 }
 
 test('beside the questions, each keeps the least width a pane reads at', async ({ page }) => {
-  const section = await besideTheQuestions(page, 992)
+  const section = await besideTheQuestions(page, 1004)
   const panes = [section, paneOf(page).pane]
   const widths = await Promise.all(panes.map((pane) => inWindow(page, pane)))
   expect(widths.map((box) => box?.width)).toEqual([360, 360])

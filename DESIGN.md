@@ -90,7 +90,7 @@ spacing:
   control-height: "36px"
   control-inline: "28px"
   control-target: "44px"
-  nav-expanded: "260px"
+  nav-expanded: "272px"
   nav-collapsed: "64px"
   inspector-default: "620px"
 ---
@@ -136,7 +136,7 @@ and only fades the end of a strip that scrolls on past it.
 
 ## System rules
 
-- Navigation starts as a 260px rail on wide windows. A narrow window has a
+- Navigation starts as a 272px rail on wide windows. A narrow window has a
   labelled top bar that opens the destinations and live queue separately.
 - Spacing stays on the four-pixel grid: label/value gaps are 8px, heading/content
   gaps are 12px and panel spacing is 16px. What a module lays out stands at four
@@ -594,9 +594,9 @@ and only fades the end of a strip that scrolls on past it.
   too: `var(--text-secondary-size, 0.75rem)` spelled 12px behind a token that
   was never missing.
 - Layout asks its container how much room there is, never the window. The rail
-  is 260px or 64px depending on a state the viewport knows nothing about, the
+  is 272px or 64px depending on a state the viewport knows nothing about, the
   inspector's width is dragged by the operator, and a dialog stops growing at
-  640px — so a viewport threshold names the wrong box by up to 196px in the
+  640px — so a viewport threshold names the wrong box by up to 208px in the
   shell, and a dialog was rearranging its fields on news about the monitor.
   Named containers: `main` right of the rail, `workspace` for the module panel,
   `overlay` for a dialog, drawer or inspector, plus `nav`, `card`,
@@ -1190,7 +1190,9 @@ drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End t
 its narrowest and widest. During a drag, a line follows the pointer within those limits.
 Reflow the panes once on release so a long conversation stays still. Escape cancels the
 drag. Folding and unfolding at the edge take effect immediately.
-The expanded rail starts at 260px, goes no narrower than
+The expanded rail starts at 272px, the width at which a row's state and time stand whole in
+Russian («ждёт вас · причина неизвестна», «нет признаков работы · 42 мин»): at 260px each lost
+its end by a letter. It goes no narrower than
 200px and no wider than 480px or than leaves the workspace 500px. Dragging
 past the lower limit folds the rail to 64px. Enter on the splitter or the
 button at the foot toggles that icon strip. Remember both the folded state
@@ -1290,7 +1292,7 @@ item or the folder for a session with a title of its own. A session names its fo
 that is not the main project of its space, since there it repeats the space. The line never
 wraps. What does not fit gives way whole, so a duration never parts from its unit: first where
 the row belongs, cut and then gone, then the agents, then the number, then how long. The state
-goes last, and only an ellipsis cuts it: at 260px none but the longest does, at 200px two. The
+goes last, and only an ellipsis cuts it: at 272px none but the longest does, at 200px two. The
 hint on the line says all of it while any part is out of sight. How long is the largest whole
 unit («N мин», «N ч», «N дн.») or nothing under a minute; it counts from the session's `since`
 and moves on once a minute, from one clock for the whole list. Time passing never changes the

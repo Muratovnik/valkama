@@ -133,7 +133,7 @@ test('while it waits the page draws the shell at the rail width the reader last 
   for (const navWidth of [undefined, null, 'wide', 0, -40]) {
     const fallback = renderStartupPage({ phase: 'starting', locale: 'en', navWidth })
     assert.doesNotMatch(fallback, /--sk-chosen:/, String(navWidth))
-    assert.match(fallback, /var\(--sk-chosen, 260px\)/)
+    assert.match(fallback, /var\(--sk-chosen, 272px\)/)
   }
   // A failure is no wait: it is the plain page with its remedy, and no skeleton.
   const failed = renderStartupPage({ phase: 'failed', kind: 'launcher', locale: 'en', navWidth: 320 })
