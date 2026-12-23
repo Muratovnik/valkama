@@ -17,7 +17,7 @@ export type QuestionScopeWords = {
 }
 
 /**
- * The words of the section's narrowing. The space and the project are named as the context bar
+ * The words of the section's narrowing. The space and the project are named as the scope choice
  * names them (`spaceName`, `projectName`), a kind as the Volumes page's filter names it, and a
  * label as it is written.
  */

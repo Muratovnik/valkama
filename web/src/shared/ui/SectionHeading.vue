@@ -14,7 +14,7 @@
  * set its sections a step smaller than a page — which put a card's section at the
  * size of a group and a group under it at the size of its section. Nothing over a
  * section is this component's: a heading over a whole screen is the module name,
- * which the context bar says once; the name of a record is the overlay header's.
+ * which its tab says; the name of a record is the overlay header's.
  *
  * The root is the heading element itself and nothing more, so a host that pairs a
  * heading with a count keeps its own row. A `panel` heading reserves the same height

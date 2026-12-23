@@ -5,7 +5,7 @@
  * of `GET /api/planning/volumes` (`useVolumesRead`), with a choice of sections. The scope,
  * coverage warnings and numbers stay visible for every choice.
  *
- * The space and the project are the context bar's, as Agent decisions and Participation take
+ * The space and the project are the scope choice's, as Agent decisions and Participation take
  * them, so the scope is chosen once. Its own filters are the period — today, this week, the past
  * four weeks or days of the reader's own — and task kinds and labels, in a period bar over
  * the sections (`PeriodBar`), which stays in place while they scroll. Under the kind and label
@@ -72,7 +72,7 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** The context bar's scope: every space, a space, or a space narrowed to a project. */
+    /** The scope chosen: every space, a space, or a space narrowed to a project. */
     scope: OperatingScope
     /** The module's part of the address: what `writeView` wrote, or nothing. */
     routeState?: Readonly<Record<string, string | number | boolean>>
@@ -215,7 +215,11 @@ const emptyDescription = computed(() => {
     : undefined
 })
 
-defineExpose({ refresh: read.refresh })
+const bar = useTemplateRef<{ scopeTarget: HTMLElement | null }>('bar')
+defineExpose({
+  refresh: read.refresh,
+  scopeTarget: computed(() => bar.value?.scopeTarget ?? null),
+})
 </script>
 
 <template>
@@ -224,6 +228,7 @@ defineExpose({ refresh: read.refresh })
     :aria-label="t('volumes.title')"
   >
     <PeriodBar
+      ref="bar"
       class="volumes-bar report-bar"
       :from="view.from"
       :line-room="40"
@@ -453,16 +458,16 @@ defineExpose({ refresh: read.refresh })
 
 @container (width <= 30rem) {
   .volumes-filter {
-    grid-area: 2 / 1 / 3 / 4;
+    grid-area: 3 / 1 / 4 / 4;
     min-inline-size: 0;
   }
 
   .volumes-chips {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 4 / 1 / 5 / -1;
   }
 
   .volumes-refresh {
-    grid-area: 2 / 4 / 3 / 5;
+    grid-area: 3 / 4 / 4 / 5;
   }
 }
 </style>

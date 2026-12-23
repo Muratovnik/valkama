@@ -740,7 +740,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 }
 
 /* No rule under the brand and none down the right edge of the rail. The rail,
-   the context bar and the window are one ground now, so a line inside it divides
+   the row of tabs and the window are one ground now, so a line inside it divides
    nothing; the only edge worth drawing is the one where the workspace panel
    begins, and the panel draws it. */
 .nav-head {

@@ -7,8 +7,9 @@
  * Each surface chose its headings' sizes on its own, and a drawer set its sections a step
  * smaller than a page: a card's section stood at a group's size with its day groups at the same
  * one under it, and in Diagnostics «Needs attention» stood at the size of the section over it.
- * Where the context bar stacks its controls under the module's name, the name stepped down to
- * the size of the first section under it.
+ *
+ * A section is named by its tab and nowhere else on the screen, so its strongest heading is a
+ * section's, and its name is a heading for a screen reader alone.
  *
  * Memory has no screen of its own (its address opens Work); what it shows a person is the
  * card's Memory tab, measured here with the card.
@@ -29,6 +30,7 @@ import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { memoryRecord } from './served/cards.ts'
 import { test } from './test.ts'
+import { visibleWorkspace } from './workspacePage.ts'
 
 /** The levels, from the top down. */
 const LEVELS = ['module', 'section', 'group', 'block'] as const
@@ -51,7 +53,6 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-const moduleName: Heading = ['the module name', '.context-bar .module-title', 'module']
 const cardName: Heading = ["the card's name", '.drawer .drawer-frame-name', 'module']
 
 test.beforeEach(async ({ page }) => {
@@ -138,12 +139,42 @@ test('the compact portfolio names itself in the tab and retains a semantic headi
   await expect(heading).toHaveText('Пространства')
   await expect(tab).toContainText('Пространства')
   await expect(heading).toHaveClass(/visually-hidden/u)
-  await expect(page.locator('.context-bar .module-title')).toHaveCount(0)
+  await expect(page.locator('.context-bar')).toHaveCount(0)
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
-  await expect(page.locator('.context-title.visually-hidden')).toHaveCount(1)
-  await page.setViewportSize({ width: 1280, height: 844 })
-  await expectScale(page, 'settings after widening', [moduleName])
+  await expect(heading).toHaveText('Настройки')
+  await expect(heading).toHaveClass(/visually-hidden/u)
 })
+
+for (const { module_id, name } of [
+  { module_id: 'analytics', name: 'Аналитика' },
+  { module_id: 'decisions', name: 'Решения агентов' },
+  { module_id: 'volumes', name: 'Объёмы' },
+  { module_id: 'settings', name: 'Настройки' },
+] as const)
+  test(`${module_id} says its name on its tab and draws it nowhere in its body`, async ({
+    page,
+  }) => {
+    await installBackend(page)
+    await page.goto(serializePlatformRoute({ module_id, scope: globalScope }))
+    await expect(page.getByRole('tab', { selected: true }).first()).toContainText(name)
+    const heading = page.getByRole('heading', { level: 1 })
+    await expect(heading).toHaveText(name)
+    await expect(heading).toHaveClass(/visually-hidden/u)
+    const stage = visibleWorkspace(page)
+    const head = stage.getByRole(module_id === 'settings' ? 'tablist' : 'radiogroup').first()
+    await expect(head).toBeVisible()
+    const drawn = await stage.evaluate(
+      (panel, words) =>
+        [...panel.querySelectorAll('*')].filter(
+          (node) =>
+            node.childElementCount === 0 &&
+            node.textContent?.trim() === words &&
+            !node.closest('.visually-hidden'),
+        ).length,
+      name,
+    )
+    expect(drawn).toBe(0)
+  })
 
 test("a card's sections, their groups and its Memory tab stand under the card's name", async ({
   page,
@@ -224,12 +255,11 @@ test("a question's groups stand under the card's discussion and in the questions
   ])
 })
 
-test('Settings and its Diagnostics step down from the module name', async ({ page }) => {
+test('Settings and its Diagnostics step down from a section', async ({ page }) => {
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
   await expect(page.locator('.settings-group .section-heading').first()).toBeVisible()
   await expectScale(page, 'General', [
-    moduleName,
     ['a section', '.settings-group .section-heading', 'section'],
     ['a row', '.settings-row-label', 'group'],
   ])
@@ -241,7 +271,6 @@ test('Settings and its Diagnostics step down from the module name', async ({ pag
   await expect(page.locator('.health-finding').first()).toBeVisible()
   await expect(page.locator('.health-passed-title').first()).toBeVisible()
   await expectScale(page, 'Diagnostics', [
-    moduleName,
     ['the diagnostics', '.installation-health .health-head .section-heading', 'section'],
     ['what needs attention', '.health-attention > .section-heading', 'group'],
     ['the passed checks', '.health-passed > .section-heading', 'group'],
@@ -257,7 +286,7 @@ test('Settings and its Diagnostics step down from the module name', async ({ pag
  */
 const outline = (page: Page) =>
   page.evaluate(() => {
-    const ranked = '.context-bar h1, .settings-page :is(h1, h2, h3, h4, h5, h6)'
+    const ranked = '[data-section-name], .settings-page :is(h1, h2, h3, h4, h5, h6)'
     const headings = [...document.querySelectorAll(ranked)].map((heading) => ({
       rank: Number(heading.tagName.slice(1)),
       words: (heading.textContent ?? '').replaceAll(/\s+/gu, ' ').trim(),

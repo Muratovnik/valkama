@@ -2,7 +2,7 @@
  * Who opens the space window, and what each opener may offer.
  *
  * The window stands once, in the shell, beside the other overlays; its ways in are on the
- * page of every space and in the context bar, which the shell's own window cannot reach, so
+ * page of every space and in the scope choice, which the shell's own window cannot reach, so
  * the shell hands them a way to open it. A space of an attached store has no «Configure»:
  * such a store is opened read-only, and only the main one's spaces are edited here.
  *

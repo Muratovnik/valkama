@@ -225,24 +225,24 @@ for (const lang of ['en', 'ru'] as const)
         return { name: await name.textContent(), cut }
       }
 
-      // At 1200px the line has room for the name whole, and nothing is laid over it.
-      await openReport(page, 1200, NIGHT_ADDRESS)
+      // At 1320px the line has room for the name whole, and nothing is laid over it.
+      await openReport(page, 1320, NIGHT_ADDRESS)
       await page.evaluate(() => document.fonts.ready)
       await expect(name).toHaveText(words)
       const wide = await nameState()
-      expect(wide.cut, 'the name cut at 1200px').toBe(false)
+      expect(wide.cut, 'the name cut at 1320px').toBe(false)
 
-      // At 1120px, about the narrowest window the bar is one line in, a read again that failed
+      // At 1200px, about the narrowest window the bar is one line in, a read again that failed
       // says so beside it, and the line has room for the name only once it gave up all else: it
       // is cut at its end, and its whole words are laid over it.
-      const analytics = await openReport(page, 1120, NIGHT_ADDRESS)
+      const analytics = await openReport(page, 1200, NIGHT_ADDRESS)
       await page.evaluate(() => document.fonts.ready)
       await expect(name).toHaveText(words)
       failing = true
       await analytics.locator('.analytics-refresh').click()
       await expect(analytics.locator('.refresh-failed')).toBeVisible()
       const narrow = await nameState()
-      expect(narrow.cut, 'the name cut at 1120px beside a failure').toBe(true)
+      expect(narrow.cut, 'the name cut at 1200px beside a failure').toBe(true)
       await record(info, `moment-span night ${lang}`, { wide, narrow })
     })
   })

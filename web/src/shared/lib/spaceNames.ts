@@ -6,7 +6,7 @@ type ProjectName = { display_name: string; project_id: string }
 
 /**
  * A space as the app lists it: where it is, its key, and the name a reader sees, with the
- * projects the context bar offers in it, its own and those of other spaces its items name.
+ * projects the scope choice offers in it, its own and those of other spaces its items name.
  */
 export type SpaceName = {
   data_scope_id: string
@@ -85,7 +85,7 @@ export function distinguishedSpaceName(
 }
 
 /**
- * A project's name as the context bar names it in that space, or its id when the space does
+ * A project's name as the scope choice names it in that space, or its id when the space does
  * not offer it, as the bar names a project the space does not list.
  */
 export function projectName(

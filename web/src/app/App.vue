@@ -37,7 +37,6 @@ import { useWorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
 import { useWorkspaceTabs } from '@/app/composables/useWorkspaceTabs.ts'
 import { minimumSize } from '@/app/composables/workspaceGeometry.ts'
 import {
-  barless,
   hidesProjects,
   hidesScopes,
   isBoard,
@@ -626,20 +625,22 @@ const { resumeScope } = usePlatformEntryRestore({
           <template #default="{ tab, visible }">
             <template v-if="tab.asleep" />
             <template v-else-if="tab.kind === 'module'">
+              <!-- The tab names a section, so nothing in it says the name again but its heading. -->
               <h1
-                v-if="barless(tab.route)"
+                v-if="!isBoard(tab.route)"
                 class="visually-hidden"
+                data-section-name
               >
                 {{ moduleName(tab.manifest) }}
               </h1>
               <AppContextBar
-                v-else
+                v-if="isBoard(tab.route) || (inlineTarget(tab.key) && !hidesScopes(tab.route))"
+                :says-scope="!isBoard(tab.route)"
                 :title="moduleName(tab.manifest, isBoard(tab.route))"
                 :scope="tab.route.scope"
                 :inline-target="inlineTarget(tab.key)"
                 :title-in-tab="compact"
                 :suspended="!visible || !workspaceReady"
-                :hide-scopes="hidesScopes(tab.route)"
                 :hide-projects="hidesProjects(tab.route)"
                 :primary-only="primaryReport(tab.route.module_id, contextReady)"
                 :spaces="barSpaces"

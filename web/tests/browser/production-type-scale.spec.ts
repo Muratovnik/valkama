@@ -1,8 +1,8 @@
 /**
  * The type scale and the row grid as they are drawn (DESIGN.md, System rules): every text on a
  * screen is 13, 15 or 18px, and 12px only as the number in a badge; its line is the 16, 20 or
- * 24px that goes with its size, which grows with it; the screen's or the open object's name is
- * the one text at 18px; and every row of a list, a board or a table is a whole number of
+ * 24px that goes with its size, which grows with it; the open object's name is
+ * the one text at 18px, and a section, which its tab names, has none; and every row of a list, a board or a table is a whole number of
  * four-pixel steps tall, at a desktop's width and a phone's.
  *
  * Six sizes with four leadings each stood 13px text at 15.6, 16.9 and 18.85px and rows at 41.8,
@@ -108,8 +108,8 @@ async function expectScale(page: Page, info: TestInfo, screen: string, least: nu
 }
 
 /**
- * The one text at the title's size is the screen's name. A phone's module says its name in the
- * selected tab instead (`tabbed`), and nothing on it stands at the title's size.
+ * The one text at the title's size is the open object's name. A section says its name in the
+ * selected tab instead (`tabbed`), and nothing in it stands at the title's size.
  */
 async function expectName(page: Page, name: string | RegExp, tabbed = false) {
   const read = await texts(page)
@@ -125,8 +125,6 @@ for (const viewport of [
   { width: 390, height: 844 },
 ])
   test.describe(`at ${viewport.width}`, () => {
-    const phone = viewport.width < 768
-
     test.beforeEach(async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
       await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -191,15 +189,15 @@ for (const viewport of [
       await page.goto(at('decisions'))
       await expect(page.locator('.decisions-page tbody > *').first()).toBeVisible()
       await expectScale(page, info, 'the decisions', 5)
-      await expectName(page, 'Решения агентов', phone)
+      await expectName(page, 'Решения агентов', true)
       await page.goto(at('volumes', spaceScope))
       await expect(page.locator('[data-region="verdict"]')).toBeVisible()
       await expectScale(page, info, 'the volumes', 5)
-      await expectName(page, 'Объёмы', phone)
+      await expectName(page, 'Объёмы', true)
       await page.goto(at('settings'))
       await expect(page.locator('.settings-group .settings-row').first()).toBeVisible()
       await expectScale(page, info, 'the settings', 0)
-      await expectName(page, 'Настройки', phone)
+      await expectName(page, 'Настройки', true)
       const uneven = await page
         .locator('.settings-row')
         .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height % 4))
@@ -212,7 +210,7 @@ for (const viewport of [
       const analytics = await openReport(page, viewport.width)
       await expect(analytics.locator('.analytics-panel')).toBeVisible()
       await expectScale(page, info, 'the analytics', 5)
-      await expectName(page, 'Аналитика', phone)
+      await expectName(page, 'Аналитика', true)
     })
   })
 

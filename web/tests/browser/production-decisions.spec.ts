@@ -189,9 +189,9 @@ for (const size of SIZES) {
       // Thirty decisions of the week with the ten points in turn: six are work the owner gave.
       await expect(rows).toHaveCount(24)
       await shoot(page, info, `ready-${tag}`)
-      // The bar's periods, the count and the table's frame stand on one left edge.
+      // The bar's first control, the count and the table's frame stand on one left edge.
       const edges = await starts(page, [
-        '.decisions-bar .period-bar-periods',
+        '.decisions-bar [data-scope-choice]',
         '.decisions-table-count',
         '.decisions-table .section-table-frame',
       ])
@@ -338,11 +338,11 @@ test('the tab names the compact report and each stacked sort has room for a tap'
     items.map((button) => button.getBoundingClientRect().height),
   )
   for (const height of targets) expect(height).toBeGreaterThanOrEqual(44)
-  const title = page.locator('.context-bar h1')
+  const title = page.locator('[data-section-name]')
   await expect(title).toHaveCount(1)
-  const height = await title.evaluate((node) => node.parentElement?.getBoundingClientRect().height)
+  const height = await title.evaluate((node) => node.getBoundingClientRect().height)
   expect(height).toBeLessThanOrEqual(1)
-  await expect(page.locator('.context-controls')).toBeInViewport()
+  await expect(page.locator('[data-scope-choice="section"]')).toBeInViewport()
 })
 
 for (const size of FIT_SIZES) {

@@ -165,7 +165,9 @@ const SPARE = ['mark'] as const
 const holds = computed(() => [props.live])
 
 /** The period bar, which says what its line gave up. */
-const bar = useTemplateRef<{ gave: (part: string) => boolean }>('bar')
+const bar = useTemplateRef<{ scopeTarget: HTMLElement | null; gave: (part: string) => boolean }>(
+  'bar',
+)
 /** Whether the age is said by its span alone, «15 s», its hint and hidden words saying «ago». */
 const bare = computed(() => bar.value?.gave('ago') ?? false)
 /** Whether a failure's words are its retry, the retry having given up its own word. */
@@ -207,6 +209,9 @@ const freshHint = computed(() =>
     .filter(Boolean)
     .join('\n'),
 )
+
+/** The bar's place for the choice of the space. */
+defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
 </script>
 
 <template>
@@ -364,24 +369,24 @@ const freshHint = computed(() =>
    said. */
 @container (width <= 30rem) {
   .analytics-bar-fresh {
-    grid-area: 2 / 3 / 3 / 4;
+    grid-area: 3 / 3 / 4 / 4;
     align-self: center;
   }
 
   /* Its words wrap onto a second line in the row's height only where a narrow phone has no room
      left for them on one (`useBarRoom`): at 360px in Russian they ran 30px past the window. */
   .analytics-bar .analytics-bar-failed {
-    grid-area: 2 / 2 / 3 / 3;
+    grid-area: 3 / 2 / 4 / 3;
     white-space: normal;
   }
 
   .analytics-refresh {
-    grid-area: 2 / 4 / 3 / 5;
+    grid-area: 3 / 4 / 4 / 5;
   }
 
   /* With a filter set its chips take the row right under the field's (`PeriodBar`'s `under`). */
   .analytics-bar-chips {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 4 / 1 / 5 / -1;
   }
 
   /* One chip yields its room to «Clear filters» rather than send it to a line of its own: the
@@ -420,7 +425,7 @@ const freshHint = computed(() =>
    read again, took three lines and grew the bar by 11px. */
 @container (width < 19rem) {
   .analytics-bar-fresh {
-    grid-area: 1 / 3 / 2 / 5;
+    grid-area: 2 / 3 / 3 / 5;
     align-content: center;
     align-self: start;
     min-block-size: var(--size-control-height);
