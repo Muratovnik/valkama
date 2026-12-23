@@ -127,9 +127,9 @@ export default store
           // The tests of the production specs that bound a time (`timedChecks.ts`), once every
           // project above has ended, whatever it ended in, as a teardown is run, and one at a
           // time: the other workers are the heaviest work beside a test. Playwright runs it whole,
-          // so it takes the specs the runner's list names (`timedSpecs`).
+          // so it takes only the specs the run names (`timedSpecs`).
           name: timedProject,
-          testMatch: timedSpecs(production, process.env),
+          testMatch: timedSpecs(production, process),
           grep: timedTitle,
           workers: 1,
           use: inEnglish,

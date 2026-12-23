@@ -107,6 +107,24 @@ export function optionsNpmTook(
   })
 }
 
+/**
+ * The files `playwright test` was given on `argv`, a process's whole command line, as it was given
+ * them: each a pattern of a spec's path, perhaps with a line. None on any other command line.
+ */
+export function namedFiles(argv: readonly string[]): string[] {
+  const [, program = '', command, ...rest] = argv
+  if (command !== 'test' || !/[\\/]@?playwright(?:[\\/]|$)/.test(program)) return []
+  const files: string[] = []
+  for (let word = rest.shift(); word !== undefined; word = rest.shift()) {
+    if (word === '--') return [...files, ...rest]
+    const long = playwrightValueFlags.get(word)
+    if (long === '--project') takeProjects(rest)
+    else if (long !== undefined) rest.shift()
+    else if (!word.startsWith('-')) files.push(word)
+  }
+  return files
+}
+
 /** The next argument as a flag's value; one that is itself an option is not taken for one. */
 function nextValue(flag: string, rest: string[]): string {
   const value = rest[0]

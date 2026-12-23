@@ -45,9 +45,9 @@ Each command below runs in `web/`:
   called from, so Vitest finds no `vitest.config.ts` there.
 - One spec, under a lease at the heavy-process gate (below):
   `python ../tests/heavy_gate.py run --kind browser-targeted --want 4 -- npx playwright test <file> '--workers={k}'`.
-  A name is a prefix, so give the whole file name when it begins another. Every test of the suite that bounds
-  a time (`web/tests/browser/timedChecks.ts`) runs after it, alone: Playwright runs
-  that project whole, and only the runner's list narrows it.
+  A name is a prefix, so give the whole file name when it begins another. The tests of the named specs that
+  bound a time (`web/tests/browser/timedChecks.ts`) run after the rest, alone. A run
+  that names no spec, one with only `--grep` included, takes every such test of the suite.
 - A probe spec kept outside the suite, such as in a worktree's ignored
   `tmp/<name>/`: `VALKAMA_BROWSER_PROBES=<its directory> python ../tests/heavy_gate.py run --kind browser-targeted --want 4 --
   npx playwright test --config tests/browser/probe.config.ts '--workers={k}'`. Name the file
