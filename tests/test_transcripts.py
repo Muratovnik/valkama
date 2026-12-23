@@ -949,7 +949,7 @@ class CompressionTests(CompressorCase):
         self.assertEqual((1, len(data)), (removed.files, removed.bytes))
         self.assertEqual([], self.files())
 
-    def test_a_report_asks_for_a_compressed_copys_room_once(self) -> None:
+    def test_a_report_asks_for_the_room_of_a_compressed_copy_once(self) -> None:
         data = synthetic(3000)
         path = self.ended(SESSION, data)
         noise = self.ended("noise", os.urandom(100_000))
