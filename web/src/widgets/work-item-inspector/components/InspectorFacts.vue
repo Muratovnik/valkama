@@ -106,17 +106,18 @@ const ROW_FACETS: ReadonlySet<FacetId> = new Set([
   'state',
 ])
 const ROWS = FACET_ORDER.filter((facet) => ROW_FACETS.has(facet))
-const pairState = computed(
-  () => !isBlocked(props.item) && props.item.state?.category !== 'deferred',
+/** Stopped or put-off work says its state first, with why and with who holds it. */
+const stateLeads = computed(
+  () => isBlocked(props.item) || props.item.state?.category === 'deferred',
 )
 const rows = computed(() =>
-  pairState.value
-    ? ROWS
-    : ([
+  stateLeads.value
+    ? ([
         'state',
         'holder',
         ...ROWS.filter((facet) => facet !== 'state' && facet !== 'holder'),
-      ] as const),
+      ] as const)
+    : ROWS,
 )
 
 const { t, d } = useI18n()
@@ -186,11 +187,7 @@ defineExpose({ actionCell, requestMove })
 </script>
 
 <template>
-  <div
-    class="card-facts-block"
-    :class="{ 'pair-state': pairState }"
-  >
-    <!-- Each row is a label and its fact, laid into the block's columns; a row draws no box. -->
+  <div class="card-facts-block">
     <template
       v-for="facet in rows"
       :key="facet"
@@ -201,7 +198,6 @@ defineExpose({ actionCell, requestMove })
           :asking="asking"
           :busy="busy"
           :item="item"
-          :pair-state="pairState"
           :space-reading="spaceReading"
           :workflow="workflow"
           :writable="writable"
@@ -214,7 +210,7 @@ defineExpose({ actionCell, requestMove })
         v-else-if="facet === 'priority'"
         class="card-row card-priority-row"
         data-fact="priority"
-        :class="{ 'card-group-start': !pairState }"
+        :class="{ 'card-group-start': stateLeads }"
       >
         <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.priority') }}</span>
         <div class="card-row-value">
@@ -254,7 +250,7 @@ defineExpose({ actionCell, requestMove })
       </div>
       <div
         v-else-if="facet === 'labels' && labelsShown"
-        class="card-row"
+        class="card-row card-labels-row"
         data-fact="labels"
       >
         <span class="card-row-label">{{ t('workItem.labels') }}</span>
@@ -280,7 +276,7 @@ defineExpose({ actionCell, requestMove })
       />
       <div
         v-else-if="facet === 'parent' && parentRow"
-        class="card-row"
+        class="card-row card-parent-row"
         data-fact="parent"
       >
         <span class="card-row-label beside-chip trimmed-word">{{ t('workItem.parent') }}</span>

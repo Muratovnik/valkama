@@ -177,7 +177,6 @@ const parts = computed(() => {
 .goal-answer {
   min-width: 0;
   min-height: var(--size-control-inline);
-  margin-block-end: var(--space-3);
   color: var(--color-text);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;

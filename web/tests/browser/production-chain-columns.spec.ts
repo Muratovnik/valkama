@@ -265,7 +265,7 @@ function linesOf(section: Locator) {
   })
 }
 
-for (const width of [1280, 1440, 1920]) {
+for (const width of [1440, 1920]) {
   test(`at ${width}px the mark and holder have their own columns on the title’s baseline`, async ({
     page,
   }, info) => {
@@ -301,7 +301,8 @@ for (const width of [1280, 1440, 1920]) {
   })
 }
 
-for (const width of [660, 900]) {
+// At 1280 the card's properties stand beside the chain and leave it a tablet's width.
+for (const width of [660, 900, 1280]) {
   test(`at ${width}px the holder stays beside the title and the mark wraps below it`, async ({
     page,
   }, info) => {

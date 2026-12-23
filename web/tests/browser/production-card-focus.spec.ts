@@ -188,7 +188,7 @@ test('a route handed over to a card read from the keyboard shows where focus wen
  * action the answer brought instead. `claims` hears them as they are sent.
  */
 async function cardWithHeldClaims(page: Page, holder: string) {
-  await page.setViewportSize({ width: 1440, height: 844 })
+  await page.setViewportSize({ width: 1440, height: 600 })
   await installBackend(page, { longRead: true })
   const held = { by: holder }
   const claims: unknown[] = []

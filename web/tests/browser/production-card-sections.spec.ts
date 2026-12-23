@@ -296,7 +296,8 @@ for (const [width, height] of [
 test('a head taller than half the reading area makes room after a short section', async ({
   page,
 }) => {
-  const { body, sections, tabs, atRest } = await cardReadDown(page, 1680, 'over')
+  // Narrow enough for the properties to stand in the head, which makes it a tall one.
+  const { body, sections, tabs, atRest } = await cardReadDown(page, 900, 'over')
   await pressWhereItStands(page, sections.nth(2))
   await expect(sections.nth(2)).toBeFocused()
   expect(await placeOf(body)).toBe(0)

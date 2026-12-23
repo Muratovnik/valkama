@@ -6,7 +6,7 @@
  * shows otherwise (`ASKING_HEAD`).
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -28,6 +28,18 @@ const TOLERANCE = 1
 const MIDDLE_ROOM = 0.5
 /** Under half a pixel, so that two words of one line never round to two rows of pixels. */
 export const BASELINE_ROOM = 0.25
+
+/** Where a laid out element stands, its far edges with it. */
+export async function box(locator: Locator) {
+  const bounds = await locator.boundingBox()
+  if (!bounds) throw new Error('not laid out')
+  return { ...bounds, bottom: bounds.y + bounds.height, right: bounds.x + bounds.width }
+}
+
+export async function bottomOf(target: Locator) {
+  const { bottom } = await box(target)
+  return bottom
+}
 
 interface TextMeasure {
   /** The text's baseline, from the top of its own run plus the font's ascent. */
@@ -88,6 +100,7 @@ export function measure(page: Page, spec: Spec): Promise<Measured> {
 /** What a head holds beyond the state: each fact that prints a word beside its glyph. */
 export interface Head {
   asking?: boolean
+  description?: string
   /** The reference of the item's parent, which is a link among the facts. */
   goal?: string
   /** A session of Claude's holds it, opening in VS Code: the holder is that session's button. */
@@ -95,11 +108,15 @@ export interface Head {
   kind?: string
   /** The parent's own kind, which its sign is drawn by; the fixture's is a plain task. */
   parentKind?: string
+  /** The sessions at work under a goal, as the card's read lists them. */
+  participants?: object[]
   /** The description holds a pasted picture, which is a button that opens it. */
   picture?: boolean
   priority?: string
   /** The name of the state the item stands in. */
   state?: string
+  /** When it last moved, which its date in the head is drawn from. */
+  timing?: { last_activity_at: string; state_since: string }
   /** Clear the incoming blocker on the shared card to exercise the ordinary fact order. */
   unblocked?: boolean
 }
@@ -139,6 +156,12 @@ function inGoal(model: Record<string, unknown>, reference: string, kind?: string
   }
 }
 
+/** The space's items with the opened one's own times. */
+const timed = (model: Record<string, unknown>, timing: object) =>
+  (model.work_items as { reference: string }[]).map((item) =>
+    item.reference === workItem.reference ? { ...item, timing } : item,
+  )
+
 /** The head of a card in the built app, on a state that moves, with the facts it is given. */
 export async function openCard(page: Page, locale: 'ru' | 'en', width: number, head: Head = {}) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -149,6 +172,7 @@ export async function openCard(page: Page, locale: 'ru' | 'en', width: number, h
 /** The same card, at the language and the width the page already has. */
 export async function openHead(page: Page, head: Head = {}) {
   const { asking, goal, held, kind, parentKind, picture, priority, state = 'Review' } = head
+  const { description, participants, timing } = head
   await installBackend(page, {
     openPlan: openPlanFor,
     card: (read) => ({
@@ -158,9 +182,14 @@ export async function openHead(page: Page, head: Head = {}) {
       ...(kind ? { kind } : {}),
       ...(priority ? { priority } : {}),
       ...(goal ? { parent_id: blockedWorkItem.work_item_id } : {}),
+      ...(description ? { description } : {}),
+      ...(participants ? { participants } : {}),
       ...(picture ? { description: `${String(read.description)}\n\n${PICTURED}` } : {}),
     }),
-    ...(goal ? { space: (model) => inGoal(model, goal, parentKind) } : {}),
+    space: (model) => {
+      const space = goal ? inGoal(model, goal, parentKind) : model
+      return timing ? { ...space, work_items: timed(space, timing) } : space
+    },
   })
   if (asking) await installQuestions(page, [asked()])
   if (picture)
