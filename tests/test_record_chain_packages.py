@@ -180,6 +180,15 @@ class WebInputTests(ChainCase):
         self.commit("feat(web): show the layers")
         self.assertFalse(self.kept(BROWSER, "web/eslint-layers.js", "export const layers = 0\n"))
 
+    def test_the_settings_of_vitest_touch_the_unit_tests_and_no_browser_run(self) -> None:
+        self.write("web/vitest.config.ts", "export default {}\n")
+        self.commit("build(web): configure Vitest")
+        unit: Step = ("web-test", ["npm", "run", "test:unit"], "web", 0, "")
+        for step, kept in ((BROWSER, True), (unit, False)):
+            with self.subTest(step=step[0]):
+                text = f"export default {{ name: '{step[0]}' }}\n"
+                self.assertEqual(kept, self.kept(step, "web/vitest.config.ts", text))
+
     def test_the_package_touches_a_browser_run_by_what_the_run_takes_from_it(self) -> None:
         scripts = {
             **PACKAGE["scripts"],
