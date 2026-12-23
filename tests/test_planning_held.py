@@ -486,7 +486,7 @@ class HeldTests(unittest.TestCase):
 
         found = held.held_for_note(self.conn, SESSION)
         self.assertEqual(
-            [alone, under_goal, staged, unwritten], [item["reference"] for item in found]
+            [unwritten, staged, under_goal, alone], [item["reference"] for item in found]
         )
         told = {item["reference"]: item for item in found}
         note = (

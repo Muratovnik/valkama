@@ -1555,7 +1555,7 @@ line saying that the note stands for that read.
 ### What the note says
 
 ```text
-Valkama now: this session holds 4 open items; the 3 it wrote to last:
+Valkama now: this session holds 4 open items; the 3 to see to first:
 - MAIN-12 «Widen the check», Dev. Next condition 2/5: «Add the probe for the second client». 1 new answer. Stage MAIN-3 of goal MAIN-1.
 - MAIN-14 «Retire the old reader», Dev, held by a condition. Next condition 1/4: «Measure the cold start» (to confirm). 1 to confirm.
 - MAIN-9 «Draft the release note», Blocked. All 3 conditions ticked. 1 open question. Goal MAIN-1.
@@ -1567,9 +1567,11 @@ Current: read an item only for what this note leaves out.
 
 The first line counts every item the recipient holds, as `this session` or, to
 a subagent, `this agent`. It names how many follow when the note shows fewer
-than that, and says `holds no open item.` when there is none. The items come in
-the order the recipient last wrote to them, the newest first; the items it never
-wrote to come after them. At most three are shown.
+than that, and says `holds no open item.` when there is none. The items with a
+question waiting for a person or answered since the recipient's newest write come
+first, then the others. In each group the item the recipient wrote to longest ago
+comes first, before it those it never wrote to: work left aside is what a
+compaction loses. At most three are shown.
 
 Each item's line says:
 

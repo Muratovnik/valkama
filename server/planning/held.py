@@ -149,8 +149,11 @@ def held_for_note(
     - `last_write`: the id of the recipient's newest confirmed write call on the
       item, or null.
 
-    The items come by `last_write`, the newest first and those with none last,
-    each group in the order `held_by_session` gives. Read-only, like that read.
+    First come the items where the owner is part of the next step, with a question
+    open or answered since; then the others. Each group goes by `last_write`, the
+    oldest first and those with none before it: a holder of many items remembers the
+    ones it worked on last, and loses the ones it left. Read-only, like
+    `held_by_session`, whose order stands where these say nothing.
     """
 
     session = _required(session)
@@ -179,7 +182,12 @@ def held_for_note(
             }
         )
     # A stable sort: items with no write keep the order of `held_by_session`.
-    items.sort(key=lambda item: (item["last_write"] is None, -(item["last_write"] or 0)))
+    items.sort(
+        key=lambda item: (
+            not (item["pending_questions"] or item["new_answers"]),
+            item["last_write"] or 0,
+        )
+    )
     return items
 
 
