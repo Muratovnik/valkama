@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useAskedCancel } from '@/features/discussion-thread/composables/useAskedCancel.ts'
 
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -49,7 +50,14 @@ const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const previewing = ref(false)
 const empty = computed(() => !text.value.trim())
 const frozen = computed(() => props.pending || Boolean(props.recovery))
-const canSend = computed(() => !props.pending && !empty.value && !uploading.value && !props.changed)
+const canSend = computed(
+  () =>
+    !props.pending &&
+    !empty.value &&
+    !overLimit(text.value, TEXT_LIMITS.comment) &&
+    !uploading.value &&
+    !props.changed,
+)
 const { asking, cancel } = useAskedCancel(
   form,
   () => empty.value && !uploading.value,
@@ -77,7 +85,7 @@ defineExpose({ uploading, takeFocus: () => editor.value?.focusAtTop() })
       :placeholder="t('threads.replyField')"
       :suggest="suggest"
       :rows="5"
-      :maxlength="8000"
+      :maxlength="TEXT_LIMITS.comment"
       :disabled="frozen"
       :error="error"
       hide-label

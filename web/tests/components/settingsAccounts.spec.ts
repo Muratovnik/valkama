@@ -220,6 +220,22 @@ describe('the accounts in Settings', () => {
     expect(names.writes).toHaveLength(1)
   })
 
+  it('keeps a name over eighty characters in its field, says so and saves none of it', async () => {
+    const wrapper = await mountAccounts()
+    const field = accountField(wrapper, A)
+    const allowed = `🍵${'n'.repeat(79)}`
+    await field.setValue(`${allowed}!`)
+    await field.trigger('focusout')
+    await flushPromises()
+    expect(names.writes).toEqual([])
+    expect(valueOf(field)).toBe(`${allowed}!`)
+    expect(wrapper.text()).toContain('Shorten the text to 80 characters.')
+    await field.setValue(allowed)
+    await field.trigger('focusout')
+    await flushPromises()
+    expect(names.stored[A]).toBe(allowed)
+  })
+
   it('saves an organization’s name on Enter by its id, and says it is saving while the write is out', async () => {
     const wrapper = await mountAccounts()
     names.hold()

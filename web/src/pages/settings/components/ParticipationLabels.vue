@@ -28,6 +28,7 @@ import type { ParticipationEdit, ParticipationLabel } from '@/shared/api/partici
 import { collatorOf } from '@/shared/lib/collator.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -160,7 +161,8 @@ function draftDescription(label: string, value: string) {
 
 function commitDescription(rule: ParticipationLabel) {
   const typed = descriptionDraft(rule.label)
-  if (typed === undefined) return
+  // A longer one stays in its field, which says why, until it is shortened.
+  if (typed === undefined || overLimit(typed.trim(), TEXT_LIMITS.description)) return
   drafts.value.delete(rule.label)
   const description = typed.trim() || null
   if (description === rule.description && refusedDrafts.value.get(rule.label) === undefined) return
@@ -223,7 +225,7 @@ function retryAdd(edit: LabelEdit) {
           class="participation-description"
           :label="t('settings.participation.labels.description', { label: rule.label })"
           :placeholder="t('settings.participation.labels.describe')"
-          :maxlength="20000"
+          :maxlength="TEXT_LIMITS.description"
           :model-value="labelDescription(rule)"
           hide-label
           @update:model-value="(typed) => draftDescription(rule.label, typed)"

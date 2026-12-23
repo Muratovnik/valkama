@@ -21,10 +21,11 @@ import RequestNote from '@/features/input-requests/components/RequestNote.vue'
 import RequestReview from '@/features/input-requests/components/RequestReview.vue'
 import { useRequestNote } from '@/features/input-requests/composables/useRequestNote.ts'
 import { isStructured } from '@/features/input-requests/utils/reviewForm.ts'
-import { editField } from '@/features/input-requests/utils/validateAnswers.ts'
+import { commentTooLong, editField } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { FieldEdit, RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
+import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 
 type EditorSuggest = InstanceType<typeof MarkdownEditor>['$props']['suggest']
@@ -69,7 +70,10 @@ const undecided = computed(() => review.value?.undecided ?? 0)
 const edit = (field: InputRequestField, change: FieldEdit) =>
   emit('edit', editField(props.draft, field.id, change))
 function fieldError(field: InputRequestField) {
-  return props.refused.includes(field.id) ? t(`requests.missing.${field.type}`) : ''
+  if (!props.refused.includes(field.id)) return ''
+  return commentTooLong(props.draft, field)
+    ? t('editor.tooLong', { limit: TEXT_LIMITS.fieldNote })
+    : t(`requests.missing.${field.type}`)
 }
 /** Take focus to one field; a text answer can only be fixed where it is written. */
 async function focusField(id: string) {
@@ -120,7 +124,7 @@ defineExpose({ focusField, noteOpen, noteWritten, pressNote, structured, undecid
       v-model:preview="previewing"
       :disabled="disabled"
       :label="t('requests.questionNote')"
-      :maxlength="8000"
+      :maxlength="TEXT_LIMITS.comment"
       :model-value="draft.note"
       :rows="3"
       :suggest="suggest"

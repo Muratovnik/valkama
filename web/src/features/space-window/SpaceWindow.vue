@@ -31,6 +31,7 @@ import { useSpaceWindowState } from '@/features/space-window/spaceWindowHost.ts'
 import { useSpaceWindowForm } from '@/features/space-window/useSpaceWindowForm.ts'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -239,7 +240,7 @@ const submitLabel = computed(() => {
           autocomplete="off"
           :disabled="saving"
           :label="t('spaceWindow.name')"
-          :maxlength="200"
+          :maxlength="TEXT_LIMITS.title"
           :describedby="nameDescribedBy"
           :detail="renameDetail"
         />
@@ -249,7 +250,6 @@ const submitLabel = computed(() => {
           :model-value="draft.key"
           :disabled="saving"
           :label="t('spaceWindow.key')"
-          :maxlength="8"
           :spellcheck="false"
           :hint="keyHint"
           :error="keyError"

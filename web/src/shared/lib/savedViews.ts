@@ -23,7 +23,7 @@ export interface SavedView {
 /** Every place's views, keyed by the place the caller names. */
 export type SavedViews = Readonly<Record<string, readonly SavedView[]>>
 
-/** The longest name a view keeps. */
+/** The longest name a view keeps, in code points. */
 export const VIEW_NAME_CHARS = 60
 
 const NO_VIEWS: readonly SavedView[] = Object.freeze([])
@@ -35,7 +35,7 @@ function record(raw: unknown): Record<string, unknown> | null {
 }
 
 /** A name as it is kept: trimmed and no longer than the bound. */
-export const viewName = (name: string) => name.trim().slice(0, VIEW_NAME_CHARS)
+export const viewName = (name: string) => Array.from(name.trim()).slice(0, VIEW_NAME_CHARS).join('')
 
 function readState(raw: unknown): ViewState | null {
   const source = record(raw)

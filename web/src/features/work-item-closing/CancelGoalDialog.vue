@@ -33,6 +33,7 @@ import { cancelWorkItem, fetchCancelPreview } from '@/shared/api/planningClosing
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { holderName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
@@ -211,7 +212,7 @@ function dismiss() {
 function submit() {
   if (busy.value || unconfirmed.value || !list.value) return
   const why = reason.value.trim()
-  if (!why) {
+  if (!why || overLimit(reason.value, TEXT_LIMITS.reason)) {
     asked.value = true
     placeFocus(field.value?.control())
     return
@@ -336,7 +337,7 @@ function submit() {
         class="cancel-reason"
         :label="t('workItem.closeActions.cancelGoal.reason')"
         :rows="2"
-        :maxlength="400"
+        :maxlength="TEXT_LIMITS.reason"
         :disabled="busy"
       />
       <ClosingReport

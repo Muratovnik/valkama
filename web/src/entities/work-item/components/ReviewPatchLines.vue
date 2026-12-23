@@ -8,8 +8,9 @@ import { useI18n } from 'vue-i18n'
 
 import { lineRange, patchLines, pickedLines } from '@/entities/work-item/utils/reviewLines.ts'
 import type { PatchPlace } from '@/entities/work-item/utils/reviewLines.ts'
-import { addNote, noteKey } from '@/entities/work-item/utils/reviewNotes.ts'
+import { addNote, noteKey, REMARK_LIMIT } from '@/entities/work-item/utils/reviewNotes.ts'
 
+import { overLimit } from '@/shared/lib/textLimit.ts'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -125,7 +126,7 @@ function key(event: KeyboardEvent) {
 }
 function add() {
   const picked = selection.value
-  if (!props.space || !picked || !entered.value.trim()) return
+  if (!props.space || !picked || unsendable.value) return
   const ok = addNote(noteKey(props.space, props.itemId), {
     project: props.project,
     commit: props.commit,
@@ -160,10 +161,12 @@ function sign(row: (typeof rows.value)[number]) {
   }
 }
 const source = (row: (typeof rows.value)[number]) => (row.hunk ? row.text.slice(1) : row.text)
-const longQuote = computed(() => Boolean(selection.value && selection.value.quote.length > 1200))
+const longQuote = computed(() =>
+  Boolean(selection.value && overLimit(selection.value.quote, REMARK_LIMIT)),
+)
 const codeRole = computed(() => (props.space ? 'textbox' : 'region'))
 const editableSelection = computed(() => (props.space ? true : undefined))
-const emptyNote = computed(() => !entered.value.trim())
+const unsendable = computed(() => !entered.value.trim() || overLimit(entered.value, REMARK_LIMIT))
 </script>
 
 <template>
@@ -208,7 +211,7 @@ const emptyNote = computed(() => !entered.value.trim())
         v-model="entered"
         :label="t('reviewLines.remark')"
         :rows="2"
-        :maxlength="1200"
+        :maxlength="REMARK_LIMIT"
       />
       <ToggleChip
         :pressed="quote"
@@ -222,7 +225,7 @@ const emptyNote = computed(() => !entered.value.trim())
         >{{ selection.quote }}</pre>
       <VButton
         size="compact"
-        :disabled="emptyNote"
+        :disabled="unsendable"
         @click="add"
         >{{ t('reviewLines.add') }}</VButton
       >

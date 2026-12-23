@@ -1,9 +1,12 @@
 import { shallowReactive } from 'vue'
 
 import { z } from '@/shared/api/contract.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 
 const hash = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u)
 const line = z.number().int().min(1).max(2_147_483_647)
+/** The longest remark on lines, and the longest quote of them, in code points. */
+export const REMARK_LIMIT = 1200
 const noteSchema = z
   .object({
     project: z.string().min(1).max(128),
@@ -13,8 +16,8 @@ const noteSchema = z
     side: z.enum(['old', 'new']),
     start: line,
     end: line,
-    comment: z.string().trim().min(1).max(1200),
-    quote: z.string().max(1200).optional(),
+    comment: z.string().trim().min(1).max(REMARK_LIMIT),
+    quote: z.string().max(REMARK_LIMIT).optional(),
   })
   .strict()
   .refine(
@@ -90,10 +93,9 @@ export function removeNote(key: string, index: number) {
     notesFor(key).filter((_, at) => at !== index),
   )
 }
-/** The longest answer the service takes, notes and words together. */
-const LONGEST = 8000
+/** The words and the notes go as one answer, bounded as one. */
 export const notesFit = (note: string, rows: ReviewNote[]) =>
-  !rows.length || withNotes(note, rows).length <= LONGEST
+  !overLimit(rows.length ? withNotes(note, rows) : note, TEXT_LIMITS.comment)
 export function sentNotes(key: string, sent: ReviewNote[]) {
   const left = notesFor(key).filter((row) => !sent.includes(row))
   keep(key, left)

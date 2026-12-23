@@ -60,7 +60,7 @@ export interface PlatformSettings {
   views: SavedViews
 }
 
-export const MAX_CUSTOM_COMMAND_LENGTH = 400
+const MAX_CUSTOM_COMMAND_LENGTH = 400
 
 const EDITOR_PLACES: readonly OpenPlace[] = EDITORS
 /** The places that can hold a family's sessions: another client's app cannot. */

@@ -52,6 +52,7 @@ import type { FieldEdit } from '@/features/input-requests/utils/validateAnswers.
 
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -198,7 +199,7 @@ defineExpose({ takeFocus })
     v-model:preview="preview"
     :label="label"
     :rows="2"
-    :maxlength="8000"
+    :maxlength="TEXT_LIMITS.comment"
     :model-value="textValue"
     :disabled="disabled || held"
     :error="error"
@@ -318,7 +319,7 @@ defineExpose({ takeFocus })
       v-model:preview="preview"
       :disabled="disabled || held"
       :label="t('requests.commentName', { field: field.label })"
-      :maxlength="2000"
+      :maxlength="TEXT_LIMITS.fieldNote"
       :model-value="comment"
       :placeholder="noteHint"
       :rows="2"

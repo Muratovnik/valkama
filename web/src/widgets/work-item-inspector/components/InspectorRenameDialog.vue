@@ -6,6 +6,7 @@ import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useIns
 
 import { updateWorkItemFacts } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -20,7 +21,11 @@ const draft = ref(original.title)
 const title = computed(() => draft.value.trim())
 const stale = computed(() => props.item.revision !== original.revision)
 const canSave = computed(
-  () => !stale.value && Boolean(title.value) && title.value !== original.title,
+  () =>
+    !stale.value &&
+    Boolean(title.value) &&
+    !overLimit(title.value, TEXT_LIMITS.title) &&
+    title.value !== original.title,
 )
 const { pending, error, submit } = useInspectorMutation(
   () => props.item.work_item_id,
@@ -59,6 +64,7 @@ async function save() {
     <VTextInput
       v-model="draft"
       :label="t('workItem.title')"
+      :maxlength="TEXT_LIMITS.title"
       :disabled="pending"
     />
     <template #footer>

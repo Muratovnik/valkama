@@ -536,7 +536,6 @@ defineExpose({ tileSelection, selectingOnBoard })
         <VTextInput
           v-model="filter"
           :label="t('workItem.bulk.filter')"
-          :maxlength="200"
         />
         <p
           class="bulk-count"

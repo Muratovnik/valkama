@@ -7,6 +7,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 /** A text box `room` pixels wide, whose whole placeholder is 144px of text. */
@@ -55,6 +56,7 @@ afterEach(() => {
 async function field(props: Record<string, unknown> = {}) {
   const wrapper = mount(VTextInput, {
     attachTo: document.body,
+    global: { plugins: [createAppI18n('en')] },
     props: {
       label: 'Filter work',
       modelValue: '',
@@ -79,6 +81,7 @@ async function quietField() {
   const reads = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(0)
   const wrapper = mount(VTextInput, {
     attachTo: document.body,
+    global: { plugins: [createAppI18n('en')] },
     props: {
       label: 'Filter work',
       modelValue: '',

@@ -35,6 +35,7 @@ import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, ownAccountName, resetWords } from '@/shared/lib/accountLabel.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -161,7 +162,8 @@ function type(key: string, value: string) {
 async function commit(key: string, retry = false) {
   const attempt = namesStore.attempt(key)
   const typed = drafts.get(key) ?? (retry && attempt?.kind === 'failed' ? attempt.text : undefined)
-  if (typed === undefined) return
+  // A longer name stays in its field, which says why, until it is shortened.
+  if (typed === undefined || overLimit(typed.trim(), MAX_ACCOUNT_ALIAS_LENGTH)) return
   const row = rows.value.find((one) => one.id === key)
   const said = cleanAlias(typed)
   drafts.delete(key)
