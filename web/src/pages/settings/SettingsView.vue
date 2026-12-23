@@ -189,6 +189,10 @@ defineExpose({ scopeTarget })
   align-items: center;
   min-width: 0;
   padding-block: var(--space-2);
+
+  /* The room it keeps over itself while it stays in sight is part of the page's own at rest, so
+     the sections stand as high here as the first row of any module. */
+  margin-block-start: calc(-1 * var(--space-2));
   background: var(--color-canvas);
 }
 

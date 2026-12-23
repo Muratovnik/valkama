@@ -162,8 +162,9 @@ and only fades the end of a strip that scrolls on past it.
   or half of a pair. The token is the one owner of that edge, so the board, the overview, the
   reports, the settings and «Needs my answer» all start on one line, and a window however wide
   leaves them on it: each module's own number had put «Needs my answer» 4px to the left of the
-  rest, and a page centred in a wide window started nowhere the others did. At its other side a
-  module keeps `--size-page-gutter`. Density comes from alignment and
+  rest, and a page centred in a wide window started nowhere the others did. Its first row stands
+  16px under the panel's top in every module as well, so switching sections moves no control up or
+  down. At its other side a module keeps `--size-page-gutter`. Density comes from alignment and
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
   read as one blur rather than scanned.

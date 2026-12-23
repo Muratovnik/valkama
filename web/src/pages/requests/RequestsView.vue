@@ -109,10 +109,10 @@ watch(
   --space-dialog-inset: var(--size-page-inset);
   --space-strip-before: 0px;
 
-  padding: var(--space-3) var(--space-dialog-inset);
+  padding: var(--space-4) var(--space-dialog-inset) var(--space-3);
 
   @container workspace (width <= 696px) {
-    padding-block: var(--space-2);
+    padding-block-end: var(--space-2);
   }
 }
 </style>

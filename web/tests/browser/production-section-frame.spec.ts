@@ -41,10 +41,10 @@ async function serveReport(page: Page, report: Report) {
     )
 }
 
-/** How far from its panel's edge the first thing a section draws stands. */
-const contentEdge = (page: Page) =>
+/** How far from its panel's corner the first thing a section draws stands. */
+const contentCorner = (page: Page) =>
   visibleWorkspace(page).evaluate((panel) => {
-    const lefts = [
+    const boxes = [
       ...panel.querySelectorAll(
         'button, input, article, h2, h3, [role=radiogroup], [role=tablist]',
       ),
@@ -56,11 +56,13 @@ const contentEdge = (page: Page) =>
         !part.closest('.visually-hidden, [data-column-track]') &&
         box.width > 3 &&
         box.top < innerHeight
-      return seen ? [box.left] : []
+      return seen ? [box] : []
     })
-    return lefts.length === 0
-      ? Number.NaN
-      : Math.round(Math.min(...lefts) - panel.getBoundingClientRect().left)
+    const { left, top } = panel.getBoundingClientRect()
+    return {
+      left: Math.round(Math.min(...boxes.map((box) => box.left)) - left),
+      top: Math.round(Math.min(...boxes.map((box) => box.top)) - top),
+    }
   })
 
 for (const { width, height, inset } of [
@@ -70,12 +72,14 @@ for (const { width, height, inset } of [
   { width: 390, height: 844, inset: 12 },
 ])
   for (const [name, address] of Object.entries(SECTIONS))
-    test(`${name} starts ${inset}px from its panel's edge at ${width}px`, async ({ page }) => {
+    test(`${name} starts ${inset}px from its panel's edge and 20px under its top at ${width}px`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height })
       await installBackend(page)
       await page.goto(serializePlatformRoute(address))
       await expect(visibleWorkspace(page).locator('button').first()).toBeVisible()
-      await expect.poll(() => contentEdge(page)).toBe(inset)
+      await expect.poll(() => contentCorner(page)).toEqual({ left: inset, top: 20 })
     })
 
 test('the kinds of questions start on that edge even where they scroll sideways', async ({
