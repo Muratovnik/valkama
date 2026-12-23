@@ -49,6 +49,7 @@ class PlanningApiTests(unittest.TestCase):
                 "/api/planning",
                 "/api/planning/activity",
                 "/api/planning/commits/unattached",
+                "/api/planning/commits/unlanded",
                 "/api/planning/decisions",
                 "/api/planning/goal-volumes",
                 "/api/planning/graph",

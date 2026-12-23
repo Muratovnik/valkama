@@ -274,6 +274,11 @@ HTTP_READS: dict[str, list[Args]] = {
         _q(lambda _case: {"project": PROJECT}),
         _none,
     ],
+    "/api/planning/commits/unlanded": [
+        _q(lambda _case: {"space": KEY}),
+        _q(lambda _case: {"space": KEY, "project": PROJECT}),
+        _none,
+    ],
     "/api/planning/turn-results": [_none, _q(lambda case: _exact(case))],
     "/api/planning/space-changes": [
         _q(lambda case: _exact(case)),

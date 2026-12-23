@@ -105,6 +105,10 @@ including goals, flow, estimates, and unattached commits, cover only the store
 this service writes. At Space, select a space in that store or one of its
 projects. The API rejects an individual space from an attached store.
 
+The page reads the closed work whose code is not on the main branch on its own,
+through `GET /api/planning/commits/unlanded`, because Git can take seconds to
+answer.
+
 The action `module.volumes.attach-commit` links an unattached commit to a
 work item. The list and card for a goal or stage read the effort spent through
 Planning's `planning.goal-volumes` model at `GET /api/planning/goal-volumes`.
