@@ -12,7 +12,7 @@ import { byUse } from '@/shared/lib/byUse.ts'
 
 function placeRecord(ref: PlanningSpaceRef, failureText: ReturnType<typeof useSettingFailureText>) {
   // A slow answer for another space must never replace the current suggestions.
-  const labels = shallowRef<readonly string[]>([])
+  const labels = shallowRef<readonly string[] | null>(null)
   let latest = 0
   const record = useStoredRecord<LaunchPlace, 'launch'>({
     read: async () => {
@@ -71,6 +71,12 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
     place: computed(() => stored.value?.record.value ?? null),
     loadFailed: computed(() => stored.value?.loadFailed.value ?? false),
     labels: computed(() => byUse(stored.value?.labels.value ?? [], locale.value)),
+    /** Whether the space's labels have been read; with no space chosen there are none to read. */
+    labelsRead: computed((): 'failed' | 'reading' | 'read' => {
+      const place = stored.value
+      if (place === null || place.labels.value !== null) return 'read'
+      return place.loadFailed.value ? 'failed' : 'reading'
+    }),
     load: () => stored.value?.load(),
     choose: (place: LaunchPlace) => stored.value?.put('launch', place),
     failure: computed(() => stored.value?.failureOf('launch') ?? ''),

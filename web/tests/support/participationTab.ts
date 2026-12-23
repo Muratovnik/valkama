@@ -16,7 +16,13 @@ type Answer = { body: unknown; status: number }
 type Double = ReturnType<typeof participationDouble>
 type ScopedWrite = Omit<Write, 'space'> & { space: PlanningSpaceRef | null }
 /** `failReads`: how many participation reads fail before one is answered. */
-type ServeOptions = { failReads?: number; hold?: boolean; launch?: () => Answer }
+type ServeOptions = {
+  failReads?: number
+  hold?: boolean
+  launch?: () => Answer
+  /** Answers a read of the space, which holds its labels, instead of the fixture. */
+  readSpace?: () => Promise<Answer>
+}
 
 export const SPACE = { data_scope_id: '00000000-0000-4000-8000-000000000001', space_key: 'MAIN' }
 export const ATTACHED = { data_scope_id: '10000000-0000-4000-8000-000000000001', space_key: 'MAIN' }
@@ -79,6 +85,8 @@ function serve(double: Double, options: ServeOptions) {
         },
       )
     }
+    if (url.pathname === '/api/planning' && options.readSpace)
+      return json(await options.readSpace())
     if (url.pathname === '/api/planning')
       return json({ status: 200, body: isAttached(url) ? attachedModel : readModel })
     return new Response('{}', { status: 404 })

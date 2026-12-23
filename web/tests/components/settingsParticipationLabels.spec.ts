@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
+import readModel from '../fixtures/server/planning-read-model.json'
+import { deferred } from '../fixtures/workItem.ts'
 import { mountTab, REFUSED, SPACE } from '../support/participationTab.ts'
 
 afterEach(() => {
@@ -286,5 +288,89 @@ describe('label rules', () => {
     expect(
       flow().get('[role="switch"][aria-label^="Ready at once"]').attributes('aria-checked'),
     ).toBe('true')
+  })
+})
+
+const NONE = 'Такой метки пока нет: введите её целиком'
+const WAIT = 'Загрузка'
+const list = () => document.querySelector('[role="listbox"]')?.textContent?.trim()
+
+/** The tab with the space's own read held, and its list of labels opened. */
+async function openWhileRead() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { promise, resolve } = deferred<{ body: unknown; status: number }>()
+  const tab = mountTab({}, SPACE, { locale: 'ru', readSpace: () => promise })
+  await flushPromises()
+  const field = tab.wrapper.get<HTMLInputElement>('input[role="combobox"]')
+  await field.trigger('click')
+  await flushPromises()
+  return { ...tab, field, answer: resolve }
+}
+
+/** The space as read, every card of it carrying `labels`. */
+const spaceWith = (labels: string[]) => ({
+  status: 200,
+  body: { ...readModel, work_items: readModel.work_items.map((item) => ({ ...item, labels })) },
+})
+
+describe('the space’s labels a rule is added from', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('says the wait once it has lasted, then offers what came with the typed words kept', async () => {
+    const { wrapper, field, answer } = await openWhileRead()
+    expect(list()).toBe('')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(list()).toBe(WAIT)
+    await field.setValue('plat')
+    await flushPromises()
+    // A label can be added whole while the rest are being read.
+    expect(list()).toContain('Добавить «plat»')
+    expect(list()).toContain(WAIT)
+
+    answer(spaceWith(['platform']))
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(200)
+    await flushPromises()
+    expect(list()).toContain('platform')
+    expect(list()).not.toContain(WAIT)
+    expect(field.element.value).toBe('plat')
+    wrapper.unmount()
+  })
+
+  it('says the labels could not be read, and still adds one typed whole', async () => {
+    const { wrapper, field, answer, writes } = await openWhileRead()
+    answer({ status: 503, body: { error: { code: 'unavailable', message: 'busy' } } })
+    await flushPromises()
+    expect(list()).toBe('Не удалось прочитать метки пространства: введите метку целиком')
+    await field.setValue('docs')
+    await flushPromises()
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(writes).toMatchObject([{ label: 'docs', ready: true }])
+    wrapper.unmount()
+  })
+
+  it('says there is none only once a space without labels has been read', async () => {
+    const { wrapper, answer } = await openWhileRead()
+    expect(list()).not.toContain(NONE)
+    answer(spaceWith([]))
+    await flushPromises()
+    expect(list()).toBe(NONE)
+    wrapper.unmount()
+  })
+
+  it('waits again for another space instead of offering the labels of the last one', async () => {
+    const { wrapper, answer } = await openWhileRead()
+    answer(spaceWith(['platform']))
+    await flushPromises()
+    expect(list()).toContain('platform')
+    await wrapper.setProps({ space: { ...SPACE, space_key: 'NEXT' } })
+    await flushPromises()
+    await wrapper.get('input[role="combobox"]').trigger('click')
+    await flushPromises()
+    expect(list()).not.toContain('platform')
+    wrapper.unmount()
   })
 })
