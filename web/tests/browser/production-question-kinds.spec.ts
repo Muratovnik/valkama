@@ -369,7 +369,6 @@ for (const locale of ['ru', 'en'] as const)
 test('a list of one kind offers no kinds: All would be that kind again', async ({ page }) => {
   const { section } = await openKinds(page, [ofPurpose(null), ofPurpose(null)], 1280)
   await expect(rowOf(section, 'Where should the comments go?')).toHaveCount(2)
-  expect(await offeredInMenu(section, 'view')).toHaveLength(2)
   expect(await offeredInMenu(section, 'kind')).toEqual([])
 })
 

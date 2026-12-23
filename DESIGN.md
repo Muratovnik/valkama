@@ -4059,12 +4059,11 @@ In ordinary choice forms selecting an option
 changes the draft. Send submits it. Accepting a recommendation is an explicit
 choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. In «Needs my answer»,
-«Review recommendations» appears in the question actions menu only in list view, when
+«Review recommendations» appears in the question actions menu only when
 several questions wait in the current tab and a recommendation can answer at least one of them.
 What an agent proposes to a question answered by buttons is such a recommendation.
-Switching views and stepping between questions keep each block's answers, including
-unticked options and its own date. A new revision clears the single-question action.
-The group action is available in list view. Its preview splits the answers by what comes of
+Stepping between questions keeps each block's answers, including
+unticked options and its own date. The preview of the group action splits the answers by what comes of
 them, each part headed by its deed and how many go: «Don't do: 2», «Put off: 2», «Take it on: 22»,
 any other change an agent proposes, and last the choices of an option. What is refused and what
 waits stand first, since four such rows among twenty-six went unread. A list of choices alone has
@@ -4162,9 +4161,8 @@ An answer that takes a goal on lets agents take its work at once, and the line o
 says so. Where it stands first, a box at the start of the buttons' line, «Start only on my word»,
 accepts the goal and holds its work until the person says to start; marked, the line says that
 agents wait, in the room it holds for both. Beside a proposal to put off or not to do, the box
-would read as part of that answer, so there the goal's card holds the start once it is taken on;
-one by one, the box stands under that answer when it is chosen, and once marked there it stands
-in the row too. An answer that takes nothing on never carries it. Where a goal over the work waits
+would read as part of that answer, so there the goal's card holds the start once it is taken on.
+An answer that takes nothing on never carries it. Where a goal over the work waits
 already, every such line says that agents wait, marked or not. Once answered, the question says how it was decided in place of the answer's own
 field:
 «Approved: put off until February 1», or «You decided otherwise: do (7)» with «The agent proposed:
@@ -4290,7 +4288,7 @@ none for it, to the row at the list's Tab stop.
 
 Once an answer is in, the next question that waits comes on show with focus on it. The answered
 one stays instead where how it ended is to be read: a changed answer, one that carried nothing out
-or lost a part, one whose status was asked for, any answered one at a time, and the last. A reader
+or lost a part, one whose status was asked for, and the last. A reader
 who has gone elsewhere stays there. A question answered in another window stays on show and says so,
 with what was typed in it kept; an address of one that no longer waits brings it from its own read.
 One that still waits and is on show from outside the narrowing, by its address, stands in the list
@@ -4304,11 +4302,11 @@ still here:», with «Delete draft», the only thing that removes them. While it
 read, a draft is kept and the question is asked for again at the next read of the list.
 
 Between the workspace's tabs and the first question stands the section's own row of tabs alone.
-Everything that changes how the questions are shown is in the one menu at its end: the list or one
-question at a time, the kind, «Review recommendations», the space, and with a space chosen only
-that space's own cards. An entry stands there only while it has something to choose. A narrowing
-in force is said on a chip under the tabs, which removes it; without one there is no such row. The
-count of what waits is not repeated over the list: only a screen reader hears it change.
+Everything that changes how the questions are shown is in the one menu at its end: the kind,
+«Review recommendations», the space, and with a space chosen only that space's own cards. An entry
+stands there only while it has something to choose. A narrowing in force is said on a chip under
+the tabs, which removes it; without one there is no such row. The count of what waits is not
+repeated over the list: only a screen reader hears it change.
 A row of a waiting session stands over the list of questions, the longest wait first; where only
 sessions wait, they take the whole section. It names the session
 as the live queue does, says why it waits, «awaiting an answer» or «awaiting permission», and for
@@ -4337,11 +4335,10 @@ Where Answer holds questions of more than one kind, the menu offers All and each
 with its count. The list then shows only that kind's questions, the answered ones
 put aside among them, and «Question N of M» counts what it shows. When the kind shown empties, as
 its last question is answered elsewhere, the list falls back to All.
-The menu offers the list and one question at a time for several questions waiting in the tab on
-show; one at a time hides the list and stays on an answered question until the reader steps on.
-With fewer waiting, show the list without that choice, steps or bulk action. Keep the outcome
-readable and dismissible beside any remaining question. Returning to a tab with several questions
-resumes the previous view.
+There is one view, the list with the question beside it: a second one, a question at a time without
+the list, did the same once the section showed both, and every change had to hold in the two. With
+fewer than two waiting, show no steps and no bulk action. Keep the outcome readable and dismissible
+beside any remaining question.
 Triage counts cards due for review. It shows a reminder for each space whose
 stack has grown past the owner's thresholds. «Main · ждут разбора 120, старшая — 3 дн. 4 ч»
 gives the count of unmarked cards and the age of the oldest. For one card it gives

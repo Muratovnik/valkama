@@ -13,7 +13,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { present } from '../support/present.ts'
-import { chooseInMenu, inboxMenu, offeredInMenu, rowOf, showList, toList } from './inboxPage.ts'
+import { chooseInMenu, inboxMenu, rowOf, showList } from './inboxPage.ts'
 import { mixedField } from './questionBackend.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
@@ -26,8 +26,6 @@ const readAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new E
 
 const WORDS = {
   en: {
-    list: 'List',
-    single: 'One at a time',
     received: 'Answer received',
     choices: 'Choice 2',
     goals: 'Goals 1',
@@ -50,8 +48,6 @@ const WORDS = {
     count: (n: number) => `Waiting for an answer: ${n}`,
   },
   ru: {
-    list: 'Список',
-    single: 'По одному',
     received: 'Ответ получен',
     choices: 'Выбор варианта 2',
     goals: 'Цели 1',
@@ -114,7 +110,7 @@ const chosenIn = (record: Locator) => record.getByRole('radio', { name: RECOMMEN
 for (const { width, locale } of CASES) {
   const words = WORDS[locale]
 
-  test(`at ${width}px in ${locale} filtering a sequence to one question hides queue actions until return`, async ({
+  test(`at ${width}px in ${locale} filtering to one question hides the steps until return`, async ({
     page,
   }) => {
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -123,25 +119,17 @@ for (const { width, locale } of CASES) {
       [recommending('First', 'Adapter'), recommending('Second', 'Window'), ofPurpose('goal')],
       width,
     )
-    // One at a time the question stands alone, and the list otherwise beside it or in its turn.
     const list = section.locator('.request-index')
     const chip = section.locator('[data-part="kind"]')
     const waiting = section.locator('[data-request-waiting]')
     await chooseInMenu(section, 'kind', words.choices)
-    expect(await offeredInMenu(section, 'view')).toEqual([words.list, words.single])
-    await chooseInMenu(section, 'view', words.single)
-    await expect(section.locator('.request-card')).toBeVisible()
-    await expect(list).toBeHidden()
-    await expect(toList(section)).toHaveCount(0)
+    await expect(waiting).toHaveCount(2)
     await chooseInMenu(section, 'kind', words.goals)
     await expect(chip).toHaveText(words.goals)
     await expect(waiting).toHaveCount(1)
-    expect(await offeredInMenu(section, 'view')).toEqual([])
     await expect(list).toBeVisible()
     await expect(section).not.toContainText(words.one)
     await chooseInMenu(section, 'kind', words.choices)
-    await expect(list).toBeHidden()
-    await chooseInMenu(section, 'view', words.list)
     await showList(section)
     await expect(waiting).toHaveCount(2)
     // The chip over the list says the narrowing, inside the section, and removes it.
@@ -167,13 +155,6 @@ for (const { width, locale } of CASES) {
     expect(buttons.x + buttons.width).toBeLessThanOrEqual(width)
     await section.screenshot({ path: testInfo.outputPath(`questions-list-${width}-${locale}.png`) })
     const offer = page.getByRole('menuitem', { name: words.acceptAll, exact: true })
-    await chooseInMenu(section, 'view', words.single)
-    await expect(rows.first()).toBeHidden()
-    await menu.click()
-    await expect(page.getByRole('menuitemradio', { name: words.list, exact: true })).toBeVisible()
-    await expect(offer).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await chooseInMenu(section, 'view', words.list)
     await expect(rows).toHaveCount(4)
     const list = section.getByRole('region', { name: words.reviewTitle })
     await menu.press('Enter')
@@ -245,8 +226,6 @@ for (const { width, locale } of CASES) {
     const send = failed.getByRole('button', { name: words.send, exact: true })
     await expect(send).toBeVisible()
     await expect(send).toBeDisabled()
-    await chooseInMenu(section, 'view', words.single)
-    await chooseInMenu(section, 'view', words.list)
     await expect(failed.getByRole('alert')).toHaveText(words.conflict)
     await expect(chosenIn(failed)).toBeChecked()
     await expect(send).toBeDisabled()
@@ -283,10 +262,13 @@ for (const { width, locale } of CASES) {
     requests.entries.push(recommending('A block asked meanwhile', 'Tray delivery adapter'))
     await readAgain(page)
     await expect(rowOf(section, 'A block asked meanwhile')).toHaveCount(1)
-    // The answer still out is still what the person chose.
+    // The answer still out is still what the person chose. The reader has gone to the menu, so the
+    // question stays on show once its answer lands.
     await expect(chosenIn(first)).toBeChecked()
-    await chooseInMenu(section, 'view', words.single)
-    await chooseInMenu(section, 'view', words.list)
+    await inboxMenu(section).click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(first).toHaveAttribute('aria-busy', 'true')
     await expect(chosenIn(first)).toBeChecked()
     write.settle()

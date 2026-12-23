@@ -1,8 +1,8 @@
 /**
  * The words of the answers to one question with a purpose, in the reader's language
  * (`answerWordMessages`): what each answer does (its deed), the button that gives it and what
- * comes of it. Every place that names an answer takes its deed here: the buttons, the choice of
- * one question at a time, the form's options, and the line that says how it was answered.
+ * comes of it. Every place that names an answer takes its deed here: the buttons, the form's
+ * options, and the line that says how it was answered.
  */
 import { askedAs, LATER } from '@/features/input-requests/utils/agentProposal.ts'
 
