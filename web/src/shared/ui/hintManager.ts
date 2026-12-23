@@ -50,6 +50,10 @@
  *   ends the anchor under the resting pointer asks again: a resting pointer points at whatever the
  *   scroll brought under it. A hint focus holds stays, since a Tab scrolls what it lands on into
  *   view.
+ * - A hint on a part of an area (`HintKind.isArea`), as a chart's step is, stays while the pointer
+ *   rests and the page alone changes: a live chart that read itself again, moved by a longer legend
+ *   or scrolled by a shorter page (`scrolledByPage`), took its hint from a reader who had not
+ *   stirred. The pointer's next move asks again, wherever it then stands.
  * - A finger shows none, and nor does a pointer with a button down: it is dragging.
  * - One surface shows at a time, and a surface claimed in `overlayStack` closes it (`hintPopups.ts`). An open menu,
  *   choice list or pinned help is a surface too (`underPopup`): while one is open, no hint of an
@@ -60,8 +64,10 @@ import { computed, onScopeDispose, shallowRef } from 'vue'
 import { activeRowOf } from '@/shared/ui/controlParts.ts'
 import { movesFocus, walkHighlight } from '@/shared/ui/highlightWalk.ts'
 import type { HighlightWalk } from '@/shared/ui/highlightWalk.ts'
+import type { HintKind, Raiser, ShownHint } from '@/shared/ui/hintKind.ts'
 import { closeUnderPopups } from '@/shared/ui/hintPopups.ts'
 import { crossesReach, reachedAt } from '@/shared/ui/hintReach.ts'
+import { hearSteering, noteScrollers, scrolledByPage } from '@/shared/ui/hintScroll.ts'
 import { onWayTo } from '@/shared/ui/hintWay.ts'
 import type { Point } from '@/shared/ui/hintWay.ts'
 import { underPopup } from '@/shared/ui/overlayStack.ts'
@@ -72,49 +78,6 @@ const REST_MS = 500
 const WARM_MS = 300
 /** How long a hint the pointer raised stays after the pointer leaves its anchor, in ms. */
 const GRACE_MS = 120
-
-/** How one kind of hint finds its anchors. When any of them shows is the manager's. */
-export interface HintKind {
-  /** Whether its surface is worked on, not only read: a press on it keeps it. */
-  interactive?: boolean
-  /**
-   * Whether the point stands within its shown surface, which lies over its anchor and lets the
-   * pointer through to what it covers: no event says the pointer is on such a surface.
-   */
-  covers?: (x: number, y: number) => boolean
-  /** The anchor focus on `target` asks for, or null. */
-  focusedAnchor: (target: Element) => HTMLElement | null
-  /** Whether its surface holds itself up now, against the pointer, a drag and focus leaving. */
-  holds?: (anchor: HTMLElement) => boolean
-  /** Whether the anchor speaks for an area, each part of which asks again after a press. */
-  isArea: (anchor: HTMLElement) => boolean
-  /** The anchor the pointer on `target`, standing at `at` where it moved to, asks for, or null. */
-  pointedAnchor: (target: Element, at: Point | null) => HTMLElement | null
-  /**
-   * The box of its shown surface where the pointer can enter it from its anchor, or null where
-   * it lets the pointer through: the pointer heading there keeps it over what lies between.
-   */
-  reachable?: () => DOMRect | null
-  /**
-   * Whether the pointer at the point reaches what the anchor's hint speaks for, where the target
-   * the anchor was found from takes the pointer past it: asked as the pointer arrives and again as
-   * it moves within that target (`hintReach.ts`). Without it the anchor is reached anywhere on it.
-   */
-  reaches?: (anchor: HTMLElement, x: number, y: number) => boolean
-  /** Whether the anchor's hint may show now: asked as it would open. */
-  shows: (anchor: HTMLElement) => boolean
-}
-
-/** What raised a hint: the pointer resting on its anchor, or focus a key brought there. */
-type Raiser = 'pointer' | 'focus'
-
-interface ShownHint {
-  readonly anchor: HTMLElement
-  readonly by: Raiser
-  readonly kind: string
-  /** It showed after the pointer's rest rather than at once, so its surface may settle in. */
-  readonly rested: boolean
-}
 
 interface Asked {
   anchor: HTMLElement
@@ -160,6 +123,8 @@ let lastAt: Point | null = null
 let leftFrom: Point | null = null
 /** Runs while the pointer is on its way to the shown hint: at its end, what it is on asks. */
 let wayTimer: ReturnType<typeof setTimeout> | undefined
+/** What the page put under the resting pointer in place of the shown hint's anchor. */
+let slidUnder: Element | null = null
 /** What scrolled and closed a hint the pointer raised, until its scroll ends. */
 let scrolledBy: Node | null = null
 
@@ -180,6 +145,12 @@ function coveredAt(event: PointerEvent) {
   return (
     now?.by === 'pointer' && kinds.get(now.kind)?.covers?.(event.clientX, event.clientY) === true
   )
+}
+
+/** The shown hint is one the pointer raised on a part of an area. */
+function onArea() {
+  const now = shown.value
+  return now?.by === 'pointer' && kinds.get(now.kind)?.isArea(now.anchor) === true
 }
 
 function stopRest() {
@@ -245,6 +216,8 @@ function open(asked: Asked, by: Raiser, rested = false) {
   const now = shown.value
   if (now?.anchor === asked.anchor && now.kind === asked.kind && now.by === by) return
   shown.value = { ...asked, by, rested }
+  slidUnder = null
+  noteScrollers(asked.anchor)
   leftFrom = by === 'pointer' ? lastAt : null
 }
 
@@ -262,6 +235,8 @@ function close() {
   // Off a hint laid over its anchor the pointer is on what it covered, without moving: a scroll's
   // end asks for that again, and a press or Escape keeps it closed there.
   if (covering) hovered = underPointer()
+  else if (slidUnder) hovered = resolve(slidUnder, 'pointer', lastAt)
+  slidUnder = null
   covering = false
   shown.value = null
   onSurface = false
@@ -319,8 +294,13 @@ function point(event: PointerEvent) {
   const moved = event.type === 'pointermove'
   // Scrolling a focused row into view can put a different row under a stationary pointer.
   // Keep the keyboard's hint until the pointer really moves.
-  if (shown.value?.by === 'focus' && lastAt?.x === event.clientX && lastAt.y === event.clientY)
+  const still = lastAt?.x === event.clientX && lastAt.y === event.clientY
+  if (still && shown.value?.by === 'focus') return
+  if (still && onArea() && resolve(target, 'pointer', lastAt)?.anchor !== shown.value?.anchor) {
+    slidUnder = target
     return
+  }
+  slidUnder = null
   pointed.value = target
   if (event.buttons !== 0) {
     drag()
@@ -503,6 +483,7 @@ function scrolled(event: Event) {
   const scroller = event.target
   if (!(scroller instanceof Node)) return
   const now = shown.value
+  if (onArea() && scrolledByPage(scroller)) return
   if (now?.by === 'pointer' && scroller.contains(now.anchor)) {
     close()
     scrolledBy = scroller
@@ -562,6 +543,7 @@ function listen(): () => void {
   window.addEventListener('keydown', escape, captured)
   document.addEventListener('focusin', focusIn, { signal })
   document.addEventListener('focusout', focusOut, { signal })
+  hearSteering(signal)
   document.addEventListener('scroll', scrolled, quietly)
   document.addEventListener('scrollend', scrollEnded, quietly)
   closeUnderPopups(shown, close, signal)

@@ -1489,7 +1489,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   closed, is the page's, and its hint would hold up the next Escape. It goes with a press,
   a scroll, whose end asks again for what the pointer rests on, and the pointer leaving: a
   hint the pointer raised can be entered and stays while the pointer is on it, going a
-  moment after the pointer leaves both. On its way from the element to such a hint the
+  moment after the pointer leaves both. A chart's step keeps its hint, with the new figures,
+  while the pointer rests and a live period reads itself again, though the chart moves from
+  under it; the pointer's next move asks again. On its way from the element to such a hint the
   pointer keeps it over whatever it crosses, as a rail row's cut name and pin: what it
   crosses takes over once the pointer rests on it a moment or turns off the way, never as
   it passes. Escape closes the hint and nothing else, never the
