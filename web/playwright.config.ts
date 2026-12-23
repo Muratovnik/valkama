@@ -48,9 +48,13 @@ const inEnglish = { ...devices['Desktop Chrome'], baseURL: app, locale: 'en-US' 
 // app port serving the bundle this run prepared by content.
 const globalSetup = [join(specs, 'keptShots.setup.ts'), join(specs, 'servedApp.setup.ts')]
 
-// A failed run names the heavy runs going as it ends; a `--reporter` given on the
-// command line replaces both, as the suite runner's does.
-const reporter: ReporterDescription[] = [['line'], [join(specs, 'lockHolderReporter.ts')]]
+// A run under a record keeps its cases there, and a failed run names the heavy runs going as it
+// ends; a `--reporter` given on the command line replaces them all, as the suite runner's does.
+const reporter: ReporterDescription[] = [
+  ['line'],
+  [join(specs, 'caseRecord.ts')],
+  [join(specs, 'lockHolderReporter.ts')],
+]
 
 // A blocked action should report its locator while the test can still finish. A spec
 // that deliberately waits longer sets its own action timeout.

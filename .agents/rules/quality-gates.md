@@ -353,6 +353,13 @@ command and effective inputs still match. For `.gitattributes`, compare the
 effective attributes of files each step reads. For `.heavy-gate.toml`, compare
 the execution settings of the kinds used by the step. Tests that read either
 configuration file still count it as an input.
+A browser run under a record keeps each test it selected, with how it ended, and
+the SHA-256 of each file of the bundle it verified in
+`logs/browser-cases-<run>.json` there, for as long as the record is kept.
+`python tests/run_record.py cases OLD NEW` names what two such runs differ in:
+tests gone, new or ended otherwise, a run that did not finish, another bundle.
+Read it before you carry a spec's result from one run to another, since a file
+passes with a test missing. `check` does not compare them.
 `check --specs-out FILE` writes what of the browser
 suite the chain needs run again, as `check --help` says; the `server-` specs
 of a list run apart, with `--project=server` and `VALKAMA_BROWSER_STORE`

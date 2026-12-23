@@ -369,7 +369,10 @@ export async function runAllowed(argv: readonly string[], io: RunnerIo): Promise
       return failed
     }
   }
-  const summary = fileURLToPath(new URL('runSummary.ts', import.meta.url))
+  // The summary last: its line of the specs not passed ends the run.
+  const reporters = ['caseRecord.ts', 'runSummary.ts'].map((name) =>
+    fileURLToPath(new URL(name, import.meta.url)),
+  )
   const list = io.writeList(specs)
   const projectFlags = request.projects.map((name) => `--project=${name}`)
   const workerFlags = request.workers === undefined ? [] : [`--workers=${request.workers}`]
@@ -377,7 +380,7 @@ export async function runAllowed(argv: readonly string[], io: RunnerIo): Promise
     [
       'test',
       `--test-list=${list}`,
-      `--reporter=line,${summary}`,
+      `--reporter=${['line', ...reporters].join(',')}`,
       ...projectFlags,
       ...request.playwright,
       ...workerFlags,

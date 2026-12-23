@@ -2,6 +2,7 @@
 
     python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty] -- COMMAND ...
     python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--handoff BASE] [--specs-out FILE]
+    python tests/run_record.py cases OLD NEW
 
 A report that says which checks passed is a claim; a record is what the runner
 wrote while it ran them. Each `gates` run writes `record.json` into its result
@@ -1116,6 +1117,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     waiting.add_argument("--out", type=Path, required=True)
     waiting.add_argument("key", type=_watch_key)
     waiting.add_argument("--waited", type=_waited, default=0, metavar="SECONDS")
+    comparing = commands.add_parser(
+        "cases",
+        help="say how the tests and the bundle of two recorded browser runs differ",
+        epilog="Exit 0: no difference; 1: each is named; 3: a run whose cases cannot be read.",
+    )
+    for which in ("old", "new"):
+        comparing.add_argument(
+            which,
+            type=Path,
+            help="logs/browser-cases-<run>.json, or the result directory when it holds one",
+        )
     checking = commands.add_parser(
         "check",
         help="accept a record made in this tree as it is now",
@@ -1182,6 +1194,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from tests import run_record_wait
 
         return run_record_wait.wait(options.out.resolve(), options.key, options.waited, _say)
+    if options.command == "cases":
+        from tests import browser_cases
+
+        return browser_cases.compare(options.old, options.new, _say)
     code, said = check_records(
         options.record, options.tree, options.require, options.specs_out, options.handoff
     )
