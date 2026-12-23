@@ -22,12 +22,5 @@
   align-content: start;
   width: min(var(--size-module-column), 100%);
   min-height: 100%;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--space-5);
-  margin: 0 auto;
-}
-
-@container main (width <= 586px) {
-  .planning-frame-content {
-    padding-inline-start: var(--space-3);
-  }
+  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--size-page-inset);
 }

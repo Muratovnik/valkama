@@ -84,15 +84,17 @@ const RAMP_FONT =
 const LADDER_STEP = String.raw`var\(--space-[a-z\d-]+\)`
 
 /**
- * The two structural distances that are not steps in the rhythm.
+ * The three structural distances that are not steps in the rhythm.
  *
- * The page gutter is what a module keeps from the panel edge, and the column
- * gutter is how far apart two columns of one record stand. Both are properties
- * of a layout rather than of the vertical rhythm, and both had drifted into
- * several values before they were named — four clamps for the gutter, 24px and
- * 12px for the columns of two tables that show the same kind of thing.
+ * The page inset is the left edge every section starts on, the page gutter is
+ * what a module keeps from the panel's right edge, and the column gutter is how
+ * far apart two columns of one record stand. They are properties of a layout
+ * rather than of the vertical rhythm, and each had drifted into several values
+ * before it was named — 16px and 20px for the inset, four clamps for the
+ * gutter, 24px and 12px for the columns of two tables that show the same kind
+ * of thing.
  */
-const GUTTER = String.raw`var\(--size-(?:page|column)-gutter\)`
+const GUTTER = String.raw`var\(--size-(?:page-inset|page-gutter|column-gutter)\)`
 const COMPUTED = String.raw`(?:calc|clamp|min|max)\((?:[^()]|\([^()]*\))*\)`
 const spacing = (extra = '') =>
   new RegExp(

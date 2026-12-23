@@ -106,7 +106,8 @@ watch(
 <style scoped>
 /* What hangs over the section's edge, as the chevrons of its tabs do, reads its inset there. */
 .requests-view {
-  --space-dialog-inset: var(--space-4);
+  --space-dialog-inset: var(--size-page-inset);
+  --space-strip-before: 0px;
 
   padding: var(--space-3) var(--space-dialog-inset);
 

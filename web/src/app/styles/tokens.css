@@ -344,7 +344,7 @@
      ───────────────────────────────────────────────────────────────────── */
 
   /* Zones are steps on the one ramp. The chrome — the navigation rail and the
-     context bar — is one dark backing, and the workspace is a lighter panel
+     row of tabs — is one dark backing, and the workspace is a lighter panel
      lying on it. The graphite chrome is almost neutral; the workspace stays
      neutral.
 
@@ -568,6 +568,10 @@
      1440, and the gutter as two different clamps. A reader moving between
      modules saw the text start in a different place each time. */
   --size-page-gutter: clamp(20px, 2.5vw, 32px);
+
+  /* The left edge every section and every card starts at, from the edge of the panel it
+     stands on. `.module-stage` steps it nearer in a narrow panel, once for all of them. */
+  --size-page-inset: var(--space-5);
   --size-module-column: 1360px;
 
   /* How far apart two columns of one record stand. A real `<table>` spends half

@@ -747,7 +747,7 @@ defineExpose({
    header row never leaves and the page itself never scrolls sideways. */
 .workspace {
   /* Align the leading edge and preserve the view width. */
-  --space-workspace-leading: var(--space-5);
+  --space-workspace-leading: var(--size-page-inset);
   --space-workspace-trailing: calc(2 * var(--size-page-gutter) - var(--space-workspace-leading));
 
   position: relative;
@@ -814,7 +814,7 @@ defineExpose({
 
 @container workspace (width <= 624px) {
   .workspace {
-    padding-inline: var(--space-3);
+    padding-inline-end: var(--size-page-inset);
 
     &.picking {
       gap: var(--space-2);

@@ -815,13 +815,7 @@ defineExpose({ refresh })
 }
 
 .analytics-narrow .analytics-panel {
-  padding-inline-start: var(--space-5);
-}
-
-@container main (width <= 586px) {
-  .analytics-narrow .analytics-panel {
-    padding-inline-start: var(--space-3);
-  }
+  padding-inline-start: var(--size-page-inset);
 }
 
 .analytics-panel-head {

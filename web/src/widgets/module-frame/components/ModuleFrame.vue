@@ -33,19 +33,12 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
 }
 
 /* The frame around it already paints the workspace; a second copy of the same
-   value on the centered column only made the two harder to keep equal. */
+   value on the column only made the two harder to keep equal. */
 .module-frame-content {
   position: relative;
   width: min(var(--size-module-column), 100%);
   min-height: 100%;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--space-5);
-  margin: 0 auto;
-}
-
-@container main (width <= 586px) {
-  .module-frame-content {
-    padding-inline-start: var(--space-3);
-  }
+  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--size-page-inset);
 }
 
 @container workspace (width <= 696px) {

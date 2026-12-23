@@ -86,6 +86,7 @@ spacing:
   panel: "16px"
   section: "36px"
   page-gutter: "clamp(20px, 2.5vw, 32px)"
+  page-inset: "20px"
   column-gutter: "24px"
   control-height: "36px"
   control-inline: "28px"
@@ -154,8 +155,13 @@ and only fades the end of a strip that scrolls on past it.
   switch. In particular, the actions menu stays centred beside the quota account name
   even when the name wraps. With no group level, an account of the quota stood
   16px from the next like any block, under a heading as large as its section's,
-  and six accounts ran together into one 4279px list. A module keeps
-  `--size-page-gutter` from the panel edge. Density comes from alignment and
+  and six accounts ran together into one 4279px list. What a module shows starts
+  `--size-page-inset` from the panel's edge, 20px, and 12px in a panel up to 586px wide: a phone's,
+  or half of a pair. The token is the one owner of that edge, so the board, the overview, the
+  reports, the settings and «Needs my answer» all start on one line, and a window however wide
+  leaves them on it: each module's own number had put «Needs my answer» 4px to the left of the
+  rest, and a page centred in a wide window started nowhere the others did. At its other side a
+  module keeps `--size-page-gutter`. Density comes from alignment and
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
   read as one blur rather than scanned.
@@ -946,8 +952,9 @@ open the board. Under the key a card says when a card of its board last changed;
 and one without figures say nothing there.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-Align the status rows across cards and give every card the height of the fullest one
-at rest. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
+Align the status rows across cards and give every card the height of the fullest one of its row
+at rest: at the height of the fullest of all, a row of quiet spaces held empty lines in every
+card. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
 the others keep the height they rest at, and only the rows below move down. Show up to four project
 names on separate lines. For longer lists open all projects in a dialog.
 Each project opens the board narrowed to that project. Give the state labels

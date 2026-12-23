@@ -16,7 +16,7 @@
  *
  * Above the cards «New space» opens the space window empty, and each card of the main store
  * has its sign «Configure space» beside its name, which opens the window on that space; a
- * card of an attached store has none, as that store is opened read-only. The cards rest at one
+ * card of an attached store has none, as that store is opened read-only. The cards of a row rest at one
  * height, and a card whose composition is unfolded grows alone (`useRestingCards`). Under the cards the
  * projects in no space are named (`UnplacedProjects`). The ways in are `data-part`
  * `new-space`, `configure` and `open-space`.
@@ -338,18 +338,14 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 /* Cards of 280px at least, as many to a row as fit; never wider than the frame, where a phone's
    is narrower: at 320px a card of 280 stood in a frame of 256 and scrolled it 44px sideways. */
 .portfolio-grid {
-  /* Set by `useRestingCards` while a card is unfolded. */
-  --card-rest-height: auto;
-
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  grid-auto-rows: 1fr;
   gap: var(--space-3);
 }
 
-/* What one card unfolds is its own: the others keep the height they rest at. */
+/* What one card unfolds is its own: the others keep the height they rest at, which
+   `useRestingCards` sets on each. */
 .one-unfolded:not([data-measuring]) {
-  grid-auto-rows: auto;
   align-items: start;
 
   & .portfolio-space {
@@ -366,6 +362,8 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 }
 
 .portfolio-space {
+  --card-rest-height: auto;
+
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

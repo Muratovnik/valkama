@@ -835,6 +835,13 @@ const { resumeScope } = usePlatformEntryRestore({
   }
 }
 
+/* A narrow panel, a phone's or half of a pair, keeps less room before its content. */
+@container main (width <= 586px) {
+  .module-stage {
+    --size-page-inset: var(--space-3);
+  }
+}
+
 /* Short reports flow past their filters into their own workspace panel. */
 .report-stage {
   overflow: visible;
