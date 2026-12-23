@@ -76,14 +76,19 @@ class EventFrameTests(unittest.TestCase):
 
     def test_only_one_matching_stream_can_take_the_latest_read_while_fresh(self) -> None:
         slot = http_surface._PlanningHandoff()
-        stream = http_surface.PlanningStream()
-        slot.offer("first", stream)
-        slot.offer("second", stream)
+        first, second, old = (
+            http_surface._Board(http_surface.PlanningStream(), name, "{}")
+            for name in ("first", "second", "old")
+        )
+        slot.offer(first)
+        slot.offer(second)
         self.assertIsNone(slot.take("first"))
-        self.assertIs(stream, slot.take("second"))
+        taken = slot.take("second")
+        assert taken is not None
+        self.assertIs(second, taken.value)
         self.assertIsNone(slot.take("second"))
         with mock.patch.object(http_surface, "STREAM_REREAD_SECONDS", 0):
-            slot.offer("old", stream)
+            slot.offer(old)
             self.assertIsNone(slot.take("old"))
 
     def test_a_change_after_dedup_is_still_delivered(self) -> None:

@@ -15,7 +15,7 @@ round differently is a difference and not noise:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from unittest import mock
 
 from server.analytics import work_context
@@ -162,6 +162,35 @@ class TotalsTests(WorkContextCase):
         self.assertEqual(line(usage), line(usage["context"]["total"]))
         # Its work beside the task and on no item are in it: 600 + 50 + 900 + 3.
         self.assertEqual(1553, usage["context"]["total"]["tokens"]["input"])
+
+    def test_the_block_costs_the_same_however_much_other_work_its_period_holds(self) -> None:
+        def cost(read: Callable[[str], dict], reference: str) -> int:
+            batches = 0
+
+            def count() -> int:
+                nonlocal batches
+                batches += 1
+                return 0
+
+            self.conn.set_progress_handler(count, 100)
+            try:
+                self.assertIsNotNone(read(reference)["context"])
+            finally:
+                self.conn.set_progress_handler(None, 0)
+            return batches
+
+        asked: tuple[tuple[Callable[[str], dict], str], ...] = (
+            (self.item_usage, self.reference),
+            (self.session_usage, "s-1"),
+        )
+        before = [cost(read, name) for read, name in asked]
+        for number in range(2000):
+            at = DAY - HOUR + 10 * number
+            self.segment(f"other-{number % 20}", at, at + 5, item=self.other_id)
+        self.conn.commit()
+        for (read, name), small in zip(asked, before, strict=True):
+            with self.subTest(name):
+                self.assertLess(cost(read, name), small + 40)
 
 
 class LinesTests(WorkContextCase):

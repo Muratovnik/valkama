@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import enum
+import functools
 import hashlib
 import json
 import os
@@ -66,7 +67,7 @@ from .planning import space_window as planning_space_window
 from .planning import views as planning_views
 from .planning.routing import PlanningRouting
 from .planning.stream import PlanningStream
-from .projects import scopes
+from .projects import project_registry, scopes
 from .quota import names as quota_names
 from .quota import poll as quota_poll
 from .quota import profiles as quota_profiles
@@ -74,6 +75,7 @@ from .quota import settings as quota_settings
 from .quota import shares as quota_shares
 from .refs import resolve_ref, show_commit
 from .sessions import client_family, op_ingest_session_event, session_context
+from .shared_reads import Answer, SharedRead, SharedReads
 from .sqlite_snapshot import is_busy
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
@@ -344,29 +346,37 @@ class _ReadAbandonedError(Exception):
     """A caller that opted out of an answer after closing has left the read."""
 
 
+class _Board(NamedTuple):
+    """A board's read model as it is sent, and what tells whether it still holds."""
+
+    checked: PlanningStream
+    revision: str
+    text: str
+
+
 class _PlanningHandoff:
     """Pass the latest primary board read to one opening stream on this listener.
 
-    The receiving stream still routes the request and checks the graph inputs
-    and live state in its own snapshot. No response bytes or connections cross
-    requests. A concurrent read can only displace the opportunity to reuse it.
+    The receiving stream still routes the request, and the shared read it opens with
+    this board checks the graph inputs and live state in its own snapshot. No connection
+    crosses requests. A concurrent read can only displace the opportunity to reuse it.
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._last: tuple[str, float, PlanningStream] | None = None
+        self._last: Answer[_Board] | None = None
 
-    def offer(self, revision: str, stream: PlanningStream) -> None:
+    def offer(self, board: _Board) -> None:
         with self._lock:
-            self._last = revision, time.monotonic(), stream
+            self._last = Answer(board, time.monotonic())
 
-    def take(self, revision: str) -> PlanningStream | None:
+    def take(self, revision: str) -> Answer[_Board] | None:
         with self._lock:
-            if self._last is None or self._last[0] != revision:
+            last = self._last
+            if last is None or last.value.revision != revision:
                 return None
-            _, at, stream = self._last
             self._last = None
-            return stream if time.monotonic() - at < STREAM_REREAD_SECONDS else None
+            return last if time.monotonic() - last.built < STREAM_REREAD_SECONDS else None
 
 
 class _Call(NamedTuple):
@@ -636,7 +646,7 @@ def _read_model_answer(
     revision, text = read_model_text(payload)
     if handoff is not None:
         slot, stream = handoff
-        slot.offer(revision, stream)
+        slot.offer(_Board(stream, revision, text))
     return _Raw(200, text.encode("utf-8"), "application/json")
 
 
@@ -1179,6 +1189,7 @@ class PlatformHTTPServer(ThreadingHTTPServer):
         if server_address[0] != "127.0.0.1":
             raise ValueError("Valkama HTTP must bind exactly 127.0.0.1")
         self.planning_handoff = _PlanningHandoff()
+        self.shared_reads = SharedReads()
         super().__init__(server_address, request_handler, bind_and_activate=adopted is None)
         if adopted is not None:
             self.socket.close()
@@ -1960,9 +1971,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             cleanup.callback(conn.close)
             source = conn
+            space = board
             try:
                 if exact_parameters is not None:
-                    source, _key = cleanup.enter_context(
+                    source, space = cleanup.enter_context(
                         PlanningRouting(conn, db_path()).planning_store(exact_parameters)
                     )
             except (ui_state.PlatformHttpError, ContractError) as error:
@@ -2005,32 +2017,64 @@ class Handler(BaseHTTPRequestHandler):
             def send_live() -> bool:
                 if live is None:
                     return False
-                chunk = live.frame(
-                    lambda: json.dumps(
-                        live_frame.for_reader(conn, turns=turns),
-                        ensure_ascii=False,
-                        separators=(",", ":"),
-                    )
-                )
+                chunk = live.frame(live_text)
                 if chunk is not None:
                     self.wfile.write(chunk)
                     self.wfile.flush()
                 return chunk is not None
 
-            planning = (
-                self.server.planning_handoff.take(since)
-                if exact_parameters is not None and since is not None
-                else None
-            ) or PlanningStream()
+            # What every page asks alike is read once for all of them.
+            follow = self.server.shared_reads.follow
+            connect_shared = functools.partial(connect_for_read, across_threads=True)
+            live_read: SharedRead[str] | None = None
+            if live is not None:
+                live_read = cleanup.enter_context(follow(("live", turns), connect_shared))
+            board_read: SharedRead[_Board] | None = None
+            if view == "planning" and source is conn:
+                seed = (
+                    self.server.planning_handoff.take(since)
+                    if exact_parameters is not None and since is not None
+                    else None
+                )
+                followed = ("board", space, _first_value(exact_parameters or {}, "project"))
+                board_read = cleanup.enter_context(follow(followed, connect_shared, seed))
             last_read: float
+
+            def live_text() -> str:
+                def read(shared: sqlite3.Connection, _last: str | None) -> str:
+                    return json.dumps(
+                        live_frame.for_reader(shared, turns=turns),
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    )
+
+                if live_read is None:
+                    return read(conn, None)
+                registry = project_registry.read_registry()
+                return live_read.read(read, max_age=LIVE_FRAME_SECONDS, beside=registry).value
 
             def refresh(
                 selected: sqlite3.Connection, key: str | None, project: str | None
-            ) -> dict | None:
-                # Attached stores may have an older schema and are reopened on each read.
-                if selected is not conn:
-                    return planning_views.planning_payload(selected, space=key, project=project)
-                return planning.refresh(selected, space=key, project=project)
+            ) -> tuple[float, str, str]:
+                """When the board's model was built, its revision and its text."""
+
+                def read(shared: sqlite3.Connection, last: _Board | None) -> _Board:
+                    if last is not None:
+                        model = last.checked.refresh(shared, space=key, project=project)
+                        return (
+                            last if model is None else _Board(last.checked, *read_model_text(model))
+                        )
+                    checked = PlanningStream()
+                    first = checked.refresh(shared, space=key, project=project)
+                    return _Board(checked, *read_model_text(first or {}))
+
+                if board_read is None or selected is not conn:
+                    # Attached stores may have an older schema and are reopened on each read.
+                    model = planning_views.planning_payload(selected, space=key, project=project)
+                    return time.monotonic(), *read_model_text(model)
+                registry = project_registry.read_registry()
+                found = board_read.read(read, max_age=STREAM_REREAD_SECONDS, beside=registry)
+                return found.built, found.value.revision, found.value.text
 
             def push() -> None:
                 nonlocal since, last_read
@@ -2042,23 +2086,19 @@ class Handler(BaseHTTPRequestHandler):
                     if exact_parameters is not None:
                         # A fresh routing on every push: a space that went away while
                         # the stream is open refuses here and closes the stream.
-                        model = PlanningRouting(conn, db_path()).planning_read_model(
+                        found = PlanningRouting(conn, db_path()).planning_read_model(
                             exact_parameters,
                             refresh,
                         )
                     else:
-                        model = refresh(conn, board, None)
-                    if model is None:
-                        frame = frames.quiet() if since is None else frames.held(since)
-                        since = None
+                        found = refresh(conn, board, None)
+                    # A reread is due by the model's age, whichever page had it built.
+                    last_read, revision, text = found
+                    if since == revision:
+                        frame = frames.held(revision)
                     else:
-                        last_read = time.monotonic()
-                        revision, text = read_model_text(model)
-                        if since == revision:
-                            frame = frames.held(revision)
-                        else:
-                            frame = frames.frame(text, event_id=revision)
-                        since = None
+                        frame = frames.frame(text, event_id=revision)
+                    since = None
                 else:
                     if view == "activity":
                         current = planning_views.activity_feed(conn)
@@ -2098,8 +2138,6 @@ class Handler(BaseHTTPRequestHandler):
                         observed_version = current_version
                         if view != "planning":
                             last_read = time.monotonic()
-                        elif reread:
-                            planning = PlanningStream()
                         push()
                     agent_news(pushed)
                     # A read model's frames say when the stream is quiet; `live` has none.

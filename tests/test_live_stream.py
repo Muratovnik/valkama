@@ -20,8 +20,9 @@ from pathlib import Path
 from unittest import mock
 
 from server import http_surface, store, watchers
-from server.planning import service, views
+from server.planning import live_frame, service, views
 from server.projects import project_registry
+from server.shared_reads import SharedReads
 from tests.registry_fixtures import registry_bytes
 
 
@@ -153,6 +154,7 @@ class LiveStreamTests(unittest.TestCase):
 
     def test_a_planning_stream_skips_unrelated_commits_then_sends_a_changed_item(self) -> None:
         handler = mock.Mock(headers={})
+        handler.server.shared_reads = SharedReads()
         handler._open_store.return_value = store.connect()
         writer = store.connect()
         self.addCleanup(writer.close)
@@ -186,6 +188,27 @@ class LiveStreamTests(unittest.TestCase):
         self.assertEqual(["Pinned", "Renamed"], [m["work_items"][0]["title"] for m in models])
         self.assertEqual(2, build.call_count)
         self.assertEqual(2, encode.call_count)
+
+    def test_two_pages_on_one_space_read_each_change_once_and_both_hear_it(self) -> None:
+        with (
+            mock.patch.object(views, "planning_payload", wraps=views.planning_payload) as build,
+            mock.patch.object(live_frame, "frame", wraps=live_frame.frame) as live,
+        ):
+            pages = [self.open("/api/events?view=planning&space=LIVE") for _ in range(2)]
+            for page in pages:
+                self.assertEqual(["message", "live"], [n for n, _ in self.events(page, 0.8)])
+            self.assertEqual((1, 1), (build.call_count, live.call_count))
+            conn = store.connect()
+            try:
+                service.update_work_item(conn, self.reference, title="Renamed")
+                conn.commit()
+            finally:
+                conn.close()
+            for page in pages:
+                heard = [data for name, data in self.events(page, 1.5) if name == "message"]
+                self.assertEqual(1, len(heard))
+                self.assertIn("Renamed", json.dumps(heard[0]))
+            self.assertEqual(2, build.call_count)
 
     def test_a_live_stream_carries_only_the_frame(self) -> None:
         response = self.open("/api/events?view=live")

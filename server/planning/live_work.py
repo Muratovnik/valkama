@@ -158,6 +158,7 @@ from datetime import datetime, timedelta
 from .. import sessions, utc, utc_time
 from ..hooks import turns
 from . import agents, calls, ladder, leases, participation
+from .states import OPEN_ITEMS
 
 #: How long a live session may stay silent before it reads `quiet`.
 LIVE_QUIET = timedelta(hours=24)
@@ -314,15 +315,15 @@ _LIFECYCLE = (
     " ORDER BY happened"
 )
 
-#: What these sessions hold, and where each last wrote among it. First every item their
-#: confirmed calls claimed and still hold, in any space; the open steps each holds itself
+#: What these sessions hold, and where each last wrote among it. First every open item
+#: their confirmed calls claimed and still hold, in any space, since closing one ends its claim; the open steps each holds itself
 #: are given, since a step's holder is read from its item. Then one row per session that
 #: holds anything: the held item its own confirmed write named last. That walks
 #: `execution_events_session` back from the session's newest event to the first that
 #: names a held item, which a claim is, so it ends at the claim at the latest.
 _HOLDS = (
-    "WITH held(session_id, item) AS ("
-    " SELECT c.session_id, w.work_item_id FROM work_items w"
+    "WITH held(session_id, item) AS ("  # noqa: S608 - constant text
+    f" SELECT c.session_id, w.work_item_id FROM {OPEN_ITEMS}"
     " JOIN execution_events c ON c.id = w.claim_call_id"
     " WHERE w.claim_ref != '' AND c.identity_state = ?1"
     " AND c.session_id IN (SELECT value FROM json_each(?2))"
@@ -489,7 +490,7 @@ class _LowerSigns:
 
 
 def _behind(
-    conn: sqlite3.Connection, listed: list[Mapping], identities: str
+    conn: sqlite3.Connection, listed: list[Mapping]
 ) -> tuple[dict[str, dict[str, set[str]]], dict[str, set[str]]]:
     """The sessions behind each item, its claim's and its open steps' holders'.
 
@@ -499,7 +500,9 @@ def _behind(
 
     behind: dict[str, dict[str, set[str]]] = {}
     own_steps: dict[str, set[str]] = {}
-    for row in conn.execute(_CLAIMS, (identities, calls.CONFIRMED)):
+    # An item whose record says nobody claims it is not read again.
+    claimed = [str(item["work_item_id"]) for item in listed if item.get("claim_ref") != ""]
+    for row in conn.execute(_CLAIMS, (json.dumps(claimed), calls.CONFIRMED)):
         behind.setdefault(str(row["work_item_id"]), {}).setdefault(str(row["session_id"]), set())
     for item in listed:
         for step in item["checklist"]:
@@ -835,7 +838,8 @@ def live_work(
 ) -> dict[str, dict]:
     """The items with live work on them, each with its state; see the module's rule.
 
-    `items` are records as a list read presents them: an id and a checklist.
+    `items` are records as a list read presents them: an id, a claim and a checklist. One
+    with no `claim_ref` has its claim read.
     `settings` is the read's snapshot of the participation setting.
     """
 
@@ -871,7 +875,7 @@ def placed(
         return Placement({})
     order = [str(item["work_item_id"]) for item in listed]
     identities = json.dumps(order)
-    behind, own_steps = _behind(conn, listed, identities)
+    behind, own_steps = _behind(conn, listed)
     references = {
         str(item["reference"]): str(item["work_item_id"]) for item in listed if "reference" in item
     }

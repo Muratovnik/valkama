@@ -3921,6 +3921,10 @@ A change that landed between the read and the stream gives the model another rev
 and that model is the stream's first frame. `since` is taken once, not empty, and only
 with `view=planning`; any other use of it is refused with 400.
 
+Streams open on one space, with the same `project` or none, share one read of the model:
+each change is read once, and every one of them hears it. The live-work frame is shared
+the same way between streams that ask alike for `turns`.
+
 A browser that lost the stream reconnects to the same address by itself and sends the
 last event's `id` as `Last-Event-ID`. A request that carries that header is sent the
 model whatever `since` says: the page may by then hold a model newer than the read the

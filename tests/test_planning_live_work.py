@@ -1535,6 +1535,50 @@ class CostTests(LiveWorkCase):
         self.assertLessEqual(len(statements), 7, statements)
         self.assertTrue(any("'session_start'" in text for text in statements), statements)
 
+    def test_what_is_held_costs_the_same_however_many_items_are_closed(self) -> None:
+        claimed, stepped = self.item(), self.item(["step"])
+        session = _session()
+        self.claim(claimed, session)
+        self.hold_step(stepped, session)
+        self.hook(session, "session-start", ago(minutes=30))
+        self.hook(session, "user-prompt-submit", ago(minutes=10))
+        settings = participation.load(self.conn)
+        listed = [
+            {key: item[key] for key in ("work_item_id", "reference", "claim_ref", "checklist")}
+            for item in service.list_work_items(self.conn, space=SPACE)
+        ]
+
+        def cost() -> int:
+            batches = 0
+
+            def count() -> int:
+                nonlocal batches
+                batches += 1
+                return 0
+
+            self.conn.set_progress_handler(count, 10)
+            try:
+                self.assertEqual(
+                    {self.identity(claimed), self.identity(stepped)},
+                    set(live_work.live_work(self.conn, listed, settings=settings)),
+                )
+                views.stale_claims(self.conn, settings=settings, space=SPACE)
+            finally:
+                self.conn.set_progress_handler(None, 0)
+            return batches
+
+        before = cost()
+        added = bulk_items(self.conn, SPACE, 1400)
+        self.conn.execute(
+            "UPDATE work_items SET acceptance = 'assignment', state_id ="
+            " (SELECT s.state_id FROM workflow_states s"
+            "  WHERE s.workflow_id = work_items.workflow_id AND s.category = 'completed')"
+            " WHERE work_item_id IN (SELECT value FROM json_each(?))",
+            (json.dumps(sorted(added)),),
+        )
+        self.conn.commit()
+        self.assertLess(cost(), before + 50, "no read here passes over the closed items")
+
     def test_the_lifecycle_read_walks_indexes_and_scans_no_table(self) -> None:
         """Event reads use the session index or key. A continuation uses two exact keys."""
 
