@@ -269,7 +269,14 @@ function focused(event: FocusEvent) {
   --size-strip-over: 0px;
   --size-strip-pinned: 0px;
   --size-strip-button: var(--space-6);
-  --space-strip-start: max(0px, var(--size-strip-button) - var(--space-dialog-inset));
+
+  /* The way back stands in the host's inset, and what does not fit there takes room before the
+     row. A host whose rows keep one left edge gives none (`--space-strip-before`): the button
+     then lies over the row's faded start. */
+  --space-strip-start: var(
+    --space-strip-before,
+    max(0px, var(--size-strip-button) - var(--space-dialog-inset))
+  );
   --space-strip-end: max(
     0px,
     var(--size-strip-button) - var(--space-dialog-inset) + var(--size-scrollbar)
@@ -290,7 +297,10 @@ function focused(event: FocusEvent) {
   inset-block: 0 var(--size-strip-bar);
 
   &.before {
-    inset-inline-start: calc(var(--space-strip-start) - var(--size-strip-button));
+    inset-inline-start: max(
+      var(--space-strip-start) - var(--size-strip-button),
+      -1 * var(--space-dialog-inset)
+    );
   }
 
   &.after {

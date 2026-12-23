@@ -350,13 +350,18 @@ defineExpose({
   <div class="markdown-editor">
     <!-- The field is named on itself, so this says it once to the eye and once to
          a pointer, and a reader does not hear it twice. -->
-    <label
+    <div
       v-if="!hideLabel"
-      class="markdown-label"
-      aria-hidden="true"
-      :for="inputId"
-      >{{ label }}</label
+      class="markdown-head"
     >
+      <label
+        class="markdown-label"
+        aria-hidden="true"
+        :for="inputId"
+        >{{ label }}</label
+      >
+      <slot name="label-action" />
+    </div>
     <div
       ref="surface"
       class="markdown-surface"
@@ -461,9 +466,18 @@ defineExpose({
   min-width: 0;
 }
 
+/* An action on the whole text stands at the end of its label's line, on that line's height, so
+   it comes and goes without moving the field. */
+.markdown-head {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  align-items: center;
+}
+
 .markdown-label {
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 /* The one frame: the hairline and the radius a text field has, around all three
@@ -523,7 +537,7 @@ defineExpose({
   position: absolute;
   inset: 0;
   padding: var(--space-2) var(--space-3);
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-y: auto;
 
   /* The frame's edge is what answers focus here too. */

@@ -1,6 +1,8 @@
 /**
  * Where the card or question queue cannot fit its tabs, the cut ends show a mouse action even
- * with the scrollbar hidden. Those actions sit beside the tabs and move only the strip.
+ * with the scrollbar hidden. Those actions sit beside the tabs and move only the strip. The way
+ * back in the queue stands in the section's inset, where every row starts, and over no more than
+ * half of the strip's faded start.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -27,25 +29,32 @@ const NAMES = {
 // The actions must work without the scrollbar that a desktop pointer might otherwise use.
 test.use({ launchOptions: { args: ['--hide-scrollbars'] } })
 
-/** A wide screen still caps the dialog. Four kinds fit there, six need another scroll. */
 async function openQueue(page: Page, locale: keyof typeof NAMES) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const { dialog } = await openKinds(page, [ofPurpose(null)], 320)
+  const { section } = await openKinds(page, [ofPurpose(null)], 320)
   // The numbers come with the reads and widen the tabs.
-  await expect(inboxTab(dialog, 'news')).toHaveText(/ 0$/u)
+  await expect(inboxTab(section, 'news')).toHaveText(/ 0$/u)
   return {
-    strip: dialog.locator('[data-choice-strip]'),
-    frame: dialog.locator('[data-choice-strip-frame]'),
+    strip: section.locator('[data-choice-strip]'),
+    frame: section.locator('[data-choice-strip-frame]'),
   }
 }
 
 type End = 'before' | 'after'
 
+/** How far the strip's start fades (`--size-strip-fade`). */
+const FADE = 32
+
 const bounds = (locator: Locator) =>
   locator.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect)
 
-async function scrollToEnd(button: Locator, strip: Locator, end: End, tabCount: number) {
+async function scrollToEnd(
+  button: Locator,
+  strip: Locator,
+  end: End,
+  { count: tabCount, overFade = 0 }: { count: number; overFade?: number },
+) {
   await expect(button).toBeInViewport({ ratio: 1 })
   await expect(button).toHaveAttribute('tabindex', '-1')
   const row = await bounds(strip)
@@ -53,7 +62,7 @@ async function scrollToEnd(button: Locator, strip: Locator, end: End, tabCount: 
   expect(control.width).toBeGreaterThanOrEqual(24)
   expect(control.height).toBeGreaterThanOrEqual(24)
   expect(end === 'after' ? control.left : row.left).toBeGreaterThanOrEqual(
-    end === 'after' ? row.right - 0.5 : control.right - 0.5,
+    end === 'after' ? row.right - 0.5 : control.right - overFade - 0.5,
   )
 
   for (let step = 0; step < tabCount && (await button.isVisible()); step += 1) {
@@ -83,12 +92,13 @@ const surfaces = [
       }),
     }),
     count: 5,
+    overFade: 0,
   },
-  { surface: 'queue', open: openQueue, count: 4, wide: 1280 },
+  { surface: 'queue', open: openQueue, count: 4, wide: 1280, overFade: FADE / 2 },
 ]
 
 for (const locale of ['en', 'ru'] as const) {
-  for (const { surface, open, count, wide } of surfaces) {
+  for (const { surface, open, count, wide, overFade } of surfaces) {
     test(`${surface} tabs in ${locale} show and scroll past a cut end with the scrollbar hidden`, async ({
       page,
     }) => {
@@ -104,7 +114,7 @@ for (const locale of ['en', 'ru'] as const) {
       await expect(after).toBeVisible()
       await requestedShot(page, `${surface}-${locale}-390-start`)
 
-      await scrollToEnd(after, strip, 'after', count)
+      await scrollToEnd(after, strip, 'after', { count })
       await expect(before).toBeVisible()
       await expect(tabs.first(), 'scrolling does not choose a tab').toHaveAttribute(
         'aria-selected',
@@ -116,7 +126,7 @@ for (const locale of ['en', 'ru'] as const) {
       expect(await wordsUnderFade(strip, tabs.last())).toEqual([])
       await requestedShot(page, `${surface}-${locale}-390-end`)
 
-      await scrollToEnd(before, strip, 'before', count)
+      await scrollToEnd(before, strip, 'before', { count, overFade })
       await expect(after).toBeVisible()
       await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
 

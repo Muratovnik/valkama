@@ -156,7 +156,7 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 
 .child-label {
   color: var(--color-text);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .child-id {
@@ -165,6 +165,6 @@ function show(target: TranscriptTarget, event: MouseEvent) {
 
 .child-time {
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 </style>

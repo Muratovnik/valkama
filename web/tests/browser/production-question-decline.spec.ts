@@ -288,7 +288,7 @@ test('an answer arriving from elsewhere ends the step along with the question', 
 test('in the list of everything waiting it takes the same two steps', async ({ page }) => {
   await page.setViewportSize({ width: 1680, height: 1050 })
   const opened = await openQuestion(page, pair(6, 3))
-  const { dialog, next, top } = await inTheList(page, opened)
+  const { next, section, show, top } = await inTheList(page, opened)
   const at = await inReach(decline(top))
   await press(page, at)
   await press(page, at, 2)
@@ -297,12 +297,15 @@ test('in the list of everything waiting it takes the same two steps', async ({ p
   await expect(decline(top)).toBeFocused()
   await press(page, at)
   await page.keyboard.press('Escape')
-  await expect(dialog).toBeVisible()
+  await expect(section).toBeVisible()
   await expect(decline(top)).toBeFocused()
   await press(page, at)
   await press(page, await centre(decline(top)))
-  await expect(top.locator('.request-state')).toContainText('You declined')
+  await expect(next).toBeVisible()
+  const upper = await show('The upper question')
+  await expect(upper.locator('.request-state')).toContainText('You declined')
   expect(writesTo(opened.requests)).toEqual([UPPER])
+  await show('The lower question')
   await expect(next.getByRole('radio', { checked: true })).toHaveCount(0)
 })
 
@@ -320,8 +323,6 @@ async function boxes(card: Locator) {
     wayOut: await wayOut.boundingBox(),
   }
 }
-
-const LIST_TITLE = { en: 'Needs my answer', ru: 'Ждут моего ответа' }
 
 for (const [width, height] of [
   [1680, 1050],
@@ -346,8 +347,7 @@ for (const [width, height] of [
       expect(await boxes(inDrawer)).toEqual(before)
       await page.keyboard.press('Escape')
       expect(await boxes(inDrawer)).toEqual(before)
-      const { dialog, top } = await inTheList(page, opened, LIST_TITLE[locale])
-      await expect(dialog).toHaveCSS('transform', 'none')
+      const { top } = await inTheList(page, opened)
       const [inList] = slots(top)
       await inReach(inList)
       const listed = await boxes(top)

@@ -1,7 +1,8 @@
 /**
  * Accepting what is recommended in several blocks at once, in the list of everything waiting:
  * nothing is chosen until the person presses, nothing is sent until they press again, and each
- * block is written by its own record, so one that did not go keeps what was filled and says why.
+ * block is written by its own record, so one that did not go keeps what was filled, says why and
+ * stays in the list to be sent again. What changed after the list opened does not go.
  */
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -22,10 +23,12 @@ import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputReq
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import actionFixture from '../fixtures/server/request-option-actions.json'
+import { deferred } from '../fixtures/workItem.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
 import { checkedLabels } from '../support/radioAnswers.ts'
+import { keepsChoice, showRow } from '../support/requestsHost.ts'
 import { reviewRecommendations } from '../support/reviewRecommendations.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -95,6 +98,7 @@ function list(recommendAll = true) {
       recommendAll,
       result: requestList(entries),
       waiting: new Set(entries.map((entry) => requestIdentity(entry))),
+      ...keepsChoice(() => wrapper),
       onDraft: (key: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
         void wrapper.setProps({ drafts: { ...drafts, [key]: draft } })
@@ -115,11 +119,9 @@ async function press(wrapper: Wrapper, name: string) {
   await button(wrapper, name).trigger('click')
   await flushPromises()
 }
-const cardOf = (wrapper: Wrapper, title: string) =>
-  present(
-    wrapper.findAll('.request-card').find((card) => card.find('h3').text() === title),
-    `card ${title}`,
-  )
+
+const sentTitles = () =>
+  vi.mocked(answerInputRequest).mock.calls.map(([entry]) => entry.request.title)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -172,7 +174,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(rows[1]?.text()).not.toContain('For this question only')
     expect(answerInputRequest).not.toHaveBeenCalled()
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(vi.mocked(answerInputRequest).mock.calls[0]?.slice(1)).toEqual([
       { route: 'drop', manual: 'keep', text: 'Keep the [old](docs/main.md) notes' },
       'For this question only',
@@ -181,7 +183,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(vi.mocked(answerInputRequest).mock.calls[1]?.[2]).toBe('')
   })
 
-  it('closes the review if action details change under an otherwise identical answer', async () => {
+  it('does not send an answer whose action details changed after the list opened', async () => {
     const wrapper = list()
     const { request } = validateInputRequestDetail(structuredClone(actionFixture))
     const edit = structuredClone(first)
@@ -192,9 +194,12 @@ describe('accepting what is recommended in all the blocks', () => {
     const option = present(newer.request.fields[0]?.options[0], 'chosen option')
     option.actions = option.actions?.slice(1)
     await wrapper.setProps({ entries: [newer, second] })
-    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Review them again')
-    expect(answerInputRequest).not.toHaveBeenCalled()
+    const row = wrapper.get('.request-recommended-item')
+    expect(row.get('[data-row-why]').text()).toContain('changed or closed')
+    expect(row.get('input').attributes('disabled')).toBeDefined()
+    vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
+    await press(wrapper, 'Send answers: 1')
+    expect(sentTitles()).toEqual(['Second question'])
   })
 
   it('is not offered where the list is not told to offer it', () => {
@@ -214,7 +219,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(wrapper.get('.request-recommended-left').text()).toBe(
       'No matching recommendation for 1\u{A0}more.',
     )
-    expect(button(wrapper, 'Accept 2').exists()).toBe(true)
+    expect(button(wrapper, 'Send answers: 2').exists()).toBe(true)
     expect((wrapper.props() as { drafts: unknown }).drafts).toEqual({})
     expect(answerInputRequest).not.toHaveBeenCalled()
   })
@@ -227,9 +232,9 @@ describe('accepting what is recommended in all the blocks', () => {
     })
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    const accept = button(wrapper, 'Accept 2')
+    const accept = button(wrapper, 'Send answers: 2')
     ;(accept.element as HTMLElement).focus()
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(
       vi
         .mocked(answerInputRequest)
@@ -238,21 +243,28 @@ describe('accepting what is recommended in all the blocks', () => {
       ['First question', { route: 'merge' }],
       ['Second question', { route: 'merge' }],
     ])
-    expect(cardOf(wrapper, 'First question').get('.request-state').text()).toContain('You answered')
-    // What went folds: no form is left in it.
-    expect(cardOf(wrapper, 'First question').findAll('input[type="radio"]')).toHaveLength(0)
-    const failed = cardOf(wrapper, 'Second question')
-    expect(failed.get('.request-foot [role="alert"]').text()).toBe(
-      'This request changed or closed. Check its status; your draft is kept.',
-    )
-    expect(checkedLabels(failed)).toEqual(['Merge'])
-    expect(checkedLabels(cardOf(wrapper, 'Third question'))).toEqual([])
     const result = wrapper.get('.request-recommended-result')
     expect(result.text()).toBe(
       'The server confirmed 1 of 2 on submission. Not confirmed — 1. Check each question for the latest status.',
     )
     expect(document.activeElement).toBe(result.element)
-    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+    // What went left the list; what did not stays there with its reason.
+    expect(wrapper.findAll('.request-recommended-item')).toHaveLength(1)
+    const row = wrapper.get('.request-recommended-item')
+    expect(row.text()).toContain('Second question')
+    expect(row.get('[data-row-why]').text()).toBe(
+      'This request changed or closed. Check its status.',
+    )
+    const sent = await showRow(wrapper, 'First question')
+    expect(sent.get('.request-state').text()).toContain('You answered')
+    // What went folds: no form is left in it.
+    expect(sent.findAll('input[type="radio"]')).toHaveLength(0)
+    const failed = await showRow(wrapper, 'Second question')
+    expect(failed.get('.request-foot [role="alert"]').text()).toBe(
+      'This request changed or closed. Check its status; your draft is kept.',
+    )
+    expect(checkedLabels(failed)).toEqual(['Merge'])
+    expect(checkedLabels(await showRow(wrapper, 'Third question'))).toEqual([])
   })
 
   it('checks a lost response after a successful write without sending that answer again', async () => {
@@ -269,8 +281,8 @@ describe('accepting what is recommended in all the blocks', () => {
     )
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
-    const uncertain = cardOf(wrapper, 'Second question')
+    await press(wrapper, 'Send answers: 2')
+    const uncertain = await showRow(wrapper, 'Second question')
     expect(uncertain.get('.request-foot [role="alert"]').text()).toContain('could not be confirmed')
     expect(checkedLabels(uncertain)).toEqual(['Merge'])
     expect(wrapper.get('.request-recommended-result').text()).toContain('Not confirmed — 1')
@@ -284,11 +296,74 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
   })
 
+  it('sends again only what did not go, once its question is read and is still as shown', async () => {
+    vi.mocked(answerInputRequest)
+      .mockResolvedValueOnce(answered(first))
+      .mockRejectedValueOnce(new InputRequestError('unavailable', 503))
+      .mockResolvedValueOnce(answered(second))
+    vi.mocked(fetchInputRequest).mockResolvedValue(structuredClone(second))
+    const wrapper = list()
+    await reviewRecommendations(wrapper)
+    await press(wrapper, 'Send answers: 2')
+    await press(wrapper, 'Send answers: 1')
+    expect(sentTitles()).toEqual(['First question', 'Second question', 'Second question'])
+    expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 1 of 1.')
+    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+  })
+
+  it('counts an answer already recorded as sent and does not write it a second time', async () => {
+    vi.mocked(answerInputRequest)
+      .mockResolvedValueOnce(answered(first))
+      .mockRejectedValueOnce(new TypeError('Connection lost after the server saved the answer'))
+    vi.mocked(fetchInputRequest).mockResolvedValue(answered(second))
+    const wrapper = list()
+    await reviewRecommendations(wrapper)
+    await press(wrapper, 'Send answers: 2')
+    await press(wrapper, 'Send answers: 1')
+    expect(answerInputRequest).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 1 of 1.')
+  })
+
+  it('counts it so once the question waits no more, with no second press', async () => {
+    vi.mocked(answerInputRequest)
+      .mockResolvedValueOnce(answered(first))
+      .mockRejectedValueOnce(new TypeError('Connection lost after the server saved the answer'))
+    const read = deferred<InputRequestEntry>()
+    vi.mocked(fetchInputRequest).mockReturnValue(read.promise)
+    const wrapper = list()
+    await reviewRecommendations(wrapper)
+    await press(wrapper, 'Send answers: 2')
+    await wrapper.setProps({ entries: [third], waiting: new Set([requestIdentity(third)]) })
+    // Until it is read, nothing is said of a change nobody has seen.
+    expect(wrapper.get('[data-row-why]').text()).not.toContain('changed or closed')
+    read.resolve(answered(second))
+    await flushPromises()
+    expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 2 of 2.')
+    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
+    expect(answerInputRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not send again a question that came back changed', async () => {
+    vi.mocked(answerInputRequest)
+      .mockResolvedValueOnce(answered(first))
+      .mockRejectedValueOnce(new InputRequestError('changed', 409))
+    const newer = structuredClone(second)
+    newer.request.revision = 2
+    vi.mocked(fetchInputRequest).mockResolvedValue(newer)
+    const wrapper = list()
+    await reviewRecommendations(wrapper)
+    await press(wrapper, 'Send answers: 2')
+    await press(wrapper, 'Send answers: 1')
+    expect(sentTitles()).toEqual(['First question', 'Second question'])
+    expect(wrapper.get('.request-recommended-result').text()).toContain('Not confirmed — 1')
+    expect(wrapper.get('.request-recommended-item').text()).toContain('Second question')
+  })
+
   it('says all went when they did', async () => {
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(wrapper.get('.request-recommended-result').text()).toBe('Sent: 2 of 2.')
   })
 
@@ -296,22 +371,22 @@ describe('accepting what is recommended in all the blocks', () => {
     vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
     const wrapper = list()
     await reviewRecommendations(wrapper)
-    const accept = button(wrapper, 'Accept 2')
+    const accept = button(wrapper, 'Send answers: 2')
     ;(accept.element as HTMLElement).focus()
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     // Filled, the questions recommend nothing more; what was sent stays listed under the press.
     expect(accept.attributes('aria-disabled')).toBe('true')
     expect(document.activeElement).toBe(accept.element)
     expect(wrapper.findAll('.request-recommended-item')).toHaveLength(2)
-    await press(wrapper, 'Accept 2')
+    await press(wrapper, 'Send answers: 2')
     expect(answerInputRequest).toHaveBeenCalledTimes(2)
   })
 
-  it('requires a new review if a poll adds an answer, and keeps an unchanged preview', async () => {
+  it('takes no question asked after it opened until it is opened again', async () => {
     const wrapper = list()
     await reviewRecommendations(wrapper)
     await wrapper.setProps({ entries: structuredClone([first, second, third]) })
-    expect(button(wrapper, 'Accept 2').exists()).toBe(true)
+    expect(button(wrapper, 'Send answers: 2').exists()).toBe(true)
     const added = structuredClone(second)
     added.request.title = 'New arrival'
     added.request.request_id = '77777777-7777-4777-8777-777777777777'
@@ -320,10 +395,10 @@ describe('accepting what is recommended in all the blocks', () => {
       entries,
       waiting: new Set(entries.map((entry) => requestIdentity(entry))),
     })
-    expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
-    expect(wrapper.get('.request-recommended-result').text()).toContain('Review them again')
+    expect(wrapper.get('.request-recommended-list').text()).not.toContain('New arrival')
+    expect(button(wrapper, 'Send answers: 2').exists()).toBe(true)
     await reviewRecommendations(wrapper)
-    expect(button(wrapper, 'Accept 3').exists()).toBe(true)
+    expect(button(wrapper, 'Send answers: 3').exists()).toBe(true)
     await wrapper.get('button[aria-label="Close preview"]').trigger('click')
     expect(wrapper.find('.request-recommended-list').exists()).toBe(false)
     expect(answerInputRequest).not.toHaveBeenCalled()

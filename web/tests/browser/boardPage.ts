@@ -57,10 +57,10 @@ export async function confirmDrop(page: Page, writes: readonly unknown[]) {
   await prompt.getByRole('button', { name: 'Close task' }).click()
 }
 
-/** The total stays beside the state. Only the activity can move down in a narrow column. */
+/** The state, its total and the activity stand on one line, each whole, in every column. */
 export async function expectColumnActivity(
   header: Locator,
-  expected: { count: string; label: string; position: 'beside' | 'below'; state: string },
+  expected: { count: string; label: string; state: string },
 ) {
   const state = header.locator('[data-dimension="work-item-state"][data-state="active"]')
   const name = state.getByText(expected.state, { exact: true })
@@ -84,15 +84,7 @@ export async function expectColumnActivity(
     expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
   }
   expectBeside(stage, totalBox)
-  if (expected.position === 'beside') {
-    expectBeside(totalBox, activityBox)
-  } else {
-    expect(Math.abs(activityBox.x - stage.x)).toBeLessThanOrEqual(1)
-    const gap = activityBox.y - (totalBox.y + totalBox.height)
-    expect(gap).toBeGreaterThanOrEqual(0)
-    expect(gap).toBeLessThanOrEqual(12)
-    expect(activityBox.y + activityBox.height).toBeLessThanOrEqual(frame.y + frame.height + 1)
-  }
+  expectBeside(totalBox, activityBox)
 }
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>

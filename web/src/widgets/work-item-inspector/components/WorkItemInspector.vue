@@ -13,7 +13,8 @@
  * draft guard as the card's own Close does.
  *
  * The head scrolls with the content and reads as who the item is, then what holds
- * for it, then what to do: the identity line in the bar, the title under it, the
+ * for it, then what to do: the identity line in the bar, the title under it, on a goal or a
+ * stage how much of its work is left and what is in the way (`InspectorGoalAnswer`), the
  * facts under that — the state as the menu that moves it, the priority and the parent,
  * then the holder with the one action at its end, then the labels — and the sections.
  * It used to put a full-width write row and a section before the facts, which started
@@ -31,7 +32,7 @@
  * under it, and moved all of that when the answer came. The bar's controls and the
  * waiting mark are all that stand until then, and a failed read gets the head back.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorActionDialogs from '@/widgets/work-item-inspector/components/InspectorActionDialogs.vue'
@@ -42,6 +43,7 @@ import InspectorControls from '@/widgets/work-item-inspector/components/Inspecto
 import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
 import InspectorExecutorQuestions from '@/widgets/work-item-inspector/components/InspectorExecutorQuestions.vue'
 import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
+import InspectorGoalAnswer from '@/widgets/work-item-inspector/components/InspectorGoalAnswer.vue'
 import InspectorIdentity from '@/widgets/work-item-inspector/components/InspectorIdentity.vue'
 import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorMemory.vue'
 import InspectorNeighbours from '@/widgets/work-item-inspector/components/InspectorNeighbours.vue'
@@ -92,6 +94,7 @@ import type {
   WorkItemBrief,
 } from '@/shared/api/planningModel.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import { useShownCardTitle } from '@/shared/lib/shownCardTitle.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
@@ -387,6 +390,19 @@ const { capture, holding, relationsOpened, rememberAnalytics } = useInspectorRet
   settled,
 })
 
+/** The head's answer leads to the work it speaks of: the contents in Relations, in view. */
+async function openContents() {
+  chain.setScope('tree')
+  section.value = 'relations'
+  await nextTick()
+  // The strip's own move to the new section's top comes first (`scrollToStart`).
+  await nextTick()
+  const shown: unknown = chainSection.value?.$el
+  if (!(shown instanceof HTMLElement)) return
+  moveFocus(shown)
+  shown.scrollIntoView({ block: 'start' })
+}
+
 /** Capture focus before the draft guard can take it away from the opening link. */
 function openFrom(to: string, before?: () => void) {
   const point = capture(to)
@@ -567,19 +583,14 @@ defineExpose({ close, openFrom, dirty })
 
     <template
       v-if="item && !missing"
-      #facts="{ pinned }"
+      #facts
     >
-      <span
-        v-if="extraDate && !timing"
-        class="inspector-updated"
-        >{{ extraDate }}</span
-      >
-      <WorkItemTiming
-        v-if="extraDate && timing"
-        class="inspector-timing"
-        :timing="timing"
-        :updated-at="item.updated_at"
-        standalone
+      <InspectorGoalAnswer
+        v-if="chain.contents.value"
+        :contents="chain.contents.value"
+        :item="item"
+        @contents="openContents"
+        @open="openFrom"
       />
       <InspectorTriageDecision
         v-if="writable && underReview"
@@ -591,6 +602,12 @@ defineExpose({ close, openFrom, dirty })
         @decided="triageDecided"
         @changed="emit('changed')"
       />
+    </template>
+
+    <template
+      v-if="item && !missing"
+      #properties="{ pinned }"
+    >
       <InspectorFacts
         ref="facts"
         :action-pinned="pinned"
@@ -607,6 +624,19 @@ defineExpose({ close, openFrom, dirty })
         @fact="changeFacts"
         @filter="(token) => emit('filter', token)"
         @open="openFrom"
+      />
+      <!-- The date a phone's identity line has no room for: last, since it answers least. -->
+      <span
+        v-if="extraDate && !timing"
+        class="inspector-updated"
+        >{{ extraDate }}</span
+      >
+      <WorkItemTiming
+        v-if="extraDate && timing"
+        class="inspector-timing"
+        :timing="timing"
+        :updated-at="item.updated_at"
+        standalone
       />
     </template>
 

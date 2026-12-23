@@ -117,7 +117,7 @@ const SOURCE_RULES = [
 ]
 
 /**
- * Weights come in four stops.
+ * Weights come in three stops.
  *
  * Seven ad-hoc stops (620, 650, 680, 720…) crept in and made near-equal text
  * argue about emphasis. Two numbers in a `font-weight` are a variable-font range
@@ -128,7 +128,7 @@ const SOURCE_RULES = [
  * The size and the leading in that same shorthand belong to stylelint's
  * `declaration-property-value-allowed-list` instead: a value rule is what that
  * linter is for, and it reads the property rather than a regex over the file.
- * This one stays because the four-stop scale is not a value list — it is a
+ * This one stays because the three-stop scale is not a value list — it is a
  * numeric range with an `@font-face` exception no allowed-list can express.
  */
 function offScaleWeights(file, source) {
@@ -138,8 +138,8 @@ function offScaleWeights(file, source) {
     const weight = longhand
       ? numbers.length === 1 && numbers[0]
       : (/^\s*(?:normal\s+|italic\s+)?(\d{3})\s/.exec(value)?.[1] ?? false)
-    if (weight && !['400', '500', '600', '700'].includes(weight)) {
-      violations.push(`${file}: font-weight ${weight} is off the 400/500/600/700 scale`)
+    if (weight && !['400', '500', '600'].includes(weight)) {
+      violations.push(`${file}: font-weight ${weight} is off the 400/500/600 scale`)
     }
   }
   return violations

@@ -285,7 +285,7 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   gap: var(--space-1);
   align-items: center;
   color: var(--color-text-muted);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .tile-chosen {
@@ -318,7 +318,7 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   flex: none;
   max-inline-size: calc(100% - var(--space-12) - var(--space-3));
   color: var(--color-text);
-  font: var(--font-drawer-title);
+  font: var(--font-heading);
   font-variant-numeric: tabular-nums;
 }
 

@@ -275,7 +275,7 @@ async function back(index: number) {
   flex: 0 0 auto;
   max-width: 36ch;
   color: var(--color-text);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .dialog-pages {

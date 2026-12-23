@@ -675,7 +675,7 @@ function stand(index: number) {
   align-items: start;
   min-inline-size: 0;
   margin: 0;
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 </style>

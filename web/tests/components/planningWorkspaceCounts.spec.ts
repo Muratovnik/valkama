@@ -307,7 +307,7 @@ describe('one population above the stage', () => {
   it('counts a search inside the chain while the graph draws the chain', async () => {
     const wrapper = workspace({ chain: chain(), view: 'graph' })
     await wrapper.get('input[role="combobox"]').setValue('MAIN-1')
-    expect(wrapper.get('.workspace-figures').text()).toBe('3 of 3 open · Reset')
+    expect(wrapper.get('.workspace-figures').text()).toBe('3 of 3 open Reset')
   })
 
   it('keeps the chain exit above an empty graph without clearing the query', async () => {
@@ -326,7 +326,7 @@ describe('one population above the stage', () => {
     await wrapper.setProps({ chain: null })
     expect(filter.element.value).toBe('MAIN-12')
     expect(graph.isVisible()).toBe(true)
-    expect(countsLine(wrapper)).toBe('1 of 5 open · Reset')
+    expect(countsLine(wrapper)).toBe('1 of 5 open Reset')
     wrapper.unmount()
   })
 

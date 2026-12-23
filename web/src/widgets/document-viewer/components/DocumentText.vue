@@ -218,7 +218,7 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
   width: 100%;
   min-width: 0;
   max-width: 88ch;
-  line-height: var(--line-height-reading);
+  font: var(--font-reading);
   container-type: inline-size;
 
   /* On a page of its own the measure stands in the middle of the window under a head of

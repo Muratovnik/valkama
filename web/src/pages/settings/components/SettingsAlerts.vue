@@ -344,9 +344,9 @@ function readinessDetail(answer: AlertReadiness): string {
   display: flex;
   gap: var(--space-2);
   align-items: flex-start;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   padding-block: var(--space-2);
-  font: var(--font-note);
+  font: var(--font-detail);
   cursor: pointer;
 
   &.muted {
@@ -357,11 +357,11 @@ function readinessDetail(answer: AlertReadiness): string {
 
 .settings-alerts-box {
   flex: none;
-  inline-size: var(--font-size-interface);
-  block-size: var(--font-size-interface);
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
   margin: 0;
   font: inherit;
-  translate: 0 calc((1lh - var(--font-size-interface)) / 2);
+  translate: 0 calc((1lh - var(--space-4)) / 2);
 }
 
 /* The state and its way to ask again share a line where there is room for both. */

@@ -499,7 +499,8 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
 
 .list-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .list-cell[data-numeric='true'] {
@@ -511,7 +512,6 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
    whole row says it opens: a click anywhere on it opens the card. The folded
    facts are read, not followed, and keep the text cursor. */
 .list-row {
-  border-top: 1px solid var(--color-rule);
   cursor: pointer;
 
   &:hover,
@@ -551,10 +551,18 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   white-space: nowrap;
 }
 
+/* Each cell draws the rule over its row and takes it out of its own inset, so a row stays on the
+   four-pixel grid. On the row, collapsed borders gave half of the rule to the row above. */
+.list-row > * {
+  padding-block-start: calc(var(--space-2) - var(--space-hair));
+  border-top: 1px solid var(--color-rule);
+}
+
 .list-title {
   /* 36 characters but in the narrowest fit (`useListFit.ts`), counting the cell's inset. */
   min-width: var(--list-title-least, 36ch);
   color: var(--color-text);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -583,8 +591,13 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   align-items: center;
   padding-top: var(--space-1);
   color: var(--color-text-muted);
-  font: var(--font-detail);
+  font: var(--font-line);
   contain: inline-size;
+}
+
+/* A phone's row wraps a long fact inside. */
+[data-fit='narrow'] .list-facts {
+  font: var(--font-detail);
 }
 
 .list-fact {

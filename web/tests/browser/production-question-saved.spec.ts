@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
+import { firstOnShow, requestsRow } from './inboxPage.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
 
@@ -44,9 +45,10 @@ for (const [answer, decision, width] of [
 ] as const) {
   test(`group records only the findings included in ${answer}`, async ({ page }) => {
     const entry = group()
-    const { dialog, card, requests } = await openKinds(page, [entry], width)
+    const { section, card, requests } = await openKinds(page, [entry], width)
     await page.setViewportSize({ width, height: 844 })
-    const here = dialog.locator('.request-card')
+    await firstOnShow(section)
+    const here = section.locator('.request-card')
     const boxes = here.locator('[data-findings]').getByRole('checkbox')
     await expect(boxes).toHaveCount(4)
     await boxes.nth(1).uncheck()
@@ -57,9 +59,10 @@ for (const [answer, decision, width] of [
     await checkSaved(card, decision)
     await page.reload()
     await checkSaved(card, decision)
-    await page.getByRole('button', { name: /^Needs my answer/u }).click()
-    await expect(dialog).toContainText('No questions need your answer.')
-    await expect(dialog.getByText('Group of 4 items')).toHaveCount(0)
+    await requestsRow(page).click()
+    // The section is where it was left: on the question answered, with none waiting.
+    await checkSaved(here, decision)
+    await expect(section.locator('[data-request-waiting]')).toHaveCount(0)
     expect(requests.writes).toHaveLength(1)
     expect(requests.writes[0]?.body).toMatchObject({
       id: entry.request.request_id,

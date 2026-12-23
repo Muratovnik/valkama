@@ -155,13 +155,13 @@ for (const locale of ['ru', 'en'] as const)
       page,
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-      const { record } = await openKinds(
+      const { show } = await openKinds(
         page,
         [ofPurpose('return', { prompt: 'Put off by a card' })],
         width,
         { prepare: () => searchLong(page) },
       )
-      const one = record('Put off by a card')
+      const one = await show('Put off by a card')
       const later = one.getByRole('button', { name: words.again, exact: true })
       await later.click()
       const putOff = one.getByRole('button', { name: words.putOff, exact: true })

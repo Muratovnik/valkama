@@ -263,7 +263,7 @@ function unconfirmedOf(reply: ThreadComment) {
 }
 
 .reply-text {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 @container drawer (width < 520px) {

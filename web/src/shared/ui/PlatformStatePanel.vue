@@ -297,14 +297,14 @@ defineExpose({ waitHeld: presence.held })
 
 .platform-state-title {
   margin: 0;
-  font-size: var(--font-size-section);
+  font: var(--font-heading);
 }
 
 .platform-state-reason {
   max-width: 68ch;
   margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 /* A failure names itself the way the degraded banner does: a status edge on
@@ -408,7 +408,7 @@ defineExpose({ waitHeld: presence.held })
   align-items: flex-start;
   padding: var(--space-3) var(--space-4);
   color: var(--color-text);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
   background: var(--color-surface-muted);
 }
 

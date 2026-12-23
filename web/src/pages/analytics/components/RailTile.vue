@@ -210,7 +210,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 .rail-tile-account {
   grid-template-rows: 1lh 1lh;
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-  gap: var(--space-half) var(--space-2);
+  gap: var(--space-1) var(--space-2);
   align-items: center;
   font: var(--font-detail);
 
@@ -241,7 +241,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 .rail-tile-account.rail-tile-lead-wrap {
   grid-template-rows: auto 1lh;
   align-content: start;
-  min-block-size: calc(3lh + var(--space-half));
+  min-block-size: calc(3lh + var(--space-1));
 
   & .rail-tile-lead {
     text-wrap: balance;

@@ -79,15 +79,13 @@ const shownValue = computed(() => {
 
   /* Sized to ride a 20px glyph without becoming the glyph. At 18px with a 4px
      inset it covered two thirds of the bell it was counting, which is a badge
-     that has eaten its own subject. */
-  min-width: 16px;
-  height: 16px;
+     that has eaten its own subject. A line of its number, 16px, so it grows with the text. */
+  min-width: 1lh;
+  height: 1lh;
   padding: 0 var(--space-half);
   border: 1px solid var(--color-count-badge-ring, var(--color-navigation));
   color: var(--color-text);
-  font-size: var(--font-size-meta);
-  line-height: var(--line-height-flat);
-  font-weight: 600;
+  font: var(--font-count);
   font-variant-numeric: tabular-nums;
   background: var(--color-surface-active);
   border-radius: 999px;
@@ -101,18 +99,18 @@ const shownValue = computed(() => {
     padding: 0;
     border: 0;
     color: var(--color-text-on-dark-muted);
-    font-weight: 500;
+    font: var(--font-chip);
     background: none;
   }
 
   /* The overlay's ground and ink, standing in the line: a pill a little wider
      than tall, so one digit and two both read as one shape. */
   &.placement-inline.tone-waiting {
-    min-width: 18px;
-    height: 18px;
+    min-width: calc(1lh + 2 * var(--space-hair));
+    height: calc(1lh + 2 * var(--space-hair));
     padding: 0 var(--space-1);
     color: var(--color-text);
-    font-weight: 600;
+    font: var(--font-count);
     background: var(--color-surface-active);
     border-radius: 999px;
   }

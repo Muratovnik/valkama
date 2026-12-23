@@ -288,6 +288,6 @@ onBeforeMount(store.load)
 .settings-prices-source {
   padding-block-start: var(--space-4);
   color: var(--color-text-tertiary);
-  font: var(--font-column-head);
+  font: var(--font-name);
 }
 </style>

@@ -197,21 +197,66 @@ function recommendedDraft(fields: Fields, draft: RequestDraft) {
   }
 }
 
-/** A question with what accepting its recommendation would send, filled over its draft. */
+/**
+ * A question with what accepting its recommendation would send, filled over its draft; the
+ * agent's proposal it approves (`approved`), where its kind is answered by buttons.
+ */
 export interface RecommendedAnswer {
   checked: ReturnType<typeof checkAnswers>
   draft: RequestDraft
   picked: InputAnswers
   record: QuestionRecord
+  approved?: KindAnswer
 }
 
 /**
- * The questions of a choice that their recommendation answers, and the rest.
+ * Whether a list may send this answer: one that asks for a second press cancels work and is
+ * decided on its own, beside what it closes. The one it may send drops a group of findings that
+ * still wait in triage, held by nobody: that refuses new work and stops none under way.
+ */
+function fitsList({ ticks, twoStep }: KindAnswer, { request }: InputRequestEntry): boolean {
+  if (!twoStep) return true
+  const listed = request.action?.cancel_list?.cancels
+  return (
+    ticks !== undefined &&
+    listed !== undefined &&
+    listed.every(({ holder, state }) => !holder.length && state?.category === 'triage')
+  )
+}
+
+/**
+ * The agent's proposal to a question its kind's buttons answer, as approving it now would send
+ * it; nothing where no option is recommended (a result to accept, a goal to close), where the
+ * proposal cannot be sent now, where the person has begun to choose a day of their own, and
+ * where it is not for a list (`fitsList`).
+ */
+function approval({ answers, entry }: QuestionRecord, draft: RequestDraft) {
+  const index = answers.findIndex(({ approves }) => approves)
+  const approved = answers[index]
+  if (!approved || approved.blocked || !fitsList(approved, entry)) return null
+  const recommended = entry.request.fields.some(({ id, options }) =>
+    options.some((option) => option.recommended && approved.answer[id] === option.id),
+  )
+  const ownDay = answers.some(({ later }) => later && Object.hasOwn(draft.answers, later.field))
+  return recommended && !ownDay ? { approved, draft: kindAnswerDraft(answers, index, draft) } : null
+}
+
+/** What accepting the recommendation of a question sends, or null where it sends nothing. */
+function recommendation(record: QuestionRecord, draft: RequestDraft) {
+  if (record.kind !== 'choice') return approval(record, draft)
+  const { draft: next, filled } = recommendedDraft(record.entry.request.fields, draft)
+  return filled ? { draft: next } : null
+}
+
+/**
+ * The questions that their recommendation answers, and the rest.
  *
  * A question is answered by its recommendation when it waits, can be written, and filling what
  * it recommends over what the person already chose fills something and leaves nothing a send
  * would refuse. One whose recommendation leaves a required field empty, or that recommends
  * nothing, is among the rest: accepting would send nothing, or an answer the person never saw.
+ * A question answered by its kind's buttons, given as they stand over the draft, is answered by
+ * what the agent proposes (`approval`).
  */
 export function recommendedAnswers(
   records: readonly QuestionRecord[],
@@ -220,19 +265,14 @@ export function recommendedAnswers(
   const ready: RecommendedAnswer[] = []
   const rest: QuestionRecord[] = []
   for (const record of records) {
-    if (record.kind !== 'choice') continue
     const { entry } = record
     const { fields, status } = entry.request
     const original = drafts(record)
-    const { draft, filled } = recommendedDraft(fields, original)
-    const checked = checkAnswers(fields, draft, { list: isCommentList(entry) })
-    const sendable =
-      filled > 0 &&
-      status === 'pending' &&
-      entry.target.writable &&
-      !checked.refused.length &&
-      !noteTooLong(draft)
-    if (sendable) ready.push({ draft, record, checked, picked: original.answers })
+    const found =
+      status === 'pending' && entry.target.writable ? recommendation(record, original) : null
+    const checked = found && checkAnswers(fields, found.draft, { list: isCommentList(entry) })
+    if (found && checked && !checked.refused.length && !noteTooLong(found.draft))
+      ready.push({ ...found, record, checked, picked: original.answers })
     else rest.push(record)
   }
   return { ready, rest }

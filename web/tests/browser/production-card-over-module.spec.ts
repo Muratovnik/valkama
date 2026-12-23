@@ -1,7 +1,7 @@
 /**
  * A task's card opens over whatever module it was opened in, in the real app, whichever way it was
- * opened: a task link in a question waiting in Settings, and the task finder (Ctrl+K) on the
- * Analytics page. The oracle is the requirement: the module stays the one on show, its address
+ * opened: the task finder (Ctrl+K) in Settings and on the Analytics page, and a task link in a
+ * question that waits. The oracle is the requirement: the module stays the one on show, its address
  * keeps its view and names the card as the board's address does, so Back closes it, and closing it
  * gives the module back as it was left — its section and where it was scrolled to. A modified
  * press on the link is still the link's. A card whose space cannot be read says so in the board's
@@ -17,6 +17,7 @@ import { pageAt, record, serve, serveTask } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
 import { CARD_CHUNK } from './cardCode.ts'
+import { firstOnShow, requestsSection } from './inboxPage.ts'
 import { globalScope, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
@@ -42,10 +43,10 @@ async function settingsShown(page: Page) {
   }
 }
 
-/** Settings at a height its frame scrolls in, scrolled down, with one question waiting. */
+/** Settings at a height its frame scrolls in, scrolled down. */
 async function openSettings(page: Page, backend: BackendOptions = {}) {
   await installBackend(page, backend)
-  await installQuestions(page, [asked()])
+  await serveTask(page)
   await page.setViewportSize({ width: 1280, height: 480 })
   await page.goto(SETTINGS)
   await expect(page.locator('.settings-page')).toBeVisible()
@@ -55,15 +56,27 @@ async function openSettings(page: Page, backend: BackendOptions = {}) {
   return settingsShown(page)
 }
 
-/** The questions waiting, opened from the rail, and the task link in the one there. */
+/** The task found by its number, and its card opened from there. */
+async function openFromFinder(page: Page) {
+  await page.keyboard.press('Control+k')
+  const finder = page.getByRole('dialog', { name: 'Tasks and actions', exact: true })
+  await finder.getByRole('combobox').fill(workItemRef.reference)
+  await expect(finder.getByRole('option').first()).toContainText(workItem.title)
+  await page.keyboard.press('Enter')
+  await expect(finder).toBeHidden()
+}
+
+/** The one question that waits, on show in its section, and the link to its task. */
 async function questionLink(page: Page) {
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  const link = dialog.locator('.request-context').getByRole('link', {
+  await installBackend(page)
+  await installQuestions(page, [asked()])
+  await page.goto(serializePlatformRoute({ module_id: 'requests', scope: globalScope }))
+  const section = await firstOnShow(requestsSection(page))
+  const link = section.locator('.request-context').getByRole('link', {
     name: workItemRef.reference,
   })
   await expect(link).toBeVisible()
-  return { dialog, link }
+  return { section, link, address: path(page) }
 }
 
 /** The card on show, over the module whose path the address still has. */
@@ -78,14 +91,11 @@ async function expectCardOver(page: Page, module: string) {
   return { drawer, opened }
 }
 
-test('a task link pressed in a question over Settings opens its card over Settings, which Back closes', async ({
+test('a task found in Settings opens its card over Settings, which Back closes', async ({
   page,
 }, info) => {
   const before = await openSettings(page)
-  const { dialog, link } = await questionLink(page)
-  await link.click()
-  // The questions give way to the card, which stands over Settings with its view kept.
-  await expect(dialog).toBeHidden()
+  await openFromFinder(page)
   const { drawer, opened } = await expectCardOver(page, 'settings')
   expect(opened.state).toEqual({ section: 'general' })
   // With its space read, the state is the menu of where the item can go.
@@ -150,8 +160,7 @@ test('a card over Settings whose space cannot be read says so as the board does,
     held.revision += 1
     await route.fulfill({ json: { ...workItem, ...held } })
   })
-  const { link } = await questionLink(page)
-  await link.click()
+  await openFromFinder(page)
   const { drawer } = await expectCardOver(page, 'settings')
 
   // The shell's notice says it, in the words the board says it in.
@@ -181,8 +190,7 @@ test('a card opened over Settings before its code arrives waits in its frame the
     held = route
   })
   await openSettings(page)
-  const { link } = await questionLink(page)
-  await link.click()
+  await openFromFinder(page)
 
   // The card's frame stands over Settings with its wait, and the address already names the card.
   const drawer = page.locator('.drawer')
@@ -204,8 +212,7 @@ test('a card over Settings still waiting for its code closes from its tab and wi
   const before = await openSettings(page)
   const drawer = page.locator('.drawer')
   for (const close of [() => cardTabClose(page).click(), () => page.keyboard.press('Escape')]) {
-    const { link } = await questionLink(page)
-    await link.click()
+    await openFromFinder(page)
     await expect(drawer.locator('[aria-busy="true"]')).toContainText('Loading')
     await close()
     await expect(drawer).toHaveCount(0)
@@ -214,11 +221,8 @@ test('a card over Settings still waiting for its code closes from its tab and wi
   }
 })
 
-test('a modified press on a task link in a question over Settings stays a link', async ({
-  page,
-}) => {
-  await openSettings(page)
-  const { link } = await questionLink(page)
+test('a modified press on a task link in a question stays a link', async ({ page }) => {
+  const { link, address } = await questionLink(page)
   // A press with Ctrl is the browser's to take elsewhere: the app leaves it be and opens nothing.
   // The press is stopped before the browser follows it, so no address is opened from here.
   await page.evaluate(() => {
@@ -230,8 +234,20 @@ test('a modified press on a task link in a question over Settings stays a link',
   })
   await link.click({ modifiers: ['Control'] })
   await expect(page.locator('body')).toHaveAttribute('data-left-to-browser', 'true')
-  expect(path(page)).toBe(SETTINGS)
+  expect(path(page)).toBe(address)
   await expect(page.locator('.drawer')).toBeHidden()
+})
+
+test('a task link in a question opens its card in a tab, and Back returns to the question', async ({
+  page,
+}) => {
+  const { section, link, address } = await questionLink(page)
+  await link.click()
+  await expect(section).toBeHidden()
+  await expect(page.locator('.drawer')).toContainText(workItem.title)
+  await page.goBack()
+  await expect(section.locator('.request-card')).toBeVisible()
+  await expect.poll(() => path(page)).toBe(address)
 })
 
 test('a task opened from the finder on the Analytics page opens its card over the page', async ({
@@ -245,12 +261,7 @@ test('a task opened from the finder on the Analytics page opens its card over th
   await page.goto(PAGE)
   await expect(page.locator('.analytics-panel .overview-panel')).toBeVisible()
 
-  await page.keyboard.press('Control+k')
-  const finder = page.getByRole('dialog', { name: 'Tasks and actions', exact: true })
-  await finder.getByRole('combobox').fill(workItemRef.reference)
-  await expect(finder.getByRole('option').first()).toContainText(workItem.title)
-  await page.keyboard.press('Enter')
-  await expect(finder).toBeHidden()
+  await openFromFinder(page)
   const { drawer, opened } = await expectCardOver(page, 'analytics')
   expect(opened.state).toEqual(VIEW)
   await expect(page.locator('.analytics-panel .overview-panel')).toBeAttached()

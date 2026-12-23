@@ -2,13 +2,11 @@
  * «Needs my answer» as one inbox: everything that waits for the owner stands under its tab with
  * its number, a number that is not the whole says so, a session waiting in its client is a row
  * among what to answer, and the owner's answers of the last day can be read and corrected there.
- * The oracle is the window's section of DESIGN.md.
+ * The oracle is its passage of DESIGN.md.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-import AppRequestsHub from '@/app/components/AppRequestsHub.vue'
 
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
@@ -23,6 +21,7 @@ import { fetchSpaceChanges, fetchTurnResults } from '@/shared/api/turnResultApi.
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { inboxTab } from '../support/inboxMenu.ts'
 import {
   answered,
@@ -34,6 +33,8 @@ import {
 } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer } from '../support/radioAnswers.ts'
+import { asksBeforeLeaving, showRow } from '../support/requestsHost.ts'
+import { RequestsShell } from '../support/requestsShell.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -74,6 +75,31 @@ const byAgent = () => {
   entry.request = { ...entry.request, purpose: null, title: 'Settled by an agent' }
   return entry
 }
+/** Yesterday's answer after its own correction to No. */
+function corrected(entry: InputRequestEntry): InputRequestEntry {
+  const { revision } = entry.request
+  return {
+    ...entry,
+    request: {
+      ...entry.request,
+      answers: { proceed: false },
+      answer_version: 2,
+      revision: revision + 1,
+      history: [
+        {
+          version: 1,
+          answers: { proceed: true },
+          own: {},
+          field_notes: {},
+          note: null,
+          answered_by: 'user',
+          by_person: true,
+          answered_at: '2026-10-24T11:00:00Z',
+        },
+      ],
+    },
+  }
+}
 /** What the pending read brings; the day's answers are a read of their own. */
 function serve(
   items: InputRequestEntry[],
@@ -87,7 +113,7 @@ function serve(
   })
 }
 async function open(locale: 'en' | 'ru' = 'en') {
-  const wrapper = mount(AppRequestsHub, {
+  const wrapper = mount(RequestsShell, {
     props: { open: true, primaryScopeId: STORE },
     attachTo: document.body,
     global: { plugins: [createAppI18n(locale)], stubs: { teleport: true, OpenAction: true } },
@@ -99,11 +125,11 @@ async function open(locale: 'en' | 'ru' = 'en') {
 const tabs = (wrapper: VueWrapper) => wrapper.findAll('[role="tab"]').map((tab) => tab.text())
 const chosen = (wrapper: VueWrapper) =>
   wrapper.get('[role="tab"][aria-selected="true"]').text().split(' ')[0]
-const cards = (wrapper: VueWrapper) =>
+const rows = (wrapper: VueWrapper) =>
   wrapper
-    .findAll('.request-card')
-    .filter((card) => card.isVisible())
-    .map((card) => card.get('h3').text())
+    .findAll('.request-row')
+    .filter((row) => row.isVisible())
+    .map((row) => row.get('.request-row-title').text())
 const press = async (wrapper: VueWrapper, name: string) => {
   await present(
     wrapper
@@ -146,11 +172,11 @@ describe('what waits, by tab', () => {
     const wrapper = await open()
     expect(tabs(wrapper)).toEqual(['Answer 3', 'Accept 1', 'Triage 0', 'New 1'])
     expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 4, incomplete: false }])
-    expect(cards(wrapper)).toEqual(['Newer question', 'Older question'])
+    expect(rows(wrapper)).toEqual(['Newer question', 'Older question'])
     expect(wrapper.get('[data-waiting-session]').isVisible()).toBe(true)
     await inboxTab(wrapper, 'Accept').trigger('click')
-    expect(cards(wrapper)).toEqual(['Check the export'])
-    expect(wrapper.get('[data-waiting-session]').isVisible()).toBe(false)
+    expect(rows(wrapper)).toEqual(['Check the export'])
+    expect(wrapper.find('[data-waiting-session]').exists()).toBe(false)
   })
 
   it('opens on the results to accept when nothing waits for an answer, once', async () => {
@@ -212,7 +238,7 @@ describe('a session waiting in its client', () => {
     expect(permission).toContain('ждёт разрешения')
     expect(permission).toContain('2 ч')
     expect(permission).toContain('Сессия без привязки к задаче')
-    // Sessions alone are something to answer: the window does not call itself empty over them.
+    // Sessions alone are something to answer: the section does not call itself empty over them.
     expect(wrapper.text()).not.toContain('Нет вопросов')
     await present(rows[0], 'row').get('a').trigger('click')
     expect(wrapper.emitted('select')?.[0]).toEqual([
@@ -254,7 +280,7 @@ describe('the answers of the last day', () => {
       answeredAfter: '2026-10-23T12:00:00.000Z',
     })
     expect(wrapper.text()).toContain('Answered in the last day (1)')
-    expect(cards(wrapper)).toEqual(['Pick a region'])
+    expect(rows(wrapper)).toEqual(['Pick a region'])
   })
 
   it('can be corrected there, against the version that was read', async () => {
@@ -262,27 +288,10 @@ describe('the answers of the last day', () => {
     serve([], [], [entry])
     const wrapper = await open()
     await press(wrapper, 'Answered in the last day')
+    await showRow(wrapper, 'Pick a region')
     await press(wrapper, 'Change answer')
     await answer(wrapper, 'No')
-    const revised = structuredClone(entry)
-    revised.request = {
-      ...revised.request,
-      answers: { proceed: false },
-      answer_version: 2,
-      revision: revised.request.revision + 1,
-      history: [
-        {
-          version: 1,
-          answers: entry.request.answers ?? {},
-          own: {},
-          field_notes: {},
-          note: null,
-          answered_by: 'user',
-          by_person: true,
-          answered_at: '2026-10-24T11:00:00Z',
-        },
-      ],
-    }
+    const revised = corrected(entry)
     vi.mocked(changeInputRequestAnswer).mockResolvedValue(revised)
     vi.mocked(fetchInputRequest).mockResolvedValue(revised)
     serve([], [], [revised])
@@ -291,8 +300,35 @@ describe('the answers of the last day', () => {
       entry,
       { proceed: false },
     ])
-    expect(cards(wrapper)).toEqual(['Pick a region'])
+    expect(rows(wrapper)).toEqual(['Pick a region'])
     expect(wrapper.get('.request-option.is-chosen').text()).toContain('No')
+  })
+
+  it('take one’s own correction for no conflict when it lands with the section out of sight', async () => {
+    const entry = yesterday()
+    const revised = corrected(entry)
+    serve([], [], [entry])
+    vi.mocked(fetchInputRequest).mockResolvedValue(entry)
+    const wrapper = await open()
+    await press(wrapper, 'Answered in the last day')
+    await showRow(wrapper, 'Pick a region')
+    await press(wrapper, 'Change answer')
+    await answer(wrapper, 'No')
+    const write = deferred<InputRequestEntry>()
+    vi.mocked(changeInputRequestAnswer).mockReturnValue(write.promise)
+    await press(wrapper, 'Save change')
+    await wrapper.setProps({ hidden: true })
+    await flushPromises()
+    serve([], [], [revised])
+    vi.mocked(fetchInputRequest).mockResolvedValue(revised)
+    write.resolve(revised)
+    await flushPromises()
+    await wrapper.setProps({ hidden: false })
+    await flushPromises()
+    const card = await showRow(wrapper, 'Pick a region')
+    expect(card.text()).not.toContain('Check status')
+    expect(card.get('.request-option.is-chosen').text()).toContain('No')
+    expect(asksBeforeLeaving()).toBe(false)
   })
 
   it('say when they could not be read', async () => {

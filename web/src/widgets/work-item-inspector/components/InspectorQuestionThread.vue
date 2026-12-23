@@ -76,7 +76,7 @@ defineExpose({ reveal: () => card.value?.reveal(), uploading })
       @update:draft="emit('update:draft', $event)"
       @updated="emit('answered', $event)"
     >
-      <template #subject="{ disabled }">
+      <template #subject="{ disabled, wait }">
         <RequestKindSubject
           :entry="row.entry"
           :source-item="item"
@@ -87,6 +87,7 @@ defineExpose({ reveal: () => card.value?.reveal(), uploading })
           :draft="draft"
           @condition="emit('condition', $event)"
           @question="emit('question', $event)"
+          @wait="wait"
           @update:draft="emit('update:draft', $event)"
         />
       </template>

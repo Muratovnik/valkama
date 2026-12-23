@@ -408,7 +408,6 @@ function escape(event: KeyboardEvent) {
 <style scoped>
 .nav-tree {
   display: grid;
-  gap: var(--space-half);
   min-width: 0;
 }
 
@@ -426,7 +425,6 @@ function escape(event: KeyboardEvent) {
 .nav-tree-body,
 .nav-tree-pinned {
   display: grid;
-  gap: var(--space-half);
 }
 
 .nav-tree-head {
@@ -476,7 +474,7 @@ function escape(event: KeyboardEvent) {
   justify-self: start;
   max-width: 100%;
   color: var(--color-navigation-text-muted);
-  font: var(--font-group-heading);
+  font: var(--font-name);
   text-decoration: none;
   border-radius: var(--radius-status);
 }

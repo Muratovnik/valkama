@@ -12,7 +12,6 @@ import { question, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import {
   answeredElsewhere,
-  asked,
   closedElsewhere,
   decline,
   inCard,
@@ -97,54 +96,40 @@ for (const [width, height, options, pointerOffset] of [
   })
 }
 
-test('in the list of everything waiting a row ending brings no refusal under the pointer', async ({
+test('in the list a question that ends elsewhere stays under the pointer, and brings no other one there', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1680, height: 1050 })
-  // A long row below keeps the list at its full height, so the row below rises by all it can.
-  // The two rows are as tall as each other, so the lower one's Send comes to stand exactly
-  // where the upper one's stood: with a second option above, it stopped one row short, and
-  // only the dialog scrolling inside itself, which it no longer does, brought it back.
-  const opened = await openQuestion(page, [...pair(1, 1), asked(THIRD, 'A long question', 12, 9)])
-  const { dialog, next, top } = await inTheList(page, opened)
-  await raise(page, next)
-  // A press outside both ends the step and leaves nothing in the upper row, which is what
-  // lets it leave the list: a row with a choice or the keyboard in it stays (below).
-  await press(page, await inMiddle(dialog.locator('.overlay-header-name')))
-  await expect(asking(next)).toHaveCount(0)
+  const opened = await openQuestion(page, pair(1, 1))
+  const { next, top } = await inTheList(page, opened)
   const at = await inMiddle(send(top))
   await page.mouse.move(at.x, at.y)
   opened.requests.settle(UPPER, closedElsewhere)
   // The list reads again on its timer and whenever the window comes back to the front.
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect.poll(() => onWayOn(next, at)).toBe(true)
-  await expect.poll(() => under(page, at)).toBe('The lower question: Send')
+  await expect(top.locator('.request-state')).toBeVisible()
+  await expect(next).toHaveCount(0)
   await press(page, at)
   await settledWrites(page)
   expect(writesTo(opened.requests)).toEqual([])
-  await expect(asking(page)).toHaveCount(0)
 })
 
-test('in the list a row kept because something was chosen in it folds, and lifts no refusal', async ({
+test('in the list the step of declining does not wait for the person to come back to its question', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1680, height: 1050 })
-  const opened = await openQuestion(page, [...pair(1, 1), asked(THIRD, 'A long question', 12, 9)])
-  const { next, top } = await inTheList(page, opened)
-  await raise(page, next)
-  await choose(page, top)
-  const at = await inMiddle(send(top))
-  await page.mouse.move(at.x, at.y)
-  opened.requests.settle(UPPER, closedElsewhere)
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(top.locator('.request-state')).toBeVisible()
-  await press(page, at)
-  await settledWrites(page)
+  const opened = await openQuestion(page, pair(1, 1))
+  const { next, show, top } = await inTheList(page, opened)
+  await raise(page, top)
+  await show('The lower question')
+  await expect(asking(next)).toHaveCount(0)
+  await show('The upper question')
+  await expect(asking(top)).toHaveCount(0)
+  await expect(decline(top)).toBeVisible()
   expect(writesTo(opened.requests)).toEqual([])
-  await expect(asking(page)).toHaveCount(0)
 })
 
-test('the same with no press between: a pointer that only went elsewhere finds no refusal when the question moves', async ({
+test('with no press between, a pointer that only went elsewhere finds no refusal when the question moves', async ({
   page,
 }) => {
   const opened = await threeInCard(page, 5)

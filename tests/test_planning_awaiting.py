@@ -1,6 +1,6 @@
 """What waits for the owner, as the three places that show the number read it.
 
-The questions window's read, the top of Volumes and a space's card in the portfolio each
+The questions section's read, the top of Volumes and a space's card in the portfolio each
 answer for one scope, and must say one number. The expected numbers are counted by hand
 from the case below, never by one of the reads under test. The sessions reach the store
 through the client hooks a client sends and, for Codex, through the reader of its rollout.
@@ -153,6 +153,24 @@ class NumberTests(AwaitingCase):
                 self.assertEqual(answer + accept, self.volumes(space)["count"])
                 if space is not None:
                     self.assertEqual(answer + accept, self.cards()[space]["waiting_owner"])
+
+    def test_a_goal_the_owner_put_off_until_their_word_grows_none_of_them(self) -> None:
+        def numbers() -> list[object]:
+            read = [self.window(space) for space in (None, SPACE)]
+            return [
+                *((answer["waiting"], answer["total"]) for answer in read),
+                *(self.volumes(space) for space in (None, SPACE)),
+                self.cards()[SPACE]["waiting_owner"],
+                live_frame.frame(self.conn)["turns"].keys(),
+            ]
+
+        before = numbers()
+        goal = service.create_work_item(
+            self.conn, space=SPACE, title="Later", kind="goal", acceptance="assignment"
+        )
+        requests.set_start(self.conn, str(goal["reference"]), {"when": "word"}, author="user")
+        self.assertEqual(before, numbers())
+        self.assertEqual(1, len(self.window(SPACE)["start_holds"]))
 
     def test_a_row_says_why_for_how_long_and_where_the_session_works(self) -> None:
         rows = self.window()["waiting"]["sessions"]

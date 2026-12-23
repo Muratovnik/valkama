@@ -7,7 +7,7 @@
  * only the space’s own cards. Board filters also cover shared projects.
  *
  * Over the states stand the rows that ask for the owner, each only while its number is not zero:
- * what waits for an answer, which opens the questions window on the space (`requests`), the tasks
+ * what waits for an answer, which opens the questions section on the space (`requests`), the tasks
  * in review and the blocked ones. They stand first, so the constant rows stay level across cards.
  * Under the key the card says when its work last changed (`data-part="changed"`).
  *
@@ -16,7 +16,7 @@
  *
  * Above the cards «New space» opens the space window empty, and each card of the main store
  * has its sign «Configure space» beside its name, which opens the window on that space; a
- * card of an attached store has none, as that store is opened read-only. The cards rest at one
+ * card of an attached store has none, as that store is opened read-only. The cards of a row rest at one
  * height, and a card whose composition is unfolded grows alone (`useRestingCards`). Under the cards the
  * projects in no space are named (`UnplacedProjects`). The ways in are `data-part`
  * `new-space`, `configure` and `open-space`.
@@ -49,7 +49,7 @@ const props = defineProps<{ spaces: PlatformPlanningReady['spaces'] }>()
 const emit = defineEmits<{
   'go': [route: PlatformRoute]
   'open-space': [space: PlanningSpaceRef]
-  /** Open the questions window on what waits for the owner on this space's board. */
+  /** Open the questions section on what waits for the owner on this space's board. */
   'requests': [scope: QuestionScope]
 }>()
 const spaceRefs = computed(() => props.spaces.map((space) => space.space_ref))
@@ -338,18 +338,14 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 /* Cards of 280px at least, as many to a row as fit; never wider than the frame, where a phone's
    is narrower: at 320px a card of 280 stood in a frame of 256 and scrolled it 44px sideways. */
 .portfolio-grid {
-  /* Set by `useRestingCards` while a card is unfolded. */
-  --card-rest-height: auto;
-
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  grid-auto-rows: 1fr;
   gap: var(--space-3);
 }
 
-/* What one card unfolds is its own: the others keep the height they rest at. */
+/* What one card unfolds is its own: the others keep the height they rest at, which
+   `useRestingCards` sets on each. */
 .one-unfolded:not([data-measuring]) {
-  grid-auto-rows: auto;
   align-items: start;
 
   & .portfolio-space {
@@ -366,6 +362,8 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 }
 
 .portfolio-space {
+  --card-rest-height: auto;
+
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -394,7 +392,7 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 }
 
 .space-title {
-  font: var(--font-name);
+  font: var(--font-heading);
 }
 
 .space-key,
@@ -444,11 +442,11 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 .numbers-absent {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .space-count {
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .open-space {
@@ -458,7 +456,7 @@ function projectBoard(space: PortfolioSpace, project_id: string) {
 
 .projects-names {
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 
 .project-list {

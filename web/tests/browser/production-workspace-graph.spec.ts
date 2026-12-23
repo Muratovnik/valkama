@@ -20,10 +20,15 @@ import { visibleCard } from './workspacePage.ts'
 
 const reference = 'MAIN-1006'
 const description = 'Confirm the contents of the package before the next release.'
+/** A task that runs past a phone's window, whatever its other sections take. */
+const longDescription = [
+  description,
+  ...Array.from({ length: 24 }, (_, index) => `Step ${index + 1}.`),
+].join('\n\n')
 const key = `[data-walk-target="${identity(1006)}"]`
 const panel = `[data-workspace-panel]:has(${key})`
 
-async function openGraph(page: Page, width: number) {
+async function openGraph(page: Page, width: number, text = description) {
   await page.setViewportSize({ width, height: 996 })
   await installBackend(page)
   const { chain, items, edges } = smallChain()
@@ -39,7 +44,7 @@ async function openGraph(page: Page, width: number) {
           ...workItem,
           ...withoutPlace(task),
           claim: null,
-          description,
+          description: text,
           links: [],
         },
       ),
@@ -115,7 +120,7 @@ for (const width of [1919, 390]) {
 test('scrolling a task hides the field throughout and returns to the chosen zoom', async ({
   page,
 }, info) => {
-  const graph = await openGraph(page, 390)
+  const graph = await openGraph(page, 390, longDescription)
   const initial = await settledCamera(page)
   await zoomOutButton(page).click()
   await expect.poll(() => zoomNow(page)).toBeLessThan(initial.zoom)

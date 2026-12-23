@@ -319,10 +319,10 @@ export async function measure(page: Page) {
         '.spending-days h3',
         '.spending-table h3',
       ].map((selector) => box(document.querySelector(selector))?.x ?? null),
-      // The bar's content and its first control, the period, which starts it.
+      // The bar's content and its first control, the choice of the space, which starts it.
       bar: [
         contentStart(document.querySelector('.analytics-page-bar'))?.x ?? null,
-        box(document.querySelector('.period-bar-periods'))?.x ?? null,
+        box(document.querySelector('[data-scope-choice="section"]'))?.x ?? null,
       ],
       // The tiles: the radios that name a measure (`SpendingTiles`).
       tiles: [...document.querySelectorAll('[role="radio"]:has([data-measure])')].map((tile) =>
@@ -370,8 +370,8 @@ export function expectWhole(measured: Awaited<ReturnType<typeof measure>>) {
     expect((section.box?.x ?? 0) + (section.box?.width ?? 0)).toBeLessThanOrEqual(measured.viewport)
   for (const edge of measured.edges)
     expect(Math.abs((edge ?? Number.NaN) - (measured.page?.x ?? 0))).toBeLessThanOrEqual(1)
-  const [barStart = null, period = null] = measured.bar
-  expect(Math.abs((period ?? Number.NaN) - (barStart ?? 0))).toBeLessThanOrEqual(1)
+  const [barStart = null, first = null] = measured.bar
+  expect(Math.abs((first ?? Number.NaN) - (barStart ?? 0))).toBeLessThanOrEqual(1)
   // A table wider than its frame scrolls in it, and still leaves each row's name its words:
   // a day squeezed to a letter a line is not readable as a table.
   for (const section of measured.sections)

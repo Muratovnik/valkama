@@ -50,7 +50,7 @@
  * The periods still running, «Now» and «Today», read themselves again on an interval while the
  * page is seen (`useLiveRefresh`); no other period does.
  */
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AnalyticsBar from '@/pages/analytics/components/AnalyticsBar.vue'
@@ -512,7 +512,8 @@ const emptyDescription = computed(() => {
   return filtered ? t('analytics.empty.description') : t('analytics.empty.unfiltered')
 })
 
-defineExpose({ refresh })
+const bar = useTemplateRef<InstanceType<typeof AnalyticsBar>>('bar')
+defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
 </script>
 
 <template>
@@ -530,6 +531,7 @@ defineExpose({ refresh })
     <AnalyticsBar
       v-show="!resultsOnly"
       :id="barId"
+      ref="bar"
       class="analytics-page-bar report-bar"
       :dimensions="filterDimensions"
       :scope="filterScope"
@@ -815,13 +817,7 @@ defineExpose({ refresh })
 }
 
 .analytics-narrow .analytics-panel {
-  padding-inline-start: var(--space-5);
-}
-
-@container main (width <= 586px) {
-  .analytics-narrow .analytics-panel {
-    padding-inline-start: var(--space-3);
-  }
+  padding-inline-start: var(--size-page-inset);
 }
 
 .analytics-panel-head {

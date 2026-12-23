@@ -518,7 +518,7 @@ const readingsCaption = computed(() =>
 
 .quota-window-share {
   color: var(--color-text);
-  font: var(--font-drawer-title);
+  font: var(--font-heading);
 }
 
 .quota-window-facts {

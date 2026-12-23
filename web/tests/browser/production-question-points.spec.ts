@@ -250,7 +250,8 @@ for (const width of WIDTHS) {
       await settle(page)
       expectStill(await still(row), pointBefore, 'option opened')
       const wordsAfter = await drawnBox(words)
-      const lineAfter = await drawnBox(detail)
+      // The letters of its first line, as the folded line was measured, not the box round them.
+      const lineAfter = await drawnBox(detail.locator('p').first())
       expect(Math.abs(wordsAfter.top - wordsBefore.top)).toBeLessThanOrEqual(STILL)
       expect(Math.abs(lineAfter.top - lineBefore.top)).toBeLessThanOrEqual(STILL)
       expect(Math.abs(lineAfter.left - lineBefore.left)).toBeLessThanOrEqual(STILL)

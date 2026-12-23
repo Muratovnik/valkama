@@ -93,7 +93,7 @@ function viewReport() {
 /* The section's name is the toggle, in the type every section's heading is set in, unless the
    host sets another (`--font-outcome-title`). */
 .outcome-details {
-  --font-disclosure: var(--font-outcome-title, var(--font-section-title));
+  --font-disclosure: var(--font-outcome-title, var(--font-heading));
   --space-disclosure-gap: var(--space-heading-content);
 }
 
@@ -111,8 +111,9 @@ function viewReport() {
    over both lines (`v-tooltip.clipped`), and the report holds it in full. */
 .outcome-preview-text {
   display: -webkit-box;
+  max-inline-size: var(--rich-line-limit, none);
   margin: 0;
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
   overflow: hidden;
   -webkit-line-clamp: 2;

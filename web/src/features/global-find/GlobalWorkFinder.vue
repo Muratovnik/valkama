@@ -646,7 +646,7 @@ function select(target: PlanningTarget) {
   display: grid;
   gap: var(--space-2);
   color: var(--color-text-muted);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 
   &:empty {
     display: none;
@@ -742,12 +742,12 @@ function select(target: PlanningTarget) {
 
 .finder-match {
   color: var(--color-text);
-  font: var(--font-strong);
+  font: var(--font-label);
   background: transparent;
 }
 
 .finder-keyboard {
   color: var(--color-text-muted);
-  font-size: var(--font-size-meta);
+  font: var(--font-detail);
 }
 </style>

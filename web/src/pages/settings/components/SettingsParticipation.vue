@@ -3,7 +3,7 @@
  * The Participation tab of Settings: at which points an agent's decision waits for the owner,
  * the queue and the periods beside them, the labels' rules and where a space's launches run.
  *
- * It shows the shared values or those of the space chosen in the context bar, starting on the
+ * It shows the shared values or those of the space chosen in the scope choice, starting on the
  * space. A set gives every point and switch its value at once; when the rows match no set, no
  * set is chosen and the hint says in how many rows they differ from the nearest. In a space the
  * set gives each row a value of the space's own.
@@ -53,7 +53,7 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   primaryWriteScopeId: string | null
-  /** The space chosen in the context bar; null for all spaces. */
+  /** The space chosen in the scope choice; null for all spaces. */
   space: PlanningSpaceRef | null
 }>()
 

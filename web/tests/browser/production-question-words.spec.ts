@@ -11,6 +11,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { workItemRef } from './planningFixtures.ts'
 import { ofPurpose } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
@@ -136,8 +137,7 @@ async function checkWords(block: Locator, expected: Expected) {
 
 async function openList(page: Page) {
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }).click()
-  return page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
+  return firstOnShow(await openRequests(page))
 }
 
 for (const locale of LOCALES)
@@ -157,9 +157,9 @@ for (const locale of LOCALES)
         await page.setViewportSize({ width, height: 900 })
         const { card, drawer } = await openQuestion(page, [QUESTIONS[name]()])
         await checkWords(card, expected)
-        const dialog = await openList(page)
+        const section = await openList(page)
         await expect(drawer).toHaveCount(0)
-        const block = dialog.locator('.request-card')
+        const block = section.locator('.request-card')
         await expect(block).toHaveCount(1)
         await checkWords(block, expected)
       })

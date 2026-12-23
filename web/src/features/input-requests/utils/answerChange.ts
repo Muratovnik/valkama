@@ -98,6 +98,20 @@ export function differsFromAnswer(request: Request, draft: RequestDraft): boolea
 }
 
 /**
+ * Whether the answer in force is the person's own and says everything the form holds: the write
+ * that sent it landed where nothing heard of it, so nothing is left to send. The form of a change
+ * says so only of a later answer than the one it was opened on.
+ */
+export function alreadySaid(request: Request, draft: RequestDraft): boolean {
+  return (
+    personalAnswer(request) &&
+    (draft.changing === null ? hasDraft(draft) : draft.changing < request.revision) &&
+    !differsFromAnswer(request, draft) &&
+    !unsentWords(request, draft)
+  )
+}
+
+/**
  * Whether leaving a question would lose something: anything in a question still waiting,
  * a change that says something new, or words a closing left behind. A change's form seeded
  * with the answer in force holds nothing of its own until it differs. A choice a closing

@@ -60,7 +60,7 @@ const retryButton = ref<InstanceType<typeof VButton> | null>(null)
 
 /**
  * The read takes the failure panel down with this button in it, so focus falls to the
- * page. As a refresh pressed in the questions dialog does, the answer hands it back: to
+ * page. As a refresh pressed over the questions does, the answer hands it back: to
  * Retry when the read failed again, to the region when it said something else. A reader
  * who moved on while it ran has focus somewhere else, and keeps it.
  */

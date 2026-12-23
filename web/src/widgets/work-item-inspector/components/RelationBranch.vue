@@ -95,7 +95,7 @@ function toggleName(branch: Branch) {
 <style scoped>
 .node {
   min-width: 0;
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 
@@ -104,13 +104,13 @@ function toggleName(branch: Branch) {
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-half) var(--space-2);
+  gap: 0 var(--space-2);
   align-items: center;
   min-height: var(--size-control-inline);
 }
 
 .current {
-  font: var(--font-group-title);
+  font: var(--font-label);
 }
 
 .branch {
@@ -120,7 +120,7 @@ function toggleName(branch: Branch) {
 
 .branch-head {
   color: var(--color-text-muted);
-  font: var(--font-group-heading);
+  font: var(--font-name);
 }
 
 .neighbours {

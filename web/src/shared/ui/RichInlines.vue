@@ -251,7 +251,8 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   --whole-word-align: baseline;
 
   padding: 0 var(--space-1);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
+  line-height: var(--line-height-line);
   overflow-wrap: var(--rich-inline-wrap, anywhere);
   white-space-collapse: preserve;
   background: var(--color-surface-recess);
@@ -310,12 +311,20 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
     outline-offset: var(--reference-ring);
   }
 
+  /* The metadata font sits lower in a line of the same leading and made it a pixel taller. */
   &.identifier {
     font-family: var(--font-family-mono);
+    line-height: var(--line-height-line);
   }
 
   &.copies {
     text-decoration-style: dotted;
+  }
+
+  /* Code is set in a one-line leading, so its reach is counted from the interface's own. */
+  &.identifier,
+  .rich-code & {
+    padding-block-start: calc(var(--line-height-interface) * 1em - 1.2em);
   }
 
   &[aria-busy='true'] {

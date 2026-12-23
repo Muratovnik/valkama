@@ -367,7 +367,7 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
 
 .quota-account-name {
   display: block;
-  max-inline-size: calc(100cqi - var(--size-control-height-compact) - var(--space-3));
+  max-inline-size: calc(100cqi - var(--size-control-height) - var(--space-3));
 }
 
 .quota-account-name,

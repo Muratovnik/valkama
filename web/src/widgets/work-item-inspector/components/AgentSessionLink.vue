@@ -30,12 +30,12 @@ defineProps<{ heading: string; session: string; shortId: string; client?: string
 .agent-session-name {
   flex: none;
   color: var(--color-text);
-  font: var(--font-field-label);
+  font: var(--font-name);
 }
 
 .agent-group-id {
   color: var(--color-text-tertiary);
   font-family: var(--font-family-mono);
-  font-size: var(--font-size-dense);
+  font-size: var(--font-size-interface);
 }
 </style>

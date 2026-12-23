@@ -7,7 +7,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import { draftFromAnswer } from '@/features/input-requests/utils/answerChange.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
@@ -32,6 +31,7 @@ import {
 import { present } from '../support/present.ts'
 import { waitField } from '../support/purposeQuestions.ts'
 import { answer, checkedLabels, radios } from '../support/radioAnswers.ts'
+import { RequestsHost, showRow } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -393,7 +393,7 @@ describe('changing an answer', () => {
         revision: 3,
       },
     })
-    const wrapper = mount(InputRequestsHub, {
+    const wrapper = mount(RequestsHost, {
       props: { open: true },
       attachTo: document.body,
       global: {
@@ -403,6 +403,7 @@ describe('changing an answer', () => {
     })
     wrappers.push(wrapper)
     await flushPromises()
+    await showRow(wrapper, changedOne.request.title)
     await press(wrapper, 'Change answer')
     const changing = present(
       wrapper

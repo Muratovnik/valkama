@@ -326,7 +326,7 @@ const unsendable = computed(() => !entered.value.trim() || overLimit(entered.val
 
 .sign {
   grid-column: 2;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .source {

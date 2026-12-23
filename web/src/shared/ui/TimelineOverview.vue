@@ -284,7 +284,7 @@ function key(event: KeyboardEvent) {
   display: grid;
   place-items: center;
   color: var(--color-text-tertiary);
-  font: var(--font-count);
+  font: var(--font-line);
 }
 
 /* The part the tracks show: a tint of the ink over the columns, edged by a line of the ink

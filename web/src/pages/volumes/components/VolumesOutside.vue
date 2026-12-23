@@ -331,7 +331,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
     &::before {
       content: attr(data-label) / '';
       color: var(--color-text-tertiary);
-      font: var(--font-column-head);
+      font: var(--font-name);
     }
   }
 }

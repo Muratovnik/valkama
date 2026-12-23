@@ -129,6 +129,15 @@ function nextVersions(was: Request, action: string): Pick<Request, 'answer_versi
   return { answer_version: was.answer_version + 1, history: [...was.history, replaced] }
 }
 
+/** A question read on its own; one the store does not hold is gone, as the server says it. */
+const readAlone = (found: InputRequestEntry | undefined) =>
+  found
+    ? { json: { interface_version: 'valkama-planning-requests', ...found } }
+    : {
+        status: 404,
+        json: { error: { code: 'not_found', message: 'that request does not exist' } },
+      }
+
 /**
  * The questions' side of the server. The answer is the existing endpoint, and it may
  * come with `note`; `settle` changes a question the way another window would.
@@ -172,9 +181,7 @@ export async function installQuestions(page: Page, entries: InputRequestEntry[])
         })
       }
       const found = entries.find((entry) => entry.request.request_id === url.searchParams.get('id'))
-      return route.fulfill({
-        json: { interface_version: 'valkama-planning-requests', ...found },
-      })
+      return route.fulfill(readAlone(found))
     }
     const body = request.postDataJSON() as Record<string, unknown>
     const action = url.pathname.split('/').at(-1) ?? ''

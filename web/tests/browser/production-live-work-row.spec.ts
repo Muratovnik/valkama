@@ -38,6 +38,9 @@ const WORDS = {
   },
 } as const
 
+/** How many of the two longest states the rail's first width cuts. */
+const LONG_AT_FIRST = { 'ru-RU': 2, 'en-US': 1 } as const
+
 /** Seven rows as a working day leaves them, items and sessions, in a space of two projects. */
 function dayFrame() {
   const session = (tail: number, title: string, minutes: number, folder = 'orchard-app') =>
@@ -197,7 +200,7 @@ for (const locale of ['ru-RU', 'en-US'] as const)
         await rail.screenshot(shot(info, `queue-${locale}-${width}.png`))
       })
 
-    test('cuts no state but the longest at 260, and only the two longest at 200', async ({
+    test('cuts no state but the longest at 260, two in Russian, and only the two longest at 200', async ({
       page,
     }) => {
       await open(page, 260)
@@ -207,7 +210,9 @@ for (const locale of ['ru-RU', 'en-US'] as const)
       }
       await expect(page.locator('.nav-work-list .nav-row-detail')).toHaveCount(7)
       const { quota, unknown } = WORDS[locale]
-      expect(new Set([...(await cut()), quota])).toEqual(new Set([quota]))
+      // Russian says the second longest in 29 letters, and the rail's first width holds 28.
+      const long = [quota, unknown].slice(0, LONG_AT_FIRST[locale])
+      expect(new Set([...(await cut()), ...long])).toEqual(new Set(long))
       await page.getByRole('separator', { name: /^(Navigation width|Ширина)/u }).press('Home')
       await expect(page.locator('.app-nav-shell')).toHaveCSS('width', '200px')
       expect(new Set([...(await cut()), quota, unknown])).toEqual(new Set([quota, unknown]))
@@ -316,10 +321,20 @@ test('at 1440×900 all eight spaces and at least four rows of the queue are in s
       const rows = [...node.querySelectorAll('.nav-row')].map((row) => row.getBoundingClientRect())
       return (rows.at(-1)?.bottom ?? Number.NaN) - rows[0].top
     }),
+    tallest: await queue
+      .locator('.nav-row')
+      .evaluateAll((rows) => Math.max(...rows.map((row) => row.getBoundingClientRect().height))),
+    room: await queue.evaluate((node) => {
+      const first = node.querySelector('.nav-row')?.getBoundingClientRect().top ?? Number.NaN
+      return node.getBoundingClientRect().bottom - first
+    }),
   }
   info.annotations.push({ type: 'measured', description: JSON.stringify(seen) })
   await page.screenshot(shot(info, 'rail-1440.png'))
   expect(seen.spaces).toBe(8)
   expect(seen.rows).toBeGreaterThanOrEqual(4)
   expect(seen.seven).toBeLessThanOrEqual(420)
+  // Four rows of the tallest kind, a title of two lines, have room too, whatever the day's titles.
+  expect(seen.tallest).toBe(56)
+  expect(seen.room).toBeGreaterThanOrEqual(4 * seen.tallest)
 })

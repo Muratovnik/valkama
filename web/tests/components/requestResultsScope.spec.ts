@@ -3,8 +3,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import AppRequestsHub from '@/app/components/AppRequestsHub.vue'
-
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
@@ -16,6 +14,8 @@ import { deferred } from '../fixtures/workItem.ts'
 import { inboxTab } from '../support/inboxMenu.ts'
 import { requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
+import { rowTitles } from '../support/requestsHost.ts'
+import { RequestsShell } from '../support/requestsShell.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -51,7 +51,7 @@ afterEach(() => {
 const selectNews = (wrapper: VueWrapper) => inboxTab(wrapper, 'New').trigger('click')
 
 async function open(primaryScopeId: string) {
-  const wrapper = mount(AppRequestsHub, {
+  const wrapper = mount(RequestsShell, {
     props: { open: true, scope: filters, primaryScopeId },
     attachTo: document.body,
     global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },
@@ -94,10 +94,7 @@ describe('inbox results scope', () => {
       expect(localStorage.getItem(key)).toBe(`6.${position.anchor}`)
       await inboxTab(wrapper, 'Answer').trigger('click')
       expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 2')
-      expect(wrapper.findAll('.request-card h3').map((heading) => heading.text())).toEqual([
-        'Newer question',
-        'Older question',
-      ])
+      expect(rowTitles(wrapper)).toEqual(['Newer question', 'Older question'])
       expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 2, incomplete: false }])
     } finally {
       localStorage.removeItem(key)
@@ -138,7 +135,7 @@ describe('inbox results scope', () => {
   })
 
   it('keeps the first scoped read on opening and replaces it when the source changes', async () => {
-    const wrapper = mount(AppRequestsHub, {
+    const wrapper = mount(RequestsShell, {
       props: { open: false, scope: null, primaryScopeId: space.data_scope_id },
       attachTo: document.body,
       global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },
@@ -178,7 +175,7 @@ describe('inbox results scope', () => {
   })
 
   it('opens on what to answer after closing on what is new', async () => {
-    const wrapper = mount(AppRequestsHub, {
+    const wrapper = mount(RequestsShell, {
       props: { open: true },
       attachTo: document.body,
       global: { plugins: [createAppI18n('en')], stubs: { teleport: true } },
@@ -209,8 +206,6 @@ describe('inbox results scope', () => {
     const chip = wrapper.get('[data-part="scope"]')
     expect(inboxTab(wrapper, 'New').text()).toBe('New ?')
     await chip.trigger('click')
-    expect(wrapper.emitted('narrow')).toEqual([[null]])
-    await wrapper.setProps({ scope: null })
     await flushPromises()
     expect(vi.mocked(fetchTurnResults).mock.calls[0]?.[0]).toBeNull()
     expect(wrapper.text()).toContain('No unopened turn results.')

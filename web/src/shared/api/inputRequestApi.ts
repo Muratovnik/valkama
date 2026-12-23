@@ -46,6 +46,9 @@ export class InputRequestError extends Error {
   }
 }
 
+/** The question a read named is not in Valkama any more. */
+export const isGone = (error: unknown) => error instanceof InputRequestError && error.status === 404
+
 async function request(url: string, init?: RequestInit): Promise<unknown> {
   const { response, payload } = await readJsonResponse(url, init)
   if (!response.ok) {
@@ -65,7 +68,7 @@ async function request(url: string, init?: RequestInit): Promise<unknown> {
 }
 
 /**
- * What the questions window is narrowed to: a space read as its board holds it — its cards and
+ * What the questions section is narrowed to: a space read as its board holds it — its cards and
  * other spaces' cards that name one of its projects — or every space, the one project the space
  * is narrowed to, if any, and the Volumes page's filter of tasks. It holds what the page's
  * «Waiting for me» counts for the same scope and filter.
@@ -93,7 +96,8 @@ const entryIdentity = (entry: InputRequestEntry) =>
  * Every question the read names, page after page while the server says more follow.
  *
  * Start again once if the pages disagree. A second change leaves `has_more` true,
- * so the list says it is incomplete. Only the first page carries triage reminders.
+ * so the list says it is incomplete. Only the first page carries triage reminders and
+ * what waits for the person's word to start.
  */
 export async function fetchInputRequests(
   options: {

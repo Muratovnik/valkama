@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
 /**
  * How much work stands in each state of a scope, what each goal took and has left, the work
  * outside goals, how work flowed in a period and the done work estimates are judged by: one read
  * of `GET /api/planning/volumes` (`useVolumesRead`), with a choice of sections. The scope,
  * coverage warnings and numbers stay visible for every choice.
  *
- * The space and the project are the context bar's, as Agent decisions and Participation take
+ * The space and the project are the scope choice's, as Agent decisions and Participation take
  * them, so the scope is chosen once. Its own filters are the period — today, this week, the past
  * four weeks or days of the reader's own — and task kinds and labels, in a period bar over
  * the sections (`PeriodBar`), which stays in place while they scroll. Under the kind and label
@@ -18,10 +21,10 @@
  * On top one line answers whether the work is kept up with (`VolumesVerdict`), over the numbers
  * (`VolumesNumbers`); an open category's opens the board narrowed to it,
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
- * «Waiting for me» the questions window narrowed to the page's space, project, kinds and labels
+ * «Waiting for me» the questions section narrowed to the page's space, project, kinds and labels
  * (`requests`), so it lists the questions the number counts, and «Commits on no card» opens their
  * list over the report (`VolumesCommits`), where an attach reads the page again. Over them a
- * source the read could not reach is said as the questions window says it (`VolumesCoverage`).
+ * source the read could not reach is said as the questions section says it (`VolumesCoverage`).
  * Under them the goals' tree (`VolumesGoals`), the work outside goals (`VolumesOutside`), the flow
  * (`VolumesFlow`) and the estimates (`VolumesEstimates`), which count the main store alone and say
  * so while an attached store the numbers count holds work (`VolumesOwnStore`).
@@ -32,8 +35,7 @@
  * its own height, which the goals' table frame is held to (`volumes-panel`), so a bar of two rows
  * on a phone leaves it no less room than it has.
  */
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { until } from '@vueuse/core'
 
 import VolumesCommits from '@/pages/volumes/components/VolumesCommits.vue'
 import VolumesCoverage from '@/pages/volumes/components/VolumesCoverage.vue'
@@ -72,7 +74,7 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** The context bar's scope: every space, a space, or a space narrowed to a project. */
+    /** The scope chosen: every space, a space, or a space narrowed to a project. */
     scope: OperatingScope
     /** The module's part of the address: what `writeView` wrote, or nothing. */
     routeState?: Readonly<Record<string, string | number | boolean>>
@@ -82,7 +84,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** The board or the list a number opens, in the page's scope. */
   go: [route: PlatformRoute]
-  /** «Waiting for me» pressed: the questions window opens on the page's scope and filter, or on every space's. */
+  /** «Waiting for me» pressed: the questions section opens on the page's scope and filter, or on every space's. */
   requests: [scope: QuestionScope | null]
   /** The view's new address, in place of the one in hand. */
   state: [state: Record<string, string>]
@@ -146,17 +148,33 @@ const section = computed(() => view.value.section ?? (shown.value?.goals.length 
 const showsSection = (value: Section) => section.value === 'all' || section.value === value
 const report = useTemplateRef<HTMLElement>('report')
 
-async function chooseSection(value: ShownSection) {
+/** The newest section asked for; a wait for one before it ends when it sees a newer. */
+const sectionsAsked = shallowRef(0)
+/**
+ * A section is chosen in the address, which answers later than a tick. Until it does, the
+ * sections before the change stand here, and a place found among them is lost when they go.
+ * Whether that section came: another chosen or opened meanwhile ends the wait, which would
+ * otherwise move the page when this one is opened later.
+ */
+async function showSection(value: ShownSection) {
+  const before = section.value
+  const run = (sectionsAsked.value += 1)
   change({ section: value })
-  await nextTick()
-  report.value?.scrollIntoView?.({ block: 'start' })
+  if (value !== before)
+    await until(() => section.value !== before || sectionsAsked.value !== run).toBe(true, {
+      flush: 'post',
+    })
+  return sectionsAsked.value === run && section.value === value
+}
+
+async function chooseSection(value: ShownSection) {
+  if (await showSection(value)) report.value?.scrollIntoView?.({ block: 'start' })
 }
 
 const goalsTree = useTemplateRef<{ show: (id: string) => Promise<void> }>('goalsTree')
 /** A goal found by the field: its section shown, whatever section was, and its row reached. */
 async function findGoal(id: string) {
-  if (!showsSection('goals')) change({ section: 'goals' })
-  await nextTick()
+  if (!showsSection('goals') && !(await showSection('goals'))) return
   await goalsTree.value?.show(id)
 }
 
@@ -215,7 +233,11 @@ const emptyDescription = computed(() => {
     : undefined
 })
 
-defineExpose({ refresh: read.refresh })
+const bar = useTemplateRef<{ scopeTarget: HTMLElement | null }>('bar')
+defineExpose({
+  refresh: read.refresh,
+  scopeTarget: computed(() => bar.value?.scopeTarget ?? null),
+})
 </script>
 
 <template>
@@ -224,6 +246,7 @@ defineExpose({ refresh: read.refresh })
     :aria-label="t('volumes.title')"
   >
     <PeriodBar
+      ref="bar"
       class="volumes-bar report-bar"
       :from="view.from"
       :line-room="40"
@@ -453,16 +476,16 @@ defineExpose({ refresh: read.refresh })
 
 @container (width <= 30rem) {
   .volumes-filter {
-    grid-area: 2 / 1 / 3 / 4;
+    grid-area: 3 / 1 / 4 / 4;
     min-inline-size: 0;
   }
 
   .volumes-chips {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 4 / 1 / 5 / -1;
   }
 
   .volumes-refresh {
-    grid-area: 2 / 4 / 3 / 5;
+    grid-area: 3 / 4 / 4 / 5;
   }
 }
 </style>

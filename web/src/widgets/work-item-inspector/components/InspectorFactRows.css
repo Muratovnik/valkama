@@ -1,33 +1,31 @@
-/* A row of the card's facts: a label and its fact, laid into the block's columns
-   (`InspectorFacts.css`). A row draws no box of its own. */
+/* A row of the card's facts: a label and its fact. On a narrow card the rows follow one another
+   along the line, each as wide as what it says; in a wide card's column they are laid into the
+   block's two columns (`InspectorFacts.css`) and draw no box of their own. */
 .card-row {
-  display: contents;
-}
-
-/* The divider occupies a grid row so the two groups still share their label column. */
-.card-group-start::before {
-  content: '';
-  grid-column: 1 / -1;
-  border-block-start: 1px solid var(--color-rule);
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* The quiet ink a label takes, one line, on its fact's line: the row's items share a
    baseline, so the label stands on the words of the chip, the name or the first label. */
 .card-row-label {
-  grid-column: 1;
+  flex: none;
   color: var(--color-text-muted);
   font: var(--font-detail);
   white-space: nowrap;
 
   /* A chip centres its word trimmed to the capitals on the row's middle, so the name beside it,
-     trimmed too (`.trimmed-word`), does the same: the baseline the grid takes through a mark's
+     trimmed too (`.trimmed-word`), does the same: the baseline the row takes through a mark's
      menu stands a pixel under the mark's word. On the first line's middle, not the row's, where
      a phone wraps the question under the state. The trimmed box is the capitals' height, so its
      top stands that middle (`--size-text-middle`) above the row's. */
   &.beside-chip {
     align-self: start;
     padding-inline-end: var(--space-half);
-    margin-block-start: calc(var(--size-control-height-compact) / 2 - var(--size-text-middle));
+    margin-block-start: calc(var(--size-control-height) / 2 - var(--size-text-middle));
     margin-inline-end: calc(-1 * var(--space-half));
   }
 }
@@ -43,10 +41,30 @@
 .card-row-value {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 2 / -1;
   gap: var(--space-2) var(--space-3);
   align-items: center;
   min-width: 0;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   margin: 0;
+}
+
+@container drawer (width >= 960px) {
+  .card-row {
+    display: contents;
+  }
+
+  .card-row-label {
+    grid-column: 1;
+  }
+
+  .card-row-value {
+    grid-column: 2 / -1;
+  }
+
+  /* The divider occupies a grid row so the two groups still share their label column. */
+  .card-group-start::before {
+    content: '';
+    grid-column: 1 / -1;
+    border-block-start: 1px solid var(--color-rule);
+  }
 }

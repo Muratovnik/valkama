@@ -2896,7 +2896,7 @@ def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:
         (questions.request_id(conn, named),),
     ).fetchone()
     if found is None:
-        raise model.PlanningError("that request does not exist")
+        raise model.RequestNotFoundError("that request does not exist")
     return found
 
 

@@ -60,7 +60,7 @@ const unsentNote = computed(() => {
 .request-unsent-text {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-editor);
+  font: var(--font-reading);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

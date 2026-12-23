@@ -1,0 +1,1 @@
+var e={first:`Home`,last:`End`,next:`ArrowDown`,left:`ArrowLeft`,right:`ArrowRight`,pageDown:`PageDown`,pageUp:`PageUp`,open:`Enter`,previous:`ArrowUp`};function t(e,t,n){return{ArrowLeft:e-1,ArrowRight:e+1,Home:0,End:t-1}[n]}function n(e,n,r){let i=t(n,e,r);return i===void 0||i<0||i>=e||i===n?null:i}export{t as n,n as r,e as t};

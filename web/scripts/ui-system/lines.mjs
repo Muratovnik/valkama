@@ -268,7 +268,7 @@ export function scanHiddenRules(sources) {
  * The band is 28-56px, which is the range a control occupies: below it are
  * dots, badges, hairlines and glyphs, above it are panels, rows and charts.
  * Inside it a literal is almost always a control that has opted out of the
- * scale, so the remedy is `--size-control-height`, `--size-control-height-compact`, or
+ * scale, so the remedy is `--size-control-height`, `--size-control-inline`, or
  * `--size-control-target` where the number is the pointer area rather than the
  * drawing.
  *
@@ -313,7 +313,7 @@ export function scanControlSizes(sources, budget = CONTROL_SIZE_BUDGET) {
     const allowed = budget.get(file) ?? 0
     if (literals !== allowed) {
       violations.push(
-        `${file}: writes ${literals} literal control height(s) in the ${CONTROL_BAND.low}-${CONTROL_BAND.high}px band, the ledger says ${allowed} — name --size-control-height, --size-control-height-compact, or --size-control-target for a pointer area`,
+        `${file}: writes ${literals} literal control height(s) in the ${CONTROL_BAND.low}-${CONTROL_BAND.high}px band, the ledger says ${allowed} — name --size-control-height, --size-control-inline, or --size-control-target for a pointer area`,
       )
     }
   }

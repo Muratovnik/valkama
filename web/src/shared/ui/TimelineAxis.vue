@@ -169,7 +169,7 @@ const shownFolds = computed(() =>
 .timeline-axis {
   position: relative;
   min-block-size: var(--space-5);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 

@@ -28,7 +28,7 @@ defineOptions({ inheritAttrs: false })
 }
 
 .conversation-tools {
-  --size-control-height-compact: var(--size-control-target);
+  --size-control-height: var(--size-control-target);
 
   display: flex;
   flex-wrap: wrap;

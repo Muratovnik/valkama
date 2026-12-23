@@ -46,7 +46,7 @@ export const TITLED = { 1: 1, 10: 2, 20: 3 } as const
 export const SPACE: WorkItemBrief[] = [
   goal(1, 'Connect the release'),
   ...under(1, 2, ['todo', 'done']),
-  goal(10, 'Reconcile the release notes with the installer'),
+  goal(10, 'Reconcile the release notes with the desktop installer'),
   ...under(10, 11, ['todo', 'done']),
   goal(
     20,

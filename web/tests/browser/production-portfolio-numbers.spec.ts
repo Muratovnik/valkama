@@ -194,6 +194,7 @@ for (const size of SIZES) {
         all.map((card) => {
           const box = card.getBoundingClientRect()
           return {
+            top: Math.round(box.top),
             height: Math.round(box.height),
             // The three rows every card has, level whatever stands over them.
             offsets: Array.from(card.querySelectorAll('[data-part="figure"]'), (figure) =>
@@ -204,8 +205,15 @@ for (const size of SIZES) {
       )
       expect(geometry).toHaveLength(3)
       expect(geometry[0]?.offsets).toHaveLength(3)
-      expect(geometry[1]).toEqual(geometry[0])
-      expect(geometry[2]).toEqual(geometry[0])
+      // Cards side by side are one shape. A row where nothing asks holds no room for what the
+      // first one's card asks: the height of the fullest of all left empty lines in every card.
+      for (const card of geometry.slice(1)) {
+        const leader = geometry.find(({ top }) => top === card.top)
+        expect(card).toEqual(leader)
+      }
+      const quiet = geometry.filter(({ top }) => top !== geometry[0]?.top)
+      expect(quiet).toHaveLength(size.rows - 1)
+      for (const card of quiet) expect(card.height).toBeLessThan(geometry[0]?.height ?? 0)
       await expect(cards.nth(0).locator('[data-part="absent"]')).toHaveCount(0)
       await expect(first.locator('[data-part="changed"]')).toHaveText(words.changed)
       await expect(cards.locator('[data-part="changed"]')).toHaveCount(1)

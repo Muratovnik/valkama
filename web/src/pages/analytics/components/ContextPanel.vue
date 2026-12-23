@@ -844,7 +844,7 @@ const showTable = () => table.value?.reveal()
 .context-label-line {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-half) var(--space-3);
+  gap: 0 var(--space-3);
   align-items: baseline;
   min-inline-size: 0;
 }
@@ -858,7 +858,7 @@ const showTable = () => table.value?.reveal()
 .context-amount {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-half) var(--space-2);
+  gap: 0 var(--space-2);
   align-items: center;
   inline-size: min(100%, 17rem);
   font-variant-numeric: tabular-nums;

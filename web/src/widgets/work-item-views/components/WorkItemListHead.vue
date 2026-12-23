@@ -246,7 +246,7 @@ function choose(value: string) {
   padding: var(--space-2) var(--space-list-inset);
   border: 0;
   color: var(--color-text-muted);
-  font: var(--font-column-head);
+  font: var(--font-name);
   text-align: inherit;
   white-space: nowrap;
   background: none;
@@ -300,7 +300,7 @@ function choose(value: string) {
   display: flex;
   gap: var(--space-1);
   align-items: center;
-  font: var(--font-column-head);
+  font: var(--font-name);
 }
 
 .list-sort-choice {

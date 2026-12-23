@@ -1,6 +1,8 @@
 <script setup lang="ts" generic="P extends string">
 /**
- * The bar over a page read by a period: the periods, with the ends of the reader's own beside them,
+ * The bar over a page read by a period: the choice of the space it is of, which the shell draws in
+ * the place the bar keeps for it (`scopeTarget`, `data-period-scope`), so the page has one bar and
+ * not two; the periods, with the ends of the reader's own beside them,
  * its two days or the name of a span between two moments (`PeriodOwnDays`); the page's filters
  * (the default slot); and what the page says at the line's end (`end`), such as how fresh its
  * figures are and a read of them again. It stays where it is while what is under it scrolls,
@@ -121,6 +123,8 @@ defineSlots<{
 const { locale } = useI18n()
 
 const line = useTemplateRef<HTMLElement>('line')
+/** Where the shell draws the choice of the space. */
+const scopeTarget = useTemplateRef<HTMLElement>('scopeTarget')
 const end = useTemplateRef<HTMLElement>('end')
 
 /** A width in the root's ems, as the bar's container queries count it. */
@@ -129,16 +133,19 @@ function ems(width: number) {
   return width / rem
 }
 
+/** Up to this many ems the scope has a row of its own over the periods (the styles below). */
+const SCOPE_ROOM = 44
+
 const room = useBarRoom({
   line,
   last: () => end.value?.lastElementChild as HTMLElement | null | undefined,
   wrapped: () => (line.value && props.wrapped ? props.wrapped(line.value) : false),
   order: () => props.order,
   spare: () => props.spare,
-  observed: [line],
+  observed: [line, scopeTarget],
   narrow: () => {
     const wide = ems(line.value?.getBoundingClientRect().width ?? 0)
-    return wide > 30 && wide < props.lineRoom
+    return wide > 30 && wide < Math.max(SCOPE_ROOM, props.lineRoom)
   },
   holds: [() => [props.period, props.from, props.to], () => props.holds, locale],
 })
@@ -182,7 +189,7 @@ const state = computed<BarState>(() => ({
 }))
 
 /** Whether the line has given up a part, by its name in `order`. */
-defineExpose({ gave: room.gave })
+defineExpose({ gave: room.gave, scopeTarget })
 </script>
 
 <template>
@@ -201,6 +208,11 @@ defineExpose({ gave: room.gave })
       ref="line"
       class="period-bar-line"
     >
+      <div
+        ref="scopeTarget"
+        class="period-bar-scope"
+        data-period-scope
+      />
       <SegmentedControl
         ref="periods"
         class="period-bar-periods"
@@ -285,6 +297,71 @@ defineExpose({ gave: room.gave })
   flex: none;
 }
 
+/* The space the page is of, before the period it is of: the shell's button. Its row is kept until
+   the button comes, so nothing under the bar moves when it does. It takes no part in fitting the
+   line: the bar's width alone says whether it has whole words or the key, and it stands one gap
+   from the periods whatever the line gave up. So the periods keep their place under the pointer
+   that chooses one of them. */
+.period-bar-scope {
+  display: flex;
+  flex: none;
+  min-inline-size: 0;
+  max-inline-size: 18rem;
+  min-block-size: var(--size-control-height);
+  margin-inline-end: calc(var(--space-2) - var(--space-4));
+
+  .period-bar-tight & {
+    margin-inline-end: 0;
+  }
+}
+
+/* Under this the line beside a span of days in Russian has room for one name alone: the space's
+   key, or the project's where the page is narrowed to one. Narrower still, a page whose line holds
+   more says how wide that name may be (`--size-scope-short`). */
+@container (width <= 82.5rem) {
+  .period-bar-scope {
+    --scope-short: inline;
+    --scope-whole: none;
+    --space-compact-button-inset: var(--space-2);
+
+    max-inline-size: 11rem;
+  }
+}
+
+@container (width <= 76rem) {
+  .period-bar-scope {
+    max-inline-size: var(--size-scope-short, 11rem);
+  }
+}
+
+/* The periods of a line of that width stand closer to their words, whatever period is chosen: with
+   the room of a wider line they left a span of days in Russian 20px short of one line in a window
+   of 1440px, and choosing it moved the page down. */
+@container (50rem < width <= 88rem) {
+  .period-bar-line .period-bar-periods {
+    --space-segment-inset: var(--space-2);
+  }
+}
+
+/* No room beside the periods and the filter: a row of its own, over them, in whole words. */
+@container (width <= 44rem) {
+  .period-bar-scope {
+    --scope-short: none;
+    --scope-whole: inline;
+    --space-compact-button-inset: var(--space-3);
+
+    flex: 1 0 100%;
+    max-inline-size: none;
+    margin-inline-end: 0;
+  }
+}
+
+@container (30rem < width <= 44rem) {
+  .period-bar-scope {
+    margin-block-end: var(--space-2);
+  }
+}
+
 .period-bar-end {
   display: flex;
   flex: 0 1 auto;
@@ -330,7 +407,8 @@ defineExpose({ gave: room.gave })
   }
 }
 
-/* A phone: two rows. The periods across the whole first row, shared among them on its one line
+/* A phone: the space on a row of its own, and two rows under it. The periods across the whole
+   first of them, shared among them on its one line
    and wrapping onto more lines of the track where it has no room for them, in columns of one
    width (`wrap`); the filters and the line's end the row under it. Each wrapped line sharing its
    own room, the breaks of two lines missed each other: at 390px Analytics' five stood three over
@@ -343,7 +421,6 @@ defineExpose({ gave: room.gave })
 @container (width <= 30rem) {
   .period-bar-line {
     display: grid;
-    grid-template-rows: auto auto;
     grid-template-columns: minmax(min-content, 1fr) auto auto auto;
     gap: var(--space-2);
   }
@@ -352,19 +429,23 @@ defineExpose({ gave: room.gave })
     display: contents;
   }
 
-  .period-bar-periods {
+  .period-bar-scope {
     grid-area: 1 / 1 / 2 / -1;
   }
 
+  .period-bar-periods {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
   .period-bar-own {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 4 / 1 / 5 / -1;
   }
 
   /* What stands under the line takes the row right under the filters' (the page places it on the
-     third), and the reader's own days move under it: under their room the chips of a filter set
+     fourth), and the reader's own days move under it: under their room the chips of a filter set
      stood a row away from the field whatever period was chosen. */
   .period-bar-under .period-bar-own {
-    grid-area: 4 / 1 / 5 / -1;
+    grid-area: 5 / 1 / 6 / -1;
   }
 }
 
@@ -377,11 +458,11 @@ defineExpose({ gave: room.gave })
    little room for two columns and stood in one of five lines, 172px of track against 104. */
 @container (width < 19rem) {
   .period-bar-beside .period-bar-periods {
-    grid-area: 1 / 1 / 2 / 3;
+    grid-area: 2 / 1 / 3 / 3;
   }
 
   .period-bar-beside.period-bar-cell .period-bar-periods {
-    grid-area: 1 / 1 / 2 / -1;
+    grid-area: 2 / 1 / 3 / -1;
   }
 }
 

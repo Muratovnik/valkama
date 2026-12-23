@@ -183,6 +183,6 @@ async function submit() {
 .split-heading {
   margin: 0;
   color: var(--color-text);
-  font: var(--font-section-title);
+  font: var(--font-heading);
 }
 </style>

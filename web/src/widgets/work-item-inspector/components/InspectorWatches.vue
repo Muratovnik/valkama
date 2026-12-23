@@ -186,7 +186,7 @@ function confirm(watchId: string) {
   padding-block: var(--space-1);
   margin: 0;
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 

@@ -4,10 +4,9 @@ import { announceRequestWrite } from '@/features/input-requests/composables/useI
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useRequestDeadline } from '@/features/input-requests/composables/useRequestDeadline.ts'
 import {
+  alreadySaid,
   ANSWER_VERSION_LIMIT,
   differsFromAnswer,
-  personalAnswer,
-  unsentWords,
 } from '@/features/input-requests/utils/answerChange.ts'
 import {
   currentEnough,
@@ -17,7 +16,6 @@ import {
 import {
   checkAnswers,
   EMPTY_DRAFT,
-  hasDraft,
   noteTooLong,
 } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -105,7 +103,7 @@ function reportDetachedWrite(): Outcome {
  * (`grantFocus`), and the host's answers to how they ended move focus through it: a person who
  * went on into another field while the answer was out is left there. A write the person started
  * elsewhere, for several questions at once, comes with its own right and its own draft: what
- * one press of a kind's answer sends, or what accepting a recommendation filled.
+ * one press of a kind's answer sends, or what accepting a recommendation filled (`sendSeen`).
  */
 export function useRequestWrites(host: {
   answerRead: () => AnswerRead | undefined
@@ -188,7 +186,11 @@ export function useRequestWrites(host: {
       answerWarning.value = null
       forget()
     } else if (!currentEnough(local.value, entry)) return
-    else if (changing.value && entry.request.answer_version > request.value.answer_version) {
+    else if (
+      changing.value &&
+      entry.request.answer_version > request.value.answer_version &&
+      !alreadySaid(entry.request, host.draft())
+    ) {
       error.value = 'conflict'
       requiresRefresh.value = true
     }
@@ -198,15 +200,7 @@ export function useRequestWrites(host: {
   // A poll or Check status may be the first receipt for a lost response. Preserve
   // later edits and even words in fields the submitted choices had hidden.
   watch(request, (next) => {
-    const draft = host.draft()
-    if (
-      personalAnswer(next) &&
-      draft.changing === null &&
-      hasDraft(draft) &&
-      !differsFromAnswer(next, draft) &&
-      !unsentWords(next, draft)
-    )
-      host.write(EMPTY_DRAFT)
+    if (alreadySaid(next, host.draft())) host.write(EMPTY_DRAFT)
   })
   const supported = computed(() =>
     request.value.fields.every((field) => SUPPORTED_FIELDS.has(field.type)),
@@ -226,7 +220,10 @@ export function useRequestWrites(host: {
   watch(
     () => changing.value && host.draft().changing !== request.value.revision,
     (moved) => {
-      if (moved && !busyHere.value) {
+      if (!moved || busyHere.value) return
+      // One's own change, sent from a form that was gone before the answer came, is no conflict.
+      if (alreadySaid(request.value, host.draft())) host.write(EMPTY_DRAFT)
+      else {
         error.value = 'conflict'
         requiresRefresh.value = true
       }
@@ -412,12 +409,11 @@ export function useRequestWrites(host: {
       }
     }
   }
-  async function refresh() {
+  async function refresh(right = grantFocus()) {
     if (busy.value) return
     const entry = local.value
     const identity = requestIdentity(entry)
     const current = ++generation
-    const right = grantFocus()
     busyHere.value = true
     try {
       const result = await fetchInputRequest(entry.target, entry.request.request_id)
@@ -437,6 +433,20 @@ export function useRequestWrites(host: {
     } finally {
       if (current === generation) busyHere.value = false
     }
+  }
+  /**
+   * Writes what a list of several questions filled, for the question as that list showed it, at
+   * its revision. After a write that could not be confirmed the question is read first: the same
+   * answer already recorded counts as sent, and is not written again.
+   */
+  async function sendSeen(draft: RequestDraft, right: FocusRight, seen: number): Promise<Outcome> {
+    if (busy.value) return 'held'
+    if (requiresRefresh.value) {
+      await refresh(right)
+      if (requiresRefresh.value) return 'failed'
+      if (request.value.status === 'answered' && alreadySaid(request.value, draft)) return 'sent'
+    }
+    return request.value.revision === seen ? resolve('answer', { draft, right }) : 'held'
   }
   return {
     answerBlocked,
@@ -460,6 +470,7 @@ export function useRequestWrites(host: {
     requiresRefresh,
     resolve,
     sendDisabled,
+    sendSeen,
     stepBack,
     supported,
     unchanged,

@@ -97,21 +97,90 @@ async function serveBoth(
   return asked
 }
 
+type Card = Exclude<Parameters<typeof installBackend>[1], undefined>['card']
+/** An accepted open goal: no state of its own, what it derives instead, and no holder. */
+const asGoal: Card = (read) => ({
+  ...read,
+  kind: 'goal',
+  state: null,
+  container_state: 'in_progress',
+  claim_ref: '',
+  claim_state: null,
+  claim: null,
+})
+
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
+  test(`a goal says what is left and what is in the way as its card opens at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height })
+    await installBackend(page, { card: asGoal })
+    const tree = contents()
+    await serveBoth(page, {
+      ...tree,
+      edges: [
+        {
+          from: id(265),
+          to: id(1502),
+          kind: 'blocks',
+          reference: 'MAIN-265',
+          state_name: 'Development',
+          state_category: 'active',
+          is_terminal: false,
+          state_unavailable: null,
+        },
+      ],
+    } as never)
+    await page.goto(
+      serializePlatformRoute({
+        module_id: 'planning',
+        scope: spaceScope,
+        entity: planningWorkItemEntity(workItemRef),
+      }),
+    )
+    const answer = page.locator('[data-goal-answer="answered"]')
+    // A task blocked by an item outside the goal, and a stage whose finished work waits to be confirmed.
+    await expect(answer.locator('[data-part]')).toHaveText([
+      '4 of 6 open',
+      'nothing to start',
+      '2 tasks are waiting',
+      'MAIN-265 is in the way, holding 1 task',
+    ])
+    await expect(answer).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(await answer.evaluate((line) => line.scrollWidth - line.clientWidth)).toBe(0)
+    // Above the properties, of which an unblocked item's first is its priority.
+    const named = page.locator('.drawer').getByText('Priority', { exact: true })
+    const [line, first] = [await answer.boundingBox(), await named.boundingBox()]
+    expect(first?.y).toBeGreaterThan((line?.y ?? Infinity) + (line?.height ?? 0))
+    await page.screenshot(shot(info, `goal-answer-${width}.png`))
+
+    // The named item is the link a number is anywhere on the card.
+    await expect(answer.getByRole('link', { name: 'MAIN-265' })).toHaveAttribute(
+      'href',
+      /MAIN-265/u,
+    )
+    await answer.getByRole('button', { name: '4 of 6 open' }).press('Enter')
+    await expect(page.getByRole('tab', { name: 'Relations' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    const section = page.locator('.drawer section.chain')
+    await expect(section).toBeFocused()
+    await expect(section.locator('.chain-summary-line')).toBeInViewport()
+  })
+}
+
 for (const width of [1280, 390]) {
   test(`a goal's card opens on its contents as a tree at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 })
-    await installBackend(page, {
-      // An accepted open goal: no state of its own, what it derives instead, and no holder.
-      card: (read) => ({
-        ...read,
-        kind: 'goal',
-        state: null,
-        container_state: 'in_progress',
-        claim_ref: '',
-        claim_state: null,
-        claim: null,
-      }),
-    })
+    await installBackend(page, { card: asGoal })
     const asked = await serveBoth(page)
     await page.goto(
       serializePlatformRoute({

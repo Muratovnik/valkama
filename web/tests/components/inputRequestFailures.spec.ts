@@ -1,7 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import InputRequestsHub from '@/features/input-requests/components/InputRequestsHub.vue'
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -21,6 +20,7 @@ import { inboxTab } from '../support/inboxMenu.ts'
 import { answered, requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels, radios } from '../support/radioAnswers.ts'
+import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
 vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
@@ -47,7 +47,7 @@ function mounted(wrapper: Wrapper) {
 }
 const hub = () =>
   mounted(
-    mount(InputRequestsHub, {
+    mount(RequestsHost, {
       props: { open: true },
       attachTo: document.body,
       global: { ...global, stubs: { teleport: true } },

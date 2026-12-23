@@ -84,7 +84,7 @@ const inASpace = () => ({ space: 'space-identity' })
 const paragraphs = () =>
   h(
     'div',
-    { style: 'padding: 16px' },
+    { style: 'padding: 16px; font: var(--font-reading)' },
     TEXT.map((nodes, index) =>
       h('p', { 'key': index, 'data-paragraph': index }, h(RichInlines, { nodes })),
     ),

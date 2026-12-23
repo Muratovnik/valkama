@@ -12,6 +12,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { expectStripOnColumn } from './confirmStrip.ts'
 import { heldWrites } from './heldWrite.ts'
+import { firstOnShow, openRequests, showQuestion } from './inboxPage.ts'
 import { asked } from './questionBackend.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
@@ -23,7 +24,6 @@ const WIDTHS = [1280, 430, 390, 360, 320] as const
 type Locale = (typeof LOCALES)[number]
 
 const LATE = '44444444-4444-4444-8444-444444444449'
-const LIST_TITLE = /^(?:Needs my answer|Ждут моего ответа)/u
 async function inLocale(page: Page, locale: Locale, width: number) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -64,8 +64,8 @@ for (const name of ['Take it on', 'Put off']) {
   test(`with a date chosen, only the buttons used to send «${name}» show progress`, async ({
     page,
   }) => {
-    const { record, requests } = await openKinds(page, [ofPurpose('return')], 390)
-    const day = record('The return question')
+    const { requests, show } = await openKinds(page, [ofPurpose('return')], 390)
+    const day = await show('The return question')
     await day.getByRole('button', { name: 'Put off again…', exact: true }).click()
     await day.getByLabel('Until a day').fill('2099-03-01')
     const submit = day.getByRole('button', { name, exact: true })
@@ -113,18 +113,14 @@ for (const locale of LOCALES)
       const { drawer, requests } = await openQuestion(page, waitingAndLate())
       await page.keyboard.press('Escape')
       await expect(drawer).toHaveCount(0)
-      await page.getByRole('button', { name: LIST_TITLE }).click()
-      const dialog = page.getByRole('dialog', { name: LIST_TITLE })
-      await expect(dialog).toHaveCSS('transform', 'none')
-      const [top, late] = [
-        dialog.locator('.request-card').first(),
-        dialog.locator('.request-card').nth(1),
-      ]
+      const section = await firstOnShow(await openRequests(page))
+      const top = section.locator('.request-card')
       await expectRow(top.locator('.request-actions'), `${at} listed`)
       await expectStep(top, `${at} listed`)
-      await expectRow(late.locator('.request-actions'), `${at} listed past its deadline`)
       await failSend(top, requests)
       await expectRow(top.locator('.request-actions'), `${at} listed after a failed send`)
+      const late = await showQuestion(section, 'A question past its deadline')
+      await expectRow(late.locator('.request-actions'), `${at} listed past its deadline`)
     })
 
     test(`${at}: the asking before a change is dropped puts its buttons at its end, on the column's edge`, async ({

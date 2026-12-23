@@ -3,7 +3,7 @@
  * What agents decided on their own, where a participation point let them go ahead without asking,
  * and the work they took up by assignment: one table of a period's decisions, newest first.
  *
- * The space and the project are the context bar's, as Volumes and Participation take them: the
+ * The space and the project are the scope choice's, as Volumes and Participation take them: the
  * page has no choice of its own of either, so the scope is chosen once. Its own filters stand in a
  * period bar over the table (`PeriodBar`), which stays in place while the table scrolls in its own
  * frame (`DecisionsTable`): the period — today, this week, the past four weeks or days of the
@@ -20,7 +20,7 @@
  *
  * The event and the card have separate links. Back from either keeps the report and its filters.
  */
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import DecisionsTable from '@/pages/decisions/components/DecisionsTable.vue'
@@ -47,11 +47,11 @@ import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** The project the context bar narrows the space to; null for the whole space. */
+    /** The project the scope choice narrows the space to; null for the whole space. */
     projectId?: string | null
     /** The module's part of the address: what `writeView` wrote, or nothing. */
     routeState?: Readonly<Record<string, string | number | boolean>>
-    /** The space's key the context bar stands in; null for every space. */
+    /** The space's key the scope choice stands in; null for every space. */
     space?: string | null
     eventRoute?: (decision: Decision) => PlatformRoute | null
   }>(),
@@ -120,7 +120,11 @@ const emptyDescription = computed(() => {
     : undefined
 })
 
-defineExpose({ refresh: read.refresh })
+const bar = useTemplateRef<{ scopeTarget: HTMLElement | null }>('bar')
+defineExpose({
+  refresh: read.refresh,
+  scopeTarget: computed(() => bar.value?.scopeTarget ?? null),
+})
 </script>
 
 <template>
@@ -129,6 +133,7 @@ defineExpose({ refresh: read.refresh })
     :aria-label="t('decisions.title')"
   >
     <PeriodBar
+      ref="bar"
       class="decisions-bar report-bar"
       :from="view.from"
       :line-room="0"
@@ -260,11 +265,11 @@ defineExpose({ refresh: read.refresh })
 
 @container (width <= 30rem) {
   .decisions-actions {
-    grid-area: 2 / 1 / 3 / -1;
+    grid-area: 3 / 1 / 4 / -1;
   }
 
   .decisions-groups {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 4 / 1 / 5 / -1;
     justify-self: stretch;
   }
 }

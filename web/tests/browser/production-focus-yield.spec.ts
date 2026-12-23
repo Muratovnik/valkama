@@ -115,8 +115,8 @@ test('with nothing moved while a question is answered, focus lands on the questi
  * the answer is sent by a click or by Enter. Without the move, the answer lands as it always did.
  */
 const WORDS = {
-  en: { list: 'Needs my answer', reply: 'Reply', send: 'Send' },
-  ru: { list: 'Ждут моего ответа', reply: 'Ответить', send: 'Отправить' },
+  en: { reply: 'Reply', send: 'Send' },
+  ru: { reply: 'Ответить', send: 'Отправить' },
 } as const
 const INPUTS = ['mouse', 'key'] as const
 type Input = (typeof INPUTS)[number]
@@ -161,7 +161,7 @@ async function setUp(page: Page, locale: Locale, width: number) {
   await page.setViewportSize({ width, height: 900 })
 }
 
-/** The answer has landed: its state is in sight and two frames have passed. */
+/** The answer has landed: what it brings, its state or the next question, is in sight and two frames have passed. */
 async function landed(page: Page, state: Locator) {
   await expect(state).toBeVisible()
   await settled(page)
@@ -185,7 +185,7 @@ async function heldCard(page: Page, locale: Locale, width: number, input: Input)
 async function heldList(page: Page, locale: Locale, width: number, input: Input) {
   await setUp(page, locale, width)
   const opened = await openQuestion(page, pair(2, 2))
-  const { next, top } = await inTheList(page, opened, WORDS[locale].list)
+  const { next, top } = await inTheList(page, opened)
   let letGo = doNothing
   opened.requests.holdWrites(new Promise<void>((done) => (letGo = done)))
   await top.getByRole('radio', { name: 'Choice 1', exact: true }).click()
@@ -246,7 +246,7 @@ for (const locale of ['en', 'ru'] as const)
         letGo()
         await landed(page, top.locator('.request-state'))
         await expect(number).toBeFocused()
-        await expect(next).not.toBeFocused()
+        await expect(next).toHaveCount(0)
       })
 
       test(`in the list, with no move the answer moves on to the next question, ${where}`, async ({
@@ -254,7 +254,8 @@ for (const locale of ['en', 'ru'] as const)
       }) => {
         const { letGo, next, top } = await heldList(page, locale, width, input)
         letGo()
-        await landed(page, top.locator('.request-state'))
+        await landed(page, next)
+        await expect(top).toHaveCount(0)
         await expect(next).toBeFocused()
         expect(await outline(next)).toBe(RING[input])
       })
@@ -304,7 +305,7 @@ for (const width of [1280, 390])
       const [upper, lower] = pair(2, 2)
       upper.request.expires_at = expires
       const opened = await openQuestion(page, [upper, lower])
-      const { top } = await inTheList(page, opened, 'Needs my answer')
+      const { top } = await inTheList(page, opened)
       const number = top
         .locator('.request-context')
         .getByRole('link', { name: 'MAIN-264', exact: true })

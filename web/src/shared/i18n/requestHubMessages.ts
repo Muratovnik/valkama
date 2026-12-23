@@ -1,9 +1,12 @@
 /**
  * The words of «Needs my answer» around its questions: its tabs and what it can be narrowed to,
- * the sessions waiting in their client, what is new, and the way through the questions: which waiting block of questions is being
- * read and how many wait, the steps to the one before and after, what was put aside, and the
- * line of a space whose stack waits for a triage review past its thresholds, with the way to
- * that space's board narrowed to the stack's cards no review has marked.
+ * the sessions waiting in their client, what is new, the list of questions and the way through
+ * them: which of those that wait is on show and how many they are, the steps to the one before
+ * and after, the goals that wait for the owner's word to start, the way back to the list, what the
+ * question's task has come to, how the reading of one its address names went, a draft whose
+ * question is gone, what was put aside, and the line of a space whose stack waits for a triage
+ * review past its thresholds, with the way to that space's board narrowed to the stack's cards no
+ * review has marked.
  */
 export const requestHubMessages = {
   en: {
@@ -13,6 +16,17 @@ export const requestHubMessages = {
       refreshNews: 'Refresh what is new',
       place: 'Question {n} of {m}',
       toAnswer: 'Go to its answer',
+      toList: 'To the list',
+      questions: 'Questions',
+      draft: 'Draft',
+      lostDraft: 'The question is gone, but your draft is still here:',
+      dropDraft: 'Delete draft',
+      context: 'What {reference} has come to',
+      contextUnread: 'The outcome and the conditions of the task could not be read.',
+      question: {
+        missing: 'This question is not in Valkama any more.',
+        failed: 'The question at this address could not be read. Refresh to try again.',
+      },
       previous: 'Previous question',
       next: 'Next question',
       answered: 'Answered in the last day ({count})',
@@ -45,7 +59,32 @@ export const requestHubMessages = {
         commit_attached: 'Commit attached',
       },
       sections: 'What waits and what is new',
-      tab: { answer: 'Answer', accept: 'Accept', findings: 'Triage', news: 'New' },
+      tab: {
+        answer: 'Answer',
+        accept: 'Accept',
+        start: 'Start',
+        findings: 'Triage',
+        news: 'New',
+      },
+      start: {
+        count: 'Goals and stages waiting for your word to start: {n}',
+        list: 'Goals and stages waiting for your word to start',
+        goal: 'Goal · open tasks: {n} · waits since {since}',
+        stage: 'Stage · open tasks: {n} · waits since {since}',
+        over: '{reference} above it waits for your word too: until it starts, agents take nothing here.',
+        startOf: 'Start {reference}',
+        all: 'Start all: {n}',
+        ask: 'Start all at once: {n}? Agents will be able to take the open tasks under them: {tasks}.',
+        askNone: 'Start all at once: {n}? There are no open tasks agents could take yet.',
+        confirm: 'Yes, start {n}',
+        sending: 'Starting {n}…',
+        sentOne: 'Started: {reference}.',
+        sent: 'Started: {sent} of {total}.',
+        sentPart: 'Started: {sent} of {total}. Not started: {failed}, the reason is in its row.',
+        sentRest: 'Started: {sent} of {total}. The rest no longer wait for your word.',
+        failed: 'Could not refresh what waits for your word.',
+        none: 'Nothing waits for your word to start.',
+      },
       space: 'Space',
       ownCards: 'Only this space’s own cards',
       everyKind: 'Show every kind of question',
@@ -53,6 +92,7 @@ export const requestHubMessages = {
       sessionsUnread: 'Sessions waiting in their client could not be read.',
       nothingToAccept: 'No results to accept.',
       partialNothingToAccept: 'No results to accept in the sources checked.',
+      findingsCount: 'New findings no review has marked yet: {n}',
       findingsFailed: 'Could not refresh findings.',
       findingsWhole: 'Findings of the whole space: project, kind and label filters do not apply.',
       noFindingsChecked: 'No findings are due in the sources checked.',
@@ -79,6 +119,17 @@ export const requestHubMessages = {
       refreshNews: 'Обновить новое',
       place: 'Вопрос {n} из {m}',
       toAnswer: 'Перейти к ответу',
+      toList: 'К списку',
+      questions: 'Вопросы',
+      draft: 'Черновик',
+      lostDraft: 'Вопроса больше нет, а черновик остался:',
+      dropDraft: 'Удалить черновик',
+      context: 'Что сделано по {reference}',
+      contextUnread: 'Не удалось прочитать итог и условия задачи.',
+      question: {
+        missing: 'Этого вопроса в Valkama больше нет.',
+        failed: 'Не удалось прочитать вопрос по этому адресу. Обновите, чтобы повторить.',
+      },
       previous: 'Предыдущий вопрос',
       next: 'Следующий вопрос',
       answered: 'Отвечено за сутки ({count})',
@@ -111,7 +162,32 @@ export const requestHubMessages = {
         commit_attached: 'Привязан коммит',
       },
       sections: 'Что ждёт и что нового',
-      tab: { answer: 'Ответить', accept: 'Принять', findings: 'Разобрать', news: 'Новое' },
+      tab: {
+        answer: 'Ответить',
+        accept: 'Принять',
+        start: 'Начать',
+        findings: 'Разобрать',
+        news: 'Новое',
+      },
+      start: {
+        count: 'Целей и этапов, которые ждут вашего слова, чтобы начаться: {n}',
+        list: 'Цели и этапы, которые ждут вашего слова',
+        goal: 'Цель · открытых задач: {n} · ждёт с {since}',
+        stage: 'Этап · открытых задач: {n} · ждёт с {since}',
+        over: '{reference} выше тоже ждёт вашего слова: пока не начнёте и там, агенты здесь ничего не возьмут.',
+        startOf: 'Начать {reference}',
+        all: 'Начать все: {n}',
+        ask: 'Начать все сразу: {n}? Агенты смогут взять открытые задачи внутри: {tasks}.',
+        askNone: 'Начать все сразу: {n}? Открытых задач, которые агенты смогут взять, пока нет.',
+        confirm: 'Да, начать {n}',
+        sending: 'Начинаем: {n}…',
+        sentOne: 'Начато: {reference}.',
+        sent: 'Начато: {sent} из {total}.',
+        sentPart: 'Начато: {sent} из {total}. Не начато: {failed}, причина указана в строке.',
+        sentRest: 'Начато: {sent} из {total}. Остальное больше не ждёт вашего слова.',
+        failed: 'Не удалось обновить список того, что ждёт вашего слова.',
+        none: 'Ничего не ждёт вашего слова.',
+      },
       space: 'Пространство',
       ownCards: 'Только карточки этого пространства',
       everyKind: 'Показать вопросы всех видов',
@@ -119,6 +195,7 @@ export const requestHubMessages = {
       sessionsUnread: 'Не удалось прочитать, какие сессии ждут в своём клиенте.',
       nothingToAccept: 'Нет результатов на приёмку.',
       partialNothingToAccept: 'В проверенных источниках нет результатов на приёмку.',
+      findingsCount: 'Новых находок, которые ещё не разбирали: {n}',
       findingsFailed: 'Не удалось обновить находки.',
       findingsWhole:
         'Находки всего пространства: фильтры по проекту, виду и меткам здесь не действуют.',

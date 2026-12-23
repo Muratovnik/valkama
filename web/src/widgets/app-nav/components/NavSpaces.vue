@@ -381,7 +381,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   --nav-row-height: var(--space-6);
 
   display: flex;
-  flex: 1 1 50%;
+  flex: 4 1 0;
   flex-direction: column;
   min-height: 0;
   max-height: max-content;
@@ -417,7 +417,7 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   padding: 0;
   border: 0;
   color: var(--color-navigation-text-muted);
-  font: var(--font-group-heading);
+  font: var(--font-name);
   text-align: left;
   text-decoration: none;
   background: transparent;
@@ -501,6 +501,6 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
   padding-inline: var(--space-nav-lead) var(--space-1);
   margin: 0;
   color: var(--color-navigation-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 </style>

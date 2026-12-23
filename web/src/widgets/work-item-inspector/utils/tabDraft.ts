@@ -2,6 +2,8 @@
 import { inject, provide } from 'vue'
 import type { InjectionKey } from 'vue'
 
+import { draftSlot } from '@/shared/lib/draftSlot.ts'
+
 const SPACE: InjectionKey<() => string> = Symbol('draft-space')
 
 interface DraftWrite {
@@ -24,37 +26,7 @@ export function useTabDraft(item: () => string, field: 'description' | 'reply' |
   const key = () =>
     scope() && item() ? `valkama:draft:1:${JSON.stringify([scope(), item(), field])}` : ''
 
-  function read(): Record<string, string> {
-    try {
-      if (!key()) return {}
-      const source = sessionStorage.getItem(key())
-      if (!source) return {}
-      const data: unknown = JSON.parse(source)
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return {}
-      const entries = Object.entries(data)
-      if (
-        entries.every(
-          ([name, text]) =>
-            !['__proto__', 'constructor', 'prototype'].includes(name) && typeof text === 'string',
-        )
-      )
-        return Object.fromEntries(entries)
-    } catch {
-      // Never let storage policy or a partial value stop the card from opening.
-    }
-    return {}
-  }
-
-  function write(value: Record<string, string>): boolean {
-    try {
-      const storageKey = key()
-      if (!storageKey) return false
-      writeSlot(storageKey, Object.keys(value).length ? JSON.stringify(value) : null)
-      return true
-    } catch {
-      return false
-    }
-  }
+  const { read, write } = draftSlot(key)
 
   /** Remember the displaced slot while the current editor is still able to cancel. */
   function writeTracked(value: Record<string, string>, prior?: DraftWrite): DraftWrite | undefined {

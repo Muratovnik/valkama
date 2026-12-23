@@ -28,7 +28,7 @@
  * after a key the ring goes round it, as round a thread that folds. A deadline passing does
  * the same, with the question described by its deadline, and so does the list moving on to
  * the next question, which its title names. What is held belongs to the
- * host, which outlives this while a dialog closes and opens and which the draft guard asks.
+ * host, which outlives this while its section closes and opens and which the draft guard asks.
  * Folding also lifts what stands below it, so a press that lands here only because of that
  * reaches nothing: it was meant for another question.
  *
@@ -45,8 +45,10 @@
  * its answer, its fold and what it left unsent are this frame's, whatever its kind. Where the
  * listing says the question's space and project, its head says them.
  *
- * A write started elsewhere for several questions at once goes through `send`, with the draft
- * it fills and a right to move focus of its own, and is told how it ended.
+ * A write started elsewhere for several questions at once goes through `sendSeen`, with the draft
+ * it fills, a right to move focus of its own and the revision it was reviewed at, and is told how
+ * it ended; why it did not go is `refusal`. One refused with a list of other work to cancel is
+ * confirmed only here, beside that list (`asksList`).
  */
 import { computed, nextTick, provide, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -129,7 +131,8 @@ const emit = defineEmits<{
   'dismiss': [entry: InputRequestEntry]
   'select': [target: PlanningTarget]
   'update:draft': [draft: RequestDraft]
-  'updated': [entry: InputRequestEntry, right: FocusRight]
+  /** `reread`: the person asked how it stands, rather than wrote. */
+  'updated': [entry: InputRequestEntry, right: FocusRight, reread: boolean]
 }>()
 provide(
   editorSubmitAllowed,
@@ -185,6 +188,7 @@ const {
   requiresRefresh,
   resolve,
   sendDisabled,
+  sendSeen,
   stepBack,
   supported,
   unchanged,
@@ -209,7 +213,7 @@ const {
   settled: async (result, reread, right) => {
     await nextTick()
     right.take(reread ? reveal : focusOutcome)
-    emit('updated', result, right)
+    emit('updated', result, right, reread)
   },
 })
 
@@ -256,8 +260,6 @@ const kind = useKindAnswers({
 })
 const { asking, byAnswers, chooseDay, fixControl, laterControl, offered, sendPart } = kind
 const { press: pressAnswer, stepStands, writeToFix } = kind
-/** Writes what another place filled, for several questions at once, and says how it ended. */
-const send = (draft: RequestDraft, right: FocusRight) => resolve('answer', { draft, right })
 /**
  * The question stopped waiting, and focus moves only when it fell to the page, where what held
  * it went; a control that stays keeps the focus the person put on it. The person's own write or
@@ -298,6 +300,10 @@ const movedNothing = computed(
     warned.value ||
     (request.value.status === 'answered' && request.value.action?.outcome === 'dropped'),
 )
+/** What its kind shows over the answers is still being read: they stand once it is there. */
+const reading = ref(false)
+const wait = (waiting: boolean) => (reading.value = waiting)
+const awaited = computed(() => reading.value && inForm.value && byAnswers.value)
 const hasFoot = computed(() =>
   [inForm.value, canRefresh.value, props.standalone, error.value].some(Boolean),
 )
@@ -399,20 +405,34 @@ function writeNote(note: string) {
 }
 const visibleRequest = computed(() => (waiting.value ? request.value.request_id : undefined))
 const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
-const holdsAnswer = computed(
-  () =>
-    uploading.value ||
-    answerBlocked.value ||
-    busy.value ||
-    requiresRefresh.value ||
-    listed.value !== null,
-)
-defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, send, uploading })
+const holdsAnswer = computed(() => uploading.value || answerBlocked.value || busy.value)
+const asksList = computed(() => listed.value !== null)
+/** Why the last write did not go, for a place that names this question among others. */
+const refusal = computed(() => {
+  if (asksList.value) return t('requests.record.cancelsMore')
+  return error.value
+    ? [t(`requests.${error.value}Bare`), detail.value].filter(Boolean).join(' ')
+    : ''
+})
+defineExpose({
+  asksList,
+  takeFocus: focus,
+  focusOutcome,
+  holdsFocus,
+  holdsAnswer,
+  refusal,
+  reveal,
+  sendSeen,
+  uploading,
+})
 </script>
 
 <template>
+  <!-- A picture still on its way goes with its editor, so until it lands the question is only
+       hidden when another comes on show. -->
   <article
-    v-if="shown"
+    v-if="shown || uploading"
+    v-show="shown"
     ref="card"
     class="request-card"
     tabindex="-1"
@@ -509,6 +529,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
         name="subject"
         :entry="entry"
         :disabled="fieldsDisabled"
+        :wait="wait"
       />
       <RequestAnswerFields
         v-else
@@ -549,6 +570,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     />
     <RequestFoot
       v-if="hasFoot"
+      v-show="!awaited"
       ref="foot"
       v-model:sequence-choice="sequenceChoice"
       :sequence-entry="sequenceEntry"
@@ -636,6 +658,6 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
 }
 
 .request-prompt {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 </style>

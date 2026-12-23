@@ -40,7 +40,12 @@ export function useQuestionRecords(
   /** A question's answers as its buttons say them over what its form holds now. */
   const answersOf = (entry: InputRequestEntry) =>
     kindRecord(entry, wordsOf(entry.request), draftFor(entry)).answers
+  /** A question as the record of its kind, its answers over what its form holds now. */
+  const recordOver = (entry: InputRequestEntry) => ({
+    ...recordOf(entry),
+    answers: answersOf(entry),
+  })
   const relatedQuestions = (entry: InputRequestEntry) =>
     recordOf(entry).kind === 'review' ? otherPending(entry) : undefined
-  return { recordOf, answersOf, relatedQuestions }
+  return { recordOf, recordOver, answersOf, relatedQuestions }
 }

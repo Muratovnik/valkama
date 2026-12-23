@@ -106,7 +106,7 @@ def _row(conn: sqlite3.Connection, identity: object) -> sqlite3.Row:
         "SELECT * FROM work_item_requests WHERE request_id=?", (request_id,)
     ).fetchone()
     if row is None:
-        raise model.PlanningError("that request does not exist")
+        raise model.RequestNotFoundError("that request does not exist")
     return row
 
 

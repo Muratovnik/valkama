@@ -80,9 +80,9 @@ type Measured = Awaited<ReturnType<typeof measured>>
 const ground = (target: Locator) =>
   target.evaluate((element) => getComputedStyle(element).backgroundColor)
 
-/** Moves the pointer onto the panel's heading, away from every row. */
+/** Moves the pointer onto the bar, away from every row. */
 const pointAway = async (page: Page) => {
-  const heading = await page.locator('.module-title').boundingBox()
+  const heading = await page.locator('.period-bar').boundingBox()
   await page.mouse.move((heading?.x ?? 0) + 2, (heading?.y ?? 0) + 2)
 }
 
@@ -123,8 +123,8 @@ async function walkRail(page: Page) {
   }
   // The rail's ground: what its list, which draws none of its own, is laid on.
   const rail = await page.locator('.analytics-rail-list').evaluate(drawnColours, 'own' as const)
-  const heading = await page.locator('.module-title').boundingBox()
-  const line = heading?.x ?? Number.NaN
+  const scope = await page.locator('[data-scope-choice="section"]').boundingBox()
+  const line = scope?.x ?? Number.NaN
   return { states, rail, line }
 }
 

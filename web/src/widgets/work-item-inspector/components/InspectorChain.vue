@@ -234,6 +234,7 @@ const { pace, verdict } = useChainForecast(() => props.chain)
 const showBlockers = computed(
   () => lane.value === null && props.chain && WORK_ITEM_TREE.isContainer(props.chain.root),
 )
+// The section takes focus only from the head's answer, whose press leads here.
 defineExpose({ restore, reveal, view })
 </script>
 
@@ -242,6 +243,7 @@ defineExpose({ restore, reveal, view })
     v-if="visible"
     ref="area"
     class="chain"
+    tabindex="-1"
     :aria-busy="busy"
     :aria-label="t('workItem.chain.title')"
   >

@@ -8,6 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
+import { requestsRow, requestsSection, showQuestion } from './inboxPage.ts'
 import { spaceRef } from './planningFixtures.ts'
 import { asked, question } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
@@ -201,7 +202,7 @@ export function groupProposing(answer: 'drop' | 'later', change: Partial<Request
 }
 
 /**
- * The list open over the board at a width, with the clock under the test's hand. `prepare` adds
+ * The section open in its tab at a width, with the clock under the test's hand. `prepare` adds
  * routes of the test's own, over the backend's, before the page first asks; `press` is how the
  * rail's «Needs my answer» is pressed once the card has been left, a click by default.
  * A timing check needs the browser's own animation frames.
@@ -231,13 +232,14 @@ export async function openKinds(
   })
   await page.keyboard.press('Escape')
   await expect(opened.drawer).toHaveCount(0)
-  await press(page.getByRole('button', { name: /^(?:Needs my answer|Ждут моего ответа)/u }))
-  const dialog = page.getByRole('dialog', { name: /^(?:Needs my answer|Ждут моего ответа)$/u })
+  await press(requestsRow(page))
+  const section = requestsSection(page)
   const record = (prompt: string) =>
-    dialog.locator('.request-card').filter({
+    section.locator('.request-card').filter({
       has: page.locator('.request-prompt').getByText(prompt, { exact: true }),
     })
-  return { ...opened, dialog, record }
+  const show = (prompt: string) => showQuestion(section, prompt)
+  return { ...opened, section, record, show }
 }
 
 /** What the platform search finds for any words: an open card of the space and a closed one. */

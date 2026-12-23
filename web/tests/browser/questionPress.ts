@@ -5,6 +5,7 @@ import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
 import { asRoot } from '../support/threads.ts'
 import { centre } from './boardPage.ts'
+import { firstOnShow, openRequests, showQuestion } from './inboxPage.ts'
 import { question } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 
@@ -140,7 +141,7 @@ export async function inMiddle(control: Locator) {
 
 const OLD_COMMENTS = 8
 
-export const asked = (id: string, prompt: string, options: number, hour: number) =>
+const asked = (id: string, prompt: string, options: number, hour: number) =>
   question({
     request_id: id,
     prompt,
@@ -185,23 +186,17 @@ export async function threeInCard(page: Page, first: number, width = 1680, heigh
 export const writesTo = (requests: { writes: { body: Record<string, unknown> }[] }) =>
   requests.writes.map((write) => write.body.id)
 
-/** The list of everything waiting, opened from the card these tests start in. */
-export async function inTheList(
-  page: Page,
-  opened: { drawer: Locator },
-  title = 'Needs my answer',
-) {
+/** The first question on show in the section, opened from the card these tests start in. */
+export async function inTheList(page: Page, opened: { drawer: Locator }) {
   await page.keyboard.press('Escape')
   await expect(opened.drawer).toHaveCount(0)
-  await page.getByRole('button', { name: new RegExp(`^${title}`, 'u') }).click()
-  const dialog = page.getByRole('dialog', { name: title, exact: true })
-  // Settled, since a step of declining taken while its buttons still move ends at once.
-  await expect(dialog).toHaveCSS('transform', 'none')
-  const card = dialog.locator('.request-card')
+  const section = await firstOnShow(await openRequests(page))
+  const card = section.locator('.request-card')
   return {
     card,
-    dialog,
+    section,
     next: card.filter({ hasText: 'The lower question' }),
+    show: (words: string) => showQuestion(section, words),
     top: card.filter({ hasText: 'The upper question' }),
   }
 }

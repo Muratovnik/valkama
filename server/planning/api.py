@@ -120,7 +120,14 @@ def error_response(error: BaseException) -> tuple[int, dict]:
         return error.status, {"error": {"code": error.code, "message": str(error)}}
     if isinstance(error, watches.WatchRefusedError):
         return error.status, {"error": {"code": error.code, "message": str(error)}}
-    if isinstance(error, (model.WorkItemNotFoundError, model.WorkItemEventNotFoundError)):
+    if isinstance(
+        error,
+        (
+            model.RequestNotFoundError,
+            model.WorkItemEventNotFoundError,
+            model.WorkItemNotFoundError,
+        ),
+    ):
         return 404, {"error": {"code": "not_found", "message": str(error)}}
     if isinstance(error, model.CancelListError):
         # Before the guard it is a kind of: its body is the list the caller confirms.

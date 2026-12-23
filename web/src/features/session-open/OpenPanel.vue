@@ -232,13 +232,13 @@ async function run(index: number) {
 .open-panel-why {
   margin: 0;
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .open-panel-look {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .open-panel-steps {
@@ -260,7 +260,7 @@ async function run(index: number) {
   align-items: flex-start;
   margin: 0;
   color: var(--color-text);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .open-panel-warning-mark {
@@ -277,7 +277,7 @@ async function run(index: number) {
 .open-panel-note {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 
   &:empty {
     display: none;

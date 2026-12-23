@@ -2,7 +2,7 @@
  * The view of the Agent decisions page and its address: the period — today, this week, the past
  * four weeks or days of the reader's own (`periodDays`) — the group of decisions, those worth
  * checking until another is chosen, and one participation point of the group, or every one. The
- * space and the project are the context bar's, never the page's. An address that names a point
+ * space and the project are the scope choice's, never the page's. An address that names a point
  * and no group is of the group the point stands in, so a link made before the groups reads the
  * same decisions.
  *

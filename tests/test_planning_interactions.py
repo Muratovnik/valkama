@@ -6,7 +6,7 @@ no project, ALPHA's card naming `app` (MAIN's project) and ALPHA's card naming n
 card of each space waits in triage with no question, ALPHA's naming `app`, and one card in
 the stack is enough for a space's line that its triage is due. The
 Volumes read counts «Waiting for me» over what the space's board holds, narrowed by the
-project; the questions window opened from that number reads `other_spaces=true` and the
+project; the questions section opened from that number reads `other_spaces=true` and the
 project, and each expected set is counted here from the tables by the rule the contract
 states, never taken from the read under test.
 """
@@ -194,6 +194,121 @@ class SpaceQuestionsTests(VolumesCase):
             self.assertEqual(400, caught.exception.status)
 
 
+class StartHoldsTests(VolumesCase):
+    """What waits for the owner's word to start, beside the questions.
+
+    MAIN's goal `G` waits with its stage `S`. Two open tasks stand under them, one in each,
+    beside one done and one cancelled. ALPHA's goal `A` waits with a task naming `app`,
+    MAIN's project, so MAIN's board holds it. MAIN's goal `Free` waits for nothing, and
+    ALPHA's `Begun` was started already.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.place("MAIN", "G", kind="goal", state="container")
+        self.place("MAIN", "S", kind="stage", state="container", parent="G")
+        self.place("MAIN", "ready", state="ready", parent="G")
+        self.place("MAIN", "cut", state="cancelled", parent="G")
+        self.place("MAIN", "work", state="dev", parent="S")
+        self.place("MAIN", "done", state="done", parent="S")
+        self.place("MAIN", "Free", kind="goal", state="container")
+        self.place("ALPHA", "A", kind="goal", state="container")
+        self.place("ALPHA", "app", state="ready", parent="A", projects=("app",))
+        self.place("ALPHA", "Begun", kind="goal", state="container")
+        self.hold("MAIN:S", 1)
+        self.hold("MAIN:G", 2)
+        self.hold("ALPHA:A", 3)
+        self.hold("ALPHA:Begun", 4, status="expired")
+        self.conn.commit()
+
+    def hold(self, name: str, day: int, status: str = "pending") -> None:
+        identity = self.question(name, f"2026-11-{day:02d}T09:00:00.000Z", status=status)
+        self.conn.execute(
+            "UPDATE work_item_requests SET fields_json = ? WHERE request_id = ?",
+            (json.dumps([{"id": "start_on_word"}]), identity),
+        )
+
+    def read(self, space: str | None = None, **more: str) -> dict:
+        parameters = {"scope_kind": "global", "status": "pending", **more}
+        if space is not None:
+            parameters |= {"scope_kind": "space", "data_scope_id": self.scope_id}
+            parameters |= {"space_key": space}
+        return interactions.request_list(
+            PlanningRouting(self.conn, str(self.primary)),
+            {key: [value] for key, value in parameters.items()},
+        )
+
+    def held(self, space: str | None = None, **more: str) -> list[str]:
+        """The goals and stages listed, in order, each by the space of its target."""
+
+        names = {
+            (tree.key, reference): f"{tree.key}:{name}"
+            for tree in self.trees.values()
+            for name, reference in tree.refs.items()
+        }
+        return [
+            names[row["target"]["space_ref"]["space_key"], row["target"]["reference"]]
+            for row in self.read(space, **more)["start_holds"]
+        ]
+
+    def test_each_says_its_open_tasks_at_any_depth_and_the_one_over_it_that_waits_too(self) -> None:
+        goal = self.trees["MAIN"].refs["G"]
+        self.assertEqual(["MAIN:S", "MAIN:G", "ALPHA:A"], self.held())
+        self.assertEqual(
+            [
+                ("stage", 1, goal, "2026-11-01T09:00:00.000Z"),
+                ("goal", 2, None, "2026-11-02T09:00:00.000Z"),
+                ("goal", 1, None, "2026-11-03T09:00:00.000Z"),
+            ],
+            [
+                (row["kind"], row["open_tasks"], row["waits_on"], row["since"])
+                for row in self.read()["start_holds"]
+            ],
+        )
+
+    def test_none_of_them_is_a_question_or_in_a_number(self) -> None:
+        for space in (None, "MAIN", "ALPHA"):
+            with self.subTest(space=space):
+                answer = self.read(space)
+                self.assertTrue(answer["start_holds"])
+                self.assertEqual(([], 0), (answer["items"], answer["total"]))
+                self.assertEqual(0, answer["waiting"]["count"])
+                self.assertEqual(0, self.volumes(space)["counts"]["waiting_owner"]["count"])
+
+    def test_a_scope_keeps_them_as_it_keeps_the_questions(self) -> None:
+        self.assertEqual(["MAIN:S", "MAIN:G"], self.held("MAIN"))
+        self.assertEqual(["MAIN:S", "MAIN:G", "ALPHA:A"], self.held("MAIN", other_spaces="true"))
+        self.assertEqual(["ALPHA:A"], self.held("MAIN", other_spaces="true", project_id="app"))
+        self.assertEqual([], self.held("MAIN", other_spaces="true", project_id="lib"))
+        # A filter of tasks keeps no goal, its question or its wait.
+        self.assertEqual([], self.held(task_kind="task"))
+
+    def test_only_the_read_of_what_waits_carries_them(self) -> None:
+        self.assertEqual([], self.held(offset="1"))
+        self.assertEqual([], self.held(status="answered"))
+        self.assertEqual([], self.held("MAIN", reference=self.trees["MAIN"].refs["G"]))
+
+    def test_more_of_them_cost_no_more_statements(self) -> None:
+        def statements() -> int:
+            seen: list[str] = []
+            self.conn.set_trace_callback(seen.append)
+            try:
+                self.read()
+            finally:
+                self.conn.set_trace_callback(None)
+            return len(seen)
+
+        self.read()
+        few = statements()
+        for index in range(12):
+            self.place("MAIN", f"More {index}", kind="stage", state="container", parent="G")
+            self.place("MAIN", f"task {index}", state="ready", parent=f"More {index}")
+            self.hold(f"MAIN:More {index}", 5 + index)
+        self.conn.commit()
+        self.assertEqual(15, len(self.held()))
+        self.assertEqual(few, statements())
+
+
 #: The cards of the filter's case: their kind and labels, and the projects they name.
 CARDS = {
     "MAIN:t": ("task", ("ui", "api"), ()),
@@ -315,8 +430,8 @@ SIDE_CARDS = {
 class AttachedStoreQuestionsTests(VolumesCase):
     """MAIN is a space of the primary store and BETA one of a store attached beside it; a
     question waits on each card of `SIDE_CARDS`, every card in triage, BETA's asked first.
-    «Waiting for me» at the top of Volumes opens the questions window at the top, under the
-    page's kind and label or with none: the window lists what the number counts, and every
+    «Waiting for me» at the top of Volumes opens the questions section at the top, under the
+    page's kind and label or with none: the section lists what the number counts, and every
     number at the top counts both stores. Each expected count is chosen here from
     `SIDE_CARDS`, never taken from a read under test."""
 

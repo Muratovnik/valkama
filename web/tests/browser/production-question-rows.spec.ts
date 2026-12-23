@@ -8,6 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
 import { box, settledBox } from './editorPage.ts'
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { asked, crowdedField, mixedField, routeField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
@@ -335,60 +336,60 @@ for (const width of WIDTHS) {
   }
 }
 
-/** The list of everything waiting on one question, in a window it exactly fits while folded. */
+/** The section on one question, in a window its pane exactly fits while folded. */
 async function openHub(page: Page, change: Asked, width: number) {
   await page.setViewportSize({ width, height: 1600 })
   await openQuestion(page, [asked(change)])
   await cardTabClose(page).click()
-  await page.getByRole('button', { name: /^Needs my answer/u }).click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  const scroller = dialog.locator('.dialog-frame-body')
-  await expect(dialog.locator('.request-option').first()).toBeVisible()
-  await expect(dialog).toHaveCSS('transform', 'none')
-  const frame = dialog.locator('.dialog-frame')
+  const section = await firstOnShow(await openRequests(page))
+  const scroller = section.locator('.request-reader')
+  await expect(section.locator('.request-option').first()).toBeVisible()
+  await expect(section.locator('[data-context-part]').first()).toBeVisible()
   // Tight, so that it is what opens that brings the scrollbar, on top of what stands.
-  const { height } = await settledBox(frame)
-  await page.setViewportSize({ width, height: Math.ceil(height) + 50 })
-  await settledBox(frame)
+  const spare = await scroller.evaluate(
+    (node) =>
+      node.getBoundingClientRect().bottom -
+      (node.lastElementChild?.getBoundingClientRect().bottom ?? 0),
+  )
+  await page.setViewportSize({ width, height: 1600 - Math.floor(spare) + 10 })
+  await settledBox(scroller)
   expect(await scroller.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true)
-  return { dialog, frame, scroller }
+  return { scroller, section }
 }
 
 for (const width of WIDTHS) {
   test(`opening a row in the list of everything waiting moves nothing, at ${width}`, async ({
     page,
   }) => {
-    const { dialog, frame, scroller } = await openHub(page, { fields: [mixedField] }, width)
-    const row = dialog.locator('.request-option').nth(1)
+    const { scroller, section } = await openHub(page, { fields: [mixedField] }, width)
+    const row = section.locator('.request-option').nth(1)
     const excerpt = row.locator('.request-option-excerpt')
     const before = await readRow(row, scroller)
     const line = await firstLine(excerpt)
     const room = await widthOf(excerpt)
-    const top = await topOf(frame)
+    const top = await topOf(section)
     await press(page, row.getByRole('button'))
     const detail = row.locator('.request-option-detail')
     await expect(detail).toContainText('second paragraph')
     expect(await scroller.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
     expectRowStill(await readRow(row, scroller), before)
     await expectContinues(detail, line, room)
-    expectNear(await topOf(frame), top, 'the dialog')
+    expectNear(await topOf(section), top, 'the section')
   })
 
   test(`opening a question's text in that list moves nothing above it, at ${width}`, async ({
     page,
   }) => {
     const change = { prompt: LONG_PROMPT, fields: [mixedField] }
-    const { dialog, frame, scroller } = await openHub(page, change, width)
-    const text = dialog.locator('.collapsible-text').first()
-    const title = dialog.getByRole('heading', { name: 'Needs my answer' })
+    const { scroller, section } = await openHub(page, change, width)
+    const text = section.locator('.collapsible-text').first()
+    const title = section.locator('.request-title')
     const held = await firstLine(text)
     const titleTop = await topOf(title)
-    const top = await topOf(frame)
-    await press(page, dialog.locator('.collapsible-toggle').first())
+    await press(page, section.locator('.collapsible-toggle').first())
     await expect(text).toContainText('Line 24')
-    await settledBox(frame)
+    await settledBox(scroller)
     expectSameLine(await firstLine(text), held, 'first line of the question')
-    expectNear(await topOf(frame), top, 'the dialog')
     expectNear(await topOf(title), titleTop, 'its title')
     expect(await scrollTop(scroller)).toBe(0)
   })

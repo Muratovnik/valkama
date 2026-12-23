@@ -42,7 +42,7 @@
  * once chosen, the reader's own days. On the narrowest phone the freshness stands in the
  * periods' row, leaving a failure its room: in the cell their short last line leaves, past
  * «Custom», or at the row's end where they leave no such cell. It stays the freshness there,
- * never a period: words a size under the periods' names, in the muted ink, on the track's
+ * never a period: words lighter than the periods' names, in the muted ink, on the track's
  * ground, against the end of their column on the read again's edge where a period's name is
  * centred, with no ground, edge or press of their own, and outside the choice for assistive
  * technology.
@@ -165,7 +165,9 @@ const SPARE = ['mark'] as const
 const holds = computed(() => [props.live])
 
 /** The period bar, which says what its line gave up. */
-const bar = useTemplateRef<{ gave: (part: string) => boolean }>('bar')
+const bar = useTemplateRef<{ scopeTarget: HTMLElement | null; gave: (part: string) => boolean }>(
+  'bar',
+)
 /** Whether the age is said by its span alone, «15 s», its hint and hidden words saying «ago». */
 const bare = computed(() => bar.value?.gave('ago') ?? false)
 /** Whether a failure's words are its retry, the retry having given up its own word. */
@@ -207,6 +209,9 @@ const freshHint = computed(() =>
     .filter(Boolean)
     .join('\n'),
 )
+
+/** The bar's place for the choice of the space. */
+defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
 </script>
 
 <template>
@@ -305,6 +310,12 @@ const freshHint = computed(() =>
 </template>
 
 <style scoped>
+/* Its line holds the most of the reports' (`PeriodBar`): beside a span of days a project's name has
+   this much, and the whole of it in the button's hint. */
+.analytics-bar {
+  --size-scope-short: 5.7rem;
+}
+
 /* The freshness, one element of one width: the room of the widest age (`data-widest`, one form a
    line, drawn by nobody and as high as nothing) with the live mark's room before it in every
    period that has room for it (`analytics-bar-fresh-marked`), a line high before the first answer
@@ -319,7 +330,7 @@ const freshHint = computed(() =>
   min-block-size: 1lh;
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-detail);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 
@@ -364,24 +375,24 @@ const freshHint = computed(() =>
    said. */
 @container (width <= 30rem) {
   .analytics-bar-fresh {
-    grid-area: 2 / 3 / 3 / 4;
+    grid-area: 3 / 3 / 4 / 4;
     align-self: center;
   }
 
   /* Its words wrap onto a second line in the row's height only where a narrow phone has no room
      left for them on one (`useBarRoom`): at 360px in Russian they ran 30px past the window. */
   .analytics-bar .analytics-bar-failed {
-    grid-area: 2 / 2 / 3 / 3;
+    grid-area: 3 / 2 / 4 / 3;
     white-space: normal;
   }
 
   .analytics-refresh {
-    grid-area: 2 / 4 / 3 / 5;
+    grid-area: 3 / 4 / 4 / 5;
   }
 
   /* With a filter set its chips take the row right under the field's (`PeriodBar`'s `under`). */
   .analytics-bar-chips {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 4 / 1 / 5 / -1;
   }
 
   /* One chip yields its room to «Clear filters» rather than send it to a line of its own: the
@@ -407,8 +418,8 @@ const freshHint = computed(() =>
    has the row under them beside the filter and the read again. At the row's end, on their first
    line, where the periods leave it the third and fourth columns; in the cell their short last
    line leaves where they keep the whole row (`cell`), on that line's height. It is not drawn as a
-   segment: the track's ground under it is the periods', and it takes none of its own; it is set a
-   size under the periods' names, in the caption size, and sits at its column's end with a small
+   segment: the track's ground under it is the periods', and it takes none of its own; it is set
+   lighter than the periods' names, at the regular weight, and sits at its column's end with a small
    inset from the track's edge. The caption and its clock distinguish it from a period.
 
    In the cell it spans the whole row and stands at its end, so it sizes none of the columns the
@@ -420,17 +431,16 @@ const freshHint = computed(() =>
    read again, took three lines and grew the bar by 11px. */
 @container (width < 19rem) {
   .analytics-bar-fresh {
-    grid-area: 1 / 3 / 2 / 5;
+    grid-area: 2 / 3 / 3 / 5;
     align-content: center;
     align-self: start;
-    min-block-size: var(--size-control-height-compact);
+    min-block-size: var(--size-control-height);
   }
 
   .analytics-bar-fresh-cell {
     grid-column: 1 / -1;
     place-self: end;
     margin-inline-end: var(--space-2);
-    font-size: var(--font-size-meta);
   }
 
   /* A small clock before it in every state, before a live period's mark, so the age beside the

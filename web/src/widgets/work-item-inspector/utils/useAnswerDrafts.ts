@@ -6,21 +6,11 @@ import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuar
 
 import { holdsDraft } from '@/features/input-requests/utils/answerChange.ts'
 import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+import { readStoredDraft, storedDraft } from '@/features/input-requests/utils/storedDrafts.ts'
 import { EMPTY_DRAFT, hasDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
-import { strictObject, z } from '@/shared/api/contract.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-
-const field = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/u)
-/** Whole at any length: one over its limit is kept for the person to shorten. */
-const text = z.string()
-const pending = strictObject({
-  note: text,
-  comments: z.record(field, text),
-  answers: z.record(field, z.union([text, z.boolean(), z.array(z.string().max(64)).max(20)])),
-  changing: z.null(),
-})
 
 export function useAnswerDrafts(item: () => string, questions: () => readonly InputRequestEntry[]) {
   const saved = useTabDraft(item, 'answer')
@@ -30,9 +20,9 @@ export function useAnswerDrafts(item: () => string, questions: () => readonly In
   const store = () => {
     const values: Record<string, string> = {}
     for (const entry of changed()) {
-      const draft = draftFor(entry)
-      if (entry.request.status !== 'pending' || !pending.safeParse(draft).success) return false
-      values[requestIdentity(entry)] = JSON.stringify(draft)
+      const stored = storedDraft(draftFor(entry))
+      if (entry.request.status !== 'pending' || stored === null) return false
+      values[requestIdentity(entry)] = stored
     }
     return saved.write(values)
   }
@@ -53,12 +43,8 @@ export function useAnswerDrafts(item: () => string, questions: () => readonly In
           continue
         }
         if (drafts.value[id]) continue
-        try {
-          const value = pending.safeParse(JSON.parse(cached[id]))
-          if (value.success) drafts.value[id] = value.data
-        } catch {
-          // Corrupt tab state must never prevent opening the original question.
-        }
+        const value = readStoredDraft(cached[id])
+        if (value) drafts.value[id] = value
       }
       if (removed) saved.write(cached)
     },

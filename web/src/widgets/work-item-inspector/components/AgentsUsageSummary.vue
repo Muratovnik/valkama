@@ -481,7 +481,7 @@ const breakdownTitle = computed(() =>
 
 .work-usage-caption {
   color: var(--color-text);
-  font: var(--font-group-heading);
+  font: var(--font-name);
 }
 
 /* A name and its figures: where the drawer has room the figures stand in the summary's columns

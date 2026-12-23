@@ -452,12 +452,11 @@ _DOCUMENT_PAGE = "/doc"
 
 #: The short address of one work item, as an agent writes it to the owner.
 _WORK_ITEM_LINK = "/open"
-#: Where `/open/questions` leads: the shell, with the panel of open questions up. The
-#: page takes the parameter out of the address as it opens the panel, so a reload after
-#: the panel was closed does not bring it back.
+#: Where `/open/questions` leads: the shell, told to open the section of what waits for
+#: an answer. The page puts the section's own address in place of this one.
 _QUESTIONS_ROUTE = "/modules/planning/global?panel=questions"
 #: All a work item link may redirect to: one card in its space, named by the store and
-#: the key, which may also ask for its waiting question, or the panel of questions, on
+#: the key, which may also ask for its waiting question, or the questions that wait, on
 #: this origin. Spelled whole rather than parsed, because a URL parser quietly drops the
 #: line breaks a response header must never carry.
 _CARD_ROUTE = re.compile(

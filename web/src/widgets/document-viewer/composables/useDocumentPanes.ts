@@ -17,6 +17,7 @@ import {
   onBeforeUnmount,
   provide,
   reactive,
+  ref,
   shallowRef,
   watch,
 } from 'vue'
@@ -30,17 +31,14 @@ import type {
 
 import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 
-/** Those that can hold a document beside them, the one that lies over the other first. */
-const SURFACES = ['hub', 'card'] as const
-export type DocumentSurface = (typeof SURFACES)[number]
-
 export function createDocumentPanes(view: DocumentView) {
-  const standing = reactive<Partial<Record<DocumentSurface, PaneFit>>>({})
-  const owner = shallowRef<DocumentSurface | null>(null)
+  /** How the surface that can hold a document stands; null with none on the page. */
+  const standing = shallowRef<PaneFit | null>(null)
+  const owned = ref(false)
 
-  const where = computed<DocumentSurface | 'over' | null>(() => {
+  const where = computed<'beside' | 'over' | null>(() => {
     if (!view.place.value) return null
-    return owner.value && standing[owner.value]?.fits ? owner.value : 'over'
+    return owned.value && standing.value?.fits ? 'beside' : 'over'
   })
   // Before the page changes: the host being left is the one that can say where the reader is.
   watch(where, (next, previous) => {
@@ -48,18 +46,14 @@ export function createDocumentPanes(view: DocumentView) {
   })
 
   function open(target: DocumentPlace) {
-    owner.value = SURFACES.find((surface) => standing[surface]?.active) ?? null
+    owned.value = standing.value?.active ?? false
     view.open(target)
   }
 
-  function stand(surface: DocumentSurface, fit: PaneFit | null) {
-    if (fit) {
-      standing[surface] = fit
-      return
-    }
-    Reflect.deleteProperty(standing, surface)
-    if (owner.value !== surface) return
-    owner.value = null
+  function stand(fit: PaneFit | null) {
+    standing.value = fit
+    if (fit || !owned.value) return
+    owned.value = false
     view.close()
   }
 
@@ -68,8 +62,8 @@ export function createDocumentPanes(view: DocumentView) {
     stand,
     view,
     where,
-    /** Whether a surface answers for how long the document stands. */
-    owned: () => owner.value !== null,
+    /** Whether the surface answers for how long the document stands. */
+    owned: () => owned.value,
   }
 }
 
@@ -91,12 +85,12 @@ export function useDocumentOver(view: DocumentView) {
  * What a surface below the shell needs to hold the document: for its pane slot, and what it
  * hears from it. Without a shell above it there is no document to hold.
  */
-export function useDocumentPane(surface: DocumentSurface, main: () => string) {
+export function useDocumentPane(main: () => string) {
   const panes = inject(PANES, null)
-  onBeforeUnmount(() => panes?.stand(surface, null))
+  onBeforeUnmount(() => panes?.stand(null))
   const { t } = useI18n()
   const pane = computed<OverlayPaneNames | null>(() =>
-    panes?.where.value === surface
+    panes?.where.value === 'beside'
       ? {
           folded: t('documentLinks.viewer.folded'),
           label: t('documentLinks.viewer.label', { title: panes.view.title.value }),
@@ -109,6 +103,6 @@ export function useDocumentPane(surface: DocumentSurface, main: () => string) {
     pane,
     view: panes ? markRaw(panes.view) : null,
     close: () => panes?.view.close(),
-    stand: (fit: PaneFit | null) => panes?.stand(surface, fit),
+    stand: (fit: PaneFit | null) => panes?.stand(fit),
   })
 }

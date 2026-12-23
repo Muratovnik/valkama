@@ -247,6 +247,25 @@ test('as the drawer narrows and widens, the mark is placed again for its width',
   expect(errors).toEqual([])
 })
 
+// The mark takes the next line only where the first has no room for it: on the narrowest phone.
+for (const locale of ['ru', 'en'] as const)
+  for (const width of [1280, 320]) {
+    const at = `${locale} at ${width}`
+
+    test(`${at}: a short author keeps the date on the first line when the wait wraps`, async ({
+      page,
+    }) => {
+      const { thread } = await openAsked(page, locale, width)
+      // The case a mark counted as the name's width would break: the date shares the line.
+      const drawn = await metaOf(thread('Does the import keep').locator('.thread-meta'))
+      expect(drawn.authorLines, at).toBe(1)
+      expect(Math.abs(drawn.timeTop - drawn.authorTop), at).toBeLessThanOrEqual(2)
+      expect(drawn.marks).toHaveLength(1)
+      expect(drawn.placed, at).toBe(true)
+      expect(drawn.followsTime, at).toBe(width === 1280)
+    })
+  }
+
 for (const locale of ['ru', 'en'] as const)
   for (const width of [1280, 390]) {
     const at = `${locale} at ${width}`
@@ -266,19 +285,6 @@ for (const locale of ['ru', 'en'] as const)
           weight: true,
         })
       }
-    })
-
-    test(`${at}: a short author keeps the date on the first line when the wait wraps`, async ({
-      page,
-    }) => {
-      const { thread } = await openAsked(page, locale, width)
-      // The case a mark counted as the name's width would break: the date shares the line.
-      const drawn = await metaOf(thread('Does the import keep').locator('.thread-meta'))
-      expect(drawn.authorLines, at).toBe(1)
-      expect(Math.abs(drawn.timeTop - drawn.authorTop), at).toBeLessThanOrEqual(2)
-      expect(drawn.marks).toHaveLength(1)
-      expect(drawn.placed, at).toBe(true)
-      expect(drawn.followsTime, at).toBe(width === 1280)
     })
 
     test(`${at}: an answered question has no mark, and a reply that asks has one`, async ({

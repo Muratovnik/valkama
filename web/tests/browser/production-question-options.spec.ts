@@ -8,6 +8,7 @@ import type { Locator } from '@playwright/test'
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
 import { box, settledBox } from './editorPage.ts'
+import { firstOnShow, openRequests } from './inboxPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { answerMark, asked, crowdedField, mixedField, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
@@ -289,17 +290,16 @@ test('the list of everything waiting shows it the same way, and again when reope
   await page.setViewportSize({ width: 390, height: 844 })
   await openQuestion(page, [asked({ fields: [crowdedField] })])
   await cardTabClose(page).click()
-  const opener = page.getByRole('button', { name: /^Needs my answer/ })
-  await opener.click()
-  const dialog = page.getByRole('dialog', { name: 'Needs my answer', exact: true })
-  const chosen = dialog.locator('.request-chosen')
-  await dialog.getByRole('radio', { name: 'Option 3', exact: true }).check()
+  const section = await firstOnShow(await openRequests(page))
+  const chosen = section.locator('.request-chosen')
+  await section.getByRole('radio', { name: 'Option 3', exact: true }).check()
   await expect(chosen).toContainText(opening(3))
   await expect(chosen).toContainText('second paragraph')
   await expectNoSilentClipping(page, 'A chosen description in the list at 390px')
-  await dialog.getByRole('button', { name: 'Close questions', exact: true }).click()
-  await opener.click()
-  await expect(dialog.getByRole('radio', { name: 'Option 3', exact: true })).toBeChecked()
+  await page.getByRole('button', { name: /^Close .*Needs my answer/u }).click()
+  await expect(section).toHaveCount(0)
+  await firstOnShow(await openRequests(page))
+  await expect(section.getByRole('radio', { name: 'Option 3', exact: true })).toBeChecked()
   await expect(chosen).toContainText(opening(3))
 })
 

@@ -6,6 +6,7 @@ import {
   analyticsView,
   decisionsView,
   reportModule,
+  requestsView,
   settingsView,
   volumesView,
 } from '@/app/moduleViews.ts'
@@ -18,6 +19,7 @@ import { provideUsageReach } from '@/widgets/work-item-inspector/utils/useWorkIt
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
@@ -49,7 +51,6 @@ const props = defineProps<{
   dialogsSuspended?: boolean
   /** Only the card visible beside this particular board, including its project scope. */
   openCard?: string
-  requestsOpen?: boolean
   suspended?: boolean
 }>()
 const emit = defineEmits<{
@@ -62,8 +63,10 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
-  /** The questions window, asked for by a page: narrowed to the page's scope, or not at all. */
+  /** «Needs my answer», asked for by a page: narrowed to the page's scope, or not at all. */
   'requests': [scope: QuestionScope | null]
+  /** A task's card, asked for by a question on it, with the condition to stand at. */
+  'select': [target: PlanningTarget & { step?: string }]
   'state': [state: Record<string, string | number | boolean>, mode?: 'push' | 'replace']
 }>()
 /**
@@ -76,6 +79,7 @@ provideUsageReach(() =>
 const suspendedDialog = provideOverlayScope(() =>
   Boolean(props.suspended || props.dialogsSuspended),
 )
+const RequestsView = requestsView.component
 const SettingsView = settingsView.component
 const AnalyticsView = analyticsView.component
 const DecisionsView = decisionsView.component
@@ -85,6 +89,9 @@ const cardOverlay = ref<InstanceType<typeof PlanningCardOverlay> | null>(null)
 const analyticsSurface = ref<InstanceType<typeof AnalyticsView> | null>(null)
 const decisionsSurface = ref<InstanceType<typeof DecisionsView> | null>(null)
 const volumesSurface = ref<InstanceType<typeof VolumesView> | null>(null)
+const settingsSurface = ref<InstanceType<typeof SettingsView> | null>(null)
+/** A report with no bar, since it cannot be read for this space, keeps the way to another. */
+const restrictedScope = ref<HTMLElement | null>(null)
 async function refresh(): Promise<SurfaceRefresh> {
   if (planningSurface.value) {
     await planningSurface.value.refresh()
@@ -127,7 +134,7 @@ const reportRestriction = computed(() => {
   )
 })
 const spaceNames = useSpaceNames()
-/** That project's name as the context bar names it, or its id where the space does not offer it. */
+/** That project's name as the scope choice names it, or its id where the space does not offer it. */
 const scopeProjectTitle = computed(() =>
   scopeSpace.value && scopeProject.value
     ? projectName(spaceNames.value, scopeSpace.value, scopeProject.value)
@@ -186,7 +193,13 @@ function forCard(reference: string, show: () => void) {
   const board = planningSurface.value?.forCard(reference)
   return board ? { ...board, show } : null
 }
-const scopeTarget = computed(() => planningSurface.value?.scopeTarget ?? null)
+/** Where the module on show keeps the choice of its space. */
+const scopeTarget = computed(
+  () =>
+    [planningSurface, analyticsSurface, decisionsSurface, volumesSurface, settingsSurface]
+      .map(({ value }) => value?.scopeTarget)
+      .find(Boolean) ?? restrictedScope.value,
+)
 defineExpose({
   keyView: computed(() => planningSurface.value?.keyView),
   suspendedDialog,
@@ -211,7 +224,6 @@ defineExpose({
     :context-loading="contextLoading"
     :primary-write-scope-id="primaryWriteScopeId"
     :question-asked="questionAsked"
-    :requests-open="requestsOpen"
     :state-bytes="stateBytes"
     @question-taken="emit('question-taken')"
     @connection="(state) => emit('connection', state)"
@@ -225,6 +237,18 @@ defineExpose({
   />
 
   <ModuleFrame
+    v-else-if="activeModule === 'requests'"
+    module="requests"
+    :label="moduleTitle"
+  >
+    <RequestsView
+      :primary-scope-id="context?.primary.data_scope_id"
+      @open="(next) => emit('go', next)"
+      @select="(target) => emit('select', target)"
+    />
+  </ModuleFrame>
+
+  <ModuleFrame
     v-else-if="report"
     :key="context?.primary.data_scope_id"
     class="report-frame"
@@ -235,6 +259,7 @@ defineExpose({
       v-if="reportRestriction"
       class="report-restriction"
     >
+      <div ref="restrictedScope" />
       <PlatformStatePanel
         :state="reportRestriction"
         :retryable="false"
@@ -281,6 +306,7 @@ defineExpose({
     :label="moduleTitle"
   >
     <SettingsView
+      ref="settingsSurface"
       :locale="locale"
       :section="stateValue('section', 'general')"
       :query="stateValue('query')"
@@ -315,6 +341,9 @@ defineExpose({
 }
 
 .report-restriction {
-  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  padding: var(--space-4) var(--size-page-gutter) var(--space-4) var(--size-page-inset);
 }
 </style>

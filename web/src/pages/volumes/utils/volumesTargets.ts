@@ -15,7 +15,7 @@
  *
  * Some numbers open nothing, and say why (`reason`): every space has no board of its own, the
  * portfolio standing there instead (`global`). «Waiting for me» counts questions rather than
- * cards, two questions on one card being two, so it opens the questions window in either scope.
+ * cards, two questions on one card being two, so it opens the questions section in either scope.
  * «Commits on no card» shows their list on the page itself (`commits`).
  */
 import { writeWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
@@ -29,7 +29,7 @@ import type { PeriodView } from '@/shared/lib/periodDays.ts'
 
 type Category = (typeof STATE_CATEGORIES)[number]
 
-/** What a number opens: the board, the list, the questions window, or nothing, and why. */
+/** What a number opens: the board, the list, the questions section, or nothing, and why. */
 export type VolumesTarget =
   | { kind: 'board'; route: PlatformRoute }
   | { kind: 'list'; route: PlatformRoute }

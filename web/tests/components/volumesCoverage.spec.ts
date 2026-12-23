@@ -2,7 +2,7 @@
  * What the Volumes page says of what its read covers, against a double of the server's read
  * (`volumesDouble`). The oracle is DESIGN.md «Volumes» and the read's contract
  * (`docs/connection-contract.md`): a source the read could not reach is said over the numbers in
- * the words and with the reason the questions window gives it (`coverage`), and an incomplete
+ * the words and with the reason the questions section gives it (`coverage`), and an incomplete
  * read with no work shows its zeros under them rather than «No work matches these filters»;
  * while a store attached beside the main one holds work (`attached_work`), one line over the
  * goals says the sections under the numbers count the main store's spaces alone, and with no

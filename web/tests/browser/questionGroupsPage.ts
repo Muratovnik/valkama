@@ -6,6 +6,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { firstOnShow } from './inboxPage.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { UNTIL_WORDS } from './untilChoice.ts'
 
@@ -92,6 +93,7 @@ export async function openGroups(
   const entries = prompts.map((prompt) => ofPurpose('triage', { prompt, ...(title && { title }) }))
   const opened = await openKinds(page, entries, width)
   if (height !== undefined) await page.setViewportSize({ width, height })
+  await firstOnShow(opened.section)
   const group = (prompt: string) => {
     const one = opened.record(prompt)
     const findings = one.locator('[data-findings]').getByRole('checkbox')

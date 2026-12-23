@@ -4,6 +4,8 @@
  * dot stands on the middle of the capitals beside it, within half a pixel, and a word trimmed to
  * its capitals keeps all its letters. Every other surface that stands a sign beside words is
  * measured the same way in `production-sign-middle.spec.ts`.
+ * How long a line of its text runs and where its properties stand is
+ * `production-card-reading.spec.ts`.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -198,9 +200,8 @@ for (const locale of ['ru', 'en'] as const) {
     const action = russian ? 'Ответить' : 'Answer'
     for (const blocked of [false, true]) {
       const example = blocked ? 'blocked goal' : 'unblocked task'
-      const mustWrap = !blocked && russian && width === 360
       const mayWrap = width === 360 || (!blocked && russian && width === 390)
-      const expectedWrap = (fits: boolean) => mustWrap || (mayWrap && !fits)
+      const expectedWrap = (fits: boolean) => mayWrap && !fits
 
       test(`a row's name and its value's words share a baseline, ${example}, ${locale} at ${width}px`, async ({
         page,
@@ -225,16 +226,18 @@ for (const locale of ['ru', 'en'] as const) {
         await expect(answer).toHaveAccessibleName(action)
         const { insideValue, fits } = await answer.evaluate((button) => {
           const row = button.closest('.card-row-value')
+          const block = button.closest('.card-facts-block')?.getBoundingClientRect()
           const value = row?.getBoundingClientRect()
           const state = row?.querySelector('.card-state')?.getBoundingClientRect()
           const word = button.querySelector('.card-question-word')
-          if (!row || !value || !state || !word) throw new Error('answer outside the state row')
+          if (!row || !block || !value || !state || !word)
+            throw new Error('answer outside the state row')
           const box = button.getBoundingClientRect()
-          // At 390px the Russian pair can fit exactly. Use the widths and
-          // intended gap, independently of the line the button ended up on.
+          // On a phone the Russian pair can fit exactly. Use the widths, the intended gap and the
+          // room from the value's start to the card's edge, whichever line the button is on.
           const gap = Number.parseFloat(getComputedStyle(row).columnGap)
           return {
-            fits: state.width + gap + box.width <= value.width,
+            fits: value.left + state.width + gap + box.width <= block.right,
             insideValue:
               box.left >= value.left &&
               box.right <= value.right &&

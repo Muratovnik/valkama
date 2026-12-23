@@ -430,7 +430,7 @@ function evidence(attempt: Execution): string {
 .attempt {
   display: grid;
   gap: var(--space-2);
-  padding-top: var(--space-3);
+  padding-top: calc(var(--space-3) - var(--space-hair));
   border-top: 1px solid var(--color-rule);
 }
 

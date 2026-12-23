@@ -51,7 +51,7 @@ defineProps<{
 
 .branch-key-count {
   color: var(--color-text);
-  font: var(--font-count);
+  font: var(--font-line);
   font-variant-numeric: tabular-nums;
 }
 </style>

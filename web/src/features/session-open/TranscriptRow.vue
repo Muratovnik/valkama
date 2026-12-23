@@ -204,7 +204,6 @@ function openChild(event: MouseEvent) {
     <VDisclosure
       v-if="files"
       v-model:open="original"
-      class="transcript-disclosure"
       trailing
     >
       <template #summary>
@@ -242,7 +241,6 @@ function openChild(event: MouseEvent) {
     <VDisclosure
       v-if="hasDetails"
       v-model:open="opened"
-      class="transcript-disclosure"
       trailing
     >
       <template #summary>
@@ -300,6 +298,9 @@ function openChild(event: MouseEvent) {
 </template>
 <style scoped>
 .transcript-row {
+  /* A message is read as a card's text is: its lines stop at the reading line. */
+  --rich-line-limit: var(--size-reading-line);
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
@@ -327,11 +328,7 @@ function openChild(event: MouseEvent) {
 }
 
 .transcript-text {
-  font: var(--font-editor);
-}
-
-.transcript-disclosure {
-  --font-disclosure: var(--font-control);
+  font: var(--font-reading);
 }
 
 .transcript-original {
@@ -347,7 +344,7 @@ function openChild(event: MouseEvent) {
 .transcript-source {
   min-width: 0;
   margin: 0;
-  font: var(--font-note);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -358,7 +355,7 @@ function openChild(event: MouseEvent) {
   gap: var(--space-1) var(--space-3);
   margin: 0 0 var(--space-1);
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .transcript-part {
@@ -366,6 +363,6 @@ function openChild(event: MouseEvent) {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   padding-block-end: var(--space-3);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 </style>

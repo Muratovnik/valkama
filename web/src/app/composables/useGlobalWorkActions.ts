@@ -1,21 +1,14 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
-
-import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 
 import { reviewStep } from '@/entities/work-item/composables/reviewStep.ts'
 
-import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
 /**
- * The shell's ways to work from anywhere: the finder, the questions waiting, and opening a task.
- *
- * The questions window opens on every space's questions, or on those of what a space's board
- * holds, and of its project, when a place narrowed to that scope opens it (`openRequests`); the
- * narrowing lasts until the window closes or another place opens it.
+ * The shell's ways to work from anywhere: the finder, and opening a task.
  *
  * `inPlace` is where the module on show opens a task's card itself, over its page, or null where
  * it does not; a task opened from the finder, the questions or a reference in any text goes
@@ -23,7 +16,6 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
  */
 export function useGlobalWorkActions(
   writeRoute: (route: PlatformRoute) => void,
-  questionsAsked: Readonly<Ref<number>>,
   cardQuestionAsked: Readonly<Ref<boolean | string>>,
   {
     inPlace,
@@ -36,33 +28,11 @@ export function useGlobalWorkActions(
   const finderOpen = ref(false)
   /** What the finder opens searching for; blank opens it on the search it last held. */
   const finderText = ref('')
-  const requestsOpen = ref(false)
-  const requestsReader = ref('')
-  const requestsVisible = computed(() => requestsOpen.value && !requestsReader.value)
-  /** The scope the questions window is narrowed to, or none for every space's. */
-  const requestsScope = ref<QuestionScope | null>(null)
-  const pendingRequestCount = ref<PendingCount | null>(null)
-
   /** A place a surface over the module asks for, which that surface gives way to. */
   function openRoute(route: PlatformRoute, navigate = writeRoute) {
     navigate(route)
     finderOpen.value = false
-    requestsOpen.value = false
   }
-
-  /** Only returning from the conversation resumes the queue without choosing a new scope. */
-  function openRequests(scope: QuestionScope | null = null) {
-    requestsReader.value = ''
-    requestsScope.value = scope
-    requestsOpen.value = true
-  }
-
-  watch(requestsOpen, (open) => {
-    if (!open) {
-      requestsReader.value = ''
-      requestsScope.value = null
-    }
-  })
 
   /** A task's card: over the module on show where it opens one, else on the task's board. */
   const openTarget = (target: PlanningTarget & { step?: string }, navigate = writeRoute) => {
@@ -82,22 +52,9 @@ export function useGlobalWorkActions(
     if (!open) finderText.value = ''
   })
 
-  // Asked before this ran, on the load the address came in with, or any time later.
-  watch(
-    questionsAsked,
-    (asked) => {
-      if (asked === 0) return
-      finderOpen.value = false
-      openRequests()
-    },
-    { immediate: true },
-  )
-
   // The card's question takes the keyboard, which a surface over the card would hold.
   watch(cardQuestionAsked, (asked) => {
-    if (!asked) return
-    finderOpen.value = false
-    requestsOpen.value = false
+    if (asked) finderOpen.value = false
   })
 
   function findShortcut(event: KeyboardEvent) {
@@ -121,12 +78,6 @@ export function useGlobalWorkActions(
     finderOpen,
     finderText,
     findText,
-    requestsOpen,
-    requestsReader,
-    requestsVisible,
-    requestsScope,
-    openRequests,
-    pendingRequestCount,
     openRoute,
     openTarget,
   }

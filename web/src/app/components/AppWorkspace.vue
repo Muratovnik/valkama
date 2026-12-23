@@ -573,15 +573,18 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
             v-for="tab in group.tabs"
             :key="tab.key"
           >
-            <!-- The pinned tab spans the row to stick, so this copy gives its column its width. -->
-            <WorkspaceTabLabel
-              v-if="tab.pinned"
-              class="workspace-pinned-room"
+            <!-- The pinned tab spans the row to stick, and a long one may give way, so this copy
+                 gives the column its width, or the least of it. -->
+            <span
+              v-if="tab.held"
+              class="workspace-tab-room"
               aria-hidden="true"
-              :tab="tab"
+              :class="{ pinned: tab.pinned }"
               :style="{ gridColumn: tab.column }"
               inert
-            />
+            >
+              <WorkspaceTabLabel :tab="tab" />
+            </span>
           </template>
           <template v-if="closable">
             <VButton
@@ -639,7 +642,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
         :inert="!visible(entry.key)"
         :tabs="ids"
         :value="entry.key"
-        :class="{ paired }"
         data-workspace-panel
       >
         <slot
@@ -710,9 +712,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
 <style scoped>
 .app-workspace {
-  --workspace-bar: calc(
-    max(var(--size-control-height-compact), var(--reach-target)) + var(--space-1)
-  );
+  --workspace-bar: calc(max(var(--size-control-height), var(--reach-target)) + var(--space-1));
 
   position: relative;
   flex: 1;
@@ -736,7 +736,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 }
 
 .workspace-current {
-  font-weight: 700;
+  font-weight: 600;
 
   @media (forced-colors: active) {
     outline: var(--size-focus-ring) dashed HighlightText;
@@ -759,15 +759,18 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   }
 }
 
-.workspace-pinned-room {
+/* Clipped rather than hidden: a box that scrolls asks its column for no least width. */
+.workspace-tab-room {
   grid-row: 1;
-  max-inline-size: var(--size-pinned-tab);
+  max-inline-size: var(--size-long-tab);
   padding-inline: var(--space-3) var(--space-document-end);
-  font: var(--font-control);
-  font-size: var(--font-size-dense);
-  font-weight: 700;
-  overflow: hidden;
+  font: var(--font-label);
+  overflow: clip;
   visibility: hidden;
+
+  &.pinned {
+    max-inline-size: var(--size-pinned-tab);
+  }
 }
 
 .workspace-tabs {
@@ -783,7 +786,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     14rem,
     100cqi - 2 * (var(--space-6) + var(--space-8)) - var(--size-scrollbar)
   );
-  --long-tab: minmax(var(--size-long-tab), max-content);
+  --long-tab: minmax(auto, max-content);
 
   /* Every card has a title, and one as long as the strip would leave nothing beside it: on a
      phone half the strip, so the board a card was opened from stays beside it. */
@@ -816,8 +819,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   z-index: 90;
   padding-inline: var(--space-3) var(--space-document-end);
   color: var(--color-text);
-  font: var(--font-control);
-  font-size: var(--font-size-dense);
+  font: var(--font-name);
   background: var(--color-surface-active);
   border-radius: var(--radius-control);
   opacity: 0.97;
@@ -850,10 +852,6 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   isolation: isolate;
   overflow: auto;
   container: main workspace / inline-size;
-
-  &.paired {
-    container-name: main workspace paired;
-  }
 
   /* Keep the scroll container and its measured rows at their real size. A child
      can set visibility back to visible (Vue Flow does this for measured nodes).

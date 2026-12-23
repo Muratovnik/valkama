@@ -1,7 +1,7 @@
 /**
- * The list of everything waiting, read as blocks of questions: each block's head stays at the
- * top of the list while its questions scroll, with the comment on the whole block in it and the
- * task's number as the way to the task. The way from block to block is in the dialog's head
+ * A block of questions on show in «Needs my answer»: its head stays at the top of its pane while
+ * its questions scroll, with the comment on the whole block in it and the task's number as the
+ * way to the task. The way from block to block is in the section's head
  * (`production-question-counter.spec.ts`).
  */
 import { expect } from '@playwright/test'
@@ -11,11 +11,11 @@ import type { InputRequestEntry, InputRequestField } from '@/shared/api/inputReq
 
 import { REVIEW_PROMPT, reviewFields } from '../support/reviewQuestion.ts'
 import { box } from './editorPage.ts'
+import { firstOnShow, openRequests, showQuestion } from './inboxPage.ts'
 import { asked, routeField } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 
-const LIST = /^(?:Needs my answer|Ждут моего ответа)/u
 const field = (id: string, label: string): InputRequestField => ({ ...routeField, id, label })
 const BLOCKS = [
   { id: '88888888-8888-4888-8888-888888888881', title: 'First block', labels: ['Alpha', 'Beta'] },
@@ -44,28 +44,12 @@ async function openList(page: Page, entries: InputRequestEntry[], width: number)
   const opened = await openQuestion(page, entries)
   await page.keyboard.press('Escape')
   await expect(opened.drawer).toHaveCount(0)
-  await page.getByRole('button', { name: LIST }).click()
-  const dialog = page.getByRole('dialog', { name: LIST })
-  await expect(dialog).toHaveCSS('transform', 'none')
-  // Measure only after the list and its final header are drawn.
-  await expect(dialog.locator('.request-card')).toHaveCount(entries.length)
-  const navigation = dialog.getByRole('group', { name: 'Question navigation' })
-  if (entries.length > 1) await expect(navigation).toBeVisible()
-  else {
-    await expect(navigation).toHaveCount(0)
-    await expect(dialog.locator('.request-toolbar .request-status')).toHaveText(
-      'Waiting for an answer: 1',
-    )
-  }
-  const scroller = dialog.locator('.dialog-frame-body')
-  return { ...opened, dialog, scroller }
+  const section = await openRequests(page)
+  // Measure only after the list is drawn.
+  await expect(section.locator('.request-row')).toHaveCount(entries.length)
+  return { ...opened, section, scroller: section.locator('.request-reader') }
 }
 
-/** The block whose title this is. */
-const block = (dialog: Locator, title: string) =>
-  dialog
-    .locator('.request-card')
-    .filter({ has: dialog.page().getByRole('heading', { name: title }) })
 const question = (scope: Locator, label: string) =>
   scope.locator('.request-field').filter({ hasText: label })
 
@@ -78,12 +62,12 @@ async function gap(before: Locator, after: Locator) {
 test('a short question reads continuously from its title to the answer on a phone', async ({
   page,
 }) => {
-  const { dialog } = await openList(
+  const { section } = await openList(
     page,
     [asked({ title: 'Client colors', prompt: 'Needs decision', fields: [routeField] })],
     390,
   )
-  const card = block(dialog, 'Client colors')
+  const card = await showQuestion(section, 'Client colors')
   const title = card.getByRole('heading', { name: 'Client colors' })
   const author = card.locator('.request-meta')
   const prompt = card.locator('.request-prompt')
@@ -96,14 +80,16 @@ test('a short question reads continuously from its title to the answer on a phon
   expect(Math.round(await gap(fields, send))).toBe(12)
 })
 
-/** Measure inside the dialog so its entrance does not count as a list moving. */
+/** Where the list stands in the section, in every frame since the page's first. */
 async function watchListTop(page: Page) {
   await page.addInitScript(() => {
     const tops: number[] = []
     ;(window as unknown as { listTops: number[] }).listTops = tops
     const frame = () => {
-      const body = document.querySelector<HTMLElement>('[role="dialog"] [data-part="dialog-body"]')
-      if (body?.querySelector('[data-request-waiting]')) tops.push(body.offsetTop)
+      const list = document.querySelector<HTMLElement>('.inbox .request-list')
+      const section = list?.closest('.inbox')
+      if (section && list?.querySelector('[data-request-waiting]'))
+        tops.push(list.getBoundingClientRect().top - section.getBoundingClientRect().top)
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
@@ -117,7 +103,7 @@ async function watchListTop(page: Page) {
 
 async function lateList(page: Page) {
   await page.route(/\/assets\/RequestList-[\w-]+\.js$/u, async (route) => {
-    await page.locator('[role="dialog"] .platform-state-panel[aria-busy="true"]').waitFor()
+    await page.locator('.inbox .platform-state-panel[aria-busy="true"]').waitFor()
     await route.continue()
   })
 }
@@ -130,8 +116,9 @@ for (const width of [1280, 390] as const) {
     test(`navigation leaves the list in place ${when} at ${width}`, async ({ page }) => {
       const tops = await watchListTop(page)
       await prepare(page)
-      const { dialog } = await openList(page, blocks(), width)
-      await expect(dialog.getByRole('button', { name: 'Question 1 of 3' })).toBeVisible()
+      const { section } = await openList(page, blocks(), width)
+      const waiting = section.locator('.request-toolbar .request-status')
+      await expect(waiting).toHaveText('Waiting for an answer: 3')
       const positions = await tops()
       expect(positions.length).toBeGreaterThan(0)
       expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(1)
@@ -141,8 +128,8 @@ for (const width of [1280, 390] as const) {
   test(`a block's head stays at the top while its questions scroll, with its comment, at ${width}`, async ({
     page,
   }) => {
-    const { dialog, scroller } = await openList(page, blocks(), width)
-    const third = block(dialog, 'Third block')
+    const { section, scroller } = await openList(page, blocks(), width)
+    const third = await showQuestion(section, 'Third block')
     const head = third.locator('.request-header')
     // The comment on the whole block is named by the block, and no foot holds one.
     const press = head.getByRole('button', {
@@ -151,10 +138,10 @@ for (const width of [1280, 390] as const) {
     })
     await expect(press).toHaveAttribute('data-tooltip', 'Comment on the block of questions')
     await expect(press).toHaveClass(/(?:^|\s)request-note-toggle(?:\s|$)/u)
-    await expect(dialog.locator('.request-foot .request-note-toggle')).toHaveCount(0)
+    await expect(section.locator('.request-foot .request-note-toggle')).toHaveCount(0)
     // The number in the head is the way to the task; no button says it again.
     await expect(head.getByRole('link', { name: /MAIN-264/u })).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Open task' })).toHaveCount(0)
+    await expect(section.getByRole('button', { name: 'Open task' })).toHaveCount(0)
 
     const panel = await box(scroller)
     const last = question(third, 'Zeta')
@@ -181,8 +168,9 @@ for (const width of [1280, 390] as const) {
  * the number, where the browser offers a break after the hyphen.
  */
 test('the task’s number in a block’s head never breaks at its hyphen', async ({ page }) => {
-  const { dialog } = await openList(page, blocks(), 390)
-  const context = block(dialog, 'Third block').locator('.request-context')
+  const { section } = await openList(page, blocks(), 390)
+  const third = await showQuestion(section, 'Third block')
+  const context = third.locator('.request-context')
   await expect(context.getByRole('link', { name: /MAIN-264/u })).toBeVisible()
   const split = await context.evaluate((element) => {
     const line = element as HTMLElement
@@ -206,37 +194,16 @@ test('the task’s number in a block’s head never breaks at its hyphen', async
   expect(split).toEqual([])
 })
 
-test('the next block’s head takes the place of the one before as its block comes up', async ({
+test('a review on show keeps its count under the block’s head and its foot at the bottom', async ({
   page,
 }) => {
-  const { dialog, scroller } = await openList(page, blocks(), 1280)
-  const panel = await box(scroller)
-  const first = block(dialog, 'First block').locator('.request-header')
-  const third = block(dialog, 'Third block').locator('.request-header')
-  await question(block(dialog, 'First block'), 'Beta').evaluate((node) =>
-    node.scrollIntoView({ block: 'start' }),
-  )
-  const stuck = await box(first)
-  expect(Math.abs(stuck.y - panel.y)).toBeLessThan(1)
-  await scroller.evaluate((node) => {
-    node.scrollTop = node.scrollHeight
-  })
-  const next = await box(third)
-  expect(Math.abs(next.y - panel.y)).toBeLessThan(1)
-  // The first block's head left with its block: it stands above the list, out of sight.
-  const gone = await box(first)
-  expect(gone.y + gone.height).toBeLessThanOrEqual(panel.y + 1)
-})
-
-test('a review in the list keeps its count under the block’s head and its foot at the bottom', async ({
-  page,
-}) => {
-  const { dialog, scroller } = await openList(
+  const { section, scroller } = await openList(
     page,
     [asked({ prompt: REVIEW_PROMPT, fields: reviewFields, title: 'Review of the checks' })],
     1280,
   )
-  const card = dialog.locator('.request-card')
+  await firstOnShow(section)
+  const card = section.locator('.request-card')
   await expect(card.locator('.request-point')).toHaveCount(18)
   const panel = await box(scroller)
   await scroller.evaluate((node) => {

@@ -56,7 +56,7 @@ const verdict = computed(() => {
 .volumes-verdict {
   margin: 0;
   color: var(--color-text);
-  font: var(--font-section-title);
+  font: var(--font-heading);
   text-wrap: pretty;
 }
 </style>

@@ -71,6 +71,7 @@ export function requestList(items = [requestEntry()]): InputRequestList {
     total: items.length,
     has_more: false,
     triage_due: [],
+    start_holds: [],
     waiting: waitingOf(items),
   }
 }

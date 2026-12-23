@@ -299,7 +299,7 @@ defineExpose({ takeFocus })
    that decides whether its segments share the label's line. */
 .request-point {
   min-width: 0;
-  padding-block-end: var(--space-2);
+  padding-block-end: calc(var(--space-2) - var(--space-hair));
   border-block-end: 1px solid var(--color-rule);
   container-type: inline-size;
 
@@ -344,11 +344,11 @@ defineExpose({ takeFocus })
   align-content: center;
   align-items: baseline;
   min-width: 0;
-  min-height: var(--size-control-height-compact);
+  min-height: var(--size-control-height);
   padding: 0;
   border: 0;
   color: inherit;
-  font: var(--font-strong);
+  font: var(--font-label);
   text-align: start;
   background: transparent;
   cursor: pointer;
@@ -380,7 +380,7 @@ defineExpose({ takeFocus })
 /* The baseline it lends is the label's line. */
 .request-point-tools {
   grid-area: tools;
-  font: var(--font-strong);
+  font: var(--font-label);
 }
 
 /* The three words share their line, so each is as easy to hit as the others. */
@@ -460,7 +460,7 @@ defineExpose({ takeFocus })
    comment's press takes it (`RequestNoteToggle`). */
 @container overlay (width <= 30rem) {
   .request-point-segments {
-    --size-control-height-compact: var(--size-control-target);
+    --size-control-height: var(--size-control-target);
   }
 
   .request-point-tools {
