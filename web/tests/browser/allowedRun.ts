@@ -39,7 +39,9 @@ import { timedList } from './timedChecks.ts'
  * fewer workers than it asks for; with no room it exits 75 at once
  * in an agent's session, saying why, and waits elsewhere or with `HEAVY_GATE_WAIT=1`. A run
  * under `--list` runs no test, and takes no lease. The command line is read whole, and refused,
- * before the lease is asked for, so a refusal never comes after a wait for room. With
+ * before the lease is asked for, so a refusal never comes after a wait for room. So is the app
+ * built: a build that fails ends the run there, and a good one is kept by the content of its
+ * sources, so neither the run under the lease nor a repeat after exit 75 builds it again. With
  * VALKAMA_BROWSER_STORE naming a store, the configuration narrows the run to the `server` project
  * without saying so, so the run must name it with `--project=server`, or it is refused.
  *
@@ -92,6 +94,8 @@ export interface RunnerIo {
     lease: BrowserLease | null,
     list: string,
   ) => Promise<number>
+  /** Builds the app the run serves, unless it is built already; resolves with the exit code. */
+  prepareApp: () => Promise<number>
   /** A list file's text, or null when there is no such file. */
   readList: (file: string) => string | null
   /** Whether the run is a step `tests/run_record.py run` records (`recordVariable`). */
@@ -341,6 +345,13 @@ export async function runAllowed(argv: readonly string[], io: RunnerIo): Promise
   const left = clipboardSpecs.filter((name) => !specs.includes(name))
   io.say(`${specs.length} spec files; clipboard specs left out: ${left.join(', ') || 'none'}`)
   if (reportProjectSpecs) io.say(`Named project spec files: ${specs.join(', ')}`)
+  if (lease !== null) {
+    const failed = await io.prepareApp()
+    if (failed !== 0) {
+      io.say('No test ran: the app did not build')
+      return failed
+    }
+  }
   const summary = fileURLToPath(new URL('runSummary.ts', import.meta.url))
   const list = io.writeList(specs)
   const projectFlags = request.projects.map((name) => `--project=${name}`)
@@ -441,6 +452,12 @@ export const realIo: RunnerIo = {
     })
   },
   configuration: loadConfiguration,
+  // In a process of its own, because Vite sets NODE_ENV in the one it builds in.
+  prepareApp: () =>
+    spawnInherited(
+      [process.execPath, fileURLToPath(new URL('prepareBrowserApp.ts', import.meta.url))],
+      { cwd: web, env: process.env },
+    ),
   readList: (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null),
   recorded: () => Boolean(process.env[recordVariable]),
   say: (line) => process.stdout.write(`${line}\n`),

@@ -18,6 +18,10 @@ ports from 4174 up unless `VALKAMA_BROWSER_PORT` names the harness port, whose n
 port the app takes. Runs can therefore go at once, also in one checkout.
 The app builds into the checkout's ignored `web/test-results/browser-bundles`.
 It reuses a bundle when the build inputs match and the output passes verification.
+`npm run test:browser:allowed` builds before it asks the gate for room, so a run
+waiting for its turn, or repeated after exit 75, already has its bundle. It tests the
+sources as they are when it starts: a change made during the wait is built and
+tested. To keep editing `web/src` while a run waits, use `browser-at` below.
 `web/test-results/<port>/app.txt` records the verified bundle for this run. Traces
 go into `web/test-results/<port>/results`. Playwright empties `results` when the
 next run on its port starts and

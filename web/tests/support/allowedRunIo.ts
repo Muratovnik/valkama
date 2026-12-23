@@ -56,9 +56,11 @@ export function runner(
       _list: string,
     ) => Promise.resolve(0),
   )
+  const prepareApp = vi.fn(() => Promise.resolve(0))
   const io: RunnerIo = {
     configuration: () => Promise.resolve({ projects: store ? [server] : projects, workers: 8 }),
     playwright,
+    prepareApp,
     readList: (file) => lists[file] ?? null,
     recorded: () => recorded,
     say: (line) => said.push(line),
@@ -69,5 +71,5 @@ export function runner(
       return 'list.txt'
     },
   }
-  return { io, playwright, said, written }
+  return { io, playwright, prepareApp, said, written }
 }

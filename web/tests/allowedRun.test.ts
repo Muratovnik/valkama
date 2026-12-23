@@ -257,6 +257,24 @@ describe('the allowed browser run', () => {
     expect(listed.playwright.mock.calls[0]?.[2]).toBeNull()
   })
 
+  it('builds the app before it asks for the lease, and for --list builds nothing', async () => {
+    const run = runner()
+    expect(await runAllowed([], run.io)).toBe(0)
+    expect(run.prepareApp).toHaveBeenCalledOnce()
+    expect(run.prepareApp).toHaveBeenCalledBefore(run.playwright)
+
+    const listed = runner()
+    expect(await runAllowed(['--list'], listed.io)).toBe(0)
+    expect(listed.playwright).toHaveBeenCalledOnce()
+    expect(listed.prepareApp).not.toHaveBeenCalled()
+
+    const broken = runner()
+    broken.prepareApp.mockResolvedValue(3)
+    expect(await runAllowed([], broken.io)).toBe(3)
+    expect(broken.playwright).not.toHaveBeenCalled()
+    expect(broken.said).toContain('No test ran: the app did not build')
+  })
+
   it('refuses --with-clipboard on a spec that is not a clipboard one', async () => {
     const { io, playwright } = runner()
     expect(await runAllowed(['--with-clipboard=ui-buttons.spec.ts'], io)).not.toBe(0)
