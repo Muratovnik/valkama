@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   harnessPortFor,
+  harnessPorts,
   portVariable,
   reserveBrowserPorts,
   settleHarnessPort,
@@ -35,6 +36,13 @@ describe('the browser ports', () => {
     expect([first[portVariable], second[portVariable]]).toEqual(ports.map(String))
     // A server or a worker of the first run reads its port instead of picking another.
     expect(await settleHarnessPort({ ...first })).toBe(ports[0])
+  })
+
+  it('offers no run a port that a browser refuses to open', () => {
+    const served = harnessPorts.flatMap((port) => [port, port + 1])
+    // The pairs around the refused port are offered, so the range did reach it.
+    expect(served).toEqual(expect.arrayContaining([4174, 4187, 4192]))
+    expect(served).not.toContain(4190)
   })
 
   it('gives concurrent automatic runs distinct free pairs and skips an occupied app port', async () => {

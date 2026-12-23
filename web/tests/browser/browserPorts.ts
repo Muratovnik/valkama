@@ -4,6 +4,15 @@ import { createServer } from 'node:net'
 export const portVariable = 'VALKAMA_BROWSER_PORT'
 const defaultPort = 4174
 const availablePairs = 64
+/** The one port of the range `fetch` and Chromium refuse to open (the Fetch standard's blocked
+ * ports): a run given it as the app's port failed before its first test with «bad port». */
+const refusedPort = 4190
+
+/** The harness ports an automatic run may take, first to last; the app's is the next one up. */
+export const harnessPorts = Array.from(
+  { length: availablePairs },
+  (_, pair) => defaultPort + pair * 3,
+).filter((port) => port !== refusedPort && port + 1 !== refusedPort)
 
 export function harnessPortFor(environment: NodeJS.ProcessEnv): number {
   return Number(environment[portVariable] ?? defaultPort)
@@ -49,8 +58,7 @@ async function isFree(port: number): Promise<boolean> {
 /** Hold the third port while Playwright owns the first two. Concurrent automatic
  * runs cannot select the same pair, and an exited runner leaves no reservation. */
 export async function reserveBrowserPorts(): Promise<{ lease: Server; port: number } | null> {
-  for (let pair = 0; pair < availablePairs; pair += 1) {
-    const port = defaultPort + pair * 3
+  for (const port of harnessPorts) {
     const lease = await listen(port + 2)
     if (!lease) continue
     let available = false
