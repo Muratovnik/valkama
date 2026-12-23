@@ -4603,6 +4603,9 @@ no longer fit, show the selected pane and keep the other's position. Closing the
 returns to the same conversation. Keep addresses, session identifiers and draft text out of
 the pane's browser history entry.
 
+A tab is as wide as its label. A strip short of room narrows a long label's tab first, to 14rem
+at the least, and it ends in an ellipsis with the whole words in its hint. Held at 14rem from
+the start, «Analytics · AW» stood beside 90px of nothing.
 The board tab identifies its space in both single and split views. Keep one space
 and project button beside the filter. Its dialog offers the usual selectors, actions
 on the selected space and a separate way to create a space. Keep the context bar

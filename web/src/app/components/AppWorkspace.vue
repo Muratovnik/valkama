@@ -573,15 +573,18 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
             v-for="tab in group.tabs"
             :key="tab.key"
           >
-            <!-- The pinned tab spans the row to stick, so this copy gives its column its width. -->
-            <WorkspaceTabLabel
-              v-if="tab.pinned"
-              class="workspace-pinned-room"
+            <!-- The pinned tab spans the row to stick, and a long one may give way, so this copy
+                 gives the column its width, or the least of it. -->
+            <span
+              v-if="tab.held"
+              class="workspace-tab-room"
               aria-hidden="true"
-              :tab="tab"
+              :class="{ pinned: tab.pinned }"
               :style="{ gridColumn: tab.column }"
               inert
-            />
+            >
+              <WorkspaceTabLabel :tab="tab" />
+            </span>
           </template>
           <template v-if="closable">
             <VButton
@@ -757,13 +760,18 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
   }
 }
 
-.workspace-pinned-room {
+/* Clipped rather than hidden: a box that scrolls asks its column for no least width. */
+.workspace-tab-room {
   grid-row: 1;
-  max-inline-size: var(--size-pinned-tab);
+  max-inline-size: var(--size-long-tab);
   padding-inline: var(--space-3) var(--space-document-end);
   font: var(--font-label);
-  overflow: hidden;
+  overflow: clip;
   visibility: hidden;
+
+  &.pinned {
+    max-inline-size: var(--size-pinned-tab);
+  }
 }
 
 .workspace-tabs {
@@ -779,7 +787,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     14rem,
     100cqi - 2 * (var(--space-6) + var(--space-8)) - var(--size-scrollbar)
   );
-  --long-tab: minmax(var(--size-long-tab), max-content);
+  --long-tab: minmax(auto, max-content);
 
   /* Every card has a title, and one as long as the strip would leave nothing beside it: on a
      phone half the strip, so the board a card was opened from stays beside it. */
