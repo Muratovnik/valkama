@@ -71,6 +71,47 @@ describe('notification delivery on a work item', () => {
   it.each([
     [
       'en',
+      'Notification delivery: not confirmed',
+      'Notification delivery: not confirmed for everyone',
+      'No confirmation that the text was handed over',
+      'but the agent replied',
+    ],
+    [
+      'ru',
+      'Доставка уведомления: подтверждения нет',
+      'Доставка уведомления: подтверждена не всем',
+      'Нет подтверждения, что текст передан',
+      'но агент ответил',
+    ],
+  ] as const)(
+    'names a recipient nothing confirms, and its reply apart, in %s',
+    async (locale, none, partial, line, replied) => {
+      i18n.global.locale.value = locale
+      const waiting = {
+        reference: 'MAIN-42',
+        name: 'claude',
+        session: 'silent-session',
+        replied: false,
+      }
+      const card = mount(NoticeDelivery, {
+        global: { plugins: [i18n] },
+        props: { unconfirmed: [waiting] },
+      })
+      expect(card.get('button[aria-expanded]').text()).toBe(none)
+      expect(card.findAll('li').map((row) => row.text())).toEqual([
+        `${line} · MAIN-42 · claude · silent-session`,
+      ])
+      await card.setProps({ receipts: [receipt], unconfirmed: [{ ...waiting, replied: true }] })
+      expect(card.get('button[aria-expanded]').text()).toBe(partial)
+      expect(card.findAll('li')).toHaveLength(2)
+      expect(card.findAll('li')[1]?.text()).toContain(replied)
+      card.unmount()
+    },
+  )
+
+  it.each([
+    [
+      'en',
       'Could not queue',
       'Share the work item link',
       'It is unclear',
