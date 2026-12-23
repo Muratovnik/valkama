@@ -18,7 +18,7 @@ from unittest import mock
 
 from server import atomic_files, cli, launcher
 from tests import RunKeyDouble
-from tests.test_launcher import commit, make_checkout
+from tests.test_launcher import commit, copy_checkout
 
 PORT = 8673
 _FOREIGN_COMMAND = r'"C:\Tools\other.exe" --start'
@@ -46,7 +46,7 @@ class OnDemandCase(unittest.TestCase):
             paths.isabs.side_effect = absolute
             paths.join.side_effect = join
             self.enterContext(mock.patch.object(launcher, "ntpath", paths))
-        self.checkout = make_checkout(self.root / "checkout")
+        self.checkout = copy_checkout(self, self.root / "checkout")
         self.directory = self.root / "bin"
         self.releases = self.root / "releases"
         self.python = self.make_interpreter(self.root / "python")
