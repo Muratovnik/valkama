@@ -209,6 +209,7 @@ DESKTOP_READS = (
 SERVER_READS = (
     "server/",
     "valkama.py",
+    "tests/bundle_server.py",
     "windows/tray.ps1",
     "windows/valkama.ico",
     "windows/toast.cs",

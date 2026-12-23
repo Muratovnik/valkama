@@ -44,6 +44,10 @@ const testIgnore = clipboardIgnore(process.env)
 const production = /(?:^|[\\/])production-(?!locale\.)[a-z0-9-]+\.spec\.ts$/
 const inEnglish = { ...devices['Desktop Chrome'], baseURL: app, locale: 'en-US' }
 
+// Before the first spec: this run's directory of kept files (`keptShots.ts`), and the
+// app port serving the bundle this run prepared by content.
+const globalSetup = [join(specs, 'keptShots.setup.ts'), join(specs, 'servedApp.setup.ts')]
+
 // A failed run names the heavy runs going as it ends; a `--reporter` given on the
 // command line replaces both, as the suite runner's does.
 const reporter: ReporterDescription[] = [['line'], [join(specs, 'lockHolderReporter.ts')]]
@@ -61,8 +65,7 @@ export default store
       testDir: specs,
       testIgnore,
       outputDir,
-      // Before the first spec: this run's directory of kept files (`keptShots.ts`).
-      globalSetup: join(specs, 'keptShots.setup.ts'),
+      globalSetup,
       fullyParallel: false,
       retries: 0,
       reporter,
@@ -79,9 +82,8 @@ export default store
       ],
       webServer: {
         ...appServer,
-        // The real server serves the tracked `dist/` and no other directory, so this
-        // branch still runs the release build there.
-        command: `npm run build && "${python}" ../valkama.py serve --port ${appPort}`,
+        // The real server over the bundle this run prepared, not over the tracked `dist/`.
+        command: `node tests/browser/serveBrowserApp.ts "${python}" ../tests/bundle_server.py {dist} serve --port ${appPort}`,
         env: storeEnvironment(store),
       },
     })
@@ -89,9 +91,7 @@ export default store
       testDir: specs,
       testIgnore,
       outputDir,
-      // Before the first spec: this run's directory of kept files (`keptShots.ts`), and the
-      // app port serving the bundle this run prepared by content.
-      globalSetup: [join(specs, 'keptShots.setup.ts'), join(specs, 'servedApp.setup.ts')],
+      globalSetup,
       fullyParallel: false,
       retries: 0,
       reporter,

@@ -35,6 +35,17 @@ export interface PreparedIndex {
   writtenAt: number
 }
 
+/** What the real server writes the digest of its files over in the page it answers. */
+const digestMark = '__VALKAMA_STATIC_SHA256__'
+
+/** The page as it was built: the digest the real server wrote in it taken back out. */
+function withoutDigest(served: string, built: string): string {
+  const at = built.indexOf(digestMark)
+  return at < 0 || !/^[0-9a-f]{64}/.test(served.slice(at))
+    ? served
+    : served.slice(0, at) + digestMark + served.slice(at + 64)
+}
+
 /**
  * Why the app port does not serve the bundle this run verified, or null when it does.
  * The receipt must be fresh even when the bundle itself is reused by content.
@@ -46,7 +57,7 @@ export function staleAppReason(
 ): string | null {
   if (prepared.writtenAt < runStartedAt)
     return `${bundleReceipt} was written before this run started: the bundle was not verified`
-  if (served !== prepared.html)
+  if (withoutDigest(served, prepared.html) !== prepared.html)
     return `port ${appPort} serves a different index.html from the bundle in ${bundleReceipt}`
   return null
 }

@@ -55,7 +55,9 @@ class ThisCheckoutTests(unittest.TestCase):
                 path = target.relative_to(ROOT).as_posix()
                 in_store = source.name == "playwright.config.ts" and start < climb.start() < end
                 found.setdefault(path, set()).add("with a store" if in_store else source.name)
-        self.assertEqual({"with a store"}, found.get("valkama.py"), "the configuration starts it")
+        self.assertEqual(
+            {"with a store"}, found.get("tests/bundle_server.py"), "the configuration starts it"
+        )
         self.assertIn(record_chain.BROWSER_READS[0], found, "a production spec renders it")
         for path, named_by in found.items():
             with self.subTest(path=path, sources=sorted(named_by)):

@@ -30,8 +30,8 @@ each test wrote into its output directory and every body attachment into
 `web/test-results/<port>/shots/<run>/`, named `<spec>__<name>`; the ten newest
 runs of a port keep theirs, and a run's end says where its files are. A shot taken
 only when `VALKAMA_SHOT_DIR` names a folder goes there by `requestedShot`, under
-the same `<spec>__` prefix. The `server-` specs, run with `VALKAMA_BROWSER_STORE`, are
-the exception: the Python server serves `web/dist` alone, so they build there.
+the same `<spec>__` prefix. The `server-` specs, run with `VALKAMA_BROWSER_STORE`,
+take the same kept bundle: `tests/bundle_server.py` starts the Python server over it.
 Each command below runs in `web/`:
 
 - Chosen Vitest files: `npm run test:unit:files -- <file> ...`, or from the
@@ -394,11 +394,9 @@ runs of its kind and size used, beside others while the machine has room.
 The web scripts lease `web-eslint` for the ESLint passes of `lint:js` and
 `format`, sized by their threads, and `web-vue-tsc` for `typecheck`, also when `build` starts it: one
 lease covers the native TypeScript pass and the Vue pass after it. The build
-releases that lease before Vite starts. The server browser
-build runs under its existing browser lease, which reserves for the preceding
-build. Help, version and other short CLI queries go direct. To check a specific
-ESLint file or TypeScript project, run `npx eslint FILE` or `npx vue-tsc -p PROJECT`
-from `web/`.
+releases that lease before Vite starts. Help, version and other short CLI
+queries go direct. To check a specific ESLint file or TypeScript project, run
+`npx eslint FILE` or `npx vue-tsc -p PROJECT` from `web/`.
 
 `npm run lint:js` alone, the run to repeat while editing, keeps ESLint's cache in
 the checkout's `.cache/eslint` and judges again only the files that changed. The
