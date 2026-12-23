@@ -262,8 +262,13 @@ for (const { width, locale } of CASES) {
     requests.entries.push(recommending('A block asked meanwhile', 'Tray delivery adapter'))
     await readAgain(page)
     await expect(rowOf(section, 'A block asked meanwhile')).toHaveCount(1)
-    // The answer still out is still what the person chose.
+    // The answer still out is still what the person chose. The reader has gone to the menu, so the
+    // question stays on show once its answer lands.
     await expect(chosenIn(first)).toBeChecked()
+    await inboxMenu(section).click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(first).toHaveAttribute('aria-busy', 'true')
     await expect(chosenIn(first)).toBeChecked()
     write.settle()

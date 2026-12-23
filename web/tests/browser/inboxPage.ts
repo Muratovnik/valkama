@@ -69,7 +69,7 @@ const TABS = {
   news: /^(?:New|Новое)(?: |$)/u,
 } as const
 
-type Choice = 'kind' | 'space' | 'view'
+type Choice = 'kind' | 'space'
 
 export const inboxTab = (section: Locator, tab: keyof typeof TABS) =>
   section.getByRole('tab', { name: TABS[tab] })
