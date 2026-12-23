@@ -1931,6 +1931,28 @@ class ThroughTheCommandTests(Workspace):
         copied = self.home / "AppData" / "Local" / "Valkama" / "projects.json"
         self.assertEqual(b"{}", copied.read_bytes())
 
+    def bundle(self, name: str) -> Path:
+        """A bundle whose page says `name`."""
+
+        directory = self.root / name
+        directory.mkdir()
+        (directory / "index.html").write_text(f"<title>{name}</title>", encoding="utf-8")
+        return directory
+
+    def page(self, port: int) -> str:
+        address = f"127.0.0.1:{port}"
+        with contextlib.closing(http.client.HTTPConnection(address, timeout=10)) as connection:
+            connection.request("GET", "/", headers={"Origin": f"http://{address}"})
+            return connection.getresponse().read().decode("utf-8")
+
+    def test_the_bundle_named_is_served_in_place_of_the_tracked_one(self) -> None:
+        served = self.served(
+            *quietly(lambda: isolated.start(self.out, None, bundle=self.bundle("built")))
+        )
+
+        self.assertIn("<title>built</title>", self.page(served["port"]))
+        self.assertEqual(200, self.get(served["port"], "/api/modules"))
+
     def get_json(self, port: int, path: str) -> dict:
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         try:

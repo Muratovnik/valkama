@@ -1,7 +1,7 @@
 """Run the gates, or a server, inside a throwaway profile.
 
     python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty] [--keep-going]
-    python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE]]
+    python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE]] [--build]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
     python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
     python tests/isolated.py stop --out DIR
@@ -48,6 +48,9 @@ Each rule here is a way a hand-written wrapper went wrong:
   directory of the task it was first written for.
 - `serve` says when the committed `web/dist` it serves is behind `web/src`. A
   browser check once took screenshots of a bundle ten commits behind its sources.
+- `serve --build` builds `web/src` into the stand's own directory and serves that. A
+  build into the tracked `web/dist` changed the tree a record of a run had hashed, and
+  the record no longer held.
 - The `unittest` step runs under a lease at the machine's heavy-process gate,
   through `tests/heavy_gate.py`, for its own duration and no longer, as the kind
   `tests/parallel.py` takes, wanting the processes it runs by default, so the
@@ -138,6 +141,8 @@ STOP = "serve.stop"
 CONFIG = "serve-config.json"
 SUMMARY = "gates.txt"
 SUPERVISE = "supervise"
+#: The bundles a stand serves in place of `web/dist`, removed when it stops.
+BUNDLES = "bundles"
 PROFILE_ENV = "env.json"
 PROFILE_SCRIPT = "env.ps1"
 #: The installed Host Runtime, which a rehearsal of the transition installs into.
@@ -748,9 +753,26 @@ def bundle_warning(root: Path) -> str | None:
         return None
     return (
         f"warning: the server will serve {BUNDLE}, which may be older than its sources: {lag}."
-        " Run `npm run build` in web before a browser check against it; a build that"
-        f" leaves {BUNDLE} as committed means those changes do not reach the bundle."
+        " Give `--build` to serve these sources, built outside the tracked bundle."
     )
+
+
+def build_bundle(out: Path) -> Path:
+    """Build the sources of `web/` into the stand's own directory."""
+
+    web = ROOT / "web"
+    refusal = modules_refusal(web)
+    if refusal is not None:
+        raise ServeError(refusal)
+    target = out / BUNDLES / "built"
+    log = out / LOGS / "build.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    vite = ["node", "node_modules/vite/bin/vite.js", "build"]
+    argv = [*vite, "--outDir", str(target), "--emptyOutDir"]
+    code = _run_step(Run("build", argv, web), log, os.environ)
+    if code != 0:
+        raise ServeError(f"the build of web/src exited with code {code}: {_tail(log)}; see {log}")
+    return target
 
 
 # --- serve -------------------------------------------------------------------
@@ -930,6 +952,13 @@ def migrate_copy(home: Path, logs: Path) -> bool:
     return True
 
 
+def _serve_command(bundle: Path | None) -> list[str]:
+    """The server on a port of its own choosing, with `bundle` in place of `web/dist`."""
+
+    program = ["valkama.py"] if bundle is None else ["tests/bundle_server.py", str(bundle)]
+    return [sys.executable, *program, "serve", "--port", "0"]
+
+
 def supervise(
     out: Path,
     source: Path | None,
@@ -938,6 +967,7 @@ def supervise(
     registry: Sequence[Path] | None = None,
     *,
     seed: bool = False,
+    bundle: Path | None = None,
 ) -> None:
     """Own one server from start to cleanup; the last thing written says how it went.
 
@@ -945,7 +975,8 @@ def supervise(
     `~/.valkama/config.json`: the caller's `VALKAMA_*` never reach the server.
     `registry` names the project registry's files a store copy brings along; with
     none named, it is the one this process's environment names (`registry_named`),
-    which is the environment `start` was given.
+    which is the environment `start` was given. `bundle` is served in place of
+    `web/dist`.
     """
 
     home, stop_file = out / HOME, out / STOP
@@ -986,7 +1017,7 @@ def supervise(
                 )
             if seeded.returncode:
                 raise ServeError(f"browser fixture exited with {seeded.returncode}; see seed.log")
-        argv = command or [sys.executable, "valkama.py", "serve", "--port", "0"]
+        argv = command or _serve_command(bundle)
         with log.open("wb") as output:
             # A tree `stop_process_tree` ends whole: on Windows a Job Object, which
             # does not kill on close, so the server outlives a supervisor that dies.
@@ -1067,6 +1098,7 @@ def _occupied(out: Path) -> str | None:
 def _clear_state(out: Path) -> None:
     (out / STATE).unlink(missing_ok=True)
     (out / STOP).unlink(missing_ok=True)
+    remove_tree(out / BUNDLES)
 
 
 def start(
@@ -1077,6 +1109,7 @@ def start(
     *,
     registry: Sequence[Path] | None = None,
     seed: bool = False,
+    bundle: Path | None = None,
 ) -> int:
     """Start a supervisor, wait until it says how the start went, and return.
 
@@ -1086,6 +1119,7 @@ def start(
     package `tests` (`registry_files`). With none named it is the one the
     supervisor's `LOCALAPPDATA` names, so a caller with a registry of its own can
     name it there instead. `config` is the server's configuration file, by setting.
+    The rest is as `supervise` takes it.
     """
 
     occupied = _occupied(out)
@@ -1100,6 +1134,8 @@ def start(
             argv += ["--registry", str(found)]
     if seed:
         argv.append("--seed")
+    if bundle is not None:
+        argv += ["--bundle", str(bundle)]
     if config is not None:
         settings = out / CONFIG
         settings.write_text(json.dumps(dict(config)), encoding="utf-8", newline="\n")
@@ -1508,6 +1544,11 @@ def _parser() -> argparse.ArgumentParser:
             " only read, and the copy is written to and migrated like a real store"
         ),
     )
+    serve_command.add_argument(
+        "--build",
+        action="store_true",
+        help=f"serve web/src as it is now, built into DIR and not into the tracked {BUNDLE}",
+    )
     browser_command = commands.add_parser(
         "browser-at", help="run committed browser specs against another revision"
     )
@@ -1536,6 +1577,7 @@ def _parser() -> argparse.ArgumentParser:
     supervise_data = supervise_command.add_mutually_exclusive_group()
     supervise_data.add_argument("--store-copy")
     supervise_data.add_argument("--seed", action="store_true")
+    supervise_command.add_argument("--bundle", type=Path)
     supervise_command.add_argument("--config", type=Path)
     supervise_command.add_argument("--registry", action="append", type=Path)
     for command in commands.choices.values():
@@ -1582,16 +1624,41 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.command == "stop":
         return stop(out)
     if options.command == SUPERVISE:
-        supervise(out, source, config=options.config, registry=options.registry, seed=options.seed)
+        supervise(
+            out,
+            source,
+            config=options.config,
+            registry=options.registry,
+            seed=options.seed,
+            bundle=options.bundle,
+        )
         return 0
-    warning = bundle_warning(ROOT)
+    return serve(options, out, source)
+
+
+def serve(options: argparse.Namespace, out: Path, source: Path | None) -> int:
+    """Prepare the bundle and start the stand."""
+
+    # Before the build, whose directory a recorded server may be reading.
+    occupied = _occupied(out)
+    if occupied is not None:
+        _say(occupied)
+        return 1
+    warning = None if options.build else bundle_warning(ROOT)
     if warning is not None:
         _say(warning)
+    try:
+        bundle = build_bundle(out) if options.build else None
+    except (OSError, ServeError) as error:
+        remove_tree(out / BUNDLES)
+        _say(f"serve failed: {error}")
+        return 1
     return start(
         out,
         source,
         registry=registry_files() if source is not None else (),
         seed=options.seed,
+        bundle=bundle,
     )
 
 

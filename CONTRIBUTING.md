@@ -117,6 +117,9 @@ commit first, or give `--allow-dirty`.
 # and prints the address, the port and the process id.
 .venv/Scripts/python tests/isolated.py serve --out tmp/serve
 
+# The same with web/src as it is now, built outside the tracked web/dist.
+.venv/Scripts/python tests/isolated.py serve --out tmp/serve --build
+
 # The same, serving a read-only copy of the store you run on, or of SOURCE.
 .venv/Scripts/python tests/isolated.py serve --out tmp/serve --store-copy [SOURCE]
 

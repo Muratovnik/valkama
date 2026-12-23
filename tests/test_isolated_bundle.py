@@ -119,7 +119,7 @@ class BundleLagTests(BundleCase):
         self.assertIn(self.bundle, lag)
         warning = isolated.bundle_warning(self.repo)
         assert warning is not None
-        self.assertIn("npm run build", warning)
+        self.assertIn("--build", warning)
 
     def test_uncommitted_source_changes_warn(self) -> None:
         cases = {
@@ -188,6 +188,70 @@ class ServeTests(BundleCase):
 
     def test_serve_says_nothing_of_a_bundle_that_matches(self) -> None:
         self.assertNotIn("warning", self.serve())
+
+
+#: Stands where Vite does: it empties the directory `--outDir` names, or the tracked one
+#: without it, and writes the page there from the sources.
+VITE = """\
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+const at = process.argv.indexOf('--outDir')
+const out = at < 0 ? 'dist' : process.argv[at + 1]
+const source = readFileSync('src/main.ts', 'utf8')
+if (source.includes('broken')) { console.error('src/main.ts does not parse'); process.exit(1) }
+rmSync(out, { recursive: true, force: true })
+mkdirSync(out, { recursive: true })
+writeFileSync(`${out}/index.html`, source)
+"""
+
+
+class PreparedBundleCase(BundleCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.write("web/node_modules/vite/bin/vite.js", VITE)
+        self.write("web/package.json", '{"type": "module"}\n')
+        self.write(".gitignore", "node_modules/\n")
+        self.commit("chore: the build tool")
+        self.out = self.root / "out"
+
+    def prepare(self, *arguments: str) -> tuple[int, str, mock.Mock]:
+        """`serve` with everything it does before the stand starts, and the start recorded."""
+
+        output = io.StringIO()
+        with (
+            mock.patch.object(isolated, "ROOT", self.repo),
+            mock.patch.object(isolated, "modules_refusal", return_value=None),
+            mock.patch.object(isolated, "start", return_value=0) as start,
+            contextlib.redirect_stdout(output),
+        ):
+            code = isolated.main(["serve", "--out", str(self.out), *arguments])
+        return code, output.getvalue(), start
+
+
+class BuiltBundleTests(PreparedBundleCase):
+    """`serve --build`: the sources as they are, served without a write to the tracked bundle."""
+
+    def test_the_build_is_served_from_the_stand_and_the_tree_stays_as_it_was(self) -> None:
+        self.write("web/src/main.ts", "mount(changed)\n")
+        before = self.git("status", "--porcelain")
+
+        code, said, start = self.prepare("--build")
+
+        self.assertEqual(0, code, said)
+        bundle = start.call_args.kwargs["bundle"]
+        self.assertTrue(bundle.is_relative_to(self.out))
+        self.assertEqual("mount(changed)\n", (bundle / "index.html").read_text("utf-8"))
+        self.assertEqual(before, self.git("status", "--porcelain"))
+        self.assertNotIn("warning", said)
+
+    def test_a_failed_build_starts_no_stand_and_says_why(self) -> None:
+        self.write("web/src/main.ts", "broken\n")
+
+        code, said, start = self.prepare("--build")
+
+        self.assertEqual(1, code)
+        self.assertIn("src/main.ts does not parse", said)
+        start.assert_not_called()
+        self.assertFalse((self.out / isolated.BUNDLES).exists())
 
 
 if __name__ == "__main__":
