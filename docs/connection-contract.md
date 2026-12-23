@@ -554,6 +554,9 @@ variants, comments and note:
 
 - `The owner approved the proposal: put it off until 2027-02-01.`
 - `The owner approved the proposal: take the goal on, to start only on the owner's word.`
+- `The owner approved the proposal: move the task to blocked.` A task the agent asked to
+  move under a goal reads `move the task into the goal`, and one it filed there `take the
+  task on in the goal`.
 - `The owner approved the proposal with a change: put off 2 of 3 items until 2027-03-01,
   not until 2027-02-01; left out, back to triage: MAIN-14.`
 - `The owner decided otherwise: the proposal was to put it off until 2027-02-01, the owner

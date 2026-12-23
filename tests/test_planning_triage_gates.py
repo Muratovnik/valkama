@@ -337,6 +337,33 @@ class TaskInGoalTests(SettingHarness):
         ).fetchall()
         self.assertIn(TO_CHECK, str(asked["prompt"]))
 
+    def test_the_owners_answer_names_the_move_the_agent_asked_for(self) -> None:
+        approved = self.waiting("A task that waits for a supplier")
+        refused = self.waiting("A task nobody needs")
+        entering = self.filed("Ready outside the goal", by=calls.browser())
+        self.at(participation.MANUAL)
+        block = {"state": "blocked", "reason": REASON}
+        asked = [
+            self.tool("apply_work_item_changes", id=approved, transition=block),
+            self.tool("apply_work_item_changes", id=refused, transition=block),
+            self.tool("apply_work_item_changes", id=entering, update={"parent": self.goal}),
+        ]
+        questions = [str(answer["waits_for_owner"]["question"]) for answer in asked]
+        for question, choice in zip(questions, ("do", "drop", "do"), strict=True):
+            self.answer(question, choice)
+        self.assertEqual(("blocked", "inherited"), self.where(approved))
+        self.assertEqual("cancelled", self.where(refused)[0])
+        self.assertEqual(self.item_id(self.goal), self.card(entering)["parent_id"])
+        self.assertEqual(
+            [
+                "The owner approved the proposal: move the task to blocked.",
+                "The owner decided otherwise: the proposal was to move the task to blocked,"
+                " the owner chose to drop it.",
+                "The owner approved the proposal: move the task into the goal.",
+            ],
+            [self.told_of(question) for question in questions],
+        )
+
     def test_a_claim_by_number_enters_the_summary(self) -> None:
         task = self.waiting("A task taken by its number")
         # Even at manual work a claim by number meets no gate: the owner gave the work.

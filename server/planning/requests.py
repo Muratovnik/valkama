@@ -230,19 +230,20 @@ def get(conn: sqlite3.Connection, identity: object, *, replies: bool = False) ->
         if store.has_table(conn, "work_item_request_answers")
         else []
     )
-    return {**_decided(record), "replies": thread}
+    return {**_decided(conn, record), "replies": thread}
 
 
-def _decided(record: dict) -> dict:
+def _decided(conn: sqlite3.Connection, record: dict) -> dict:
     """The record with `decided`, what the owner's answer made of an agent's proposal, on
     an answered question that carries one; for an agent's reads alone, as `replies` is."""
 
     action = record.get("action")
     if action is None or record["status"] != "answered" or action["asked_by"] == pending.VALKAMA:
         return record
-    said = proposals.told(
-        action["point"], action["proposed"], action["outcome"], record["answers"] or {}
-    )
+    # The record keeps no kind or arguments of the write, which say what was asked for.
+    stored = pending.get(conn, str(action["id"]))
+    asked = {"kind": stored.kind, "params": stored.params, "proposed": stored.proposed}
+    said = proposals.told(stored.point, asked, stored.outcome, record["answers"] or {})
     return record if said is None else {**record, "decided": said}
 
 
@@ -330,7 +331,7 @@ def compact_all(conn: sqlite3.Connection, records: list[dict]) -> list[dict]:
         replies, newest = threads.get(record["request_id"], (0, None))
         shown.append(
             request_model.compact(
-                _decided(record), replies=replies, last_reply=read_model.last_reply(newest)
+                _decided(conn, record), replies=replies, last_reply=read_model.last_reply(newest)
             )
         )
     return shown
