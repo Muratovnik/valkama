@@ -73,8 +73,8 @@ test('a card tells a missing confirmation from an entry meant for nobody', async
   const person = { by_person: true, author: 'user' }
   const told = { ...receipt, client: 'claude' as const, session, state: 'hook_output' as const }
   backend.item.comments.push(
-    root(1, 'Handed over', { ...person, delivery: [told] }),
-    root(2, 'Never confirmed', person),
+    root(1, 'Told with a receipt', { ...person, delivery: [told] }),
+    root(2, 'Told without a trace', person),
     reply(3, 2, 'A word back', { author_session: { client: 'claude', session_id: session } }),
     root(4, 'A note of another agent'),
     root(5, 'A question past the limit', {
@@ -84,17 +84,16 @@ test('a card tells a missing confirmation from an entry meant for nobody', async
     }),
   )
   await page.reload()
-  const thread = (words: string) => drawer.getByRole('article').filter({ hasText: words })
+  const thread = (words: string) => drawer.locator('[data-thread]').filter({ hasText: words })
   const delivery = (words: string) =>
     thread(words).getByRole('button', { name: /^Notification delivery/u })
-  await expect(delivery('Handed over')).toHaveText('Notification delivery')
-  await expect(delivery('Never confirmed')).toHaveText('Notification delivery: not confirmed')
+  await expect(delivery('Told with a receipt')).toHaveText('Notification delivery')
+  await expect(delivery('Told without a trace')).toHaveText('Notification delivery: not confirmed')
   await expect(delivery('A note of another agent')).toHaveCount(0)
-  await expect(thread('A question past the limit').getByRole('status')).toContainText(
-    'the hourly wake limit is spent',
-  )
-  await delivery('Never confirmed').click()
-  await expect(thread('Never confirmed').getByRole('listitem').first()).toContainText(
+  const held = thread('A question past the limit').getByRole('status')
+  await expect(held.filter({ hasText: session })).toContainText('the hourly wake limit is spent')
+  await delivery('Told without a trace').click()
+  await expect(thread('Told without a trace').getByRole('listitem').first()).toContainText(
     'but the agent replied in this thread',
   )
 })
