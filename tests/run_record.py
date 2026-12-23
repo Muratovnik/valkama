@@ -713,7 +713,22 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     return FAILED, f"{said}; failed: {', '.join(failed)}; ran: {ran}"
 
 
-def _resolved(command: Sequence[str]) -> list[str]:
+def _at(program: str, cwd: Path) -> str:
+    """The file a relative path of a program means: from `cwd`, or else from where `run` started.
+
+    The system would choose by itself, Windows the launcher's directory and POSIX the child's, so
+    the child and its record get the whole path. `program` comes back as it is when neither has it.
+    """
+
+    if not os.path.dirname(program) or os.path.isabs(program):
+        return program
+    for start in (cwd, Path.cwd()):
+        if found := shutil.which(start / program):
+            return os.path.abspath(found)
+    return program
+
+
+def _resolved(command: Sequence[str], cwd: Path) -> list[str]:
     """`command` with its program found, as `gates` finds it: `python` is this interpreter."""
 
     from tests import step_command
@@ -725,17 +740,13 @@ def _resolved(command: Sequence[str]) -> list[str]:
         program, *arguments = inside.argv
         if program == "python":
             program = sys.executable
-        return [*_resolved(wrapper), program, *arguments]
+        return [*_resolved(wrapper, cwd), _at(program, cwd), *arguments]
     program, *arguments = command
     if program == "python":
         return [sys.executable, *arguments]
     # On Windows `npm` is `npm.cmd`, which a process can start only by its whole name.
-    found = shutil.which(program) or program
-    # Windows resolves a relative executable from the launching process, even
-    # with --cwd. Give the child and its record the same unambiguous path.
-    if os.name == "nt" and os.path.dirname(found) and not os.path.isabs(found):
-        found = os.path.abspath(found)
-    return [found, *arguments]
+    located = _at(program, cwd)
+    return [shutil.which(located) or located, *arguments]
 
 
 #: How long a step's name may be: it names the step's log, inside a path Windows limits.
@@ -912,7 +923,14 @@ def run(
     if status is not None:
         status.log = running
         status.write()
-    argv = _resolved(command)
+    argv = _resolved(command, cwd)
+    started_as = step_command.unwrapped(argv).argv[0]
+    if os.path.dirname(started_as) and not os.path.isabs(started_as):
+        _say(
+            f"refused before the first step: there is no program {started_as} from {cwd},"
+            f" where the command runs, or from {Path.cwd()}"
+        )
+        return REFUSED
     if (unread := record_chain.unread({"argv": argv, "cwd": str(cwd)}, str(root))) is not None:
         _say(
             f"note: {unread}, so its result will count only for this exact tree, and for no"
@@ -1150,7 +1168,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     running.add_argument("--name", help="the step's name in the record; by default its words")
     running.add_argument("--watch", type=_watch_key, metavar="KEY", help="enable wait for this run")
     running.add_argument(
-        "--cwd", type=Path, default=Path.cwd(), help="where COMMAND runs; by default here"
+        "--cwd",
+        type=Path,
+        default=Path.cwd(),
+        help="where COMMAND runs and a relative path of its program starts; by default here",
     )
     running.add_argument(
         "--allow-dirty",

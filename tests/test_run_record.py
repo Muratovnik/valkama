@@ -31,21 +31,38 @@ SPEC = chr(0x2139)
 
 
 class ProgramPathTests(unittest.TestCase):
-    def test_relative_program_uses_the_launchers_directory_only_on_windows(self) -> None:
-        tool = os.path.join("env", "python.exe")
-        command = [tool, "-m", "unittest"]
-        with mock.patch.object(run_record.shutil, "which", return_value=tool):
-            with mock.patch.object(run_record.os, "name", "nt"):
-                self.assertEqual(
-                    run_record._resolved(command), [os.path.abspath(tool), *command[1:]]
-                )
-            with mock.patch.object(run_record.os, "name", "posix"):
-                self.assertEqual(run_record._resolved(command), command)
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        here = mock.patch.object(run_record.Path, "cwd", return_value=self.root)
+        here.start()
+        self.addCleanup(here.stop)
+        self.name = os.path.join("env", "tool.exe")
 
-    def test_a_bare_missing_name_is_not_made_into_a_launcher_path(self) -> None:
+    def program(self, directory: str) -> str:
+        path = self.root / directory / self.name
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"")
+        path.chmod(0o755)
+        return str(path)
+
+    def test_a_relative_program_is_the_one_the_working_directory_has(self) -> None:
+        web = self.root / "web"
+        above = os.path.join("..", self.name)
+        at_root = self.program(".")
+        self.assertEqual([at_root, "-m", "x"], run_record._resolved([above, "-m", "x"], web))
+        # Named from where `run` was started, as the records made so far name it.
+        self.assertEqual([at_root], run_record._resolved([self.name], web))
+        own = self.program("web")
+        self.assertEqual([own], run_record._resolved([self.name], web))
+        wrapped = ["heavy-gate", "quiet", "--", above]
+        self.assertEqual(at_root, run_record._resolved(wrapped, web)[-1])
+
+    def test_a_name_found_nowhere_is_not_made_into_a_path(self) -> None:
         with mock.patch.object(run_record.shutil, "which", return_value=None):
-            with mock.patch.object(run_record.os, "name", "nt"):
-                self.assertEqual(run_record._resolved(["missing"]), ["missing"])
+            for program in ("missing", self.name):
+                self.assertEqual([program], run_record._resolved([program], self.root))
 
 
 class StepNameTests(unittest.TestCase):
@@ -517,6 +534,13 @@ class RunTests(TreeCase):
         self.assertIn("is not a form of the heavy-process gate the chain reads", said_first[0])
         self.assertIn("no rule of the chain says what this command reads", said_first[1])
         self.assertEqual(["", ""], said_first[2:])
+
+    def test_a_program_no_directory_has_is_refused_before_the_step_and_not_recorded(self) -> None:
+        (self.repo / "tmp" / "sub").mkdir(parents=True)
+        code, said = self.ran("../none/python.exe", "-m", "platform", cwd=self.repo / "tmp/sub")
+        self.assertEqual(run_record.REFUSED, code)
+        self.assertIn("there is no program ../none/python.exe from", said)
+        self.assertFalse((self.out / run_record.NAME).exists())
 
     def test_a_new_record_starts_when_its_command_did_and_finishes_when_it_ended(self) -> None:
         # The record's clock stands still but for the command, which takes an hour of it.
