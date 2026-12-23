@@ -689,6 +689,94 @@ class TranscriptTests(unittest.TestCase):
             self.assertNotEqual(previous, page["before"])
         self.assertEqual(["first", "last"], seen)
 
+    def codex_journal(self, *lines: bytes, end: bytes = b"") -> Path:
+        path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"
+        path.write_bytes(
+            encoded({"type": "session_meta", "payload": {"id": OTHER}}) + b"".join(lines) + end
+        )
+        self.add(OTHER, "codex", path)
+        return path
+
+    def walk(self, key: str, page: dict, session: str = OTHER) -> tuple[list[str], int]:
+        """The texts and the skips of `page` and every page after it, read by cursor `key`."""
+
+        pages = [page]
+        while pages[-1][key] and (key == "before" or pages[-1]["has_newer"]):
+            pages.append(self.read(session_id=session, **{key: pages[-1][key]}))
+            self.assertLess(len(pages), 30)
+        ordered = pages if key == "after" else pages[::-1]
+        texts = [row["text"] for one in ordered for row in one["entries"] if "text" in row]
+        return texts, sum(one["skipped"] for one in pages)
+
+    def test_an_overlong_record_counts_once_and_only_if_it_may_hold_a_message(self) -> None:
+        def said(text: str) -> bytes:
+            return encoded(
+                {"type": "event_msg", "payload": {"type": "user_message", "message": text}}
+            )
+
+        output = {"type": "custom_tool_call_output", "call_id": "c"}
+        for size in (300 * 1024, WINDOW + 5, 2 * WINDOW + 97, 5 * WINDOW):
+            text = "x" * size
+            for name, line, count in (
+                ("service", encoded({"timestamp": "t", "type": "compacted", "payload": text}), 0),
+                (
+                    "result",
+                    encoded({"type": "response_item", "payload": {**output, "output": text}}),
+                    1,
+                ),
+                (
+                    "a type named inside a value",
+                    encoded({"note": {"type": "compacted"}, "x": text, "type": "event_msg"}),
+                    1,
+                ),
+                ("damaged", b'{"type" "compacted"' + text.encode() + b"\n", 1),
+            ):
+                with self.subTest(name, size=size):
+                    self.codex_journal()
+                    start = self.read(session_id=OTHER)["after"]
+                    self.codex_journal(said("first"), line, said("last"))
+                    want = (["first", "last"], count)
+                    self.assertEqual(want, self.walk("before", self.read(session_id=OTHER)))
+                    self.assertEqual(
+                        want, self.walk("after", self.read(session_id=OTHER, after=start))
+                    )
+
+    def test_a_beginning_past_the_search_counts_once_whatever_the_record_is(self) -> None:
+        line = encoded({"type": "compacted", "payload": "x" * (35 * WINDOW)})
+        self.codex_journal(line)
+        self.assertEqual(([], 1), self.walk("before", self.read(session_id=OTHER)))
+
+    def test_an_unfinished_overlong_line_counts_once_and_then_the_next_record_is_read(self) -> None:
+        for kind, count in (("compacted", 0), ("response_item", 1)):
+            with self.subTest(kind):
+                line = encoded({"type": kind, "payload": "x" * (3 * WINDOW)})
+                path = self.codex_journal(line[:-1])
+                first = self.read(session_id=OTHER)
+                self.assertTrue(first["live"])
+                self.assertEqual(count, first["skipped"])
+                self.assertEqual(([], count), self.walk("before", first))
+                with path.open("ab") as out:
+                    out.write(
+                        b"\n"
+                        + encoded(
+                            {
+                                "type": "event_msg",
+                                "payload": {"type": "user_message", "message": "after it"},
+                            }
+                        )
+                    )
+                later = self.read(session_id=OTHER, after=first["after"])
+                self.assertEqual((["after it"], 0), self.walk("after", later))
+
+    def test_the_end_of_an_overlong_last_line_is_no_record_of_its_own(self) -> None:
+        inner = encoded(message("not a record"))[:-1]
+        inner += b" " * (WINDOW - len(inner))
+        self.path.write_bytes(encoded(message("first")) + b"x" * WINDOW + inner)
+        self.conn.execute("UPDATE sessions SET status='ended'")
+        page = self.read()
+        self.assertFalse(page["live"])
+        self.assertEqual((["first"], 1), self.walk("before", page, SID))
+
     def test_initial_http_page_does_not_scan_a_large_journal(self) -> None:
         with self.path.open("ab") as out:
             out.seek(0, 2)
