@@ -107,7 +107,9 @@ projects. The API rejects an individual space from an attached store.
 
 The page reads the closed work whose code is not on the main branch on its own,
 through `GET /api/planning/commits/unlanded`, because Git can take seconds to
-answer.
+answer. Its number counts the items closed in the last 30 days, a day after the
+close. The list it opens also holds the ones closed earlier, folded in a part of
+their own with its count.
 
 The action `module.volumes.attach-commit` links an unattached commit to a
 work item. The list and card for a goal or stage read the effort spent through

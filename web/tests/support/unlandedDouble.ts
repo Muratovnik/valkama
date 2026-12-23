@@ -18,15 +18,21 @@ export const unlandedCommit = (
   branches_total: total,
 })
 
-export const unlandedItem = (reference: string, title: string, commits: Item['commits']): Item => ({
+export const unlandedItem = (
+  reference: string,
+  title: string,
+  commits: Item['commits'],
+  closedAt = '2026-03-01T09:30:00.000Z',
+): Item => ({
   reference,
   title,
-  closed_at: '2026-03-01T09:30:00.000Z',
+  closed_at: closedAt,
   commits,
 })
 
+/** The items in the server's order; all of them count as recent unless a test says how many. */
 export const unlandedAnswer = (
   items: Item[],
   unchecked: UnlandedWork['unchecked'] = [],
-  total = items.length,
-): UnlandedWork => ({ total, unchecked, items })
+  recent = items.length,
+): UnlandedWork => ({ total: items.length, recent, unchecked, items })

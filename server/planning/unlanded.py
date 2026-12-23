@@ -4,8 +4,12 @@ An item closes on its steps and its summary, and nothing at the close asks where
 commits are, so work accepted on a side branch reads as done while the main branch lacks
 it. This read names such items afterwards: those completed more than a day ago, since
 most branches are merged within a day of the close, with at least one attached commit
-the main branch has neither by hash nor by content (`landed`). A cancelled item is never
-among them. An item leaves the list by itself once its code is there.
+the main branch has neither by hash, nor by content, nor in a rewritten version (`landed`).
+A cancelled item is never among them. An item leaves the list by itself once its code is
+there.
+
+Work closed long ago piles up, and a number that only grows stops being read, so the answer
+counts apart the items closed in the last thirty days (`recent`). The older ones stay in it.
 
 What cannot be compared is not called missing. A commit whose object is gone from the
 repository, one with no repository on this machine, one of a repository that names no
@@ -29,6 +33,8 @@ from . import commits, item_projects, model, read_model, standing
 
 #: How long after its close an item joins the list.
 AFTER = timedelta(days=1)
+#: How long after its close an item counts as recent.
+RECENT = timedelta(days=30)
 #: How many items one read lists at most, and unasked.
 MOST = 500
 LIMIT = 100
@@ -66,12 +72,13 @@ def read(
     limit: int = LIMIT,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """The items of a space, of a project in it or of the whole store: `total`, `items` and
-    `unchecked`.
+    """The items of a space, of a project in it or of the whole store: `total`, `recent`,
+    `items` and `unchecked`.
 
     A space holds the items its board holds (`item_projects.space_read`). `total` counts
-    every item with missing code, and `items` the `limit` of them closed last, newest
-    first, each with its missing commits alone.
+    every item with missing code, `recent` those of them closed in the last thirty days, and
+    `items` holds the `limit` of them closed last, newest first, so the recent ones lead, each
+    with its missing commits alone.
     """
 
     if not 0 <= limit <= MOST:
@@ -82,12 +89,13 @@ def read(
     if listing["status"] != "available":
         raise commits.UnknownProjectsError(item_projects.REGISTRY_UNREADABLE)
     moment = datetime.now(UTC) if now is None else now
-    rows = _closed(conn, space, project, listing, moment - AFTER)
+    rows = _closed(conn, space, project, listing, moment)
     answers = _asked(rows, listing)
     names = {str(entry["project_id"]): str(entry["display_name"]) for entry in listing["projects"]}
     items: dict[str, dict[str, Any]] = {}
     reasons: dict[str, set[str]] = {}
     compared = set()
+    recent = set()
     for row in rows:
         identity = str(row["work_item_id"])
         project_id, recorded = row["project_id"], str(row["hash"])
@@ -103,6 +111,8 @@ def read(
         compared.add(identity)
         if answer.branches is None:
             continue
+        if row["recent"]:
+            recent.add(identity)
         item = items.setdefault(
             identity,
             {
@@ -130,6 +140,7 @@ def read(
     counts = {reason: sum(reason in found for found in left_out) for reason in REASONS}
     return {
         "total": len(items),
+        "recent": len(recent),
         "unchecked": [{"reason": name, "items": count} for name, count in counts.items() if count],
         "items": list(items.values())[:limit],
     }
@@ -140,9 +151,10 @@ def _closed(
     space: str | None,
     project: str | None,
     listing: project_registry.RegistryResult,
-    before: datetime,
+    moment: datetime,
 ) -> list[sqlite3.Row]:
-    """The commits of the scope's items completed before a moment, the last closed first."""
+    """The commits of the scope's items completed long enough before a moment, the last closed
+    first, each saying whether its item's close is `recent`."""
 
     held = None
     if space is not None:
@@ -155,7 +167,8 @@ def _closed(
     where = " AND ".join(["s.category = 'completed'", "c.rewritten_to IS NULL", *clauses])
     # Closed as every other read says it (`standing.ENTERED_AT`), and only of items with commits.
     return conn.execute(
-        "SELECT * FROM (SELECT i.work_item_id, i.number, i.title, p.key, c.project_id, c.hash,"  # noqa: S608 - fixed clauses
+        "SELECT *, julianday(closed_at) >= julianday(?) AS recent"  # noqa: S608 - fixed clauses
+        " FROM (SELECT i.work_item_id, i.number, i.title, p.key, c.project_id, c.hash,"
         f" c.subject, c.commit_id, {standing.ENTERED_AT} AS closed_at"
         " FROM work_item_commits a"
         " JOIN commits c ON c.commit_id = a.commit_id"
@@ -164,7 +177,7 @@ def _closed(
         " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
         f" WHERE {where}) WHERE julianday(closed_at) <= julianday(?)"
         " ORDER BY julianday(closed_at) DESC, work_item_id, commit_id",
-        (*parameters, before.isoformat()),
+        ((moment - RECENT).isoformat(), *parameters, (moment - AFTER).isoformat()),
     ).fetchall()
 
 

@@ -2,6 +2,7 @@
  * The closed cards whose code is not on the main branch: their number on the Volumes page, read
  * apart from the page's own read, and the list it opens. The rule is the owner's: one more number
  * beside «Commits on no card», whose press lists each card, its commits and the branch they are on.
+ * The number counts the cards closed in the last thirty days; the older ones stand apart, folded.
  */
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -55,6 +56,7 @@ function pageWith(
   return { asked, page }
 }
 
+const OLDER = '[data-region="unlanded-older"]'
 const list = (page: Page) => page.get('[role="dialog"] .volumes-unlanded')
 async function openList(page: Page) {
   await number(page, 'unlanded').trigger('click')
@@ -71,7 +73,7 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
   it('lists each card with its missing commits and their branches', async () => {
     const { page } = pageWith([WORK])
     await flushPromises()
-    expect(number(page, 'unlanded').text()).toBe('Closed, code not merged2')
+    expect(number(page, 'unlanded').text()).toBe('Closed in 30\u{A0}days, code not merged2')
     expect(number(page, 'unlanded').attributes('aria-expanded')).toBe('false')
     await openList(page)
     expect(number(page, 'unlanded').attributes('aria-expanded')).toBe('true')
@@ -149,13 +151,55 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
   it('says that all compared code is merged beside what could not be compared', async () => {
     const { page } = pageWith([unlandedAnswer([], [{ reason: 'gone', items: 5 }])], SPACE, 'ru')
     await flushPromises()
-    expect(number(page, 'unlanded').text()).toBe('Закрыты, код не слит0')
+    expect(number(page, 'unlanded').text()).toBe('Закрыты за 30\u{A0}дней, код не слит0')
     await openList(page)
     expect(list(page).text()).toContain('Весь сверенный код слит')
     expect(list(page).get('[data-reason="gone"]').text()).toBe(
       '5 карточек: их коммитов больше нет в репозитории.',
     )
     expect(list(page).find('[data-unlanded]').exists()).toBe(false)
+    expect(list(page).find(OLDER).exists()).toBe(false)
+  })
+
+  it('counts the recent cards and keeps the older ones in a folded part of their own', async () => {
+    const { page } = pageWith([unlandedAnswer(WORK.items, [], 1)])
+    await flushPromises()
+    expect(number(page, 'unlanded').get('[data-part="figure"]').text()).toBe('1')
+    expect(number(page, 'unlanded').attributes('aria-description')).toContain(
+      'Closed in the last 30\u{A0}days',
+    )
+    await openList(page)
+    expect(list(page).text()).toContain('Last 30\u{A0}days: 1 card.')
+    const older = list(page).get(OLDER)
+    const inOlder = older.findAll('[data-unlanded]').map((card) => card.attributes('data-unlanded'))
+    expect(inOlder).toEqual(['MAIN-5'])
+    expect(list(page).findAll('[data-unlanded]')).toHaveLength(2)
+    const fold = older.get('h3 button')
+    expect(fold.text()).toBe('Closed earlier: 1')
+    expect(fold.attributes('aria-expanded')).toBe('false')
+    await fold.trigger('click')
+    expect(fold.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('explains a zero over cards that were all closed earlier', async () => {
+    const { page } = pageWith([unlandedAnswer(WORK.items, [], 0)], SPACE, 'ru')
+    await flushPromises()
+    expect(number(page, 'unlanded').get('[data-part="figure"]').text()).toBe('0')
+    await openList(page)
+    const empty = list(page).get('[data-region="table-empty"]')
+    expect(empty.text()).toContain('За последние 30\u{A0}дней весь сверенный код слит')
+    expect(empty.text()).toContain('Карточки, закрытые раньше, — ниже.')
+    expect(list(page).get(OLDER).get('h3 button').text()).toBe('Закрыты раньше: 2')
+    expect(list(page).get(OLDER).findAll('[data-unlanded]')).toHaveLength(2)
+  })
+
+  it('says when one read lists only a part of the older cards', async () => {
+    const { page } = pageWith([{ ...unlandedAnswer(WORK.items, [], 1), total: 700 }])
+    await flushPromises()
+    await openList(page)
+    const older = list(page).get(OLDER)
+    expect(older.get('h3 button').text()).toBe('Closed earlier: 699')
+    expect(older.text()).toContain('The 1 closed last of 699 are shown.')
   })
 
   it('takes a card off the list when the page is refreshed after its code is merged', async () => {

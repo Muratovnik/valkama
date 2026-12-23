@@ -5,7 +5,7 @@
  * says how, read by each section as its own scoped style — the goals (`VolumesGoals`), the work
  * outside goals (`VolumesOutside`), the flow (`VolumesFlow`), the estimates (`VolumesEstimates`)
  * the commits on no card (`VolumesCommits`) and the closed cards whose code is not merged
- * (`VolumesUnlanded`).
+ * (`VolumesUnlanded`, `VolumesUnlandedTable`).
  */
 .volumes-heading {
   display: flex;

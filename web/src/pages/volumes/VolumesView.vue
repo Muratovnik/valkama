@@ -23,8 +23,8 @@ import { useI18n } from 'vue-i18n'
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
  * «Waiting for me» the questions section narrowed to the page's space, project, kinds and labels
  * (`requests`), so it lists the questions the number counts, and «Commits on no card» opens their
- * list over the report (`VolumesCommits`), where an attach reads the page again, as «Closed, code
- * not merged» does its cards (`VolumesUnlanded`), read on their own (`useVolumesUnlanded`). Over them a
+ * list over the report (`VolumesCommits`), where an attach reads the page again, as «Closed in 30
+ * days, code not merged» does its cards (`VolumesUnlanded`), read on their own (`useVolumesUnlanded`). Over them a
  * source the read could not reach is said as the questions section says it (`VolumesCoverage`).
  * Under them the goals' tree (`VolumesGoals`), the work outside goals (`VolumesOutside`), the flow
  * (`VolumesFlow`) and the estimates (`VolumesEstimates`), which count the main store alone and say

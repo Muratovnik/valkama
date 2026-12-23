@@ -1667,6 +1667,7 @@ on it, and an item leaves it once its code is there.
 
 ```json
 {"total": 1,
+ "recent": 1,
  "unchecked": [{"reason": "gone", "items": 2}],
  "items": [{"reference": "MAIN-12", "title": "Read the record once",
             "closed_at": "2026-11-20T07:31:04.120Z",
@@ -1677,7 +1678,8 @@ on it, and an item leaves it once its code is there.
 ```
 
 `items` is ordered by `closed_at`, the last closed first, and lists at most `limit` of
-them: 100 when it is left out, 0 to 500. `total` counts them all. `commits` holds only
+them: 100 when it is left out, 0 to 500. `total` counts them all, and `recent` those closed in
+the last 30 days, which stand first in `items`. `commits` holds only
 the commits that did not arrive. `branches` names at most five of the branches that
 hold each, the one with the fewest commits of its own first, and is empty for a commit on
 no branch; `branches_total` counts them all.
@@ -1689,9 +1691,14 @@ commit has arrived when that branch, here or as it was last fetched, holds
 - the commit itself;
 - another commit with the same change (`git patch-id --stable`), as a cherry-pick or a
   rebase leaves;
-- one commit with everything the side branch adds, as a squash leaves.
+- one commit with everything the side branch adds, as a squash leaves;
+- for a commit on no branch, another version of it: a commit with the same author and
+  author time that changes one of the same files. A rebase, a cherry-pick and an amend
+  keep the author and the time while a solved conflict or an edit changes the content.
 
-A commit whose change was edited on the way is another change, so it stays on the list.
+A commit that still lies on a branch and whose change was edited on the way stays on the
+list: the branch may hold what the main branch lacks. So does one that shares only its
+subject with a commit there.
 
 `unchecked` counts, by reason, the items not on the list that have a commit nothing
 could be said of. An item with two reasons counts under both:

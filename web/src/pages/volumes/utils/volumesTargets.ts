@@ -16,7 +16,7 @@
  * Some numbers open nothing, and say why (`reason`): every space has no board of its own, the
  * portfolio standing there instead (`global`). «Waiting for me» counts questions rather than
  * cards, two questions on one card being two, so it opens the questions section in either scope.
- * «Commits on no card» and «Closed, code not merged» show their lists on the page itself
+ * «Commits on no card» and «Closed in 30 days, code not merged» show their lists on the page itself
  * (`commits`, `unlanded`).
  */
 import { writeWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
@@ -85,5 +85,5 @@ export const WAITING_TARGET: VolumesTarget = { kind: 'questions' }
 /** What «Commits on no card» opens: their list, under the numbers. */
 export const COMMITS_TARGET: VolumesTarget = { kind: 'commits' }
 
-/** What «Closed, code not merged» opens: its cards, over the report. */
+/** What «Closed in 30 days, code not merged» opens: its cards, over the report. */
 export const UNLANDED_TARGET: VolumesTarget = { kind: 'unlanded' }

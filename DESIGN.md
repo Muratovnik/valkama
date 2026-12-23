@@ -5657,6 +5657,9 @@ how many of its cards are new, and its hint what «new» means and why
 the rest are not. A task filter counts the matching tasks alone.
 The cells share a height across groups. Opening the commits list preserves the
 position of the figures.
+«Closed in 30 days, code not merged» counts the cards closed in the last 30 days, a day after
+the close, whose code is not on the main branch, and its list folds the ones closed earlier
+under a count of their own.
 
 A number opens the place that shows exactly what it counts. An open category's opens the board
 of the same scope narrowed to the category, with the selected kinds and labels. Labels alone select

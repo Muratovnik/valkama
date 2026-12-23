@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from unittest import mock
 
-from server import git_commits, landed
+from server import git_commits, landed, processes
 from server.planning import api, commits, model, service
 from server.projects import project_registry
 from tests.test_released import PROJECT, SPACE, ReleasedTestCase
@@ -69,7 +69,7 @@ class ListTests(UnlandedCase):
         reference = self.closed("Side work", shipped, first, second)
 
         answer = self.listed()
-        self.assertEqual((1, []), (answer["total"], answer["unchecked"]))
+        self.assertEqual((1, 1, []), (answer["total"], answer["recent"], answer["unchecked"]))
         [item] = answer["items"]
         self.assertEqual((reference, "Side work"), (item["reference"], item["title"]))
         self.assertEqual(
@@ -96,7 +96,7 @@ class ListTests(UnlandedCase):
         )
 
         self.git(self.repo, "merge", "--no-ff", "-m", "chore: merge", "feat-side")
-        self.assertEqual({"total": 0, "unchecked": [], "items": []}, self.listed())
+        self.assertEqual({"total": 0, "recent": 0, "unchecked": [], "items": []}, self.listed())
 
     def test_the_same_change_under_another_hash_has_landed(self) -> None:
         picked, _integrated = self.carried("feat: carried over")
@@ -160,6 +160,17 @@ class ListTests(UnlandedCase):
         answer = self.listed(limit="1")
         self.assertEqual((2, [late]), (answer["total"], [i["reference"] for i in answer["items"]]))
 
+    def test_the_work_closed_in_the_last_thirty_days_leads_and_is_counted_apart(self) -> None:
+        [commit] = self.branch("feat-side", "feat: on the side")
+        older = self.closed("Thirty days and an hour ago", commit, hours=30 * 24 + 1)
+        recent = self.closed("An hour short of thirty days ago", commit, hours=30 * 24 - 1)
+        answer = self.listed()
+        self.assertEqual((2, 1), (answer["total"], answer["recent"]))
+        self.assertEqual([recent, older], [item["reference"] for item in answer["items"]])
+        # The counts are of every item, however few of them one read lists.
+        answer = self.listed(limit="0")
+        self.assertEqual((2, 1, []), (answer["total"], answer["recent"], answer["items"]))
+
     def test_a_space_and_a_project_in_it_narrow_the_list(self) -> None:
         [commit] = self.branch("feat-side", "feat: on the side")
         here = self.closed("Here", commit)
@@ -172,6 +183,83 @@ class ListTests(UnlandedCase):
         self.assertEqual([here], self.names(space=SPACE, project=PROJECT))
         with self.assertRaisesRegex(model.PlanningError, "name the space too"):
             self.listed(project=PROJECT)
+
+
+class RewrittenTests(UnlandedCase):
+    """A commit on no branch whose work reached `main` in another version, and its neighbours
+    that only look so. Each is told by its author, its author time and its files."""
+
+    AT = "2026-01-02T03:04:05+00:00"
+    LATER = "2026-01-02T03:04:06+00:00"
+
+    def written(self, name: str, text: str, *options: str, at: str = AT) -> str:
+        with open(os.path.join(self.repo, name), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        self.git(self.repo, "add", name)
+        self.git(self.repo, "commit", "--date", at, "-m", f"feat: {name}", *options)
+        return self.git(self.repo, "rev-parse", "HEAD")
+
+    def dropped(self, name: str, text: str, *options: str, at: str = AT) -> str:
+        """A commit whose branch was deleted, its object still in the repository."""
+
+        self.git(self.repo, "switch", "-c", "short-lived", "start")
+        made = self.written(name, text, *options, at=at)
+        self.git(self.repo, "switch", "main")
+        self.git(self.repo, "branch", "-D", "short-lived")
+        return made
+
+    def test_a_commit_a_rebase_changed_while_a_conflict_was_solved_has_landed(self) -> None:
+        self.written("shared.txt", "from main\n", at=self.LATER)
+        self.git(self.repo, "switch", "-c", "topic", "start")
+        old = self.written("shared.txt", "from the branch\n")
+        reference = self.closed("Rebased", old)
+        self.assertEqual([reference], self.names())
+        stopped = processes.run_text(
+            ["git", "-C", self.repo, "-c", "user.name=T", "-c", "user.email=t@e", "rebase", "main"]
+        )
+        self.assertNotEqual(0, stopped.returncode, "no conflict; the case proves nothing")
+        path = os.path.join(self.repo, "shared.txt")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("from both\n")
+        self.git(self.repo, "add", "shared.txt")
+        self.git(self.repo, "-c", "core.editor=true", "rebase", "--continue")
+        self.git(self.repo, "switch", "main")
+        # Rewritten, and still on its branch alone: the main branch has no version of it.
+        self.assertEqual([reference], self.names())
+        self.git(self.repo, "merge", "--ff-only", "topic")
+        self.assertEqual([], self.names())
+
+    def test_a_commit_amended_with_other_content_has_landed(self) -> None:
+        self.git(self.repo, "switch", "-c", "topic")
+        old = self.written("work.txt", "first\n")
+        self.closed("Amended", old)
+        for name, text in (("work.txt", "second\n"), ("more.txt", "more\n")):
+            with open(os.path.join(self.repo, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        self.git(self.repo, "add", "work.txt", "more.txt")
+        self.git(self.repo, "commit", "--amend", "-m", "feat: under another subject")
+        self.git(self.repo, "switch", "main")
+        self.assertEqual(1, self.listed()["total"])
+        self.git(self.repo, "merge", "--ff-only", "topic")
+        self.assertEqual([], self.names())
+
+    def test_a_commit_that_only_resembles_one_there_stays_on_the_list(self) -> None:
+        self.written("work.txt", "on main\n")
+        self.closed("Version", self.dropped("work.txt", "the first version\n"))
+        other = "--author=Somebody Else <else@example.invalid>"
+        stays = {
+            self.closed("Of another author", self.dropped("work.txt", "theirs\n", other)),
+            self.closed("Of the next second", self.dropped("work.txt", "next\n", at=self.LATER)),
+            self.closed("Of another file", self.dropped("other.txt", "elsewhere\n")),
+        }
+        # As like the one there as the version is, and a branch still holds it.
+        self.git(self.repo, "switch", "-c", "kept", "start")
+        kept = self.written("work.txt", "kept\n")
+        self.git(self.repo, "switch", "main")
+        stays.add(self.closed("On a branch", kept))
+        self.assertEqual(stays, set(self.names()))
+        self.git(self.repo, "branch", "-D", "kept")
+        self.assertEqual(3, self.listed()["total"])
 
 
 class UncheckedTests(UnlandedCase):
@@ -190,6 +278,7 @@ class UncheckedTests(UnlandedCase):
         self.assertEqual(
             {
                 "total": 0,
+                "recent": 0,
                 "unchecked": [
                     {"reason": "gone", "items": 1},
                     {"reason": "no_repository", "items": 1},
@@ -216,7 +305,12 @@ class UncheckedTests(UnlandedCase):
         # The usual name while there is one, none when two could be meant or none is there.
         self.assertEqual([reference], self.names())
         self.git(self.repo, "branch", "master", "feat-side")
-        unknown = {"total": 0, "unchecked": [{"reason": "no_main_branch", "items": 1}], "items": []}
+        unknown = {
+            "total": 0,
+            "recent": 0,
+            "unchecked": [{"reason": "no_main_branch", "items": 1}],
+            "items": [],
+        }
         self.assertEqual(unknown, self.listed())
         self.git(self.repo, "branch", "-D", "master")
         self.git(self.repo, "branch", "-m", "main", "production")

@@ -3,7 +3,12 @@
 A commit reached it when the branch holds its hash, or holds its change: a commit of the
 branch with the same patch-id (a cherry-pick, a rebase), or one with the patch-id of
 everything its side branch adds (a squash). A commit an integration changed on the way has
-another patch, so it reads as not landed.
+another patch. One that lies on no branch is then an old version of the work when the main
+branch has a commit of the same author and author time that touches one of its files: a
+rebase, a cherry-pick and an amend keep both, whatever a conflict or an edit made of the
+change. One second can hold two commits, which is why the file is asked for. One that still
+lies on a branch is never taken for an old version: the branch may hold what the main one
+lacks.
 
 The patches of a long history run to a gigabyte, so they are never all read. The files a
 commit changes come without their content, each with the hash of what it held and holds.
@@ -70,6 +75,8 @@ class _Repository:
         #: read. None for a commit that changes nothing itself.
         self.changes: dict[str, _Change | None] = {}
         self.patches: dict[str, str | None] = {}
+        #: Who wrote each commit and when, read once a commit on no branch is left over.
+        self.authors: dict[str, str] = {}
         #: The hashes this repository did not have. Git looks through every pack for each, so
         #: they are not asked for again; one that comes later is found on the main branch.
         self.absent: set[str] = set()
@@ -107,6 +114,14 @@ class _Repository:
             holders = side.holders(refs, left)
             heads = {commit for held in holders.values() for commit in held.values()}
             found |= side.under(self._squashed(side, {*left, *heads}, main))
+            found |= self._rewritten(
+                [
+                    commit
+                    for commit in left
+                    if commit not in found and self.changes[commit] and not holders[commit]
+                ],
+                main,
+            )
             for commit in left:
                 if commit in found:
                     continue
@@ -177,6 +192,34 @@ class _Repository:
                 self.root, {commit: spans[commit] for commit in likely}
             ),
         )
+
+    def _rewritten(self, commits: list[str], main: dict[str, int]) -> set[str]:
+        """The commits the main branch has another version of: one of the same author and
+        author time that touches one of the same files."""
+
+        if not commits:
+            return set()
+        unread = [commit for commit in (*main, *commits) if commit not in self.authors]
+        if unread:
+            self.authors.update(git_commits.authored(self.root, unread))
+        written: dict[str, list[str]] = {}
+        for commit in main:
+            written.setdefault(self.authors[commit], []).append(commit)
+        alike = {
+            commit: versions
+            for commit in commits
+            if (versions := written.get(self.authors[commit])) is not None
+        }
+        if not alike:
+            return set()
+        asked = {*alike, *(version for versions in alike.values() for version in versions)}
+        read = git_commits.changed_files(self.root, sorted(asked))
+        names = {commit: set(_names(files)) for commit, files in read.items()}
+        return {
+            commit
+            for commit, versions in alike.items()
+            if any(names[commit] & names.get(version, set()) for version in versions)
+        }
 
     def _own_patches(self, commits: list[str]) -> dict[str, str | None]:
         """The patch-id of each commit's own change."""
@@ -272,8 +315,13 @@ def _change(files: str | None) -> _Change | None:
 
     if files is None:
         return None
-    names = "\n".join(line.partition("\t")[2] for line in files.split("\n"))
-    return _Change(_digest(names), _digest(files))
+    return _Change(_digest("\n".join(_names(files))), _digest(files))
+
+
+def _names(files: str) -> list[str]:
+    """The names in a commit's files, given as Git's raw lines."""
+
+    return [line.partition("\t")[2] for line in files.split("\n")]
 
 
 def _digest(text: str) -> bytes:

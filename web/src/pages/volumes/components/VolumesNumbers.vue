@@ -16,10 +16,11 @@
  * their list over the report (`commitsOpen`); where their list cannot be read for
  * the scope, or could not be read when it was opened (`commitsUnread`), its number is «—».
  *
- * «Closed, code not merged» counts the cards closed over a day ago whose code is not on the main
- * branch, in the same scope and at any date, and shows or hides their list (`unlandedOpen`). It is
- * read apart from the rest (`unlanded`), so it stands as «…» until its answer lands, and as «—»
- * where the read failed.
+ * «Closed in 30 days, code not merged» counts the cards of the same scope closed in the last
+ * thirty days, over a day ago, whose code is not on the main branch, whatever the page's period,
+ * and shows or hides their list (`unlandedOpen`), which holds the older ones too. It is read apart
+ * from the rest (`unlanded`), so it stands as «…» until its answer lands, and as «—» where the
+ * read failed.
  *
  * Each number carries `data-number`: the category, `waiting`, `commits` or `unlanded`; its name, figure and
  * what stands under it carry `data-part`: `label`, `figure` and `under`.
@@ -55,7 +56,7 @@ const props = defineProps<{
   now: Date
   period: Volumes['period']
   scope: OperatingScope
-  /** The closed cards whose code is not merged: their number, or where its read is. */
+  /** The recent closed cards whose code is not merged: their number, or where its read is. */
   unlanded: UnlandedCount
   /** Whether the list of those cards is shown. */
   unlandedOpen: boolean
@@ -105,7 +106,9 @@ const unlandedNumber = computed<VolumesNumber>(() => {
     label: t('volumes.unlanded.number'),
     figure: typeof props.unlanded === 'number' ? n(props.unlanded) : (words?.figure ?? UNKNOWN),
     under: '',
-    hint: [words && t(words.hint), opensWords(UNLANDED_TARGET)].filter(Boolean).join(' · '),
+    hint: [words && t(words.hint), t('volumes.unlanded.window'), opensWords(UNLANDED_TARGET)]
+      .filter(Boolean)
+      .join(' · '),
     target: UNLANDED_TARGET,
   }
 })

@@ -14,7 +14,8 @@ import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import { readUnlandedWork } from '@/shared/api/unlandedWorkApi.ts'
 import type { UnlandedWork } from '@/shared/api/unlandedWorkApi.ts'
 
-/** The number over the list: how many cards, or why there is none to show yet. */
+/** The number over the list: how many cards closed in the last thirty days, or why there is none
+ * to show yet. */
 export type UnlandedCount = number | 'failed' | 'reading'
 
 export function useVolumesUnlanded(
@@ -44,7 +45,7 @@ export function useVolumesUnlanded(
 
   const { refresh } = usePeriodRead(scope, read)
   const count = computed<UnlandedCount>(() => {
-    if (state.value.status === 'ready') return state.value.payload.total
+    if (state.value.status === 'ready') return state.value.payload.recent
     return state.value.status === 'loading' ? 'reading' : 'failed'
   })
   return { state, open, count, refresh }

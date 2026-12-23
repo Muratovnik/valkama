@@ -3,7 +3,8 @@
 Two readers compare an attached commit with the history it should have reached: the
 release check (`released`) and the closed work whose code is not on the main branch
 (`landed`). A hash alone misses a commit an integration rewrote, so both also compare
-what the commits change, by `git patch-id --stable`, and both take it from here.
+what the commits change, by `git patch-id --stable`, and both take it from here. The second
+also reads who wrote each commit and when, which a rewrite keeps.
 """
 
 from __future__ import annotations
@@ -103,6 +104,23 @@ def changed_files(repository: str, commits: list[str]) -> dict[str, str]:
         stdin=lines(commits),
     )
     return _blocks(listed)
+
+
+def authored(repository: str, commits: list[str]) -> dict[str, str]:
+    """Who wrote each commit and when, as one text: a rebase, a cherry-pick and an amend keep
+    all of it. The names are the commit's own, whatever a mailmap makes of them."""
+
+    listed = git(
+        repository,
+        "log",
+        "--no-show-signature",
+        "--no-walk=unsorted",
+        "--stdin",
+        "--format=%H%x00%an%x00%ae%x00%at",
+        stdin=lines(commits),
+    )
+    pairs = (line.partition("\0") for line in listed.split("\n") if line)
+    return {commit: author for commit, _, author in pairs}
 
 
 def span_files(repository: str, spans: dict[str, str]) -> dict[str, str]:
