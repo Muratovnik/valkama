@@ -138,6 +138,33 @@ class WebTests(ChainCase):
                 self.assertNotIn("reads every file or commit", said)
 
 
+class WebInputTests(ChainCase):
+    """A step counts across a change of a file that it does not read, and not of one it does."""
+
+    def kept(self, step: Step, path: str, text: str) -> bool:
+        """Whether a passed `step` still counts once `path` is `text`."""
+
+        full = self.record("full", [TYPOS, step])
+        self.write(path, text)
+        self.commit(f"test: change {path}")
+        code, said = self.judged(self.record("newer", [TYPOS]), full)
+        if code == run_record.REFUSED:
+            self.assertRegex(said, rf"step {step[0]} reads \S+, which")
+        return code == run_record.PASSED
+
+    def test_a_document_is_read_where_code_names_it_and_not_where_a_text_mentions_it(self) -> None:
+        self.write(
+            "web/src/words.ts",
+            "// The answers are those docs/rules.md states.\n"
+            "export const fix = 'Check the shape of the event against docs/rules.md.'\n",
+        )
+        self.commit("feat(web): say where the rules are")
+        self.assertTrue(self.kept(BUILD, "docs/rules.md", "rules, again\n"))
+        self.write("web/rules.ts", "import rules from '../docs/rules.md'\n")
+        self.commit("feat(web): show the rules")
+        self.assertFalse(self.kept(BUILD, "docs/rules.md", "other rules\n"))
+
+
 class VitestFileTests(ChainCase):
     first = "tests/first.test.ts"
     second = "tests/components/more.spec.ts"

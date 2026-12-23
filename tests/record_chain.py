@@ -39,7 +39,9 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   configuration; semgrep reads `server/` and `valkama.py`. A ruff or vulture
   command with a word this does not know reads every Python file;
 - an npm, npx or node command run in `web/` reads everything under `web/` but
-  `web/dist`, and every file a source there names. An untouched, passed `npm test`
+  `web/dist`, and every file a source there names, by the rule of
+  `tests/web_mentions.py`: a comment or a sentence that mentions a file does not
+  read it. An untouched, passed `npm test`
   in `web/` covers the `npm run NAME` steps its `test` script runs, expanded
   through the scripts those run, so a touched one of them needs no record of its
   own. The other way round, an untouched pass of every script `test` names, which
@@ -110,7 +112,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from server import git_worktrees
-from tests import affected, run_record, unit_environment
+from tests import affected, run_record, unit_environment, web_mentions
 
 #: What a step is, for what it reads.
 NEWEST = "newest"
@@ -774,25 +776,58 @@ def _ancestor(top: str, commit: str, head: str) -> bool:
     return found.returncode == 0
 
 
+def _web_texts(top: str, *paths: str) -> dict[str, str]:
+    """The text of each tracked file under `paths`, `web/dist` aside, by its path."""
+
+    texts = {}
+    for name in _git(top, "ls-files", "-z", "--", *paths):
+        if name.startswith(WEB_BUILD):
+            continue
+        try:
+            texts[name] = (Path(top) / name).read_bytes().decode("utf-8", "ignore")
+        except OSError:
+            continue
+    return texts
+
+
 class Names:
-    """Whether a tracked source under `web/`, `web/dist` aside, names a path."""
+    """Whether a tracked source under `web/`, `web/dist` aside, names a path it may read.
+
+    The whole texts answer first, and only the few that hold a name they gave are read again
+    without the mentions `web_mentions.readable` takes out.
+    """
 
     def __init__(self, top: str) -> None:
         self._top = top
+        self._texts: dict[str, str] = {}
         self._naming: affected._Naming | None = None
+        self._readable: dict[str, affected._Naming] = {}
+        self._named: dict[str, bool] = {}
 
     def names(self, path: str) -> bool:
+        if path not in self._named:
+            self._named[path] = self._any_names(path)
+        return self._named[path]
+
+    def _any_names(self, path: str) -> bool:
         if self._naming is None:
-            texts = []
-            for name in _git(self._top, "ls-files", "-z", "web"):
-                if name.startswith(WEB_BUILD):
-                    continue
-                try:
-                    texts.append((Path(self._top) / name).read_bytes().decode("utf-8", "ignore"))
-                except OSError:
-                    continue
-            self._naming = affected._Naming("\n".join(texts))
-        return self._naming.names(path)
+            self._texts = _web_texts(self._top, "web")
+            self._naming = affected._Naming("\n".join(self._texts.values()))
+        if not self._naming.names(path):
+            return False
+        pure = PurePosixPath(path)
+        by_directory = pure.parent.as_posix() in self._naming.strings
+        return any(
+            self._source(name).names(path)
+            for name, text in self._texts.items()
+            if pure.name in text or (by_directory and pure.parent.name in text)
+        )
+
+    def _source(self, name: str) -> affected._Naming:
+        if name not in self._readable:
+            text = web_mentions.readable(name, self._texts[name])
+            self._readable[name] = affected._Naming(text)
+        return self._readable[name]
 
 
 def _words(text: str) -> str:
@@ -807,19 +842,35 @@ def _words(text: str) -> str:
     return "\n".join(f"'{word}'" for part in parts for word in part.split() if "'" not in word)
 
 
+def _named_files(text: str, modules: Sequence[str] = SPEC_MODULES) -> set[str]:
+    """The file names the strings of a web source end in, and the words of those with a space; a
+    relative one without an extension is each of `modules` of that name."""
+
+    naming = affected._Naming(f"{text}\n{_words(text)}")
+    found = set(naming.tails)
+    for string in naming.strings:
+        tail = string.rsplit("/", 1)[-1]
+        if string.startswith(("./", "../")) and "." not in tail:
+            found.update(tail + suffix for suffix in modules)
+    return found
+
+
 class SpecReach:
     """Which specs of the browser suite a changed file of `web/tests` reaches, by what names it.
 
     A file is reached by every file of `web/tests` and of `BROWSER_ROOTS` that names it as
     `tests/affected.py` reads a name: a string, or a word of one, that ends in its file name, or,
-    for a module, a relative one without its extension. Every import names its module so, and so
+    for a module, a relative one without its extension. A mention in a comment or a sentence
+    (`web_mentions.readable`) is none. Every import names its module so, and so
     does a read of a file by its name. A spec is an input of itself alone: what names a spec, as
     the runner's lists do, does not read it.
     """
 
     def __init__(self, top: str) -> None:
         self._top = top
-        self._namers: dict[str, set[str]] | None = None
+        self._texts: dict[str, str] = {}
+        self._mentions: dict[str, set[str]] | None = None
+        self._tails: dict[str, frozenset[str]] = {}
         self._reached: dict[str, str | dict[str, str]] = {}
         self._served: list[str] | None = None
 
@@ -831,29 +882,27 @@ class SpecReach:
             self._served = sorted(name for name in names if is_server_spec(name))
         return self._served
 
-    def _index(self) -> dict[str, set[str]]:
-        if self._namers is None:
-            namers: dict[str, set[str]] = defaultdict(set)
-            for name in _git(self._top, "ls-files", "-z", "--", WEB_TESTS, *BROWSER_ROOTS):
-                try:
-                    text = (Path(self._top) / name).read_bytes().decode("utf-8", "ignore")
-                except OSError:
-                    continue
-                naming = affected._Naming(f"{text}\n{_words(text)}")
-                for tail in naming.tails:
-                    namers[tail].add(name)
-                for string in naming.strings:
-                    tail = string.rsplit("/", 1)[-1]
-                    if string.startswith(("./", "../")) and "." not in tail:
-                        for suffix in SPEC_MODULES:
-                            namers[tail + suffix].add(name)
-            self._namers = namers
-        return self._namers
-
     def namers(self, path: str) -> set[str]:
         """The files that name `path`."""
 
-        return self._index().get(PurePosixPath(path).name, set())
+        if self._mentions is None:
+            self._mentions = defaultdict(set)
+            self._texts = _web_texts(self._top, WEB_TESTS, *BROWSER_ROOTS)
+            for source, text in self._texts.items():
+                for tail in _named_files(text):
+                    self._mentions[tail].add(source)
+        name = PurePosixPath(path).name
+        return {
+            source for source in self._mentions.get(name, ()) if name in self._read_names(source)
+        }
+
+    def _read_names(self, source: str) -> frozenset[str]:
+        """The file names `source` holds outside the mentions nothing opens."""
+
+        if source not in self._tails:
+            text = web_mentions.readable(source, self._texts[source])
+            self._tails[source] = frozenset(_named_files(text))
+        return self._tails[source]
 
     def reach(self, path: str) -> str | dict[str, str]:
         """The specs a changed `path` of `web/tests` reaches, each with how; or, when every spec
@@ -1367,11 +1416,16 @@ def _judge(
             reach = reach_for(top)
         expected = _Handoff(top, paths, reach)
 
+    found: dict[tuple[str, ...], dict[str, str]] = {}
+
     def reached(link: Link) -> dict[str, str]:
         nonlocal reach
         if reach is None:
             reach = reach_for(top)
-        return reach.reached(path for path in link.changed if placed(path))
+        paths = tuple(path for path in link.changed if placed(path))
+        if paths not in found:
+            found[paths] = reach.reached(paths)
+        return found[paths]
 
     # Each step as placed, and for an earlier record the path that touches it.
     plain: list[tuple[Link, Mapping[str, object], tuple[object, ...], str | None]] = []
