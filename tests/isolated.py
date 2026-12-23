@@ -1,6 +1,6 @@
 """Run the gates, or a server, inside a throwaway profile.
 
-    python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty]
+    python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty] [--keep-going]
     python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE]]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
     python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
@@ -33,6 +33,13 @@ Each rule here is a way a hand-written wrapper went wrong:
   into the tree the next run read, and that run failed tests that pass.
 - A failed step decides the result whatever ran after it, and a run in which
   nothing ran is a failure.
+- Every quick step runs before the first long one, and a failed quick step keeps
+  the long ones from starting, since the commit that fixes it needs a history
+  audit of its own. All the quick steps still run, so one run names each of their
+  failures; the long steps are recorded as not run. `--keep-going` runs them all
+  the same, to see their failures too. A step refused for its modules or for a
+  missing history stops nothing: its remedy makes no commit, so what the long
+  steps find still counts.
 - An npm step runs only on the modules its lockfile pins. On any others it failed
   in a way that read as a defect in the code: `Cannot find module`, or a tool that
   is not a command. Nothing here installs; the step is refused, the refusal says
@@ -51,7 +58,7 @@ Each rule here is a way a hand-written wrapper went wrong:
   sets every stage to wait for room unless the caller set HEAVY_GATE_WAIT=0
   for immediate refusal. A busy step then exits 75 and gates returns 1.
   Only unittest takes a lease here.
-  The Vitest run of `npm test` goes through the gate on its own and says so in its log.
+  The Vitest run of `web-test` goes through the gate on its own and says so in its log.
 - A run is cited, not retold: reports that retyped results got them wrong, so
   each `gates` run leaves the record `tests/run_record.py` describes and checks.
 - A tree with uncommitted changes, untracked files among them, is refused before
@@ -204,6 +211,7 @@ class Run(NamedTuple):
     needs_history: bool = False
     #: The kind of run it is held as at the machine's heavy-process gate, if it is held.
     resource: str | None = None
+    long: bool = False
 
 
 def _say(line: str) -> None:
@@ -450,6 +458,10 @@ def _refusal(run: Run) -> tuple[str, str] | None:
     return None
 
 
+#: Why a long step does not start after a failed quick one, as `_refusal` says a cause.
+QUICK_FAILED = ("a quick step failed", "a quick step failed; --keep-going runs it all the same")
+
+
 def run_gates(
     runs: Sequence[Run],
     out: Path,
@@ -458,8 +470,11 @@ def run_gates(
     lock: Path | None = None,
     gate: str | None = None,
     record: Mapping[str, object] | None = None,
+    keep_going: bool = False,
 ) -> int:
     """Run every step; the result is 0 only when at least one ran and none failed or was refused.
+
+    Once a quick step has failed, no `long` one starts, unless `keep_going`.
 
     The modules are read again at each step, because another session's `npm ci`
     may have replaced them while the steps before it ran. A gated step runs under
@@ -484,6 +499,7 @@ def run_gates(
     logs.mkdir(parents=True, exist_ok=True)
     failed: list[str] = []
     refused: dict[str, list[str]] = {}
+    stopped = False
     steps: list[dict[str, object]] = []
     with (out / SUMMARY).open("w", encoding="utf-8", newline="\n") as summary:
 
@@ -496,13 +512,19 @@ def run_gates(
         report(decision)
         for run in runs:
             log = logs / f"{run.name}.log"
-            refusal = _refusal(run)
+            refusal = QUICK_FAILED if run.long and stopped else _refusal(run)
             if refusal is not None:
                 cause, detail = refusal
                 refused.setdefault(cause, []).append(run.name)
                 log.write_text(f"{detail}\n", encoding="utf-8", newline="\n")
                 report(f"{run.name:<14} refused  {detail}")
-                steps.append(run_record.step(run.name, run.argv, run.cwd, log, None))
+                # Dated and bound to its interpreter like a step that ran, so that a
+                # later pass of the same step answers for it in a chain of records.
+                step = run_record.step(run.name, run.argv, run.cwd, log, None)
+                with unit_environment.observe(run.argv, run.cwd, environment) as evidence:
+                    moment = run_record.now("microseconds")
+                step.update(evidence, started=moment, finished=moment)
+                steps.append(step)
                 continue
             executed = run
             if run.resource is not None:
@@ -523,6 +545,7 @@ def run_gates(
             finished = run_record.now("microseconds")
             if code != 0:
                 failed.append(run.name)
+                stopped = stopped or not (run.long or keep_going)
             report(f"{run.name:<14} exit={code}  {_tail(log)}")
             step = run_record.step(run.name, run.argv, run.cwd, log, code)
             step.update(evidence, started=started, finished=finished)
@@ -541,14 +564,21 @@ def run_gates(
     return result
 
 
+#: What `--only` calls every step that is not `long`.
+QUICK = "quick"
+
+
 def select_steps(only: Sequence[str] | None, *, owner: bool) -> list[Step]:
-    """The steps named, by step or by group, in the order of the instructions."""
+    """The steps named, by step, by group or as `QUICK`, in the order of the instructions."""
 
     wanted = set(only) if only is not None else None
     chosen = [
         step
         for step in gate_steps()
-        if wanted is None or step.name in wanted or step.group in wanted
+        if wanted is None
+        or step.name in wanted
+        or step.group in wanted
+        or (QUICK in wanted and not step.long)
     ]
     if owner:
         chosen = [
@@ -573,7 +603,9 @@ def _tools_started(steps: Sequence[Step]) -> set[str]:
     return named
 
 
-def gates(steps: Sequence[Step], out: Path, *, allow_dirty: bool = False) -> int:
+def gates(
+    steps: Sequence[Step], out: Path, *, allow_dirty: bool = False, keep_going: bool = False
+) -> int:
     """Run `steps` in a throwaway profile under `out`, record them there, and return 0 if all passed.
 
     Refuse a directory that holds a profile or record before writing any output.
@@ -632,6 +664,7 @@ def gates(steps: Sequence[Step], out: Path, *, allow_dirty: bool = False) -> int
             step.needs_modules,
             step.needs_history,
             step.resource,
+            step.long,
         )
         for step in steps
     ]
@@ -644,7 +677,8 @@ def gates(steps: Sequence[Step], out: Path, *, allow_dirty: bool = False) -> int
     if warning is not None:
         _say(warning)
     versions = run_record.tool_versions(interpreter, npm=any(run.needs_modules for run in runs))
-    return run_gates(runs, out, environment, record=run_record.begin(ROOT, versions, tree))
+    begun = run_record.begin(ROOT, versions, tree)
+    return run_gates(runs, out, environment, record=begun, keep_going=keep_going)
 
 
 # --- the bundle --------------------------------------------------------------
@@ -1437,7 +1471,7 @@ def _parser() -> argparse.ArgumentParser:
         dest="command", required=True, metavar="{gates,serve,profile,stop}"
     )
     steps = gate_steps()
-    names = sorted({step.name for step in steps} | {step.group for step in steps})
+    names = sorted({QUICK, *(name for step in steps for name in (step.name, step.group))})
 
     gates_command = commands.add_parser("gates", help="run the gates of the repository")
     gates_command.add_argument(
@@ -1455,6 +1489,11 @@ def _parser() -> argparse.ArgumentParser:
         "--allow-dirty",
         action="store_true",
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
+    )
+    gates_command.add_argument(
+        "--keep-going",
+        action="store_true",
+        help="run the long steps even when a quick one failed",
     )
     serve_command = commands.add_parser("serve", help="start a server on a free port and return")
     serve_data = serve_command.add_mutually_exclusive_group()
@@ -1535,7 +1574,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     if options.command == "gates":
         return gates(
-            select_steps(options.only, owner=options.owner), out, allow_dirty=options.allow_dirty
+            select_steps(options.only, owner=options.owner),
+            out,
+            allow_dirty=options.allow_dirty,
+            keep_going=options.keep_going,
         )
     if options.command == "stop":
         return stop(out)

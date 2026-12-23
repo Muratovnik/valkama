@@ -15,6 +15,7 @@ import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useIns
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
@@ -100,6 +101,8 @@ useDraftSource('description', () => editing.value && draft.value !== props.item.
   },
   forget,
 })
+/** Longer than the server takes, which the editor says: kept whole and not sent. */
+const long = computed(() => overLimit(draft.value, TEXT_LIMITS.description))
 /** Lines of it shown at first: fewer over conditions, whose start belongs on the first screen. */
 const held = computed(() => (props.item.checklist.length ? 8 : 12))
 const editLabel = computed(() =>
@@ -132,7 +135,7 @@ function closeEditor() {
   })
 }
 function save() {
-  if (!props.writable || !editing.value || newer.value || uploading.value) return
+  if (!props.writable || !editing.value || newer.value || long.value || uploading.value) return
   const expectedRevision = props.item.revision
   void submit(
     () =>
@@ -241,7 +244,7 @@ const draftTitle = computed(() =>
         :label="t('workItem.description')"
         :suggest="mentions.suggest"
         :rows="6"
-        :maxlength="20000"
+        :maxlength="TEXT_LIMITS.description"
         :disabled="pending"
         :error="editorError"
         hide-label
@@ -263,7 +266,7 @@ const draftTitle = computed(() =>
           <VButton
             type="submit"
             variant="primary"
-            :disabled="pending || newer || uploading"
+            :disabled="pending || newer || long || uploading"
             >{{ t('workItem.saveDescription') }}</VButton
           >
         </template>

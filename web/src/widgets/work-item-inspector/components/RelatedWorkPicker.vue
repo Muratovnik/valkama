@@ -15,6 +15,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
 import type { PlanningSearchResult } from '@/shared/api/planningSearchApi.ts'
 import { holderName } from '@/shared/lib/actor.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
 import { explicitlyRefused } from '@/shared/lib/useDialogWrite.ts'
 import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
@@ -104,14 +105,20 @@ const eligible = computed(() =>
 const selected = computed(() =>
   eligible.value.find((candidate) => candidate.work_item_id === selectedId.value),
 )
+const titled = computed(
+  () => Boolean(title.value.trim()) && !overLimit(title.value.trim(), TEXT_LIMITS.title),
+)
 const ready = computed(
   () =>
     props.writable &&
     !busy.value &&
     creation.status() !== 'changed' &&
-    Boolean(created.value || (mode.value === 'new' ? title.value.trim() : selected.value)),
+    Boolean(created.value || (mode.value === 'new' ? titled.value : selected.value)),
 )
-const hasQuery = computed(() => Boolean(query.value.trim()))
+/** Whether there are words to search by; more of them than the server takes ask nothing. */
+const searchable = (text: string) =>
+  Boolean(text.trim()) && !overLimit(text.trim(), TEXT_LIMITS.query)
+const hasQuery = computed(() => searchable(query.value))
 const submitLabel = computed(() => {
   if (creation.status()) return creation.label()
   if (found.value) return t('workItem.linkAdd')
@@ -150,7 +157,7 @@ watch(
       selectedId.value = ''
     }
     searchError.value = ''
-    if (currentMode !== 'existing' || !text.trim()) return
+    if (currentMode !== 'existing' || !searchable(text)) return
     const controller = new AbortController()
     let current = true
     searching.value = true
@@ -287,7 +294,7 @@ function close() {
       v-else-if="mode === 'new'"
       v-model="title"
       :label="t('workItem.related.title')"
-      :maxlength="200"
+      :maxlength="TEXT_LIMITS.title"
       :disabled="frozen"
     />
     <template v-else>
@@ -296,7 +303,7 @@ function close() {
         autocomplete="off"
         :label="t('workItem.related.search')"
         :hint="t('workItem.related.searchHint')"
-        :maxlength="200"
+        :maxlength="TEXT_LIMITS.query"
         :disabled="busy || !writable"
       />
       <!-- Empty from the start of the search, and given its word only when the wait is shown. -->

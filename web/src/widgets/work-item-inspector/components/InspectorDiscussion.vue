@@ -50,6 +50,7 @@ import {
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -195,7 +196,11 @@ const recovering = computed(() => Boolean(comment.status()))
 const commentError = computed(() => comment.message() || error.value)
 const submitLabel = computed(() => comment.label() || t('workItem.noteSend'))
 const canSend = computed(
-  () => !uploading.value && Boolean(note.value.trim()) && comment.status() !== 'changed',
+  () =>
+    !uploading.value &&
+    Boolean(note.value.trim()) &&
+    !overLimit(note.value, TEXT_LIMITS.comment) &&
+    comment.status() !== 'changed',
 )
 function editComment() {
   comment.edit()
@@ -362,7 +367,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
         :placeholder="t('checklistComment.composer')"
         :suggest="mentions.suggest"
         :rows="5"
-        :maxlength="8000"
+        :maxlength="TEXT_LIMITS.comment"
         :disabled="pending || recovering"
         :error="commentError"
         hide-label

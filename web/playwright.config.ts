@@ -16,8 +16,8 @@ const web = fileURLToPath(new URL('.', import.meta.url))
 const specs = join(web, 'tests/browser')
 const outputDir = join(web, runResults)
 
-// Two runs on one machine can go at once only on different ports, so
-// VALKAMA_BROWSER_PORT moves the harness there and the built app to the next port.
+// Two runs on one machine can go at once only on different ports, so each takes a free
+// pair, the harness and the built app on the next port, unless VALKAMA_BROWSER_PORT names one.
 const harness = `http://127.0.0.1:${harnessPort}`
 const app = `http://127.0.0.1:${appPort}`
 const vite = 'node node_modules/vite/bin/vite.js'

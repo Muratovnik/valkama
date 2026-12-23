@@ -44,6 +44,7 @@ import { VERDICTS } from '@/shared/api/inputRequestModel.ts'
 import type { InputAnswers, InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { parseRichInline, plainText, unlinked } from '@/shared/lib/richText.ts'
+import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -280,7 +281,7 @@ defineExpose({ takeFocus })
           v-model:preview="preview"
           :disabled="disabled"
           :label="t('requests.commentName', { field: name })"
-          :maxlength="2000"
+          :maxlength="TEXT_LIMITS.fieldNote"
           :model-value="comment"
           :placeholder="t('requests.commentHint')"
           :rows="2"

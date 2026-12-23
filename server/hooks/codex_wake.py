@@ -447,6 +447,7 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                             wake=True,
                             remember_quiet=False,
                         )
+                        notify.note_limited(store, "codex", session, news)
                         address = codex_notice.select(session, news) if news else None
                         if address and (
                             conn.execute("PRAGMA data_version").fetchone()[0] != version

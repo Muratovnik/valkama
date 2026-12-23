@@ -1051,7 +1051,11 @@ it idles, or continue its turn once at `Stop`:
   sessions' news count together, 6 per receiving session in the last hour. Past
   that, the news waits for the next tool call, which says how many events would
   have woken the session; those never wake it later. A wake that a person's news
-  makes anyway is the person's: not counted, and never held back.
+  makes anyway is the person's: not counted, and never held back. A comment or a
+  reply the limit held back says so to its writer: its `delivery` gains a receipt in
+  the state `wake_limit`, which names the session. The hook writes it at the
+  `Stop` or the watcher's check that held the wake back, never from silence, and the
+  receipt of the hook output that tells the words replaces it.
 - **Never by itself.** Nothing the recipient's own session wrote wakes it, its
   subagents' included. Its own writes are told to nobody; its subagents' state
   changes, summaries, releases, take-overs and questions to the owner are told to
@@ -1676,7 +1680,7 @@ as the retention rule below allows.
 
 | Event | Copied | Archive file |
 | --- | --- | --- |
-| `session_end` | `transcript_path` | `<session>/main-<hash>.jsonl` |
+| `session_end`, or seven days without an event | `transcript_path` | `<session>/main-<hash>.jsonl` |
 | `subagent_stop` | `agent_transcript_path` or the child's own recognised filename for a deferred copy | `<session>/agent-<agent>-<hash>.jsonl` |
 
 The archive is `transcripts/` beside the store file, created owner-only where
@@ -1728,6 +1732,13 @@ Anything else stays **owed**: an end with no `transcript_archived` row for the
 same session, agent and path after it. That covers a larger source, a slow
 copy, a source the hook could not read, an event that went to the spool, and a
 row the store would not take. The hook still exits 0 with nothing on stdout.
+
+A session closed together with its window or with the machine sends no end, and
+a resumed one may stop the same way after an earlier end. Such a session is owed a
+copy once its own transcript has had no event for seven days (`QUIET_DAYS`),
+which leaves the sweep three weeks before Claude Code deletes the file under its
+default 30 days. That copy is recorded like any other. If the session
+goes on afterwards, its next end or silence owes a new one.
 
 `transcripts.sweep(conn)`, run from a long-lived process, makes every owed copy
 whatever its size. A source that no longer exists ends the debt with a
@@ -1812,9 +1823,9 @@ session must match both; at least one is required.
 The purge takes each current copy of those sessions the way retention does: a
 `transcript_purged` row with `reason` `on-request`, then the file. A copy in a
 named session's folder that no row names is deleted too, with its own purge
-row. A copy still owed for such a session is settled with a
-`transcript_archived` row without a file and with `reason` `on-request`, so no
-later sweep makes it. Items that refer to the session do not keep its copies:
+row. A copy still owed for such a session, or one its silence would owe later, is
+settled with a `transcript_archived` row without a file and with `reason`
+`on-request`, so no later sweep makes it. Items that refer to the session do not keep its copies:
 the command counts the distinct open ones and says so.
 
 The output is counts only -- sessions, files, bytes, copies owed, open items --

@@ -95,6 +95,10 @@ test('validated payloads clone safely, bound each string and leave the size to t
   assert.throws(() => uiReady('x'.repeat(MAX_UI_STATE_STRING_LENGTH + 1)), /string exceeds/)
   // The service stores a description this long, and the card holding it has to read.
   assert.doesNotThrow(() => uiReady({ description: 'x'.repeat(20_000) }))
+  // Counted as the service counts it: a character outside the first plane is one.
+  assert.doesNotThrow(() => uiReady({ description: `🍵${'x'.repeat(19_998)}Я` }))
+  assert.doesNotThrow(() => uiReady({ description: '🍵'.repeat(20_000) }))
+  assert.throws(() => uiReady({ description: `🍵${'x'.repeat(20_000)}` }), /string exceeds/)
   // So too a long discussion: forty comments as long as the service takes them.
   assert.doesNotThrow(() =>
     uiReady({ comments: Array.from({ length: 40 }, () => ({ body: 'x'.repeat(8000) })) }),

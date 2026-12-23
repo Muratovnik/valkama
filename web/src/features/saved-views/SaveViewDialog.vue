@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 
 import { VIEW_NAME_CHARS, viewName } from '@/shared/lib/savedViews.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -44,12 +45,15 @@ const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field'
 watch(field, (shown) => placeFocus(shown?.control()), { flush: 'post' })
 
 const kept = computed(() => viewName(name.value))
-const replaces = computed(() => props.taken.includes(kept.value))
+const savable = computed(
+  () => Boolean(kept.value) && !overLimit(name.value.trim(), VIEW_NAME_CHARS),
+)
+const replaces = computed(() => savable.value && props.taken.includes(kept.value))
 /** Said under the field only when saving would replace a view of the same name. */
 const hint = computed(() => (replaces.value ? t('workItem.saveView.replaces') : undefined))
 
 function submit() {
-  if (!kept.value) return
+  if (!savable.value) return
   emit('save', kept.value)
 }
 </script>
@@ -76,7 +80,7 @@ function submit() {
       <VButton
         variant="primary"
         type="submit"
-        :disabled="!kept"
+        :disabled="!savable"
         >{{ t('workItem.saveView.save') }}</VButton
       >
     </template>

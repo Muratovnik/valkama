@@ -9,7 +9,7 @@ import type { PlaywrightTestConfig } from '@playwright/test'
 import { lockedCommand, spawnInherited } from '../heavyLock.ts'
 import { everyClipboardSpec, parseArguments, Refusal } from './allowedOptions.ts'
 import type { Request } from './allowedOptions.ts'
-import { harnessPortFor, portVariable, reserveBrowserPorts } from './browserPorts.ts'
+import { harnessPortFor, portVariable, settleHarnessPort } from './browserPorts.ts'
 import { clipboardOptIn, clipboardSpecs } from './clipboardSpecs.ts'
 import { recordVariable } from './runSummary.ts'
 import { serverStore } from './serverStore.ts'
@@ -456,24 +456,14 @@ export const realIo: RunnerIo = {
 }
 
 async function main(args: string[]): Promise<number> {
-  const automatic = process.env[portVariable] === undefined && !args.includes('--list')
-  const ports = automatic ? await reserveBrowserPorts() : null
-  if (automatic && !ports) {
-    realIo.say(`Refused, no test ran: no free browser port pair; set ${portVariable} explicitly.`)
-    return 2
-  }
-  if (ports) {
-    process.env[portVariable] = String(ports.port)
-    realIo.say(`Browser ports: ${ports.port} (harness), ${ports.port + 1} (app)`)
+  if (process.env[portVariable] === undefined && !args.includes('--list')) {
+    const port = await settleHarnessPort(process.env)
+    realIo.say(`Browser ports: ${port} (harness), ${port + 1} (app)`)
   }
   try {
     return await runAllowed(args, realIo)
   } finally {
-    try {
-      rmSync(allowedListPath(), { force: true })
-    } finally {
-      if (ports) await ports.lease[Symbol.asyncDispose]()
-    }
+    rmSync(allowedListPath(), { force: true })
   }
 }
 

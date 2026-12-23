@@ -47,6 +47,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -282,7 +283,7 @@ defineExpose({ uploading })
         v-model:preview="previewing"
         :disabled="fieldsDisabled"
         :label="t('requests.list.note')"
-        :maxlength="8000"
+        :maxlength="TEXT_LIMITS.comment"
         :model-value="draft.note"
         :rows="3"
         :suggest="suggest"

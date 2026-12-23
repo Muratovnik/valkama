@@ -20,6 +20,7 @@ import type {
 } from '@/shared/api/spaceWindowApi.ts'
 import { collatorOf } from '@/shared/lib/collator.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 
 export const SPACE_KEY_FORM = /^[A-Z][A-Z0-9]{1,7}$/u
 const PROJECT_ID_FORM = /^[a-z][a-z0-9-]{0,159}$/u
@@ -245,9 +246,10 @@ export function projectIdOf(root: string): string {
 
 export const projectIdValid = (id: string) => PROJECT_ID_FORM.test(id)
 
-/** What the draft lacks before it can be sent; null when it can be. */
+/** What of the draft keeps it from being sent; null when it can be. */
 export function draftGap(draft: SpaceDraft): 'name' | 'key' | null {
-  if (!draft.name.trim()) return 'name'
+  const name = draft.name.trim()
+  if (!name || overLimit(name, TEXT_LIMITS.title)) return 'name'
   if (!SPACE_KEY_FORM.test(draft.key)) return 'key'
   return null
 }

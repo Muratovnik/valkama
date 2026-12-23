@@ -7,11 +7,16 @@ import RequestVerdictRow from '@/features/input-requests/components/RequestVerdi
 import type { useFolds } from '@/features/input-requests/composables/useFolds.ts'
 import { childrenOf, chooseVerdict, wayOf } from '@/features/input-requests/utils/reviewForm.ts'
 import type { Verdict } from '@/features/input-requests/utils/reviewForm.ts'
-import { editField, isShown } from '@/features/input-requests/utils/validateAnswers.ts'
+import {
+  commentTooLong,
+  editField,
+  isShown,
+} from '@/features/input-requests/utils/validateAnswers.ts'
 import type { FieldEdit, RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import { plainText } from '@/shared/lib/richText.ts'
+import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 
 type EditorSuggest = InstanceType<typeof MarkdownEditor>['$props']['suggest']
@@ -65,6 +70,8 @@ const opens = computed(() => {
 const error = computed(() => {
   const { field } = props
   if (!props.form.refused.includes(field.id)) return ''
+  if (commentTooLong(props.form.draft, field))
+    return t('editor.tooLong', { limit: TEXT_LIMITS.fieldNote })
   if (field.type === 'verdict') return t('requests.review.missingVerdict')
   return field.under
     ? t('requests.review.missingUnder', { field: plainText(field.label) })

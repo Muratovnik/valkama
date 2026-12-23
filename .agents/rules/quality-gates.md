@@ -12,11 +12,10 @@ adds the axe pass over the harness surfaces,
 and `desktop`'s own `npm test` asserts the renderer options and the packaged
 fuse set as text, because configuration is what silently reverts.
 
-The browser suite starts its own servers. For a test run,
-`npm run test:browser:allowed` reserves a free pair of loopback ports unless
-`VALKAMA_BROWSER_PORT` names the harness port. The app takes the next port.
-Direct Playwright invocations use 4174 and 4175 by default. For concurrent direct
-runs, set `VALKAMA_BROWSER_PORT` to a free harness port whose next port is also free.
+The browser suite starts its own servers. Every run, through
+`npm run test:browser:allowed` or `npx playwright test`, takes a free pair of loopback
+ports from 4174 up unless `VALKAMA_BROWSER_PORT` names the harness port, whose next
+port the app takes. Runs can therefore go at once, also in one checkout.
 The app builds into the checkout's ignored `web/test-results/browser-bundles`.
 It reuses a bundle when the build inputs match and the output passes verification.
 `web/test-results/<port>/app.txt` records the verified bundle for this run. Traces
@@ -118,16 +117,11 @@ would run on the system clipboard for nothing; on a spec that takes its `test` f
 anywhere but the suite's; and on a configuration that selects a listed spec
 without the variable. `ui-page-clipboard.spec.ts` checks the page's clipboard
 itself, and is the one spec off the list that may write and ask for it.
-On Windows the gated Playwright commands sample `GetClipboardSequenceNumber`
-just before launch and through exit, after the lease and earlier lock waits.
-The report gives the starting and ending sequence. For each single increment
-it checks whether the current owner's process belongs to the run or to an
-external process tree. Sequence gaps, unstable metadata and unconfirmed owners
-are unattributed. Ownership describes the clipboard state when sampled, so
-any change makes an ordinary run fail the unchanged-clipboard check. Explicit
-clipboard runs still report observations. If the sequence is unavailable or
-Playwright runs without the gate wrapper, read the sequence manually at the
-launch boundaries and confirm equality for an ordinary run.
+On Windows the gate starts a Playwright test run on a window station of its own
+(`tests/browser_clipboard.py`). A station has its own clipboard, so no browser of
+the run, a listed spec's included, reads or changes the person's, and what the
+person copies meanwhile does not touch the run. Runs side by side share that
+clipboard. A Playwright run started without the gate has the person's.
 
 The Analytics sweep (`web/tests/sweep/analyticsSweep.ts`) is not a gate but a
 measurement of a running Valkama: every rail section, period, chart view and the
@@ -229,6 +223,19 @@ program first on `PATH` for that step (`release.program_environment`). When
 semgrep installs in `.venv` without downgrading other tools, its pin can move into
 `requirements-dev.txt` and its declaration go.
 
+Integrate the branches that are ready together as one batch, so that the long
+steps run once for all of them.
+
+1. Merge the branches one after another. After each merge run
+   `python tests/isolated.py gates --out DIR --only quick`.
+2. Prepare the bundle and run the remaining steps once, on the final head.
+3. When a test fails, find the merge that broke it in a worktree of its own:
+   `git bisect start --first-parent HEAD BASE`, then
+   `git bisect run python -m unittest <module>`, where BASE is the head of `main`
+   the batch started from. End with `git bisect reset`.
+4. Return the failure to that branch or fix it on the integrated head. The other
+   branches stay in the batch.
+
 Prepare the integrated bundle before recording the history audit, gates or
 browser runs. This step belongs to the integrator after merging the sources.
 
@@ -248,6 +255,14 @@ browser runs. This step belongs to the integrator after merging the sources.
 venv in one call: only the child sees the redirected `HOME`, `USERPROFILE`,
 `LOCALAPPDATA`, `APPDATA` and `VALKAMA_DB`, and every step's exit code counts.
 `--only python` is the Python half; `--owner` is the audit with the owner policy.
+The quick steps run first, the long ones, from the history audit on, after them.
+When a quick step fails, the other quick ones still run, so one run names all of
+their failures, and the long ones do not start: the summary names them as not
+run and the record holds each without an exit code, so no chain takes it as
+passed. `--keep-going` runs the long steps all the same; it is worth its time when
+you expect a second, unrelated failure in the suite. `--only quick` is the quick
+steps alone, for a merged head before the web bundle is prepared.
+Do not start the browser suite on a head whose gates failed.
 Its steps and the stages of `windows/release.py check` are one list, `STAGES` in
 `windows/release.py`, each stage marked with the runners that run it: change a
 gate there, and the `AGENTS.md` list with it, never in one runner alone.
@@ -263,8 +278,9 @@ before the first step, since that record holds only while those changes stand;
 before any test started, the browser runner's exit 2 or the heavy-process gate's
 75 for no room, is not recorded, so its
 corrected run joins the record without the other steps running again; a run
-whose tests ran and failed stays, beside any rerun. Use `gates`
-instead of a wrapper of your own, and
+whose tests ran and failed stays, beside any rerun, and `check` takes a later
+pass of the same command by the same program in its place, naming the failure.
+Use `gates` instead of a wrapper of your own, and
 `serve --out DIR` with `stop --out DIR` for a live check; a test compares its
 steps with `AGENTS.md`.
 It does not move `TEMP`, which is what keeps the suite's renames from failing
@@ -301,7 +317,8 @@ read as a module it ran, so its record stands for none of them, and a whole-suit
 step a change touched through one stays refused until a record runs that module.
 A passed `npm test` in `web/` counts for the web steps its `test`
 script runs, including those the scripts it runs reach, so a touched one of them
-needs no run of its own. The same step is the same words in the same directory, for
+needs no run of its own. Passes of every script `test` names, as `gates` runs them,
+count for `npm test` the same way. The same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
 own `tests/run_record.py`. Reuse a passing step on the integrated head when its
@@ -392,7 +409,7 @@ the gate there and the command in the copy.
 Targeted runs take no lease — a unittest module, subpackage, `-p` or `-k`,
 Vitest given files or `-t` — nor do the light gate steps, and `npm test` with no
 Python says so and runs without one. What a holder starts runs under its lease:
-`gates` runs `unittest` under one, whose wait opens its log, and `npm test`'s is
+`gates` runs `unittest` under one, whose wait opens its log, and Vitest's is
 in `logs/web-test.log`. The gate says on stderr what it admitted:
 
 ```text
@@ -427,6 +444,9 @@ carrying `merge: …` and Git's default merge subject, the release audit passed
 both times, and the history had to be rewritten. A directory with no history of
 its own, such as a source snapshot, is skipped with its reason and exit code 3,
 and `gates` refuses the step there, so neither reads as a pass.
+`python tests/commit_subjects.py --install-hook`, once per clone, has Git refuse
+such a subject before the commit exists, in every worktree of the clone. A
+checkout older than the hook commits as before.
 
 An npm gate on modules its lockfile does not pin fails in a way that reads as a
 defect in the code, so neither runner lets that happen, each in its own way.

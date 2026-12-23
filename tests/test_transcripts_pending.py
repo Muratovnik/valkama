@@ -191,7 +191,10 @@ class PendingTests(unittest.TestCase):
     def test_no_end_is_searched_for_again_row_by_row(self) -> None:
         # The earlier query's cost came from subqueries run once for each end.
         plan = [
-            row[3] for row in self.conn.execute("EXPLAIN QUERY PLAN " + transcripts._PENDING_SQL)
+            row[3]
+            for row in self.conn.execute(
+                "EXPLAIN QUERY PLAN " + transcripts._PENDING_SQL, {"quiet_before": ""}
+            )
         ]
 
         self.assertFalse([step for step in plan if "CORRELATED" in step], plan)

@@ -530,7 +530,7 @@ ignore_errors = true
 [tool.coverage.run]
 branch = true
 # The runner tools listed below live beside the tests. Measure their branches
-# along with the server, including Windows clipboard observation in the browser gate.
+# along with the server, the browser gate's Windows clipboard included.
 source = [
   "server",
   "tests.isolated",

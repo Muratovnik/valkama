@@ -1,6 +1,10 @@
 # Windows effects for test_desktop_install.py. Only the disposable profile is writable.
 param($FixtureScript, $Scenario, [string[]]$Options)
 $ErrorActionPreference = 'Stop'
+# The confirmation offers its keys in the display language where this PowerShell
+# carries the translation, so the test's N needs an English prompt.
+[cultureinfo]::CurrentUICulture = 'en-US'
+"PowerShell $($PSVersionTable.PSVersion) in $PSHOME"
 $ProfileRoot = Split-Path (Split-Path $FixtureScript -Parent) -Parent
 $Trace = Join-Path $ProfileRoot 'effects.txt'
 if ($ProfileRoot -ne $env:LOCALAPPDATA -or $ProfileRoot -ne $env:APPDATA -or

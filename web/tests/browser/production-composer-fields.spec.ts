@@ -124,6 +124,35 @@ test('an item is created with a goal found by search, a label the space has and 
   })
 })
 
+test('a title and a description of the allowed length are created whole, and longer ones wait whole in their fields', async ({
+  page,
+}) => {
+  // As long as the service takes them in characters, and one UTF-16 unit longer than that.
+  const title = `🍵${'t'.repeat(198)}Я`
+  const description = `🍵${'x'.repeat(19_998)}Я`
+  const { dialog, sent } = await openComposer(page, 1280)
+  const create = dialog.getByRole('button', { name: 'Create', exact: true })
+  for (const [name, allowed, reason] of [
+    ['Title', title, 'Shorten the text to 200 characters.'],
+    ['Description', description, 'Shorten the text to 20000 characters.'],
+  ] as const) {
+    const field = dialog.getByRole('textbox', { name, exact: true })
+    await field.click()
+    await page.keyboard.insertText(`${allowed}!`)
+    await expect(field).toHaveValue(`${allowed}!`)
+    await expect(field).toHaveAccessibleDescription(reason)
+    await expect(dialog.getByText(reason, { exact: true })).toBeInViewport()
+    await expect(create).toBeDisabled()
+    await page.keyboard.press('Backspace')
+    await expect(field).toHaveValue(allowed)
+    await expect(dialog.getByText(reason, { exact: true })).toHaveCount(0)
+    await expect(create).toBeEnabled()
+  }
+  await create.click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ title, description })
+})
+
 /**
  * How far the letters of the word `button` shows reach past what cuts it, up and down. The word's
  * box is trimmed to its capitals and its baseline, so the letters' own reach is measured.

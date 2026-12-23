@@ -613,7 +613,10 @@ event authorizes.
 
 Comments, mentions and the current answer to a request may include `delivery`.
 Each receipt has `client`, `session`, `agent` (null for the root session), target
-`reference`, UTC `at` and `state`. A queue receipt records successful insertion, failure
+`reference`, UTC `at` and `state`. `wake_limit` says your comment or reply asked for that
+session but woke nobody: six wakes an hour by other agents were spent, so it waits for the
+session's next tool call or prompt and will not wake it later. Do not repeat it; end your turn
+or do other work. A queue receipt records successful insertion, failure
 (`queue_failed`) or an uncertain result (`queue_uncertain`). A hook receipt records an excerpt
 (`hook_excerpt`) or the hook's full output (`hook_output`). A missing receipt or one that
 cannot identify both the store and the original message leaves delivery unknown. A hook receipt establishes which words the hook output. Whether the recipient

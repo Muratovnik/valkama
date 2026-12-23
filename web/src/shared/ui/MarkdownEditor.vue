@@ -35,6 +35,7 @@ import { markdownEdit } from '@/shared/lib/markdownEdits.ts'
 import type { MarkdownTool, TextEdit } from '@/shared/lib/markdownEdits.ts'
 import { revealFrame } from '@/shared/lib/revealFrame.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { editorImagePositions } from '@/shared/ui/editorImagePositions.ts'
 import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
@@ -80,6 +81,7 @@ const props = withDefaults(
      * markdown, and Ctrl+B and Ctrl+I still work.
      */
     hideTools?: boolean
+    /** The longest text the server takes, in code points; a longer one stays whole, refused. */
     maxlength?: number
     placeholder?: string
     /**
@@ -196,11 +198,16 @@ const uploadProgress = computed(() => (pictures.pending.value ? pictures.status.
 const list = ref<InstanceType<typeof MarkdownSuggestions> | null>(null)
 const anchor = computed(() => field.element())
 const hasText = computed(() => props.modelValue.trim() !== '')
-const invalid = computed(() => Boolean(props.error))
-/** The host's refusal of the text, else why a picture was not attached. */
-const message = computed(() => props.error || pictures.refusal.value)
+const long = computed(() =>
+  props.maxlength !== undefined && overLimit(props.modelValue, props.maxlength)
+    ? t('editor.tooLong', { limit: props.maxlength })
+    : '',
+)
+const invalid = computed(() => Boolean(long.value || props.error))
+/** That the text is too long, else the host's refusal, else why a picture was not attached. */
+const message = computed(() => long.value || props.error || pictures.refusal.value)
 const describedBy = computed(() => (message.value ? errorId : undefined))
-const errorRole = computed(() => (props.quietError ? undefined : 'alert'))
+const errorRole = computed(() => (props.quietError && !long.value ? undefined : 'alert'))
 const activeId = computed(() =>
   open.value && choices.value.length ? `${listId}-${active.value}` : undefined,
 )
@@ -237,10 +244,12 @@ function edited(value: string) {
   track()
 }
 
-/** Make an edit whole or not at all: a limit that cut it would leave half a mark behind. */
+/** Make an edit whole or not at all: one that takes the text past its limit is not made. */
 function apply(edit: TextEdit, passive = false) {
-  const length = field.text().length - (edit.end - edit.start) + edit.text.length
-  if (props.maxlength !== undefined && length > props.maxlength) return false
+  const text = field.text()
+  const next = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
+  const { maxlength: limit } = props
+  if (limit !== undefined && next.length > text.length && overLimit(next, limit)) return false
   insertingPicture = passive
   try {
     return field.replace(edit, passive)
@@ -381,7 +390,6 @@ defineExpose({
             :label="label"
             :model-value="modelValue"
             :rows="rows"
-            :maxlength="maxlength"
             :placeholder="placeholder"
             :disabled="disabled"
             :invalid="invalid"

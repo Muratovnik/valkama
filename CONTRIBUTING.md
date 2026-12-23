@@ -51,21 +51,34 @@ Windows. Run them locally first.
 python -m ruff check .
 python -m ruff format --check .
 python tests/commit_subjects.py
-./.github/relkit.ps1 audit --history
 typos
+lint-imports --cache-dir .cache/import-linter
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
-lint-imports --cache-dir .cache/import-linter
+cd desktop
+npm test
+cd ../web
+npm run check:tokens
+npm run lint:dup
+npm run lint:dead
+npm run check:ui-system
+npm run typecheck
+npm run lint
+cd ..
 semgrep scan --config p/python --config p/security-audit --metrics off --error --strict --timeout 30 server valkama.py
+./.github/relkit.ps1 audit --history
 python tests/parallel.py --coverage
 python -m coverage report
 python windows/release.py coverage-margin
 cd web
-npm test
+npm run test:unit
 npm run build
-cd ../desktop
-npm test
 ```
+
+The gates that take seconds or a few minutes come first, and the long ones start
+at the history audit. If a quick gate fails, fix it before you start a long one:
+the fix is another commit, which needs its own history audit. The web lines before
+the audit and `npm run test:unit` are together what `npm test` runs in `web/`.
 
 The toolchain is pinned in `requirements-dev.txt` and configured in
 `pyproject.toml`. Do not loosen a pin to make a gate pass. semgrep is pinned in
@@ -97,7 +110,7 @@ naming the files, since the record it leaves holds only for those changes:
 commit first, or give `--allow-dirty`.
 
 ```powershell
-# Every gate above; add --only python, or any step name, for part of the list.
+# Every gate above; add --only quick, python or any step name for part of the list.
 .venv/Scripts/python tests/isolated.py gates --out tmp/gates
 
 # A server of this checkout on a free port. It returns once the server listens,
@@ -112,7 +125,9 @@ commit first, or give `--allow-dirty`.
 ```
 
 The gates write one log per step under `logs/` and `gates.txt` in the result
-directory; the exit code is non-zero if any step failed or none ran. They install
+directory; the exit code is non-zero if any step failed or none ran. When a quick
+step fails, the other quick steps still run and the long ones do not start; the
+summary names them as not run. `--keep-going` runs them all the same. The gates install
 nothing: an npm step on a `node_modules` that is missing or differs from its
 `package-lock.json` is refused rather than run, the refusal says where `npm ci` is
 needed, and the exit code is non-zero then too. The commit subject step is refused
@@ -252,6 +267,8 @@ refactor(server)!: name the module platform and publish the contract as valkama
 
 `python tests/commit_subjects.py` holds every commit reachable from `HEAD` to
 this, a merge commit included, so Git's default `Merge branch …` subject fails it.
+Run it once with `--install-hook` and Git refuses such a subject before the
+commit exists.
 
 Write the subject as what the commit does, not what you did. The body is where
 the reasoning goes, and reasoning is welcome — the history here is meant to be
@@ -416,11 +433,11 @@ would surface only once the whole suite has passed. The cheap stages therefore
 run first, by the same commands, and `prepare` runs as soon as they pass:
 
 1. `scope`, as above.
-2. The static gates, with the commit-subject check that `check` leaves to the
-   gates:
+2. The quick gates, with the commit-subject check that `check` leaves to the
+   gates. The web and desktop ones need their `npm ci` first:
 
    ```powershell
-   .venv/Scripts/python tests/isolated.py gates --out tmp/release-static --only subjects ruff format typos vulture mypy lint-imports semgrep
+   .venv/Scripts/python tests/isolated.py gates --out tmp/release-static --only quick
    ```
 
 3. The two audits `prepare` runs after `check`, of the tree and of the
