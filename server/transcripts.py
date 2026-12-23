@@ -20,7 +20,8 @@ under NDA. Three rules follow, and nothing here bends them:
 A copy is made in a hook only when it fits the hook's time budget; anything
 larger, or anything the hook could not finish, stays pending -- an ended session
 with no later `transcript_archived` row -- and `sweep` copies it from a
-long-lived process.
+long-lived process. A session closed together with its window sends no end at all,
+so one that has been silent for `QUIET_DAYS` counts as ended here.
 
 A copy keeps its name, size and content for good. On Windows a long-lived process has
 the file system compress it afterwards (`Compressor`), which no reader sees.
@@ -75,6 +76,12 @@ ORPHAN_GRACE_SECONDS = 600
 #: long after the later of the session's last sign of life and the last write to
 #: any item that refers to it.
 RETENTION_DAYS = 90
+
+#: A session that sent no end, or worked on after its last one, counts as ended
+#: for the archive after this long without an event. Well inside the 30 days
+#: Claude Code keeps a transcript for, and long enough that a session left open
+#: over a weekend is not copied in the middle.
+QUIET_DAYS = 7
 
 CHUNK_BYTES = 1024 * 1024
 PARTIAL_SUFFIX = ".partial"
@@ -364,13 +371,18 @@ def archive_event(
 
 @dataclass(frozen=True)
 class Pending:
-    """An ended session or subagent whose transcript has no copy recorded after it."""
+    """An ended session or subagent whose transcript has no copy recorded after it.
+
+    `quiet` marks a session that sent no end and is taken as ended by its silence;
+    `event_id` is then its last event.
+    """
 
     event_id: int
     client: str | None
     session_id: str
     agent_id: str | None
     transcript_path: str
+    quiet: bool = False
 
 
 #: The latest end per session, agent and path that no later archive row
@@ -385,6 +397,10 @@ class Pending:
 #: Searching the session again for every end, as a correlated subquery does,
 #: cost the length of a session for each of its subagent stops, which on a
 #: store of tens of thousands of events took seconds.
+#:
+#: The second part of `ends` is the last event of a session's own transcript that
+#: nothing followed since `:quiet_before`. A real end later than it answers for it,
+#: and so does a copy, so a session is taken as ended by its silence once.
 _PENDING_SQL = """
 WITH paths AS (
     SELECT session_id, transcript_path,
@@ -399,18 +415,29 @@ WITH paths AS (
 ends AS (
     SELECT MAX(id) AS id, client, session_id,
            CASE WHEN kind = 'subagent_stop' THEN agent_id END AS archive_agent,
-           transcript_path
+           transcript_path, 0 AS quiet
     FROM execution_events
     WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
       AND (kind = 'session_end' OR (kind = 'subagent_stop' AND agent_id IS NOT NULL))
     GROUP BY session_id, archive_agent, transcript_path
+    UNION ALL
+    SELECT id, client, session_id, NULL AS archive_agent, transcript_path, 1 AS quiet
+    FROM (
+        SELECT MAX(id) AS id, client, session_id, transcript_path, kind, received_at
+        FROM execution_events
+        WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
+          AND COALESCE(agent_id, '') = ''
+          AND kind NOT IN ('subagent_stop', 'transcript_archived', 'transcript_purged')
+        GROUP BY session_id, transcript_path
+    )
+    WHERE received_at < :quiet_before AND kind <> 'session_end'
 ),
 copies AS (
     SELECT MAX(id) AS id, session_id, agent_id, transcript_path FROM execution_events
     WHERE kind = 'transcript_archived' AND session_id IS NOT NULL AND transcript_path IS NOT NULL
     GROUP BY session_id, agent_id, transcript_path
 )
-SELECT e.id, e.client, e.session_id, e.archive_agent, e.transcript_path, p.shared
+SELECT MAX(e.id), e.client, e.session_id, e.archive_agent, e.transcript_path, p.shared, e.quiet
 FROM ends e
 LEFT JOIN paths p ON p.session_id = e.session_id AND p.transcript_path = e.transcript_path
 LEFT JOIN copies c
@@ -418,27 +445,36 @@ LEFT JOIN copies c
  AND c.transcript_path = e.transcript_path
 WHERE (c.id IS NULL OR c.id < e.id)
   AND (e.archive_agent IS NULL OR p.root IS NOT 1)
+GROUP BY e.session_id, e.archive_agent, e.transcript_path
 ORDER BY 1
 """
 
 
-def pending(conn: sqlite3.Connection) -> list[Pending]:
-    """Every copy still owed, oldest end first."""
+def pending(conn: sqlite3.Connection, *, quiet_before: str | None = None) -> list[Pending]:
+    """Every copy still owed, oldest end first.
 
+    A session without an end is owed one when its last event is earlier than
+    `quiet_before` (a UTC timestamp), `QUIET_DAYS` ago unless given.
+    """
+
+    if quiet_before is None:
+        quiet_before = timestamp(time.time_ns() - QUIET_DAYS * 86_400 * 10**9)
     owed = []
-    for event_id, client, session, agent, path, shared in conn.execute(_PENDING_SQL):
+    for event_id, client, session, agent, path, shared, quiet in conn.execute(
+        _PENDING_SQL, {"quiet_before": quiet_before}
+    ):
         if agent is not None and not _agent_path(client, session, agent, path, shared=bool(shared)):
             continue
-        owed.append(Pending(event_id, client, session, agent, path))
+        owed.append(Pending(event_id, client, session, agent, path, bool(quiet)))
     return owed
 
 
-#: Every end `_PENDING_SQL` can take, without the searches that decide whether
-#: one is still owed: one row of it answers.
+#: Every event `_PENDING_SQL` can take as an end, without the searches that decide
+#: whether one is still owed: one row of it answers.
 _MAY_OWE_SQL = """
 SELECT 1 FROM execution_events
 WHERE session_id IS NOT NULL AND transcript_path IS NOT NULL
-  AND kind IN ('session_end', 'subagent_stop')
+  AND kind NOT IN ('transcript_archived', 'transcript_purged')
 LIMIT 1
 """
 
@@ -917,11 +953,11 @@ def purge_on_request(
     row with `reason` `on-request` first, then the file -- so the history keeps
     the fact of the deletion and a hash, never the content.
 
-    A copy still owed for such a session is settled with a
-    `transcript_archived` row without a file, so no later sweep makes it. A
-    file in a named session's folder that no row names is deleted too, with
-    its own purge row. With `dry_run`, nothing is written or deleted and the
-    counts say what would be.
+    A copy still owed for such a session, or one its silence would make owed
+    later, is settled with a `transcript_archived` row without a file, so no
+    later sweep makes it. A file in a named session's folder that no row names is
+    deleted too, with its own purge row. With `dry_run`, nothing is written or
+    deleted and the counts say what would be.
     """
 
     if not sessions and before is None:
@@ -933,7 +969,9 @@ def purge_on_request(
     for archive in archives.values():
         by_session.setdefault(archive.session_id, []).append(archive)
     owed_by_session: dict[str, list[Pending]] = {}
-    for entry in pending(conn):
+    # Any session without an end, however lately it was heard from: its silence
+    # must not bring back what a person asked to delete.
+    for entry in pending(conn, quiet_before=timestamp(time.time_ns())):
         owed_by_session.setdefault(entry.session_id, []).append(entry)
     files = {relative: info for relative, _path, info in _files(root)}
     purged_paths = purged(conn)
@@ -1067,19 +1105,26 @@ def summary(conn: sqlite3.Connection, root: str) -> dict:
     files = {relative: info for relative, _path, info in _files(root)}
     present = {path: files[path].st_size for path in archives if path in files}
     owed = pending(conn)
-    oldest = None
-    if owed:
-        oldest = conn.execute(
-            "SELECT COALESCE(occurred_at, received_at) FROM execution_events WHERE id = ?",
-            (owed[0].event_id,),
-        ).fetchone()[0]
+    # The oldest of each sort: a silent session is owed its copy from the day its
+    # silence came to count as an end, not from its last event.
+    since = []
+    for quiet in (False, True):
+        first = next((entry for entry in owed if entry.quiet is quiet), None)
+        if first is not None:
+            since.append(
+                conn.execute(
+                    "SELECT strftime('%Y-%m-%dT%H:%M:%fZ',"
+                    " COALESCE(occurred_at, received_at), ?) FROM execution_events WHERE id = ?",
+                    (f"+{QUIET_DAYS if quiet else 0} days", first.event_id),
+                ).fetchone()[0]
+            )
     return {
         "archived": len(present),
         "bytes": sum(present.values()),
         "disk_bytes": sum(_disk_size(root, path, size) for path, size in present.items()),
         "lost": len(archives) - len(present),
         "pending": len(owed),
-        "oldest_pending": oldest,
+        "oldest_pending": min(since, default=None),
         "orphans": sum(1 for relative in files if _is_unnamed(relative, archives)),
         "path": root,
     }
