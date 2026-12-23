@@ -821,9 +821,13 @@ does not hold that claim, and a resume reattaches to the session the agent
 announced. An unconfirmed claim, the owner's own from the browser included,
 lapses after that many days without an event on the item. An open question to the owner on the item stops the count of silence
 for every hold on it; an end still counts. A session's claimed steps lapse with
-its lease. `claim_work_item` releases a stale or lapsed claim at once, and taking
-it over needs no `force`; a live or unconfirmed claim held by another needs
-`force`. Everything else leaves the claim of an ended
+its lease. `claim_work_item` releases a stale or lapsed claim at once, and
+`claim_work_item_checklist_item` such a step; taking it over needs no `force`; a
+live or unconfirmed claim held by another needs `force`. A step whose holder is a
+subagent that stopped needs none either, to take, tick or release, though it reads
+as held, no sweep releases it and the queue does not hand its task out. A write of
+that subagent, or its start, makes the step its own again unless somebody took it:
+its claim is then refused naming the new holder. Everything else leaves the claim of an ended
 session alone for 12 hours after its end, so a resumed session reads `live` again
 with its claims in place: until then `claim_ready_work_item` does not hand the
 item out and a server start does not release it. The history names why a claim

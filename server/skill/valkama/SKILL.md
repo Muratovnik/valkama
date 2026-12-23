@@ -190,7 +190,8 @@ unless `force`, which discards its state. [Attach check receipts or a reason to 
 **Shared items.** When agents split one item, each claims its step with
 `claim_work_item_checklist_item` before working on it and ticks it when done.
 Item and step claims are independent: a step's holder need not hold the item.
-A step's claim lapses with its session as a claim does, and Valkama releases it.
+A step's claim lapses with its session. The step of a subagent that stopped needs
+no `force` to take, tick or release; continued, that agent claims it again.
 
 **One call for several writes.** Writes to one item go in one
 `apply_work_item_changes` call, all or nothing, in the order its description

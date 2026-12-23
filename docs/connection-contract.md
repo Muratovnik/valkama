@@ -5002,6 +5002,17 @@ Who may release or take over a claim follows the lease:
   step is nobody's hold, and a step of a closed item never lapses. A claim or a
   step of the session making the call stays, as `claim_work_item` keeps its
   claim: the call is that session's sign of life.
+- `claim_work_item_checklist_item` on a step whose lease is `stale`, or whose
+  `unconfirmed` hold is past its lease term, releases that step before it does
+  anything else, without `force`, as `claim_work_item` does for an item. Its history
+  reads `checklist_released` and then `checklist_claimed`, and the task does not
+  leave its state on the way.
+- The step of a subagent that stopped -- its stop event ended its row, and neither a
+  start event nor a confirmed Planning write of its own followed -- may be taken,
+  ticked or released by any call without `force` and without an `overridden` event.
+  Taking it reads `checklist_taken_over`. Until somebody asks, the step stays held:
+  its lease is still its session's, every read shows it, and no sweep releases it.
+  A subagent whose client reports no stop reads as running.
 - An `unconfirmed` claim is compared by `author`, as every claim was before
   leases. It has no session to go quiet, so it lapses when its item has had no
   history event for the lease term, and so does a step whose holder no session proved.

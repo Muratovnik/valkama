@@ -1412,6 +1412,90 @@ class StepHoldTests(SweepTestCase):
         )
 
 
+class DelegationTests(HookedLeaseTestCase, SweepTestCase):
+    """A session hands out a step of its item, or the whole of it, to its subagents."""
+
+    COORDINATOR = codex(ONE)
+    FIRST = codex(ONE, THREAD)
+    SECOND = codex(ONE, THREE)
+
+    def step(self, meta: dict, index: int = 0, **arguments: object) -> dict:
+        found = self.item()["checklist"][index]
+        return self.mcp(
+            "claim_work_item_checklist_item",
+            {"id": self.reference, "item_id": found["id"], "author": "worker", **arguments},
+            meta,
+            started=True,
+        )
+
+    def stops(self, thread: str = THREAD, *, ago: int = 0) -> None:
+        """The subagent's stop as its hook sends it, `ago` seconds before now."""
+
+        self.hook("subagent-stop", datetime.now(UTC) - timedelta(seconds=ago), agent_id=thread)
+
+    def overrides(self) -> list[str]:
+        return [e["detail"] for e in self.item()["events"] if e["action"] == "overridden"]
+
+    def test_the_step_of_a_stopped_worker_goes_to_the_next_without_force(self) -> None:
+        first, second = (f"codex agent {thread} (session {ONE})" for thread in (THREAD, THREE))
+        self.take(self.COORDINATOR)
+        self.step(self.FIRST)
+        self.assertIn(f"already held by {first}", self.step(self.SECOND)["error"])
+        self.stops()
+        taken = self.step(self.SECOND)
+        self.assertEqual(second, taken["step"]["claimed_by"])
+        self.assertNotIn("overridden", taken)
+        self.assertEqual([], self.overrides())
+        self.assertIn(f"already held by {second}", self.step(self.FIRST)["error"])
+
+    def test_the_session_ticks_or_releases_the_step_of_its_stopped_worker(self) -> None:
+        self.take(self.COORDINATOR)
+        for index in range(3):
+            self.step(self.FIRST, index)
+        steps = self.item()["checklist"]
+        by_id = {"checklist_ticks": [steps[0]["id"]]}
+        by_list = {"checklist": [{"text": "one"}, {"text": "two", "done": True}, {"text": "three"}]}
+        for groups in (by_id, by_list):
+            self.assertIn("that step is claimed", self.write(self.COORDINATOR, **groups)["error"])
+        self.assertIn("not by you", self.step(self.COORDINATOR, 2, release=True)["error"])
+        self.stops()
+        for groups in (by_id, by_list):
+            self.assertNotIn("error", self.write(self.COORDINATOR, **groups))
+        self.assertNotIn("error", self.step(self.COORDINATOR, 2, release=True))
+        self.assertEqual((held(ONE), ["", "", ""], "dev"), self.holders())
+        self.assertEqual([True, True, False], [s["done"] for s in self.item()["checklist"]])
+        self.assertEqual([], self.overrides())
+
+    def test_a_stop_alone_takes_nothing_away_and_a_continued_worker_keeps_its_step(self) -> None:
+        worker = f"codex agent {THREAD} (session {ONE})"
+        self.step(self.FIRST)
+        self.stops()
+        self.now += timedelta(hours=13)
+        self.assertEqual(0, self.sweep())
+        self.assertEqual(("", [worker, "", ""], "dev"), self.holders())
+        self.hook("subagent-start", datetime.now(UTC) + timedelta(seconds=1), agent_id=THREAD)
+        self.assertIn(f"already held by {worker}", self.step(self.SECOND)["error"])
+
+    def test_a_write_after_the_stop_shows_the_worker_was_continued(self) -> None:
+        self.step(self.FIRST)
+        self.stops(ago=5)
+        self.assertIn("already held by", self.step(self.SECOND)["error"])
+
+    def test_the_step_of_an_ended_session_needs_no_force_and_leaves_its_ticks_to_confirm(
+        self,
+    ) -> None:
+        self.step(self.FIRST, 0)
+        self.step(self.FIRST, 1)
+        self.tick(self.FIRST, 0)
+        self.stops()
+        self.ended(ONE, timedelta(minutes=1))
+        taken = self.step(codex(TWO), 1)
+        self.assertNotIn("overridden", taken)
+        self.assertNotIn("started", taken)  # it never left work on the way
+        self.assertEqual([True, False, False], self.flags())
+        self.assertEqual([("checklist_released", "two")], self.by_valkama())
+
+
 class UnprovedHoldTests(SweepTestCase):
     """A hold no session proved ages with its item, the owner's own as well."""
 

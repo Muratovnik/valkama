@@ -1125,7 +1125,8 @@ TOOLS = [
         "claim_work_item_checklist_item",
         "Claim one checklist step",
         "Take one step so two agents can split an item without either inventing"
-        " a percentage. Refuses another holder's step unless force, and, as a claim of"
+        " a percentage. Refuses another holder's step unless force, though the step of a"
+        " subagent that stopped or of a lapsed session needs none, and, as a claim of"
         " the item does, every step of a goal or stage and of a task in review or closed."
         " Claiming a step of a task in a triage, deferred or ready state starts the task"
         " as claiming it would. When the last held step of an active task nobody holds"

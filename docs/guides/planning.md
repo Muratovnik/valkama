@@ -233,7 +233,8 @@ next, or by the
 repeats every ten minutes, and taking it over needs no `force`; the history
 shows the expiry as a `released` event by `valkama`, and the claimed steps of
 that session go with it. A checklist step's claim lapses with its session the
-same way. The board marks stale claims, and the inspector shows the lease
+same way. When a subagent stops, the step it held may be taken, ticked or released
+without `force`; if the agent is continued, it claims the step again. The board marks stale claims, and the inspector shows the lease
 and when it expires. The exact rules are in
 [the connection contract](../connection-contract.md#claims-are-leases).
 
