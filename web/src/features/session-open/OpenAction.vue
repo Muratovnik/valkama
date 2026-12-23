@@ -489,6 +489,9 @@ watch(
 .open-action.named,
 .holder-read {
   flex: 1 1 var(--size-holder-read, 10em);
+  flex-wrap: var(--holder-read-wrap, nowrap);
+  row-gap: 0;
+  justify-content: flex-start;
   max-width: max-content;
   font-weight: inherit;
 }

@@ -8,6 +8,7 @@ import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
 import { box, openCard } from './cardHeadPage.ts'
+import { IN_VSCODE } from './openSessionFixtures.ts'
 import { test } from './test.ts'
 
 const WORDS =
@@ -120,6 +121,24 @@ test('properties stand beside the text on a wide card and over it on a narrow on
   await page.setViewportSize({ width: 390, height: 844 })
   await above(12)
 })
+
+for (const width of [1600, 1440])
+  test(`the holder's name stands whole beside a wide card's text at ${width}px`, async ({
+    page,
+  }) => {
+    const drawer = await openCard(page, 'ru', width, {
+      held: `claude agent a28448b71e9c4d203 (session ${IN_VSCODE})`,
+      unblocked: true,
+    })
+    const holder = drawer.locator('.card-holder-value')
+    const name = holder.locator('.open-action-name')
+    await expect(name).toHaveText('claude agent a28448b71e9c4d203')
+    expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    // The session's own start goes under the name, on its edge.
+    const [words, id] = await Promise.all([box(name), box(holder.locator('.holder-id'))])
+    expect(id.x).toBeCloseTo(words.x, 0)
+    expect(id.y).toBeGreaterThanOrEqual(words.bottom)
+  })
 
 /** A session at work under the goal, as the card's read lists it. */
 const working = (at: number) => {

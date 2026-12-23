@@ -163,7 +163,7 @@ and only fades the end of a strip that scrolls on past it.
   reports, the settings and «Needs my answer» all start on one line, and a window however wide
   leaves them on it: each module's own number had put «Needs my answer» 4px to the left of the
   rest, and a page centred in a wide window started nowhere the others did. Its first row stands
-  16px under the panel's top in every module as well, so switching sections moves no control up or
+  20px under the panel's top in every module as well, so switching sections moves no control up or
   down. At its other side a module keeps `--size-page-gutter`. Density comes from alignment and
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
@@ -4735,8 +4735,9 @@ The bar is the only one over the page, in Analytics, Agent decisions and Volumes
 holds the space and optional project, the period, filters, data freshness and the
 refresh icon. The space stood in a bar of its own over this one, under the section's name said a
 third time, and the figures started 60px lower. Its button says the scope, «MAIN · Alpha», cut
-at 18rem with the whole in its hint; a bar up to 88rem wide says the key alone, «MAIN», or «All»
-at the top. Only the bar's width decides that, not the fitting of the line, so the periods stand
+at 18rem with the whole in its hint; a bar up to 82.5rem wide says one name alone, what the page is
+narrowed to: the project, «Alpha», or the space's key, «MAIN», or «All» at the top. The key alone
+over the figures of one project left only the tab to say so. Only the bar's width decides that, not the fitting of the line, so the periods stand
 where they stood when one of them is chosen. In a bar up to 44rem wide the button has the row
 over the periods to itself and says the scope whole again. The bar keeps the button's room before it comes, and neither choosing a
 space nor a refresh moves the page under the bar. Each section
@@ -4769,7 +4770,8 @@ height nor the place of any other control. Fitted for the bar as it stood, a fai
 «Add filter» 260px and the age as far, gave up the failure's own words beside a span of days
 at 1440px, and
 turned a line of 1280px into two rows that moved the panel. Beside a span of days, in Russian,
-the line needs a 1460px window, the space beside the periods taking 70px of it;
+the line needs a 1420px window, or 1440px on a page narrowed to a project with a long name; the
+periods of a bar up to 88rem stand closer to their words for it, whichever is chosen;
 at 1108px «Refresh» ran 188px past the bar's end, and pressing it
 scrolled the bar sideways. There, choosing such a span moves the panel down by the second row:
 one line wherever it fits was chosen over a bar of one height for every period.
@@ -5841,7 +5843,7 @@ inside its own frame, the model's name staying beside its prices.
 
 Participation, the tab before Diagnostics, says at which points an agent's
 decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and
-«Пространство MAIN» («Space MAIN»), the space chosen beside the sections, which it starts on;
+«Пространство MAIN» («Space MAIN»), the space chosen over the section, which it starts on;
 with all spaces chosen there it has the shared segment alone and a line under it saying a
 space is chosen at the top, not by a second choice of space on the page. Under it stand the
 set, then the groups «Кто решает» («Who decides»), a row per point with «Агент | Человек»

@@ -113,9 +113,9 @@ describe('the scope button in a bar of the page', () => {
       'a project of a space',
       { ...inMain, project_ref: { project_id: 'beta' } },
       'MAIN · Beta',
-      'MAIN',
+      'Beta',
     ],
-  ])('names %s whole and by its key, and draws no title', (_, scope, whole, short) => {
+  ])('names %s whole and by its one short name, and draws no title', (_, scope, whole, short) => {
     const place = mountSaid(scope)
     const button = place.querySelector('[data-scope-choice="section"]')
     expect(button?.getAttribute('aria-label')).toBe(`Space and project: ${whole}`)

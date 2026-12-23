@@ -1,7 +1,7 @@
 /**
  * A segment's words against its room (DESIGN.md, Segmented choice and One-line labels), on the
  * one row of segments whose words come from the store: Participation's scope choice names the
- * space chosen beside the sections by its key, «Space MAIN», and the store takes a key of up to
+ * space chosen over the section by its key, «Space MAIN», and the store takes a key of up to
  * eight letters and digits. A wrapped row's column on a phone is narrower than «Пространство»
  * and eight wide letters: kept on one line and uncut, the words ran 64px past their segment's
  * edge at 320px. Every segment of the page keeps its words inside its room at every width; where

@@ -149,7 +149,7 @@ test('a ranked row the panel scrolls to reach says what its name leaves out, and
   const analytics = await openReport(page, 1440, SESSION_REPORT)
   // Six sessions draw as a ring until asked for their bars.
   await drawAllLined(analytics)
-  await page.setViewportSize({ width: 1440, height: 400 })
+  await page.setViewportSize({ width: 1440, height: 340 })
   const days = analytics.locator('.spending-days')
   await expect(days).toHaveAttribute('data-shown', 'chart')
   const before = await reach(page)

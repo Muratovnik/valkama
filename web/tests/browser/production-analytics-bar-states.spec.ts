@@ -92,7 +92,7 @@ for (const width of WIDTHS)
   })
 
 /** Widths the bar is of one height for every period at: two rows, one line. */
-const ONE_HEIGHT = [760, 1024, 1480, 1920] as const
+const ONE_HEIGHT = [760, 1024, 1440, 1920] as const
 
 /**
  * The room a date has inside its field as the bar first gave it: 8.25rem at the root's 16px, less

@@ -78,6 +78,7 @@ defineProps<{
           class="chart-cell"
           data-numeric="true"
           data-cell="value"
+          :class="{ 'window-value-words': row.valueDetail }"
         >
           <span>{{ row.valueText }}</span>
           <template v-if="row.valueDetail">
@@ -106,3 +107,11 @@ defineProps<{
 </template>
 
 <style scoped src="@/shared/ui/chartTable.css"></style>
+
+<style scoped>
+/* An ended window has a sentence where the others have a share, and it wraps as words do: on one
+   line it ran the table past its frame at 1024px in Russian. */
+.chart-cell.window-value-words[data-cell='value'] {
+  white-space: normal;
+}
+</style>

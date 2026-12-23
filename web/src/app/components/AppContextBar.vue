@@ -309,8 +309,11 @@ const choicesLabel = computed(() =>
 const inlineName = computed(() =>
   props.saysScope ? `${choicesLabel.value}: ${scopeDescription.value}` : choicesLabel.value,
 )
+/** The one name a bar short of room says: what the page is narrowed to, the project before the
+ * space, so figures of one project never stand under the space's name alone. */
 const shortScope = computed(() => {
   const { scope } = props
+  if (selectedProject.value) return selectedProject.value.label
   return scope?.kind === 'space' ? scope.space_ref.space_key : t('platform.scope.globalShort')
 })
 const inlineEntries = computed(() =>

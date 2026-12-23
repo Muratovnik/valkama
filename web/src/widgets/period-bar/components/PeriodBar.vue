@@ -315,13 +315,31 @@ defineExpose({ gave: room.gave, scopeTarget })
   }
 }
 
-/* Under this the line beside a span of days in Russian has room for the key alone. */
-@container (width <= 88rem) {
+/* Under this the line beside a span of days in Russian has room for one name alone: the space's
+   key, or the project's where the page is narrowed to one. Narrower still, a page whose line holds
+   more says how wide that name may be (`--size-scope-short`). */
+@container (width <= 82.5rem) {
   .period-bar-scope {
     --scope-short: inline;
     --scope-whole: none;
+    --space-compact-button-inset: var(--space-2);
 
-    max-inline-size: 6rem;
+    max-inline-size: 11rem;
+  }
+}
+
+@container (width <= 76rem) {
+  .period-bar-scope {
+    max-inline-size: var(--size-scope-short, 11rem);
+  }
+}
+
+/* The periods of a line of that width stand closer to their words, whatever period is chosen: with
+   the room of a wider line they left a span of days in Russian 20px short of one line in a window
+   of 1440px, and choosing it moved the page down. */
+@container (50rem < width <= 88rem) {
+  .period-bar-line .period-bar-periods {
+    --space-segment-inset: var(--space-2);
   }
 }
 
@@ -330,6 +348,7 @@ defineExpose({ gave: room.gave, scopeTarget })
   .period-bar-scope {
     --scope-short: none;
     --scope-whole: inline;
+    --space-compact-button-inset: var(--space-3);
 
     flex: 1 0 100%;
     max-inline-size: none;

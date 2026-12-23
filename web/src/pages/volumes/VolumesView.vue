@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 /**
@@ -148,22 +148,33 @@ const section = computed(() => view.value.section ?? (shown.value?.goals.length 
 const showsSection = (value: Section) => section.value === 'all' || section.value === value
 const report = useTemplateRef<HTMLElement>('report')
 
-/** A section is chosen in the address, which answers later than a tick. Until it does, the
- * sections before the change stand here, and a place found among them is lost when they go. */
+/** The newest section asked for; a wait for one before it ends when it sees a newer. */
+const sectionsAsked = shallowRef(0)
+/**
+ * A section is chosen in the address, which answers later than a tick. Until it does, the
+ * sections before the change stand here, and a place found among them is lost when they go.
+ * Whether that section came: another chosen or opened meanwhile ends the wait, which would
+ * otherwise move the page when this one is opened later.
+ */
 async function showSection(value: ShownSection) {
+  const before = section.value
+  const run = (sectionsAsked.value += 1)
   change({ section: value })
-  await until(section).toBe(value, { flush: 'post' })
+  if (value !== before)
+    await until(() => section.value !== before || sectionsAsked.value !== run).toBe(true, {
+      flush: 'post',
+    })
+  return sectionsAsked.value === run && section.value === value
 }
 
 async function chooseSection(value: ShownSection) {
-  await showSection(value)
-  report.value?.scrollIntoView?.({ block: 'start' })
+  if (await showSection(value)) report.value?.scrollIntoView?.({ block: 'start' })
 }
 
 const goalsTree = useTemplateRef<{ show: (id: string) => Promise<void> }>('goalsTree')
 /** A goal found by the field: its section shown, whatever section was, and its row reached. */
 async function findGoal(id: string) {
-  if (!showsSection('goals')) await showSection('goals')
+  if (!showsSection('goals') && !(await showSection('goals'))) return
   await goalsTree.value?.show(id)
 }
 

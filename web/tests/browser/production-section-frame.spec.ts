@@ -16,7 +16,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { pageAt, serve } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
-import { globalScope, spaceScope } from './planningFixtures.ts'
+import { globalScope, projectId, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { boardScope, visibleWorkspace } from './workspacePage.ts'
 
@@ -143,6 +143,48 @@ for (const report of ['analytics', 'decisions', 'volumes'] as const)
       await tabTo(page, action)
     })
 
+for (const report of ['analytics', 'decisions', 'volumes'] as const)
+  for (const width of [1920, 1600, 1440, 1024, 390])
+    test(`${report} of one project names the project in its bar at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await serveReport(page, report)
+      const scope = { ...spaceScope, project_ref: { project_id: projectId } }
+      await page.goto(serializePlatformRoute({ module_id: report, scope }))
+      const said = boardScope(page, 'section')
+      await expect(said).toHaveAccessibleName(/MAIN.* · Example Project$/u)
+      // What is drawn, and not the words the bar hides for want of room.
+      await expect(said).toContainText('Example', { useInnerText: true })
+    })
+
+for (const width of [1440, 1024, 390])
+  test(`the choice of the space comes with Participation and moves nothing over it at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await installBackend(page)
+    await page.goto(serializePlatformRoute(SECTIONS.settings))
+    const sections = page.getByRole('tablist', { name: 'Settings section' })
+    const panel = visibleWorkspace(page).getByRole('tabpanel')
+    await expect(panel).toBeVisible()
+    const tops = async () => {
+      const boxes = await Promise.all([sections, panel].map((part) => part.boundingBox()))
+      return boxes.map((box) => box?.y)
+    }
+    const before = await tops()
+    await sections.getByRole('tab', { name: 'Participation' }).click()
+    await expect(boardScope(page, 'section')).toBeVisible()
+    expect(await tops()).toEqual(before)
+  })
+
+/** The read each report asks its figures of. */
+const READS = {
+  analytics: '**/api/analytics/usage?*',
+  decisions: '**/api/planning/decisions?*',
+  volumes: '**/api/planning/volumes?*',
+} as const
+
 /** Where the bar, its parts and what follows it stand. */
 const places = (page: Page) =>
   visibleWorkspace(page).evaluate((panel) => {
@@ -157,7 +199,7 @@ const places = (page: Page) =>
     )
   })
 
-for (const report of ['decisions', 'volumes'] as const)
+for (const report of ['analytics', 'decisions', 'volumes'] as const)
   for (const width of [1440, 390])
     test(`nothing round the bar of ${report} moves while it is read again at ${width}px`, async ({
       page,
@@ -174,7 +216,7 @@ for (const report of ['decisions', 'volumes'] as const)
         release = resolve
       })
       let asked = 0
-      await page.route(`**/api/planning/${report}?*`, async (route) => {
+      await page.route(READS[report], async (route) => {
         asked += 1
         await held
         await route.fallback()

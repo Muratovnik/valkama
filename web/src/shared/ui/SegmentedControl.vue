@@ -311,6 +311,9 @@ defineExpose({ columnsAt })
   /* The least room a wrapped row's column leaves on each side of its centred words. */
   --segmented-column-padding: var(--space-3);
 
+  /* The room a compact segment keeps on each side of its words. */
+  --space-segment-inset: var(--space-3);
+
   /* How many columns a wrapped row stands in; the row's own style says, once it is measured. */
   --segmented-columns: 1;
 
@@ -370,7 +373,7 @@ defineExpose({ columnsAt })
 }
 
 .segmented.size-compact .segmented-option {
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-segment-inset);
 }
 
 .segmented.size-inline {

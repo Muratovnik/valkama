@@ -101,11 +101,6 @@ defineExpose({ scopeTarget })
         wrap
         @update:model-value="selectSection"
       />
-      <div
-        v-show="activeSection === 'participation'"
-        ref="scopeTarget"
-        class="settings-page-scope"
-      />
     </header>
 
     <TabPanel
@@ -113,6 +108,11 @@ defineExpose({ scopeTarget })
       :tabs="tabs"
       :value="activeSection"
     >
+      <div
+        v-show="activeSection === 'participation'"
+        ref="scopeTarget"
+        class="settings-page-scope"
+      />
       <SettingsGeneral
         v-if="activeSection === 'general'"
         :locale="locale"
@@ -183,10 +183,6 @@ defineExpose({ scopeTarget })
   inset-block-start: 0;
   z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--size-column-gutter);
-  justify-content: flex-start;
-  align-items: center;
   min-width: 0;
   padding-block: var(--space-2);
 
@@ -196,10 +192,14 @@ defineExpose({ scopeTarget })
   background: var(--color-canvas);
 }
 
+/* Over the section it is read by, not beside the sections: there it had no room up to a window of
+   1024px, and opening the section pushed the page down by a row. */
 .settings-page-scope {
   display: flex;
   min-inline-size: 0;
   max-inline-size: 18rem;
+  min-block-size: var(--size-control-height);
+  margin-block-end: var(--space-3);
 }
 
 .settings-page-panel {

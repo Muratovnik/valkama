@@ -103,8 +103,9 @@ export interface Head {
   description?: string
   /** The reference of the item's parent, which is a link among the facts. */
   goal?: string
-  /** A session of Claude's holds it, opening in VS Code: the holder is that session's button. */
-  held?: boolean
+  /** A session of Claude's holds it, opening in VS Code: the holder is that session's button. The
+   * name it goes by, where the card is about that name. */
+  held?: boolean | string
   kind?: string
   /** The parent's own kind, which its sign is drawn by; the fixture's is a plain task. */
   parentKind?: string
@@ -173,10 +174,11 @@ export async function openCard(page: Page, locale: 'ru' | 'en', width: number, h
 export async function openHead(page: Page, head: Head = {}) {
   const { asking, goal, held, kind, parentKind, picture, priority, state = 'Review' } = head
   const { description, participants, timing } = head
+  const holder = typeof held === 'string' ? held : undefined
   await installBackend(page, {
     openPlan: openPlanFor,
     card: (read) => ({
-      ...(held ? shortHolderCard(read) : read),
+      ...(held ? shortHolderCard(read, holder) : read),
       ...(head.unblocked ? { links: [] } : {}),
       state: { ...(read.state as object), key: 'review', name: state, category: 'review' },
       ...(kind ? { kind } : {}),

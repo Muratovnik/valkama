@@ -310,6 +310,12 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
 </template>
 
 <style scoped>
+/* Its line holds the most of the reports' (`PeriodBar`): beside a span of days a project's name has
+   this much, and the whole of it in the button's hint. */
+.analytics-bar {
+  --size-scope-short: 5.7rem;
+}
+
 /* The freshness, one element of one width: the room of the widest age (`data-widest`, one form a
    line, drawn by nobody and as high as nothing) with the live mark's room before it in every
    period that has room for it (`analytics-bar-fresh-marked`), a line high before the first answer
