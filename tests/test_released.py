@@ -20,12 +20,14 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from server import cli, processes, released, store
 from server.planning import commits, model, service
 from server.projects import project_registry
 from server.store_identity.refs import planning_space_entity
+from tests.ready_tree import copy_for
 from tests.registry_fixtures import project_entry, registry_bytes, space_entry
 
 SPACE = "MAIN"
@@ -55,7 +57,8 @@ class ReleasedTestCase(unittest.TestCase):
         self.addCleanup(self.conn.close)
         service.create_planning_space(self.conn, name="Command Line", key=SPACE)
         self.conn.commit()
-        self.repo = self.repository("product")
+        copy_for(self, ReleasedTestCase, self.make_product, Path(self.home.name))
+        self.repo = os.path.join(self.home.name, "product")
         # The registry as each read finds it: a test may register more, or less, and
         # bind a project to a space of this store by naming it in `bound`.
         self.projects = {PROJECT: self.repo}
@@ -74,15 +77,18 @@ class ReleasedTestCase(unittest.TestCase):
         )
         registry.start()
         self.addCleanup(registry.stop)
-        # The release is everything after `start` on `main`.
-        self.commit(self.repo, "chore: before the release")
-        self.git(self.repo, "tag", "start")
 
-    def repository(self, name: str) -> str:
-        root = os.path.join(self.home.name, name)
+    def make_product(self, home: Path) -> None:
+        """What each test has a copy of, in `home`: the release checkout.
+
+        The release is everything after `start` on `main`.
+        """
+
+        root = str(home / "product")
         os.makedirs(root)
         self.git(root, "init", "-b", "main")
-        return root
+        self.commit(root, "chore: before the release")
+        self.git(root, "tag", "start")
 
     def git(self, root: str, *args: str) -> str:
         done = processes.run_text(

@@ -14,6 +14,7 @@ from unittest import mock
 
 from server import git_worktrees, processes
 from tests import browser_at, worktree
+from tests.ready_tree import copy_for
 
 WEB_LOCK = b'{"name":"web","packages":{"node_modules/tool":{"version":"3.0.0"}}}\n'
 DESKTOP_LOCK = b'{"name":"desktop","packages":{"node_modules/tool":{"version":"3.0.0"}}}\n'
@@ -27,19 +28,25 @@ class WorktreeCase(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.base = Path(scratch.name).resolve()
         self.main = self.base / "main"
-        self.main.mkdir()
-        self.git(self.main, "init", "-q", "-b", "main")
+        copy_for(self, type(self).make_main, self.make_main, self.base)
+
+    def make_main(self, base: Path) -> None:
+        """What each test has a copy of, in `base`: the main checkout with its commits."""
+
+        main = base / self.main.name
+        main.mkdir()
+        self.git(main, "init", "-q", "-b", "main")
         # Git treats a junction as a directory but a POSIX symlink as a file.
         # Exercise the checkout's actual rules on both kinds of link.
-        (self.main / ".gitignore").write_bytes((worktree.ROOT / ".gitignore").read_bytes())
+        (main / ".gitignore").write_bytes((worktree.ROOT / ".gitignore").read_bytes())
         for name, lock in (("web", WEB_LOCK), ("desktop", DESKTOP_LOCK)):
-            (self.main / name).mkdir()
-            (self.main / name / "package-lock.json").write_bytes(lock)
-            (self.main / name / "node_modules").mkdir()
-            (self.main / name / "node_modules" / ".package-lock.json").write_bytes(lock)
-            (self.main / name / "node_modules" / "marker.txt").write_text(name, encoding="utf-8")
-        self.git(self.main, "add", "-A")
-        self.git(self.main, "commit", "-q", "-m", "chore: the packages")
+            (main / name).mkdir()
+            (main / name / "package-lock.json").write_bytes(lock)
+            (main / name / "node_modules").mkdir()
+            (main / name / "node_modules" / ".package-lock.json").write_bytes(lock)
+            (main / name / "node_modules" / "marker.txt").write_text(name, encoding="utf-8")
+        self.git(main, "add", "-A")
+        self.git(main, "commit", "-q", "-m", "chore: the packages")
 
     def git(self, checkout: Path, *arguments: str) -> str:
         result = processes.run_text(
@@ -275,15 +282,19 @@ class EnvironmentTests(WorktreeCase):
     def setUp(self) -> None:
         super().setUp()
         self.path = self.base / "wt"
+
+    def make_main(self, base: Path) -> None:
+        super().make_main(base)
+        main = base / self.main.name
         for name, requirements in (
             (".venv", "requirements-dev.txt"),
             (".venv-semgrep", "requirements-semgrep.txt"),
         ):
-            (self.main / name).mkdir()
-            (self.main / name / "marker").write_bytes(name.encode())
-            (self.main / requirements).write_bytes(b"tool==1\n")
-        self.git(self.main, "add", "-A")
-        self.git(self.main, "commit", "-q", "-m", "chore: pin the tools")
+            (main / name).mkdir()
+            (main / name / "marker").write_bytes(name.encode())
+            (main / requirements).write_bytes(b"tool==1\n")
+        self.git(main, "add", "-A")
+        self.git(main, "commit", "-q", "-m", "chore: pin the tools")
 
     def test_add_shares_both_environments_and_remove_unlinks_them_before_git(self) -> None:
         code, _out, err = self.run_tool("add", "--detach", str(self.path))
