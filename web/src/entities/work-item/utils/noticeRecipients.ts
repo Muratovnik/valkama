@@ -13,13 +13,13 @@ import type { SessionAuthor } from '@/shared/api/sessionAuthorModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 
 export interface NoticeRecipient {
-  /** The task the text was told on. */
-  reference: string
   /** Who holds or asked, and the session; both empty for a task the text names. */
   name: string
-  session: string
+  /** The task the text was told on. */
+  reference: string
   /** The same session wrote later in the thread, which confirms no delivery by itself. */
   replied: boolean
+  session: string
 }
 
 type HeldItem = Pick<WorkItem, 'claim' | 'open' | 'reference'>
@@ -28,10 +28,13 @@ type Entry = Pick<
   'at' | 'author_session' | 'awaits_reply' | 'by_person' | 'delivery' | 'mentions'
 >
 
+/** A comment keeps whole seconds and a claim milliseconds, so they compare by the second. */
+const second = (at: string) => Math.floor(Date.parse(at) / 1000)
+
 /** The session that holds the task and already held it at that moment. */
 function holderAt({ claim, reference }: HeldItem, at: string | null): NoticeRecipient[] {
   if (!claim?.session_id || !claim.acquired_at || !at) return []
-  if (Date.parse(claim.acquired_at) > Date.parse(at)) return []
+  if (second(claim.acquired_at) > second(at)) return []
   return [{ reference, name: actorName(claim.holder), session: claim.session_id, replied: false }]
 }
 
@@ -63,18 +66,20 @@ export function unconfirmedMention(
   item: HeldItem,
   line: { at: string; byPerson: boolean; delivery?: NoticeReceipt[] },
 ): NoticeRecipient[] {
-  if (!item.open || !line.byPerson) return []
-  return holderAt(item, line.at).filter(({ session }) => !reached(line.delivery, session))
+  return item.open && line.byPerson
+    ? holderAt(item, line.at).filter(({ session }) => !reached(line.delivery, session))
+    : []
 }
 
 /** The session that asked a question a person answered, when no receipt names it. */
 export function unconfirmedAsker(request: {
-  author_session?: SessionAuthor | null
   by_person: boolean | null
-  delivery?: NoticeReceipt[]
   reference: string
+  author_session?: SessionAuthor | null
+  delivery?: NoticeReceipt[]
 }): NoticeRecipient[] {
   const { author_session: asker, by_person: person, delivery, reference } = request
-  if (person !== true || !asker || reached(delivery, asker.session_id)) return []
-  return [{ reference, name: asker.client, session: asker.session_id, replied: false }]
+  return person !== true || !asker || reached(delivery, asker.session_id)
+    ? []
+    : [{ reference, name: asker.client, session: asker.session_id, replied: false }]
 }

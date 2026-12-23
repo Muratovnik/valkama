@@ -101,7 +101,8 @@ describe('notification delivery on a work item', () => {
     ],
   ] as const)(
     'names a recipient nothing confirms, and its reply apart, in %s',
-    async (locale, none, partial, line, replied) => {
+    async (locale, ...words) => {
+      const [none, partial, line, replied] = words
       i18n.global.locale.value = locale
       const waiting = {
         reference: 'MAIN-42',

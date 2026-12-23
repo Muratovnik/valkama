@@ -74,10 +74,10 @@ const receivedAt = (at: string) => d(new Date(at), 'activity')
           <time :datetime="receipt.at">{{ receivedAt(receipt.at) }}</time>
         </li>
         <li
-          v-for="recipient in unconfirmed"
-          :key="`${recipient.reference} ${recipient.session}`"
+          v-for="silent in unconfirmed"
+          :key="`${silent.reference} ${silent.session}`"
         >
-          {{ unconfirmedLine(recipient) }}
+          {{ unconfirmedLine(silent) }}
         </li>
       </ul>
     </VDisclosure>

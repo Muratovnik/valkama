@@ -69,6 +69,11 @@ describe('an entry on a held task', () => {
     expect(unconfirmedRecipients(held, { ...said, at: '2024-01-05T09:00:00Z' })).toEqual([])
   })
 
+  it('reads a comment of the very second of the claim as written under it', () => {
+    const claim = held.claim && { ...held.claim, acquired_at: '2024-01-05T11:00:00.607Z' }
+    expect(unconfirmedRecipients({ ...held, claim }, said)).toEqual([holder])
+  })
+
   it('counts another session’s comment that waits for a reply, and not the holder’s own', () => {
     const asked = { ...said, by_person: false, awaits_reply: true as const }
     expect(unconfirmedRecipients(held, asked)).toEqual([holder])
