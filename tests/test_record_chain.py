@@ -368,7 +368,7 @@ class ConfigurationTests(ChainCase):
     def test_release_gate_command_change_leaves_browser_evidence_valid(self) -> None:
         path = ".heavy-gate.toml"
         policy = 'project = "test"\n[[kind]]\nname = "release-check"\n'
-        self.write(path, policy + 'commands = ["python .github/relkit.pyz release prepare"]\n')
+        self.write(path, policy + 'commands = ["python tools/release.py prepare"]\n')
         self.commit("build: declare release checks")
         full = self.record("full", [BROWSER, LINT, AUDIT])
         self.write(path, policy + 'commands = ["./.github/relkit.ps1 release prepare"]\n')
