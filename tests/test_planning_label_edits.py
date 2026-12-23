@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import json
 import re
+import unittest
 from collections.abc import Callable
 from pathlib import Path
 
-from server.planning import api, model, service, tools
+from server.planning import api, label_hints, model, service, tools
 from tests.test_planning_apply_groups import BatchCase
 
 #: The item's labels before every case.
@@ -255,3 +256,146 @@ class LabelEditTests(BatchCase):
             self.assertEqual("array", batch[name]["type"], name)
             self.assertEqual({"type": "string", "maxLength": 64}, batch[name]["items"], name)
         self.assertEqual({*model.UPDATABLE_FIELDS, "mentions"}, set(batch))
+
+
+class LabelHintTests(BatchCase):
+    """What a write answers of the labels it put, on a space that has some already."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.label(2, "tests")
+        self.label(1, "export")
+
+    def label(self, items: int, *labels: str) -> None:
+        for number in range(items):
+            made = service.create_work_item(
+                self.conn, space="TALK", title=f"{labels[0]} {number}", labels=list(labels)
+            )
+            assert made
+        self.conn.commit()
+
+    def created(self, *labels: str) -> dict:
+        return self.agent("create_work_item", space="TALK", title="Fresh", labels=list(labels))
+
+    def test_only_the_labels_with_something_to_say_are_named_each_apart(self) -> None:
+        said = [
+            {
+                "label": "testing",
+                "items": 0,
+                "new": True,
+                "similar": [{"label": "tests", "items": 2}],
+            },
+            {"label": "parser", "items": 0, "new": True},
+        ]
+        named = ["export", "testing", "parser", "product-3.0.1"]
+        made = self.created(*named)
+        self.assertEqual(said, made["label_hints"])
+        kept = service.get_work_item(self.conn, made["reference"])
+        self.assertEqual(named, kept["labels"])
+        service.delete_work_item(self.conn, made["reference"])
+        self.conn.commit()
+        for edit in ({"labels": named}, {"labels_add": named}):
+            with self.subTest(edit=edit):
+                self.assertEqual(said, self.apply(update=edit)["label_hints"])
+                self.assertEqual(named, service.get_work_item(self.conn, self.ref)["labels"])
+                service.update_work_item(self.conn, self.ref, labels=[])
+                self.conn.commit()
+
+    def test_two_labels_of_one_call_are_held_against_each_other(self) -> None:
+        self.assertEqual(
+            [
+                {
+                    "label": "hook",
+                    "items": 0,
+                    "new": True,
+                    "similar": [{"label": "hooks", "items": 0}],
+                },
+                {
+                    "label": "hooks",
+                    "items": 0,
+                    "new": True,
+                    "similar": [{"label": "hook", "items": 0}],
+                },
+            ],
+            self.created("hook", "hooks")["label_hints"],
+        )
+
+    def test_a_label_the_item_had_is_not_discussed_again(self) -> None:
+        self.assertIn("label_hints", self.apply(update={"labels": ["testing"]}))
+        whole = self.apply(update={"labels": ["testing", "export"]})
+        self.assertNotIn("label_hints", whole)
+        self.assertNotIn("label_hints", self.apply(update={"labels_add": ["testing"]}))
+        self.assertNotIn("label_hints", self.apply(update={"labels_remove": ["testing"]}))
+        self.assertNotIn("label_hints", self.apply(update={"title": "Another title"}))
+
+    def test_a_label_the_same_call_takes_off_is_not_counted_against_its_successor(self) -> None:
+        self.apply(update={"labels": ["parsers"]})
+        swapped = self.apply(update={"labels_add": ["parser"], "labels_remove": ["parsers"]})
+        self.assertEqual([{"label": "parser", "items": 0, "new": True}], swapped["label_hints"])
+
+    def test_a_rare_label_in_use_is_named_beside_a_far_more_common_one(self) -> None:
+        self.label(2, "testing")
+        self.assertNotIn("label_hints", self.created("testing"))
+        self.label(13, "tests")
+        self.assertEqual(
+            [{"label": "testing", "items": 3, "similar": [{"label": "tests", "items": 15}]}],
+            self.created("testing")["label_hints"],
+        )
+        self.assertNotIn("label_hints", self.created("tests"))
+
+    def test_another_space_is_no_measure(self) -> None:
+        service.create_planning_space(self.conn, name="Other", key="OTHER")
+        self.conn.commit()
+        made = self.agent("create_work_item", space="OTHER", title="Fresh", labels=["testing"])
+        self.assertEqual([{"label": "testing", "items": 0, "new": True}], made["label_hints"])
+
+    def test_the_verbose_answer_carries_the_hint_and_http_does_not(self) -> None:
+        card = self.apply(update={"labels_add": ["testing"]}, verbose=True)
+        self.assertEqual("testing", card["label_hints"][0]["label"])
+        over_http = self.single(
+            "/api/planning/work-item/apply", id=self.ref, update={"labels_add": ["export"]}
+        )
+        self.assertNotIn("label_hints", over_http)
+
+    def test_the_tools_say_what_to_do_with_a_hint(self) -> None:
+        declared = {tool["name"]: tool["description"] for tool in tools.TOOLS}
+        for name in ("create_work_item", "apply_work_item_changes"):
+            self.assertIn("labels_add it and labels_remove yours", declared[name])
+
+
+class AlikeTests(unittest.TestCase):
+    def test_forms_slips_and_cut_words_are_alike(self) -> None:
+        for one, other in (
+            ("hook", "hooks"),
+            ("tests", "testing"),
+            ("plan", "planned"),
+            ("gated", "gates"),
+            ("indexes", "indexing"),
+            ("Agent-Hub", "agenthub"),
+            ("blocked", "blocker"),
+            ("permisions", "permissions"),
+            ("recieve", "receive"),
+            ("perf", "performance"),
+            ("eval", "evaluation"),
+        ):
+            with self.subTest(one=one, other=other):
+                self.assertTrue(label_hints.alike(one, other))
+                self.assertTrue(label_hints.alike(other, one))
+
+    def test_other_words_and_members_of_a_series_are_not(self) -> None:
+        for one, other in (
+            ("docs", "docker"),
+            ("research", "search"),
+            ("code", "codex"),
+            ("mods", "models"),
+            ("gateway", "gates"),
+            ("git", "github"),
+            ("codex", "codex-app"),
+            ("phase-1", "phase-2"),
+            ("delivery-a", "delivery-b"),
+            ("product-3.0.1", "product-3.0.2"),
+            ("product-3.0", "product-30"),
+        ):
+            with self.subTest(one=one, other=other):
+                self.assertFalse(label_hints.alike(one, other))
+                self.assertFalse(label_hints.alike(other, one))

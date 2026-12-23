@@ -27,6 +27,7 @@ from . import (
     groups,
     images,
     item_projects,
+    label_hints,
     leases,
     mention_records,
     model,
@@ -66,6 +67,12 @@ _CONTINUATION = {
     "description": "Include the latest report, direct blockers, recent discussions and open questions.",
 }
 _LABELS = {"type": "array", "items": _text(model.MAX_LABEL_LENGTH)}
+#: What a write says of the labels it put, in the description of each tool that puts them.
+_LABEL_HINTS = (
+    " label_hints names each label the call put that is new to the space or like others in"
+    " it, those under similar, with how many other items carry each. When one of them means"
+    " the same, take it instead: labels_add it and labels_remove yours in one update."
+)
 #: The label a list or a search keeps the items of.
 _LABEL_FILTER = {
     "type": "string",
@@ -667,7 +674,8 @@ TOOLS = [
         " space whose title or description share the new title's words, best first,"
         " each by reference and title: read them, and merge the new item into one that"
         " is the same change. A hint, not a check: nothing is refused on it, and an"
-        " empty list does not prove there is no duplicate. projects names the projects"
+        " empty list does not prove there is no duplicate." + _LABEL_HINTS + " projects"
+        " names the projects"
         " the item changes. space is where it lies: leave it out and the server places it"
         " under its parent's space, else in the home space of its projects, else in your"
         " session's space. Projects of two spaces need space, one of them. A goal or"
@@ -1236,7 +1244,7 @@ TOOLS = [
         " cancel follows, which is no act of a person against that cancel. While the owner has not answered whether an item is to be done,"
         " only a cancel moves it out of triage (acceptance_question). triage_seen true marks an"
         " item waiting for a triage review as seen; a later comment, owner question, move or"
-        " change of state clears it.",
+        " change of state clears it." + _LABEL_HINTS,
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
@@ -2028,6 +2036,43 @@ def _with_similar(
     return run
 
 
+def _with_label_hints(
+    write: Callable[[sqlite3.Connection, Mapping[str, object]], object],
+    named: Callable[[Mapping[str, object]], object],
+    *,
+    created: bool = False,
+) -> Callable[[sqlite3.Connection, Mapping[str, object]], object]:
+    """A write that also says which labels it put are new here or spelled another way.
+
+    Like `similar`, for an agent alone: the interface offers the labels in use as they are
+    typed. `named` reads the labels out of the call's arguments, and `label_hints` is
+    absent when there is nothing to say of any of them.
+    """
+
+    def run(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
+        labels = named(arguments)
+        before = label_hints.in_use(conn) if labels else {}
+        answer = write(conn, arguments)
+        if labels and isinstance(answer, dict) and isinstance(answer.get("reference"), str):
+            hints = label_hints.after_write(
+                conn, answer["reference"], labels, before, created=created
+            )
+            if hints:
+                answer["label_hints"] = hints
+        return answer
+
+    return run
+
+
+def _edited_labels(arguments: Mapping[str, object]) -> object:
+    """The labels a batch's `update` may put on its item."""
+
+    update = arguments.get("update")
+    if not isinstance(update, Mapping):
+        return None
+    return update.get("labels") or update.get("labels_add")
+
+
 def _told(
     write: Callable[[sqlite3.Connection, Mapping[str, object]], object],
 ) -> Callable[[sqlite3.Connection, Mapping[str, object]], object]:
@@ -2460,7 +2505,11 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
     "get_planning_space": _space,
     "create_planning_space": _post("/api/planning/spaces"),
     "create_work_item": _rooted(
-        _with_similar(_acknowledged("/api/planning/work-items", acknowledgements.created)),
+        _with_label_hints(
+            _with_similar(_acknowledged("/api/planning/work-items", acknowledgements.created)),
+            lambda arguments: arguments.get("labels"),
+            created=True,
+        ),
         _claim_asked,
     ),
     "get_work_item": _work_item,
@@ -2494,7 +2543,11 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
     ),
     "merge_work_items": _acknowledged("/api/planning/work-item/merge", acknowledgements.merged),
     "apply_work_item_changes": _rooted(
-        _acknowledged("/api/planning/work-item/apply", acknowledgements.applied), _claim_asked
+        _with_label_hints(
+            _acknowledged("/api/planning/work-item/apply", acknowledgements.applied),
+            _edited_labels,
+        ),
+        _claim_asked,
     ),
     "delete_work_item": _post("/api/planning/work-item/delete"),
     "create_work_item_request": _post("/api/planning/work-item/request"),

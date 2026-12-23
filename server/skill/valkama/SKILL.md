@@ -326,7 +326,8 @@ follows from it. Asked to rate work along something an item has no field for, as
 the owner how it maps before writing it to many items.
 
 **Labels.** `labels` replaces the whole set; `labels_add` and `labels_remove`
-change it: see [the tool reference](references/tools.md#creating-an-item).
+change it: see [the tool reference](references/tools.md#creating-an-item). When
+`label_hints` names one that means the same, `labels_add` it, `labels_remove` yours.
 
 **Reading.** `get_work_item` answers with the card: the fields, `projects` (the
 projects the item changes) among them, the description, the checklist with each
