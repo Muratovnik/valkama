@@ -185,7 +185,8 @@ test('the description and the new task’s dialog ask for their own height, and 
   await page.getByRole('button', { name: 'New task', exact: true }).first().click()
   const dialog = page.getByRole('dialog', { name: 'New task' })
   const field = dialog.getByRole('textbox', { name: 'Description', exact: true })
-  expect(await linesTall(field)).toBe(4)
+  // Three, so the condition's field and its hint stand in the dialog without a scroll.
+  expect(await linesTall(field)).toBe(3)
   // Nothing heads it in a dialog, so it keeps its label, and a press on it finds the field.
   await dialog.locator('label.markdown-label').click()
   await expect(field).toBeFocused()

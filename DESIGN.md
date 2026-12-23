@@ -485,7 +485,10 @@ and only fades the end of a strip that scrolls on past it.
 - **A line is a condition.** «Условия» in the new-task dialog is a plain text field: each line
   becomes a step of the new item's checklist, in order, in the same write as the item. An empty
   line is none, and the mark of a pasted list («-», «- [ ]», «1.») is dropped, so the hint under
-  the field says how many conditions the text makes. The server's limits, 100 conditions of 1000
+  the field says how many conditions the text makes. A field in a dialog scrolls with its hint:
+  while the two fit, neither the foot nor the words over it cover the hint, and it stays in sight
+  as the field grows (`DialogFrame`). The outline for a bug is offered on the description's label
+  line, where it takes no row of the form. The server's limits, 100 conditions of 1000
   characters, are said over the dialog's foot while the text breaks one, naming the line and by
   how much, and the create button waits; the text is never cut (`conditionLines`).
 - **Keep the whole label.** In the new item, on the card, in a bulk change and in
