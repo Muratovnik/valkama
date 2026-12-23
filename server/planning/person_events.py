@@ -1255,8 +1255,8 @@ def _on_proposal(
     from . import proposals
 
     kept = _json(str(found[1]))
-    proposed = kept.get("proposed") if isinstance(kept, dict) else None
-    return proposals.noticed(str(found[0]), proposed or {}, found[2], fields, stored)
+    action = kept if isinstance(kept, dict) else {}
+    return proposals.noticed(str(found[0]), action, found[2], fields, stored)
 
 
 def _cut(text: str, limit: int) -> str:

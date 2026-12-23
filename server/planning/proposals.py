@@ -63,6 +63,9 @@ _DEEDS: dict[str, dict[str, str]] = {
         asked.RETURN_DROP: "cancel {items} as not to be done",
     },
 }
+#: What the agent asked for about a task in a goal, by the kind of its action, in place of
+#: taking the task on; `{state}` is the state it asked to move the task to.
+_TASK_MOVES = {"transition": "move the task to {state}", "parent": "move the task into the goal"}
 #: What an answer that takes a goal on adds when its work starts only on the owner's word.
 _ON_WORD = ", to start only on the owner's word"
 #: How an action that no longer applied when it was answered ends (`pending.DROPPED`).
@@ -79,12 +82,14 @@ def as_proposed(point: str, proposed: Mapping[str, object], answers: Mapping[str
 
 
 def told(
-    point: str, proposed: Mapping[str, object], outcome: object, answers: Mapping[str, object]
+    point: str, action: Mapping[str, object], outcome: object, answers: Mapping[str, object]
 ) -> str | None:
-    """What the owner decided about the proposal, naming what was approved, or what was
-    proposed and what the owner chose; None for a choice it has no words for."""
+    """What the owner decided about the proposal of a stored `action` (its `kind`, `params`
+    and `proposed`), naming what was approved, or what was proposed and what the owner
+    chose; None for a choice it has no words for."""
 
-    deeds = _DEEDS.get(point, {})
+    proposed, state = _part(action, "proposed"), _part(action, "params").get("state")
+    deeds = _deeds(point, action.get("kind"), state)
     wanted, given = _choice(point, proposed), str(answers.get(asked.REVIEW_ANSWER))
     if not isinstance(wanted, str) or wanted not in deeds or given not in deeds:
         return None
@@ -94,11 +99,12 @@ def told(
     chosen = deeds[given].format(
         until=str(answers.get(asked.RETURN_UNTIL) or theirs).strip(),
         items=_count(len(offered), len(left_out)),
+        state=state,
     )
     if given == asked.RETURN_DO and answers.get(asked.START) == asked.START_WORD:
         chosen += _ON_WORD
     if given != wanted:
-        was = deeds[wanted].format(until=theirs, items=_count(len(offered), 0))
+        was = deeds[wanted].format(until=theirs, items=_count(len(offered), 0), state=state)
         said = (
             f"The owner decided otherwise: the proposal was to {was}, the owner chose to {chosen}"
         )
@@ -117,17 +123,33 @@ def told(
 
 def noticed(
     point: str,
-    proposed: Mapping[str, object],
+    action: Mapping[str, object],
     outcome: object,
     descriptors: list[dict],
     stored: dict,
 ) -> str | None:
     """`told` with the owner's own words after it, for the notice of an answer."""
 
-    said = told(point, proposed, outcome, asked.split_answers(stored)["answers"] or {})
+    said = told(point, action, outcome, asked.split_answers(stored)["answers"] or {})
     if said is None:
         return None
     return " ".join([said, *asked.owners_words(descriptors, stored)])
+
+
+def _part(action: Mapping[str, object], name: str) -> Mapping[str, object]:
+    found = action.get(name)
+    return found if isinstance(found, Mapping) else {}
+
+
+def _deeds(point: str, kind: object, state: object) -> Mapping[str, str]:
+    """What each choice at the point does. Taking on a task the agent asked to move is
+    that move; a move whose state was not kept reads as taking the task on."""
+
+    deeds = _DEEDS.get(point, {})
+    move = _TASK_MOVES.get(str(kind)) if point == "task_in_goal" else None
+    if move is None or (kind == "transition" and not state):
+        return deeds
+    return {**deeds, asked.RETURN_DO: move}
 
 
 def _choice(point: str, proposed: Mapping[str, object]) -> object:
