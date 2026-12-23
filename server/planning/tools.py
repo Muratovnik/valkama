@@ -393,10 +393,14 @@ _OUTCOME_FORM = (
     'An object, never bare text: {"done": "what was done", "next": "what comes next"},'
     " with why and friction when they apply. Bare text is refused with this form."
 )
-#: A summary sent as text, which the server refuses with the object's form.
+#: A summary sent as text. The schema admits one because a client holding an object alone
+#: there fails the call itself, where the server's refusal shows the object to send. Codex
+#: prints this tool's fields as `{...} | string` without their descriptions, so the tool's
+#: own description says that a summary is never bare text.
 _BARE_TEXT = {
     "type": "string",
-    "description": "Refused, the refusal showing the object to send instead.",
+    "description": "That object as JSON text. Any other text is refused, the refusal"
+    " showing the object to send instead.",
 }
 #: A transition sent as a state's name alone, read as {"state": name}.
 _STATE_ALONE = {
@@ -1202,7 +1206,8 @@ TOOLS = [
         " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
         " links, comment or comments,"
         " questions, summary, triage_seen, then one of transition, defer or"
-        " move_out, then start — so a claim and"
+        " move_out, then start. summary is an object, {done, next}, never bare text."
+        " So a claim and"
         " its steps take one call, and a closing"
         " transition sees the ticks and the summary sent with it, and a transition"
         " sent with claim moves an item the claim has already started; a closing"
