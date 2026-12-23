@@ -32,7 +32,7 @@ test('nothing remembered is no preference, and the starting page draws the defau
     assert.deepEqual(remembered, {}, String(content))
     const page = renderStartupPage({ phase: 'starting', locale: 'en', navWidth: remembered.navWidth })
     assert.doesNotMatch(page, /--sk-chosen:/)
-    assert.match(page, /var\(--sk-chosen, 272px\)/)
+    assert.match(page, /var\(--sk-chosen, 260px\)/)
   }
 })
 

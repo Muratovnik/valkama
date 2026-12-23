@@ -43,7 +43,7 @@ const settingsBox = (page: Page) =>
 
 /** Each width as the reader chose it, and the width the rail then stands at. */
 const widths = [
-  { name: 'at 1280', viewport: { width: 1280, height: 800 }, chosen: NAV_DEFAULT_WIDTH, rail: 272 },
+  { name: 'at 1280', viewport: { width: 1280, height: 800 }, chosen: NAV_DEFAULT_WIDTH, rail: 260 },
   {
     name: 'at the narrowest rail',
     viewport: { width: 1280, height: 800 },

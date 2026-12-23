@@ -412,7 +412,8 @@ for (const { locale, words } of [
         expect(await read('.nav-row-state'), `state at ${width}`).toBe('whole')
         return read('.nav-row-span')
       }
-      expect(await spanAt('272')).toBe('whole')
+      // In Russian the longest state takes the whole line at the rail's first width.
+      expect(await spanAt('260')).toBe(locale === 'ru-RU' ? 'gone' : 'whole')
       // The narrowest rail keeps the state; the duration stands whole or not at all.
       await edge.press('Home')
       expect(await spanAt('200')).not.toBe('cut')

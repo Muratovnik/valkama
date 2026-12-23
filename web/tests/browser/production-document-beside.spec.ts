@@ -53,7 +53,7 @@ test('from a card: beside it, at the anchor, F6 between them, and Escape one at 
   const paneBox = await inWindow(page, pane)
   const grip = await inWindow(page, paneOf(page).edge)
   // The card stays in its own group. The document shares the board's group.
-  expect(paneBox?.x).toBe(272)
+  expect(paneBox?.x).toBe(260)
   expect((paneBox?.x ?? 0) + (paneBox?.width ?? 0)).toBe(grip?.x)
   expect(grip?.width).toBe(12)
   expect((grip?.x ?? 0) + (grip?.width ?? 0)).toBe(cardBox?.x)
@@ -274,8 +274,8 @@ test('after moving to a single pane Escape still finds the opening link', async 
 })
 
 test.describe('when navigation and a document compete for space', () => {
-  test('two 360px panes and their divider fit at 1004px', async ({ page }) => {
-    await page.setViewportSize({ width: 1004, height: 900 })
+  test('two 360px panes and their divider fit at 992px', async ({ page }) => {
+    await page.setViewportSize({ width: 992, height: 900 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     await linkIn(drawer, LINK).click()
     const { pane, edge, target } = paneOf(page)
@@ -287,10 +287,10 @@ test.describe('when navigation and a document compete for space', () => {
     await shot(page, 'beside-card-threshold')
   })
 
-  test('the navigation stays above the board and card at 1003px until the groups join', async ({
+  test('the navigation stays above the board and card at 991px until the groups join', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1003, height: 900 })
+    await page.setViewportSize({ width: 991, height: 900 })
     const { drawer } = await aCardAsking(page, `Read \`${LINK}\` first.`)
     const link = linkIn(drawer, LINK)
     await link.click()
@@ -331,10 +331,10 @@ test('dragging the divider resizes both panes continuously and keeps the new wid
   await page.mouse.move(x, 500)
   await page.mouse.down()
   await page.mouse.move(x + 40, 500, { steps: 4 })
-  await expect(edge).toHaveAttribute('aria-valuenow', '648')
-  await expectWidth(page, pane, 648)
-  await expectWidth(page, drawer, 568)
+  await expect(edge).toHaveAttribute('aria-valuenow', '654')
+  await expectWidth(page, pane, 654)
+  await expectWidth(page, drawer, 574)
   await page.mouse.up()
-  await expect(edge).toHaveAttribute('aria-valuenow', '648')
+  await expect(edge).toHaveAttribute('aria-valuenow', '654')
   await expect(target).toBeInViewport()
 })

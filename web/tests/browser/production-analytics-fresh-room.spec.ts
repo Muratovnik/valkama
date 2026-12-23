@@ -15,7 +15,8 @@
  * days. The bar is that page's bar — its rows, its height, the field's words, the room between its
  * parts, the age's form, the reader's own days and where the field starts — and differs from it at most by the freshness 12px wider,
  * those 12px taken from the field beside it, or from nothing on two rows, where the field stands
- * on the row above. At 1440 and 1920 every period keeps the room. Narrowed to a width from the
+ * on the row above. At 1920 every period keeps the room, at 1440 every period of the bar's
+ * own: beside a span of days in English the whole age takes it there. Narrowed to a width from the
  * widest and widened to it from the narrowest, the bar is the one a load at that width draws.
  */
 import { expect } from '@playwright/test'
@@ -119,8 +120,8 @@ const BANDS = {
   ],
 }
 
-/** The widths where every period keeps the mark's room. */
-const ROOMY = [1440, 1920]
+/** The widths where a period keeps the mark's room: the reader's own days need a wider bar. */
+const roomy = (period: string) => (period === 'custom' ? [1920] : [1440, 1920])
 
 /** The live mark's room: the mark, `--space-2`, and the gap after it, `--space-1`. */
 const ROOM = 12
@@ -274,7 +275,7 @@ for (const locale of ['en', 'ru'] as const)
         'the bar resized to a width against the bar loaded at it',
       ).toEqual([])
       for (const period of UNLIVE)
-        for (const width of ROOMY)
+        for (const width of roomy(period.period ?? ''))
           expect
             .soft(
               seen[`${period.period} at ${width}px`],

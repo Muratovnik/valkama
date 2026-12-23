@@ -354,8 +354,8 @@ function press(event: MouseEvent) {
   grid-template-rows: auto;
 }
 
-/* Both lines of its words run to the row's edge: at the rail's first width a state and its time
-   stand whole there with a pixel to spare. Actions that stand in the line keep the row's inset. */
+/* Both lines of its words run to the row's edge, the most room the rail has for a state and its
+   time. Actions that stand in the line keep the row's inset. */
 .nav-row-two {
   padding-inline-end: 0;
 

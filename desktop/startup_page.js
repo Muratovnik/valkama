@@ -53,7 +53,7 @@ const MARK_ACCENT =
   'M62.91 64.17L73 44H52.83L62.91 64.17ZM75 0L79.65 13.35L90.5 18L79.65 22.65L75 36L70.35 22.65L59.5 18L70.35 13.35L75 0Z'
 
 /** The rail's width when the window has not yet heard the one the reader chose. */
-const NAV_DEFAULT_WIDTH = 272
+const NAV_DEFAULT_WIDTH = 260
 const NAV_ICON_WIDTH = 64
 /** How long a start runs before the page says what it is waiting for. */
 const STATUS_DELAY_MS = 1000

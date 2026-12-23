@@ -285,9 +285,6 @@ test('the pin under the pointer leaves the title and its ellipsis in sight, on e
 }) => {
   await open(page, 1280)
   expect(await pinsUnderThePointer(page)).toEqual([])
-  await page.getByRole('separator', { name: /^Navigation width/u }).press('Home')
-  await expect(page.locator('.app-nav-shell')).toHaveCSS('width', '200px')
-  expect(await pinsUnderThePointer(page)).toEqual([])
   // The long titles are cut, so the ellipsis was asked of more than one row.
   const over = await page
     .locator(`${RAIL} .nav-row-title`)

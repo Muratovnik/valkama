@@ -38,6 +38,9 @@ const WORDS = {
   },
 } as const
 
+/** How many of the two longest states the rail's first width cuts. */
+const LONG_AT_FIRST = { 'ru-RU': 2, 'en-US': 1 } as const
+
 /** Seven rows as a working day leaves them, items and sessions, in a space of two projects. */
 function dayFrame() {
   const session = (tail: number, title: string, minutes: number, folder = 'orchard-app') =>
@@ -153,7 +156,7 @@ for (const locale of ['ru-RU', 'en-US'] as const)
   test.describe(`a row of the queue, ${locale}`, () => {
     test.use({ locale })
 
-    for (const width of [200, 272, 480])
+    for (const width of [200, 260, 480])
       test(`starts every text at one x and keeps the state on one line, at ${width}`, async ({
         page,
       }, info) => {
@@ -197,17 +200,19 @@ for (const locale of ['ru-RU', 'en-US'] as const)
         await rail.screenshot(shot(info, `queue-${locale}-${width}.png`))
       })
 
-    test('cuts no state but the longest at 272, and only the two longest at 200', async ({
+    test('cuts no state but the longest at 260, two in Russian, and only the two longest at 200', async ({
       page,
     }) => {
-      await open(page, 272)
+      await open(page, 260)
       const cut = async () => {
         const lines = await linesOf(page)
         return lines.filter((line) => line.state === 'cut').map((line) => line.words)
       }
       await expect(page.locator('.nav-work-list .nav-row-detail')).toHaveCount(7)
       const { quota, unknown } = WORDS[locale]
-      expect(new Set([...(await cut()), quota])).toEqual(new Set([quota]))
+      // Russian says the second longest in 29 letters, and the rail's first width holds 28.
+      const long = [quota, unknown].slice(0, LONG_AT_FIRST[locale])
+      expect(new Set([...(await cut()), ...long])).toEqual(new Set(long))
       await page.getByRole('separator', { name: /^(Navigation width|Ширина)/u }).press('Home')
       await expect(page.locator('.app-nav-shell')).toHaveCSS('width', '200px')
       expect(new Set([...(await cut()), quota, unknown])).toEqual(new Set([quota, unknown]))
@@ -239,7 +244,7 @@ const still = async (row: Locator) => ({
 const actions = (row: Locator) => row.locator('.nav-row-actions')
 const sight = (part: Locator) => part.evaluate((node) => Number(getComputedStyle(node).opacity))
 
-for (const width of [200, 272])
+for (const width of [200, 260])
   test(`the actions come up over the second line and move no word, at ${width}`, async ({
     page,
   }) => {
@@ -277,7 +282,7 @@ test.describe('where nothing can hover', () => {
     test(`the actions stand beside the second line, at ${viewport.width}`, async ({
       page,
     }, info) => {
-      const within = await open(page, 272, viewport)
+      const within = await open(page, 260, viewport)
       const row = liveRow(page, 'ORCH-4199', within)
       await expect(row).toBeVisible()
       const read = row.getByRole('button', { name: /^Read transcript/u })
@@ -305,7 +310,7 @@ const whole = (list: Locator, part: string) =>
 test('at 1440×900 all eight spaces and at least four rows of the queue are in sight', async ({
   page,
 }, info) => {
-  await open(page, 272)
+  await open(page, 260)
   const queue = page.locator('[data-nav-activity]')
   const spaces = page.locator('[data-nav-spaces]')
   await expect(spaces.locator('[data-nav-space]')).toHaveCount(8)
