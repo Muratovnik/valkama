@@ -4,6 +4,7 @@ import nativePackage from '@typescript/native/package.json' with { type: 'json' 
 import eslintPackage from 'eslint/package.json' with { type: 'json' }
 import vueTscPackage from 'vue-tsc/package.json' with { type: 'json' }
 
+import { eslintRun, removeReplacedCaches } from './eslintCache.ts'
 import { lockAvailable, lockedCommand, spawnInherited } from './heavyLock.ts'
 
 /**
@@ -35,6 +36,12 @@ const checks = {
 type Check = keyof typeof checks
 
 function programs(check: Check, args: readonly string[]): string[][] {
+  const passes =
+    check === 'eslint' && !shortRun(check, args) ? eslintRun(args, process.cwd()).passes : [args]
+  return passes.flatMap((pass) => commandsOf(check, pass))
+}
+
+function commandsOf(check: Check, args: readonly string[]): string[][] {
   const all = checks[check].programs
   return all.map(({ manifest, bin, args: own }, index) => {
     const cli = fileURLToPath(new URL(bin, import.meta.resolve(manifest)))
@@ -76,19 +83,27 @@ export function staticCheck(
     check,
     payload,
   ]
-  return { commands: [lockedCommand(checks[check].kind, leasedRun)] }
+  // The gate keeps a profile per size: a run over a warm cache takes a tenth of a full one's memory.
+  const size = check === 'eslint' ? eslintRun(args, process.cwd()).threads : undefined
+  return { commands: [lockedCommand(checks[check].kind, leasedRun, { size })] }
 }
 
-/** Runs the commands one after another; the first that fails ends the run with its exit code. */
+/**
+ * Runs the commands one after another and ends with the first failure's exit code: at once, or
+ * with `all` after the rest have run too, so one run shows what each of them found.
+ */
 export async function runInOrder(
   commands: readonly string[][],
   run: (command: string[]) => Promise<number>,
+  all = false,
 ): Promise<number> {
+  let failure = 0
   for (const command of commands) {
     const code = await run(command)
-    if (code !== 0) return code
+    failure ||= code
+    if (failure !== 0 && !all) return failure
   }
-  return 0
+  return failure
 }
 
 function main(args: string[]): Promise<number> {
@@ -97,14 +112,15 @@ function main(args: string[]): Promise<number> {
   if (check !== 'eslint' && check !== 'typecheck') throw new Error(`Unknown static check: ${check}`)
   const options = { cwd: process.cwd(), env: process.env }
   const run = (command: string[]) => spawnInherited(command, options)
-  if (leasedCommand) {
-    const forwarded = JSON.parse(Buffer.from(flags[0] ?? '', 'base64').toString('utf8')) as string[]
-    return runInOrder(programs(check, forwarded), run)
-  }
-  const leased = Boolean(process.env.HEAVY_GATE_LEASE)
-  const { commands, note } = staticCheck(check, flags, leased, lockAvailable)
+  const forwarded = leasedCommand
+    ? (JSON.parse(Buffer.from(flags[0] ?? '', 'base64').toString('utf8')) as string[])
+    : flags
+  const leased = leasedCommand || Boolean(process.env.HEAVY_GATE_LEASE)
+  const { commands, note } = staticCheck(check, forwarded, leased, lockAvailable)
   if (note) process.stderr.write(`${note}\n`)
-  return runInOrder(commands, run)
+  if (check === 'eslint') removeReplacedCaches(process.cwd())
+  // Each pass of ESLint holds rules the other does not, so the second runs after a failed first.
+  return runInOrder(commands, run, check === 'eslint')
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2))

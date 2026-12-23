@@ -33,7 +33,9 @@ cwd = "--cwd"
 name = "web-eslint"
 commands = ["eslint .", "npx eslint .", "node web/node_modules/eslint/bin/eslint.js ."]
 except = ["--help", "-h", "--version", "-v", "--print-config"]
-seed = { cores = 2.0, memory_gb = 3.0 }
+# A full run in four threads. The runner gives the threads as the size, so a run over a
+# warm cache, in one thread, has a history of its own.
+seed = { cores = 5.9, memory_gb = 6.0 }
 
 [[kind]]
 name = "web-vue-tsc"
