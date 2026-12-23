@@ -88,7 +88,7 @@ describe('a change of scope', () => {
     stop()
   })
 
-  it.each(['general', 'alerts', 'accounts', 'participation', 'diagnostics'])(
+  it.each(['general', 'alerts', 'accounts', 'prices', 'participation', 'diagnostics'])(
     'keeps only the Settings section %s across stores and all spaces',
     async (section) => {
       const { address, navigation, stop } = await standingOn({

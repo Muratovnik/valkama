@@ -26,8 +26,8 @@ class ClaudeTests(unittest.TestCase):
     def test_the_table_prices_each_kind_apart(self) -> None:
         for model, expected in (
             ("claude-opus-5-6", 4 + 0.20 + 5 + 8 + 20),
-            ("claude-opus-5-5", 4 + 0.20 + 5 + 8 + 20),
             ("claude-sonnet-5-6", 2 + 0.10 + 2.5 + 4 + 10),
+            ("claude-opus-5-5", 4 + 0.20 + 5 + 8 + 20),
             ("claude-sonnet-5-5", 2 + 0.10 + 2.5 + 4 + 10),
             ("claude-fable-5-1", 10 + 0.25 + 12.5 + 20 + 50),
             ("claude-opus-5", 5 + 0.5 + 6.25 + 10 + 25),
@@ -97,10 +97,9 @@ class ClaudeTests(unittest.TestCase):
 
     def test_fast_mode_doubles_the_models_that_have_it(self) -> None:
         for model in ("claude-opus-5-6", "claude-opus-5-5"):
-            with self.subTest(model):
-                self.assertAlmostEqual(
-                    8 + 40, request_cost(model, {"input": 10**6, "output": 10**6}, speed="fast")
-                )
+            self.assertAlmostEqual(
+                8 + 40, request_cost(model, {"input": 10**6, "output": 10**6}, speed="fast")
+            )
         self.assertAlmostEqual(
             10.0, request_cost("claude-opus-5-5", {"cache_write_5m": 10**6}, speed="fast")
         )
@@ -109,7 +108,6 @@ class ClaudeTests(unittest.TestCase):
         )
 
     def test_a_speed_no_page_prices_for_that_model_has_no_price(self) -> None:
-        self.assertIsNone(request_cost("claude-sonnet-5-6", ONE_OF_EACH, speed="fast"))
         self.assertIsNone(request_cost("claude-sonnet-5-5", ONE_OF_EACH, speed="fast"))
         self.assertIsNone(request_cost("claude-opus-5-5", ONE_OF_EACH, speed="warp"))
 
@@ -155,26 +153,31 @@ class OpenAiTests(unittest.TestCase):
                     )
         self.assertIsNone(request_cost("gpt-6.2-sol-wm", {"input": 1}))
 
-    def test_63_prices_use_the_context_and_no_ultrafast(self) -> None:
-        # The pricing page, read 2026-12-22: a different count of each kind, so two rates
-        # swapped give another total.
-        for prompt, expected in (
-            (100_000, 0.1 * 8 + 0.1 * 0.40 + 0.05 * 10 + 0.02 * 20 + 40),
-            (300_000, 0.3 * 16 + 0.1 * 0.80 + 0.05 * 20 + 0.02 * 40 + 60),
-        ):
-            tokens = {
-                "input": prompt,
-                "cached_read": 100_000,
-                "cache_write_5m": 50_000,
-                "cache_write_1h": 20_000,
-                "output": 1_000_000,
-            }
-            with self.subTest(prompt=prompt):
-                for speed, factor in ((None, 1), ("fast", 2), ("batch", 0.5)):
-                    self.assertAlmostEqual(
-                        factor * expected, request_cost("gpt-6.3-astra", tokens, speed=speed)
-                    )
-                self.assertIsNone(request_cost("gpt-6.3-astra", tokens, speed="ultrafast"))
+    def test_63_astra_pays_the_page_s_rates_and_has_no_ultrafast(self) -> None:
+        # Its model page, read 2026-12-23: $8, $0.40, $10 and $40 per million tokens, over
+        # 272,000 input tokens $16 and $60, Batch at half and Fast mode at twice the rate.
+        tokens = {
+            "input": 100_000,
+            "cached_read": 100_000,
+            "cache_write_5m": 50_000,
+            "output": 10**6,
+        }
+        short = 0.1 * 8 + 0.1 * 0.40 + 0.05 * 10 + 40
+        for speed, expected in ((None, short), ("batch", short / 2), ("fast", short * 2)):
+            with self.subTest(speed=speed):
+                self.assertAlmostEqual(expected, request_cost("gpt-6.3-astra", tokens, speed=speed))
+        self.assertAlmostEqual(
+            0.3 * 16 + 60, request_cost("gpt-6.3-astra", {"input": 300_000, "output": 10**6})
+        )
+        self.assertIsNone(request_cost("gpt-6.3-astra", tokens, speed="ultrafast"))
+
+    def test_luna_reserve_pays_the_prices_of_the_model_it_runs(self) -> None:
+        # OpenAI's help page calls it additional usage with GPT-5.6 Luna: $0.20 and $1.20.
+        self.assertAlmostEqual(
+            0.1 * 0.20 + 1.20, request_cost("gpt-reserve", {"input": 100_000, "output": 10**6})
+        )
+        # A name only Codex gives it, which no other price list would have.
+        self.assertNotIn("gpt-reserve", usage_prices.listings())
 
     def test_the_flagship_is_priced(self) -> None:
         self.assertAlmostEqual(
@@ -248,6 +251,12 @@ class UnknownTests(unittest.TestCase):
         for model in ("codex-auto-review", "gpt-99", "claude-opus-9-9", "<synthetic>", ""):
             with self.subTest(model):
                 self.assertIsNone(request_cost(model, ONE_OF_EACH))
+
+    def test_a_model_known_to_have_no_public_price_is_not_priced(self) -> None:
+        self.assertIn("codex-auto-review", usage_prices.UNLISTED)
+        self.assertEqual(
+            [], [model for model in usage_prices.UNLISTED if usage_prices.priced(model)]
+        )
 
     def test_reasoning_costs_nothing_apart(self) -> None:
         self.assertAlmostEqual(

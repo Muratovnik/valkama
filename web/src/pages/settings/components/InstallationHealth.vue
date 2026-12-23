@@ -17,7 +17,8 @@ import { useDocumentVisibility } from '@vueuse/core'
 
 import DoctorCommand from '@/pages/settings/components/DoctorCommand.vue'
 import DoctorTechnical from '@/pages/settings/components/DoctorTechnical.vue'
-import { hasDoctorField } from '@/pages/settings/utils/doctorField.ts'
+import { DOCTOR_FIELDS, doctorField } from '@/pages/settings/utils/doctorField.ts'
+import type { DoctorField } from '@/pages/settings/utils/doctorField.ts'
 import { findingParameters, formatMoment } from '@/pages/settings/utils/doctorParameters.ts'
 
 import { fetchDoctorReport } from '@/shared/api/doctorApi.ts'
@@ -49,7 +50,10 @@ const props = defineProps<{
   returning?: boolean
   beforeCheck?: () => Promise<void>
 }>()
-const emit = defineEmits<{ 'checked': [report: DoctorReport]; 'open-field': [] }>()
+const emit = defineEmits<{
+  'checked': [report: DoctorReport]
+  'open-field': [field: DoctorField]
+}>()
 const { d, locale, t, te } = useI18n()
 const report = ref<DoctorReport | null>(props.previous ?? null)
 let present = true
@@ -184,6 +188,15 @@ const healthLabel = computed(() => {
   if (loading.value) return t('doctorView.refreshing')
   return report.value ? t(`health.overall.${report.value.status}`) : ''
 })
+/** What the press that opens the setting a finding is mended in says; nothing without one. */
+function remedyOf(check: DoctorCheck) {
+  const field = doctorField(check.presentation.code)
+  return field && t(`settings.diagnostics.${DOCTOR_FIELDS[field].press}`)
+}
+function openRemedy(check: DoctorCheck) {
+  const field = doctorField(check.presentation.code)
+  if (field) emit('open-field', field)
+}
 const checkLabel = (check: DoctorCheck) =>
   check.status === 'unknown' ? t('doctorView.unknown') : t(`health.overall.${check.status}`)
 const optionalNames = computed(() =>
@@ -299,11 +312,11 @@ const optionalNames = computed(() =>
               >
                 <span>{{ finding(check, 'fix') }}</span>
                 <VButton
-                  v-if="hasDoctorField(check.presentation.code)"
+                  v-if="remedyOf(check)"
                   class="doctor-open-field"
                   size="compact"
-                  @click="emit('open-field')"
-                  >{{ t('settings.diagnostics.openQuota') }}</VButton
+                  @click="openRemedy(check)"
+                  >{{ remedyOf(check) }}</VButton
                 >
               </div>
               <DoctorCommand :check="check" />
@@ -336,11 +349,11 @@ const optionalNames = computed(() =>
                 {{ finding(check, 'fix') }}
               </p>
               <VButton
-                v-if="hasDoctorField(check.presentation.code)"
+                v-if="remedyOf(check)"
                 class="doctor-open-field"
                 size="compact"
-                @click="emit('open-field')"
-                >{{ t('settings.diagnostics.openQuota') }}</VButton
+                @click="openRemedy(check)"
+                >{{ remedyOf(check) }}</VButton
               >
               <DoctorCommand :check="check" />
               <DoctorTechnical :check="check" />

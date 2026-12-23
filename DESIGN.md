@@ -5718,18 +5718,20 @@ its answer lands; a refresh that fails keeps what is shown and says «Could not 
 ### Settings
 
 The Settings tabs stay in reach when the workspace scrolls: General, Notifications,
-Accounts and quota, Participation and Diagnostics. General holds the settings of this browser
-or app; Notifications and Accounts and quota hold those of this Valkama installation, each on
-a tab of its own, so none is two screens down. An address from when General held them opens
-the tab they moved to.
+Accounts and quota, Model prices, Participation and Diagnostics. General holds the settings of
+this browser or app; Notifications, Accounts and quota and Model prices hold those of this
+Valkama installation, each on a tab of its own, so none is two screens down. An address from
+when General held them opens the tab they moved to.
 The build defines the available modules. Each group reads label left and control right where there is room. Interface versions
 stay in the API. Installation health puts failed, warning and unknown checks under
 Needs attention. A disabled feature such as quota polling belongs under Not enabled. A command that
 fixes a finding stands on a line of its own under the words, with one button that copies it;
 the words never hold a command of their own.
-Reference facts and technical details open on request. The model price warning tells
-the reader to check the relevant period for unpriced tokens and use token totals when
-its cost estimate is incomplete.
+A setting that mends a finding is one press away under those words: it opens the setting's tab
+with the focus on its control, and a press there leads back and checks again once what was
+changed has held.
+Reference facts and technical details open on request. The model price warning sends the
+reader to update the prices, and to token totals until its models have one.
 
 Opening sessions and files shows the opening rule before the fallback for each client
 family. The last-client rule tries the recorded client and uses the fallback when the
@@ -5768,6 +5770,18 @@ The group reports reads and whether it is saving, saved or cleared.
 A failed save keeps the draft, its reason and a retry beside the affected row. Analytics says an
 account by that name, with no hint of its id, and a session by the title its client gave it,
 with the id in the hint.
+
+Model prices says what a million tokens of each model used in the last 30 days costs, and
+where that price is from. Its models stand in groups by source, those without a price first,
+as they are what an update is for: «Без цены, в стоимость не входят» («No price, left out of the
+cost»), «Из списка LiteLLM» («From the LiteLLM list») and «Из выпуска Valkama» («From the
+Valkama release»). A price an update changed says under its model since when it applies and what
+it was. Above the table, the switch for updates that run by themselves names whom Valkama asks,
+that nothing about the reader is sent and that earlier requests keep their cost, before it is
+turned on; turned on, it updates at once. «Обновить» («Update») stands beside the time of the
+last update and says under itself which models it added and changed, or that none did. An update
+that failed says when and why, and the prices stay as they were. On a phone the table scrolls
+inside its own frame, the model's name staying beside its prices.
 
 Participation, the tab before Diagnostics, says at which points an agent's
 decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and

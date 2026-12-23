@@ -1001,28 +1001,19 @@ class ReleasePriceTests(unittest.TestCase):
             lines,
         )
 
-    def test_an_unreachable_source_is_refused_and_nothing_passes(self) -> None:
-        unreachable = release.urllib.error.URLError("no route to host")
-        with (
-            mock.patch.object(release.urllib.request, "urlopen", side_effect=unreachable),
-            self.assertRaises(release.PriceCheckError) as refused,
-        ):
-            release.check_prices(table=price_table())
-        message = str(refused.exception)
-        self.assertIn(release.LITELLM_PRICES, message)
-        self.assertIn("no route to host", message)
-        self.assertIn("does not pass", message)
-
-    def test_an_answer_that_is_not_a_price_list_is_refused(self) -> None:
-        for body in (b"<html>rate limited</html>", b"[]"):
-            answer = mock.MagicMock()
-            answer.__enter__.return_value.read.return_value = body
+    def test_a_list_that_cannot_be_read_is_refused_and_nothing_passes(self) -> None:
+        source = release.price_list()
+        for failure in ("no route to host", "it is not a price list"):
+            fetch = mock.Mock(side_effect=source.PriceListError(failure))
             with (
-                self.subTest(body=body),
-                mock.patch.object(release.urllib.request, "urlopen", return_value=answer),
-                self.assertRaises(release.PriceCheckError),
+                self.subTest(failure=failure),
+                mock.patch.object(release, "price_list", return_value=source),
+                mock.patch.object(source, "fetch", fetch),
+                self.assertRaises(release.PriceCheckError) as refused,
             ):
-                release.fetch_price_list()
+                release.check_prices(table=price_table())
+            self.assertIn(failure, str(refused.exception))
+            self.assertIn("does not pass", str(refused.exception))
 
     def test_a_list_that_names_none_of_the_models_is_refused_not_passed(self) -> None:
         for document in ({}, {"some-other-model": {"litellm_provider": "anthropic"}}):

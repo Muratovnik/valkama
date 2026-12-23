@@ -50,6 +50,7 @@ import {
 import { planningReadFor, scopeOf } from './planningReadFixture.ts'
 import { improvementProfile, signalSummary } from './platformFixtures.ts'
 import { itemAnswer, withoutPlace } from './servedAnswers.ts'
+import { accountNamesDouble, modelPricesDouble } from './settingsDoubles.ts'
 import { skillMatrixPayload, skillsPayload } from './skillsFixtures.ts'
 
 export type BackendOptions = {
@@ -108,18 +109,8 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
     dataScopeId,
     ...(options.includeAttachedDuplicate ? [attachedDataScopeId] : []),
   ])
-  /** The names as the server keeps them, and every write of them, as the server takes it. */
-  const accountNames: Record<string, string> = { ...options.accountNames }
-  const accountNameWrites: { names: Record<string, string>; replace?: boolean }[] = []
-  const writeAccountNames = (body: { names: Record<string, string>; replace?: boolean }) => {
-    accountNameWrites.push(body)
-    for (const [id, name] of Object.entries(body.names)) {
-      if (body.replace === false) {
-        if (name && !Object.hasOwn(accountNames, id)) accountNames[id] = name
-      } else if (name) accountNames[id] = name
-      else Reflect.deleteProperty(accountNames, id)
-    }
-  }
+  const { accountNames, accountNameWrites, ...names } = accountNamesDouble(options.accountNames)
+  const priceRoutes = modelPricesDouble()
   /**
    * The activity feed, as a reference and a presentation.
    *
@@ -255,15 +246,10 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         '/api/alerts/status': () => fulfill(ALERT_STATUS_READY),
         '/api/alerts/test': () => fulfill(TRIAL_SHOWN),
         '/api/alerts/presence': () => fulfill({ ok: true }),
+        ...priceRoutes(request, fulfill),
         '/api/quota/settings': () =>
           fulfill(request.method() === 'PUT' ? request.postDataJSON() : { poll: false }),
-        '/api/quota/account-names': () => {
-          if (request.method() === 'PUT')
-            writeAccountNames(
-              request.postDataJSON() as { names: Record<string, string>; replace?: boolean },
-            )
-          return fulfill({ names: { ...accountNames } })
-        },
+        ...names.routes(request, fulfill),
         '/api/doctor': () => fulfill(structuredClone(doctorReport)),
         '/api/execution/history': () => {
           const requested = url.searchParams.get('work_item')

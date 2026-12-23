@@ -30,7 +30,7 @@ import shutil
 import sqlite3
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
 from urllib import error
@@ -58,7 +58,13 @@ from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
 from ..store_identity import metadata as store_metadata
-from ..telemetry import usage_reread, usage_store, usage_targets
+from ..telemetry import (
+    price_updates,
+    usage_prices,
+    usage_reread,
+    usage_store,
+    usage_targets,
+)
 from . import configuration, desktop_app, git_hook, skills, toast
 
 #: What a check can conclude. `warn` is a real answer, not a soft failure: a
@@ -789,10 +795,13 @@ def _transcript_check(path: str) -> dict:
 
 
 def _unpriced_usage_check(path: str) -> dict:
-    """Models that spent tokens the price table has no price for.
+    """Models that spent tokens and have no price, in the table or among those fetched since.
 
     Such a row adds nothing to any cost, so an estimate reads low without a word
-    when a model comes into use before its price is added. One aggregate query.
+    when a model comes into use before its price is added. A model that has one by now is
+    no finding though its rows still wait for the background reader, and neither is one its
+    vendor gives no public price (`usage_prices.UNLISTED`), which is named: nobody can add
+    what is not published. One aggregate query.
     """
 
     try:
@@ -807,6 +816,8 @@ def _unpriced_usage_check(path: str) -> dict:
             "Open the store once with the current build; it adds the table.",
             presentation_code="usage-prices-unreadable",
         )
+    price_updates.load(path)
+    found = [row for row in found if not (row[0] and usage_prices.priced(row[0]))]
     if not found:
         return _check(
             "usage-prices",
@@ -815,21 +826,44 @@ def _unpriced_usage_check(path: str) -> dict:
             "every model that spent tokens has a price",
             presentation_code="usage-prices",
         )
-    listed = "; ".join(
-        f"{model or 'no model recorded'}: {segments} segment(s), {tokens} token(s)"
-        for model, segments, tokens in found
+    missing = [row for row in found if row[0] not in usage_prices.UNLISTED]
+    unlisted = [row for row in found if row[0] in usage_prices.UNLISTED]
+    unpriceable = (
+        f"{len(unlisted)} model(s) have no public price, so no cost includes them:"
+        f" {_spent_by_model(unlisted)}"
     )
+    if not missing:
+        return _check(
+            "usage-prices",
+            "Usage prices",
+            "ok",
+            f"every model with a public price has it here; {unpriceable}",
+            presentation_code="usage-prices-unlisted",
+            parameters={
+                "models": ", ".join(str(row[0]) for row in unlisted),
+                "count": len(unlisted),
+            },
+        )
+    listed = _spent_by_model(missing)
     return _check(
         "usage-prices",
         "Usage prices",
         "warn",
-        f"{len(found)} model(s) spent tokens with no price, so every cost that includes"
-        f" them reads low: {listed}",
-        "Add each model's public API price to server/telemetry/usage_prices.py and raise"
-        " PRICE_BOOK. Requests read after that are priced, and the background reader reads"
-        " the runs holding such rows again once, which prices them too.",
+        f"{len(missing)} model(s) spent tokens with no price, so every cost that includes"
+        f" them reads low: {listed}" + (f". {unpriceable}" if unlisted else ""),
+        "Open Settings, Model prices, and press Update, or switch on automatic updates there."
+        " A model LiteLLM's public list names gets its price, and the background reader reads"
+        " the runs holding such rows again once, which prices them too. A model it does not"
+        " name waits for a Valkama release.",
         presentation_code="usage-prices-missing",
-        parameters={"models": listed, "count": len(found)},
+        parameters={"models": listed, "count": len(missing)},
+    )
+
+
+def _spent_by_model(rows: Sequence[Sequence[object]]) -> str:
+    return "; ".join(
+        f"{model or 'no model recorded'}: {segments} segment(s), {tokens} token(s)"
+        for model, segments, tokens in rows
     )
 
 
@@ -1366,14 +1400,39 @@ def _silent(last: str | None) -> bool:
     return last is None or last < utc.milliseconds(since)
 
 
+#: The sources that feed the quota as sessions run, as the report's sentences name them.
+_LIVE_SOURCES = {"statusline": "the status line", "mod": "the mod", "poll": "the quota poll"}
+
+
 def _quota_source_checks() -> list[dict]:
-    """Whether each live source feeds the quota: the status line and the mod."""
+    """Whether each source a session feeds the quota by does: the status line and the mod.
 
-    return [_status_line_source_check(), _mod_source_check()]
+    One live source is enough, so a source that is not set up asks for something only
+    while none of the others (`_LIVE_SOURCES`) has a recent reading. The same goes for a
+    silent status line, which the VS Code extension never runs. A silent mod is a finding
+    either way: it reads in every session, wherever that runs.
+    """
+
+    path = store.db_path()
+    feeding = [source for source in _LIVE_SOURCES if not _silent(_last_reading(path, source))]
+    return [
+        _status_line_source_check([one for one in feeding if one != "statusline"]),
+        _mod_source_check([one for one in feeding if one != "mod"]),
+    ]
 
 
-def _status_line_source_check() -> dict:
-    """Whether Claude Code's status line feeds the quota: off, silent or working."""
+def _fed_by(others: Sequence[str]) -> str:
+    """The sentence that says which other sources feed the quota; empty for none."""
+
+    named = " and ".join(_LIVE_SOURCES[one] for one in others)
+    return f" The quota arrives from {named}." if named else ""
+
+
+def _status_line_source_check(others: Sequence[str]) -> dict:
+    """Whether Claude Code's status line feeds the quota: off, silent or working.
+
+    `others` are the other live sources with a recent reading.
+    """
 
     settings = skills.client_home("claude") / "settings.json"
     scope = (
@@ -1398,9 +1457,9 @@ def _status_line_source_check() -> dict:
         return _check(
             "quota-statusline",
             title,
-            "warn",
+            "off" if others else "warn",
             "off: Claude Code's status line does not run `valkama statusline`, so no"
-            f" quota is read from it.{scope}",
+            f" quota is read from it.{_fed_by(others)}{scope}",
             "Make `valkama statusline` the status line command; a status line command"
             " already set stays shown when it is passed with `--previous`.",
             presentation_code="quota-statusline-off",
@@ -1409,6 +1468,18 @@ def _status_line_source_check() -> dict:
     last = _last_reading(store.db_path(), "statusline")
     # A parameter is text, a number or a flag: the page refuses the whole report for a null.
     parameters = {**parameters, "last": last or "", "days": STATUSLINE_SILENT_DAYS}
+    if _silent(last) and others:
+        return _check(
+            "quota-statusline",
+            title,
+            "ok",
+            "set up: `valkama statusline` is Claude Code's status line. No status line"
+            f" reading reached the store in {STATUSLINE_SILENT_DAYS} days (last:"
+            f" {last or 'never'}), which is expected while no session runs in a terminal:"
+            f" the VS Code extension runs no status line.{_fed_by(others)}{scope}",
+            presentation_code="quota-statusline-idle",
+            parameters=parameters,
+        )
     if _silent(last):
         return _check(
             "quota-statusline",
@@ -1496,8 +1567,11 @@ def mod_installation(home: Path) -> tuple[str, str]:
     return "absent", "not installed"
 
 
-def _mod_source_check() -> dict:
-    """Whether Valkama's Claude Code mod feeds the quota: off, silent or working."""
+def _mod_source_check(others: Sequence[str]) -> dict:
+    """Whether Valkama's Claude Code mod feeds the quota: off, silent or working.
+
+    `others` are the other live sources with a recent reading.
+    """
 
     home = skills.client_home("claude")
     scope = (
@@ -1524,9 +1598,9 @@ def _mod_source_check() -> dict:
         return _check(
             "quota-mod",
             title,
-            "warn",
+            "off" if others else "warn",
             f"off: Valkama's Claude Code mod `{MOD_NAME}` is {how}, so no quota is read"
-            f" from it.{scope}",
+            f" from it.{_fed_by(others)}{scope}",
             "Install and enable it as docs/guides/client-hooks.md says; the mod reads"
             " the quota in every session, the VS Code extension's too.",
             presentation_code="quota-mod-off",

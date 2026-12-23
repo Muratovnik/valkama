@@ -1202,20 +1202,31 @@ class DoctorStatusLineTests(unittest.TestCase):
         self.assertIn("CLAUDE_CONFIG_DIR", only["detail"])
         return only
 
-    def reading(self, at: str) -> None:
+    def forget_readings(self) -> None:
+        conn = store.connect()
+        try:
+            with conn:
+                conn.execute("DELETE FROM quota_samples")
+        finally:
+            conn.close()
+
+    def reading(self, at: str, source: str = "statusline") -> None:
         from server.quota import samples
 
+        # A session's reading names it; the others name an organization.
+        by_session = source in ("statusline", "mod")
+        identified = {"session_id" if by_session else "organization": "source-1"}
         conn = store.connect()
         try:
             with conn:
                 samples.record(
                     conn,
                     samples.Reading(
-                        "statusline",
+                        source,
                         at,
                         (samples.Window("five_hour", 12.0, None),),
                         None,
-                        session_id="session-1",
+                        **identified,
                     ),
                 )
         finally:
@@ -1260,6 +1271,33 @@ class DoctorStatusLineTests(unittest.TestCase):
                 if at is None:
                     # Text, not null: the page refuses a whole report with a null in it.
                     self.assertEqual("", found["presentation"]["parameters"]["last"])
+
+    def test_a_source_another_one_stands_in_for_asks_for_nothing(self) -> None:
+        now = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+        for source, named in (("mod", "the mod"), ("poll", "the quota poll")):
+            self.forget_readings()
+            self.reading(now, source)
+            for name, command, state in (
+                ("not set up", None, ("off", "quota-statusline-off")),
+                ("silent", "valkama statusline", ("ok", "quota-statusline-idle")),
+            ):
+                with self.subTest(case=name, source=source):
+                    self.write_settings(command)
+                    found = self.check()
+                    self.assertEqual(state, (found["status"], found["presentation"]["code"]))
+                    self.assertIn(f"The quota arrives from {named}.", found["detail"])
+
+    def test_a_source_that_stopped_feeding_stands_in_for_none(self) -> None:
+        self.write_settings("valkama statusline")
+        for source, days in (("mod", 4), ("import", 0)):
+            with self.subTest(source=source):
+                at = time.gmtime(time.time() - days * 86400)
+                self.reading(time.strftime("%Y-%m-%dT%H:%M:%S+00:00", at), source)
+                found = self.check()
+                self.assertEqual(
+                    ("warn", "quota-statusline-silent"),
+                    (found["status"], found["presentation"]["code"]),
+                )
 
     def test_registered_with_a_recent_reading_the_source_is_working(self) -> None:
         self.write_settings("~/.local/bin/valkama statusline")
@@ -1395,6 +1433,10 @@ class DoctorModTests(unittest.TestCase):
                 self.assertIn("project", found["detail"])
         self.write(enabled={self.KEY: False}, installed=[self.KEY])
         self.assertIn("installed as valkama-quota@valkama but not enabled", self.check()["detail"])
+        # A status line that feeds the quota makes the mod a choice, not a finding.
+        self.reading("statusline", 1)
+        found = self.assert_state("off", "quota-mod-off")
+        self.assertIn("The quota arrives from the status line.", found["detail"])
 
     def test_an_enabled_mod_without_a_recent_mod_reading_is_silent(self) -> None:
         self.write(enabled={self.KEY: True}, installed=[self.KEY])
@@ -1496,7 +1538,25 @@ class DoctorUsagePriceTests(unittest.TestCase):
         )
         self.assertIn("claude-unknown-9: 2 segment(s), 170 token(s)", check["detail"])
         self.assertNotIn("claude-opus-5-5", check["detail"])
-        self.assertIn("usage_prices.py", check["fix"])
+        self.assertIn("Settings", check["fix"])
+
+    def test_a_model_with_no_public_price_is_named_and_is_no_finding(self) -> None:
+        self.segment("codex-auto-review", None, input=100, output=4)
+        check = self.check()
+        self.assertEqual(
+            ("ok", "usage-prices-unlisted", {"models": "codex-auto-review", "count": 1}),
+            (check["status"], check["presentation"]["code"], check["presentation"]["parameters"]),
+        )
+        self.assertIn("codex-auto-review: 1 segment(s), 104 token(s)", check["detail"])
+        # Beside a model whose price is missing it is named, and not counted with it.
+        self.segment("gpt-unknown", None, output=5)
+        check = self.check()
+        self.assertEqual("warn", check["status"])
+        self.assertEqual(
+            {"count": 1, "models": "gpt-unknown: 1 segment(s), 5 token(s)"},
+            check["presentation"]["parameters"],
+        )
+        self.assertIn("codex-auto-review", check["detail"])
 
     def test_a_store_where_every_model_is_priced_has_no_finding(self) -> None:
         self.segment("claude-opus-5-5", 0.5, input=1_000, output=10)

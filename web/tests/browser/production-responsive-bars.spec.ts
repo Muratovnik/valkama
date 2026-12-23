@@ -101,7 +101,7 @@ test('settings tabs stay in place across changes of scope', async ({ page }) => 
   await expect(tabs).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   const choices = tabs.getByRole('tab')
-  await expect(choices).toHaveCount(5)
+  await expect(choices).toHaveCount(6)
   const top = () => tabs.evaluate((el) => el.getBoundingClientRect().top)
   for (const width of [1024, 390]) {
     await page.setViewportSize({ width, height: 768 })

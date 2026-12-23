@@ -307,9 +307,9 @@ describe('InstallationHealth resource state', () => {
     await flushPromises()
     const prices = wrapper.get('[data-check="usage-prices"]')
     expect(prices.text()).toContain('The token totals still include that work.')
-    expect(prices.text()).toContain('In Analytics, check your period for unpriced tokens.')
+    expect(prices.text()).toContain('Update the model prices in Settings.')
     expect(prices.text()).not.toContain('PRICE_BOOK')
-    await prices.get('button').trigger('click')
+    await prices.get('.health-technical button').trigger('click')
     expect(prices.text()).toContain('Update PRICE_BOOK.')
   })
 

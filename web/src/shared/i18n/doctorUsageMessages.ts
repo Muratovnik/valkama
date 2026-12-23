@@ -5,11 +5,16 @@ export const doctorUsageMessages = {
       title: 'Model prices — Available',
       detail: 'Every model that used tokens has a price.',
     },
+    'usage-prices-unlisted': {
+      title: 'Model prices — All public prices known',
+      detail:
+        'These models have no public price: {models}. The cost estimate leaves their work out; the token totals include it.',
+    },
     'usage-prices-missing': {
       title: 'Model prices — Incomplete',
       detail:
         'Cost estimates run low for periods that include work from the {count} models without a price. The token totals still include that work.',
-      fix: 'In Analytics, check your period for unpriced tokens. Use token totals to compare usage when the cost estimate is incomplete.',
+      fix: 'Update the model prices in Settings. Until these models have one, compare usage by the token totals.',
     },
     'usage-prices-unreadable': {
       title: 'Model prices — Check failed',
@@ -75,11 +80,16 @@ export const doctorUsageMessages = {
       title: 'Тарифы моделей — Известны',
       detail: 'Для каждой модели в отчёте найден тариф.',
     },
+    'usage-prices-unlisted': {
+      title: 'Тарифы моделей — Все публичные цены известны',
+      detail:
+        'У этих моделей нет публичной цены: {models}. В оценку стоимости их работа не входит, в числе токенов она учтена.',
+    },
     'usage-prices-missing': {
       title: 'Тарифы моделей — Не хватает данных',
       detail:
         'Оценка стоимости занижена за периоды, в которых работали модели без цены. Таких моделей: {count}. Их работа учтена в числе токенов.',
-      fix: 'В «Аналитике» проверьте, есть ли токены без цены за нужный период. Пока оценка стоимости неполная, сравнивайте расход по числу токенов.',
+      fix: 'Обновите цены моделей в настройках. Пока цены нет, сравнивайте расход по числу токенов.',
     },
     'usage-prices-unreadable': {
       title: 'Тарифы моделей — Проверка не удалась',

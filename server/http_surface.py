@@ -78,6 +78,7 @@ from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
 from .store_identity import metadata as store_metadata
 from .store_identity.primitives import ContractError
+from .telemetry import price_updates
 
 CLIENT_DISCONNECT_ERRORS = (
     BrokenPipeError,
@@ -806,6 +807,32 @@ def _quota_settings_error(error: Exception) -> _Answer:
     return _generic_failure(500)
 
 
+#: The prices of the models in use and the owner's switch (`telemetry.price_updates`).
+_PRICES = "/api/prices"
+_PRICE_SETTINGS = "/api/prices/settings"
+_PRICE_REFRESH = "/api/prices/refresh"
+
+
+def _prices_read(call: _Call) -> _Answer | None:
+    return 200, price_updates.view(call.store(), db_path())
+
+
+def _price_settings_write(call: _Call) -> _Answer | None:
+    price_updates.switch(db_path(), call.payload)
+    return _prices_read(call)
+
+
+def _price_refresh(call: _Call) -> _Answer | None:
+    price_updates.refresh(call.store(), db_path())
+    return _prices_read(call)
+
+
+def _prices_error(error: Exception) -> _Answer:
+    if isinstance(error, price_updates.SettingsError):
+        return 400, {"error": {"code": "invalid_request", "message": str(error)}}
+    return _generic_failure(500)
+
+
 def _account_names_read(call: _Call) -> _Answer | None:
     return 200, {"names": quota_names.read(call.store())}
 
@@ -966,6 +993,12 @@ _GET_BOUNDARIES: tuple[_Boundary, ...] = (
         commit=_Commit.READ_ONLY,
     ),
     _Boundary(
+        exact=frozenset({_PRICES}),
+        handler=_prices_read,
+        errors=_prices_error,
+        commit=_Commit.READ_ONLY,
+    ),
+    _Boundary(
         exact=frozenset({"/api/quota/settings"}),
         handler=_quota_settings_read,
         errors=_quota_settings_error,
@@ -994,6 +1027,13 @@ _GET_BOUNDARIES: tuple[_Boundary, ...] = (
 )
 
 _POST_BOUNDARIES: tuple[_Boundary, ...] = (
+    # It waits for the list's answer, so the store is only read and never held.
+    _Boundary(
+        exact=frozenset({_PRICE_REFRESH}),
+        handler=_price_refresh,
+        errors=_prices_error,
+        commit=_Commit.READ_ONLY,
+    ),
     # Before the Planning prefix below: the space window commits the store itself, before
     # or after the registry's write as each operation needs (`planning.space_window`).
     _Boundary(
@@ -1077,6 +1117,12 @@ _POST_BOUNDARIES: tuple[_Boundary, ...] = (
 )
 
 _PUT_BOUNDARIES: tuple[_Boundary, ...] = (
+    _Boundary(
+        exact=frozenset({_PRICE_SETTINGS}),
+        handler=_price_settings_write,
+        errors=_prices_error,
+        commit=_Commit.READ_ONLY,
+    ),
     _Boundary(
         exact=frozenset({"/api/alerts/settings"}),
         handler=_alert_settings_write,
@@ -2222,6 +2268,7 @@ def serve_main(
             compression = housekeeping.start_archive_compression(_report)
             if compression is not None:
                 cleanup.callback(compression.stop)
+            cleanup.callback(housekeeping.start_prices(_report).stop)
         cleanup.callback(housekeeping.start_usage(_report, alerts=primary).set)
         poll = quota_poll.Supervisor(
             runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)

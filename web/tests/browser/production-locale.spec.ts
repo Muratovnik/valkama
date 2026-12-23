@@ -39,6 +39,7 @@ test('Russian production shell localizes Settings without runtime failures', asy
       'Общие',
       'Оповещения',
       'Аккаунты и квота',
+      'Цены моделей',
       'Участие',
       'Диагностика',
     ])

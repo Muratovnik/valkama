@@ -55,7 +55,7 @@ from .. import sessions, transcript_roots, transcripts
 from ..executions.drivers.claude_transcript import agent_transcript
 from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
-from . import liveness, rollouts, usage_claims, usage_timeline
+from . import liveness, rollouts, usage_claims, usage_prices, usage_timeline
 from .cache import file_identity
 from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
@@ -72,7 +72,6 @@ from .usage_ledger import (
     stamp,
     write_listing_shares,
 )
-from .usage_prices import PRICE_BOOK
 from .usage_sources import SourceMemo, unparsed
 from .usage_states import CALL
 from .usage_steps import (
@@ -520,7 +519,7 @@ class Collector:
             "INSERT INTO usage_runs(session_id, agent_id, client, path, reading, priced_with)"
             " VALUES (?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(session_id, agent_id) DO UPDATE SET path = excluded.path",
-            (target.session, target.agent, target.client, path, READING, PRICE_BOOK),
+            (target.session, target.agent, target.client, path, READING, usage_prices.book()),
         )
         if found is None and target.agent:
             conn.execute(_LAUNCHED_BY, {"session": target.session, "agent": target.agent})
