@@ -390,6 +390,19 @@ After a change, keep the original record and give `check` both records.
   list. Keep the default selection and omit filters. A missing spec still
   requires a rerun.
 
+Two failures need no new record at `handoff`, and `check` goes on naming both:
+
+- A step that fails on the base too:
+  `python tests/run_record.py on-base DIR STEP --base BASE` runs what failed on BASE in a
+  worktree of its own, and `check --handoff BASE` passes the step when all that fails in it
+  fails there with the same words. It takes unittest runs and the tools that report every
+  finding at once, `mypy`, ruff, vulture, `typos`, lint-imports, `check:ui-system` and
+  `lint:dead`. A new test, other words or a script that stops at its first failing part,
+  such as `npm run lint`, leaves the step failed.
+- A mistyped command:
+  `python tests/run_record.py withdraw DIR STEP --reason TEXT` sets it aside when its log
+  shows that nothing was checked, such as a module, script or option that is not there.
+
 After an interrupted wait, check the record before retrying. A cancelled wait
 with only gate progress and an optional runner preamble in the log leaves no
 step in the record. `run_record.py run` can retry in the same directory.

@@ -3,6 +3,8 @@
     python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty] -- COMMAND ...
     python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--handoff BASE] [--specs-out FILE]
     python tests/run_record.py cases OLD NEW
+    python tests/run_record.py on-base DIR STEP --base BASE
+    python tests/run_record.py withdraw DIR STEP --reason TEXT
 
 A report that says which checks passed is a claim; a record is what the runner
 wrote while it ran them. Each `gates` run writes `record.json` into its result
@@ -662,7 +664,8 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     it as the record answered Windows' «Permission denied» instead of reading the record there.
     A record with no step of a name in `required` is refused: it attests nothing about that
     check. A step is matched by its exact name, which the first run of a command takes.
-    A browser failure with a confirmed repeat is listed as unstable and keeps its exit code.
+    A mistyped command its worker withdrew is named and answers for nothing. A browser failure
+    with a confirmed repeat is listed as unstable and keeps its exit code.
     Any other failed step is judged as a chain of this one record: a later pass of the same
     step on the same program answers for it, and the verdict still names the failure.
     """
@@ -682,13 +685,22 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
         from tests import record_chain
 
         repeats = record_chain.single_record_browser_repeats(path, record)
+    # Imported here for the same reason as the chain below: only a marked step needs its log.
+    from tests import failed_step
+
+    aside = {
+        id(entry): because
+        for entry in steps
+        if "withdrawn" in entry and (because := failed_step.withdrawn(entry, path.parent / "logs"))
+    }
     ran = ", ".join(
         f"{entry['name']} exit={entry['exit']}"
         + (f" tests={entry['tests']}" if "tests" in entry else "")
         + (f" ({repeats[id(entry)]})" if id(entry) in repeats else "")
+        + (f" (withdrawn: {aside[id(entry)]})" if id(entry) in aside else "")
         for entry in steps
     )
-    names = {entry["name"] for entry in steps}
+    names = {entry["name"] for entry in steps if id(entry) not in aside}
     missing = [name for name in dict.fromkeys(required) if name not in names]
     if missing:
         return REFUSED, (
@@ -699,7 +711,7 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     failed = [
         entry["name"] + (" (required)" if entry["name"] in required else "")
         for entry in steps
-        if entry["exit"] != 0 and id(entry) not in repeats
+        if entry["exit"] != 0 and id(entry) not in repeats and id(entry) not in aside
     ]
     if failed and len(steps) > 1:
         from tests import record_chain
@@ -707,7 +719,7 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
         code, judged, _rerun = record_chain.check([path], tree, list(required))
         if code == PASSED:
             return code, judged
-    if record["result"] == 0 or (repeats and not failed):
+    if record["result"] == 0 or (names and not failed):
         return PASSED, f"{said}; passed: {ran}"
     failed = failed or ["no step ran"]
     return FAILED, f"{said}; failed: {', '.join(failed)}; ran: {ran}"
@@ -1198,6 +1210,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     retrying.add_argument(
         "--out", type=Path, help="write the list to a UTF-8 file instead of stdout"
     )
+    basing = commands.add_parser(
+        "on-base",
+        help="run what failed in a step on the base commit and keep both outcomes",
+        epilog=(
+            "Exit 0: it fails there with the same words, so check --handoff BASE names the step "
+            "and passes; 1: it does not, and the step stands; 3: refused, the record unchanged. "
+            "The worktree it makes under tmp/worktrees/ is removed at the end."
+        ),
+    )
+    basing.add_argument("record", type=Path, help=f"{NAME} or its result directory")
+    basing.add_argument("step", help="the exact recorded step name")
+    basing.add_argument("--base", required=True, help="the commit the task started from")
+    withdrawing = commands.add_parser(
+        "withdraw",
+        help="set a mistyped command of a record aside, with the reason",
+        epilog=(
+            "Only a step whose log shows that nothing was checked: a program, script, module, "
+            "option or range that is not there. The step stays in the record and in what check says."
+        ),
+    )
+    withdrawing.add_argument("record", type=Path, help=f"{NAME} or its result directory")
+    withdrawing.add_argument("step", help="the exact recorded step name")
+    withdrawing.add_argument("--reason", required=True, help="what was meant, kept in the record")
+    for marking in (basing, withdrawing):
+        marking.add_argument(
+            "--tree", type=Path, default=ROOT, help="the worktree the record describes"
+        )
     waiting = commands.add_parser(
         "wait",
         help="wait for a run started with --watch and find its record",
@@ -1257,6 +1296,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     options = parser.parse_args(argv)
     if options.command == "failed-specs":
         return failed_specs(options.record, options.step, options.tree, options.out)
+    if options.command in ("on-base", "withdraw"):
+        from tests import failed_step
+
+        path = options.record / NAME if options.record.is_dir() else options.record
+        path, tree = path.resolve(), options.tree.resolve()
+        if options.command == "withdraw":
+            code, said = failed_step.withdraw(path, options.step, options.reason, tree)
+        else:
+            code, said = failed_step.on_base(path, options.step, options.base, tree, environment)
+        _say(said)
+        return code
     if options.command == "run":
         command = options.argv[1:] if options.argv[:1] == ["--"] else options.argv
         if not command:

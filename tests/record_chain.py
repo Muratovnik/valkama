@@ -130,7 +130,8 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from server import git_worktrees
-from tests import affected, browser_cases, run_record, unit_environment, web_mentions
+from tests import affected, browser_cases, failed_step, run_record, unit_environment, web_mentions
+from tests.failed_step import failed_modules, module_of
 from tests.step_command import (
     INTERPRETER_VALUED,
     Unwrapped,
@@ -353,16 +354,6 @@ class Placement:
     program: str | None = None
     coverage: str | None = None
     filtered: bool = False
-
-
-def module_of(unit: str) -> str | None:
-    """The test module a test id is in: `tests.test_x` of `tests.test_x.Case.test_y`."""
-
-    parts = unit.split(".")
-    for index, part in enumerate(parts):
-        if index and part.startswith("test_"):
-            return ".".join(parts[: index + 1])
-    return None
 
 
 def _unit(word: str) -> str | None:
@@ -1455,15 +1446,25 @@ def check(
         )
 
 
-def _handoff_paths(top: str, base: str, current: Mapping[str, object]) -> list[str]:
+def base_commit(top: str, base: str) -> str:
+    """The commit a worker's task started from, which HEAD descends from and is not."""
+
+    try:
+        head = _git(top, "rev-parse", "HEAD")[0].strip()
+        resolved = _git(top, "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
+    except OSError as error:
+        raise ReachRefusedError(f"cannot read handoff range: {error}") from error
+    commit = resolved[0].strip()
+    if commit == head or not _ancestor(top, commit, head):
+        raise ReachRefusedError(f"handoff base {base} must precede HEAD")
+    return commit
+
+
+def _handoff_paths(top: str, commit: str, current: Mapping[str, object]) -> list[str]:
     head = str(current["head"])
     if current["dirty"]:
         raise ReachRefusedError("handoff requires a clean checkout")
     try:
-        resolved = _git(top, "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
-        commit = resolved[0].strip()
-        if commit == head or not _ancestor(top, commit, head):
-            raise ReachRefusedError(f"handoff base {base} must precede HEAD")
         return _git(top, "diff", "--name-only", "--no-renames", "-z", commit, head, "--")
     except OSError as error:
         raise ReachRefusedError(f"cannot read handoff range: {error}") from error
@@ -1612,8 +1613,10 @@ def _judge(
     spec_reach = SpecReach(top)
     reach: Reach | None = None
     expected = None
+    base = ""
     if handoff is not None:
-        paths = _handoff_paths(top, handoff, current)
+        base = base_commit(top, handoff)
+        paths = _handoff_paths(top, base, current)
         if any(path != "CLAUDE.md" and not path.startswith(".agents/rules/") for path in paths):
             reach = reach_for(top)
         expected = _Handoff(top, paths, reach)
@@ -1636,10 +1639,15 @@ def _judge(
     duplicate_inputs: list[tuple[Link, str]] = []
     duplicate_checked = False
     runtime = None
+    # Mistyped commands their worker withdrew, which checked nothing either way.
+    aside: list[str] = []
     for link in links:
         worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
         for position, entry in enumerate(link.record["steps"]):
+            if (why := failed_step.withdrawn(entry, link.logs())) is not None:
+                aside.append(f"{entry['name']} exit={entry['exit']} ({why})")
+                continue
             placement = place(entry, worktree, link.logs())
             unknown = unplaced
             if unknown is None and _step_gate_changed(placement.kind, entry, link.gate_kinds):
@@ -1829,11 +1837,27 @@ def _judge(
     cases = _case_differences(browsed)
     if problems:
         return run_record.REFUSED, "\n".join(["refused: " + "; ".join(problems), *cases]), rerun
-    code, said = _verdict(links, counting, required, excused, repaired, repeats, replaced, cases)
+    by_entry = {id(entry): ran for _, entry, ran, _ in runs}
+    inherited = {
+        id(entry): what
+        for owner, entry in counting
+        if expected is not None
+        and entry["exit"] not in (0, None)
+        and (what := _on_base(owner, entry, by_entry.get(id(entry)), base))
+    }
+    code, said = _verdict(
+        links,
+        counting,
+        required,
+        excused,
+        repaired,
+        {**repeats, **inherited},
+        replaced,
+        [*cases, *(f"withdrawn, checked nothing: {step}" for step in aside)],
+    )
     if expected is not None and code == run_record.PASSED:
-        by_entry = {id(entry): ran for _, entry, ran, _ in runs}
         for owner, entry in counting:
-            if entry["exit"] == 0 or id(entry) in repaired:
+            if entry["exit"] == 0 or id(entry) in repaired or id(entry) in inherited:
                 expected.credit(owner, entry, by_entry.get(id(entry)))
         missing = expected.missing(top)
         if missing:
@@ -1846,6 +1870,26 @@ def _judge(
             return run_record.REFUSED, said + "\n" + why, rerun
         said += f"\nhandoff {handoff}..HEAD passed"
     return code, said, rerun
+
+
+def _on_base(link: Link, entry: Mapping[str, object], ran: _Ran | None, base: str) -> str | None:
+    """What says that a failure is the one the base commit has, None when it is not known to be.
+
+    The logs answer, read again here. A test a change since reached may fail otherwise now, so
+    a failure in its module says nothing of the tree as it is.
+    """
+
+    proof = entry.get("on_base")
+    if not isinstance(proof, dict) or proof.get("commit") != base:
+        return None
+    if ran is not None:
+        selected = None if ran.units is None else len(ran.units)
+        failed = failed_modules(_log_text(link, entry), _argv(entry), selected)
+        if not failed or failed & ran.excluded:
+            return None
+    tree = str(link.tree.get("worktree", ""))
+    why, what = failed_step.differs_from_base(entry, link.logs(), tree, ran is not None)
+    return None if why is not None else f"fails the same way on the base {base[:9]}: {what}"
 
 
 def _owner_audit(key: tuple[object, ...]) -> tuple[object, ...] | None:
@@ -2553,56 +2597,6 @@ def _judge_browser(
     return problems, counting, excused, rerun
 
 
-_FAILURE_SUMMARY = re.compile(
-    r"^Ran [1-9]\d* tests? in \d+(?:\.\d+)?s(?: \(([1-9]\d*) modules, \d+ at a time\))?\n\n"
-    r"FAILED \(([^()\n]+)\)\s*\Z",
-    re.MULTILINE,
-)
-
-
-def _failed_modules(log: str, argv: Sequence[str], ran: _Ran) -> set[str]:
-    """Account for every failure and error in the final unittest or parallel summary."""
-
-    summary = _FAILURE_SUMMARY.search(log)
-    if not summary:
-        return set()
-    if summary[1]:
-        if ran.units is not None and summary[1] != str(len(ran.units)):
-            return set()
-    elif any(base_name(arg) == "parallel.py" for arg in argv) or re.search(
-        r"^--- .+: its output ---$", log, re.MULTILINE
-    ):
-        # A worker's own final summary can survive a truncated parallel run.
-        return set()
-    counts: dict[str, int] = {}
-    for item in summary[2].split(", "):
-        key, _, value = item.partition("=")
-        if key not in {"failures", "errors", "skipped", "expected failures"} or key in counts:
-            return set()
-        if not re.fullmatch(r"[1-9]\d{0,8}", value):
-            return set()
-        counts[key] = int(value)
-    modules: set[str] = set()
-    for line in log.splitlines():
-        if not line.startswith(("FAIL: ", "ERROR: ")):
-            continue
-        if summary[1]:
-            # parallel.py repeats each worker's output before its own tagged headings.
-            match = re.search(r"  \[(tests(?:\.\w+)+)\]$", line)
-            if not match:
-                continue
-            if "(its process)" in line:
-                return set()
-        else:
-            match = re.search(r"\((tests(?:\.\w+)+)\)(?: \(.*\))?$", line)
-        if not match or not (module := module_of(match[1])):
-            return set()
-        modules.add(module)
-        key = "failures" if line.startswith("FAIL: ") else "errors"
-        counts[key] = counts.get(key, 0) - 1
-    return set() if counts.get("failures") or counts.get("errors") else modules
-
-
 def _known_mode(entry: Mapping[str, object]) -> bool:
     """Legacy passes may carry untouched tests but cannot establish a repair."""
     mode = entry.get("unit_mode")
@@ -2620,7 +2614,8 @@ def _repaired(link: Link, entry: Mapping[str, object], ran: _Ran, newer: list[_R
         or {"-f", "--failfast", "-c", "--catch"}.intersection(_argv(entry))
     ):
         return False
-    failed = _failed_modules(_log_text(link, entry), _argv(entry), ran)
+    selected = None if ran.units is None else len(ran.units)
+    failed = failed_modules(_log_text(link, entry), _argv(entry), selected)
     if not failed or (ran.units is not None and not failed <= ran.units):
         return False
     return all(any(other.covers(module) for other in newer) for module in failed | ran.excluded)
