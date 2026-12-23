@@ -1639,6 +1639,42 @@ class VitestFileTests(ChainCase):
         self.assertEqual(run_record.FAILED, self.judged(wide, failed)[0])
 
 
+class RepeatInOneRecordTests(ChainCase):
+    def failed(self, step: Step) -> Step:
+        name, argv, where, _code, _said = step
+        return (name, argv, where, 1, "")
+
+    def again(self, step: Step) -> Step:
+        name, argv, where, code, said = step
+        return (f"{name}-2", argv, where, code, said)
+
+    def test_a_later_pass_of_the_same_step_answers_for_a_failure_and_names_it(self) -> None:
+        for step in (LINT, UNIT):
+            with self.subTest(step=step[0]):
+                record = self.record(
+                    f"again-{step[0]}", [TYPOS, SUBJECTS, self.failed(step), self.again(step)]
+                )
+                code, said = self.judged(record, required=["typos"])
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertIn(f"passed in a later run of the same step: {step[0]} exit=1", said)
+
+    def test_no_other_run_answers_for_a_failure(self) -> None:
+        for case, steps in {
+            "an earlier pass": [LINT, self.failed(self.again(LINT))],
+            "a second failure": [self.failed(LINT), self.failed(self.again(LINT))],
+            "another step": [self.failed(LINT), TYPECHECK],
+            "fewer tests": [
+                self.failed(UNIT),
+                ("one", [sys.executable, "-m", "unittest", "tests.test_docs"], "", 0, ""),
+            ],
+        }.items():
+            with self.subTest(case=case):
+                record = self.record(case.replace(" ", "-"), [TYPOS, SUBJECTS, *steps])
+                code, said = self.judged(record)
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertIn("exit=1", said)
+
+
 class NotStartedTests(ChainCase):
     def test_a_step_that_did_not_start_needs_a_pass_and_a_later_one_answers_for_it(self) -> None:
         # What `gates` leaves when a quick step failed: the long steps hold no exit code.
