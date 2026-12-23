@@ -2426,8 +2426,9 @@ commit. Its own Git calls share five seconds. It:
 2. finds the repository with one `git rev-parse`: the parent of the common Git
    directory when that is named `.git`, which is the main checkout for a linked
    worktree too, and otherwise the top level. `git -C nested commit` is the
-   nested repository's. While a rebase is under way a `post-commit` run ends
-   here: the rebase reports its old and new hashes together when it ends;
+   nested repository's. The same call names the work tree and the branch. While a
+   rebase is under way a `post-commit` run ends here: the rebase reports its old
+   and new hashes together when it ends;
 3. looks that root up in the project registry, exactly and, on Windows,
    without case. A repository the registry does not name is not recorded, and
    nobody is told: a project registered later gets its commits from then on;
@@ -2463,7 +2464,8 @@ One JSON file per run and session:
 
 ```json
 {"format": "valkama-commit-record", "version": 1, "event": "post-commit", "rewrite": null,
- "root": "D:/src/alpha", "project_id": "alpha",
+ "root": "D:/src/alpha", "worktree": "D:/src/alpha/tmp/fix", "branch": "fix/colours",
+ "project_id": "alpha",
  "commits": [{"hash": "<40 hex>", "parents": ["<40 hex>"], "subject": "fix: …",
               "committed_at": "2026-11-20T10:31:02+03:00"}],
  "rewritten": [], "claude": {"session_id": "…"}, "codex": null,
@@ -2472,7 +2474,10 @@ One JSON file per run and session:
 
 A `post-rewrite` record carries `amend` or `rebase` in `rewrite` and its pairs
 in `rewritten`, each `{"from": "<40 hex>", "to": "<40 hex>"}`; for the other
-events they are `null` and empty.
+events they are `null` and empty. `root` is the main checkout and `worktree` the
+work tree committed in; `branch` is `null` on a detached HEAD. A record of an
+earlier release has neither `worktree` nor `branch`. `agent`, absent until then, is
+the subagent that left the record to its session's conversation (below).
 
 It is named `<session key>--<nanoseconds>-<16 hex>.json`, the key being the one
 the notice's place files use, so a client hook finds its own session's records
@@ -2502,31 +2507,41 @@ takes:
   made in.
 - **Claude Code**, on `Bash` or `PowerShell`: those whose `claude.session_id`
   is the input's `session_id`, written within the call's `duration_ms` before
-  now and two seconds more; without `duration_ms`, within ten minutes, the
-  longest a shell call takes by default.
-- **Leftovers**, on any call of either client: the records of its session that
-  no hook took for eleven minutes, a background command's or one that outlasted
-  its window. Which agent made them is not known, so the session decides
-  (below).
+  now and two seconds more (without `duration_ms`, within ten minutes, the
+  longest a shell call takes by default), and made by this call. A subagent's
+  shell carries its session's id and nothing of the agent, so the time alone
+  would give one agent's commit to whichever agent's call ended next. The call
+  made a commit when its output names it as `git commit` prints it,
+  `[<branch> <hash>]`, or when its command runs `git commit`, `merge`,
+  `cherry-pick`, `revert`, `rebase` or `pull` in the record's work tree, read
+  from the input's `cwd` and the command's `cd` and `git -C`.
+- **The session's own conversation**, an input without `agent_id`, on any call of
+  either client: the records a subagent left to it, at once, and the records of
+  its session that no hook took for eleven minutes, a background command's or
+  those of a script that commits without a word. A Claude Code record written
+  while a shell call of the conversation ran, with nothing that shows who made it,
+  is that call's when the session had no subagent at work then, and waits
+  otherwise.
 
 With none, the hook is what it was, a reader: the store is not opened for
 writing. With some, it opens the store for writing with the same one-second
 wait as a lifecycle event, and in one transaction of Valkama's own takes the
 records strictly in the order they were written. It records each commit once
-per pair of project and hash, with the session, the agent (the input's
-`agent_id`; for Codex without it, a `CODEX_THREAD_ID` that is not the session),
-the client and the time. After the transaction commits it deletes those files.
+per pair of project and hash, with the session, the agent, the client and the
+time. The agent is the maker's: the input's `agent_id` of the call that made the
+commit, the record's `agent`, or for Codex a `CODEX_THREAD_ID` that is not the
+session. After the transaction commits it deletes those files.
 A record that changes nothing, because its commit is recorded already, is
 deleted as well: that is how the second file of a nested client's commit goes.
 A busy store, or one of another schema, leaves every record where it is for the
 session's next hook, and the answer says nothing of it.
 
 Records apply in one order of time across every session. When the hook's records
-hold a rewrite, it first takes every record of that rewrite's project lying
-before it in the same places, whichever session's: the commit an amend rewrote
-may be another session's, whose record is older than the amend, and deciding
-the new commit before that record is taken would decide it for the wrong
-session. Each such record is decided by the session its file is named for, as a
+hold a rewrite, it first takes the records of the commits it rewrote lying in
+the same places, whichever session's: the commit an amend rewrote may be another
+session's, whose record is older than the amend, and deciding the new commit
+before that record is taken would decide it for the wrong session. Other records
+of the project stay for the calls that made them. Each such record is decided by the session its file is named for, as a
 leftover is, the answer says nothing of it, and its file stays for its own
 session's hook, which finds it changing nothing and deletes it.
 
@@ -2546,31 +2561,42 @@ The same transaction attaches each commit it recorded to a task, signed
 detail is `<project id> <hash>`. A commit recorded already is not decided
 again.
 
-The holds count as `held` counts them, a live claim or an open step, but for
-one holder at a time, in two levels. For a subagent, first the tasks the agent
-holds, then those its session's own holder holds; never another subagent's. For
-the session's own holder, first its own, then its subagents'. The first level
-that holds a task decides:
+A commit goes to work its maker holds. The holds count as `held` counts them, a
+live claim or an open step, for the maker alone: a subagent's commit never goes to
+a task its session's conversation or another subagent holds, nor the
+conversation's to a subagent's. When the maker holds
 
 1. one task: the commit goes to it;
-2. several: it goes to the one whose projects hold the commit's project, a task
-   naming none holding its space's default project. With several such, or none,
-   it goes nowhere, and the answer names those that fit, or every task of the
-   level when none does;
-3. none at either level: it goes to the task the session last moved into a
-   review or completed state, by the same two levels, when that task's projects
-   hold the commit's project. The move counts within the period the task's own
-   space sets in the participation setting `recent_close_minutes`, 30 minutes
-   by default; a newer move past its own space's period does not hide an older
-   one within its own. Entering review ends the claim, so a commit made just
-   after it would otherwise find no task. Otherwise the commit goes nowhere and
-   stays among the commits on no card.
+2. several: it goes to the one the earlier commits of its branch are on, when they
+   are all on that one task, and the answer says so. Those are the commits the
+   branch's log names as made on it: not the commit it was created at, nor what a
+   fast-forward, a reset or a pull brought. A merge commit does not follow, and
+   neither does anything on `main`, `master`, `develop`, `trunk` or the default
+   branch of `origin`, where the work of many tasks lands. Otherwise it goes to
+   the one whose projects hold the commit's project, a task that has none holding
+   its space's default project. A project with the source `commits` does not count
+   here: the first commit placed on a task would draw every later one of that
+   repository. With several such, or none, it goes nowhere, and the answer names
+   those that fit, or every task held when none does;
+3. none: it goes to the task the maker last moved into a review or completed state,
+   when that task's projects, of any source, hold the commit's project. The move
+   counts within the period the task's own space sets in the participation setting
+   `recent_close_minutes`, 30 minutes by default; a newer move past its own space's
+   period does not hide an older one within its own. Entering review ends the
+   claim, so a commit made just after it would otherwise find no task. Otherwise
+   the commit goes nowhere and stays among the commits on no card.
+
+A subagent whose commit would go nowhere because it holds no task is told nothing.
+The record stays, with the agent's id in `agent`, and the next hook of the
+session's conversation takes it and names the commit once.
 
 Only tasks: nobody holds a goal or a stage. An attachment gives the task the
 commit's project with the source `commits`, unless the task names it already.
 
-A leftover, or a record the sweep takes, has no known agent: the session's own
-holder is its first level, and the session's subagents its second.
+Who made a leftover, or a record the sweep takes, is not known unless the record
+names it. When the session had no subagent at work at that time and none holds a
+task, its conversation did. Otherwise only its branch chooses a task, among all
+that any holder of the session holds; failing that, the answer names those tasks.
 
 A rewrite is not decided: it carries what was decided for the old commit. For
 each pair whose old commit Valkama knows, the new commit gets a row with the old
@@ -2588,7 +2614,10 @@ new commit, the pairs of one record not counting against each other (a squash
 names one new commit several times). A record read again, which the sweep does
 until its next pass and a hook does with another session's record, therefore
 changes nothing and is worked off: without this, a rewrite back read again
-would hide the first commit and return it on every pass. A pair whose old
+would hide the first commit and return it on every pass. A `git reset` back to a
+replaced commit runs no hook; a commit recorded later on top of it shows that it
+lives, takes its mark off and attaches it again to the cards its replacement is
+on, which the replacement keeps too. A pair whose old
 and new hash are one changes nothing. A card's projects stay as they are: the
 repository is the same. When the old commit is unknown nothing is recorded for
 the pair: after an amend the new commit is the session's own, and
@@ -2606,10 +2635,12 @@ five at most and then one that counts the rest:
 | When | Line |
 | --- | --- |
 | attached | `Valkama attached your commit <repo> <short> "<subject>" to <REF>.` |
-| to the other level's task | `Valkama attached your commit <repo> <short> "<subject>" to <REF>, which your session holds.` |
+| to the task its branch is on | `Valkama attached your commit <repo> <short> "<subject>" to <REF>, as the earlier commits of branch <branch>. If it belongs elsewhere, move it with the commits group of apply_work_item_changes.` |
 | to a task closed lately | `Valkama attached your commit <repo> <short> "<subject>" to <REF>, which you closed <n> min ago. If it belongs elsewhere, move it with the commits group of apply_work_item_changes.` |
 | several tasks fit, or none | `Your commit <repo> <short> "<subject>" fits <REF1> and <REF2>, which you hold. Attach it to the right one: apply_work_item_changes {"id": "<REF>", "commits": [{"repository": "<repo>", "hash": "<short>"}]}.` |
 | no task | `Your commit <repo> <short> "<subject>" is on no card: you hold no task it fits. Claim the task before the work; to attach this commit, use the commits group of apply_work_item_changes on its card.` |
+| a subagent's, which holds no task | `Commit <repo> <short> "<subject>" by your agent <agent id> is on no card: it holds no task. To attach it, use the commits group of apply_work_item_changes on its card.` |
+| of a maker not known | `Commit <repo> <short> "<subject>" of your session fits <REF1> and <REF2>, which your session holds. Attach it to the right one: …` |
 | rewritten, its attachments moved | `Valkama moved the links of <repo> <old> to the rewritten commit <short>.` |
 | past five | `And <n> more commits: see the cards.` |
 
@@ -2628,9 +2659,11 @@ event and no point a notice is delivered at: it answers with the lines alone,
 and with nothing when there are none. No `systemMessage` is about a commit: a
 person sees it on the card.
 
-Claude Code does not tell a command which agent ran it, so when two agents of
-one session commit at the same time, a commit may go to the other one's task.
-The line names the task, and the agent can move it.
+Two limits remain. Two agents of one session that commit in the same work tree at
+the same time cannot be told apart, and a commit may go to the other one's task: the
+line names the task, and the agent can move it. A Codex hook input without
+`agent_id` may be a subagent's, so a commit left to the conversation may be named to
+a Codex subagent instead.
 
 ## Not covered
 

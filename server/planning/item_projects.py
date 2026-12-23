@@ -513,6 +513,19 @@ def _put(conn: sqlite3.Connection, work_item_id: str, project_id: str, source: s
         )
 
 
+def from_commits(conn: sqlite3.Connection, work_item_id: str, project_id: str) -> bool:
+    """Whether the item has this project from its commits alone, named by nobody."""
+
+    return (
+        conn.execute(
+            "SELECT 1 FROM work_item_projects WHERE work_item_id = ? AND project_id = ?"
+            " AND source = ?",
+            (work_item_id, project_id, COMMITS),
+        ).fetchone()
+        is not None
+    )
+
+
 def put_from_commit(conn: sqlite3.Connection, work_item_id: str, project_id: str) -> None:
     """The project of a commit attached to a task, with the source `commits`.
 

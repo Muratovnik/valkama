@@ -464,9 +464,11 @@ entry of `applied.comments` carry `mentions` when they named other items. A refu
 writes nothing and answers with the step:
 `{"error": {"code": "…", "message": "transition: …", "step": {"group": "transition", "index": 0}}}`.
 
-Valkama attaches each commit your session makes to the task you hold, and its
+Valkama attaches each commit you make to the task you hold, and its
 hook answer says where it went; `commits` is for the rest. When the answer names
-several tasks, attach the commit to the right one with the call the answer gives.
+several tasks, attach the commit to the right one with the call the answer gives:
+the next commits of that branch then follow it, except on a branch many tasks
+share, such as `main`.
 Send `remove: true` on the item that has a commit by mistake, then attach it
 where it belongs. `repository` is the registered project's id and `hash` a whole
 hash or its first 7 or more hex digits, which the project's repository expands

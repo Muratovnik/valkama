@@ -102,9 +102,16 @@ class PickupCase(unittest.TestCase):
         return older
 
     def claude(self, session: str = CLAUDE, **extra: object) -> tuple:
-        return self.hook(
-            "claude", **{"session_id": session, "tool_name": "Bash", "duration_ms": 60_000, **extra}
-        )
+        """The hook of a shell call that commits in R, unless `extra` says another command."""
+
+        call = {
+            "session_id": session,
+            "tool_name": "Bash",
+            "duration_ms": 60_000,
+            "cwd": str(self.place.repository),
+            "tool_input": {"command": "git commit -qm work"},
+        }
+        return self.hook("claude", **{**call, **extra})
 
 
 class FirstSliceTests(PickupCase):
@@ -178,7 +185,8 @@ class ClaudeWindowTests(PickupCase):
 
     def test_a_subagent_s_commit_names_its_agent(self) -> None:
         self.committed(CLAUDE_CODE_SESSION_ID=CLAUDE)
-        self.claude(agent_id=SUBAGENT)
+        self.assertEqual((b"", ""), self.claude(agent_id=SUBAGENT), "it holds nothing")
+        self.hook("claude", session_id=CLAUDE, tool_name="Read")
         [row] = self.rows()
         self.assertEqual((CLAUDE, SUBAGENT, "claude"), row[3:])
 
@@ -204,6 +212,8 @@ class CodexCallTests(PickupCase):
         self.hook("codex", session_id=CODEX, tool_use_id=CALL)
         self.committed(CODEX_SESSION_ID=CODEX, CODEX_THREAD_ID=SUBAGENT, CODEX_TOOL_CALL_ID="c2")
         self.hook("codex", session_id=CODEX, tool_use_id="c2", agent_id="agent-from-input")
+        self.assertEqual([], self.rows(), "neither holds a task: both are left to the session")
+        self.hook("codex", session_id=CODEX, tool_use_id="c3")
         self.assertEqual([SUBAGENT, "agent-from-input"], [row[4] for row in self.rows()])
 
 
@@ -502,15 +512,28 @@ class HeldTaskTests(RuleCase):
         self.assertTrue(line.startswith(f"Your commit {self.short(commit)} fits {t1} and {t2},"))
         self.assertEqual([], self.attached())
 
-    def test_an_agent_holding_nothing_commits_to_its_coordinators_task(self) -> None:
+    def test_an_agent_holding_nothing_leaves_its_commit_to_the_conversation(self) -> None:
+        """The coordinator's one task is not the agent's work: the agent hears nothing, and
+        the conversation's next call, of any tool, names the commit once."""
+
         t1 = self.task("Coordinator's", PROJECT)
         self.claim(t1)
-        commit, line = self.commit(agent_id=SUBAGENT)
+        [record] = self.committed(CLAUDE_CODE_SESSION_ID=CLAUDE)
+        self.assertEqual((b"", ""), self.claude(agent_id=SUBAGENT))
+        self.assertEqual((b"", ""), self.claude(agent_id=OTHER_AGENT), "nor does another agent")
+        self.assertTrue(record.exists())
+        stdout, stderr = self.hook("claude", session_id=CLAUDE, tool_name="Read")
+        commit = self.place.head()
+        self.assertEqual("", stderr)
         self.assertEqual(
-            f"Valkama attached your commit {self.short(commit)} to {t1}, which your session holds.",
-            line,
+            f"Commit {self.short(commit)} by your agent {SUBAGENT} is on no card: it holds no"
+            " task. To attach it, use the commits group of apply_work_item_changes on its card.",
+            context(stdout),
         )
-        self.assertEqual([(t1, commit, "server", "valkama")], self.attached())
+        self.assertEqual([], self.attached())
+        self.assertEqual([(commit, SUBAGENT)], [(row[1], row[4]) for row in self.rows()])
+        self.assertFalse(record.exists())
+        self.assertEqual((b"", ""), self.claude(), "said once")
 
     def test_an_agent_s_own_task_comes_before_its_coordinators(self) -> None:
         mine, theirs = self.task("Agent's", PROJECT), self.task("Coordinator's", PROJECT)
@@ -521,22 +544,234 @@ class HeldTaskTests(RuleCase):
 
     def test_an_agent_holding_nothing_does_not_take_another_agent_s_task(self) -> None:
         self.claim(self.task("Another agent's", PROJECT), OTHER_AGENT)
-        _commit, line = self.commit(agent_id=SUBAGENT)
-        self.assertIn("is on no card", line)
+        self.committed(CLAUDE_CODE_SESSION_ID=CLAUDE)
+        self.assertEqual((b"", ""), self.claude(agent_id=SUBAGENT))
         self.assertEqual([], self.attached())
 
-    def test_the_coordinator_holding_nothing_commits_to_its_agent_s_task(self) -> None:
-        t1 = self.task("Agent's", PROJECT)
-        self.claim(t1, SUBAGENT)
+    def test_the_coordinator_s_commit_does_not_go_to_its_agent_s_task(self) -> None:
+        self.claim(self.task("Agent's", PROJECT), SUBAGENT)
         self.committed(CLAUDE_CODE_SESSION_ID=CLAUDE)
         stdout, _stderr = self.claude()
-        commit = self.place.head()
         # The agent's claim is news to its orchestrator, and comes after the line.
         text = json.loads(stdout)["hookSpecificOutput"]["additionalContext"]
-        self.assertEqual(
-            f"Valkama attached your commit {self.short(commit)} to {t1}, which your session holds.",
-            text.split("\n\n", 1)[0],
+        line = f"Your commit {self.short(self.place.head())} is on no card: you hold no task"
+        self.assertTrue(text.startswith(line), text)
+        self.assertEqual([], self.attached())
+
+    def test_a_project_from_commits_does_not_choose_the_task(self) -> None:
+        """One commit placed on a task by hand gives it the repository; the next commit there
+        is asked about, not drawn after the first."""
+
+        first, second = self.task("First", DEFAULT), self.task("Second", UNBOUND)
+        self.claim(first)
+        self.claim(second)
+        placed, _line = self.commit()
+        self.tool(
+            "apply_work_item_changes", id=first, commits=[{"repository": PROJECT, "hash": placed}]
         )
+        self.assertIn((PROJECT, "commits"), self.projects(first))
+        commit, line = self.commit()
+        self.assertTrue(
+            line.startswith(f"Your commit {self.short(commit)} fits {first} and {second},"), line
+        )
+        self.assertEqual([(first, placed, "manual", "agent")], self.attached())
+
+
+class MakerTests(RuleCase):
+    """Two agents of one session and its conversation commit in work trees of their own, and
+    each commit is its maker's, whichever call ends first."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.trees = {}
+        for agent in (SUBAGENT, OTHER_AGENT):
+            tree = self.place.base / f"tree-{len(self.trees)}"
+            self.place.git(
+                self.place.repository, "worktree", "add", "-q", "-b", tree.name, str(tree)
+            )
+            self.trees[agent] = tree
+
+    def made(self, tree: Path, name: str = "") -> str:
+        name = name or f"c{time.time_ns()}"
+        self.place.commit(tree, name, environ=self.place.sessions(CLAUDE_CODE_SESSION_ID=CLAUDE))
+        return self.place.head(tree)
+
+    def ran(self, agent: str | None, command: str, **extra: object) -> str:
+        """What the hook of a shell call opened in the space root, as every agent's shell
+        is, says of commits; an agent's claim is news to its conversation, and comes after."""
+
+        stdout, stderr = self.claude(
+            cwd=str(self.place.space),
+            tool_input={"command": command},
+            **({"agent_id": agent} if agent else {}),
+            **extra,
+        )
+        self.assertEqual("", stderr)
+        text = json.loads(stdout)["hookSpecificOutput"]["additionalContext"] if stdout else ""
+        return "" if text.startswith("Valkama notice") else text.split("\n\n", 1)[0]
+
+    def agents(self) -> dict[str, str | None]:
+        return {row[1]: row[4] for row in self.rows()}
+
+    def test_the_call_that_ends_first_does_not_take_another_agent_s_commit(self) -> None:
+        mine, theirs = self.task("Mine", PROJECT), self.task("Theirs", PROJECT)
+        own = self.task("Conversation's", PROJECT)
+        self.claim(mine, SUBAGENT)
+        self.claim(theirs, OTHER_AGENT)
+        self.claim(own)
+        commit = self.made(self.trees[SUBAGENT])
+        other = self.trees[OTHER_AGENT].as_posix()
+        self.assertEqual("", self.ran(OTHER_AGENT, f'cd "{other}" && python -m unittest'))
+        self.assertEqual("", self.ran(OTHER_AGENT, f'git -C "{other}" commit -qm theirs'))
+        self.assertNotIn(commit[:9], self.ran(None, "git log --oneline -3"))
+        self.assertEqual([], self.rows(), "nobody else's call took it")
+        tree = self.trees[SUBAGENT].as_posix()
+        line = self.ran(SUBAGENT, f'cd "{tree}" && git add -A && git commit -qm mine')
+        self.assertEqual(f"Valkama attached your commit {self.short(commit)} to {mine}.", line)
+        self.assertEqual({commit: SUBAGENT}, self.agents())
+        self.assertEqual([(mine, commit, "server", "valkama")], self.attached())
+
+    def test_the_conversation_s_merge_is_its_own(self) -> None:
+        own, agents = self.task("Conversation's", PROJECT), self.task("Agent's", PROJECT)
+        self.claim(own)
+        self.claim(agents, SUBAGENT)
+        commit = self.made(self.place.repository)
+        tree = self.trees[SUBAGENT].as_posix()
+        self.assertEqual("", self.ran(SUBAGENT, f'cd "{tree}" && git commit -qm x'))
+        self.ran(None, f'git -C "{self.place.repository.as_posix()}" merge --no-ff side')
+        self.assertEqual({commit: None}, self.agents())
+        self.assertEqual([(own, commit, "server", "valkama")], self.attached())
+
+    def test_a_script_s_commit_is_its_call_s_by_what_git_printed(self) -> None:
+        mine = self.task("Mine", PROJECT)
+        self.claim(mine, SUBAGENT)
+        commit = self.made(self.trees[SUBAGENT])
+        printed = {"stdout": f"[tree-0 {commit[:9]}] feat: x\n 1 file changed", "stderr": ""}
+        self.ran(SUBAGENT, "python release.py", tool_response=printed)
+        self.assertEqual([(mine, commit, "server", "valkama")], self.attached())
+
+    def test_a_silent_script_s_commit_waits_while_an_agent_works(self) -> None:
+        """Nothing shows who made it: with an agent at work it is nobody's, and the
+        conversation is asked once, naming what every holder of the session holds."""
+
+        own, agents = self.task("Conversation's", PROJECT), self.task("Agent's", PROJECT)
+        self.claim(own)
+        self.claim(agents, SUBAGENT)
+        commit = self.made(self.trees[SUBAGENT])
+        self.assertNotIn(commit[:9], self.ran(None, "python release.py"))
+        self.assertEqual([], self.rows())
+        [record] = self.place.everywhere()
+        self.aged(record, 12 * 60)
+        line = self.ran(None, "ls")
+        self.assertTrue(
+            line.startswith(
+                f"Commit {self.short(commit)} of your session fits {own} and {agents}, which"
+                " your session holds. Attach it to the right one:"
+            ),
+            line,
+        )
+        self.assertEqual([], self.attached())
+
+    def test_an_agent_at_work_without_a_task_leaves_the_maker_unknown(self) -> None:
+        self.claim(self.task("Conversation's", PROJECT))
+        self.hook("claude", "subagent-start", session_id=CLAUDE, agent_id=SUBAGENT)
+        self.made(self.trees[SUBAGENT])
+        self.assertEqual("", self.ran(None, "python release.py"))
+        self.assertEqual([], self.rows())
+
+    def test_a_silent_script_s_commit_is_a_lone_conversation_s_at_once(self) -> None:
+        own = self.task("Conversation's", PROJECT)
+        self.claim(own)
+        commit = self.made(self.place.repository)
+        self.ran(None, "python release.py")
+        self.assertEqual([(own, commit, "server", "valkama")], self.attached())
+
+    def test_an_agent_s_amend_leaves_another_agent_s_fresh_commit_alone(self) -> None:
+        mine, theirs = self.task("Mine", PROJECT), self.task("Theirs", PROJECT)
+        self.claim(mine, SUBAGENT)
+        self.claim(theirs, OTHER_AGENT)
+        fresh = self.made(self.trees[OTHER_AGENT])
+        self.made(self.trees[SUBAGENT])
+        environ = self.place.sessions(CLAUDE_CODE_SESSION_ID=CLAUDE)
+        self.place.git(
+            self.trees[SUBAGENT], "commit", "-q", "--amend", "-m", "feat: again", environ=environ
+        )
+        tree, other = (self.trees[agent].as_posix() for agent in (SUBAGENT, OTHER_AGENT))
+        self.ran(SUBAGENT, f'cd "{tree}" && git commit -qm x && git commit -q --amend -m again')
+        self.assertNotIn(fresh, self.agents())
+        self.ran(OTHER_AGENT, f'cd "{other}" && git commit -qm x')
+        self.assertEqual(OTHER_AGENT, self.agents()[fresh])
+        self.assertEqual(
+            {(mine, self.place.head(self.trees[SUBAGENT])), (theirs, fresh)},
+            {row[:2] for row in self.attached()},
+        )
+
+    def test_a_left_commit_amended_later_is_named_once_as_it_ended(self) -> None:
+        """An agent without a task commits, then amends in another call: the conversation takes
+        both in order, and only the commit that remains is on no card."""
+
+        tree = self.trees[SUBAGENT]
+        first = self.made(tree)
+        command = f'cd "{tree.as_posix()}" && git commit -qm x'
+        self.assertEqual("", self.ran(SUBAGENT, command))
+        environ = self.place.sessions(CLAUDE_CODE_SESSION_ID=CLAUDE)
+        self.place.git(tree, "commit", "-q", "--amend", "-m", "feat: again", environ=environ)
+        self.assertEqual("", self.ran(SUBAGENT, command + " --amend"))
+        self.assertEqual([], self.rows())
+        self.ran(None, "ls")
+        self.assertEqual({first: SUBAGENT, self.place.head(tree): SUBAGENT}, self.agents())
+        self.assertEqual([self.place.head(tree)], [row[1] for row in self.waiting()])
+        self.assertEqual([], self.place.everywhere())
+
+
+class BranchTests(RuleCase):
+    """With two tasks of one project held, a branch keeps the task its commits were put on."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.first, self.second = self.task("First", PROJECT), self.task("Second", PROJECT)
+        self.claim(self.first)
+        self.claim(self.second)
+
+    def branch(self, name: str, start: str = "main") -> None:
+        self.place.git(self.place.repository, "checkout", "-q", "-b", name, start)
+
+    def put(self, reference: str, commit: str) -> None:
+        self.tool(
+            "apply_work_item_changes",
+            id=reference,
+            commits=[{"repository": PROJECT, "hash": commit}],
+        )
+
+    def asked(self) -> str:
+        commit, line = self.commit()
+        self.assertIn(f"fits {self.first} and {self.second}, which you hold", line)
+        return commit
+
+    def test_the_next_commit_of_the_branch_follows_and_another_branch_asks(self) -> None:
+        self.branch("fix/one")
+        self.put(self.second, self.asked())
+        commit, line = self.commit()
+        self.assertEqual(
+            f"Valkama attached your commit {self.short(commit)} to {self.second}, as the earlier"
+            " commits of branch fix/one. If it belongs elsewhere, move it with the commits group"
+            " of apply_work_item_changes.",
+            line,
+        )
+        self.assertIn((self.second, commit, "server", "valkama"), self.attached())
+        self.branch("fix/two", "fix/one")
+        self.asked()  # the commit it was created at is the other branch's
+
+    def test_a_branch_on_two_tasks_asks(self) -> None:
+        self.branch("both")
+        self.put(self.first, self.asked())
+        commit, _line = self.commit()
+        self.put(self.second, commit)
+        self.asked()
+
+    def test_the_shared_branch_asks_every_time(self) -> None:
+        self.put(self.first, self.asked())
+        self.asked()
 
 
 class RecentCloseTests(RuleCase):
@@ -633,32 +868,30 @@ class SpacePeriodTests(RuleCase):
 
 
 class LeftoverTests(RuleCase):
-    def test_leftovers_go_to_the_session(self) -> None:
-        """A record no window took is any next hook's of its session after
-        eleven minutes, and its session decides, whichever agent's call that hook is."""
+    def test_leftovers_go_to_the_conversation(self) -> None:
+        """A record no call showed to be its own is the conversation's next hook's after
+        eleven minutes, never a subagent's; with no subagent at work it is its commit."""
 
-        own, agents = self.task("Coordinator's", PROJECT), self.task("Agent's", PROJECT)
+        own = self.task("Coordinator's", PROJECT)
         self.claim(own)
-        self.claim(agents, SUBAGENT)
         [record] = self.committed(CLAUDE_CODE_SESSION_ID=CLAUDE)
         record = self.aged(record, 5 * 60)
-        self.hook("claude", session_id=CLAUDE, tool_name="Read", agent_id=SUBAGENT)
+        self.hook("claude", session_id=CLAUDE, tool_name="Read")
         self.assertEqual([], self.rows(), "five minutes old: still its own call's to take")
         record = self.aged(record, 7 * 60)
-        stdout, stderr = self.hook("claude", session_id=CLAUDE, tool_name="Read", agent_id=SUBAGENT)
+        self.hook("claude", session_id=CLAUDE, tool_name="Read", agent_id=SUBAGENT)
+        self.assertEqual([], self.rows(), "not a subagent's to take")
+        stdout, stderr = self.hook("claude", session_id=CLAUDE, tool_name="Read")
         self.assertEqual("", stderr)
         commit = self.place.head()
         self.assertEqual(
-            f"Valkama attached your commit {self.short(commit)} to {own}.",
-            context(stdout).split("\n\n", 1)[0],
+            f"Valkama attached your commit {self.short(commit)} to {own}.", context(stdout)
         )
         self.assertEqual([(own, commit, "server", "valkama")], self.attached())
-        self.assertEqual([None], [row[4] for row in self.rows()], "no agent is known")
         self.assertFalse(record.exists(), "deleted once the hook's transaction committed")
 
-    def test_a_codex_leftover_is_any_call_s_of_its_session(self) -> None:
-        own = self.task("Coordinator's", PROJECT)
-        self.claim(own)
+    def test_a_codex_leftover_is_its_thread_s(self) -> None:
+        self.claim(self.task("Coordinator's", PROJECT))
         [record] = self.committed(
             CODEX_SESSION_ID=CLAUDE, CODEX_THREAD_ID=SUBAGENT, CODEX_TOOL_CALL_ID=CALL
         )
@@ -666,8 +899,8 @@ class LeftoverTests(RuleCase):
         self.assertEqual([], self.rows())
         self.aged(record, 12 * 60)
         self.hook("codex", session_id=CLAUDE, tool_use_id="call_later")
-        self.assertEqual([(own, self.place.head(), "server", "valkama")], self.attached())
-        self.assertEqual([None], [row[4] for row in self.rows()], "not the thread's agent")
+        self.assertEqual([], self.attached(), "the thread holds nothing")
+        self.assertEqual([SUBAGENT], [row[4] for row in self.rows()])
 
 
 class AnswerTests(RuleCase):
@@ -730,13 +963,12 @@ class AnswerTests(RuleCase):
 
     def test_a_codex_subagent_gets_its_lines_and_no_notice(self) -> None:
         t1 = self.task("Held", PROJECT)
-        self.claim(t1)
+        self.claim(t1, SUBAGENT)
         self.says(t1, "a person's words")
         self.committed(CODEX_SESSION_ID=CLAUDE, CODEX_THREAD_ID=SUBAGENT, CODEX_TOOL_CALL_ID=CALL)
         stdout, _stderr = self.hook("codex", session_id=CLAUDE, tool_use_id=CALL, agent_id=SUBAGENT)
         self.assertEqual(
-            f"Valkama attached your commit {self.short(self.place.head())} to {t1}, which your"
-            " session holds.",
+            f"Valkama attached your commit {self.short(self.place.head())} to {t1}.",
             context(stdout),
         )
         stdout, _stderr = self.hook("codex", session_id=CLAUDE, tool_use_id="call_next")

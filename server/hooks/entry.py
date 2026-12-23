@@ -259,7 +259,8 @@ def _commits(client: str, payload: dict) -> str | None:
     is not opened here at all. With one, it opens the store for writing for one
     transaction, and deletes the files that transaction is through with once it
     commits. A store that is busy or cannot be opened leaves every record where it
-    is, for the next hook of the session, and the answer says nothing of them.
+    is, for the next hook of the session, and the answer says nothing of them. A
+    commit of a subagent that holds no task is left to the session's conversation.
     """
 
     import time
@@ -302,6 +303,8 @@ def _commits(client: str, payload: dict) -> str | None:
         conn.close()
     for path in taken.done:
         commit_records.remove(path)
+    for path, record, maker in taken.left:
+        commit_records.leave(path, record, maker)
     return taken.answer or None
 
 
