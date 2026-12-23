@@ -5,6 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { graphRoute, routeState, serve, smallChain } from './chainFixtures.ts'
+import { resetFilters } from './filterPage.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { installManualRefresh } from './streamDouble.ts'
@@ -237,7 +238,7 @@ test('a new filter keeps the zoom the operator chose', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy', 'true')
   await expect.poll(scale).toBe(chosen)
-  await page.locator('.workspace-figures').getByRole('button', { name: 'Reset' }).click()
+  await resetFilters(page).click()
   await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy', 'true')
   await expect.poll(scale).toBe(chosen)
 })

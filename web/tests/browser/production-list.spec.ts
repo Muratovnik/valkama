@@ -33,20 +33,15 @@ const titleCharacters = (list: Locator) =>
     return characters
   })
 
-// Where the state, the priority and the holder fold, the folded sorts are one choice: as a
+// Where the state and the priority fold, the folded sorts are one choice: as a
 // run of buttons after the title's they took three lines of a phone's head, and a second
 // line of the head at 1024px once «Steps» became «Conditions». At 1280px two fold, a run
 // that holds one line.
 for (const [width, headings, foldedSorts, choice] of [
-  [
-    1440,
-    ['Ref', 'Title', 'Goal and stage', 'State', 'Priority', 'Assignee', 'Conditions', 'Updated'],
-    0,
-    false,
-  ],
-  [1280, ['Ref', 'Title', 'State', 'Priority', 'Assignee', 'Conditions', 'Updated'], 1, false],
-  [1024, ['Ref', 'Title', 'Conditions', 'Updated'], 0, true],
-  [390, ['Ref', 'Title'], 0, true],
+  [1440, ['Ref', 'Task', 'Goal and stage', 'State', 'Priority', 'Conditions', 'Updated'], 0, false],
+  [1280, ['Ref', 'Task', 'State', 'Priority', 'Conditions', 'Updated'], 1, false],
+  [1024, ['Ref', 'Task', 'Conditions', 'Updated'], 0, true],
+  [390, ['Ref', 'Task'], 0, true],
 ] as const) {
   test(`the list fits its columns at ${width}px and gives the title the rest`, async ({
     page,
@@ -77,14 +72,14 @@ for (const [width, headings, foldedSorts, choice] of [
     // The title is the widest column: the spare width is its.
     expect(Math.max(...geometry.widths)).toBe(geometry.widths[1])
     // What gives way is folded under the title, not dropped: its sort is in the
-    // title's heading and its value on a line of facts under each title.
+    // title's heading and its value on the line under each title, before the labels.
     await expect(list.locator('thead .list-sort.folded')).toHaveCount(foldedSorts)
     // The choice stays in the title's heading at every width; it is shown where it is offered.
     await expect(list.locator('thead .list-sort-choice').filter({ visible: true })).toHaveCount(
       choice ? 1 : 0,
     )
     await expect(list.locator('thead .list-sort-choice')).toHaveCount(1)
-    const facts = await list.locator('tbody .list-facts').count()
+    const facts = await list.locator('tbody .list-facts .list-fact').count()
     expect(facts > 0).toBe(foldedSorts > 0 || choice)
     // One line of head, as tall as the control row the rows scroll under.
     expect(geometry.head, 'the head is one line').toBeLessThanOrEqual(41)
@@ -240,14 +235,16 @@ test('a phone-width list offers the folded orders as one choice that turns them 
   await option('Sort ascending').click()
   await expect(choice).toHaveAccessibleDescription('Lowest first')
   await choice.click()
-  await option('Assignee').click()
-  await expect(choice).toHaveText('Assignee')
+  await expect(option('Priority')).toBeVisible()
+  await expect(option('Assignee')).toHaveCount(0)
+  await option('Conditions').click()
+  await expect(choice).toHaveText('Conditions')
   // The longest order's name is whole beside the title's sort.
   const cut = await choice
     .locator('.choice-value')
     .evaluate((title) => title.scrollWidth > title.clientWidth)
   expect(cut, 'the chosen order is not cut').toBe(false)
-  await head.getByRole('button', { name: 'Title', exact: true }).click()
+  await head.getByRole('button', { name: 'Task', exact: true }).click()
   await expect(choice).toHaveText('Order')
   await expect(head.locator('th').nth(1)).toHaveAttribute('aria-sort', 'ascending')
   // The facts folded under a title are part of the row, and the whole row opens its card.

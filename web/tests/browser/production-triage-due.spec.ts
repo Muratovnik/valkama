@@ -14,7 +14,7 @@ import { requestList } from '../support/inputRequests.ts'
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { boardSpace } from './boardFixtures.ts'
-import { addressState, chips, serveSpace, shownTiles } from './filterPage.ts'
+import { addressState, expectFilters, openPanel, serveSpace, shownTiles } from './filterPage.ts'
 import { firstOnShow, inboxTab, requestsRow, requestsSection } from './inboxPage.ts'
 import { globalScope, spaceRef, spaceScope } from './planningFixtures.ts'
 import { installQuestions } from './questionBackend.ts'
@@ -274,10 +274,12 @@ for (const { width, locale } of [
       kind: 'space',
       space_ref: spaceRef,
     })
-    await expect(chips(page)).toHaveText([AWAITING[locale]])
+    await expectFilters(page, 1)
     // The board shows the cards the line counts, as many as it says, and no other.
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403'])
     expect(line.count).toBe(2)
     await page.screenshot({ path: testInfo.outputPath(`triage-board-${width}-${locale}.png`) })
+    const panel = await openPanel(page)
+    await expect(panel.getByRole('button', { pressed: true })).toHaveText([AWAITING[locale]])
   })
 }

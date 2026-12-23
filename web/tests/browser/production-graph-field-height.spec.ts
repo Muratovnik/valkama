@@ -163,7 +163,7 @@ for (const [width, height] of [
   [390, 600],
   [390, 599],
   // The shortest phone whose row still stands above the floor.
-  [390, 532],
+  [390, 540],
   [1280, 720],
   [1280, 900],
   [1280, 800],

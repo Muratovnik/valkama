@@ -103,7 +103,7 @@ test('previous, next and close have independent targets in a narrow find bar', a
 // Windows whose list stands each fit beside these rows: a fit stands where its table fits.
 for (const { fit, locale, none, width } of [
   { fit: 'full', locale: 'en', none: 'No matches', width: 1920 },
-  { fit: 'wide', locale: 'en', none: 'No matches', width: 1440 },
+  { fit: 'wide', locale: 'en', none: 'No matches', width: 1280 },
   { fit: 'medium', locale: 'en', none: 'No matches', width: 1060 },
   { fit: 'narrow', locale: 'en', none: 'No matches', width: 390 },
   { fit: 'full', locale: 'ru', none: 'Нет совпадений', width: 1920 },
@@ -305,7 +305,8 @@ async function markedIn(page: Page, box: Box) {
 }
 
 test('a printed list carries neither the find bar nor its marks', async ({ page }) => {
-  const { count, field } = await openShort(page, 'en', 1440)
+  // A list that folds the state under the title, clear of the bar over its top end corner.
+  const { count, field } = await openShort(page, 'en', 1060)
   // The state of every fifth row: the current match and others in sight.
   await field.fill('backlog')
   await expect(count).toHaveText(/^1 of \d+$/u)

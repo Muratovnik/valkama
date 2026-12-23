@@ -11,12 +11,14 @@ import { centre } from './boardPage.ts'
 import {
   addressState,
   boxOf,
-  chips,
+  expectFilters,
   field,
+  filtersButton,
   menu,
   menuLabels,
   openFacet,
   openSpace,
+  resetFilters,
   shownTiles,
 } from './filterPage.ts'
 import { sixtyLabelSpace } from './served/filter.ts'
@@ -76,7 +78,7 @@ test('`/` from the page comes to the field and opens the menu', async ({ page })
 test('Tab reaches the field without opening the menu, and ↓ opens it', async ({ page }) => {
   await board(page)
   await page.locator('[data-workspace-view]').focus()
-  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
   await expect(field(page)).toBeFocused()
   await expanded(page, 'false')
   await page.keyboard.press('ArrowDown')
@@ -90,22 +92,22 @@ test('Tab reaches the field without opening the menu, and ↓ opens it', async (
 test('focus that comes back by itself does not open the menu', async ({ page }) => {
   await board(page)
 
-  // Reset takes the button that did it away and hands the caret to the field.
+  // The reset goes with the filters it took out and leaves the focus on the panel's button.
   await openFacet(page, 'Label')
   await page.getByRole('option', { name: 'ui', exact: true }).click()
   await page.keyboard.press('Escape')
-  await page.locator('.workspace-figures').getByRole('button', { name: 'Reset' }).click()
-  await expect(field(page)).toBeFocused()
+  await resetFilters(page).click()
+  await expect(filtersButton(page)).toBeFocused()
   await expanded(page, 'false')
 
-  // The chips hand it back as well. The first ← steps back out of the labels.
-  await openFacet(page, 'Label')
-  await page.getByRole('option', { name: 'ui', exact: true }).click()
-  await page.keyboard.press('ArrowLeft')
-  await expect(menu(page).getByRole('option', { name: 'Label', exact: true })).toBeVisible()
-  await page.keyboard.press('ArrowLeft')
-  await expect(chips(page).last()).toBeFocused()
-  await page.keyboard.press('Escape')
+  // Nothing found: the reset under those words hands the caret to the field.
+  await field(page).fill('nothing matches this')
+  await field(page).press('Escape')
+  await page
+    .locator('.workspace-stage')
+    .getByRole('button', { name: 'Reset filters', exact: true })
+    .click()
+  await expect(field(page)).toHaveValue('')
   await expect(field(page)).toBeFocused()
   await expanded(page, 'false')
 
@@ -173,11 +175,11 @@ test('text searches work without offering facet matches; a number leaves the sea
   expect(row.height).toBeLessThan(48)
   await expect(field(page)).not.toHaveAttribute('aria-activedescendant', /.*/u)
 
-  // Enter has nothing to take: no card, no chip, no search, and the text stays.
+  // Enter has nothing to take: no card, no filter, no search, and the text stays.
   await page.keyboard.press('Enter')
   await expect(page.locator('.drawer')).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(chips(page)).toHaveCount(0)
+  await expectFilters(page, 0)
   await expect(field(page)).toHaveValue('MAIN-402')
 
   // The press lands on the tile rather than on anything over it, once Escape took the row away.
@@ -227,12 +229,12 @@ test('the keyboard steps into a facet and back out of it', async ({ page }) => {
   await isActive('Label')
   await page.keyboard.press('Enter')
   await expect(menu(page).getByRole('option', { name: 'Back to the facets' })).toHaveText('Label')
-  // In on the first value, past the way back and the labels' choice.
+  // In on the first value, past the way back.
   await isActive('board')
   await page.keyboard.press('Backspace')
   await isActive('Label')
   await expect(menu(page).getByRole('group', { name: 'Filter by', exact: true })).toBeVisible()
-  await expect(chips(page)).toHaveCount(0)
+  await expectFilters(page, 0)
 })
 
 test('a letter typed in a closed field opens the menu', async ({ page }) => {
@@ -404,7 +406,8 @@ test('on a phone the menu stands under the bar and inside the screen', async ({ 
 test('a long list of labels scrolls under a head that stays, and the arrows stay clear of it', async ({
   page,
 }) => {
-  await openSpace(page, { items: sixtyLabelSpace() })
+  // Two labels in, so the head holds the choice of how they combine.
+  await openSpace(page, { items: sixtyLabelSpace(), state: { labels: 'label-00,label-01' } })
   await openFacet(page, 'Label')
 
   const list = menu(page)
@@ -418,7 +421,7 @@ test('a long list of labels scrolls under a head that stays, and the arrows stay
   expect(headBox.y).toBeLessThan(listBox.y + 8)
   // The way back and the two choices.
   await expect(head.getByRole('option')).toHaveCount(3)
-  await expect(head.getByRole('option', { name: /^Labels: /u }).first()).toBeInViewport()
+  await expect(head.getByRole('option', { name: /^With all/u })).toBeInViewport()
 
   // Walking back up from the last label, the highlighted row is never under that head. The
   // highlight came in on the first label: up past the choice and the way back, round to the last.
