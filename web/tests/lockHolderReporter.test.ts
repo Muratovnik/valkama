@@ -15,6 +15,7 @@ import { holderLine } from './browser/lockHolderReporter.ts'
 
 const named = 'heavy runs were going as this run ended: R\n'
 const reporter = fileURLToPath(new URL('browser/lockHolderReporter.ts', import.meta.url))
+const caseRecord = fileURLToPath(new URL('browser/caseRecord.ts', import.meta.url))
 
 describe('the end of a browser run', () => {
   it.each(['failed', 'timedout'] as const)('names the holder after a run that %s', (status) => {
@@ -41,11 +42,16 @@ describe('the reporters of the browser configuration', () => {
   it.each([
     ['the mocked app', undefined],
     ['a real store', join(tmpdir(), 'valkama-browser-store')],
-  ])('keep line and add the holder reporter, against %s', async (_against, store) => {
-    vi.resetModules()
-    vi.stubEnv('VALKAMA_BROWSER_STORE', store)
-    const { default: config } = await import('../playwright.config.ts')
-    expect(Boolean(config.webServer && !Array.isArray(config.webServer))).toBe(store !== undefined)
-    expect(config.reporter).toEqual([['line'], [reporter]])
-  })
+  ])(
+    'keep line and add the case record and the holder reporter, against %s',
+    async (_against, store) => {
+      vi.resetModules()
+      vi.stubEnv('VALKAMA_BROWSER_STORE', store)
+      const { default: config } = await import('../playwright.config.ts')
+      expect(Boolean(config.webServer && !Array.isArray(config.webServer))).toBe(
+        store !== undefined,
+      )
+      expect(config.reporter).toEqual([['line'], [caseRecord], [reporter]])
+    },
+  )
 })
