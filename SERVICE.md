@@ -243,6 +243,12 @@ the tray and `listener status` or `stop` it is an ordinary managed listener;
   starts a listener only if one was running or autostart is on. A plain `serve` and
   a foreign listener are left alone. A waiting listener that `install` could not
   reach hands over to the pinned release at its next bind attempt or connection.
+  `on_demand_listener` in the answer says what happened: `restarted` or `started`
+  with `holds_port`, which is false when the new listener had not taken the port
+  within 5 seconds; `none` or `refused` with the process that holds the port. Until
+  Windows drops a stopped listener's socket the port reads as held by a process
+  nobody can identify. `install` waits up to 5 seconds for that to pass and never
+  counts such a port as free.
 - **`launcher uninstall`.** It takes Valkama's three Git commit hooks out of the global
   Git configuration, removes a value naming this shim and stops a listener held on
   demand. Another program's value and hook stay. When that listener cannot be

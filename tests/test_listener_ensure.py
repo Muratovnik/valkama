@@ -62,6 +62,7 @@ def managed(pid: int = 77) -> dict[str, object]:
 
 FREE = {"state": "free", "port": PORT, "pid": None}
 FOREIGN = {"state": "foreign", "port": PORT, "pid": 5, "detail": "port 9011 is held by other.exe"}
+UNREADABLE = {"state": "foreign", "port": PORT, "pid": None, "unreadable": True, "detail": "?"}
 
 
 class Machine:
@@ -298,6 +299,23 @@ class RestartTests(unittest.TestCase):
         machine = Machine([managed()], [drifted(static="s2")], after_stop=[FOREIGN])
         outcome, _events = decide(machine, restart="stale")
         self.assertEqual("foreign", outcome["kind"])
+        self.assertEqual(["stop"], machine.effects)
+
+    def test_a_dying_owner_nobody_can_read_is_waited_out_after_the_stop(self) -> None:
+        machine = Machine(
+            [managed()],
+            [drifted(static="s2"), CURRENT],
+            after_stop=[UNREADABLE, UNREADABLE, FREE],
+            after_start=[managed(500)],
+        )
+        outcome, _events = decide(machine, restart="stale")
+        self.assertEqual({"outcome": "started", "port": PORT, "pid": 500}, outcome)
+        self.assertEqual(["stop", "start"], machine.effects)
+
+    def test_an_owner_that_stays_unreadable_after_the_stop_starts_nothing(self) -> None:
+        machine = Machine([managed()], [drifted(static="s2")], after_stop=[UNREADABLE])
+        outcome, _events = decide(machine, restart="stale")
+        self.assertEqual("stop-failed", outcome["kind"])
         self.assertEqual(["stop"], machine.effects)
 
     def test_a_stop_with_an_unknown_answer_starts_nothing(self) -> None:

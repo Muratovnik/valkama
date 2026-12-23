@@ -14,6 +14,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 from server import atomic_files, cli, launcher
@@ -797,6 +798,102 @@ class InstallTests(OnDemandCase):
         self.assertIn(str(installed["shim"]), self.spawned[0])
         self.assertIn("--on-demand", self.spawned[0])
 
+    def install_over_a_listener(
+        self, after_stop: list[list[dict[str, object]]], *, release_checks: int
+    ) -> dict[str, object]:
+        """An install that stops process 4321 and then reads the port as `after_stop` says.
+
+        The last reading repeats until a listener is started, which then holds the port.
+        """
+
+        installed = self.install()
+        self.enable()
+        self.spawned.clear()
+        self.listener(installed, "--on-demand", "--port", str(PORT))
+        self.new_release()
+        before = dict(self.owners[0])
+        replies = [list(reading) for reading in after_stop]
+        effects = self.effects()
+
+        def read(_port: int) -> list[dict[str, object]]:
+            if self.spawned:
+                return [{**before, "pid": 5555, "identity_token": "creation-new"}]
+            if not self.stopped:
+                return [before]
+            return replies.pop(0) if len(replies) > 1 else replies[0]
+
+        with mock.patch.object(launcher.time, "sleep"):
+            return launcher.install(
+                self.directory,
+                platform_name="nt",
+                python=self.python,
+                checkout=self.checkout,
+                releases=self.releases,
+                effects=effects._replace(process_reader=read, release_checks=release_checks),
+            )
+
+    #: What Windows says of a terminated process whose socket it has not dropped yet.
+    DYING: ClassVar[dict[str, object]] = {
+        "pid": 4321,
+        "command_line": "",
+        "executable_path": "",
+        "identity_token": "creation-a",
+    }
+
+    def test_a_dying_owner_nobody_can_read_is_waited_out_and_the_listener_comes_back(
+        self,
+    ) -> None:
+        result = self.install_over_a_listener([[self.DYING], [self.DYING], []], release_checks=5)
+        self.assertEqual(
+            {"state": "restarted", "port": PORT, "pid": 5555, "holds_port": True},
+            result["on_demand_listener"],
+        )
+        self.assertEqual([4321], self.stopped)
+        self.assertEqual(1, len(self.spawned))
+
+    def test_a_port_that_came_free_only_after_the_wait_still_gets_its_listener(self) -> None:
+        result = self.install_over_a_listener([[self.DYING], [self.DYING], []], release_checks=2)
+        self.assertEqual("restarted", result["on_demand_listener"]["state"])
+        self.assertEqual(1, len(self.spawned))
+
+    def test_an_owner_that_stays_unreadable_is_never_a_free_port(self) -> None:
+        result = self.install_over_a_listener([[self.DYING]], release_checks=5)
+        self.assertEqual("refused", result["on_demand_listener"]["state"])
+        self.assertIn("could not verify", str(result["on_demand_listener"]["detail"]))
+        self.assertEqual([4321], self.stopped)
+        self.assertEqual([], self.spawned)
+
+    def check_another_owner(self, **changed: str) -> None:
+        shim = str(self.directory / launcher.SHIM_NAME)
+        windowed = str(self.python.parent / launcher.WINDOWED_PYTHON)
+        owner: dict[str, object] = {
+            "pid": 78,
+            "command_line": subprocess.list2cmdline([windowed, shim, "serve", "--on-demand"]),
+            "executable_path": windowed,
+            "identity_token": "creation-b",
+            **changed,
+        }
+        result = self.install_over_a_listener([[self.DYING], [owner]], release_checks=5)
+        answer = result["on_demand_listener"]
+        self.assertEqual(("refused", 78), (answer["state"], answer["pid"]))
+        self.assertIn("process 78", str(answer["detail"]))
+        self.assertEqual([4321], self.stopped)
+        self.assertEqual([], self.spawned)
+
+    def test_a_managed_listener_that_took_the_port_is_named_and_left_alone(self) -> None:
+        self.check_another_owner()
+
+    def test_a_stranger_that_took_the_port_is_named_and_left_alone(self) -> None:
+        self.check_another_owner(executable_path=r"C:\Tools\other.exe")
+
+    def test_a_started_listener_that_never_takes_the_port_is_said_not_to_hold_it(self) -> None:
+        self.install()
+        self.enable()
+        self.new_release()
+        answer = self.install()["on_demand_listener"]
+        self.assertEqual(("started", False), (answer["state"], answer["holds_port"]))
+        self.assertIn("process 5555 has not taken port", str(answer["detail"]))
+
     def make_environment(self, home: Path | None = None) -> Path:
         """A virtual environment made from `home`, laid out as Windows has it."""
 
@@ -909,6 +1006,8 @@ class InstallTests(OnDemandCase):
         self.assertEqual([], self.stopped)
         self.assertEqual([], self.spawned)
         self.assertEqual("none", result["on_demand_listener"]["state"])
+        self.assertEqual(4321, result["on_demand_listener"]["pid"])
+        self.assertIn("the release it started from", str(result["on_demand_listener"]["detail"]))
 
     def test_nothing_starts_when_autostart_is_off_and_nothing_was_running(self) -> None:
         self.install()
