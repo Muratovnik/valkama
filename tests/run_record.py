@@ -512,7 +512,8 @@ npm run lint:dup in web, without repeating Vitest.
 A tree with uncommitted changes, untracked files among them, is refused before
 the command starts, naming the files, with exit code {REFUSED}: its record would
 hold only while the tree has those same changes. --allow-dirty runs it all the
-same. A worktree that breaks a rule of parallel work, a copy of npm modules where
+same. A web build that would change the tracked web/dist is refused with that
+code too, --allow-dirty or not. A worktree that breaks a rule of parallel work, a copy of npm modules where
 a link to the main checkout's was due or a commit that carries web/dist under a
 subject not starting build(web), is refused before the command starts with exit
 code {DEFECT_EXIT}, each defect named with its fix, --allow-dirty or not.
@@ -594,6 +595,9 @@ def check_records(
     handoff: str | None = None,
 ) -> tuple[int, str]:
     """`check` of one record, or of a chain of several, which `tests/record_chain.py` judges.
+
+    A build that would change the tracked `web/dist` is refused with `REFUSED` before it
+    starts, as `stale_bundle` says, so the steps already in the record keep counting.
 
     A worktree `tests/worktree.py`'s `defects` names is refused whatever its records
     say, naming each defect: a record of it attests a tree its integrator cannot take.
@@ -871,6 +875,9 @@ def run(
     if not allow_dirty and (found := unrecordable(tree)):
         _say(f"refused before the first step: {'; '.join(found)}")
         return REFUSED
+    if (stale := stale_bundle(root, command, cwd)) is not None:
+        _say(f"refused before the first step: {stale}")
+        return REFUSED
     words = name or " ".join([Path(command[0]).stem, *command[1:]])
     logs = out / isolated.LOGS
     logs.mkdir(parents=True, exist_ok=True)
@@ -936,6 +943,38 @@ def run(
         _say(note)
     _say(f"record: {written}")
     return code
+
+
+#: The script of `web/` that says whether a build would change the tracked `web/dist`, and
+#: the code it says so with.
+TRACKED_BUNDLE = "tests/browser/trackedBundle.ts"
+_BUNDLE_DIFFERS = 3
+_WEB_BUILDS = {"web": ("run", "build"), ".": ("--prefix", "web", "run", "build")}
+
+
+def stale_bundle(root: Path, command: Sequence[str], cwd: Path) -> str | None:
+    """Why the build `command` would void its record, None for a build that would not and any other command.
+
+    `npm run build` writes the tracked `web/dist`. Where that is not the build of the sources
+    as they are, in this checkout, the step changes the tree its record describes, and with it
+    every step already in the record counts for nothing. A tree whose sources do not build is
+    let through: the step fails without writing the bundle, and that belongs in the record.
+    """
+
+    builds = any(
+        cwd == (root / directory).resolve() and tuple(command[1:]) == words
+        for directory, words in _WEB_BUILDS.items()
+    )
+    if not builds or Path(command[0]).stem.lower() != "npm":
+        return None
+    asked = processes.run_text(["node", TRACKED_BUNDLE], cwd=str(root / "web"))
+    if asked.returncode != _BUNDLE_DIFFERS:
+        return None
+    return (
+        f"this build would change the tracked bundle, {asked.stdout.strip().splitlines()[-1]},"
+        " and a record whose run changed the tree counts for nothing: build outside the record,"
+        " commit web/dist under a build(web) subject, then record the checks of that commit"
+    )
 
 
 def unrecordable(tree: Mapping[str, object]) -> list[str]:

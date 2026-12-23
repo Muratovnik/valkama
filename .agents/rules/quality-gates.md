@@ -270,9 +270,11 @@ browser runs. This step belongs to the integrator after merging the sources.
    and follow the staged audit, inspection and commit procedure in `AGENTS.md`
    in one step. Use a `build(web)` subject. Skip the commit if nothing changed.
 3. Confirm a clean tree and start a fresh record directory for the resulting
-   head. Run the required checks, including the listed web build. If the build
-   changes the tree again, stop and investigate why it differs. A record that
-   changed its own tree cannot certify it. Keep the original logs.
+   head. Run the required checks, including the listed web build. `run_record.py
+   run` first builds into the browser runs' ignored cache and refuses the step with
+   exit code 3, the tree and the record untouched, when the build would change
+   `web/dist`: a record that changed its own tree cannot certify it. A build of
+   another checkout may name its files otherwise, so build in this one.
 
 `python tests/isolated.py gates --out DIR` runs the `AGENTS.md` list from that
 venv in one call: only the child sees the redirected `HOME`, `USERPROFILE`,

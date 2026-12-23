@@ -422,12 +422,13 @@ class RunTests(TreeCase):
         name: str | None = None,
         environment: dict[str, str] | None = None,
         allow_dirty: bool = False,
+        cwd: Path | None = None,
     ) -> tuple[int, str]:
         with contextlib.redirect_stdout(io.StringIO()) as said:
             code = run_record.run(
                 self.out,
                 command,
-                cwd=self.repo,
+                cwd=(cwd or self.repo).resolve(),
                 name=name,
                 environment=os.environ if environment is None else environment,
                 root=self.repo,
@@ -667,6 +668,52 @@ class RunTests(TreeCase):
             said,
         )
         self.assertIn(": server/app.py, web/tests/browser/probe.spec.ts; commit or remove", said)
+
+    def test_a_build_that_would_change_the_tracked_bundle_is_refused_and_the_record_stays(
+        self,
+    ) -> None:
+        self.write("web/package.json", '{"scripts": {"build": "node build.mjs"}}\n')
+        self.write("web/dist/index.html", "old\n")
+        # What the build writes, and the question before it: 3 when that is not `web/dist`.
+        self.write(
+            "web/build.mjs",
+            "import { copyFileSync } from 'node:fs'\n"
+            "copyFileSync('page.html', 'dist/index.html')\n",
+        )
+        self.write(
+            f"web/{run_record.TRACKED_BUNDLE}",
+            "import { readFileSync } from 'node:fs'\n"
+            "const same = readFileSync('page.html', 'utf8') === "
+            "readFileSync('dist/index.html', 'utf8')\n"
+            "if (!same) { console.log('1 files of web/dist differ: index.html') }\n"
+            "process.exitCode = same ? 0 : 3\n",
+        )
+        self.write("web/page.html", "new\n")
+        self.commit("feat: a page nobody built")
+        self.ran("python", "-c", "pass", name="long")
+        before = (self.out / run_record.NAME).read_bytes()
+        builds = (
+            (("npm", "run", "build"), "web"),
+            (("npm", "--prefix", "web", "run", "build"), "."),
+        )
+
+        for command, cwd in builds:
+            with self.subTest(cwd=cwd):
+                code, said = self.ran(*command, cwd=self.repo / cwd)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("refused before the first step: this build would change", said)
+                self.assertIn("1 files of web/dist differ: index.html", said)
+                self.assertEqual("", self.git("status", "--porcelain"))
+                self.assertEqual(before, (self.out / run_record.NAME).read_bytes())
+
+        self.write("web/dist/index.html", "new\n")
+        self.commit("build(web): bundle the page")
+        for command, cwd in builds:
+            with self.subTest(cwd=cwd, built=True):
+                code, said = self.ran(*command, cwd=self.repo / cwd)
+                self.assertEqual(0, code, said)
+        self.assertEqual([0, 0], [step["exit"] for step in self.recorded()["steps"]])
+        self.assertEqual([], self.recorded()["changed_by_run"])
 
     def test_a_dirty_run_allowed_is_recorded_and_held_to_those_changes_alone(self) -> None:
         self.write("web/tests/browser/probe.spec.ts", "a probe\n")
