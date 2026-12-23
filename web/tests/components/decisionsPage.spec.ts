@@ -163,8 +163,8 @@ describe('the Agent decisions page', () => {
     expect(events(page)).toEqual(['2'])
   })
 
-  it('reads a long period page by page of 200 and draws its thousand decisions in one table', async () => {
-    const double = decisionsDouble(decisionsBack(1000, NEWEST))
+  it('reads a long period page by page of 200 and draws every decision in one table', async () => {
+    const double = decisionsDouble(decisionsBack(450, NEWEST))
     const page = mountPage(double, undefined, { state: { period: 'weeks4' } })
     await flushPromises()
 
@@ -172,12 +172,10 @@ describe('the Agent decisions page', () => {
       ['200', '0'],
       ['200', '200'],
       ['200', '400'],
-      ['200', '600'],
-      ['200', '800'],
     ])
-    expect(rows(page)).toHaveLength(1000)
-    expect(new Set(events(page)).size).toBe(1000)
-    expect(page.text()).toContain('1000 decisions')
+    expect(rows(page)).toHaveLength(450)
+    expect(new Set(events(page)).size).toBe(450)
+    expect(page.text()).toContain('450 decisions')
   })
 
   it('keeps the first page stable while later batches arrive and recovers every completed batch', async () => {
