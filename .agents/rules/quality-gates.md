@@ -117,18 +117,11 @@ would run on the system clipboard for nothing; on a spec that takes its `test` f
 anywhere but the suite's; and on a configuration that selects a listed spec
 without the variable. `ui-page-clipboard.spec.ts` checks the page's clipboard
 itself, and is the one spec off the list that may write and ask for it.
-On Windows the gated Playwright commands sample `GetClipboardSequenceNumber`
-just before launch and through exit, after the lease and earlier lock waits.
-The report gives the starting and ending sequence. One copy moves the sequence
-by several numbers. For each move the wrapper checks whether the current owner's
-process belongs to the run or to an external process tree. A write with no owner
-window and unstable metadata are unattributed. Moves that are all external, a
-person's copies among them, leave an ordinary run's result alone; a run-owned or
-unattributed one fails it. Two programs that write within one 10 ms sample are
-seen as the later one. Explicit
-clipboard runs still report observations. If the sequence is unavailable or
-Playwright runs without the gate wrapper, read the sequence manually at the
-launch boundaries and confirm equality for an ordinary run.
+On Windows the gate starts a Playwright test run on a window station of its own
+(`tests/browser_clipboard.py`). A station has its own clipboard, so no browser of
+the run, a listed spec's included, reads or changes the person's, and what the
+person copies meanwhile does not touch the run. Runs side by side share that
+clipboard. A Playwright run started without the gate has the person's.
 
 The Analytics sweep (`web/tests/sweep/analyticsSweep.ts`) is not a gate but a
 measurement of a running Valkama: every rail section, period, chart view and the
