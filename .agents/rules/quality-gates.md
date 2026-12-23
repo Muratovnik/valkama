@@ -12,11 +12,10 @@ adds the axe pass over the harness surfaces,
 and `desktop`'s own `npm test` asserts the renderer options and the packaged
 fuse set as text, because configuration is what silently reverts.
 
-The browser suite starts its own servers. For a test run,
-`npm run test:browser:allowed` reserves a free pair of loopback ports unless
-`VALKAMA_BROWSER_PORT` names the harness port. The app takes the next port.
-Direct Playwright invocations use 4174 and 4175 by default. For concurrent direct
-runs, set `VALKAMA_BROWSER_PORT` to a free harness port whose next port is also free.
+The browser suite starts its own servers. Every run, through
+`npm run test:browser:allowed` or `npx playwright test`, takes a free pair of loopback
+ports from 4174 up unless `VALKAMA_BROWSER_PORT` names the harness port, whose next
+port the app takes. Runs can therefore go at once, also in one checkout.
 The app builds into the checkout's ignored `web/test-results/browser-bundles`.
 It reuses a bundle when the build inputs match and the output passes verification.
 `web/test-results/<port>/app.txt` records the verified bundle for this run. Traces

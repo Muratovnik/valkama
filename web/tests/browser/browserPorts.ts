@@ -9,6 +9,25 @@ export function harnessPortFor(environment: NodeJS.ProcessEnv): number {
   return Number(environment[portVariable] ?? defaultPort)
 }
 
+/**
+ * The harness port `environment` names, or a free pair picked now and named there, so that the
+ * servers and workers this process starts, which load the same modules, take the same one.
+ */
+export async function settleHarnessPort(environment: NodeJS.ProcessEnv): Promise<number> {
+  if (environment[portVariable] === undefined) {
+    const reserved = await reserveBrowserPorts()
+    if (!reserved)
+      throw new Error(
+        `no free pair of loopback ports for a browser run from ${defaultPort} up; ` +
+          `name one with ${portVariable}`,
+      )
+    // The lease lasts until this process exits, and must not keep a finished run alive.
+    reserved.lease.unref()
+    environment[portVariable] = String(reserved.port)
+  }
+  return harnessPortFor(environment)
+}
+
 async function listen(port: number): Promise<Server | null> {
   const server = createServer((socket) => socket.destroy())
   return new Promise((resolve, reject) => {
