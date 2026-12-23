@@ -437,7 +437,7 @@ defineExpose({ reveal })
 
 /* The name's column takes all the width the figures leave: as wide as the table, less what the
    figures' columns need, and never wider than its frame because of a long name. It gives them
-   room down to the least every chart table keeps its names, eight of its ems (`chartTable.css`):
+   room down to the least every chart table keeps its names, 7rem (`chartTable.css`):
    a task's reference and the start of its title. Held at 12rem, it left the change of «Today»
    past a frame of 676 pixels, a window of 1280 in Russian; where even the least is too much, the
    table scrolls in its frame with the names held at its start. */

@@ -10,12 +10,15 @@ import { strayThisPress } from '@/shared/ui/strayPress.ts'
 /** The air kept between what sticks over the top of the panel and what stands under it. */
 const CLEARANCE = 8
 
+/** The share of a line's box under the baseline, where a task's number draws nothing. */
+const DESCENT = 0.2
+
 /** Leave the warning and the first affected task's number above the answers. On a short
  * screen let the title scroll behind the reference, then the whole head if even the
  * reference row leaves no room. The full title stays at the start of the question.
  *
  * With the head gone nothing sticks over the list, so the air kept under it goes to the two as
- * well, down to the last pixel of the number's line. A screen with no room for them even then keeps
+ * well, down to the last pixel of the number's digits. A screen with no room for them even then keeps
  * the list as tall as they are: the answers stand in view, and the warning is a scroll of the panel
  * away, where a list of no height showed it nowhere. */
 function releaseTitle(root: HTMLElement, list: HTMLElement, free: number) {
@@ -23,8 +26,8 @@ function releaseTitle(root: HTMLElement, list: HTMLElement, free: number) {
   const head = root.querySelector<HTMLElement>('.request-header')
   const line = head?.querySelector('.request-header-line')
   if (!first || !head || !line) return null
-  const needed =
-    first.getBoundingClientRect().bottom - list.getBoundingClientRect().top + list.scrollTop
+  const number = first.getBoundingClientRect()
+  const needed = number.bottom - list.getBoundingClientRect().top + list.scrollTop
   if (Math.floor(free) >= needed) return null
   const whole = head.getBoundingClientRect().height
   const title = whole - line.getBoundingClientRect().height
@@ -33,7 +36,7 @@ function releaseTitle(root: HTMLElement, list: HTMLElement, free: number) {
   const height = room < needed && released === whole ? Math.min(room + CLEARANCE, needed) : room
   head.style.setProperty('--step-title-scroll', `${released}px`)
   return {
-    height: height < needed - 1 ? Math.ceil(needed) : height,
+    height: height < needed - Math.max(1, DESCENT * number.height) ? Math.ceil(needed) : height,
     reset: () => head.style.removeProperty('--step-title-scroll'),
   }
 }

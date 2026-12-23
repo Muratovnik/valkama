@@ -222,7 +222,8 @@ const SCREENS = [
   { locale: 'en', width: 1280, height: 480, title: LONG_TITLE },
   // Too low for the reference as well: it scrolls away, and the warning stands.
   { locale: 'ru', width: 320, height: 528, title: LONG_TITLE, reference: false },
-  // The lowest that holds the warning and the answers at once, to the last pixel of a line.
+  // A phone on its side, the lowest that holds the warning and the answers at once, to the last
+  // pixel of the first number's digits.
   {
     locale: 'ru',
     width: 640,
@@ -230,7 +231,7 @@ const SCREENS = [
     title: LONG_TITLE,
     reference: false,
     air: 0,
-    whole: 0.9,
+    whole: 0.8,
   },
   // The list's scrollbar costs the warning one more line at this width.
   { locale: 'ru', width: 320, height: 580, title: LONG_TITLE },
