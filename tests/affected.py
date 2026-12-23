@@ -98,8 +98,16 @@ SURFACES: Mapping[str, str] = {
 #: threshold read from the timings `tests/parallel.py` keeps: those are untracked and
 #: differ by machine, and the selection is the same everywhere.
 SLOW: Mapping[str, str] = {
-    "tests.test_record_chain": (
-        "makes a repository with a second worktree for each chain it judges, about 190 s"
+    **dict.fromkeys(
+        (
+            "tests.test_record_chain",
+            "tests.test_record_chain_browser",
+            "tests.test_record_chain_packages",
+            "tests.test_record_chain_specs",
+            "tests.test_record_chain_units",
+        ),
+        "judges chains of records on real repositories, about a minute, and a change of the"
+        " chain reaches all five",
     ),
     "tests.test_agent_probes": (
         "runs the probe runner against a built profile and a fake client, about 160 s"

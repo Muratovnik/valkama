@@ -949,6 +949,27 @@ class CompressionTests(CompressorCase):
         self.assertEqual((1, len(data)), (removed.files, removed.bytes))
         self.assertEqual([], self.files())
 
+    def test_a_report_asks_for_the_room_of_a_compressed_copy_once(self) -> None:
+        data = synthetic(3000)
+        path = self.ended(SESSION, data)
+        noise = self.ended("noise", os.urandom(100_000))
+        self.assertFalse(transcripts.Compressor(self.root).run(seconds=60))
+        room = file_compression.size_on_disk(path) + 100_000
+        self.assertEqual(room, transcripts.summary(self.conn, self.root)["disk_bytes"])
+
+        with mock.patch.object(
+            file_compression, "size_on_disk", side_effect=os.path.getsize
+        ) as asked:
+            self.assertEqual(room, transcripts.summary(self.conn, self.root)["disk_bytes"])
+            self.assertEqual(
+                [os.path.normcase(noise)],
+                [os.path.normcase(call.args[0]) for call in asked.call_args_list],
+                "only the copy that may still be compressed is asked again",
+            )
+            os.utime(path, ns=(1, 1))
+            changed = transcripts.summary(self.conn, self.root)["disk_bytes"]
+        self.assertEqual(len(data) + 100_000, changed, "a file written again is asked anew")
+
     def test_neither_a_compressed_copy_nor_one_that_cannot_shrink_is_tried_again(self) -> None:
         self.ended(SESSION, synthetic(3000))
         noise = self.ended("noise", os.urandom(100_000))

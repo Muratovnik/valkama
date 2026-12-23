@@ -792,30 +792,37 @@ def _remove_if_empty(folder: str) -> None:
 
 
 def _files(root: str) -> list[tuple[str, str, os.stat_result]]:
-    """Every file one level below the root: (relative path, absolute path, stat)."""
+    """Every file one level below the root: (relative path, absolute path, stat).
+
+    The stat comes with the directory's own listing, which asks Windows nothing more
+    for each file: thousands of copies cost seconds of a report asked one by one.
+    """
 
     found = []
-    try:
-        folders = sorted(os.listdir(root))
-    except OSError:
-        return []
-    for folder in folders:
-        absolute_folder = os.path.join(root, folder)
-        if not os.path.isdir(absolute_folder):
-            continue
+    for folder in _entries(root):
         try:
-            names = sorted(os.listdir(absolute_folder))
+            if not folder.is_dir():
+                continue
         except OSError:
             continue
-        for name in names:
-            path = os.path.join(absolute_folder, name)
+        for entry in _entries(folder.path):
             try:
-                info = os.stat(path)
+                info = entry.stat()
             except OSError:
                 continue
             if stat.S_ISREG(info.st_mode):
-                found.append((f"{folder}/{name}", path, info))
+                found.append((f"{folder.name}/{entry.name}", entry.path, info))
     return found
+
+
+def _entries(directory: str) -> list[os.DirEntry[str]]:
+    """What a directory holds, by name; nothing when it cannot be read."""
+
+    try:
+        with os.scandir(directory) as entries:
+            return sorted(entries, key=lambda entry: entry.name)
+    except OSError:
+        return []
 
 
 def _is_unnamed(relative: str, archives: dict[str, Archive]) -> bool:
@@ -1080,15 +1087,28 @@ def render_purge(result: PurgeResult) -> str:
     return "\n".join(lines)
 
 
-def _disk_size(root: str, relative: str, size: int) -> int:
+#: What each compressed copy takes on the disk, by its path, with the size and time of
+#: change it was read at. A copy is compressed once and never written again, so its answer
+#: stands; one that is not compressed yet is asked each time.
+_COMPRESSED: dict[str, tuple[int, int, int]] = {}
+
+
+def _disk_size(root: str, relative: str, info: os.stat_result) -> int:
     """What one copy takes on the disk; its size when the file system will not say."""
 
     from . import file_compression
 
+    path = _absolute(root, relative)
+    known = _COMPRESSED.get(path)
+    if known is not None and known[:2] == (info.st_size, info.st_mtime_ns):
+        return known[2]
     try:
-        return file_compression.size_on_disk(_absolute(root, relative))
+        taken = file_compression.size_on_disk(path)
     except OSError:
-        return size
+        return info.st_size
+    if taken < info.st_size:
+        _COMPRESSED[path] = (info.st_size, info.st_mtime_ns, taken)
+    return taken
 
 
 def summary(conn: sqlite3.Connection, root: str) -> dict:
@@ -1103,7 +1123,7 @@ def summary(conn: sqlite3.Connection, root: str) -> dict:
 
     archives = current(conn)
     files = {relative: info for relative, _path, info in _files(root)}
-    present = {path: files[path].st_size for path in archives if path in files}
+    present = {path: files[path] for path in archives if path in files}
     owed = pending(conn)
     # The oldest of each sort: a silent session is owed its copy from the day its
     # silence came to count as an end, not from its last event.
@@ -1120,8 +1140,8 @@ def summary(conn: sqlite3.Connection, root: str) -> dict:
             )
     return {
         "archived": len(present),
-        "bytes": sum(present.values()),
-        "disk_bytes": sum(_disk_size(root, path, size) for path, size in present.items()),
+        "bytes": sum(info.st_size for info in present.values()),
+        "disk_bytes": sum(_disk_size(root, path, info) for path, info in present.items()),
         "lost": len(archives) - len(present),
         "pending": len(owed),
         "oldest_pending": min(since, default=None),

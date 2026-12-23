@@ -448,6 +448,14 @@ class ProposedChoiceTests(unittest.TestCase):
                 with self.subTest(point=point, choice=choice):
                     self.assertIsNotNone(proposals.told(point, {}, None, {"answer": choice}))
 
+    def test_a_move_kept_without_its_state_reads_as_taking_the_task_on(self) -> None:
+        self.assertEqual(
+            "The owner approved the proposal: take the task on in the goal.",
+            proposals.told(
+                "task_in_goal", {"kind": "transition", "params": {}}, None, {"answer": "do"}
+            ),
+        )
+
 
 class CarryOutTests(Harness):
     def setUp(self) -> None:
@@ -1342,16 +1350,15 @@ class TaskInGoalTests(SettingHarness):
         drop = self.card(drop_task)
         self.assertEqual(("cancelled", goal), (drop["state"]["category"], drop["parent_id"]))
         self.assertEqual("cancelled: owner: not needed", self.events(drop_task, "transitioned")[-1])
-        otherwise = (
-            "The owner decided otherwise: the proposal was to take the task on in the goal,"
-            " the owner chose to "
-        )
+        otherwise = "The owner decided otherwise: the proposal was to "
+        filing = "take the task on in the goal, the owner chose to"
         self.assertEqual(
             [
                 "The owner approved the proposal: take the task on in the goal.",
-                f"{otherwise}put it off until {UNTIL}.",
-                f"{otherwise}keep it out of the goal.",
-                f"{otherwise}drop it.",
+                f"{otherwise}move the task into the goal, the owner chose to put it off until"
+                f" {UNTIL}.",
+                f"{otherwise}{filing} keep it out of the goal.",
+                f"{otherwise}{filing} drop it.",
             ],
             [
                 self.told_of(waits["waits_for_owner"]["question"])

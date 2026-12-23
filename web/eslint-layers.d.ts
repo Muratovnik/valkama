@@ -8,5 +8,5 @@ export declare function layerRules(
   src: string,
 ): Pick<Linter.Config, 'languageOptions' | 'rules' | 'settings'>
 
-/** The block for the product's own `src`, beside this file. */
-export declare const productLayers: Linter.Config
+/** The block for the product's own `src`, beside this file, and what holds every file to it. */
+export declare const productLayers: Linter.Config[]
