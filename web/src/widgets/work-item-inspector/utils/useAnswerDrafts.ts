@@ -13,7 +13,8 @@ import { strictObject, z } from '@/shared/api/contract.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
 const field = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/u)
-const text = z.string().max(8000)
+/** Whole at any length: one over its limit is kept for the person to shorten. */
+const text = z.string()
 const pending = strictObject({
   note: text,
   comments: z.record(field, text),

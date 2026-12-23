@@ -10,6 +10,7 @@ import {
 import type { WalkBudget } from '@/shared/api/contractGuards.ts'
 import { validateActionRef } from '@/shared/api/platformActionRef.ts'
 import type { ActionRef } from '@/shared/api/platformActionRef.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 
 const UI_STATE_INTERFACE = 'valkama-ui-state' as const
 
@@ -74,7 +75,8 @@ const MAX_UI_STATE_REASON_LENGTH = 240
 /**
  * The longest single string in a validated payload. It admits the longest text
  * the service stores, a description: below that, a card the service accepted
- * could not be read back at all.
+ * could not be read back at all. It is counted as the service counts that text, in code
+ * points; each field's own reader holds it to its own bound.
  */
 export const MAX_UI_STATE_STRING_LENGTH = 20_000
 
@@ -173,7 +175,7 @@ function clonedScalar(value: unknown, path: string): unknown {
     value === undefined
   )
     invalid('state.payload', 'payload must contain JSON values')
-  if (typeof value === 'string' && value.length > MAX_UI_STATE_STRING_LENGTH)
+  if (typeof value === 'string' && overLimit(value, MAX_UI_STATE_STRING_LENGTH))
     invalid(path, `payload string exceeds ${MAX_UI_STATE_STRING_LENGTH} characters`)
   return value
 }

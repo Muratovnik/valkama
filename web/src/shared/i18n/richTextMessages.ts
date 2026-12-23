@@ -14,6 +14,7 @@ export const richTextMessages = {
       preview: 'Preview',
       view: 'Write or preview formatting',
       hint: 'Markdown · Ctrl+Enter',
+      tooLong: 'Shorten the text to {limit} characters.',
       tools: 'Formatting',
       tool: {
         mention: 'Mention a task or a file',
@@ -59,6 +60,7 @@ export const richTextMessages = {
       preview: 'Предпросмотр',
       view: 'Текст или предпросмотр оформления',
       hint: 'Markdown · Ctrl+Enter',
+      tooLong: 'Сократите текст до {limit} символов.',
       tools: 'Форматирование',
       tool: {
         mention: 'Упомянуть задачу или файл',

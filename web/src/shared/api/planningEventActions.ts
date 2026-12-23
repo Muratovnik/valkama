@@ -3,6 +3,7 @@ import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import { actor, callField } from '@/shared/api/planningText.ts'
 import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
 import { watchEventSchema } from '@/shared/api/watchModel.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 
 /**
  * Every action a work item's history event can name, as the store's CHECK constraint
@@ -88,7 +89,10 @@ export const eventSchema = strictObject({
   point: z.enum(DECISION_POINTS).optional(),
   /** On a watch's event, the words of the watch its line names; absent on any other. */
   watch: watchEventSchema.optional(),
-}).refine((event) => event.action === 'labels_changed' || event.detail.length <= EVENT_DETAIL_MAX, {
-  message: 'expected a detail of at most 512 characters',
-  path: ['detail'],
-})
+}).refine(
+  (event) => event.action === 'labels_changed' || !overLimit(event.detail, EVENT_DETAIL_MAX),
+  {
+    message: 'expected a detail of at most 512 characters',
+    path: ['detail'],
+  },
+)

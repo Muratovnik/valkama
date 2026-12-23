@@ -1,5 +1,6 @@
 import { VERDICTS } from '@/shared/api/inputRequestModel.ts'
 import type { InputAnswers, InputRequestField } from '@/shared/api/inputRequestModel.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 
 /** Whether a parent's answer holds an option: its verdict, its chosen option, or one of them. */
 function holds(value: InputAnswers[string] | undefined, option: string): boolean {
@@ -19,7 +20,9 @@ function validField(field: InputRequestField, value: InputAnswers[string]): bool
   if (field.type === 'verdict')
     return typeof value === 'string' && (VERDICTS as readonly string[]).includes(value)
   if (field.type === 'text')
-    return typeof value === 'string' && value.trim().length > 0 && value.length <= 8000
+    return (
+      typeof value === 'string' && value.trim().length > 0 && !overLimit(value, TEXT_LIMITS.comment)
+    )
   const options = new Set(field.options.map((option) => option.id))
   return field.type === 'choice'
     ? typeof value === 'string' && options.has(value)
@@ -78,6 +81,14 @@ export function hasDraft(draft: RequestDraft | undefined): boolean {
 export function commentOn(draft: RequestDraft, field: InputRequestField): string {
   return field.type === 'text' ? '' : (draft.comments[field.id] ?? '').trim()
 }
+
+/** Whether the comment on a field is longer than the server takes, which stops the answer there. */
+export const commentTooLong = (draft: RequestDraft, field: InputRequestField): boolean =>
+  field.type !== 'text' && overLimit(draft.comments[field.id] ?? '', TEXT_LIMITS.fieldNote)
+
+/** Whether the comment on the whole question is, which no one field answers for. */
+export const noteTooLong = (draft: RequestDraft): boolean =>
+  overLimit(draft.note, TEXT_LIMITS.comment)
 
 /** Whether a field's draft chooses anything: an option, Yes or No, a tick or a verdict. */
 export const choosesIn = (draft: Pick<RequestDraft, 'answers'>, field: string): boolean =>
@@ -138,6 +149,10 @@ function checkField(
   list: boolean,
 ) {
   const { id } = field
+  if (commentTooLong(draft, field)) {
+    checked.refused.push(id)
+    return
+  }
   const comment = commentOn(draft, field)
   const value = draft.answers[id]
   const chosen = choosesIn(draft, id)
@@ -156,7 +171,7 @@ function checkField(
  * "fill in the required fields" at the foot of the form left the reader to find
  * which one it meant. A required field is answered by a value or, with nothing chosen, by its
  * comment, which then goes as its own option; the comment on the question answers nothing.
- * An empty optional field is left out.
+ * An empty optional field is left out. One whose text or comment is over its limit is refused.
  * With nothing chosen or written at all the first field is refused, required or not: an
  * answer with nothing in it tells the agent nothing. A question always has a field.
  *

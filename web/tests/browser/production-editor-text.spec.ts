@@ -89,6 +89,45 @@ test('a description as long as the service stores still opens, and saves whole',
   expect(await savedUnedited(page, description)).toBe(description)
 })
 
+test('a description typed to the limit in characters is saved and read again whole, and a longer one is not sent', async ({
+  page,
+}) => {
+  const description = `🍵${'x'.repeat(19_998)}Я`
+  const { backend, drawer, field } = await editDescription(page, 'old')
+  await field.press('ControlOrMeta+a')
+  await page.keyboard.insertText(`${description}!`)
+  await expect(field).toHaveValue(`${description}!`)
+  await expect(field).toHaveAccessibleDescription('Shorten the text to 20000 characters.')
+  const save = drawer.getByRole('button', { name: 'Save description', exact: true })
+  await expect(save).toBeDisabled()
+  await field.press('ControlOrMeta+Enter')
+  await field.press('Backspace')
+  await expect(field).toHaveValue(description)
+  expect(backend.writes).toHaveLength(0)
+  await save.click()
+  await expect(drawer.locator('.description-form')).toHaveCount(0)
+  expect(backend.writes.at(-1)?.description).toBe(description)
+  // Read again from the start: the card opens on it, and saved untouched it is the same text.
+  await page.reload()
+  const edit = drawer.getByRole('button', { name: 'Edit description', exact: true })
+  await edit.click()
+  await expect(field).toHaveValue(description)
+  await save.click()
+  await expect.poll(() => backend.writes.length).toBe(2)
+  expect(backend.writes.at(-1)?.description).toBe(description)
+})
+
+test('a card whose description is past what the service stores is refused, not cut', async ({
+  page,
+}) => {
+  const backend = await installDiscussionBackend(page)
+  backend.item.description = `🍵${'x'.repeat(20_000)}`
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
+  await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
+  await expect(page.getByText('Could not load this view')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit description' })).toHaveCount(0)
+})
+
 /**
  * A real press on Edit description, and what it has to leave in view: the frame starting
  * under the tabs that pin over the card's scroller, with its toolbar and first line

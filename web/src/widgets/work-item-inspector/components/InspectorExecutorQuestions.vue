@@ -16,6 +16,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -164,7 +165,7 @@ function definitiveRefusal(error: unknown, retrying: boolean): error is InputReq
 async function send() {
   if (sendBusy.value || !to.value || !props.target.writable) return
   const prompt = draft.value.trim()
-  if (!attempt.value && (blocked.value || !prompt)) return
+  if (!attempt.value && (blocked.value || !ready.value)) return
   const body = attempt.value ?? {
     id: props.item.work_item_id,
     session: to.value.session,
@@ -210,8 +211,11 @@ function status(request: InputRequestEntry['request']) {
   return message(request.expired_reason === 'session_gone' ? 'session_gone' : request.status)
 }
 
+const ready = computed(
+  () => Boolean(draft.value.trim()) && !overLimit(draft.value, TEXT_LIMITS.comment),
+)
 const canSend = computed(
-  () => !sendBusy.value && (attempt.value || (!blocked.value && draft.value.trim())),
+  () => !sendBusy.value && (attempt.value || (!blocked.value && ready.value)),
 )
 const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
 </script>
@@ -262,7 +266,7 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         v-model="draft"
         :label="message('prompt')"
         :rows="3"
-        :maxlength="8000"
+        :maxlength="TEXT_LIMITS.comment"
         :disabled="sendBusy || !!attempt"
       />
       <div

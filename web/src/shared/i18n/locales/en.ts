@@ -297,7 +297,6 @@ export const en = {
     },
     model: 'Model',
     invalidModel: 'Remove the leading dash or spaces around the model name.',
-    tooLong: 'Shorten the text to {limit} characters.',
     unsupportedCharacter: 'Replace the unsupported character at position {position}.',
     singleLine: 'Value unchanged. Enter a single line or clear the field.',
     effort: 'Effort',

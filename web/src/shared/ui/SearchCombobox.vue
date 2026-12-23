@@ -76,8 +76,6 @@ const props = withDefaults(
     keepTyped?: boolean
     /** How many values it may hold; nothing more is offered once it holds them. */
     max?: number
-    /** How long a search may be when the host does not validate new values. */
-    maxlength?: number
     /**
      * What the empty field says to do, in the field rather than a hint under it: a hint
      * under one field of a pair stood that field taller than the other.
@@ -99,7 +97,6 @@ const props = withDefaults(
     hint: '',
     keepTyped: false,
     max: Number.POSITIVE_INFINITY,
-    maxlength: 200,
     placeholder: '',
     removeLabel: (label: string) => label,
   },
@@ -146,7 +143,6 @@ const runsOf = (value: string) => known.value.get(value)?.runs
 const full = computed(() => several.value && chosen.value.length >= props.max)
 const issueId = useId()
 const issue = computed(() => props.createError?.(search.value))
-const nativeLimit = computed(() => (props.createError ? undefined : props.maxlength))
 const description = (other?: string) =>
   issue.value ? [issueId, other].filter(Boolean).join(' ') : other
 const searched = computed(() =>
@@ -354,7 +350,6 @@ defineExpose({ show })
           class="combo-input"
           :class="{ 'is-covered': covered }"
           :display-value="display"
-          :maxlength="nativeLimit"
           :aria-describedby="description(describedBy)"
           v-bind="listLink"
           :aria-activedescendant="activeRow"
