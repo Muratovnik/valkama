@@ -1309,7 +1309,11 @@ def _step_gate_changed(kind: str, entry: Mapping[str, object], changed: frozense
 
 
 def _order(links: list[Link]) -> list[Link]:
-    """The newest first: records of the tree as it is now, then by when each finished."""
+    """The newest first: records of the tree as it is now, then by when each finished.
+
+    The order says which of two passes is named and nothing else: a record ends with its last
+    step, so which of two runs of a step is later is a question for their own times (`_later`).
+    """
 
     by_finish = sorted(links, key=lambda link: str(link.record.get("finished", "")), reverse=True)
     return sorted(by_finish, key=lambda link: not link.newest)
@@ -1550,7 +1554,7 @@ def _judge(
     duplicate_inputs: list[tuple[Link, str]] = []
     duplicate_checked = False
     runtime = None
-    for rank, link in enumerate(links):
+    for link in links:
         worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
         for position, entry in enumerate(link.record["steps"]):
@@ -1575,7 +1579,7 @@ def _judge(
                 runs.append((link, entry, ran, changed))
                 continue
             if placement.kind == BROWSER and (
-                run := _browsed(link, entry, rank, position, unknown, web_names, spec_reach)
+                run := _browsed(link, entry, position, unknown, web_names, spec_reach)
             ):
                 browsed.append(run)
                 continue
@@ -1812,15 +1816,13 @@ def _touched_units(
 
 @dataclass
 class _Browsed:
-    """A browser run: its record, the step, the rank of its record (0 the newest), its words but
-    its list, the specs its list named (None for the whole suite those words select), what
+    """A browser run: its record, the step, its place in the record, its words but its list, the specs its list named (None for the whole suite those words select), what
     touches every spec of it, each spec of it a change reaches, the specs that did not pass
     (None when it failed and its log does not say which), the clipboard specs its runner left
     out, and whether its log shows the `server` project ran."""
 
     link: Link
     entry: Mapping[str, object]
-    rank: int
     position: int
     key: tuple[object, ...]
     specs: frozenset[str] | None
@@ -1872,7 +1874,7 @@ class _Browsed:
         if other.failed is None and other.whole is None:
             if not other.touched or not _later(self.link, self.entry, other.link, other.entry):
                 return False
-        elif self.rank >= other.rank:
+        elif not _newer(self, other):
             return False
         if other.specs is None:
             return self.specs is None and not self.touched and self.ran_all_of(other)
@@ -1942,7 +1944,6 @@ def _reported_failures(text: str) -> frozenset[str] | None:
 def _browsed(
     link: Link,
     entry: Mapping[str, object],
-    rank: int,
     position: int,
     unplaced: str | None,
     web_names: Names,
@@ -1950,7 +1951,7 @@ def _browsed(
 ) -> _Browsed | None:
     """A browser run as the chain weighs it, spec by spec; None for one weighed whole."""
 
-    run = _browser_step(link, entry, rank, position)
+    run = _browser_step(link, entry, position)
     if run is None or link.newest:
         return run
     since = f"since {link.head}"
@@ -1996,7 +1997,7 @@ def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
     batches = [
         other
         for other in same
-        if other.rank < run.rank
+        if _answers(other, run)
         and other.specs
         and other.whole is None
         and other.served == run.served
@@ -2083,13 +2084,11 @@ def _finished_selection(text: str, selection: tuple[int, int]) -> bool:
     return passed == planned and project_files >= files > 0
 
 
-def _browser_step(
-    link: Link, entry: Mapping[str, object], rank: int, position: int
-) -> _Browsed | None:
+def _browser_step(link: Link, entry: Mapping[str, object], position: int) -> _Browsed | None:
     found = _suite_run(entry, str(link.tree.get("worktree", "")))
     if found is None:
         return None
-    run = _Browsed(link, entry, rank, position, *found)
+    run = _Browsed(link, entry, position, *found)
     text = _log_text(link, entry)
     run.selection = _browser_selection(text)
     reported = _reported_failures(text)
@@ -2147,6 +2146,21 @@ def _after(run: _Browsed, earlier: _Browsed) -> bool:
         ) > datetime.fromisoformat(str(finished or earlier.link.record.get("finished")))
     except TypeError, ValueError:
         return False
+
+
+def _newer(run: _Browsed, other: _Browsed) -> bool:
+    """Whether `run` started once `other` had ended, in another record: by their own times, since
+    a step added later moves the end of a record and not that of the runs already in it. Runs
+    side by side, or whose times are not known apart, are neither newer."""
+
+    return run.link is not other.link and _after(run, other)
+
+
+def _answers(run: _Browsed, other: _Browsed) -> bool:
+    """Whether `run` can stand for what a change since has touched in `other`: a newer run, or one
+    of the tree as it is now, whose inputs `other` never had, whichever ran first."""
+
+    return _newer(run, other) or (run.link.newest and not other.link.newest)
 
 
 def _known_overlap(first: _Browsed, second: _Browsed) -> bool:
@@ -2293,7 +2307,7 @@ def single_record_browser_repeats(path: Path, record: dict) -> dict[int, str]:
             run
             for position, entry in enumerate(record["steps"])
             if place(entry, worktree, link.logs()).kind == BROWSER
-            and (run := _browser_step(link, entry, 0, position)) is not None
+            and (run := _browser_step(link, entry, position)) is not None
         ]
     )
 
@@ -2308,7 +2322,7 @@ def failed_browser_specs(path: Path, record: dict, name: str) -> tuple[frozenset
             continue
         if place(entry, worktree, link.logs()).kind != BROWSER:
             return frozenset(), f"step {name} is not a recorded browser run"
-        if (run := _browser_step(link, entry, 0, position)) and (specs := run.named_failures()):
+        if (run := _browser_step(link, entry, position)) and (specs := run.named_failures()):
             if all(
                 PurePosixPath(spec).name == spec and spec.endswith(SPEC) and "\\" not in spec
                 for spec in specs
@@ -2378,7 +2392,7 @@ def _judge_browser(
         for spec, why in sorted(run.touched.items()):
             fell = failed is None or spec in failed
             if exists(spec) and not any(
-                other.speaks_for(spec) and (not fell or other.rank < run.rank) for other in same
+                other.speaks_for(spec) and (not fell or _answers(other, run)) for other in same
             ):
                 again.add(spec)
                 unspoken.append(
