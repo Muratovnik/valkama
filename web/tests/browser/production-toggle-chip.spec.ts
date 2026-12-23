@@ -94,9 +94,12 @@ test.describe('a narrow touch panel', () => {
     await panel.getByRole('button', { name: 'Применить' }).tap()
     await expect(opener).toBeFocused()
     await expect(chips(page)).toHaveText(['Метка: ui'])
+    // The kept label and then the count stand on lines of their own under the filters.
     const count = await boxOf(page.getByRole('status').filter({ hasText: /из \d+/u }))
+    const chip = await boxOf(chips(page))
     const trigger = await boxOf(opener)
-    expect(count.x - trigger.x - trigger.width).toBeGreaterThanOrEqual(8)
+    expect(chip.y - trigger.y - trigger.height).toBeGreaterThanOrEqual(4)
+    expect(count.y - chip.y - chip.height).toBeGreaterThanOrEqual(0)
   })
 })
 

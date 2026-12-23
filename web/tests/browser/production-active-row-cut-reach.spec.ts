@@ -59,7 +59,7 @@ const LONG_FILE =
   'docs/plans/2026/the-second-half/a-file-name-long-enough-to-crowd-out-everything-beside-it-in-any-row.md'
 const NOTES = 'docs/notes.md'
 const LINE =
-  `A line found in the file, ${'long enough to run past any width the list takes, '.repeat(3)}`.trim()
+  `A line found in the file, ${'long enough to run past any width the list takes, '.repeat(4)}`.trim()
 
 /** Two labels longer than the menu's rows, within the 64 letters a label holds, and one that fits. */
 const FIRST_LABEL = 'ground-station/telemetry-replay-and-handover-notes-night-shift'

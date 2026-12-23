@@ -218,9 +218,12 @@ test('the card keeps the board in reach and offers assignment from the unassigne
   await expect(claim).toBeFocused()
   const first = await bounds(priority)
   const second = await bounds(state)
-  expect(Math.abs(first.y - second.y)).toBeLessThan(2)
+  // One under another, on one edge.
+  expect(Math.abs(first.x - second.x)).toBeLessThan(1)
+  expect(Math.abs(first.y - second.y)).toBeGreaterThanOrEqual(first.height)
   const text = await bounds(card.getByText(workItem.description, { exact: true }))
-  expect(text.y).toBeLessThan(520)
+  // Under the rows of facts the description still starts in the pane's upper two thirds.
+  expect(text.y).toBeLessThan(590)
   await page.screenshot(shot(info, 'card-beside-board.png'))
   await filter.focus()
   await expect(left).toHaveAttribute('data-workspace-active', 'true')

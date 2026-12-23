@@ -31,7 +31,8 @@ const CARD = serializePlatformRoute({
 const SOURCE = blockedWorkItem.reference
 const QUOTE =
   `${workItemRef.reference} decides what the export keeps, so the step claims wait for it; ` +
-  'the rest of this comment runs on well past one line of the discussion at any width.'
+  'the rest of this comment runs on well past one line of the discussion at any width, ' +
+  'and past the widest one too, where the card gives the discussion its whole width.'
 
 /** Three threads two hours apart, and the records standing between them and above them. */
 const comments = [

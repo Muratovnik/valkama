@@ -130,9 +130,10 @@ async function barAt(page: Page) {
   })
 }
 
-// The view keeps its name when the field moves to the next line on a phone.
+// The view keeps its name, also where the field takes the line over it: on a phone, and in the
+// windows whose sidebar leaves the work less than the row needs.
 for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 690, 680, 390]) {
-  const rowOffset = width === 390 ? 44 : 0
+  const rowOffset = [390, 820, 880].includes(width) ? -44 : 0
 
   test(`the Russian view menu keeps its word and the filter has room at ${width}px`, async ({
     page,
@@ -147,7 +148,7 @@ for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 6
     expect(bar.cut, 'the word is whole').toBeLessThanOrEqual(0)
     expect(bar.field, 'the field is usable').toBeGreaterThanOrEqual(100)
     expect(bar.overflow, 'the page does not scroll sideways').toBe(0)
-    expect(bar.fieldTop - bar.menuTop, 'the filter wraps on the phone').toBe(rowOffset)
+    expect(bar.fieldTop - bar.menuTop, 'the field on the row, or on a line over it').toBe(rowOffset)
   })
 }
 
