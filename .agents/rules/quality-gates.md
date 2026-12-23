@@ -302,9 +302,10 @@ name, and mypy and lint-imports every Python file, each with `pyproject.toml`;
 a command in `web/` reads `web/` but
 `web/dist` and every file a source there names in code, as `DESIGN.md` is by the
 token check `npm test` runs, while a mention in a comment or a sentence is no read
-(`tests/web_mentions.py`); a
+(`tests/web_mentions.py`), and `npm run check:tokens` reads only `TOKEN_READS`; a
 browser spec reads itself, the modules of `web/tests` it imports or names, the rest
-of `web/` but `web/dist`,
+of `web/` but `web/dist`, the linters' settings that nothing it loads names
+(`LINT_SETTINGS`) and the scripts of `web/package.json` no browser run starts,
 `BROWSER_READS`, and, for a
 `server-` spec in a run whose log shows its project ran, `SERVER_READS`; a failed
 run counts once a newer run passed each spec that did not pass, if a change

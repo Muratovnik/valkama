@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import sys
 import unittest
+from unittest import mock
 
-from tests import run_record
+from tests import record_chain, run_record
 from tests.chain_fixtures import (
     BROWSER,
     BUILD,
@@ -18,6 +19,7 @@ from tests.chain_fixtures import (
     NPM_TEST,
     ONE,
     PACKAGE,
+    REPORT,
     SUBJECTS,
     TYPECHECK,
     TYPOS,
@@ -163,6 +165,86 @@ class WebInputTests(ChainCase):
         self.write("web/rules.ts", "import rules from '../docs/rules.md'\n")
         self.commit("feat(web): show the rules")
         self.assertFalse(self.kept(BUILD, "docs/rules.md", "other rules\n"))
+
+    def test_the_settings_of_a_linter_touch_the_lint_and_no_browser_run(self) -> None:
+        self.write("web/eslint.config.ts", "import { layers } from './eslint-layers.js'\n")
+        self.write("web/eslint-layers.js", "export const layers = []\n")
+        self.write("web/tsconfig.json", '{"include": ["eslint-layers.js"]}\n')
+        self.commit("build(web): configure the linter")
+        for step, kept in ((BROWSER, True), (LINT, False)):
+            with self.subTest(step=step[0]):
+                text = f"export const layers = ['{step[0]}']\n"
+                self.assertEqual(kept, self.kept(step, "web/eslint-layers.js", text))
+        # The app that imports the file makes it an input of the browser run again.
+        self.write("web/src/layers.ts", "import { layers } from '../eslint-layers'\n")
+        self.commit("feat(web): show the layers")
+        self.assertFalse(self.kept(BROWSER, "web/eslint-layers.js", "export const layers = 0\n"))
+
+    def test_the_package_touches_a_browser_run_by_what_the_run_takes_from_it(self) -> None:
+        scripts = {
+            **PACKAGE["scripts"],
+            "test:browser:allowed": "node tests/browser/allowedRun.ts",
+            "test:browser": "playwright test",
+            "build": "npm run typecheck && vite build",
+        }
+        package = {"scripts": scripts, "dependencies": {"vue": "^3.5.0"}}
+
+        def written(changed: dict[str, object], **script: str) -> str:
+            return json.dumps({**package, **changed, "scripts": {**scripts, **script}})
+
+        path = record_chain.WEB_PACKAGE
+        cases = {
+            "a lint script": (written({}, lint="eslint . --cache"), True),
+            "the runner": (written({}, **{"test:browser:allowed": "node other.ts"}), False),
+            "a hook of the runner": (
+                written({}, **{"pretest:browser:allowed": "node a.ts"}),
+                False,
+            ),
+            "a script the build runs": (written({}, typecheck="vue-tsc"), False),
+            "a dependency": (written({"dependencies": {"vue": "^3.6.0"}}), False),
+            "another field": (written({"type": "commonjs"}), False),
+            "no JSON": ("{", False),
+        }
+        for name, (text, kept) in cases.items():
+            with self.subTest(name):
+                self.write(path, written({}))
+                self.commit(f"build(web): set the package before {name}")
+                self.assertEqual(kept, self.kept(BROWSER, path, text))
+        # A script that starts npm in a way the rule does not follow leaves every script an input.
+        unknown = {"test:browser": "npm --prefix . run lint"}
+        self.write(path, written({}, **unknown))
+        self.commit("build(web): run the lint before the browser")
+        self.assertFalse(self.kept(BROWSER, path, written({}, lint="eslint .", **unknown)))
+
+    def test_the_token_check_reads_the_palette_and_its_copies_alone(self) -> None:
+        tokens: Step = ("tokens", ["C:/node/npm.CMD", "run", "check:tokens"], "web", 0, "")
+        self.write("web/src/app/styles/tokens.css", ":root {}\n")
+        self.commit("feat(web): state the palette")
+        spec = "web/tests/browser/production-one.spec.ts"
+        self.assertTrue(self.kept(tokens, spec, "test('one more')\n"))
+        for path in ("web/src/app/styles/tokens.css", "DESIGN.md"):
+            with self.subTest(path=path):
+                self.assertFalse(self.kept(tokens, path, "changed\n"))
+
+    def test_a_web_source_a_test_only_checks_leaves_the_coverage_report_standing(self) -> None:
+        spec = "web/tests/browser/production-one.spec.ts"
+        answer = "web/tests/fixtures/server/card.json"
+        reached = {path: {"tests.test_app": f"names {path}"} for path in (spec, answer)}
+        self.write(answer, "{}\n")
+        self.commit("test(web): keep an answer")
+        with mock.patch.dict("tests.chain_fixtures.REACHES", reached):
+            self.assertTrue(self.kept(REPORT, spec, "test('one more')\n"))
+            self.assertFalse(self.kept(REPORT, answer, "[]\n"))
+            # The test module that reads the spec is due all the same.
+            self.assertFalse(self.kept_unit(spec, "test('two more')\n"))
+
+    def kept_unit(self, path: str, text: str) -> bool:
+        full = self.record("units", [TYPOS, UNIT])
+        self.write(path, text)
+        self.commit(f"test: change {path} again")
+        code, said = self.judged(self.record("newer-units", [TYPOS]), full)
+        self.assertIn("tests.test_app", said)
+        return code == run_record.PASSED
 
 
 class VitestFileTests(ChainCase):
