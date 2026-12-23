@@ -252,7 +252,9 @@ can check a message without leaving your answer. Selecting a session link again
 returns to that session. Selecting an existing tab resumes its current branch.
 
 The activity beside a session describes its own turn. An open client or a
-claim alone gives no indication that a request is running. A child can keep
+claim alone gives no indication that a request is running. A request for your
+permission, your answer or for a reason the client did not name also says how
+long ago the client reported it. A child can keep
 working while its parent awaits permission. A fresh tool call in the open
 conversation can narrow the action to reading a file or running a command.
 The activity label omits arguments and stays still with reduced motion.
