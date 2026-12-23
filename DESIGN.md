@@ -312,7 +312,8 @@ and only fades the end of a strip that scrolls on past it.
   no hue. It identifies selection, focus and links, as a ground, a ring, an outline or a line
   under the words; a state never draws a ring. One blue once meant all of these and work under
   way as well, so a session's number, a chosen row and a running task looked alike.
-- A chosen row is told by its ground and its heavier words, with no bar on its edge. A chosen
+- A chosen row is told by its ground alone, with no bar on its edge and no heavier words: words
+  that gain weight gain width, and what stood after them moved as the row was chosen. A chosen
   chip is told by its outline.
 - A link in a text keeps the text's ink over a thin line, which comes to the full ink under the
   pointer. A task, a file, a commit and an address are drawn alike; a path and a commit stay in
@@ -1666,11 +1667,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   Where an element's box extends past its words, `data-tooltip-words` can limit the
   pointer target to those words while keeping the hint available on keyboard focus.
   A hint may carry a note, a second line in the quiet ink, for a
-  state that qualifies the action: a session button hints what a press does — «Open in
-  VS Code» — over what the signs beside its name say: whose client, the session's state and
-  that a setting chose the place, and never the holder's name it shows. Focus stands on the
-  button and shows its hint, not the signs', so the client and the setting were the
-  pointer's alone; a button that says its action has the signs' line as its hint. A detail on
+  state that qualifies the action: the button that opens a session
+  in its client hints where it opens and that a setting chose the place. A detail on
   an element whose own words can be cut (a one-line name, a path, a value) is given those
   words too: while they are cut the hint says them whole on a first line, over the
   detail, since a cut word is not on screen; while they are whole it is the detail alone,
@@ -1682,7 +1680,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   wins over a hint, and the card and a hint take over from each other at once, never both up
   and with no frame without one, but for the moment a card that reads waits for its answer.
   What the card adds, controls to press and text to select, is
-  its own (A reference's card). A hint is words; anything with a control in it is `InfoTip`.
+  its own (A reference's card). A hint is words; anything with a control in it is `InfoTip`. `InfoTip` draws the one «i» of the
+  interface, a 16px glyph in a 28px box with no ground of its own: a resting pointer opens it and a
+  press keeps it open. A page that needs an explanation takes this sign rather than a line of text.
   A chart's mark says in its hint what it does not print (Charts). A caveat that
   qualifies a whole section is no element's hint: it is said once, by an «ⓘ» at the
   section's heading that opens on a press as well, as `InfoTip` does, since a hint
@@ -2329,7 +2329,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   their own under the row, the way to take every filter out at that line's end: they say
   what its figures count. Work draws none: the board shows what the filter let through,
   and the panel's button says how many filters are on. There Backspace takes out no filter,
-  since none is in sight. Choosing «Days of my own» opens the panel, which holds the dates.
+  since none is in sight. The menu there hangs from the row of controls and not from the line
+  under it, which comes and goes as values are picked, so the next press finds the same value
+  where it was. Choosing «Days of my own» opens the panel, which holds the dates.
   The Analytics page once had a list of its own, a field for each dimension under a button: an
   unplaced account's «<id> · аккаунт не определён» wrapped to two lines there, 52px beside
   rows of 40px.
@@ -2466,7 +2468,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   that knowledge answers for its own: the open space for its items, the card for
   its own space (through its draft guard and Back) and for the commits and
   memory ids it carries as refs, the shell for another known space and for
-  session ids the server knows, and the documents layer for paths, which the
+  session ids the server knows, which read as their conversation's name, and the documents layer for paths, which the
   server resolves from the space's root or from the document they stand in.
   Whatever no layer claims — `SHA-256`, a number missing from the space — is the
   text it was. A path that is surely one but opens nothing copies itself instead,
@@ -3912,11 +3914,11 @@ refuse that write: the window then says «Цель снова в работе, �
 Подтверждать нечего.», naming what the refusal names, with «Закрыть» alone, and closing it any way
 reads the card again. No press says «Вернуть в работу»: the state is what the work under it
 derives, and no write answers to such a press.
-**Dividing work from its card.** «…» offers a task outside review «Отделить часть…» while a
+**Dividing work from its card.** «…» offers a task outside review «Отделить часть» while a
 condition is still open and «Превратить в этап» under a goal or a stage or «Превратить в цель» at
 the top level, the word its place gives; a goal or a stage «Вернуть в задачу» once the card's read
 finds nothing under it, closed work included; and work under a goal or a stage «Вынести из
-цели…». Nothing is offered that the server refuses for what the card already knows, and closed
+цели». Nothing is offered that the server refuses for what the card already knows, and closed
 work is offered none. «Отделить часть» is a window: the new card's title, empty, and the task's
 open conditions as boxes, none ticked; «Создать» is unavailable, the reason under the fields,
 until the part is named and takes one. The part stands under the same parent, accepted as the
@@ -4006,13 +4008,9 @@ questions than one read brings reads those still waiting on their own, and says 
 newest and those waiting are shown and older ones left out.
 Whatever answers a comment, a report or a question stands under it as a thread, a reply set
 off from its root by one rule, and the whole thread is one `article` named by its root's
-meta line. The agent's name and the start of the session id share the metadata
-line. A known session opens from its own link. A separate copy button copies
-the full id and reports success or failure. The prefix follows the last word of
-the name. A date that does not fit beside the pair wraps below the name.
-Where even the name's last word and the start are wider than the head's column, as beside three
-44px icons at 320–370px or two beside a long name at 320px, the start stands on a line of its own
-under the name, from its left edge, and the date under it. A line that says who in a phrase,
+meta line. An agent signs an entry by its conversation (**A session** below). A date that does
+not fit beside the name wraps below it.
+A line that says who in a phrase,
 «Answered by agent worker-b» over an answer, is one unit the same way.
 Entry actions stand at the end of that line (`EntryHead`, `EntryAction`). They
 include Reply, Make task outcome and Change answer. The icons stay visible in
@@ -4075,8 +4073,7 @@ the one on show, and two steps, to the question before and the one after. A step
 question on show and leaves focus on itself, so that pressing it again goes on. The
 arrows do the same from any of the three and Home and End go to the first and the last; the count
 itself takes focus to where its block is answered, the first field. Over a question that no longer
-waits the count says only how many still do, and the steps go on from its place. The count keeps
-the room of its widest number, so nothing beside it moves as a number gains a digit, and under a
+waits the count says only how many still do, and the steps go on from its place. Under a
 finger or on a phone's width each of the three answers across 44px (`reach.css`). A rail of a bar
 per question stood in the start inset before, and needed decoding: it counted answered questions
 too, and had more bars than the list said were waiting.
@@ -4161,8 +4158,8 @@ the rule above holds again, so that a review of a dozen accepted points reads as
 decisions rather than a dozen forms.
 No row offers an option of the person's own: a field's comment stands for it. With nothing
 chosen, its words are sent as the person's own option; with something chosen, as a note on what
-was chosen. The editor shows which role the words have. A button under the choices clears
-the selection and focuses the same editor with all its words intact.
+was chosen. The line under the editor says which role the words have, and where one answer
+of several is chosen offers «Clear the choice» beside it, which keeps the words.
 A row «Your own option» that opened a field, and a comment beside it, were two places
 to write one thing, and the person had to decide which their words belonged in while what was
 chosen decided it anyway. A change of answer opens the comment on whichever of the two the answer
@@ -4174,23 +4171,22 @@ change of answer and unsent words, and puts its kind's content where the fields 
 kind's answers where Don't answer and Send do: a row of buttons, each writing at one press what it
 says, through the same write as Send. Nobody declines such a question. What the
 agent proposes is the row's main button and stands first, named by what it does: «Approve: put
-off until February 1», «Approve: don't do (6)…». The day goes as the agent's own; once it has
+off until February 1», «Approve: don't do (6)». The day goes as the agent's own; once it has
 come, by the server's clock, the button is unavailable and the reason stands under the answers. The other answers are
 ordinary buttons beside it, so deciding otherwise takes one press too. With «Do» first and the
 main one whatever the agent had proposed, a press meant as agreement took on work it had asked to
 drop. A question nobody proposes an answer to has no main button and nowhere says «Approve». The
 row holds three buttons, and an answer past them stands in the menu after them («More answers»):
 a fourth button went to a line of its own. Where the row wraps, the menu goes with the last
-answer, never to a line alone. A line over the buttons, ending where they do, says
-what comes of the proposal, or of the first answer, named, where there is none, and of putting
-off while its choice of a day stands open; every other button says what comes of it in its hint,
-and one that waits for a finding says only why.
+answer, never to a line alone. One «i» before the
+buttons says what comes of each answer, named, and a button says of itself the same in its hint;
+one that waits for a finding says only why. A line over the buttons said it before, for the main
+answer alone, and stood under every question for a reader who had read it once.
 While a day of the person's own is being chosen, the approved day is an ordinary button and Put
 off under the fields the main one: with both answers lit, a press meant for the new day went with
 the agent's. A question's own words leave out what its card shows in full under them, such as the
 conditions an agent changes with its reason.
-An answer that cancels work asks first, the approved one too, as Don't answer does, and every such
-answer ends in «…», whoever proposed it. The count on a cancel takes in the work itself with what
+An answer that cancels work asks first, the approved one too, as Don't answer does. The count on a cancel takes in the work itself with what
 its card lists. Asking, the answer's own box
 says Back, the box beside it says the answer in the danger's ink, and the line over them names it
 with what comes of it: «Confirm “Don't do”: the goal and the ticked findings are cancelled». The
@@ -4315,13 +4311,16 @@ for me» on Volumes say one number of one scope. The number of Triage counts onl
 has looked at yet, fewer than the whole stack holds, so its hint and its description say «New
 findings no review has marked yet: 43».
 
-The list of questions stands at the start and the question on show takes the rest, each scrolling
-by itself. A row of the list names the space and the task's number, the title and the start of the
+The list of questions and the question on show stand side by side as one block in the middle of the
+section, under a head as wide as the two, each scrolling by itself. The list is as wide as a row
+needs, on a ground of its own, and the question keeps the width its words read at: in a wide
+window the list once kept the far edge and the question ran across all the rest. A row of the list names the space and the task's number, the title and the start of the
 question, and says when the question holds a draft or has been answered. The first question that
-waits is on show from the start. Beside the question, where its pane is 48rem wide, else under
-it, stands what the decision needs of its task: the closing summary and the conditions, as the
-card shows them, read only. A review and a goal say theirs over their own answers, so they are not
-said twice. In a section under 752px wide, a phone's or a pane's, the list and the question stand in
+waits is on show from the start. The question stands
+alone: its task's outcome and conditions once stood beside it and were read as part of what was
+asked. They are on the card, a press on the number away. A review shows what its asker wrote to
+check and, to a reader who marked files as read, that some changed since. A question's words
+stand whole, with no fold. In a section under 752px wide, a phone's or a pane's, the list and the question stand in
 turn: the list first, since there nobody chooses for the reader, and over a question the way back
 «To the list» in the tabs' place. It takes focus to the question's row, or, where the list has
 none for it, to the row at the list's Tab stop.
@@ -4359,13 +4358,11 @@ removed or the rail, which speaks of every space, opens it. From Volumes it keep
 the board, project, kind and label filters. Findings cover a space's whole stack even then, and a
 line over them says that the filters do not apply. What is new keeps the task filters within the
 primary store. For an attached space, say that it is unavailable.
-A result is called what the live queue calls its session, and so are the session that asked a
-question and the tab of a conversation, whatever opened it: its title, else its folder with the
-start of its id, «orchard · 01a29a4e-67c5», since several sessions stand in one folder. The queue
-adds an id to a folder only where two of its rows share one. Under the name stand two lines of
-the agent's last message, as words alone: it is quoted, so nothing in it can be pressed or
-loaded. The task the turn worked on comes after them, before the client and the time; it named
-the row before, and one session read as two.
+A result is called by its conversation, and so are the session that asked a
+question and the tab of a conversation, whatever opened it. Beside the name stand the time and a
+check that marks the result seen; from two results on, one press over the list marks them all.
+Under it stand two lines of the agent's last message, as words alone: it is quoted, so nothing in
+it can be pressed or loaded. The task the turn worked on comes last.
 If any source failed, name it and offer another read alongside available
 questions and findings. Qualify counts as lower bounds. When none could be
 read, report a failed read and an unknown count.
@@ -4383,14 +4380,12 @@ Triage counts cards due for review. It shows a reminder for each space whose
 stack has grown past the owner's thresholds. «Main · ждут разбора 120, старшая — 3 дн. 4 ч»
 gives the count of unmarked cards and the age of the oldest. For one card it gives
 the wait directly, «Alpha · 1 карточка ждёт разбора 2 ч 5 мин». Time runs from entry
-into the stack, using the local clock because the server sends no clock. The line has its own quiet ground. It takes no answer, contributes
+into the stack, using the local clock because the server sends no clock. The line takes no answer, contributes
 nothing to the question count and receives no focus after an answer. A space
-whose triage reminder is off has no line, since the server leaves it out. Its one control,
-«Показать находки» («Show findings») at the line's end, or on a row of its own where the words
-leave it no room, opens that space's board filtered by «Awaiting
-triage», the cards the line counts. The space is the line's own, in the store the read found it
-in, whatever scope the section was opened over, «All spaces» included; its accessible name adds
-the space's name, since every line's word is the same.
+whose triage reminder is off has no line, since the server leaves it out. The whole line is one
+link with a chevron at its end: it opens that space's board filtered by «Awaiting triage», the
+cards the line counts. A button at its end was a second way to say so and took a row of its own
+on a phone. The space is the line's own, in the store the read found it in, whatever scope the section was opened over, «All spaces» included.
 
 Start lists the goals and stages that wait for the owner's word, the longest wait first. Each row
 names the card and opens it, says whether it is a goal or a stage, how many open tasks stand
@@ -4499,10 +4494,10 @@ repeated, because pressing on while a write hangs must not get through in the en
 is never held back, a press repeated on the same control works as it always did, and the layout
 does not stay empty to prevent it. A second press on a tile while the task opens leaves the
 card and its reading keys available, including while its content is loading.
-A comment is one quiet press away. The press is a glyph with no line of its own: for a field
-with options, at the end of the line naming it, its field opening under the options, «Comment»,
-heard as «Comment: » and the field's name, its empty field saying that with nothing chosen these
-words are the answer; for the whole block of questions, at the end of the first line of the
+A field that must be answered carries a star after its name, whose hint and accessible name say
+so. A comment is one quiet press away. The press is a glyph with no line of its own: for a field
+with options, at the end of the line naming it, its field opening under the options, «Comment or
+an answer of your own» while nothing is chosen and «Comment» after, heard with the field's name; for the whole block of questions, at the end of the first line of the
 block's head, its field opening at the block's end above the buttons, «Comment on the block of
 questions», heard with the block's title, which explains the answer and stands in for none. Among
 the buttons it read as one more of them and said nothing of which block it was on. A block of one
@@ -4563,8 +4558,7 @@ whole sessions, agent shares on the item alone and shares including subtasks.
 In Agents, a recorded main run identifies the session link. Subagents
 follow under their parent session. Analytics lists runs with measured
 work first, by time spent, then the remaining agents newest first.
-A session's short identifier opens the local conversation when available.
-Opening the external client is a separate action. A row is one record held together by air: what the agent was
+A row is one record held together by air: what the agent was
 started for (or, for an agent named before that was recorded, its type or its short
 id), the step it holds, its times, then its type, id and how it is known to be here.
 It says what the record shows and never that an agent is working, because a session
@@ -4577,16 +4571,22 @@ An open card reads
 the list again on the stream's own `agents` event, which leaves the board and the
 graph as they are. A wrapped line of facts starts without a dot, because the dot
 stands in the room each fact's margin takes from the line, which the line clips.
-A holder with a session behind them is the way to it, in the card's head and on its
-steps, as a parent is at the head of its rows in «Agents», and in an attempt, a link and the session dialog the same button does
-it. The holder's name keeps the weight of the surrounding line. Identify the
-client with its glyph. The hint and accessible description name the destination
-once, even when it shares a name with the client. A neutral registration mark
-indicates registration only. Explain any setting overriding the opening destination.
-A place with no glyph stays a word.
-After the words of a turn that runs, the holder says when its session last wrote to its
-journal and with which tool, «последний сигнал 2 мин назад · Bash», in the same quiet ink;
-a parent at the head of its rows in «Agents» says it too. For an item a subagent holds the
+**A session.** A conversation is drawn one way wherever one is named (`SessionLink`): in a card's
+people, steps and agents, over a comment and a question, in the reports and in the results. It is
+its name, which opens the conversation in Valkama, and before it, where somebody is at work, the
+sign of what it does. The name is the title its client gave it; with none, its folder and when it
+began, «orchard · 23 дек., 18:40»; a subagent goes by what it was started for. The names of all a
+screen shows come in one read of the server, and until it answers the words the record was signed
+with stand. Everything else is on the card a resting pointer or the keyboard's focus brings up:
+the state and the last signal, the client, the folder and the start, the id with its copy button,
+and the way to open it in its own client. An id told nobody which conversation it was, and eleven
+places printed its start beside signs of their own, so it stands on the card alone, in the head of
+the conversation itself and in the panel a session is looked up in; `check:ui-system` refuses
+another place that is not registered with its reason (`session-ids.mjs`).
+Explain any setting overriding the opening destination. A place with no glyph stays a word.
+After the words of a turn that runs, the session's card says when it last wrote to its
+journal and with which tool, «последний сигнал 2 мин назад · Bash», in the same quiet ink.
+For an item a subagent holds the
 time is that subagent's, with no words for its parent's turn. The time moves once a minute
 and the journal is asked again every ten seconds while the holder is in sight. A silence too
 long for work, fifteen minutes for a session and two hours for a subagent, is said in the
@@ -5103,8 +5103,8 @@ unknown values, zero refers explicitly to the number of known values. A task nam
 even in the narrow list. Keyboard focus and hover show the whole name when it is cut.
 
 The rail's entries, ranked rows and table rows keep the same bounds at rest,
-on hover and on focus. The current rail entry has a brighter background, a
-heavier name and `aria-current="page"`. A forced palette adds a line inside
+on hover and on focus. The current rail entry has a brighter background
+and `aria-current="page"`. A forced palette adds a line inside
 its edge. A row with several controls, as a day of
 the day chart's table with the day and each value's figure, takes the row's grounds from the
 model and puts the focus ring on the control, within its cell. One stylesheet owns the model,
