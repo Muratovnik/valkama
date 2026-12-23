@@ -738,10 +738,23 @@ def _resolved(command: Sequence[str]) -> list[str]:
     return [found, *arguments]
 
 
-def _step_name(words: str, taken: Collection[str]) -> str:
-    """A name for a step and its log, from `words`, that no step of the record has yet."""
+#: How long a step's name may be: it names the step's log, inside a path Windows limits.
+STEP_NAME_LENGTH = 60
 
-    name = re.sub(r"[^A-Za-z0-9._-]+", "-", words).strip("-.")[:60] or "command"
+
+def _step_name(words: str, taken: Collection[str]) -> str:
+    """A name for a step and its log, from `words`, that no step of the record has yet.
+
+    Words too long for a name end in a digest of them all. A name this gave comes back as it
+    is, so it can be given as `--name` again.
+    """
+
+    whole = re.sub(r"[^A-Za-z0-9._-]+", "-", words).strip("-.") or "command"
+    name = whole
+    if len(whole) > STEP_NAME_LENGTH:
+        # Two commands may differ only past the cut, as two `vitest related` over other files do.
+        digest = hashlib.sha256(words.encode("utf-8", "surrogateescape")).hexdigest()[:8]
+        name = f"{whole[: STEP_NAME_LENGTH - len(digest) - 1].rstrip('-.')}-{digest}"
     count = 1
     found = name
     while found in taken:

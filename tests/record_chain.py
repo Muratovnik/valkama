@@ -1646,6 +1646,7 @@ def _judge(
         if touched is not None and key not in valid and not by_npm_test:
             problems.append(
                 f"{link.path}: step {entry['name']} {touched}, and no record has it untouched"
+                f"{_namesake(link, entry, key, plain)}"
             )
             browser_whole = browser_whole or key[0] == BROWSER
     decided: dict[tuple[object, ...], Link] = {}
@@ -1746,6 +1747,34 @@ def _judge(
             return run_record.REFUSED, said + "\n" + why, rerun
         said += f"\nhandoff {handoff}..HEAD passed"
     return code, said, rerun
+
+
+def _namesake(
+    link: Link,
+    entry: Mapping[str, object],
+    key: tuple[object, ...],
+    plain: Sequence[tuple[Link, Mapping[str, object], tuple[object, ...], str | None]],
+) -> str:
+    """What tells a refused step from an untouched one of its name, whose command is another.
+
+    Names were once cut with nothing to tell the commands apart, and a name can be given.
+    """
+
+    def name(step: Mapping[str, object]) -> str:
+        return re.sub(r"-\d{1,3}$", "", str(step["name"]))
+
+    for source, other, candidate, touched in plain:
+        if source is link or touched is not None or name(other) != name(entry) or candidate == key:
+            continue
+        mine, theirs = _argv(entry)[1:], _argv(other)[1:]
+        only = [word for word in mine if word not in theirs]
+        extra = [word for word in theirs if word not in mine]
+        return (
+            f" ({source.path} has a step of that name with another command:"
+            f" it lacks {' '.join(only[:3]) or 'nothing'}"
+            f" and adds {' '.join(extra[:3]) or 'nothing'})"
+        )
+    return ""
 
 
 def _touched(

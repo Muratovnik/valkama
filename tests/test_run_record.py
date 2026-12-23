@@ -48,6 +48,24 @@ class ProgramPathTests(unittest.TestCase):
                 self.assertEqual(run_record._resolved(["missing"]), ["missing"])
 
 
+class StepNameTests(unittest.TestCase):
+    def test_commands_that_differ_past_the_cut_have_names_of_their_own_that_stay_as_given(
+        self,
+    ) -> None:
+        related = "npx vitest related --run --maxWorkers=2 src/features/input-requests/"
+        one, two = (run_record._step_name(related + name, ()) for name in ("One.vue", "Two.vue"))
+        self.assertNotEqual(one, two)
+        for name in (one, two):
+            self.assertLessEqual(len(name), run_record.STEP_NAME_LENGTH)
+            self.assertEqual(name, run_record._step_name(name, ()))
+        # Whatever stands at the cut, a name given back as `--name` is the same step's name.
+        for length in range(45, 75):
+            name = run_record._step_name("a" * length + " -- " + "b" * 40, ())
+            self.assertEqual(name, run_record._step_name(name, ()))
+        self.assertEqual("typos", run_record._step_name("typos", ()))
+        self.assertEqual(f"{one}-2", run_record._step_name(related + "One.vue", {one}))
+
+
 class TreeCase(unittest.TestCase):
     """A repository and its second worktree of the test's own: a copy of what `prepare` makes.
 

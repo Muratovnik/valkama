@@ -306,6 +306,24 @@ class VitestFileTests(ChainCase):
                 self.assertEqual(run_record.REFUSED, code, said)
                 self.assertIn("step narrow", said)
 
+    def test_a_refusal_tells_apart_two_commands_that_one_name_was_cut_to(self) -> None:
+        def related(*files: str) -> Step:
+            return ("related-cut", ["npx", "vitest", "related", "--run", *files], "web", 0, "")
+
+        old = self.record("old", [related("src/App.vue", "src/Other.vue"), LINT])
+        self.write("web/src/App.vue", "<template>two</template>\n")
+        self.commit("fix(web): say two")
+        new = self.record("new", [TYPOS, LINT, related("src/App.vue")])
+
+        code, said = self.judged(new, old)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(
+            f"no record has it untouched ({new} has a step of that name with another command:"
+            " it lacks src/Other.vue and adds nothing)",
+            said,
+        )
+
     def test_a_wider_run_does_not_hide_a_failure_with_unchanged_inputs(self) -> None:
         failed = self.record("failed", [self.files("narrow", self.first, code=1)])
         wide = self.record("wide", [self.files("wide", self.first, self.second)])
