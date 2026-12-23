@@ -1,9 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import { present } from '../support/present.ts'
+
+/** The list's search is the product's text field, whose words are the dictionary's. */
+const global = { plugins: [createAppI18n('en')] }
 
 function optionNamed(label: string) {
   return present(
@@ -16,6 +20,7 @@ function optionNamed(label: string) {
 
 it('Enter in search accepts only one available match after composition ends', async () => {
   const wrapper = mount(ChoiceSelect, {
+    global,
     attachTo: document.body,
     props: {
       label: 'Section',
@@ -59,6 +64,7 @@ describe('ChoiceSelect as an action select', () => {
   it('follows a model that stays unset, so the same choice can be made twice', async () => {
     const chosen: string[] = []
     const wrapper = mount(ChoiceSelect, {
+      global,
       attachTo: document.body,
       props: {
         'label': 'Move to',
@@ -92,6 +98,7 @@ describe('ChoiceSelect as an action select', () => {
   it('lets the host draw the chosen value, and moves away from it twice', async () => {
     const chosen: string[] = []
     const wrapper = mount(ChoiceSelect, {
+      global,
       attachTo: document.body,
       props: {
         'label': 'State: Review',
@@ -136,6 +143,7 @@ describe('ChoiceSelect refuses a choice it cannot make, and keeps it in reach', 
   it('stops Tab on a disabled button and opens nothing on its press or keys', async () => {
     const chosen: string[] = []
     const wrapper = mount(ChoiceSelect, {
+      global,
       attachTo: document.body,
       props: {
         'label': 'Sort by',
@@ -170,6 +178,7 @@ describe('ChoiceSelect refuses a choice it cannot make, and keeps it in reach', 
   it('lets the arrows reach a disabled option, which refuses Enter and a press', async () => {
     const chosen: string[] = []
     const wrapper = mount(ChoiceSelect, {
+      global,
       attachTo: document.body,
       props: {
         'label': 'State',

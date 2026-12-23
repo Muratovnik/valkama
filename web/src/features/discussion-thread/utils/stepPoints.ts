@@ -1,6 +1,7 @@
 import { MAX_STEP_TEXT } from '@/shared/api/planningRecordRules.ts'
 import { parseRichText, plainText } from '@/shared/lib/richText.ts'
 import type { RichBlock } from '@/shared/lib/richText.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 
 /** One point of a list in what an entry says. */
 export interface ListPoint {
@@ -45,12 +46,6 @@ export function listPoints(texts: readonly string[]): ListPoint[] {
  */
 const sameStep = (text: string) => text.trim().replaceAll(/\s+/gu, ' ')
 
-/**
- * A step's length as the server counts it: in code points, as Python's `len` does, not in
- * UTF-16 units and not in what a reader sees as one character.
- */
-const length = (text: string) => Array.from(text).length
-
 export function standings(
   points: readonly ListPoint[],
   steps: readonly { text: string }[],
@@ -62,7 +57,7 @@ export function standings(
     let bar: PointBar | null = null
     if (had.has(key)) bar = 'exists'
     else if (seen.has(key)) bar = 'repeat'
-    else if (length(point.source) > MAX_STEP_TEXT) bar = 'long'
+    else if (overLimit(point.source, MAX_STEP_TEXT)) bar = 'long'
     seen.add(key)
     return { bar, point }
   })

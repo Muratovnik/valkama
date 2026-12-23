@@ -511,17 +511,40 @@ class GateTests(Workspace):
         self.assertIn("bytes", said)
 
     def test_the_steps_are_the_list_in_the_repository_instructions(self) -> None:
-        text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        block = re.search(r"For Valkama changes run:\s+```powershell\n(.*?)```", text, re.DOTALL)
-        assert block is not None
-        listed, directory = [], Path(".")
-        for line in block.group(1).splitlines():
-            if line.startswith("cd "):
-                directory = Path(os.path.normpath(directory / line[3:]))
-            else:
-                listed.append((line, directory.as_posix()))
+        for name in ("AGENTS.md", "CONTRIBUTING.md"):
+            with self.subTest(file=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                [block] = re.findall(
+                    r"```powershell\n(python -m ruff check \.\n.*?)```", text, re.DOTALL
+                )
+                listed, directory = [], Path(".")
+                for line in block.splitlines():
+                    if line.startswith("cd "):
+                        directory = Path(os.path.normpath(directory / line[3:]))
+                    else:
+                        listed.append((line, directory.as_posix()))
 
-        self.assertEqual(listed, [(s.command, s.directory) for s in isolated.gate_steps()])
+                self.assertEqual(listed, [(s.command, s.directory) for s in isolated.gate_steps()])
+
+    def test_what_a_merge_breaks_is_checked_before_the_long_steps(self) -> None:
+        release = isolated.release
+        for runner in (release.GATES, release.CHECK):
+            with self.subTest(runner=runner):
+                marks = [stage.long for stage in release.runner_stages(runner)]
+                self.assertEqual(sorted(marks), marks)
+        quick = {step.name for step in isolated.select_steps(["quick"], owner=False)}
+        self.assertLessEqual(
+            {"ruff", "format", "mypy", "web-typecheck", "web-lint", "web-lint-dead"}, quick
+        )
+        self.assertTrue(quick.isdisjoint({"relkit", "unittest", "coverage", "web-test"}))
+
+    def test_the_web_steps_are_the_scripts_npm_test_runs_and_none_runs_twice(self) -> None:
+        package = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))
+        chain = package["scripts"]["test"].split(" && ")
+        # `gates` compares the modules with the lockfile itself, before each npm step.
+        self.assertEqual("node scripts/check-install.mjs", chain[0])
+        steps = [s.command for s in isolated.gate_steps() if s.group == "web"]
+        self.assertCountEqual([*chain[1:], "npm run build"], steps)
 
     def check_stages(self) -> list[tuple[str, tuple[str, ...], Path]]:
         """The stages `windows/release.py check` would run here, none of them started."""
@@ -678,12 +701,16 @@ class GateTests(Workspace):
                             isolated.main([command])
                     self.assertEqual(2, refused.exception.code)
 
-    def run_command_with_steps(self, *steps: isolated.Step) -> tuple[int, str]:
+    def run_command_with_steps(
+        self, *steps: isolated.Step, flags: Sequence[str] = ()
+    ) -> tuple[int, str]:
         with (
             mock.patch.object(isolated.release, "STAGES", steps),
             mock.patch.object(isolated.release, "require_toolchain", return_value={}),
         ):
-            return quietly(isolated.main, ["gates", "--out", str(self.out), "--allow-dirty"])
+            return quietly(
+                isolated.main, ["gates", "--out", str(self.out), "--allow-dirty", *flags]
+            )
 
     def test_the_command_runs_every_step_in_a_new_profile_and_reports_the_failure(self) -> None:
         self.home.mkdir()
@@ -698,6 +725,48 @@ class GateTests(Workspace):
         self.assertIn("bad            exit=5", said)
         self.assertIn("good           exit=0", said)
         self.assertFalse((self.home / "left-by-an-earlier-run").exists())
+
+    def test_a_failed_quick_step_keeps_the_long_ones_from_starting(self) -> None:
+        def step(name: str, code: int = 0, *, long: bool = False) -> isolated.Step:
+            return isolated.Step(name, "python", f'python -c "raise SystemExit({code})"', long=long)
+
+        broken = (
+            step("types", 5),
+            step("lint"),
+            step("audit", long=True),
+            step("suite", long=True),
+        )
+        # The suite by its own command, which does not start here.
+        suite = isolated.Step("unittest", "python", "python tests/parallel.py", long=True)
+        code, said = self.run_command_with_steps(*broken, suite)
+
+        self.assertEqual(1, code)
+        self.assertRegex(said, r"types +exit=5")
+        self.assertRegex(said, r"lint +exit=0", "the other quick steps run")
+        self.assertIn("failed: types\n", said)
+        self.assertIn("not run, because a quick step failed: audit, suite, unittest\n", said)
+        record = json.loads((self.out / "record.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            {"types": 5, "lint": 0, "audit": None, "suite": None, "unittest": None},
+            {entry["name"]: entry["exit"] for entry in record["steps"]},
+        )
+        self.assertEqual(1, record["result"])
+        # What lets a later pass answer for a step that did not start.
+        for entry in record["steps"]:
+            self.assertLessEqual({"started", "finished"}, entry.keys(), entry["name"])
+        self.assertIn("unit_mode", record["steps"][-1])
+
+        for steps, flags in (
+            (broken, ("--keep-going",)),
+            # A long step's failure stops nothing: only a quick one saves time.
+            ((step("types"), step("audit", 5, long=True), step("suite", long=True)), ()),
+        ):
+            with self.subTest(flags=flags):
+                self.out = self.root / f"again{len(flags)}"
+                code, said = self.run_command_with_steps(*steps, flags=flags)
+                self.assertEqual(1, code)
+                self.assertRegex(said, r"suite +exit=0")
+                self.assertNotIn("not run", said)
 
     def test_the_command_with_no_steps_fails(self) -> None:
         code, said = self.run_command_with_steps()
@@ -1374,7 +1443,7 @@ class ModulesStepTests(ModulesCase):
 
     def test_every_npm_step_of_the_list_is_held_to_its_modules_and_no_other_is(self) -> None:
         self.assertEqual(
-            {"web-test", "web-build", "desktop-test"},
+            {step.name for step in isolated.gate_steps() if step.group in ("web", "desktop")},
             {step.name for step in isolated.gate_steps() if step.needs_modules},
         )
 

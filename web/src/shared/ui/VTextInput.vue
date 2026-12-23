@@ -29,14 +29,21 @@
  * measures its whole placeholder against its own text box and shows the short
  * one where the whole one would be cut: half a hint says less than a short one.
  *
+ * A text over `maxlength` stays whole in the field, which says how far to shorten it. The
+ * browser's own attribute cut it unseen, and counted UTF-16 units where the server counts
+ * characters (`textLimit.ts`). One line is measured without the spaces at its ends, which
+ * the server takes off first. The host holds its send by the same rule.
+ *
  * A host's `detail` is the field's hint (`v-tooltip.detail`), and it stands on the control
  * itself, where focus and the pointer are: written on the component, it landed on the frame
  * around the control, which focus never reaches, so Tab into the field showed nothing.
  */
 import { computed, ref, useTemplateRef } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
 
+import { overLimit } from '@/shared/lib/textLimit.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VField from '@/shared/ui/VField.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -77,6 +84,7 @@ const props = withDefaults(
     invalid?: boolean
     list?: string
     max?: string
+    /** The longest text the server takes, in code points; see the note above. */
     maxlength?: number
     min?: string
     placeholder?: string
@@ -127,10 +135,21 @@ const emit = defineEmits<{
   'keydown': [event: KeyboardEvent]
   'update:modelValue': [value: string]
 }>()
+const { t } = useI18n()
 const element = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
 const groupedSearch = computed(() => props.type === 'search' && props.hideLabel && props.searchIcon)
+/** Over the limit, by the measure the server takes of such a field; see the note above. */
+const long = computed(() => {
+  const text = String(props.modelValue)
+  const { maxlength: limit, rows } = props
+  return limit !== undefined && overLimit(rows ? text : text.trim(), limit)
+})
+/** Why the text cannot be sent: it is too long, or what the host says of it. */
+const refusal = computed(() =>
+  long.value ? t('editor.tooLong', { limit: props.maxlength }) : props.error,
+)
 /** Absent rather than false, because `aria-invalid="false"` is a claim and not a default. */
-const invalidMark = computed(() => (props.error || props.invalid ? 'true' : undefined))
+const invalidMark = computed(() => (refusal.value || props.invalid ? 'true' : undefined))
 
 /** A one-line field driving a list is a combobox; without a list it is a text box. */
 const combobox = computed(() =>
@@ -197,7 +216,7 @@ defineExpose({
     :control-id="controlId"
     :label="label"
     :hint="hint"
-    :error="error"
+    :error="refusal"
     :held-words="heldWords"
     :hide-label="hideLabel"
   >
@@ -215,7 +234,6 @@ defineExpose({
       :rows="rows"
       :value="String(modelValue)"
       :placeholder="placeholder"
-      :maxlength="maxlength"
       :disabled="disabled"
       :autofocus="focusOnOpen"
       :aria-label="label"
@@ -237,7 +255,6 @@ defineExpose({
       :inputmode="inputmode"
       :min="min"
       :max="max"
-      :maxlength="maxlength"
       :list="list"
       :autocomplete="autocomplete"
       :spellcheck="spellcheck"

@@ -26,7 +26,9 @@ import ReplyComposer from '@/features/discussion-thread/components/ReplyComposer
 import type { ThreadParent } from '@/features/discussion-thread/composables/useThreadWrites.ts'
 
 import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
+import { unconfirmedRecipients } from '@/entities/work-item/utils/noticeRecipients.ts'
 
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
@@ -43,12 +45,14 @@ const props = withDefaults(
     threadKey: string
     /** A write on the card is under way, so nothing can be asked of it yet. */
     busy?: boolean
+    /** The card's task, whose holder a reply is meant for; a detached thread names none. */
+    item?: WorkItem
     suggest?: InstanceType<typeof MarkdownEditor>['$props']['suggest']
     /** This card can be written on. A thread with no `parent` still takes no reply. */
     writable?: boolean
     when: (value: string | null) => string
   }>(),
-  { busy: false, suggest: undefined, writable: false },
+  { busy: false, item: undefined, suggest: undefined, writable: false },
 )
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
@@ -119,6 +123,11 @@ function send() {
   sendReply(props.threadKey, target)
 }
 const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.author_session)
+function unconfirmedOf(reply: ThreadComment) {
+  if (!props.item) return []
+  const later = props.replies.slice(props.replies.indexOf(reply) + 1)
+  return unconfirmedRecipients(props.item, reply, later)
+}
 </script>
 
 <template>
@@ -189,7 +198,10 @@ const replyIdentity = (reply: ThreadComment) => (reply.by_person ? null : reply.
           :key="move.eventId"
           :move="move"
         />
-        <NoticeDelivery :receipts="reply.delivery" />
+        <NoticeDelivery
+          :receipts="reply.delivery"
+          :unconfirmed="unconfirmedOf(reply)"
+        />
         <InspectorEntrySteps
           :busy="busy"
           :entry="reply"

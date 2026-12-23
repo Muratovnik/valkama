@@ -17,6 +17,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { splitWorkItem } from '@/shared/api/planningDividingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -61,6 +62,10 @@ const blocked = computed(() => {
   if (!title.value.trim()) return t('workItem.dividing.split.untitled')
   return chosen.value.size ? '' : t('workItem.dividing.split.unchosen')
 })
+/** Too long is said by the field itself, which keeps the words whole. */
+const held = computed(
+  () => Boolean(blocked.value) || overLimit(title.value.trim(), TEXT_LIMITS.title),
+)
 /** The press names the hint that says why it is unavailable, and nothing while it is not. */
 const describedBy = computed(() => (blocked.value ? hintId : undefined))
 
@@ -69,7 +74,7 @@ function clearSelection() {
 }
 
 async function submit() {
-  if (!props.open || busy.value || unconfirmed.value || blocked.value) return
+  if (!props.open || busy.value || unconfirmed.value || held.value) return
   error.value = ''
   await run(
     () =>
@@ -110,7 +115,7 @@ async function submit() {
         v-model="title"
         class="split-title"
         :label="t('workItem.dividing.split.name')"
-        :maxlength="200"
+        :maxlength="TEXT_LIMITS.title"
         :disabled="busy"
       />
       <section
@@ -148,7 +153,7 @@ async function submit() {
       <VButton
         variant="primary"
         type="submit"
-        :disabled="busy || unconfirmed || Boolean(blocked)"
+        :disabled="busy || unconfirmed || held"
         :aria-describedby="describedBy"
         >{{ t('workItem.dividing.split.submit') }}</VButton
       >

@@ -16,6 +16,7 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
@@ -41,7 +42,11 @@ const form = ref<HTMLFormElement | null>(null)
 const first = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 /** Both fields show one view: they are one answer, and read together in the card. */
 const previewing = ref(false)
-const ready = computed(() => Boolean(done.value.trim() && next.value.trim()))
+const ready = computed(() =>
+  [done.value, next.value].every(
+    (text) => text.trim() !== '' && !overLimit(text, TEXT_LIMITS.outcome),
+  ),
+)
 const title = computed(() => t(props.closing ? 'workItem.closing.title' : 'workItem.outcome'))
 const action = computed(() => t(props.closing ? 'workItem.closing.send' : 'workItem.closing.save'))
 
@@ -95,7 +100,7 @@ defineExpose({
       :label="t('workItem.summaryDone')"
       :suggest="suggest"
       :rows="3"
-      :maxlength="4000"
+      :maxlength="TEXT_LIMITS.outcome"
       :disabled="pending"
       @chose="emit('chose', $event)"
       @submit="send"
@@ -106,7 +111,7 @@ defineExpose({
       :label="t('workItem.summaryNext')"
       :suggest="suggest"
       :rows="3"
-      :maxlength="4000"
+      :maxlength="TEXT_LIMITS.outcome"
       :disabled="pending"
       :error="error"
       @chose="emit('chose', $event)"

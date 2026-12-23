@@ -3,10 +3,13 @@
  * for its harness port. Parallel runs can read the same immutable bundle.
  */
 
-import { harnessPortFor } from './browserPorts.ts'
+import { settleHarnessPort } from './browserPorts.ts'
 
-/** The harness port VALKAMA_BROWSER_PORT names; the built app takes the next one. */
-export const harnessPort = harnessPortFor(process.env)
+/**
+ * The harness port VALKAMA_BROWSER_PORT names, or a free one a run without it picks when its
+ * configuration loads; the built app takes the next one.
+ */
+export const harnessPort = await settleHarnessPort(process.env)
 
 /** The port the built app is served on. */
 export const appPort = harnessPort + 1

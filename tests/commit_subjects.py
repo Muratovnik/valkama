@@ -1,6 +1,8 @@
 """Refuse a commit subject outside the Conventional Commit set the instructions state.
 
     python tests/commit_subjects.py [ROOT]
+    python tests/commit_subjects.py --install-hook
+    python tests/commit_subjects.py --message FILE
 
 Reads the subject of every commit reachable from `HEAD` in ROOT, by default this
 checkout, merge commits included, and names each one that does not match. A
@@ -13,6 +15,12 @@ release audit passed both times, and the history had to be rewritten.
 A directory without its own Git history, such as a source snapshot, has no
 subjects to read. The check then says it was skipped and why, and exits with
 `SKIPPED` rather than 0, so that no caller can take it for a pass.
+
+By the time the history is read other branches may stand on the commit it names.
+`--install-hook` has Git ask about each subject before its commit exists: it
+writes a `commit-msg` hook into this clone's own configuration, which every
+worktree of the clone shares and no clone brings along. Git runs that hook as
+`--message FILE`, for a merge too.
 """
 
 from __future__ import annotations
@@ -44,6 +52,14 @@ TYPES = (
 #: A type, an optional lowercase scope, `!` for a break, and a description.
 SUBJECT = re.compile(rf"(?:{'|'.join(TYPES)})(?:\([a-z0-9][a-z0-9._/-]*\))?!?: \S")
 SKIPPED = 3
+#: What `git commit --fixup` and its like put before the subject the commit melts into.
+AUTOSQUASH = re.compile(r"(?:(?:fixup|squash|amend)! )+")
+HOOK = "valkama-subject"
+#: A checkout older than `--message` has nothing to ask, and its commit goes through.
+HOOK_COMMAND = (
+    "grep -qs -e --install-hook tests/commit_subjects.py || exit 0;"
+    " exec python tests/commit_subjects.py --message"
+)
 
 
 def _git(root: Path, *arguments: str) -> processes.TextResult:
@@ -105,11 +121,63 @@ def check(root: Path) -> int:
     return 1
 
 
+def subject_of(message: str) -> str:
+    """The subject in a message file: its first line that is neither blank nor Git's comment."""
+
+    lines = (line.strip() for line in message.splitlines())
+    return next((line for line in lines if line and not line.startswith("#")), "")
+
+
+def check_message(path: Path) -> int:
+    """Refuse the one commit whose message `path` holds; an empty message is Git's to refuse."""
+
+    subject = subject_of(path.read_text(encoding="utf-8", errors="replace"))
+    if not subject or SUBJECT.match(AUTOSQUASH.sub("", subject)):
+        return 0
+    sys.stderr.write(
+        f"commit subject refused, nothing was committed: {subject}\n"
+        f"Write `type(scope)!: description` with a type of {', '.join(TYPES)}; a lowercase"
+        " scope and `!` are both optional.\n"
+    )
+    if subject.startswith("Merge "):
+        sys.stderr.write(
+            "The merge itself is done and staged. Finish it with"
+            ' `git commit -m "chore: merge <branch> into <target>"`.\n'
+        )
+    return 1
+
+
+def install_hook(root: Path) -> int:
+    """Write the hook into the clone's own configuration, so another repository never runs it."""
+
+    refusal = history_refusal(root)
+    if refusal is not None:
+        sys.stdout.write(f"the commit subject hook was not installed: {refusal}\n")
+        return SKIPPED
+    for key, value in (("event", "commit-msg"), ("command", HOOK_COMMAND)):
+        written = _git(root, "config", "--local", "--replace-all", f"hook.{HOOK}.{key}", value)
+        if written.returncode != 0:
+            raise RuntimeError(f"git config failed in {root}: {written.stderr.strip()}")
+    if HOOK not in _git(root, "hook", "list", "commit-msg").stdout.split():
+        sys.stdout.write("this Git does not run hooks from its configuration: update it\n")
+        return 1
+    sys.stdout.write(
+        f"hook.{HOOK} now checks the subject of every commit made in this clone and its"
+        f" worktrees; `git config --local --remove-section hook.{HOOK}` takes it off\n"
+    )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if reconfigure is not None:
-        reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8")
     arguments = sys.argv[1:] if argv is None else list(argv)
+    if arguments[:1] == ["--install-hook"]:
+        return install_hook(ROOT)
+    if arguments[:1] == ["--message"]:
+        return check_message(Path(arguments[1]))
     return check(Path(arguments[0]) if arguments else ROOT)
 
 

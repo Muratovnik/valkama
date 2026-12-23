@@ -23,11 +23,12 @@ import { usePageFilter } from '@/pages/analytics/composables/usePageFilter.ts'
 
 import type { QuotaAccount } from '@/shared/api/analyticsApi.ts'
 import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
-import { aliasOf, cleanAlias } from '@/shared/lib/accountAliases.ts'
+import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import { ownAccountName } from '@/shared/lib/accountLabel.ts'
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
@@ -107,6 +108,8 @@ export function useAccountActions(options: {
       close()
       return
     }
+    // A longer name stays in its field, which says why, until it is shortened or Escape.
+    if (overLimit(typed.trim(), MAX_ACCOUNT_ALIAS_LENGTH)) return
     const owner = key()
     const said = cleanAlias(typed)
     if (namesStore.canCompare(owner) && said === kept()) {

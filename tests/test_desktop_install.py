@@ -291,7 +291,9 @@ class InstallationTests(unittest.TestCase):
         after = self.setup.stat().st_mtime + 60
         os.utime(path, (after, after))
 
-    def run_installer(self, scenario: str, *switches: str, error: str | None = None) -> list[str]:
+    def run_installer(
+        self, scenario: str, *switches: str, error: str | None = None, answer: bytes = b"N\n"
+    ) -> list[str]:
         effects = self.root / "effects.txt"
         effects.write_text("")
         env = {
@@ -315,7 +317,7 @@ class InstallationTests(unittest.TestCase):
                 *switches,
             ],
             env=env,
-            input=b"N\n",
+            input=answer,
             capture_output=True,
             timeout=25,
             check=False,
@@ -471,6 +473,20 @@ class InstallationTests(unittest.TestCase):
 
     def test_setup_can_be_declined_independently(self) -> None:
         self.assertEqual([], self.run_installer("no-old", "Confirm", error="Setup declined"))
+
+    def test_a_confirmation_left_without_an_answer_is_refused_with_the_reason(self) -> None:
+        refused = "No answer to the confirmation"
+        for answer in (b"", b"x\n"):
+            for scenario, switches in (
+                ("normal", ("Confirm",)),
+                ("normal", ("Confirm", "Build")),
+                ("no-old", ("Confirm",)),
+            ):
+                with self.subTest(answer=answer, scenario=scenario, switches=switches):
+                    self.assertEqual(
+                        [], self.run_installer(scenario, *switches, error=refused, answer=answer)
+                    )
+                    self.assertTrue(self.shortcut.exists())
 
     def test_failed_build_cannot_use_an_old_installer(self) -> None:
         self.assertEqual(

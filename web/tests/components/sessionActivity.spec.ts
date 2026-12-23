@@ -91,6 +91,10 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     expect(status().text()).toBe('awaiting permission')
     expect(activity()).not.toContain(call.text)
     expect(status().getComponent(SessionSign).props('turnComplete')).toBe(false)
+    turn.value = { state: 'waiting', since: '2026-11-01T08:43:00Z', wait_reason: 'unknown' }
+    await nextTick()
+    expect(status().text()).toBe('needs input · reason unknown · 17\u{A0}min')
+    expect(status().get('time').attributes('datetime')).toBe('2026-11-01T08:43:00Z')
     turn.value = { state: 'working', since: '2026-11-01T09:00:01Z' }
     await nextTick()
     expect(status().text()).toBe('Working on the request')
@@ -114,6 +118,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     turn.value = { state: 'waiting', since }
     await nextTick()
     expect(status().text()).toBe('Turn complete')
+    expect(status().find('time').exists()).toBe(false)
     expect(status().getComponent(SessionSign).props('turnComplete')).toBe(true)
     live = false
     await vi.advanceTimersByTimeAsync(3000)

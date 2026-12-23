@@ -10,9 +10,6 @@ import { test } from './test.ts'
  * and is read back from there; it refuses when told to; and a grant of the system clipboard
  * fails.
  *
- * The Windows runner checks the system clipboard sequence around the Playwright run.
- * See `.agents/rules/quality-gates.md` for the acceptance check and manual fallback.
- *
  * Each test copies only once its page is shown to have the page's clipboard and the listener that
  * keeps the keys from the browser (`beforeEach`), so a test run alone, or after a change that
  * broke the fixture, fails before it presses a key rather than reach the system clipboard.

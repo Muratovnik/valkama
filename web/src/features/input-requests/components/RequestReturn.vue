@@ -23,6 +23,7 @@ import { noteKey, notesFit, notesFor, removeNote } from '@/entities/work-item/ut
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
@@ -82,7 +83,7 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
       :label="t('requests.record.toFix')"
       :placeholder="t('requests.record.toFixHint')"
       :rows="3"
-      :maxlength="8000"
+      :maxlength="TEXT_LIMITS.comment"
       :model-value="value"
       :disabled="fieldDisabled"
       @submit="send"

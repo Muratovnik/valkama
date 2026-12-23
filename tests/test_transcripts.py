@@ -357,14 +357,14 @@ class HookArchiveTests(ArchiveCase):
         self.assertEqual(data, self.read_copy(row["archive_path"]))
         self.assertEqual([], transcripts.pending(self.conn))
 
-    def test_only_an_end_may_owe_a_copy(self) -> None:
+    def test_a_store_that_names_no_transcript_cannot_owe_a_copy(self) -> None:
         self.assertFalse(transcripts.may_owe(self.conn))
+        self.deliver("session-start")
+        self.assertFalse(transcripts.may_owe(self.conn))
+        # A session that names one owes its copy at its end, or after its silence.
         source = self.transcript("session.jsonl", synthetic(3))
         self.deliver("session-start", transcript_path=source)
-        self.assertFalse(transcripts.may_owe(self.conn))
-        with mock.patch.object(transcripts, "HOOK_MAX_BYTES", 1):
-            self.deliver("session-end", transcript_path=source)
-        self.assertEqual(1, len(transcripts.pending(self.conn)))
+        self.assertEqual([], transcripts.pending(self.conn))
         self.assertTrue(transcripts.may_owe(self.conn))
 
     def test_a_missing_source_keeps_the_event_and_the_sweep_records_it_gone(self) -> None:
@@ -488,6 +488,77 @@ class HookArchiveTests(ArchiveCase):
             self.deliver("session-end", transcript_path=source)
         self.assertEqual(([], []), (self.rows(), self.files()))
         self.assertEqual(1, len(transcripts.pending(self.conn)))
+
+
+class SilentSessionTests(ArchiveCase):
+    """A session closed with its window sends no end; its silence stands in for one."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.source = self.transcript("session.jsonl", synthetic(4))
+
+    def later(self, days: float) -> mock._patch:
+        """The clock of the archive, `days` from now."""
+
+        moment = time.time_ns() + int(days * 86_400 * 10**9)
+        return mock.patch.object(transcripts.time, "time_ns", return_value=moment)
+
+    def test_a_session_silent_for_a_week_is_copied_and_a_live_one_is_not(self) -> None:
+        self.deliver("session-start", transcript_path=self.source)
+        self.deliver("user-prompt-submit", transcript_path=self.source)
+        with self.later(transcripts.QUIET_DAYS - 0.01):
+            self.assertEqual(0, self.sweep().archived)
+        with self.later(transcripts.QUIET_DAYS + 0.01):
+            self.assertEqual(1, self.sweep().archived)
+            # The copy answers for the silence: nothing is owed or written again.
+            self.assertEqual(transcripts.SweepResult(), self.sweep())
+        (row,) = self.rows()
+        self.assertEqual((SESSION, None), (row["session_id"], row["agent_id"]))
+        self.assertEqual(synthetic(4), self.read_copy(row["archive_path"]))
+
+    def test_work_after_an_end_is_copied_once_it_falls_silent(self) -> None:
+        self.deliver("session-end", transcript_path=self.source)
+        self.transcript("session.jsonl", synthetic(9))
+        self.deliver("session-start", transcript_path=self.source)
+        with self.later(transcripts.QUIET_DAYS + 0.01):
+            self.assertEqual(1, self.sweep().archived)
+        self.assertEqual(
+            [synthetic(4), synthetic(9)],
+            [self.read_copy(row["archive_path"]) for row in self.rows()],
+        )
+
+    def test_an_owed_end_and_the_silence_after_it_owe_one_copy(self) -> None:
+        with mock.patch.object(transcripts, "HOOK_MAX_BYTES", 1):
+            self.deliver("session-end", transcript_path=self.source)
+        self.deliver("session-start", transcript_path=self.source)
+        with self.later(transcripts.QUIET_DAYS + 0.01):
+            self.assertEqual(1, len(transcripts.pending(self.conn)))
+            self.sweep()
+        self.assertEqual(1, len(self.rows()))
+
+    def test_the_event_of_a_subagent_owes_no_copy_by_silence(self) -> None:
+        self.deliver("user-prompt-submit", transcript_path=self.source, agent_id="agent-1")
+        with self.later(transcripts.QUIET_DAYS + 0.01):
+            self.assertEqual([], transcripts.pending(self.conn))
+
+    def test_a_request_to_delete_settles_a_session_that_never_ended(self) -> None:
+        self.deliver("session-start", transcript_path=self.source)
+        with self.later(0.01):
+            result = transcripts.purge_on_request(self.conn, sessions=[SESSION], root=self.root)
+        self.assertEqual((1, 1), (result.sessions, result.owed))
+        with self.later(transcripts.QUIET_DAYS + 0.01):
+            self.assertEqual(0, self.sweep().archived)
+        self.assertEqual([], self.files())
+
+    def test_the_summary_dates_the_debt_from_the_day_the_silence_counts(self) -> None:
+        self.deliver("session-start", transcript_path=self.source)
+        with self.later(transcripts.QUIET_DAYS + 0.5):
+            found = transcripts.summary(self.conn, self.root)
+        self.assertEqual(1, found["pending"])
+        age = self.conn.execute(
+            "SELECT julianday(?) - julianday('now')", (found["oldest_pending"],)
+        ).fetchone()[0]
+        self.assertAlmostEqual(transcripts.QUIET_DAYS, age, places=1)
 
 
 class RetentionTests(ArchiveCase):

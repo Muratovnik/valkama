@@ -394,6 +394,42 @@ class RemoveTests(WorktreeCase):
         self.assertIn("is locked (in use)", err)
         self.assertTrue(git_worktrees.is_reparse_point(str(self.path / "desktop" / "node_modules")))
 
+    def test_files_of_its_own_in_tmp_are_named_with_their_size_before_anything_goes(self) -> None:
+        kept = self.path / "tmp" / "inspector-wait" / "measure"
+        kept.mkdir(parents=True)
+        (kept / "after.jsonl").write_bytes(b"x" * 3000)
+        loose = self.path / "tmp" / "records" / "notes.log"
+        (loose.parent / "x").mkdir(parents=True)
+        (loose.parent / "x" / "record.json").write_text("{}", encoding="utf-8")
+        loose.write_bytes(b"y")
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual((1, ""), (code, out))
+        self.assertIn("tmp/inspector-wait  3 KB", err)
+        self.assertIn("tmp/records/notes.log  1 KB", err)
+        self.assertTrue((kept / "after.jsonl").is_file())
+        self.assertTrue(git_worktrees.is_reparse_point(str(self.path / "web" / "node_modules")))
+
+        code, _out, err = self.run_tool("remove", "--discard-tmp", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertFalse(os.path.lexists(self.path))
+        self.assert_main_modules_intact()
+
+    def test_run_records_and_empty_directories_in_tmp_need_no_flag(self) -> None:
+        for name in ("b4", "records/x"):
+            directory = self.path / "tmp" / name
+            directory.mkdir(parents=True)
+            (directory / "record.json").write_text("{}", encoding="utf-8")
+            (directory / "step.log").write_text("ok", encoding="utf-8")
+        (self.path / "tmp" / "empty").mkdir()
+
+        code, _out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertFalse(os.path.lexists(self.path))
+
     @unittest.skipUnless(
         sys.platform == "win32", "Git leaves a junction behind, and only Windows has one"
     )

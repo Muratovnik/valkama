@@ -45,6 +45,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import { dayOf, localDay } from '@/shared/lib/periodDays.ts'
 import { stateAcrossScopes } from '@/shared/lib/routeState.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 
 export const PERIODS = ['now', 'today', 'week', 'weeks4', 'custom'] as const
 export type PeriodPreset = (typeof PERIODS)[number]
@@ -272,7 +273,7 @@ function readFilters(text: unknown): UsageFilters {
 
 /** A text the address admits as an id or a key: not empty, and no longer than a value's id. */
 const isKey = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= 512
+  typeof value === 'string' && value.length > 0 && !overLimit(value, 512)
 
 /**
  * What a link opens the side panel on, or null for a panel this build cannot read or that has
@@ -430,8 +431,7 @@ function readTimeline(text: unknown): TimelineSelection | null {
   }
 }
 
-const timelineIdentifier = (id: unknown): id is string | null =>
-  id === null || (typeof id === 'string' && id.length > 0 && id.length <= 512)
+const timelineIdentifier = (id: unknown): id is string | null => id === null || isKey(id)
 
 function readTimelineFocus(value: unknown): TimelineFocus | null {
   if (!value || typeof value !== 'object' || !('agentId' in value) || !('callId' in value))

@@ -31,6 +31,7 @@ import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
 import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
+import { noticeDeliveryMessages } from '@/shared/i18n/noticeDeliveryMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
@@ -297,7 +298,6 @@ export const en = {
     },
     model: 'Model',
     invalidModel: 'Remove the leading dash or spaces around the model name.',
-    tooLong: 'Shorten the text to {limit} characters.',
     unsupportedCharacter: 'Replace the unsupported character at position {position}.',
     singleLine: 'Value unchanged. Enter a single line or clear the field.',
     effort: 'Effort',
@@ -714,18 +714,7 @@ export const en = {
       resume: 'Back to the unsent outcome',
     },
     unknownTime: 'Unknown time',
-    noticeDelivery: {
-      summary: 'Notification delivery',
-      hook_output: 'Notification included in client hook output',
-      hook_excerpt: 'Excerpt included in client hook output',
-      queued: 'Notification accepted by the queue',
-      queue_uncertain: 'It is unclear whether the queue accepted the notification',
-      queue_failed: 'Could not queue the notification',
-      share: 'Share the work item link in this session. No need to submit the entry again.',
-      check:
-        'First refresh the card and check the queue in this session. Do not resubmit the entry.',
-      agent: 'Agent {agent}',
-    },
+    noticeDelivery: noticeDeliveryMessages.en,
     unknownAuthor: 'Author not recorded',
     related: {
       add: 'Add link',

@@ -8,16 +8,33 @@ import { createServer } from 'node:net'
 
 import { describe, expect, it } from 'vitest'
 
-import { harnessPortFor, portVariable, reserveBrowserPorts } from './browser/browserPorts.ts'
+import {
+  harnessPortFor,
+  portVariable,
+  reserveBrowserPorts,
+  settleHarnessPort,
+} from './browser/browserPorts.ts'
 import { staleAppReason } from './browser/browserRun.ts'
 
 const page = '<script type="module" src="/assets/index-Bx81fQ2a.js"></script>'
 const runStartedAt = 1_000_000
 
 describe('the browser ports', () => {
-  it('keeps the explicit harness port and the default for direct runs', () => {
-    expect(harnessPortFor({})).toBe(4174)
+  it('keeps the explicit harness port', async () => {
     expect(harnessPortFor({ [portVariable]: '9530' })).toBe(9530)
+    expect(await settleHarnessPort({ [portVariable]: '9530' })).toBe(9530)
+  })
+
+  it('gives direct runs that name no port a pair each and names it to what they start', async () => {
+    const first: NodeJS.ProcessEnv = {}
+    const second: NodeJS.ProcessEnv = {}
+
+    const ports = [await settleHarnessPort(first), await settleHarnessPort(second)] as const
+
+    expect(Math.abs(ports[0] - ports[1])).toBeGreaterThan(1)
+    expect([first[portVariable], second[portVariable]]).toEqual(ports.map(String))
+    // A server or a worker of the first run reads its port instead of picking another.
+    expect(await settleHarnessPort({ ...first })).toBe(ports[0])
   })
 
   it('gives concurrent automatic runs distinct free pairs and skips an occupied app port', async () => {

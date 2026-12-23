@@ -5,6 +5,7 @@ import { useDebounceFn } from '@vueuse/core'
 
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 
 /** How long typing rests before the words are searched. */
@@ -39,6 +40,8 @@ export function useCardSearch(scope: () => CardSearchScope) {
   const query = shallowRef('')
   const found = shallowRef<ChoiceOption[]>([])
   const kept = shallowRef<ChoiceOption | null>(null)
+  /** More words than the server searches by ask nothing, and the list says why. */
+  const long = computed(() => overLimit(query.value, TEXT_LIMITS.query))
   const delayed = useDebounceFn(run, PAUSE)
   let controller: AbortController | null = null
 
@@ -75,7 +78,7 @@ export function useCardSearch(scope: () => CardSearchScope) {
   function search(words: string) {
     stop()
     query.value = words.trim()
-    if (!query.value) {
+    if (!query.value || long.value) {
       found.value = []
       return
     }
@@ -93,6 +96,7 @@ export function useCardSearch(scope: () => CardSearchScope) {
   }
   const emptyLabel = computed(() => {
     if (!query.value) return t('requests.kinds.cardHint')
+    if (long.value) return t('editor.tooLong', { limit: TEXT_LIMITS.query })
     return t(scope().anyCard ? 'requests.kinds.noCardsAny' : 'requests.kinds.noCards')
   })
   return { choose, emptyLabel, options, search }

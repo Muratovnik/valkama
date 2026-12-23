@@ -1011,11 +1011,17 @@ class News(list):
 
     `woke` is true when other sessions' news is told at a `Stop` or by the watcher
     because some of it asks for this session; the notice then says why. `held` is
-    how many such events the hourly limit kept from waking it, said once.
+    how many such events the hourly limit kept from waking it, said once. `limited`
+    is the events this very pass kept from waking it, for their writers to see.
     """
 
     woke = False
     held = 0
+    limited: list[tuple[str, str, dict]]
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.limited = []
 
 
 def _changed_items(
@@ -1048,6 +1054,35 @@ def _changed_items(
             read = _read(conn, scoped, mark, newest, session_id, agent_id, person=True)
         reads.append((scoped, mark, read))
     return reads
+
+
+def _limited(
+    reads: list[tuple[tuple, marks_file.Mark | None, _Read | None]],
+    feed: _Feed | None,
+    through: int,
+) -> list[tuple[str, str, dict]]:
+    """The events the hourly limit keeps from waking this session in this pass."""
+
+    found = [
+        (scoped[1], scoped[2], entry) for scoped, _, read in reads if read for entry in read[1]
+    ]
+    if feed is not None:
+        found += [
+            (feed[2][item][0], feed[2][item][1], entry)
+            for item, entries in feed[1].items()
+            for entry in entries
+        ]
+    return [event for event in found if _wakes(event[2]) and event[2]["call"] > through]
+
+
+def note_limited(store: str, client: str, session_id: str, news: list) -> None:
+    """Leave each writer whose words the limit held back a record that they wait."""
+
+    limited = getattr(news, "limited", None)
+    if limited:
+        from . import receipts
+
+        receipts.record(store, client, session_id, None, limited, "wake_limit")
 
 
 def _wake_reasons(
@@ -1175,6 +1210,7 @@ def collect(
                         for scoped, mark, read in reads
                     ]
             tell, woke = agents, False
+            limited: list[tuple[str, str, dict]] = []
             waking, closed, server = _wake_reasons(reads, feed, session_id, through)
             # A person's blocker close wakes a subagent too. A server wake
             # bypasses the hourly budget unless the watch marked it counted.
@@ -1189,6 +1225,7 @@ def collect(
                 and not server
                 and len(wakes) >= MOST_WAKES
             ):
+                limited = _limited(reads, feed, through)
                 held, through = held + waking, newest
             elif not agents and waking and (wake or closed):
                 tell, woke = True, not person
@@ -1214,6 +1251,7 @@ def collect(
             conn.execute("COMMIT")
         news = News()
         news.woke = woke
+        news.limited = limited
         if woke and take and not server:
             wakes = (*wakes, now)
         # The tree's news has one place for all of it, so it is told whole or waits whole:
@@ -2278,6 +2316,7 @@ def deliver(
             news = collect(
                 conn, state, session_id, agent_id, agents=not stop, wake=stop and agent_id is None
             )
+            note_limited(store, client, session_id, news)
             if news and client == "claude" and agent_id is None:
                 language = shown_language(conn)
         if idle and hook_event == "Stop" and not news:
@@ -2480,7 +2519,9 @@ def _watch(
             # A person's news wakes; another agent's only when it asks for this session,
             # and otherwise waits for the next tool call.
             if pending_since is None:
-                if not collect(conn, state, session_id, None, take=False, agents=False, wake=True):
+                news = collect(conn, state, session_id, None, take=False, agents=False, wake=True)
+                note_limited(store, "claude", session_id, news)
+                if not news:
                     continue
                 pending_since = time.monotonic()
             idle = os.path.exists(os.path.join(state, key + ".idle"))
@@ -2488,6 +2529,7 @@ def _watch(
             if not idle and time.monotonic() - pending_since < GRACE_SECONDS:
                 continue
             news = collect(conn, state, session_id, None, take=True, agents=False, wake=True)
+            note_limited(store, "claude", session_id, news)
         finally:
             conn.close()
         pending_since = None

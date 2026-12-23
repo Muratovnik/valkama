@@ -18,7 +18,6 @@ import type { AlwaysChoice, SessionFamily } from '@/shared/lib/settings.ts'
 import {
   alwaysChoicesFor,
   DEFAULT_SETTINGS,
-  MAX_CUSTOM_COMMAND_LENGTH,
   placesFor,
   SESSION_FAMILIES,
   validateCustomCommand,
@@ -226,7 +225,6 @@ function selectEditor(value: string) {
           :model-value="settings.sessions[family].command"
           :label="t('open.settings.command')"
           :hint="t('open.settings.commandHint')"
-          :maxlength="MAX_CUSTOM_COMMAND_LENGTH"
           :placeholder="t('open.settings.commandPlaceholder')"
           :error="commandError(family)"
           @focusout="leaveCommand(family)"

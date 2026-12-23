@@ -20,13 +20,16 @@ import { mentionWhere } from '@/widgets/work-item-inspector/utils/mentionLines.t
 import type { MentionLine } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 
 import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
+import { unconfirmedMention } from '@/entities/work-item/utils/noticeRecipients.ts'
 
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
+  item: WorkItem
   line: MentionLine
   when: (value: string | null) => string
 }>()
@@ -38,6 +41,7 @@ const authorName = computed(() =>
     ? t('threads.you')
     : actorName(props.line.author) || t('workItem.unknownAuthor'),
 )
+const unconfirmed = computed(() => unconfirmedMention(props.item, props.line))
 const authorSession = computed(() => (props.line.byPerson ? '' : actorSession(props.line.author)))
 </script>
 
@@ -55,7 +59,10 @@ const authorSession = computed(() => (props.line.byPerson ? '' : actorSession(pr
       :session="authorSession"
       >{{ authorName }}</MetaLine
     >
-    <NoticeDelivery :receipts="line.delivery" />
+    <NoticeDelivery
+      :receipts="line.delivery"
+      :unconfirmed="unconfirmed"
+    />
     <p
       v-if="line.quote"
       v-tooltip.clipped="line.quote"

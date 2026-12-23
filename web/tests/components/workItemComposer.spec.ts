@@ -148,8 +148,38 @@ describe('WorkItemComposer description', () => {
     await preview?.trigger('click')
     expect(wrapper.get('textarea').element.closest('[inert]')).not.toBeNull()
     expect(wrapper.get('.markdown-preview strong').text()).toBe('срочно')
-    expect(wrapper.get('input').attributes('maxlength')).toBe('200')
   })
+
+  it.each([
+    ['title', 198],
+    ['description', 19_998],
+  ] as const)(
+    'creates with a %s of the allowed length whole, and holds a longer one',
+    async (name, letters) => {
+      const allowed = `🍵${'t'.repeat(letters)}Я`
+      const wrapper = mountComposer()
+      await wrapper.get('input').setValue('Ship the parser')
+      const field = wrapper.get<HTMLInputElement>(name === 'title' ? 'input' : 'textarea')
+      // The browser's own attribute would cut the text by units, unseen.
+      expect(field.attributes('maxlength')).toBeUndefined()
+      await field.setValue(`${allowed}!`)
+      expect(field.element.value).toBe(`${allowed}!`)
+      expect(field.attributes('aria-invalid')).toBe('true')
+      expect(wrapper.text()).toContain(`Shorten the text to ${String(letters + 2)} characters.`)
+      const create = wrapper.get<HTMLButtonElement>('button[type="submit"]')
+      expect(create.element.disabled).toBe(true)
+      await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+      await flushPromises()
+      expect(createWorkItem).not.toHaveBeenCalled()
+      await field.setValue(allowed)
+      expect(create.element.disabled).toBe(false)
+      await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+      await flushPromises()
+      expect(createWorkItem).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ [name]: allowed }),
+      )
+    },
+  )
 
   it('opens the unfinished description again in the write view', async () => {
     const wrapper = mountComposer()

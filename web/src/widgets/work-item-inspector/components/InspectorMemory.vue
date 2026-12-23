@@ -33,6 +33,7 @@ import type { MemoryResult, MemorySearch } from '@/shared/api/memoryApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
@@ -55,6 +56,8 @@ const emit = defineEmits<{
 
 const { t, d } = useI18n()
 
+/** The longest search, in code points. */
+const LONGEST_QUERY = 120
 const query = ref('')
 const busy = ref(false)
 // A search is busy only while the result for this query is pending.
@@ -131,7 +134,10 @@ const alreadyAttached = (entry: MemoryResult) => attachedIds.value.has(entry.ext
 const attachLabel = (entry: MemoryResult) =>
   t(alreadyAttached(entry) ? 'memory.attached' : 'memory.attach')
 const searchable = computed(
-  () => Boolean(props.projectId && query.value.trim()) && !unsupported.value,
+  () =>
+    Boolean(props.projectId && query.value.trim()) &&
+    !overLimit(query.value.trim(), LONGEST_QUERY) &&
+    !unsupported.value,
 )
 
 const defaultProject = useDefaultProject()
@@ -264,7 +270,7 @@ function when(value: string): string {
           v-model="query"
           :label="t('memory.search')"
           :describedby="searchHintId"
-          :maxlength="120"
+          :maxlength="LONGEST_QUERY"
           :disabled="busy || unsupported"
         />
         <VButton

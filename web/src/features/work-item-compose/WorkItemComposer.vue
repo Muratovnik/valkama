@@ -49,6 +49,7 @@ import { createWorkItem, planningRefusal } from '@/shared/api/planningApi.ts'
 import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
@@ -297,6 +298,8 @@ const submittable = computed(
     !titleNeeded.value &&
     !parentUnavailable.value &&
     !conditionsIssue.value &&
+    !overLimit(title.value.trim(), TEXT_LIMITS.title) &&
+    !overLimit(description.value, TEXT_LIMITS.description) &&
     !busy.value &&
     !unconfirmed.value,
 )
@@ -414,7 +417,7 @@ async function submit() {
         :label="t('workItem.title')"
         :disabled="busy"
         :describedby="titleDescription"
-        :maxlength="200"
+        :maxlength="TEXT_LIMITS.title"
         focus-on-open
       />
       <div
@@ -500,7 +503,7 @@ async function submit() {
         :label="t('workItem.description')"
         :suggest="suggest"
         :rows="3"
-        :maxlength="20000"
+        :maxlength="TEXT_LIMITS.description"
         :disabled="busy"
         @submit="submit"
       >

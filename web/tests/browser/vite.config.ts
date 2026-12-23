@@ -1,9 +1,11 @@
 import { realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 
 import base from '../../vite.config.ts'
+import { harnessPort } from './browserRun.ts'
 
 const web = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -18,6 +20,9 @@ const dependencies = realpathSync(fileURLToPath(new URL('../../node_modules', im
 // fall through to the owner's running store through the development proxy.
 export default defineConfig({
   ...base,
+  // Vite lets one dev server of a kind run per cache, and two would rewrite it under each
+  // other: two runs in one checkout each need a cache of their own.
+  cacheDir: join(web, 'test-results', String(harnessPort), 'vite'),
   server: {
     ...base.server,
     proxy: {},

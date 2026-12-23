@@ -11,6 +11,7 @@
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
@@ -42,7 +43,7 @@ onMounted(() => placeFocus(field.value?.control()))
 
 function confirm() {
   if (props.busy) return
-  if (!reason.value.trim()) {
+  if (!reason.value.trim() || overLimit(reason.value, TEXT_LIMITS.reason)) {
     asked.value = true
     placeFocus(field.value?.control())
     return
@@ -58,7 +59,7 @@ function confirm() {
       v-model="reason"
       :label="label"
       :rows="2"
-      :maxlength="400"
+      :maxlength="TEXT_LIMITS.reason"
       :disabled="busy"
       @keydown.esc.stop.prevent="emit('cancel')"
     />

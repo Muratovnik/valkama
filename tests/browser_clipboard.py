@@ -1,23 +1,30 @@
-"""Read Windows clipboard and process metadata over a gated Playwright run."""
+"""Run Playwright with a Windows clipboard of its own, apart from the person's.
+
+Windows keeps a clipboard for each window station, and the person's is in `WinSta0`. A gated
+Playwright run is started on another station, so nothing in it can read or change what the person
+copied, and what the person copies meanwhile says nothing about the run.
+"""
 
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
-from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from ctypes import wintypes
 from pathlib import Path
-from typing import Literal
 
-from server.processes import process_table, windows_handle
+_STATION_ACCESS = 0x000F037F
+_DESKTOP_ACCESS = 0x000F01FF
+# What Windows gives a desktop of `WinSta0`. Elsewhere it gives 768 KB, which browsers
+# running side by side can use up.
+_DESKTOP_HEAP_KB = 20480
+_UOI_NAME = 2
+_CREATE_UNICODE_ENVIRONMENT = 0x400
+_WAIT_TIMEOUT = 0x102
 
-Attribution = Literal["run-owned", "external", "unattributed"]
-_CLIPBOARD_OPT_IN = "VALKAMA_BROWSER_CLIPBOARD"
-_POLL_SECONDS = 0.05
 
-
-def observes(words: Sequence[str]) -> bool:
+def runs_tests(words: Sequence[str]) -> bool:
     if len(words) < 3:
         return False
     if {"--list", "--help", "-h"}.intersection(words):
@@ -35,188 +42,113 @@ def observes(words: Sequence[str]) -> bool:
     )
 
 
-class WindowsClipboard:
-    def __init__(self) -> None:
-        self.user = ctypes.WinDLL("user32", use_last_error=True)
-        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        self.user.GetClipboardSequenceNumber.argtypes = []
-        self.user.GetClipboardSequenceNumber.restype = wintypes.DWORD
-        self.user.GetClipboardOwner.argtypes = []
-        self.user.GetClipboardOwner.restype = wintypes.HWND
-        self.user.GetWindowThreadProcessId.argtypes = [
-            wintypes.HWND,
-            ctypes.POINTER(wintypes.DWORD),
-        ]
-        self.user.GetWindowThreadProcessId.restype = wintypes.DWORD
-        self.kernel.GetProcessTimes.argtypes = [
-            wintypes.HANDLE,
-            *[ctypes.POINTER(wintypes.FILETIME)] * 4,
-        ]
-        self.kernel.GetProcessTimes.restype = wintypes.BOOL
-        self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-        self.kernel.CloseHandle.restype = wintypes.BOOL
-        self.kernel.GetSystemTimePreciseAsFileTime.argtypes = [ctypes.POINTER(wintypes.FILETIME)]
-        self.kernel.GetSystemTimePreciseAsFileTime.restype = None
-
-    def sequence(self) -> int:
-        return int(self.user.GetClipboardSequenceNumber())
-
-    def owner(self) -> tuple[int, int] | None:
-        window = self.user.GetClipboardOwner()
-        if not window:
-            return None
-        pid = wintypes.DWORD()
-        thread = self.user.GetWindowThreadProcessId(window, ctypes.byref(pid))
-        return (int(window), pid.value) if thread and pid.value else None
-
-    @staticmethod
-    def _ticks(time: wintypes.FILETIME) -> int:
-        return (time.dwHighDateTime << 32) | time.dwLowDateTime
-
-    def now(self) -> int:
-        value = wintypes.FILETIME()
-        self.kernel.GetSystemTimePreciseAsFileTime(ctypes.byref(value))
-        return self._ticks(value)
-
-    def started(self, pid: int) -> int | None:
-        try:
-            handle = windows_handle(pid)
-        except OSError:
-            return None
-        try:
-            times = [wintypes.FILETIME() for _ in range(4)]
-            if self.kernel.GetProcessTimes(handle, *(ctypes.byref(time) for time in times)):
-                return self._ticks(times[0]) or None
-            return None
-        finally:
-            self.kernel.CloseHandle(handle)
-
-
-def origin(
-    pid: int,
-    root: int,
-    *,
-    root_start: int,
-    snapshot: int,
-    table: Mapping[int, tuple[int, str]],
-    started: Callable[[int], int | None],
-) -> Attribution:
-    """Follow live parent identities until the run or a process older than the run is reached."""
-    child_start = snapshot
-    while pid in table:
-        start = started(pid)
-        # A parent PID can outlive its process. Reject a newer process with that PID,
-        # including a PID that could have been reused after the snapshot started.
-        if start is None or start >= child_start:
-            break
-        if pid == root:
-            return "run-owned" if start == root_start else "unattributed"
-        if start < root_start:
-            return "external"
-        child_start = start
-        pid, _ = table[pid]
-    return "unattributed"
-
-
-def identify(
-    windows: WindowsClipboard, root: int, root_start: int | None, sequence: int
-) -> Attribution:
-    owner = windows.owner()
-    if owner is None or root_start is None:
-        return "unattributed"
-    pid = owner[1]
-    owner_start = windows.started(pid)
-    if owner_start is None:
-        return "unattributed"
-    snapshot = windows.now()
-    try:
-        processes = process_table()
-    except OSError:
-        return "unattributed"
-    source = origin(
-        pid,
-        root,
-        root_start=root_start,
-        snapshot=snapshot,
-        table=processes,
-        started=windows.started,
+class _StartupInfo(ctypes.Structure):
+    _fields_ = (
+        ("cb", wintypes.DWORD),
+        ("lpReserved", wintypes.LPWSTR),
+        ("lpDesktop", wintypes.LPWSTR),
+        ("lpTitle", wintypes.LPWSTR),
+        ("place", wintypes.DWORD * 7),
+        ("dwFlags", wintypes.DWORD),
+        ("wShowWindow", wintypes.WORD),
+        ("cbReserved2", wintypes.WORD),
+        ("lpReserved2", wintypes.LPVOID),
+        ("streams", wintypes.HANDLE * 3),
     )
-    if (
-        windows.owner() != owner
-        or windows.started(pid) != owner_start
-        or windows.sequence() != sequence
+
+
+class _ProcessInformation(ctypes.Structure):
+    _fields_ = (
+        ("process", wintypes.HANDLE),
+        ("thread", wintypes.HANDLE),
+        ("pid", wintypes.DWORD),
+        ("tid", wintypes.DWORD),
+    )
+
+
+def _done(result: object) -> None:
+    if not result:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _desktop_apart() -> str:
+    """Make a desktop on the unnamed window station; the name of both, as a process start takes it.
+
+    An unnamed station takes no privilege. Windows gives every one of a sign-in the same name, so
+    runs side by side share its clipboard. Both go when the last process on them ends.
+    """
+
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    for function in (
+        user.CreateWindowStationW,
+        user.GetProcessWindowStation,
+        user.CreateDesktopExW,
     ):
-        return "unattributed"
-    return source
-
-
-class Observation:
-    def __init__(self, sequence: int) -> None:
-        self.first = self.last = sequence
-        self.changes: Counter[Attribution] = Counter()
-        if not sequence:
-            self.changes["unattributed"] += 1
-
-    def sample(self, sequence: int, identify_owner: Callable[[int], Attribution]) -> None:
-        if sequence == self.last:
-            return
-        source = (
-            identify_owner(sequence) if self.last and sequence == self.last + 1 else "unattributed"
-        )
-        self.changes[source] += 1
-        self.last = sequence
-
-    def report(self, say: Callable[[str], None]) -> None:
-        prefix = f"Windows clipboard sequence {self.first or 'unavailable'} -> {self.last or 'unavailable'}"
-        if not self.changes:
-            say(f"{prefix}: unchanged")
-        else:
-            counts = ", ".join(
-                f"{kind}={self.changes[kind]}" for kind in ("run-owned", "external", "unattributed")
-            )
-            say(f"{prefix}: owner observations {counts}")
-
-
-def run(words: Sequence[str], environment: Mapping[str, str], say: Callable[[str], None]) -> int:
+        function.restype = wintypes.HANDLE
+    user.SetProcessWindowStation.argtypes = [wintypes.HANDLE]
+    user.GetUserObjectInformationW.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.LPDWORD,
+    ]
+    station = user.CreateWindowStationW(None, 0, _STATION_ACCESS, None)
+    _done(station)
+    name = ctypes.create_unicode_buffer(256)
+    _done(user.GetUserObjectInformationW(station, _UOI_NAME, name, ctypes.sizeof(name), None))
+    desktop = f"valkama-browser-{os.getpid()}"
+    # A desktop is made on the station of the process that asks for it.
+    home = user.GetProcessWindowStation()
+    _done(user.SetProcessWindowStation(station))
     try:
-        windows = WindowsClipboard()
-    except AttributeError, OSError:
-        say(
-            "Windows clipboard observation unavailable: check the sequence manually at the Playwright boundaries"
+        _done(
+            user.CreateDesktopExW(
+                desktop, None, None, 0, _DESKTOP_ACCESS, None, _DESKTOP_HEAP_KB, None
+            )
         )
-        code = subprocess.call(words, env=environment)
-        return code or int(environment.get(_CLIPBOARD_OPT_IN) != "1")
+    finally:
+        _done(user.SetProcessWindowStation(home))
+    return f"{name.value}\\{desktop}"
 
-    observation = Observation(windows.sequence())
-    with subprocess.Popen(words, env=environment) as child:
-        try:
-            root_start = windows.started(child.pid)
 
-            def sample() -> None:
-                observation.sample(
-                    windows.sequence(),
-                    lambda sequence: identify(windows, child.pid, root_start, sequence),
-                )
+def run(words: Sequence[str], environment: Mapping[str, str]) -> int:
+    """The exit code of `words`, run apart. `subprocess` cannot name the desktop of a process."""
 
-            while True:
-                try:
-                    code = child.wait(timeout=_POLL_SECONDS)
-                except subprocess.TimeoutExpired:
-                    sample()
-                else:
-                    break
-            sample()
-        except BaseException:
-            # Match subprocess.call: Popen's context must reap the child after cancellation,
-            # rather than wait for a long test run to complete after an observer failure.
-            child.kill()
-            raise
-    observation.report(say)
-    if not observation.first or not observation.last:
-        say(
-            "Windows clipboard sequence unavailable: check it manually at the Playwright boundaries"
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, wintypes.LPDWORD]
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    startup = _StartupInfo(cb=ctypes.sizeof(_StartupInfo), lpDesktop=_desktop_apart())
+    # Windows reads the block as sorted by name, whatever the case.
+    names = sorted(environment, key=str.upper)
+    block = "".join(f"{name}={environment[name]}\0" for name in names) + "\0"
+    child = _ProcessInformation()
+    _done(
+        kernel.CreateProcessW(
+            None,
+            ctypes.create_unicode_buffer(subprocess.list2cmdline(words)),
+            None,
+            None,
+            False,
+            _CREATE_UNICODE_ENVIRONMENT,
+            ctypes.create_unicode_buffer(block),
+            None,
+            ctypes.byref(startup),
+            ctypes.byref(child),
         )
-    if observation.changes and environment.get(_CLIPBOARD_OPT_IN) != "1":
-        say("Playwright run did not establish an unchanged Windows clipboard")
-        return code or 1
-    return code
+    )
+    kernel.CloseHandle(child.thread)
+    try:
+        # Python delivers a keyboard interrupt between two waits.
+        while kernel.WaitForSingleObject(child.process, 250) == _WAIT_TIMEOUT:
+            pass
+        code = wintypes.DWORD()
+        _done(kernel.GetExitCodeProcess(child.process, ctypes.byref(code)))
+        return code.value
+    except BaseException:
+        kernel.TerminateProcess(child.process, 1)
+        raise
+    finally:
+        kernel.CloseHandle(child.process)

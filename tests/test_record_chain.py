@@ -368,7 +368,7 @@ class ConfigurationTests(ChainCase):
     def test_release_gate_command_change_leaves_browser_evidence_valid(self) -> None:
         path = ".heavy-gate.toml"
         policy = 'project = "test"\n[[kind]]\nname = "release-check"\n'
-        self.write(path, policy + 'commands = ["python .github/relkit.pyz release prepare"]\n')
+        self.write(path, policy + 'commands = ["python tools/release.py prepare"]\n')
         self.commit("build: declare release checks")
         full = self.record("full", [BROWSER, LINT, AUDIT])
         self.write(path, policy + 'commands = ["./.github/relkit.ps1 release prepare"]\n')
@@ -1639,6 +1639,65 @@ class VitestFileTests(ChainCase):
         self.assertEqual(run_record.FAILED, self.judged(wide, failed)[0])
 
 
+class RepeatInOneRecordTests(ChainCase):
+    def failed(self, step: Step) -> Step:
+        name, argv, where, _code, _said = step
+        return (name, argv, where, 1, "")
+
+    def again(self, step: Step) -> Step:
+        name, argv, where, code, said = step
+        return (f"{name}-2", argv, where, code, said)
+
+    def test_a_later_pass_of_the_same_step_answers_for_a_failure_and_names_it(self) -> None:
+        for step in (LINT, UNIT):
+            with self.subTest(step=step[0]):
+                record = self.record(
+                    f"again-{step[0]}", [TYPOS, SUBJECTS, self.failed(step), self.again(step)]
+                )
+                code, said = self.judged(record, required=["typos"])
+                self.assertEqual(run_record.PASSED, code, said)
+                self.assertIn(f"passed in a later run of the same step: {step[0]} exit=1", said)
+
+    def test_no_other_run_answers_for_a_failure(self) -> None:
+        for case, steps in {
+            "an earlier pass": [LINT, self.failed(self.again(LINT))],
+            "a second failure": [self.failed(LINT), self.failed(self.again(LINT))],
+            "another step": [self.failed(LINT), TYPECHECK],
+            "fewer tests": [
+                self.failed(UNIT),
+                ("one", [sys.executable, "-m", "unittest", "tests.test_docs"], "", 0, ""),
+            ],
+        }.items():
+            with self.subTest(case=case):
+                record = self.record(case.replace(" ", "-"), [TYPOS, SUBJECTS, *steps])
+                code, said = self.judged(record)
+                self.assertEqual(run_record.FAILED, code, said)
+                self.assertIn("exit=1", said)
+
+
+class NotStartedTests(ChainCase):
+    def test_a_step_that_did_not_start_needs_a_pass_and_a_later_one_answers_for_it(self) -> None:
+        # What `gates` leaves when a quick step failed: the long steps hold no exit code.
+        def with_code(step: Step, code: int | None) -> Step:
+            name, argv, where, _code, _said = step
+            return (name, argv, where, code, "")  # type: ignore[return-value]
+
+        long = (AUDIT, UNIT, REPORT, NPM_TEST)
+        stopped = self.record(
+            "stopped", [TYPOS, with_code(LINT, 1), *(with_code(step, None) for step in long)]
+        )
+        self.write("web/src/App.vue", "<template>fixed</template>\n")
+        self.commit("fix(web): satisfy the linter")
+
+        code, said = self.judged(self.record("whole", [TYPOS, LINT, *long]), stopped)
+        self.assertEqual(run_record.PASSED, code, said)
+        for number, missing in enumerate(long):
+            with self.subTest(missing=missing[0]):
+                rest = [step for step in long if step is not missing]
+                newest = self.record(f"without-{number}", [TYPOS, LINT, *rest])
+                self.assertNotEqual(run_record.PASSED, self.judged(newest, stopped)[0])
+
+
 class NpmTestTests(ChainCase):
     def test_a_passed_npm_test_counts_for_the_web_steps_its_test_script_runs(self) -> None:
         # The lint:types step is the one `lint` runs, so it is covered through two scripts.
@@ -1657,6 +1716,23 @@ class NpmTestTests(ChainCase):
         code, said = self.judged(self.record("failed", [TYPOS, SUBJECTS, FAILED_NPM_TEST]), full)
         self.assertEqual(run_record.REFUSED, code, said)
         self.assertIn("step npm-run-lint reads DESIGN.md, which changed since", said)
+
+    def test_passes_of_every_script_npm_test_names_count_for_it(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, NPM_TEST])
+        self.write("DESIGN.md", "# Design\n\nA new rule.\n")
+        self.commit("docs(design): state a new rule")
+        parts = [LINT, TYPECHECK, UI_SYSTEM, LINT_DEAD]
+
+        code, said = self.judged(self.record("newest", [TYPOS, SUBJECTS, *parts]), full)
+        self.assertEqual(run_record.PASSED, code, said)
+        # The control: with any one of them missing, `npm test` is still due.
+        for number, missing in enumerate(parts):
+            with self.subTest(missing=missing[0]):
+                rest = [part for part in parts if part is not missing]
+                newest = self.record(f"rest-{number}", [TYPOS, SUBJECTS, *rest])
+                code, said = self.judged(newest, full)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("step npm-test reads DESIGN.md, which changed since", said)
 
     def test_without_a_newer_npm_test_the_web_steps_it_runs_are_refused_naming_them(self) -> None:
         full = self.record(

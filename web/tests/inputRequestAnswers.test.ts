@@ -50,6 +50,23 @@ test('refuses a value that is present but not an answer', () => {
   expect(refused).toEqual(['proceed', 'branch', 'note'])
 })
 
+test('takes a text answer and a comment up to the limit in characters, and refuses the field over it', () => {
+  const text = `🍵${'x'.repeat(7998)}Я`
+  const comment = `🍵${'x'.repeat(1998)}Я`
+  const chosen = { proceed: true, branch: 'keep' }
+  const whole = draft({ answers: { ...chosen, note: text }, comments: { branch: comment } })
+  expect(checkAnswers(fields, whole)).toMatchObject({
+    refused: [],
+    fieldNotes: { branch: comment },
+    values: { note: text },
+  })
+  const over = draft({
+    answers: { ...chosen, note: `${text}!` },
+    comments: { branch: `${comment}!` },
+  })
+  expect(checkAnswers(fields, over).refused).toEqual(['branch', 'note'])
+})
+
 test('asks for something at the first field when nothing is chosen or written, required or not', () => {
   const optional = [
     { id: 'extra', label: 'Extra', type: 'multi_choice', required: false, options: [] },

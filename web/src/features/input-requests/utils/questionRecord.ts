@@ -5,6 +5,7 @@ import {
   commentOn,
   editField,
   isShown,
+  noteTooLong,
 } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -270,7 +271,7 @@ export function recommendedAnswers(
     const found =
       status === 'pending' && entry.target.writable ? recommendation(record, original) : null
     const checked = found && checkAnswers(fields, found.draft, { list: isCommentList(entry) })
-    if (checked && !checked.refused.length)
+    if (found && checked && !checked.refused.length && !noteTooLong(found.draft))
       ready.push({ ...found, record, checked, picked: original.answers })
     else rest.push(record)
   }

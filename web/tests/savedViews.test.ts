@@ -58,6 +58,9 @@ describe('saved views', () => {
     assert.equal(saveView(views, MAIN, '   ', MINE), views)
     const long = saveView({}, MAIN, 'x'.repeat(VIEW_NAME_CHARS + 5), MINE)
     assert.equal(viewsOf(long, MAIN)[0]?.name.length, VIEW_NAME_CHARS)
+    // The bound counts characters, so sixty emoji are kept whole.
+    const cups = '🍵'.repeat(60)
+    assert.equal(viewsOf(saveView({}, MAIN, cups, MINE), MAIN)[0]?.name, cups)
   })
 
   test('applying a view returns the state it kept, which a later change of the address does not touch', () => {

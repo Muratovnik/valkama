@@ -28,6 +28,7 @@ import {
 
 import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
 import WorkReport from '@/entities/work-item/components/WorkReport.vue'
+import { unconfirmedRecipients } from '@/entities/work-item/utils/noticeRecipients.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
@@ -95,6 +96,7 @@ const flags = computed(() => [
   ...(props.fresh ? [t('threads.newReply')] : []),
   ...(hasDraft(key.value) && !formOpen.value ? [t('threads.draft')] : []),
 ])
+const unconfirmed = computed(() => unconfirmedRecipients(props.item, root.value, props.row.replies))
 function pressReply(press: Event) {
   show(key.value, 'reply', press)
 }
@@ -173,7 +175,10 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
       :key="move.eventId"
       :move="move"
     />
-    <NoticeDelivery :receipts="root.delivery" />
+    <NoticeDelivery
+      :receipts="root.delivery"
+      :unconfirmed="unconfirmed"
+    />
     <slot name="list" />
     <InspectorThreadFlags :flags="flags" />
     <InspectorEntrySteps
@@ -183,6 +188,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
     />
     <InspectorThreadReplies
       :busy="busy"
+      :item="item"
       :parent="parent"
       :replies="row.replies"
       :suggest="suggest"

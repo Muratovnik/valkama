@@ -20,7 +20,14 @@ export const summarySchema = strictObject({
 })
 
 export const deliverySchema = strictObject({
-  state: z.enum(['queue_failed', 'queue_uncertain', 'queued', 'hook_excerpt', 'hook_output']),
+  state: z.enum([
+    'wake_limit',
+    'queue_failed',
+    'queue_uncertain',
+    'queued',
+    'hook_excerpt',
+    'hook_output',
+  ]),
   client: z.enum(['claude', 'codex']),
   session: z.string().min(1).max(128),
   agent: z.string().min(1).max(128).nullable(),

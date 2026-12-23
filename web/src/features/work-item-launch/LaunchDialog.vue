@@ -214,7 +214,7 @@ function argumentError(value: string, limit: number, multiline: boolean) {
   let position = 0
   for (const character of value) {
     position++
-    if (position > limit) return t('launch.tooLong', { limit })
+    if (position > limit) return t('editor.tooLong', { limit })
     if (multiline && '\r\n\t'.includes(character)) continue
     if (/[\p{Cc}\p{Cs}]/u.test(character)) return t('launch.unsupportedCharacter', { position })
   }

@@ -13,10 +13,20 @@ import {
   isCommentList,
   requestIdentity,
 } from '@/features/input-requests/utils/requestIdentity.ts'
-import { checkAnswers, EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
+import {
+  checkAnswers,
+  EMPTY_DRAFT,
+  noteTooLong,
+} from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
-import { noteKey, notesFor, sentNotes, withNotes } from '@/entities/work-item/utils/reviewNotes.ts'
+import {
+  noteKey,
+  notesFit,
+  notesFor,
+  sentNotes,
+  withNotes,
+} from '@/entities/work-item/utils/reviewNotes.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import {
@@ -290,6 +300,8 @@ export function useRequestWrites(host: {
       return 'asked'
     }
     const draft = given.draft ?? host.draft()
+    // The comment's own field stands open over any words in it, and says why they cannot go.
+    if (action !== 'decline' && noteTooLong(draft)) return 'held'
     const checked =
       action === 'decline'
         ? null
@@ -320,7 +332,7 @@ export function useRequestWrites(host: {
           : []
       if (!rows.length) return answerInputRequest(entry, checked.values, note, parts)
       const body = withNotes(note, rows)
-      if (body.length > 8000) throw new RangeError('Review notes exceed the answer limit')
+      if (!notesFit(note, rows)) throw new RangeError('Review notes exceed the answer limit')
       return answerInputRequest(entry, checked.values, body, parts).then((result) => {
         if (
           requestIdentity(result) === requestIdentity(entry) &&
