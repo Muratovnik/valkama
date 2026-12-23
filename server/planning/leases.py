@@ -37,6 +37,13 @@ its own, and the session coming back makes it `live` again without a write. A
 session with no `ended_at` has no grace, and neither has a `failed` one, which
 only an explicit start reopens.
 
+A subagent that stopped is the one exception, and only for whoever asks. Its step
+stays its session's hold, since the session may continue the agent, so nothing here
+reads it `stale` and no sweep releases it; a write that takes, ticks or releases that
+step needs no `force` (`agent_stopped`). A claim of the whole item is not a subagent's
+to take from its session's own conversation, or from another agent still running
+(`of_another_agent`): whoever handed out a step keeps the task.
+
 An open question to the owner on the item stops the count of silence: the
 holder waits for the owner, it has not left the work. The question is the
 item's, so it stops the count for every hold on that item, its claim and its
@@ -71,7 +78,8 @@ import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from .. import utc
+from .. import sessions, utc
+from ..hooks import turns
 from . import calls, participation, questions, request_model
 
 #: How long an ended session may come back before Valkama releases its leases itself.
@@ -433,6 +441,63 @@ def held_by(found: Lease, caller: calls.Identity | None, actor: str) -> bool:
         and caller.session_id is not None
         and caller.session_id == found.session_id
     )
+
+
+def of_another_agent(found: Lease, caller: calls.Identity | None) -> bool:
+    """Whether the caller is a subagent and the lease its session's, but not its own.
+
+    The session's own conversation answers for the whole session, so it is never told
+    apart from its agents: it hands work out and takes it back. Read beside `held_by`,
+    which says the session is the holder.
+    """
+
+    return (
+        found.state != UNCONFIRMED
+        and caller is not None
+        and caller.state == calls.CONFIRMED
+        and bool(caller.agent_id)
+        and caller.session_id == found.session_id
+        and (found.agent_id or None) != caller.agent_id
+    )
+
+
+#: Whether a subagent wrote to Planning since it last stopped: a client may continue it
+#: with no new start event. A stop is kept to the second, so a call within it came before.
+_WROTE_SINCE = (
+    "SELECT 1 FROM execution_events e"  # noqa: S608 - constant text
+    " WHERE e.session_id = :session AND e.session_id IS NOT NULL"
+    f" AND e.id > {turns.arrived_before(':session', ':at')}"
+    " AND e.agent_id = :agent AND e.kind = :kind AND e.identity_state = :state"
+    " AND e.received_at > :at LIMIT 1"
+)
+
+
+def agent_stopped(conn: sqlite3.Connection, session_id: str, agent_id: str) -> bool:
+    """Whether this subagent's run ended and nothing shows that it was continued.
+
+    Read from the row its stop event ended. An agent with no such row, one whose client
+    sends no stop among them, reads as running.
+    """
+
+    row = conn.execute(
+        "SELECT status, ended_at FROM sessions WHERE id = ?",
+        (sessions.subagent_session_id(session_id, agent_id),),
+    ).fetchone()
+    if row is None or row["status"] not in _ENDED:
+        return False
+    if not row["ended_at"]:
+        return True
+    wrote = conn.execute(
+        _WROTE_SINCE,
+        {
+            "session": session_id,
+            "agent": agent_id,
+            "at": row["ended_at"],
+            "kind": calls.KIND,
+            "state": calls.CONFIRMED,
+        },
+    )
+    return wrote.fetchone() is None
 
 
 def expiry_detail(found: Lease) -> str:

@@ -190,7 +190,8 @@ unless `force`, which discards its state. [Attach check receipts or a reason to 
 **Shared items.** When agents split one item, each claims its step with
 `claim_work_item_checklist_item` before working on it and ticks it when done.
 Item and step claims are independent: a step's holder need not hold the item.
-A step's claim lapses with its session as a claim does, and Valkama releases it.
+A step's claim lapses with its session. The step of a subagent that stopped needs
+no `force` to take, tick or release; continued, that agent claims it again.
 
 **One call for several writes.** Writes to one item go in one
 `apply_work_item_changes` call, all or nothing, in the order its description
@@ -473,12 +474,11 @@ cause found from two places — fold them into one with `merge_work_items`, as
 
 ## Delegating
 
-A worker writes to its own item: it claims it, ticks its steps, attaches refs,
-writes its report as the root of its own thread and replies in that thread
-afterwards. The agent that delegated files the new items a worker reports
-and closes them, after grouping the findings by cause, so two workers' reports
-of one cause become one item. Hand one agent several items only as the
-[work model](references/work-model.md#one-agent-several-items) allows.
+Before you launch a worker, see that its task can be taken, and make its claim the
+first call of the worker's packet: [Handing out work](references/work-model.md#handing-out-work).
+A worker writes to its own item: ticks, refs, its report as the root of a thread and
+its replies there. You file and close what it reports, one item per cause. Give one agent
+several items only [as the work model allows](references/work-model.md#one-agent-several-items).
 
 A subagent without the Valkama tools writes nothing to Valkama. It returns, for
 the delegating agent to record:

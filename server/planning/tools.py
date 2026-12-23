@@ -1034,6 +1034,8 @@ TOOLS = [
         "Claim a work item",
         "Take ownership before working it. Refuses if somebody else holds it;"
         " force takes it over and records the takeover, release hands it back."
+        " A subagent is refused what its own session, or another running agent of it, holds:"
+        " handed one step, take that step; handed the whole task, send force."
         " Only a task is held: a goal or stage is refused, a task in review too (the"
         " owner's answer returns it to ready), and a closed one until it is reopened."
         " Claiming a task in a triage, deferred or ready state starts it: it moves to the"
@@ -1125,7 +1127,8 @@ TOOLS = [
         "claim_work_item_checklist_item",
         "Claim one checklist step",
         "Take one step so two agents can split an item without either inventing"
-        " a percentage. Refuses another holder's step unless force, and, as a claim of"
+        " a percentage. Refuses another holder's step unless force, though the step of a"
+        " subagent that stopped or of a lapsed session needs none, and, as a claim of"
         " the item does, every step of a goal or stage and of a task in review or closed."
         " Claiming a step of a task in a triage, deferred or ready state starts the task"
         " as claiming it would. When the last held step of an active task nobody holds"

@@ -3888,6 +3888,10 @@ def claim_work_item(
     one exception is the holding session itself: it is still the holder, and
     its own call has just counted as its heartbeat.
 
+    A subagent is not the holder of what its session's own conversation, or another
+    agent of it still running, holds (`_kept_from_agent`): it takes the step it was
+    given, and the whole task only with `force`, or once its holder released it.
+
     Nothing but a task is held, and only at work or blocked at it (`_holdable`).
     Taking an item that has not started starts it in the same write (`_starting`),
     and `start_reason` is what that transition records. Releasing an item under way
@@ -3912,7 +3916,8 @@ def claim_work_item(
         row = _expire(conn, row, lease, _lapsed_steps(conn, row, lease, settings=settings))
         lease, expired = None, True
     held = lease.holder if lease is not None else ""
-    holder = lease is not None and leases.held_by(lease, caller, actor)
+    kept = lease is not None and _kept_from_agent(conn, lease, caller)
+    holder = lease is not None and leases.held_by(lease, caller, actor) and not kept
     identity = str(row["work_item_id"])
     carried: list[str] = []
     start: _Start | None = None
@@ -3933,10 +3938,7 @@ def claim_work_item(
         start = _starting(conn, row, move_state, settings=settings)
         taking_over = lease is not None and not holder
         if taking_over and not force:
-            raise model.PlanningError(
-                f"{read_model.reference(conn, row)} is already held by {held};"
-                " pass force to take the work over"
-            )
+            raise _already_held(conn, row, held, kept)
         try:
             _hold(conn, row, label, start.updates, start.parameters)
         except model.RevisionConflictError:
@@ -3962,6 +3964,35 @@ def claim_work_item(
     if overridden:
         answer["overridden"] = overridden
     return answer
+
+
+def _kept_from_agent(
+    conn: sqlite3.Connection, lease: leases.Lease, caller: calls.Identity | None
+) -> bool:
+    """Whether the lease is held within the caller's own session by somebody still at work
+    other than the calling subagent: the conversation that launched it, or another agent."""
+
+    if not leases.of_another_agent(lease, caller):
+        return False
+    return not (
+        lease.session_id
+        and lease.agent_id
+        and leases.agent_stopped(conn, lease.session_id, lease.agent_id)
+    )
+
+
+def _already_held(
+    conn: sqlite3.Connection, row: sqlite3.Row, held: str, kept: bool
+) -> model.PlanningError:
+    """The refusal of a claim on an item `held` holds; `kept` says it is the caller's session."""
+
+    way = (
+        ", of your own session: to do one step of it, take that step with"
+        " claim_work_item_checklist_item; pass force only when the whole task was handed to you"
+        if kept
+        else "; pass force to take the work over"
+    )
+    return model.PlanningError(f"{read_model.reference(conn, row)} is already held by {held}{way}")
 
 
 def _holdable(conn: sqlite3.Connection, row: sqlite3.Row, author: str | None) -> None:
@@ -4336,13 +4367,12 @@ def _claim_lost(
 
     fresh = read_model.item_by_id(conn, str(row["work_item_id"]))
     lease = leases.lease(conn, fresh, settings=settings)
-    if lease is not None and leases.held_by(lease, calls.current(), actor):
+    caller = calls.current()
+    kept = lease is not None and _kept_from_agent(conn, lease, caller)
+    if lease is not None and leases.held_by(lease, caller, actor) and not kept:
         return read_model.present(conn, fresh, full=True, settings=settings)
     if lease is not None:
-        raise model.PlanningError(
-            f"{read_model.reference(conn, fresh)} is already held by {lease.holder};"
-            " pass force to take the work over"
-        ) from None
+        raise _already_held(conn, fresh, lease.holder, kept) from None
     raise model.RevisionConflictError(int(row["revision"]), int(fresh["revision"])) from None
 
 
@@ -4499,8 +4529,13 @@ def _expire(
     row: sqlite3.Row,
     claim: leases.Lease | None,
     steps: Mapping[str, leases.Lease],
+    *,
+    hand_back: bool = True,
 ) -> sqlite3.Row:
     """Release lapsed holds as one write of Valkama's own, and return the row after it.
+
+    `hand_back=False` leaves a task at work that nobody holds any more where it stands,
+    for a caller that takes the released step in the same write.
 
     `claim` is the item's lease to release, or None to keep it; `steps` the
     claimed steps to release, by id. The only path an expiry takes, for the
@@ -4552,7 +4587,8 @@ def _expire(
                 step["text"][: model.STEP_DETAIL_LIMIT],
                 leases.EXPIRY_AUTHOR,
             )
-        _hand_back(conn, identity, leases.EXPIRY_AUTHOR, reason)
+        if hand_back:
+            _hand_back(conn, identity, leases.EXPIRY_AUTHOR, reason)
         waiting.recover(
             conn, [(lease.session_id, identity) for lease in gone if lease.session_id is not None]
         )
@@ -4837,7 +4873,7 @@ def set_checklist(
         same = {**match, "text": step["text"]}
         if step["done"] and not match["done"]:
             held = match["claimed_by"]
-            theirs = bool(held) and held not in (label, model.actor(author))
+            theirs = _step_of_another(conn, held, author)
             # The tick's own guard: completing a step someone else holds is
             # theirs to do, whichever write sends it.
             if theirs and not force:
@@ -5254,6 +5290,22 @@ def record_overrides(
     return names
 
 
+def _step_of_another(conn: sqlite3.Connection, held: str, author: str | None) -> bool:
+    """Whether a step claimed by `held` is someone else's work, which only `force` carries.
+
+    A step held under the caller's signature is the caller's too: that is how every step
+    was held before a session could hold one. A step of a subagent that stopped is
+    nobody's work until the agent writes again, though its session still holds it.
+    """
+
+    if not held or held in (calls.holder(author), model.actor(author)):
+        return False
+    session, agent = calls.holder_ids(held) or (None, None)
+    if session is None or agent is None:
+        return True
+    return not leases.agent_stopped(conn, calls.labelled_session(conn, session), agent)
+
+
 @_marked
 def claim_checklist_item(
     conn: sqlite3.Connection,
@@ -5272,6 +5324,10 @@ def claim_checklist_item(
     started starts it in the same write, as a claim of the item does. Releasing the
     last claimed step of a task at work that nobody else holds puts it back in the
     queue (`_settle`).
+
+    A step whose holder's lease is abandoned is released first, as `claim_work_item`
+    releases an item's, and one of a subagent that stopped is anybody's to take or
+    release (`_step_of_another`): neither needs `force`, and neither is an override.
     """
 
     row = _row_for_write(conn, reference, expected_revision)
@@ -5281,25 +5337,36 @@ def claim_checklist_item(
     step = _step(steps, item_id, conn, row)
     label = calls.holder(author)
     held = step["claimed_by"]
-    # A step held under the caller's signature is the caller's too: that is how
-    # every step was held before a session could hold one.
-    mine = held in (label, model.actor(author))
+    # A step held under the caller's signature is the caller's too (`_step_of_another`).
+    others = bool(held) and held not in (label, model.actor(author))
     carried: list[str] = []
     start = _Start([], [])
     settings = participation.load(conn)
+    if others:
+        lease = leases.of_step(conn, row, held, settings=settings)
+        if leases.abandoned(lease) and not _calling(lease, calls.confirmed_session()):
+            row = _expire(conn, row, None, {str(step["id"]): lease}, hand_back=release)
+            if release:
+                # The hold this release named is already gone, released above.
+                return read_model.present(conn, row, full=True, settings=settings)
+            steps = model.checklist(row["checklist"])
+            step = _step(steps, step["id"], conn, row)
+            held, others = "", False
+    theirs = _step_of_another(conn, held, author)
     if release:
-        if held and not mine:
+        if theirs:
             if not force:
                 raise model.PlanningError(f"that step is held by {held}, not by you")
             carried.append("checklist_claim")
         step["claimed_by"] = ""
         action = "checklist_released"
-    elif held and not mine:
-        if not force:
+    elif others:
+        if theirs and not force:
             raise model.PlanningError(
                 f"that step is already held by {held}; pass force to take it over"
             )
-        carried.append("checklist_claim")
+        if theirs:
+            carried.append("checklist_claim")
         step["claimed_by"] = label
         action = "checklist_taken_over"
     else:
@@ -5347,7 +5414,7 @@ def tick_checklist_item(
     steps = model.checklist(row["checklist"])
     step = _step(steps, item_id, conn, row)
     label = calls.holder(author)
-    theirs = bool(step["claimed_by"]) and step["claimed_by"] not in (label, model.actor(author))
+    theirs = _step_of_another(conn, step["claimed_by"], author)
     if theirs and not force:
         raise model.PlanningError(
             f"that step is claimed by {step['claimed_by']}; pass force to complete it anyway"

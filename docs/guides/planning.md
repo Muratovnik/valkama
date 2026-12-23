@@ -227,13 +227,16 @@ session was proved, which is also how every older claim and every claim made in
 the browser reads. An `unconfirmed` claim lapses after that many days without an event
 on the item, the owner's own included. An open question to the owner on the item
 stops both counts. Another session needs `force` to take a live claim, even when
-it signs with the same author. A stale claim is released by whoever meets it
+it signs with the same author. So does a subagent, to take the whole task its own
+session holds: a worker that was handed one step claims that step, and the session
+keeps the task. A stale claim is released by whoever meets it
 next, or by the
 [planning sweep](../connection-contract.md#the-planning-sweep) a running server
 repeats every ten minutes, and taking it over needs no `force`; the history
 shows the expiry as a `released` event by `valkama`, and the claimed steps of
 that session go with it. A checklist step's claim lapses with its session the
-same way. The board marks stale claims, and the inspector shows the lease
+same way. When a subagent stops, the step it held may be taken, ticked or released
+without `force`; if the agent is continued, it claims the step again. The board marks stale claims, and the inspector shows the lease
 and when it expires. The exact rules are in
 [the connection contract](../connection-contract.md#claims-are-leases).
 
