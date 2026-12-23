@@ -1,8 +1,8 @@
 """Run the gates, or a server, inside a throwaway profile.
 
     python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty] [--keep-going]
-    python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE]] [--build]
-        [-- COMMAND ...]
+    python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE] | --no-registry]
+        [--build] [-- COMMAND ...]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
     python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
     python tests/isolated.py stop --out DIR
@@ -81,6 +81,12 @@ the whole profile goes when the server stops or fails. One process owns that:
 process handle, so it cannot stop a process that merely reused the number, and
 it cleans up when the server dies with nobody watching. Its ready record
 in `serve.json` includes the UTC time when the copy finished (`store_copied_at`).
+
+Without a copy the profile gets an empty project registry, by the product's own
+`projects upgrade`, and with `--seed` the project of the sample space in it. Without a
+registry the board said the project list could not be read, `/open/<number>` answered
+503, and a caller who then ran `projects add` by hand wrote into the real one.
+`--no-registry` leaves it out, to look at that refusal.
 
 A build serves a store only at its own schema, so a copy of a store Valkama 2.9
 left is first carried there by the transition's own commands, `projects upgrade`,
@@ -932,6 +938,37 @@ def migration_steps(home: Path, generation: str = "2.9") -> list[tuple[str, ...]
     ]
 
 
+def _product_command(home: Path, logs: Path, on: str, *arguments: str) -> None:
+    """Run one `valkama` command in the profile; a failed one stops the start, naming its log.
+
+    `on` says what it works on, `store copy` or `new profile`, for the message and the log.
+    """
+
+    name = "-".join(arguments[:2])
+    log = logs / f"{on.split()[-1]}-{name}.log"
+    run = Run(name, [sys.executable, "valkama.py", *arguments], ROOT)
+    code = _run_step(run, log, isolated_environment(home))
+    if code != 0:
+        raise ServeError(
+            f"`valkama {' '.join(arguments[:2])}` on the {on} exited with code"
+            f" {code}: {_tail(log)}; see {log}"
+        )
+
+
+def register_seed(home: Path, logs: Path) -> None:
+    """Register the project of the space `isolated_seed.py` made, bound to that space."""
+
+    project, space = "demo", "DEMO"
+    root = home / "projects" / project
+    root.mkdir(parents=True)
+    _product_command(
+        home, logs, "new profile", "projects", "add", project, "--name", "Demo", "--root", str(root)
+    )
+    _product_command(
+        home, logs, "new profile", "projects", "bind", project, "--space", space, "--default"
+    )
+
+
 def migrate_copy(home: Path, logs: Path) -> bool:
     """Carry a copy Valkama 2.9 or 3.0 left to this build's schema, as the transition does;
     whether it ran.
@@ -950,17 +987,8 @@ def migrate_copy(home: Path, logs: Path) -> bool:
         return False
     if generation not in ("2.9", "3.0"):
         return False
-    environment = isolated_environment(home)
     for arguments in migration_steps(home, generation):
-        name = "-".join(arguments[:2])
-        log = logs / f"copy-{name}.log"
-        run = Run(name, [sys.executable, "valkama.py", *arguments], ROOT)
-        code = _run_step(run, log, environment)
-        if code != 0:
-            raise ServeError(
-                f"`valkama {' '.join(arguments[:2])}` on the store copy exited with code"
-                f" {code}: {_tail(log)}; see {log}"
-            )
+        _product_command(home, logs, "store copy", *arguments)
     return True
 
 
@@ -979,6 +1007,7 @@ def supervise(
     registry: Sequence[Path] | None = None,
     *,
     seed: bool = False,
+    bare: bool = False,
     bundle: Path | None = None,
     until: int | None = None,
 ) -> None:
@@ -988,7 +1017,8 @@ def supervise(
     `~/.valkama/config.json`: the caller's `VALKAMA_*` never reach the server.
     `registry` names the project registry's files a store copy brings along; with
     none named, it is the one this process's environment names (`registry_named`),
-    which is the environment `start` was given. `bundle` is served in place of
+    which is the environment `start` was given. A stand with no copy gets an empty
+    registry of its own unless it is `bare`. `bundle` is served in place of
     `web/dist`. With `until`, the stand also ends once the process of that number has.
     """
 
@@ -1011,6 +1041,8 @@ def supervise(
             copy_home_store(source, home, registry_named() if registry is None else registry)
             copied["store_copied_at"] = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
             migrate_copy(home, out / LOGS)
+        elif not bare:
+            _product_command(home, out / LOGS, "new profile", "projects", "upgrade")
         environment = isolated_environment(home)
         if seed:
             with (out / LOGS / "seed.log").open("wb") as output:
@@ -1030,6 +1062,7 @@ def supervise(
                 )
             if seeded.returncode:
                 raise ServeError(f"browser fixture exited with {seeded.returncode}; see seed.log")
+            register_seed(home, out / LOGS)
         argv = command or _serve_command(bundle)
         with log.open("wb") as output:
             # A tree `stop_process_tree` ends whole: on Windows a Job Object, which
@@ -1124,6 +1157,7 @@ def start(
     *,
     registry: Sequence[Path] | None = None,
     seed: bool = False,
+    bare: bool = False,
     bundle: Path | None = None,
     until: int | None = None,
 ) -> int:
@@ -1150,6 +1184,8 @@ def start(
             argv += ["--registry", str(found)]
     if seed:
         argv.append("--seed")
+    if bare:
+        argv.append("--no-registry")
     if bundle is not None:
         argv += ["--bundle", str(bundle)]
     if until is not None:
@@ -1611,6 +1647,11 @@ def _parser() -> argparse.ArgumentParser:
     serve_data = serve_command.add_mutually_exclusive_group()
     serve_data.add_argument("--seed", action="store_true", help="populate an isolated demo store")
     serve_data.add_argument(
+        "--no-registry",
+        action="store_true",
+        help="leave out the project registry, as an installation that never made one",
+    )
+    serve_data.add_argument(
         "--store-copy",
         nargs="?",
         const="",
@@ -1658,6 +1699,7 @@ def _parser() -> argparse.ArgumentParser:
     supervise_data = supervise_command.add_mutually_exclusive_group()
     supervise_data.add_argument("--store-copy")
     supervise_data.add_argument("--seed", action="store_true")
+    supervise_data.add_argument("--no-registry", action="store_true")
     supervise_command.add_argument("--bundle", type=Path)
     supervise_command.add_argument("--until", type=int)
     supervise_command.add_argument("--config", type=Path)
@@ -1720,6 +1762,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             config=options.config,
             registry=options.registry,
             seed=options.seed,
+            bare=options.no_registry,
             bundle=options.bundle,
             until=options.until,
         )
@@ -1754,6 +1797,7 @@ def serve(
         source,
         registry=registry_files() if source is not None else (),
         seed=options.seed,
+        bare=options.no_registry,
         bundle=bundle,
         until=os.getpid() if check else None,
     )

@@ -175,7 +175,10 @@ defect stands at the next mark, period or width.
 
 For a browser check that needs reproducible data, use `serve --seed` in place
 of `serve --store-copy`. The disposable store contains a `DEMO` Planning space,
-threaded comments, questions in each status and a named quota account.
+threaded comments, questions in each status and a named quota account, and the
+stand's own project registry its project `demo`. A stand with no data has an empty
+registry; `--no-registry` leaves it out, to check what an installation without one says.
+Never run `valkama projects add` for a stand by hand: it writes into the real registry.
 
 semgrep is the only dataflow analysis here: ruff matches patterns, semgrep
 follows a tainted value through a function. It reads the Python server alone,

@@ -2000,6 +2000,29 @@ class ThroughTheCommandTests(Workspace):
                 _, said = quietly(isolated.main, ["serve", "--out", str(self.out)])
                 self.assertEqual(warned, "ends everything it started" in said)
 
+    def test_a_stand_without_a_copy_has_a_registry_of_its_own(self) -> None:
+        served = self.serve()
+
+        found = self.get_json(served["port"], "/api/planning/projects")
+        self.assertEqual("available", found["registry"]["status"])
+        self.assertEqual([], found["projects"])
+        self.assertEqual([], files_under(self.real))
+
+    def test_the_sample_space_has_its_project_and_its_cards_open(self) -> None:
+        served = self.serve("--seed")
+
+        found = self.get_json(served["port"], "/api/planning/projects")
+        self.assertEqual(["demo"], [project["project_id"] for project in found["projects"]])
+        self.assertEqual("DEMO", found["projects"][0]["space"]["space_key"])
+        self.assertEqual(302, self.get(served["port"], "/open/DEMO-1?in=browser"))
+        self.assertEqual([], files_under(self.real))
+
+    def test_no_registry_keeps_the_refusal_of_an_installation_without_one(self) -> None:
+        served = self.serve("--no-registry")
+
+        found = self.get_json(served["port"], "/api/planning/projects")
+        self.assertEqual("absent", found["registry"]["status"])
+
     def get_json(self, port: int, path: str) -> dict:
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         try:
