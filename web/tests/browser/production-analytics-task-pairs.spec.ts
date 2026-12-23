@@ -124,6 +124,19 @@ for (const locale of ['en', 'ru'] as const)
 async function rowsOf(page: Page, name: string, row: string) {
   return page.evaluate(
     ([nameSelector, rowSelector]) => {
+      // The letters themselves: a pair's parts are boxes a line tall, a plain name's are not.
+      // Evaluated in the page, where a helper of the module would not be in scope.
+      // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
+      const lettersTop = (element: Element) => {
+        const range = document.createRange()
+        const letters = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        const tops: number[] = []
+        while (letters.nextNode()) {
+          range.selectNodeContents(letters.currentNode)
+          for (const rect of range.getClientRects()) if (rect.width > 0) tops.push(rect.top)
+        }
+        return Math.min(...tops)
+      }
       const rows = new Map<
         number,
         { content: number; press: number | null; text: string; words: number }[]
@@ -132,8 +145,6 @@ async function rowsOf(page: Page, name: string, row: string) {
         const around = element.closest(rowSelector)
         if (!around) throw new Error(`${nameSelector} stands in no ${rowSelector}`)
         const line = Math.round(around.getBoundingClientRect().top)
-        const range = document.createRange()
-        range.selectNodeContents(element)
         const box = element.getBoundingClientRect()
         const style = getComputedStyle(element)
         let content = box.height
@@ -146,7 +157,7 @@ async function rowsOf(page: Page, name: string, row: string) {
           content -= Number.parseFloat(style[side])
         const found = rows.get(line) ?? []
         // To the hundredth of a pixel, as the page lays it out.
-        const top = range.getBoundingClientRect().top
+        const top = lettersTop(element)
         found.push({
           content: Math.round(content * 100) / 100,
           press: element.matches('a[href], button') ? Math.round(box.height * 100) / 100 : null,

@@ -74,8 +74,8 @@ for (const [height, overflow, target] of [
     expect(at.scroll, 'the table scrolls up and down by a sliver').toBe(0)
   })
 
-// The workspace tabs also put the original 750px window more than a row short.
-for (const height of [750, 600])
+// The highest window whose table is over its hold by more than a row, and a much lower one.
+for (const height of [700, 600])
   test(`at 1280×${height} a table taller than its hold by more than a row scrolls by more than one`, async ({
     page,
   }, info) => {

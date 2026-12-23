@@ -46,7 +46,12 @@ const recordLine = (list: Locator) =>
     if (!line || !text) throw new Error('The record has no line')
     const range = document.createRange()
     range.selectNodeContents(text)
-    const lines = [...range.getClientRects()].filter((rect) => rect.width > 0)
+    // A range is as tall as the letters' box: the line they stand on has the rest of its
+    // leading over and under it.
+    const leading = Number.parseFloat(getComputedStyle(words).lineHeight)
+    const lines = [...range.getClientRects()]
+      .filter((rect) => rect.width > 0)
+      .map((rect) => new DOMRect(rect.x, rect.y + (rect.height - leading) / 2, rect.width, leading))
     const change = line.querySelector('.comment-list-change')?.getBoundingClientRect() ?? null
     // This body is serialized and evaluated in the page, so a module-scope
     // helper would not be in scope here.
