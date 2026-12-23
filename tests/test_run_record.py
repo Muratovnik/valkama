@@ -21,7 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import git_worktrees, processes, store_lock
-from tests import heavy_gate, isolated, legacy_lock, run_record, run_record_wait
+from tests import heavy_gate, isolated, legacy_lock, ready_tree, run_record, run_record_wait
 from windows import release
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +48,12 @@ class ProgramPathTests(unittest.TestCase):
 
 
 class TreeCase(unittest.TestCase):
+    """A repository and its second worktree of the test's own: a copy of what `prepare` makes.
+
+    A subclass that needs more in them extends `prepare`, not `setUp`: `prepare` runs once in
+    a process for all the tests that share it, so it leaves nothing but files and commits.
+    """
+
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(prefix="vk-record-", ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
@@ -63,13 +69,25 @@ class TreeCase(unittest.TestCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
-        self.repo = self.root / "repo"
+        own = self.root
+        ready_tree.copy_for(self, type(self).prepare, self._make, own)
+        self._place(own)
+
+    def _place(self, root: Path) -> None:
+        self.root, self.repo, self.other = root, root / "repo", root / "other"
+
+    def _make(self, root: Path) -> None:
+        self._place(root)
+        self.prepare()
+
+    def prepare(self) -> None:
+        """Make the repository and its second worktree, in `self.repo` and `self.other`."""
+
         self.repo.mkdir()
         self.git("init", "-b", "main")
         self.write("server/app.py", "print('one')\n")
         self.write(".gitignore", "/tmp/\n")
         self.commit("feat: the first commit")
-        self.other = self.root / "other"
         self.git("worktree", "add", "-b", "other", str(self.other))
 
     def git(self, *arguments: str, cwd: Path | None = None) -> str:

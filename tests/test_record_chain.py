@@ -138,6 +138,12 @@ def stand_in(_top: str) -> record_chain.Reach:
 class ChainCase(test_run_record.TreeCase):
     def setUp(self) -> None:
         super().setUp()
+        reach = mock.patch.object(record_chain, "reach_for", side_effect=stand_in)
+        reach.start()
+        self.addCleanup(reach.stop)
+
+    def prepare(self) -> None:
+        super().prepare()
         self.write("web/src/App.vue", "<template>one</template>\n")
         self.write("web/scripts/tokens.mjs", "const source = { file: 'DESIGN.md' }\n")
         self.write("web/package.json", json.dumps(PACKAGE, indent=2) + "\n")
@@ -148,9 +154,6 @@ class ChainCase(test_run_record.TreeCase):
         self.commit("feat: the web and the documents")
         self.git("-C", str(self.other), "merge", "-q", "main")
         self.specs(["production-one.spec.ts", "production-two.spec.ts"])
-        reach = mock.patch.object(record_chain, "reach_for", side_effect=stand_in)
-        reach.start()
-        self.addCleanup(reach.stop)
 
     def specs(self, names: Iterable[str], tree: Path | None = None) -> None:
         listed = (tree or self.repo) / "tmp" / "specs.txt"
@@ -209,8 +212,8 @@ class ChainCase(test_run_record.TreeCase):
 
 
 class ReleaseCheckTests(ChainCase):
-    def setUp(self) -> None:
-        super().setUp()
+    def prepare(self) -> None:
+        super().prepare()
         self.write("tests/test_app.py", "# first\n")
         self.write("desktop/package.json", "{}")
         self.write("windows/release.py", "# gate runner\n")
@@ -222,6 +225,9 @@ class ReleaseCheckTests(ChainCase):
             ),
         )
         self.commit("test: release inputs")
+
+    def setUp(self) -> None:
+        super().setUp()
         self.calls: list[str] = []
         self.runtime = {"node": "v24", "npm": "11"}
         versions = mock.patch.object(
@@ -609,8 +615,8 @@ class SuiteCase(ChainCase):
     """A suite of three specs, two helpers some of them import, the configuration and a helper
     it loads, a web unit test and a fixture."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    def prepare(self) -> None:
+        super().prepare()
         self.write(
             "web/playwright.config.ts",
             "import { appPort } from './tests/browser/browserRun.ts'\n"
@@ -1446,8 +1452,8 @@ class ServerSpecTests(ChainCase):
     """The specs of the `server` project run against the real server, and no other spec does,
     so a change of the server is an input of those specs alone, in a run that ran them."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    def prepare(self) -> None:
+        super().prepare()
         self.write(f"web/tests/browser/{FOUR}", "test('four')\n")
         for path in (*SERVER_INPUTS, SPEC_READ):
             self.write(path, "// one\n")
@@ -1576,11 +1582,12 @@ class ServerSpecTests(ChainCase):
 
 
 class VitestFileTests(ChainCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.first = "tests/first.test.ts"
-        self.second = "tests/components/more.spec.ts"
-        self.third = "tests/third.test.mts"
+    first = "tests/first.test.ts"
+    second = "tests/components/more.spec.ts"
+    third = "tests/third.test.mts"
+
+    def prepare(self) -> None:
+        super().prepare()
         for name in (self.first, self.second, self.third):
             self.write("web/" + name, "test('one')\n")
         self.commit("test(web): add unit files")
@@ -1810,8 +1817,8 @@ NOT_DESKTOP_INPUTS = (
 class DesktopTests(ChainCase):
     """The desktop package's `npm test` reads its own directory and the files it names outside."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    def prepare(self) -> None:
+        super().prepare()
         for path in (*DESKTOP_INPUTS, *NOT_DESKTOP_INPUTS):
             if not (self.repo / path).exists():
                 self.write(path, "// one\n")
