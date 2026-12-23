@@ -542,9 +542,15 @@ class ReleaseToolchainTests(unittest.TestCase):
             [
                 (("ci",), copy / "web"),
                 (("ci",), copy / "desktop"),
-                (("test",), copy / "web"),
-                (("run", "build"), copy / "web"),
                 (("test",), copy / "desktop"),
+                (("run", "check:tokens"), copy / "web"),
+                (("run", "lint:dup"), copy / "web"),
+                (("run", "lint:dead"), copy / "web"),
+                (("run", "check:ui-system"), copy / "web"),
+                (("run", "typecheck"), copy / "web"),
+                (("run", "lint"), copy / "web"),
+                (("run", "test:unit"), copy / "web"),
+                (("run", "build"), copy / "web"),
             ],
             npm,
         )
@@ -729,7 +735,7 @@ class ReleaseToolchainTests(unittest.TestCase):
                     for call in stages.calls
                     if call.args[0][0] == release.NPM
                 ]
-                self.assertEqual(5, len(npm))
+                self.assertEqual(11, len(npm))
                 for cwd in npm:
                     self.assertTrue(cwd.is_relative_to(self.temporary), cwd)
                     self.assertFalse(cwd.is_relative_to(checkout.resolve()), cwd)

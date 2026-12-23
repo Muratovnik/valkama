@@ -248,6 +248,14 @@ browser runs. This step belongs to the integrator after merging the sources.
 venv in one call: only the child sees the redirected `HOME`, `USERPROFILE`,
 `LOCALAPPDATA`, `APPDATA` and `VALKAMA_DB`, and every step's exit code counts.
 `--only python` is the Python half; `--owner` is the audit with the owner policy.
+The quick steps run first, the long ones, from the history audit on, after them.
+When a quick step fails, the other quick ones still run, so one run names all of
+their failures, and the long ones do not start: the summary names them as not
+run and the record holds each without an exit code, so no chain takes it as
+passed. `--keep-going` runs the long steps all the same; it is worth its time when
+you expect a second, unrelated failure in the suite. `--only quick` is the quick
+steps alone, for a merged head before the web bundle is prepared.
+Do not start the browser suite on a head whose gates failed.
 Its steps and the stages of `windows/release.py check` are one list, `STAGES` in
 `windows/release.py`, each stage marked with the runners that run it: change a
 gate there, and the `AGENTS.md` list with it, never in one runner alone.
@@ -301,7 +309,8 @@ read as a module it ran, so its record stands for none of them, and a whole-suit
 step a change touched through one stays refused until a record runs that module.
 A passed `npm test` in `web/` counts for the web steps its `test`
 script runs, including those the scripts it runs reach, so a touched one of them
-needs no run of its own. The same step is the same words in the same directory, for
+needs no run of its own. Passes of every script `test` names, as `gates` runs them,
+count for `npm test` the same way. The same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
 own `tests/run_record.py`. Reuse a passing step on the integrated head when its
@@ -392,7 +401,7 @@ the gate there and the command in the copy.
 Targeted runs take no lease — a unittest module, subpackage, `-p` or `-k`,
 Vitest given files or `-t` — nor do the light gate steps, and `npm test` with no
 Python says so and runs without one. What a holder starts runs under its lease:
-`gates` runs `unittest` under one, whose wait opens its log, and `npm test`'s is
+`gates` runs `unittest` under one, whose wait opens its log, and Vitest's is
 in `logs/web-test.log`. The gate says on stderr what it admitted:
 
 ```text

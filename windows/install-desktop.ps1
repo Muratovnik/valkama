@@ -68,6 +68,19 @@ $Installer = Join-Path $ReleaseRoot "$CurrentProduct Setup $($package.version).e
 $StagedExe = Join-Path $ReleaseRoot "win-unpacked" "$CurrentProduct.exe"
 $InstalledExe = Join-Path $ProgramsRoot $CurrentDirectory "$CurrentProduct.exe"
 
+# With input redirected, PowerShell repeats a prompt whose answer it does not
+# know, and at the end of the input fails with a bare null reference. The keys it
+# knows follow the display language: N is no answer to a Russian prompt.
+function Confirm-Step([string]$Target, [string]$Action) {
+    try { return $PSCmdlet.ShouldProcess($Target, $Action) }
+    catch [NullReferenceException] {
+        if (-not [Console]::IsInputRedirected) { throw }
+        throw [InvalidOperationException]::new(
+            "No answer to the confirmation '$Action' for $Target -- the input ended without a key" +
+            " the prompt offers in $((Get-UICulture).Name). Answer it in a console window.", $_.Exception)
+    }
+}
+
 function Write-Step([string]$Message) {
     Write-Host "==> $Message"
 }
@@ -420,7 +433,7 @@ Write-Step "Product: $CurrentProduct $($package.version)  ->  $InstalledExe"
 
 $buildStarted = $null
 if ($Build) {
-    if ($PSCmdlet.ShouldProcess($DesktopRoot, "npm run dist")) {
+    if (Confirm-Step $DesktopRoot "npm run dist") {
         Write-Step "Building the installer"
         Push-Location -LiteralPath $DesktopRoot
         try {
@@ -459,7 +472,7 @@ foreach ($copy in $current) {
 }
 
 foreach ($copy in $stale) {
-    if (-not $PSCmdlet.ShouldProcess($copy.DisplayName, "stop this copy and uninstall it with its shortcut")) {
+    if (-not (Confirm-Step $copy.DisplayName "stop this copy and uninstall it with its shortcut")) {
         if ($WhatIfPreference) { continue }
         throw "Removal declined: $($copy.DisplayName)"
     }
@@ -478,7 +491,7 @@ foreach ($copy in $stale) {
 }
 
 Write-Step "Installing $CurrentProduct $($package.version)"
-if ($PSCmdlet.ShouldProcess($Installer, "run silently")) {
+if (Confirm-Step $Installer "run silently") {
     Assert-Destination $current
     if ((Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash -ne $verified.installer) {
         throw "Installer changed before setup"

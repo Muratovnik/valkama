@@ -1639,6 +1639,29 @@ class VitestFileTests(ChainCase):
         self.assertEqual(run_record.FAILED, self.judged(wide, failed)[0])
 
 
+class NotStartedTests(ChainCase):
+    def test_a_step_that_did_not_start_needs_a_pass_and_a_later_one_answers_for_it(self) -> None:
+        # What `gates` leaves when a quick step failed: the long steps hold no exit code.
+        def with_code(step: Step, code: int | None) -> Step:
+            name, argv, where, _code, _said = step
+            return (name, argv, where, code, "")  # type: ignore[return-value]
+
+        long = (AUDIT, UNIT, REPORT, NPM_TEST)
+        stopped = self.record(
+            "stopped", [TYPOS, with_code(LINT, 1), *(with_code(step, None) for step in long)]
+        )
+        self.write("web/src/App.vue", "<template>fixed</template>\n")
+        self.commit("fix(web): satisfy the linter")
+
+        code, said = self.judged(self.record("whole", [TYPOS, LINT, *long]), stopped)
+        self.assertEqual(run_record.PASSED, code, said)
+        for number, missing in enumerate(long):
+            with self.subTest(missing=missing[0]):
+                rest = [step for step in long if step is not missing]
+                newest = self.record(f"without-{number}", [TYPOS, LINT, *rest])
+                self.assertNotEqual(run_record.PASSED, self.judged(newest, stopped)[0])
+
+
 class NpmTestTests(ChainCase):
     def test_a_passed_npm_test_counts_for_the_web_steps_its_test_script_runs(self) -> None:
         # The lint:types step is the one `lint` runs, so it is covered through two scripts.
@@ -1657,6 +1680,23 @@ class NpmTestTests(ChainCase):
         code, said = self.judged(self.record("failed", [TYPOS, SUBJECTS, FAILED_NPM_TEST]), full)
         self.assertEqual(run_record.REFUSED, code, said)
         self.assertIn("step npm-run-lint reads DESIGN.md, which changed since", said)
+
+    def test_passes_of_every_script_npm_test_names_count_for_it(self) -> None:
+        full = self.record("full", [TYPOS, SUBJECTS, NPM_TEST])
+        self.write("DESIGN.md", "# Design\n\nA new rule.\n")
+        self.commit("docs(design): state a new rule")
+        parts = [LINT, TYPECHECK, UI_SYSTEM, LINT_DEAD]
+
+        code, said = self.judged(self.record("newest", [TYPOS, SUBJECTS, *parts]), full)
+        self.assertEqual(run_record.PASSED, code, said)
+        # The control: with any one of them missing, `npm test` is still due.
+        for number, missing in enumerate(parts):
+            with self.subTest(missing=missing[0]):
+                rest = [part for part in parts if part is not missing]
+                newest = self.record(f"rest-{number}", [TYPOS, SUBJECTS, *rest])
+                code, said = self.judged(newest, full)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("step npm-test reads DESIGN.md, which changed since", said)
 
     def test_without_a_newer_npm_test_the_web_steps_it_runs_are_refused_naming_them(self) -> None:
         full = self.record(
