@@ -18,6 +18,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from tests.step_command import unwrapped
 from windows import release
 
 
@@ -147,10 +148,7 @@ def observe(
     """Bind the evidence to this step, even when it joins a much older record."""
 
     evidence: dict[str, object] = {}
-    if "--" in argv and any(
-        Path(word).name == "heavy_gate.py" for word in argv[: argv.index("--")]
-    ):
-        argv = argv[argv.index("--") + 1 :]
+    argv = unwrapped(argv).argv
     if not argv or not any(
         Path(word).name in {"unittest", "parallel.py", "affected.py"} for word in argv[1:]
     ):

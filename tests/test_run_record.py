@@ -462,6 +462,43 @@ class RunTests(TreeCase):
         self.assertEqual(run_record.FAILED, code, said)
         self.assertIn("; failed: unit, unit-2; ran: ", said)
 
+    def test_a_wrapper_of_the_gate_changes_neither_the_name_nor_the_program_a_record_keeps(
+        self,
+    ) -> None:
+        # The gate's own part here is a script of its name that starts the command after `--`.
+        gate = self.repo / "tmp" / "heavy_gate.py"
+        gate.parent.mkdir(parents=True)
+        gate.write_text(
+            "import subprocess, sys\n"
+            "raise SystemExit(subprocess.call(sys.argv[sys.argv.index('--') + 1 :]))\n",
+            encoding="utf-8",
+        )
+        wrapper = ("python", str(gate), "quiet", "--")
+        self.assertEqual(0, self.ran(*wrapper, "python", "-m", "platform")[0])
+        entry = self.recorded()["steps"][0]
+        self.assertEqual("python--m-platform", entry["name"])
+        self.assertEqual(
+            [sys.executable, str(gate), "quiet", "--", sys.executable, "-m", "platform"],
+            entry["argv"],
+        )
+
+    def test_a_command_the_chain_cannot_read_is_told_before_it_starts(self) -> None:
+        real = isolated._run_step
+        said_first: list[str] = []
+
+        def step(run: isolated.Run, log: Path, environment: Mapping[str, str]) -> int:
+            said_first.append(str(sys.stdout.getvalue()))  # type: ignore[attr-defined]
+            return real(run, log, environment)
+
+        with mock.patch.object(isolated, "_run_step", side_effect=step):
+            self.ran("python", "tests/heavy_gate.py", "run", "--new-flag", "--", "typos")
+            self.ran("python", "-c", "pass")
+            self.ran("python", "tests/affected.py", "HEAD~1..HEAD")
+            self.ran("python", "tests/commit_subjects.py")
+        self.assertIn("is not a form of the heavy-process gate the chain reads", said_first[0])
+        self.assertIn("no rule of the chain says what this command reads", said_first[1])
+        self.assertEqual(["", ""], said_first[2:])
+
     def test_a_new_record_starts_when_its_command_did_and_finishes_when_it_ended(self) -> None:
         # The record's clock stands still but for the command, which takes an hour of it.
         start = datetime(2030, 1, 1, 9, 0, tzinfo=UTC)
@@ -697,8 +734,9 @@ class RunTests(TreeCase):
             (("npm", "--prefix", "web", "run", "build"), "."),
         )
 
-        for command, cwd in builds:
-            with self.subTest(cwd=cwd):
+        gated = (("heavy-gate", "quiet", "--", "npm", "run", "build"), "web")
+        for command, cwd in (*builds, gated):
+            with self.subTest(command=command):
                 code, said = self.ran(*command, cwd=self.repo / cwd)
                 self.assertEqual(run_record.REFUSED, code, said)
                 self.assertIn("refused before the first step: this build would change", said)

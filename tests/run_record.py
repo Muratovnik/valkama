@@ -716,6 +716,16 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
 def _resolved(command: Sequence[str]) -> list[str]:
     """`command` with its program found, as `gates` finds it: `python` is this interpreter."""
 
+    from tests import step_command
+
+    inside = step_command.unwrapped(command)
+    if inside.skipped and not inside.unread:
+        # The gate would look `python` up on its own PATH, and a record could not say what it found.
+        wrapper = command[: inside.skipped]
+        program, *arguments = inside.argv
+        if program == "python":
+            program = sys.executable
+        return [*_resolved(wrapper), program, *arguments]
     program, *arguments = command
     if program == "python":
         return [sys.executable, *arguments]
@@ -862,7 +872,7 @@ def run(
     """
 
     # Imported here, not at the top, for the reason `tests/isolated.py` gives `_refusal`.
-    from tests import heavy_gate, isolated, unit_environment, worktree
+    from tests import heavy_gate, isolated, record_chain, step_command, unit_environment, worktree
 
     warning = placement_warning(root, out)
     if warning is not None:
@@ -875,10 +885,12 @@ def run(
     if not allow_dirty and (found := unrecordable(tree)):
         _say(f"refused before the first step: {'; '.join(found)}")
         return REFUSED
-    if (stale := stale_bundle(root, command, cwd)) is not None:
+    inner = step_command.unwrapped(command).argv
+    if (stale := stale_bundle(root, inner, cwd)) is not None:
         _say(f"refused before the first step: {stale}")
         return REFUSED
-    words = name or " ".join([Path(command[0]).stem, *command[1:]])
+    # A wrapper of the gate is no part of the name: `heavy-gate quiet -- typos` is the step `typos`.
+    words = name or " ".join([Path(inner[0]).stem, *inner[1:]])
     logs = out / isolated.LOGS
     logs.mkdir(parents=True, exist_ok=True)
     lists = named_lists(command, cwd)  # as the step reads them, before it can change them
@@ -888,6 +900,11 @@ def run(
         status.log = running
         status.write()
     argv = _resolved(command)
+    if (unread := record_chain.unread({"argv": argv, "cwd": str(cwd)}, str(root))) is not None:
+        _say(
+            f"note: {unread}, so its result will count only for this exact tree, and for no"
+            " test module or check --handoff asks for"
+        )
     started = now("microseconds")
     given = {**environment, RECORD_VARIABLE: str(out)}
     pending: list[dict[str, object]] = []

@@ -83,8 +83,8 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   `EVERY_STEP` lists those, and a test holds each tracked path to a placed one
   or to that list.
 
-The same step is the same command in the same directory, by its words after the
-program, and for the browser runner its words but the list file it read, whose
+The same step is the same command in the same directory, whatever wrapper of the
+heavy-process gate it ran in (`tests/step_command.py`), by its words after the program, and for the browser runner its words but the list file it read, whose
 specs `run` kept: the part of the suite it ran. A unittest run is the one step whose
 program counts too: runs on two interpreters are two pieces of evidence, so a
 run of the suite on one Python neither sets aside nor carries the touched tests
@@ -118,6 +118,14 @@ from pathlib import Path, PurePosixPath
 
 from server import git_worktrees
 from tests import affected, run_record, unit_environment, web_mentions
+from tests.step_command import (
+    INTERPRETER_VALUED,
+    Unwrapped,
+    after_interpreter_options,
+    base_name,
+    program_stem,
+    unwrapped,
+)
 
 #: The rules below name these; what they read of them is in the tree `check` is given.
 NAMES_ONLY = ("DESIGN.md", "desktop", "tests/fixtures", "web", "windows")
@@ -409,42 +417,23 @@ def _selected(log: Path) -> frozenset[str] | bool:
     return frozenset(found) if said and int(said[-1]) == len(found) else False
 
 
-def _word(argument: str) -> str:
-    return re.split(r"[\\/]", argument)[-1]
-
-
 def _program_name(command: str) -> str:
     """Windows records can name the same tool as typos or C:/tools/typos.EXE."""
-    name = _word(command)
+    name = base_name(command)
     if os.name == "nt" or re.match(r"^[A-Za-z]:[\\/]", command):
         return name.lower().removesuffix(".exe")
     return name
 
 
-def _argv(entry: Mapping[str, object]) -> list[str]:
+def _command(entry: Mapping[str, object]) -> Unwrapped:
     found = entry.get("argv")
-    return [str(word) for word in found] if isinstance(found, list) else []
+    return unwrapped([str(word) for word in found] if isinstance(found, list) else [])
 
 
-# The interpreter's own options, which come before its script or `-m` and change how it runs, not
-# what a step reads. `-X` and `-W` take the next word or are joined to it, the others stand alone.
-_INTERPRETER_VALUED = frozenset({"-X", "-W"})
-_INTERPRETER_FLAGS = frozenset({"-I", "-S", "-E", "-s", "-u", "-B", "-O", "-OO", "-q", "-b", "-bb"})
+def _argv(entry: Mapping[str, object]) -> list[str]:
+    """The words of the command a step ran, inside the gate's wrappers if it had any."""
 
-
-def _after_interpreter_options(arguments: Sequence[str]) -> list[str]:
-    """The words after the interpreter's options, which a step's placement does not depend on."""
-
-    words = list(arguments)
-    while words:
-        word = words[0]
-        if word in _INTERPRETER_VALUED:
-            del words[:2]
-        elif word in _INTERPRETER_FLAGS or (len(word) > 2 and word[:2] in _INTERPRETER_VALUED):
-            del words[:1]
-        else:
-            break
-    return words
+    return _command(entry).argv
 
 
 def _inherits_mode(options: Sequence[str], helper: bool) -> bool:
@@ -452,7 +441,7 @@ def _inherits_mode(options: Sequence[str], helper: bool) -> bool:
         return True
     flags = iter(options)
     for word in flags:
-        if word in _INTERPRETER_VALUED:
+        if word in INTERPRETER_VALUED:
             next(flags, None)
         elif word in {"-E", "-I"}:
             return False
@@ -477,24 +466,28 @@ def _unit_program(program: str, cwd: object, worktree: str) -> str | None:
     return os.path.normcase(os.path.normpath(program))
 
 
-def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
-    """What a recorded step reads, from its command, where it ran, and for some its log."""
+def place(entry: Mapping[str, object], worktree: str, logs: Path | None) -> Placement:
+    """What a recorded step reads, from its command, where it ran, and for some its log.
 
-    argv = _argv(entry)
+    `logs` is None for a command that has not run yet, whose selection no log names.
+    """
+
+    command = _command(entry)
+    argv = command.argv
     if not argv:
         return Placement(NEWEST)
-    program = _word(argv[0]).lower().rsplit(".", 1)[0]
+    program = base_name(argv[0]).lower().rsplit(".", 1)[0]
     arguments = argv[1:]
     script = ""
     options: list[str] = []
     if program.startswith("python"):
-        arguments = _after_interpreter_options(arguments)
+        arguments = after_interpreter_options(arguments)
         options = argv[1 : len(argv) - len(arguments)]
         if arguments[:1] == ["-m"] and len(arguments) > 1:
             tool, arguments = arguments[1], arguments[2:]
         elif arguments:
             script = arguments[0]
-            tool, arguments = _word(arguments[0]), arguments[1:]
+            tool, arguments = base_name(arguments[0]), arguments[1:]
         else:
             return Placement(NEWEST)
     else:
@@ -504,14 +497,10 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         units = _unittest(arguments)
     elif tool == "parallel.py":
         units = _parallel(arguments)
-    elif tool == "heavy_gate.py" and arguments[:1] == ["run"] and "--" in arguments:
-        # A heavy-gate run reads what the command after its `--` reads, from the same directory.
-        wrapped = {**entry, "argv": arguments[arguments.index("--") + 1 :]}
-        return place(wrapped, worktree, logs)
     elif tool == "affected.py":
         # argparse accepts unambiguous prefixes. Listing modules runs no tests.
         if not {"--l", "--li", "--lis", "--list"}.intersection(arguments):
-            units = _selected(logs / str(entry.get("log", "")))
+            units = _selected(logs / str(entry.get("log", ""))) if logs else frozenset()
     elif (tool, *arguments[:1]) in (("coverage", "report"), ("release.py", "coverage-margin")):
         return Placement(COVERAGE)
     elif tool == "coverage" and arguments[:1] == ["run"] and "-m" in arguments:
@@ -563,6 +552,9 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
     if mode and mode != unit_environment.mode({}) and _inherits_mode(options, helper):
         options = [*options, "environment", str(mode)]
     launcher = _unit_program(argv[0], entry.get("cwd"), worktree)
+    if command.skipped and not os.path.dirname(argv[0]):
+        # The gate looked the name up on its own PATH, and nothing says what it found.
+        launcher = None
     key = unit_environment.program_key(launcher, entry, options)
     if isinstance(units, bool):
         # An unknown selection proves no module coverage. An exact repeat
@@ -576,6 +568,31 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path) -> Placement:
         if tool == "coverage" or (tool == "parallel.py" and "--coverage" in arguments)
         else None,
     )
+
+
+#: What reads every file or every commit by design, which `unread` has nothing to say of.
+_WHOLE_READERS = frozenset({"typos", "commit_subjects.py", "relkit"})
+
+
+def unread(entry: Mapping[str, object], worktree: str) -> str | None:
+    """Why the chain will not know what a command about to run reads, None when it will.
+
+    Such a step counts from a record of the exact tree alone, and for no test module and no
+    `--handoff` check. Said before the run, it costs a retyped command and not a second run.
+    """
+
+    command = _command(entry)
+    if command.unread:
+        return (
+            f"{' '.join(command.argv[:6])} is not a form of the heavy-process gate the chain"
+            " reads, which are heavy-gate quiet -- COMMAND and"
+            " heavy-gate run --kind KIND -- COMMAND"
+        )
+    if place(entry, worktree, None).kind != NEWEST or any(
+        program_stem(word) in _WHOLE_READERS for word in command.argv
+    ):
+        return None
+    return "no rule of the chain says what this command reads"
 
 
 def _named_paths(tool: str, arguments: Sequence[str]) -> list[str]:
@@ -642,7 +659,7 @@ def _npm_script(entry: Mapping[str, object]) -> str | None:
     """The script an `npm` step runs: NAME of `npm run NAME`, `test` for `npm test`, else None."""
 
     argv = _argv(entry)
-    if len(argv) < 2 or _word(argv[0]).lower().rsplit(".", 1)[0] != "npm":
+    if len(argv) < 2 or base_name(argv[0]).lower().rsplit(".", 1)[0] != "npm":
         return None
     arguments = argv[1:]
     if arguments[0] == "test":
@@ -1275,12 +1292,8 @@ def _place_configuration(
 def _step_gate_changed(kind: str, entry: Mapping[str, object], changed: frozenset[str]) -> bool:
     if not changed:
         return False
-    command = _argv(entry)
-    if "--" in command:
-        wrapper = command[: command.index("--")]
-        if "--kind" in wrapper:
-            args = wrapper[wrapper.index("--kind") + 1 :]
-            return bool(args and args[0] in changed)
+    if kinds := _command(entry).kinds:
+        return not changed.isdisjoint(kinds)
     if kind == WEB and changed.intersection(_WEB_STATIC_KINDS):
         script = _npm_script(entry)
         if script is None or any(
@@ -1370,6 +1383,8 @@ class _Handoff:
         self.scripts: set[str] = set()
         self.related: set[str] = set()
         self.web_test = False
+        #: Passed test runs whose interpreter the record does not know, so they count for nothing.
+        self.uncounted: list[str] = []
         if reach is not None:
             self.commands.add("mypy")
             self.modules.update(reach.select(paths))
@@ -1386,7 +1401,7 @@ class _Handoff:
             return
         root = str(link.tree["worktree"])
         where = _directory(entry)
-        program = _word(argv[0]).lower().removesuffix(".exe").removesuffix(".cmd")
+        program = base_name(argv[0]).lower().removesuffix(".exe").removesuffix(".cmd")
         args = argv[1:]
         if where == _package(root, "web"):
             if program == "npm":
@@ -1413,7 +1428,7 @@ class _Handoff:
             self.commands.discard("mypy")
         if not re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", program):
             return
-        args = _after_interpreter_options(args)
+        args = after_interpreter_options(args)
         options = argv[1 : len(argv) - len(args)]
         if {"-O", "-OO"}.intersection(options):
             return
@@ -1431,6 +1446,8 @@ class _Handoff:
             and args[0].replace("\\", "/").removeprefix("./") == "tests/commit_subjects.py"
         ):
             self.commands.discard("python tests/commit_subjects.py")
+        elif ran is not None and ran.program is None and not os.path.dirname(argv[0]):
+            self.uncounted.append(str(entry["name"]))
         elif (
             ran is not None
             and ran.program is not None
@@ -1711,6 +1728,11 @@ def _judge(
         missing = expected.missing(top)
         if missing:
             why = f"refused: incomplete handoff {handoff}..HEAD, missing " + ", ".join(missing)
+            if expected.uncounted:
+                why += (
+                    f"; {', '.join(expected.uncounted)} counts for no test module: the gate looked"
+                    " its interpreter up on PATH, and the record does not say which it found"
+                )
             return run_record.REFUSED, said + "\n" + why, rerun
         said += f"\nhandoff {handoff}..HEAD passed"
     return code, said, rerun
@@ -2331,7 +2353,7 @@ def _failed_modules(log: str, argv: Sequence[str], ran: _Ran) -> set[str]:
     if summary[1]:
         if ran.units is not None and summary[1] != str(len(ran.units)):
             return set()
-    elif any(_word(arg) == "parallel.py" for arg in argv) or re.search(
+    elif any(base_name(arg) == "parallel.py" for arg in argv) or re.search(
         r"^--- .+: its output ---$", log, re.MULTILINE
     ):
         # A worker's own final summary can survive a truncated parallel run.

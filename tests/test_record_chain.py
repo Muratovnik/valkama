@@ -749,6 +749,35 @@ class PlaceTests(unittest.TestCase):
         ]
         self.assertEqual(self.placed(parallel), self.placed(wrapped))
         self.assertEqual(frozenset({"tests.test_x"}), self.placed(wrapped).units)
+        quiet = ["C:/bin/heavy-gate.CMD", "quiet", "--"]
+        leased = ["heavy-gate", "run", "--kind=unittest-parallel", "--want", "4", "--wait", "--"]
+        for wrapper in (quiet, leased, [*quiet, *leased], [*leased, *quiet]):
+            with self.subTest(wrapper=wrapper):
+                self.assertEqual(self.placed(parallel), self.placed([*wrapper, *parallel]))
+                self.assertEqual(
+                    self.placed(browser, "C:/tree/web"),
+                    self.placed([*wrapper, *browser], "C:/tree/web"),
+                )
+
+    def test_a_form_of_the_gate_not_known_stays_a_reader_of_everything(self) -> None:
+        parallel = ["C:/Python315/python.exe", "tests/parallel.py", "tests.test_x"]
+        for wrapper in (
+            ["heavy-gate", "quiet"],
+            ["heavy-gate", "quiet", "--keep", "--"],
+            ["heavy-gate", "--state", "C:/state", "quiet", "--"],
+            ["heavy-gate", "run", "--kind", "x", "--except", "tests.test_x", "--"],
+            ["heavy-gate", "run", "--kind", "--", "--"],
+            ["heavy-gate", "run", "--wait", "--"],
+            ["heavy-gate", "quiet", "--", "heavy-gate", "mode", "--"],
+            ["python", "tests/heavy_gate.py", "run", "--kind", "x", "--lock", "y", "--"],
+            ["some-gate", "quiet", "--"],
+        ):
+            with self.subTest(wrapper=wrapper):
+                command = [*wrapper, *parallel]
+                self.assertEqual(record_chain.NEWEST, self.placed(command).kind)
+                self.assertIsNotNone(
+                    record_chain.unread({"argv": command, "cwd": "C:/tree"}, "C:/tree")
+                )
 
     def test_the_interpreter_options_before_the_script_are_not_the_step(self) -> None:
         python = "C:/Python315/python.exe"

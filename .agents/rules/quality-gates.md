@@ -295,7 +295,11 @@ A report cites its `DIR/record.json`, which `python tests/run_record.py check`
 refuses for another tree or state, and, given `--require NAME`, for having no
 step of that name; a step that `run` records takes the name of its command's
 words, so `run --out DIR -- typos` is the step `typos` the integrator requires
-of a worker's record. `run` replaces the record in DIR once the tree has
+of a worker's record. A command inside `heavy-gate quiet --`, `heavy-gate run ... --` or
+`tests/heavy_gate.py run ... --`, in any nesting, is recorded and judged as that
+command, its name included. `run` says before it starts when the chain has no rule for
+what a command reads: such a step counts for this exact tree alone.
+`run` replaces the record in DIR once the tree has
 changed, so each commit's checks go into a directory of their own. `run` and
 `gates` refuse a tree with uncommitted changes, untracked files among them,
 before the first step, since that record holds only while those changes stand;
