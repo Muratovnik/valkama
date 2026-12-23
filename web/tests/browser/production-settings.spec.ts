@@ -418,7 +418,10 @@ test('a key shows a choice a narrower window put out of sight, with its list', a
   await installBackend(page)
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
-  const choice = page.locator('.settings-general').getByRole('combobox', { includeHidden: true }).last()
+  const choice = page
+    .locator('.settings-general')
+    .getByRole('combobox', { includeHidden: true })
+    .last()
   await choice.focus()
   await page.setViewportSize({ width: 390, height: 260 })
   await page.locator('.settings-general').evaluate((part) => part.scrollIntoView())

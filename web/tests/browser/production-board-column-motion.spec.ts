@@ -198,7 +198,7 @@ test('a way back that starts from the whole width is told from one that does not
 }) => {
   // The control of the check above: the second motion alone starts from the unfolded width.
   await page.addInitScript(() => {
-    const animate = Element.prototype.animate
+    const animate = Reflect.get(Element.prototype, 'animate') as Element['animate']
     let moves = 0
     Element.prototype.animate = function (keyframes, options) {
       const [property, values] = Object.entries(keyframes ?? {})[0] ?? []

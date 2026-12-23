@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
 import readModel from '../fixtures/server/planning-read-model.json'
+import { deferred } from '../fixtures/workItem.ts'
 import { mountTab, REFUSED, SPACE } from '../support/participationTab.ts'
 
 afterEach(() => {
@@ -297,7 +298,7 @@ const list = () => document.querySelector('[role="listbox"]')?.textContent?.trim
 /** The tab with the space's own read held, and its list of labels opened. */
 async function openWhileRead() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const { promise, resolve } = Promise.withResolvers<{ body: unknown; status: number }>()
+  const { promise, resolve } = deferred<{ body: unknown; status: number }>()
   const tab = mountTab({}, SPACE, { locale: 'ru', readSpace: () => promise })
   await flushPromises()
   const field = tab.wrapper.get<HTMLInputElement>('input[role="combobox"]')

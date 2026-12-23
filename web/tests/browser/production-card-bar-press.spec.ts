@@ -183,7 +183,9 @@ test('the action coming into the bar takes no press until it is there to see', a
     addEventListener(
       'click',
       ({ target }) =>
-        reached.push(target instanceof Element && target.closest('.drawer-frame-action button') !== null),
+        reached.push(
+          target instanceof Element && target.closest('.drawer-frame-action button') !== null,
+        ),
       { capture: true },
     )
     Object.assign(window, { reached })
