@@ -27,8 +27,12 @@ go into `web/test-results/<port>/results`. Playwright empties `results` when the
 next run on its port starts and
 writes an attachment given as a body nowhere, so the suite's `test` copies what
 each test wrote into its output directory and every body attachment into
-`web/test-results/<port>/shots/<run>/`, named `<spec>__<name>`; the ten newest
-runs of a port keep theirs, and a run's end says where its files are. A shot taken
+`web/test-results/<port>/shots/<run>/`, named `<spec>__<name>`. As a run ends, the
+trace, the shot and the `error-context.md` of each failed test go there too, up to
+100 MB a run, named by the test's directory in `results`: open one with
+`npx playwright show-trace <file>`. The ten newest
+runs of a port keep theirs, the next run removes older ones, and a run's end says
+where its files are. A killed run leaves its failures in `results` alone. A shot taken
 only when `VALKAMA_SHOT_DIR` names a folder goes there by `requestedShot`, under
 the same `<spec>__` prefix. The `server-` specs, run with `VALKAMA_BROWSER_STORE`,
 take the same kept bundle: `tests/bundle_server.py` starts the Python server over it.

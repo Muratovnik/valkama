@@ -24,8 +24,8 @@ export const bundleReceipt = `test-results/${harnessPort}/app.txt`
 export const runResults = `test-results/${harnessPort}/results`
 
 /**
- * What the tests of the newest runs wrote and attached, one directory per run, kept past
- * the next run as `results` is not (`keptShots.ts`).
+ * What the tests of the newest runs wrote and attached and what is left of the failed ones, one
+ * directory per run, kept past the next run as `results` is not (`keptShots.ts`).
  */
 export const runShots = `test-results/${harnessPort}/shots`
 
