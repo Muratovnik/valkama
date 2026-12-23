@@ -37,8 +37,10 @@ releases -- does not run before the first request at all. A copy has no size
 bound, and a transcript of hundreds of megabytes copied and flushed before
 `initialize` is answered makes a server the client has already given up on.
 `start_transcript_sweep` runs it on its own connection in a background thread, where
-nobody waits for it. A process that ends first leaves at most a `*.partial`,
-which a later sweep removes, and the copy stays owed.
+nobody waits for it. Every process of the store starts one, and they take turns
+(`store_lock.take_turn`): one sweeps, and another sweeps after it only when that one
+died, stopped or had begun too early to stand for it. A process that ends first leaves
+at most a `*.partial`, which a later sweep removes, and the copy stays owed.
 
 `start_archive_compression` has the file system compress the archive's copies where they
 lie, a couple of seconds of work at a time with a pause between. Only the listener on the
@@ -69,7 +71,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from . import daily_backups, file_compression, store, transcripts
+from . import daily_backups, file_compression, store, store_lock, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
@@ -514,10 +516,19 @@ def start_usage(report: Callable[[str], None], *, alerts: bool = False) -> threa
 
 def _sweep(path: str, root: str, report: Callable[[str], None]) -> None:
     try:
+        store_lock.take_turn(path, "transcript-sweep", lambda: _sweep_once(path, root, report))
+    except OSError as error:
+        report(f"transcript sweep not started: {_describe(error)}")
+
+
+def _sweep_once(path: str, root: str, report: Callable[[str], None]) -> bool:
+    """One pass over the archive; whether it got to its end."""
+
+    try:
         conn = ingest.open_light(path, store.STORE_SCHEMA_VERSION)
     except ingest.UnwritableError as refusal:
         report(f"transcript sweep not started: {refusal}")
-        return
+        return False
     try:
         # Nobody waits for this thread, so it may wait for a writer longer
         # than a hook does.
@@ -525,8 +536,9 @@ def _sweep(path: str, root: str, report: Callable[[str], None]) -> None:
         result = transcripts.sweep(conn, root=root)
     except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
         report(f"transcript sweep did not finish: {_describe(error)}")
-        return
+        return False
     finally:
         conn.close()
     if result.stopped:
         report(f"transcript sweep stopped: {result.stopped}")
+    return not result.stopped

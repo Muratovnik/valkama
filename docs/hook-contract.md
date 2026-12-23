@@ -1751,9 +1751,12 @@ the sweep records that file instead. A source that cannot be read stays owed.
 The start-up of `serve` and the MCP server starts the sweep after the spool
 drain and the lease expiry, on its own connection in a background thread, when
 the archive directory exists or a copy is owed. Nothing waits for it: the
-server answers its first request while a large copy is still under way. A
-process that ends mid-copy leaves a `*.partial`, which a later sweep removes,
-and the copy stays owed.
+server answers its first request while a large copy is still under way. One
+process sweeps at a time, holding `<store>.transcript-sweep.lock`; the others
+wait. A pass that began after they asked and finished stands for theirs. When
+the one at work ends without finishing, the next in line sweeps. A process that
+ends mid-copy leaves a `*.partial`, which a later sweep removes, and the copy
+stays owed.
 
 ### A subagent's transcript that grew after its copy
 

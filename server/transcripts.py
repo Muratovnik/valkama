@@ -350,16 +350,20 @@ def _record_copy(
     session_id: str,
     agent_id: str | None,
     transcript_path: str,
+    owed: Pending | None = None,
 ) -> bool:
     """Record a copy in place, or delete it when a request to delete came first.
 
     The request is looked for under the write lock the row is written under, so one
-    made while the file was being copied is seen. Whether the copy was recorded.
+    made while the file was being copied is seen. So is a row that has answered `owed`
+    meanwhile with this same copy, which needs no second one; a copy with other content
+    is recorded beside it. Whether the copy was recorded.
     """
 
     with immediate_write(conn):
         kept = not refused(conn, session_id)
-        if kept:
+        recorded = kept and (owed is None or copied.archive_path not in _answers(conn, owed))
+        if recorded:
             _append(
                 conn,
                 kind=ARCHIVED,
@@ -372,7 +376,7 @@ def _record_copy(
             )
     if not kept:
         _remove_copy(root, copied.archive_path)
-    return kept
+    return recorded
 
 
 def _remove_copy(root: str, relative: str) -> None:
@@ -557,6 +561,23 @@ def pending(conn: sqlite3.Connection, *, quiet_before: str | None = None) -> lis
             continue
         owed.append(Pending(event_id, client, session, agent, path, bool(quiet)))
     return owed
+
+
+def _answers(conn: sqlite3.Connection, owed: Pending) -> set[str | None]:
+    """The archive paths recorded for `owed` since its end, None for a row without a file.
+
+    `pending` is read once for a whole sweep, and a hook, or a process of an earlier
+    release, may have made the copy since.
+    """
+
+    return {
+        row[0]
+        for row in conn.execute(
+            "SELECT archive_path FROM execution_events WHERE session_id = ? AND id > ?"
+            " AND agent_id IS ? AND transcript_path = ? AND kind = 'transcript_archived'",
+            (owed.session_id, owed.event_id, owed.agent_id, owed.transcript_path),
+        )
+    }
 
 
 #: Every event `_PENDING_SQL` can take as an end, without the searches that decide
@@ -927,6 +948,8 @@ def _copy_pending(
     result: SweepResult,
     roots: tuple[str, ...],
 ) -> None:
+    if refused(conn, owed.session_id) or _answers(conn, owed):
+        return
     try:
         copied = copy(owed.transcript_path, root, owed.session_id, owed.agent_id, roots=roots)
     except OutsideRootsError:
@@ -943,11 +966,14 @@ def _copy_pending(
                 session_id=owed.session_id,
                 agent_id=owed.agent_id,
                 transcript_path=owed.transcript_path,
+                owed=owed,
             )
             return
         # Gone for good: the client deleted it before anything could copy it.
         # One row says so, and the end stops being owed.
         with immediate_write(conn):
+            if _answers(conn, owed):
+                return
             _append(
                 conn,
                 kind=ARCHIVED,
@@ -970,6 +996,7 @@ def _copy_pending(
         session_id=owed.session_id,
         agent_id=owed.agent_id,
         transcript_path=owed.transcript_path,
+        owed=owed,
     )
 
 

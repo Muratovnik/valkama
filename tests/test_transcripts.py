@@ -19,6 +19,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from collections.abc import Callable
@@ -27,11 +28,12 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from server import file_compression, housekeeping, store, transcripts
+from server import file_compression, housekeeping, store, store_lock, transcripts
 from server.hooks import ingest, normalize, spool
 from server.planning import service as planning
 
 SESSION = "6f1c2a8e-0000-4000-8000-0000000000aa"
+OTHER = "7a2d3b9f-0000-4000-8000-0000000000bb"
 AGENT = "a1b2c3"
 LAST_SEEN = "2026-01-01T00:00:00Z"
 #: Exactly 90 days after `LAST_SEEN`, and one second short of it.
@@ -562,7 +564,7 @@ class SilentSessionTests(ArchiveCase):
         self.assertAlmostEqual(transcripts.QUIET_DAYS, age, places=1)
 
 
-class OutgrownCopyTests(ArchiveCase):
+class OutgrownCopyCase(ArchiveCase):
     """A client writes on in a subagent's transcript after the stop it was copied at."""
 
     def setUp(self) -> None:
@@ -609,6 +611,8 @@ class OutgrownCopyTests(ArchiveCase):
 
         return mock.patch.object(transcripts, name, called)
 
+
+class OutgrownCopyTests(OutgrownCopyCase):
     def test_the_whole_transcript_takes_the_place_of_the_short_copy_once(self) -> None:
         self.write(self.whole)
         self.assertEqual(transcripts.SweepResult(replaced=1), self.sweep())
@@ -739,6 +743,147 @@ class OutgrownCopyTests(ArchiveCase):
         self.age(left, transcripts.ORPHAN_GRACE_SECONDS + 60)
         self.assertEqual(1, self.sweep().orphans)
         self.assertEqual([], self.files())
+
+
+class SharedSweepTests(OutgrownCopyCase):
+    """Every process of the store starts a sweep, and one at a time does the work."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.said: list[str] = []
+        pause = mock.patch.object(store_lock, "TURN_PAUSE_SECONDS", 0.01)
+        pause.start()
+        self.addCleanup(pause.stop)
+
+    def owe(self, session_id: str = OTHER) -> str:
+        """An ended session whose copy the hook left to the sweep; its transcript."""
+
+        source = self.transcript(f"{session_id}.jsonl", self.whole)
+        with mock.patch.object(transcripts, "HOOK_MAX_BYTES", 0):
+            self.deliver("session-end", session_id=session_id, transcript_path=source)
+        return source
+
+    def start(self) -> threading.Thread:
+        thread = housekeeping.start_transcript_sweep(self.conn, self.said.append)
+        assert thread is not None
+        self.addCleanup(thread.join, 30)
+        return thread
+
+    def finish(self, *threads: threading.Thread) -> None:
+        for thread in threads:
+            thread.join(30)
+            self.assertFalse(thread.is_alive())
+
+    def test_sweeps_started_at_once_make_each_copy_and_each_replacement_once(self) -> None:
+        self.write(self.whole)
+        source = self.owe()
+        read: list[str] = []
+        entered, go_on = threading.Event(), threading.Event()
+        real = transcripts.copy
+
+        def slow(path: str, *args: object, **options: object) -> transcripts.Copy:
+            read.append(path)
+            entered.set()
+            go_on.wait(30)
+            return real(path, *args, **options)
+
+        with (
+            mock.patch.object(transcripts, "copy", slow),
+            mock.patch.object(transcripts, "sweep", wraps=transcripts.sweep) as passes,
+        ):
+            first = self.start()
+            self.assertTrue(entered.wait(30))
+            others = [self.start() for _ in range(5)]
+            time.sleep(0.2)
+            go_on.set()
+            self.finish(first, *others)
+        self.assertEqual([source, self.source], read)
+        # The first began before the others asked, so one of them looks again for all.
+        self.assertEqual(2, passes.call_count)
+        self.assertEqual(3, len(self.rows()))
+        self.assertEqual([self.whole, self.whole], self.copies())
+        self.assertEqual([], self.said)
+
+    def test_a_killed_sweep_is_taken_over_and_a_deleted_session_stays_deleted(self) -> None:
+        self.owe()
+        self.owe("asked-to-delete")
+        holder = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import sys, time; from server import store_lock\n"
+                "def work():\n    print('at work', flush=True); time.sleep(120)\n"
+                "store_lock.take_turn(sys.argv[1], 'transcript-sweep', work)",
+                self.path,
+            ],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+        )
+        assert holder.stdout is not None
+        self.addCleanup(holder.stdout.close)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        self.assertEqual(b"at work", holder.stdout.readline().strip())
+        waiting = self.start()
+        waiting.join(0.3)
+        self.assertTrue(waiting.is_alive())
+        self.assertEqual(1, len(self.rows()))
+        transcripts.purge_on_request(self.conn, sessions=["asked-to-delete"], root=self.root)
+        holder.kill()
+        self.finish(waiting)
+        self.assertCountEqual([self.first, self.whole], self.copies())
+
+    def ran_after(self, *, finished: bool) -> int:
+        """How many of two callers that asked during a pass work after it, given that they finish."""
+
+        ran: list[int] = []
+
+        def work() -> bool:
+            ran.append(1)
+            return finished
+
+        waiting = [
+            threading.Thread(
+                target=store_lock.take_turn, args=(self.path, "transcript-sweep", work)
+            )
+            for _ in range(2)
+        ]
+
+        def first() -> bool:
+            for thread in waiting:
+                thread.start()
+            time.sleep(0.2)
+            return True
+
+        self.assertTrue(store_lock.take_turn(self.path, "transcript-sweep", first))
+        self.finish(*waiting)
+        return len(ran)
+
+    def test_a_pass_that_did_not_finish_stands_for_nobody_else(self) -> None:
+        self.assertEqual(1, self.ran_after(finished=True))
+        self.assertEqual(2, self.ran_after(finished=False))
+
+    def test_a_debt_answered_while_it_was_being_copied_is_recorded_once(self) -> None:
+        # A process of an earlier release waits for nobody.
+        for case, name in (("copied", "copy"), ("gone", "_adoptable")):
+            source = self.owe(case)
+            if case == "gone":
+                os.remove(source)
+            with self.subTest(case), self.once_after(name, self.sweep):
+                self.assertEqual(0, self.sweep().archived)
+                self.assertEqual(1, len([r for r in self.rows() if r["session_id"] == case]))
+
+    def test_a_transcript_that_grew_while_it_was_copied_keeps_both_copies(self) -> None:
+        source = self.owe()
+
+        def grow_and_answer() -> None:
+            with open(source, "ab") as handle:
+                handle.write(self.first)
+            self.assertEqual(1, self.sweep().archived)
+
+        with self.once_after("copy", grow_and_answer):
+            self.assertEqual(1, self.sweep().archived)
+        self.assertCountEqual([self.first, self.whole, self.whole + self.first], self.copies())
 
 
 class RetentionTests(ArchiveCase):
@@ -1268,9 +1413,6 @@ class CompressorPortionTests(CompressorCase):
     def test_no_loop_starts_where_the_system_cannot_compress(self) -> None:
         with mock.patch.object(file_compression, "available", return_value=False):
             self.assertIsNone(housekeeping.start_archive_compression(self.fail))
-
-
-OTHER = "7a2d3b9f-0000-4000-8000-0000000000bb"
 
 
 class PurgeOnRequestTests(ArchiveCase):
