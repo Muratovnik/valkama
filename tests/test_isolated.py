@@ -2023,6 +2023,51 @@ class ThroughTheCommandTests(Workspace):
         found = self.get_json(served["port"], "/api/planning/projects")
         self.assertEqual("absent", found["registry"]["status"])
 
+    def test_a_second_bundle_is_served_beside_on_the_same_data(self) -> None:
+        output = quietly(
+            lambda: isolated.start(
+                self.out,
+                None,
+                seed=True,
+                bundle=self.bundle("after"),
+                beside=self.bundle("before"),
+            )
+        )
+        port = self.served(*output)["port"]
+        other = (isolated._read_state(self.out) or {})["beside"]
+        self.assertIn(other["url"], output[1])
+
+        self.assertIn("<title>after</title>", self.page(port))
+        self.assertIn("<title>before</title>", self.page(other["port"]))
+        rows = "/api/planning/work-items?space=DEMO"
+        self.assertEqual(
+            *(
+                {row["work_item_id"] for row in self.get_json(at, rows)["work_items"]}
+                for at in (port, other["port"])
+            )
+        )
+
+        code, said = self.stop()
+
+        self.assertEqual(0, code, said)
+        for at in (port, other["port"]):
+            with self.assertRaises(OSError):
+                self.get(at, "/api/modules")
+
+    def test_a_dead_supervisor_leaves_stop_both_servers(self) -> None:
+        served = self.served(
+            *quietly(lambda: isolated.start(self.out, None, beside=self.bundle("before")))
+        )
+        other = (isolated._read_state(self.out) or {})["beside"]
+        os.kill(served["supervisor"], signal.SIGTERM)
+        self.assertTrue(wait_until(lambda: not isolated.alive(served["supervisor"])))
+
+        code, said = self.stop()
+
+        self.assertEqual(0, code, said)
+        self.assertTrue(wait_until(lambda: not alive(served["pid"])))
+        self.assertTrue(wait_until(lambda: not alive(other["pid"])))
+
     def get_json(self, port: int, path: str) -> dict:
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         try:

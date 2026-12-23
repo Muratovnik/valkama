@@ -2,7 +2,7 @@
 
     python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty] [--keep-going]
     python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE] | --no-registry]
-        [--build] [-- COMMAND ...]
+        [--build] [--dist DIR_OR_REVISION] [-- COMMAND ...]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
     python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
     python tests/isolated.py stop --out DIR
@@ -52,6 +52,10 @@ Each rule here is a way a hand-written wrapper went wrong:
 - `serve --build` builds `web/src` into the stand's own directory and serves that. A
   build into the tracked `web/dist` changed the tree a record of a run had hashed, and
   the record no longer held.
+- `serve --dist` serves a second bundle, a directory or the `web/dist` of a revision,
+  from a server of its own on the same data, to compare a screen before and after. Each
+  bundle is answered from its own server's address: a hand-made proxy in front of one
+  API was refused with 403 for its `Origin` header.
 - `serve ... -- COMMAND` runs one command beside the stand and stops the stand however
   the command ends, or this process. What `heavy-gate quiet` starts ends with it, a
   stand `serve` left running included: it printed an address nothing answered on. There
@@ -132,6 +136,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -158,6 +163,7 @@ BUNDLES = "bundles"
 #: What names the stand to the command `serve ... -- COMMAND` runs: a hole in its words
 #: and a variable of its environment.
 STAND_URL = ("{url}", "VALKAMA_STAND_URL")
+STAND_BESIDE = ("{beside}", "VALKAMA_STAND_BESIDE_URL")
 STAND_OUT = ("{out}", "VALKAMA_STAND_OUT")
 #: How the name of the Windows desktop `heavy-gate quiet` runs its command on begins.
 QUIET_DESKTOP = "heavy-gate-quiet-"
@@ -793,6 +799,37 @@ def build_bundle(out: Path) -> Path:
     return target
 
 
+def bundle_from(named: str, out: Path) -> Path:
+    """The bundle `named`, a directory or a revision's `web/dist`, copied into the stand.
+
+    A copy, because the server looks at the directory while it runs, and the one named
+    may be built into again meanwhile.
+    """
+
+    target = out / BUNDLES / "beside"
+    if Path(named).is_dir():
+        if not (Path(named) / "index.html").is_file():
+            raise ServeError(f"{named} has no index.html, so it is not a web bundle")
+        shutil.copytree(named, target)
+        return target
+    revision = git_worktrees.safe_ref(named) + "^{commit}"
+    found = git_worktrees.git_text(str(ROOT), "rev-parse", "--verify", "--quiet", revision)
+    commit = found.stdout.strip()
+    if found.returncode or not commit:
+        raise ServeError(f"{named} is neither a directory nor a revision")
+    target.mkdir(parents=True)
+    archive = out / BUNDLES / "beside.tar"
+    packed = git_worktrees.git_text(
+        str(ROOT), "archive", "--format=tar", f"--output={archive}", f"{commit}:{BUNDLE}"
+    )
+    if packed.returncode:
+        raise ServeError(f"{named} holds no {BUNDLE}: {packed.stderr.strip()}")
+    with tarfile.open(archive) as members:
+        members.extractall(target, filter="data")
+    archive.unlink()
+    return target
+
+
 # --- serve -------------------------------------------------------------------
 
 
@@ -999,6 +1036,25 @@ def _serve_command(bundle: Path | None) -> list[str]:
     return [sys.executable, *program, "serve", "--port", "0"]
 
 
+def _start_server(
+    argv: Sequence[str], log: Path, environment: Mapping[str, str]
+) -> subprocess.Popen[bytes]:
+    with log.open("wb") as output:
+        # A tree `stop_process_tree` ends whole: on Windows a Job Object, which
+        # does not kill on close, so the server outlives a supervisor that dies.
+        return processes.TreeProcess(
+            list(argv),
+            cwd=ROOT,
+            env=dict(environment),
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            creationflags=processes.NO_WINDOW,
+            # The process group `stop_process_tree` kills on POSIX.
+            start_new_session=sys.platform != "win32",
+        )
+
+
 def supervise(
     out: Path,
     source: Path | None,
@@ -1009,6 +1065,7 @@ def supervise(
     seed: bool = False,
     bare: bool = False,
     bundle: Path | None = None,
+    beside: Path | None = None,
     until: int | None = None,
 ) -> None:
     """Own one server from start to cleanup; the last thing written says how it went.
@@ -1019,7 +1076,7 @@ def supervise(
     none named, it is the one this process's environment names (`registry_named`),
     which is the environment `start` was given. A stand with no copy gets an empty
     registry of its own unless it is `bare`. `bundle` is served in place of
-    `web/dist`. With `until`, the stand also ends once the process of that number has.
+    `web/dist`, and `beside` by a second server on the same store. With `until`, the stand also ends once the process of that number has.
     """
 
     home, stop_file = out / HOME, out / STOP
@@ -1028,9 +1085,8 @@ def supervise(
     log = out / LOGS / "serve.log"
     supervisor = os.getpid()
     _write_state(out, {"state": "starting", "supervisor": supervisor})
-    server: subprocess.Popen | None = None
-    port: int | None = None
-    problems = []
+    servers: list[tuple[subprocess.Popen, int | None]] = []
+    problems: list[str] = []
     copied: dict[str, str] = {}
     try:
         prepare_home(home)
@@ -1063,45 +1119,33 @@ def supervise(
             if seeded.returncode:
                 raise ServeError(f"browser fixture exited with {seeded.returncode}; see seed.log")
             register_seed(home, out / LOGS)
-        argv = command or _serve_command(bundle)
-        with log.open("wb") as output:
-            # A tree `stop_process_tree` ends whole: on Windows a Job Object, which
-            # does not kill on close, so the server outlives a supervisor that dies.
-            server = processes.TreeProcess(
-                argv,
-                cwd=ROOT,
-                env=environment,
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                creationflags=processes.NO_WINDOW,
-                # The process group `stop_process_tree` kills on POSIX.
-                start_new_session=sys.platform != "win32",
-            )
-        port = _wait_for_port(server, log)
-        _write_state(
-            out,
-            {
-                "state": "ready",
-                "supervisor": supervisor,
-                "pid": server.pid,
-                "port": port,
-                "url": f"http://127.0.0.1:{port}/",
-                "log": str(log),
-                **copied,
-            },
-        )
-        while not (stop_file.exists() or (until is not None and not alive(until))):
-            if server.poll() is not None:
-                break
+
+        def started(argv: Sequence[str], log: Path) -> dict[str, object]:
+            server = _start_server(argv, log, environment)
+            servers.append((server, None))
+            port = _wait_for_port(server, log)
+            servers[-1] = (server, port)
+            url = f"http://127.0.0.1:{port}/"
+            return {"pid": server.pid, "port": port, "url": url, "log": str(log)}
+
+        ready = started(command or _serve_command(bundle), log)
+        if beside is not None:
+            # Once the first one listens, so that one alone brings the store up.
+            ready["beside"] = started(_serve_command(beside), out / LOGS / "serve-beside.log")
+        _write_state(out, {"state": "ready", "supervisor": supervisor, **ready, **copied})
+        while not (stop_file.exists() or problems or (until is not None and not alive(until))):
+            problems += [
+                f"the server on port {port} exited with code {server.returncode}; see {out / LOGS}"
+                for server, port in servers
+                if server.poll() is not None
+            ]
             time.sleep(POLL_SECONDS)
-        if server.poll() is not None and not stop_file.exists():
-            problems.append(f"the server exited with code {server.returncode}; see {log}")
     except (OSError, sqlite3.Error, RuntimeError, subprocess.TimeoutExpired) as error:
         problems.append(str(error))
     finally:
-        if server is not None and server.poll() is None:
-            problems += _stop_tree(server, port)
+        for server, port in servers:
+            if server.poll() is None:
+                problems += _stop_tree(server, port)
         if not remove_tree(home):
             problems.append(f"{home} is still on disk; it may hold a store copy")
         if problems:
@@ -1159,6 +1203,7 @@ def start(
     seed: bool = False,
     bare: bool = False,
     bundle: Path | None = None,
+    beside: Path | None = None,
     until: int | None = None,
 ) -> int:
     """Start a supervisor, wait until it says how the start went, and return.
@@ -1188,6 +1233,8 @@ def start(
         argv.append("--no-registry")
     if bundle is not None:
         argv += ["--bundle", str(bundle)]
+    if beside is not None:
+        argv += ["--beside", str(beside)]
     if until is not None:
         argv += ["--until", str(until)]
     if config is not None:
@@ -1215,6 +1262,8 @@ def start(
                 f"serving url={state['url']} port={state['port']} pid={state['pid']}"
                 f" supervisor={state['supervisor']} log={state['log']}"
             )
+            if "beside" in state:
+                _say(f"beside it on the same data: {state['beside']['url']}")
             return 0
         if state is not None and state["state"] == "failed":
             _say(f"serve failed: {state['error']}")
@@ -1264,14 +1313,16 @@ def _stop_orphan(state: Mapping[str, object]) -> list[str]:
     on. Both matching by chance is not a real risk; either alone would be.
     """
 
+    beside = state.get("beside")
+    others = _stop_orphan(beside) if isinstance(beside, dict) else []
     pid, port = state["pid"], state["port"]
     if not isinstance(pid, int) or not isinstance(port, int):
-        return ["the recorded server is unreadable"]
+        return [*others, "the recorded server is unreadable"]
     if alive(pid) and _answers(port):
-        return _stop_tree(_RecordedProcess(pid), port)
+        return others + _stop_tree(_RecordedProcess(pid), port)
     if _answers(port):
-        return [f"port {port} still answers but process {pid} is gone; nothing was stopped"]
-    return []
+        others.append(f"port {port} still answers but process {pid} is gone; nothing was stopped")
+    return others
 
 
 def _wait_for_exit(supervisor: int) -> bool:
@@ -1392,7 +1443,11 @@ def run_beside(out: Path, command: Sequence[str]) -> int:
     code = 1
     try:
         state = _read_state(out) or {}
-        given = {STAND_URL: str(state.get("url", "")), STAND_OUT: str(out)}
+        given = {
+            STAND_URL: str(state.get("url", "")),
+            STAND_BESIDE: str(state.get("beside", {}).get("url", "")),
+            STAND_OUT: str(out),
+        }
         argv = list(command)
         for (hole, _), value in given.items():
             argv = [word.replace(hole, value) for word in argv]
@@ -1666,10 +1721,19 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help=f"serve web/src as it is now, built into DIR and not into the tracked {BUNDLE}",
     )
+    serve_command.add_argument(
+        "--dist",
+        metavar="DIR_OR_REVISION",
+        help=(
+            f"serve this bundle too, or this revision's {BUNDLE}, on a second port over the"
+            " same data"
+        ),
+    )
+    given = (STAND_URL, STAND_BESIDE, STAND_OUT)
     serve_command.epilog = (
         "`-- COMMAND ...` at the end runs the command beside the stand, stops the stand when it"
-        f" ends and returns its exit code. {STAND_URL[0]} and {STAND_OUT[0]} in its words, and"
-        f" {STAND_URL[1]} and {STAND_OUT[1]} in its environment, name the stand."
+        f" ends and returns its exit code. {', '.join(hole for hole, _ in given)} in its words,"
+        f" and {', '.join(name for _, name in given)} in its environment, name the stand."
     )
     browser_command = commands.add_parser(
         "browser-at", help="run committed browser specs against another revision"
@@ -1701,6 +1765,7 @@ def _parser() -> argparse.ArgumentParser:
     supervise_data.add_argument("--seed", action="store_true")
     supervise_data.add_argument("--no-registry", action="store_true")
     supervise_command.add_argument("--bundle", type=Path)
+    supervise_command.add_argument("--beside", type=Path)
     supervise_command.add_argument("--until", type=int)
     supervise_command.add_argument("--config", type=Path)
     supervise_command.add_argument("--registry", action="append", type=Path)
@@ -1764,6 +1829,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             seed=options.seed,
             bare=options.no_registry,
             bundle=options.bundle,
+            beside=options.beside,
             until=options.until,
         )
         return 0
@@ -1773,9 +1839,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 def serve(
     options: argparse.Namespace, out: Path, source: Path | None, check: Sequence[str] | None
 ) -> int:
-    """Prepare the bundle and start the stand; given a `check`, run it and stop the stand."""
+    """Prepare the bundles and start the stand; given a `check`, run it and stop the stand."""
 
-    # Before the build, whose directory a recorded server may be reading.
+    # Before the bundles, whose directory a recorded server may be reading.
     occupied = _occupied(out)
     if occupied is not None:
         _say(occupied)
@@ -1788,7 +1854,8 @@ def serve(
         _say(warning)
     try:
         bundle = build_bundle(out) if options.build else None
-    except (OSError, ServeError) as error:
+        beside = bundle_from(options.dist, out) if options.dist else None
+    except (OSError, ServeError, git_worktrees.PathSafetyError) as error:
         remove_tree(out / BUNDLES)
         _say(f"serve failed: {error}")
         return 1
@@ -1799,6 +1866,7 @@ def serve(
         seed=options.seed,
         bare=options.no_registry,
         bundle=bundle,
+        beside=beside,
         until=os.getpid() if check else None,
     )
     return run_beside(out, check) if check and code == 0 else code

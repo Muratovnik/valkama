@@ -153,8 +153,9 @@ if ($LASTEXITCODE -ne 0) { throw "The sweep or its stand failed; check the outpu
 ```
 
 What follows `--` runs while the stand serves, and the stand and its store copy are gone
-when it ends, whatever it ended in. `{url}` and `{out}` in its words, or
-`VALKAMA_STAND_URL` and `VALKAMA_STAND_OUT` in its environment, name the stand. Give every
+when it ends, whatever it ended in. `{url}`, `{beside}` and `{out}` in its words, or
+`VALKAMA_STAND_URL`, `VALKAMA_STAND_BESIDE_URL` and `VALKAMA_STAND_OUT` in its
+environment, name the stand. Give every
 background check its stand this way: `heavy-gate quiet` ends what it started, so a stand
 that a `serve` of its own left there is gone before the next command.
 
@@ -172,6 +173,17 @@ finished. The report groups quota freshness by width so runs can be compared on 
 overflow remark is closed by its group's number falling on a store copy, not
 by a test on the spot the remark named: such a test passes while the same
 defect stands at the next mark, period or width.
+
+To compare a screen before and after a change, add `--dist REVISION`, or the directory
+of a bundle, and `--build` for the sources as they are:
+
+```powershell
+python tests/isolated.py serve --out tmp/<name> --store-copy --build --dist main
+```
+
+The first address serves this tree, the second the bundle `main` was committed with, over
+the same store copy, so a change made at one address shows at the other. Both servers run
+this tree's Python code, and `stop` ends both.
 
 For a browser check that needs reproducible data, use `serve --seed` in place
 of `serve --store-copy`. The disposable store contains a `DEMO` Planning space,
