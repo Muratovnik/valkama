@@ -19,6 +19,9 @@ What a run does, in order, and why it stops where it stops:
    worktree as well, and otherwise the top level. While a rebase is under way, a
    `post-commit` stops here, in a main checkout before that `git rev-parse`: the
    rebase reports its old and new hashes together.
+   The same call names the work tree and the branch, which the record carries: they
+   tell whose shell call made the commit (`commit_calls`) and which commits came
+   before it on its branch.
 3. It looks the root up in the project registry, exactly, without case on Windows.
    A repository the registry does not name is not recorded.
 4. It reads the event's commits with `git log` and leaves the record
@@ -82,7 +85,10 @@ _REV_PARSE = (
     "rebase-merge",
     "--git-path",
     "rebase-apply",
+    "--symbolic-full-name",
+    "HEAD",
 )
+_BRANCHES = "refs/heads/"
 _LOG_FORMAT = "--format=%H%x00%P%x00%cI%x00%s"
 #: A merge's HEAD: the committer's time in seconds and address, then the commit as
 #: `_LOG_FORMAT` gives it.
@@ -175,9 +181,9 @@ def run(
 
     found = git_worktrees.git_text(cwd, *_REV_PARSE, timeout=GIT_SECONDS)
     lines = found.stdout.replace("\r\n", "\n").removesuffix("\n").split("\n")
-    if found.returncode != 0 or len(lines) != 4:
+    if found.returncode != 0 or len(lines) != 5:
         return []
-    common_dir, top_level, rebase_merge, rebase_apply = lines
+    common_dir, top_level, rebase_merge, rebase_apply, head = lines
     if is_commit and (os.path.isdir(rebase_merge) or os.path.isdir(rebase_apply)):
         return []
     root = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else top_level
@@ -204,6 +210,8 @@ def run(
         "event": event,
         "rewrite": rewrite,
         "root": root.replace("\\", "/"),
+        "worktree": top_level.replace("\\", "/"),
+        "branch": head.removeprefix(_BRANCHES) if head.startswith(_BRANCHES) else None,
         "project_id": project_id,
         "commits": commits,
         "rewritten": rewritten,

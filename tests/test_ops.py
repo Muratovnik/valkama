@@ -404,6 +404,25 @@ class DoctorListenerTests(unittest.TestCase):
         # against a stale listener proves the bundle the build replaced.
         self.assertIn("replaced", check["fix"])
 
+    def test_the_same_build_served_from_an_installed_release_passes(self) -> None:
+        def runtime(root: str, backend: str) -> dict[str, object]:
+            return {
+                "identity": f"{root}-{backend}",
+                "backend": {"root": root, "sha256": backend},
+                "static": {"root": root, "sha256": "ui"},
+            }
+
+        checkout = runtime("checkout", "code")
+        for served, status in (
+            (runtime("release", "code"), "ok"),
+            (runtime("release", "older"), "fail"),
+        ):
+            with (
+                self.subTest(served=served),
+                mock.patch.object(doctor, "_read_listener_identity", return_value=served),
+            ):
+                self.assertEqual(status, doctor._listener_check(8642, checkout)["status"])
+
     def test_nothing_listening_is_a_warning_naming_the_command(self) -> None:
         with mock.patch.object(doctor, "_read_listener_identity", side_effect=OSError("refused")):
             check = doctor._listener_check(8642, {"identity": "this-checkout"})

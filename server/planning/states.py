@@ -20,6 +20,17 @@ from . import model
 #: The longest text a caller may name a state by: its key, its id or a category.
 REFERENCE_LIMIT = 64
 
+#: SQL for a FROM clause: the open items as `w`, each with its state as `s`. They are found
+#: through `work_items_state` from the open states, which the CROSS JOIN holds the planner
+#: to. A scan of `work_items` reads every description and summary ever written to reach
+#: the columns after them, and closed items are most of a store.
+OPEN_ITEMS = (
+    "workflow_states s"
+    " CROSS JOIN workflows f ON f.workflow_id = s.workflow_id AND s.is_terminal = 0"
+    " CROSS JOIN work_items w"
+    " ON w.planning_space_id = f.planning_space_id AND w.state_id = s.state_id"
+)
+
 
 def resolve(conn: sqlite3.Connection, workflow_id: str, reference: object) -> sqlite3.Row:
     """The state a caller named: its id, its key, or a category only one state has.

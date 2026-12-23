@@ -42,6 +42,7 @@ const COMMANDS: Readonly<Record<string, string | ((parameters: Parameters) => st
   'commit-hook-stale': HOOKS,
   'desktop-app-differs': './windows/install-desktop.ps1 -Build',
   'desktop-app-no-release': LAUNCHER,
+  'listener-stale': 'python valkama.py launcher install',
   'quota-mod-off': '/plugin install valkama-quota --marketplace Muratovnik/valkama',
   'quota-mod-silent': LAUNCHER,
   'quota-poll-no-login': '/login',

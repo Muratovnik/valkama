@@ -132,9 +132,8 @@ def stale_claims(
         " COALESCE(MAX(e.created_at), w.updated_at) AS last_event,"
         " CAST(julianday('now') - julianday(COALESCE(MAX(e.created_at), w.updated_at))"
         "  AS INTEGER) AS quiet_days"
-        " FROM work_items w"
+        f" FROM {states.OPEN_ITEMS}"
         " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
-        " JOIN workflow_states s ON s.state_id = w.state_id"
         " LEFT JOIN work_item_events e ON e.work_item_id = w.work_item_id",
         clauses,
     )

@@ -139,6 +139,7 @@ function chooseCard(reference: string) {
       :model-value="chosen.card"
       :options="cards.options.value"
       :empty-label="cards.emptyLabel.value"
+      :waiting="cards.waiting.value"
       :placeholder="t('requests.kinds.cardHint')"
       :disabled="disabled"
       @search="cards.search"

@@ -160,14 +160,14 @@ describe('the scope choice in the context bar', () => {
   it('offers the projects of a space with several, a project of another space with its key', () => {
     const project = choice(mountBar(inMain), 'project')
     expect(
-      project?.options.map((option) => [option.label, option.description, option.title]),
+      project?.options.map((option) => [option.label, option.description, option.group]),
     ).toEqual([
       ['All projects', 'In MAIN', undefined],
       ['Alpha', undefined, undefined],
       ['Beta', undefined, undefined],
-      ['Delta', 'In MAIN · from SIDE', undefined],
+      ['Delta', 'In MAIN · from SIDE', 'From other spaces'],
       // An unknown origin still has a known filtering scope.
-      ['Loose', 'In MAIN · external project', undefined],
+      ['Loose', 'In MAIN · external project', 'From other spaces'],
     ])
     expect(project?.value).toBe(project?.options[0]?.value)
   })
@@ -234,11 +234,11 @@ describe('the scope choice in the context bar', () => {
       mountBar({ ...inMain, project_ref: { project_id: 'retired' } }),
       'project',
     )
-    expect(project?.options.at(-1)).toMatchObject({
-      label: 'retired',
-      disabled: true,
-      value: project?.value,
-    })
+    const retired = project?.options.find((option) => option.label === 'retired')
+    expect(retired).toMatchObject({ disabled: true, value: project?.value })
+    // Where it belongs is unknown, so it does not stand among other spaces' projects.
+    expect(retired?.group).toBeUndefined()
+    expect(project?.options.at(-1)?.label).toBe('Loose')
   })
 
   it('keeps the space choice in place and unnamed until the spaces have been read', () => {

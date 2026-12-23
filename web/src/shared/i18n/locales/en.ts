@@ -536,7 +536,7 @@ export const en = {
       'listener-stale': {
         title: 'Local server — Stale build',
         detail: 'Port {port} is serving a different Valkama build.',
-        fix: 'Stop that process and start the server from the current directory.',
+        fix: 'Install the build you want: run the command below in its directory. A server started on demand restarts by itself.',
       },
       'driver-available': {
         title: '{title} — Found',

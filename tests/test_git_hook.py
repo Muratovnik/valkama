@@ -141,6 +141,8 @@ class RepositoryTests(unittest.TestCase):
                 "rewrite": None,
                 "rewritten": [],
                 "root": _as_git_prints(place.repository),
+                "worktree": _as_git_prints(place.repository),
+                "branch": "main",
                 "project_id": PROJECT,
                 "claude": {"session_id": CLAUDE},
                 "codex": None,
@@ -171,6 +173,7 @@ class RepositoryTests(unittest.TestCase):
         [path] = place.beside_the_store()
         record = _read(path)
         self.assertEqual(_as_git_prints(place.repository), record["root"])
+        self.assertEqual((_as_git_prints(linked), "side"), (record["worktree"], record["branch"]))
         self.assertEqual(place.head(linked), record["commits"][0]["hash"])
 
     def test_a_commit_inside_a_rebase_is_not_recorded(self) -> None:

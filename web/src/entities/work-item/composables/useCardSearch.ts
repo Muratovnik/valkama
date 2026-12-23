@@ -42,6 +42,10 @@ export function useCardSearch(scope: () => CardSearchScope) {
   const kept = shallowRef<ChoiceOption | null>(null)
   /** More words than the server searches by ask nothing, and the list says why. */
   const long = computed(() => overLimit(query.value, TEXT_LIMITS.query))
+  /** The words typed have no answer yet: from the keystroke, the pause in typing included. */
+  const unanswered = shallowRef(false)
+  /** The last search ended without an answer, so nothing found says nothing of the cards. */
+  const failed = shallowRef(false)
   const delayed = useDebounceFn(run, PAUSE)
   let controller: AbortController | null = null
 
@@ -70,7 +74,11 @@ export function useCardSearch(scope: () => CardSearchScope) {
         })
         .map(({ item }) => ({ value: item.reference, label: `${item.reference} ${item.title}` }))
     } catch {
-      if (controller === current) found.value = []
+      if (controller !== current) return
+      found.value = []
+      failed.value = true
+    } finally {
+      if (controller === current) unanswered.value = false
     }
   }
 
@@ -78,7 +86,9 @@ export function useCardSearch(scope: () => CardSearchScope) {
   function search(words: string) {
     stop()
     query.value = words.trim()
-    if (!query.value || long.value) {
+    failed.value = false
+    unanswered.value = query.value !== '' && !long.value
+    if (!unanswered.value) {
       found.value = []
       return
     }
@@ -97,7 +107,9 @@ export function useCardSearch(scope: () => CardSearchScope) {
   const emptyLabel = computed(() => {
     if (!query.value) return t('requests.kinds.cardHint')
     if (long.value) return t('editor.tooLong', { limit: TEXT_LIMITS.query })
+    if (failed.value) return t('finder.failures.request_failed')
     return t(scope().anyCard ? 'requests.kinds.noCardsAny' : 'requests.kinds.noCards')
   })
-  return { choose, emptyLabel, options, search }
+  const waiting = computed(() => (unanswered.value ? t('platform.states.loading') : ''))
+  return { choose, emptyLabel, options, search, waiting }
 }

@@ -12,6 +12,9 @@ from .commit_fixtures import CLAUDE, PROJECT
 from .test_commits_rewrite import OTHER, RewriteCase
 from .test_planning_review import ANSWER, FIELD, PERSON, SESSION_A, ReviewHarness
 
+#: The document its made-up repositories hold, never this repository's.
+NAMES_ONLY = ("README.md",)
+
 
 class ReviewLineDeliveryTests(RewriteCase):
     def test_reports_individual_paths_and_limits_the_list(self) -> None:

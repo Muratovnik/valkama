@@ -190,7 +190,8 @@ unless `force`, which discards its state. [Attach check receipts or a reason to 
 **Shared items.** When agents split one item, each claims its step with
 `claim_work_item_checklist_item` before working on it and ticks it when done.
 Item and step claims are independent: a step's holder need not hold the item.
-A step's claim lapses with its session as a claim does, and Valkama releases it.
+A step's claim lapses with its session. The step of a subagent that stopped needs
+no `force` to take, tick or release; continued, that agent claims it again.
 
 **One call for several writes.** Writes to one item go in one
 `apply_work_item_changes` call, all or nothing, in the order its description
@@ -207,9 +208,10 @@ call that closes its item: the close would end it unanswered in the same write. 
 reply can name only a comment that existed before the call; `applied` lists the
 ids of the comments and questions the call wrote.
 
-**Commits and refs.** Valkama attaches each commit your session makes to the
-task you hold and says so in the hook answer after the command; when it cannot
-tell which task, the answer names the candidates. Attach or move one with the
+**Commits and refs.** Valkama attaches each commit you make to the task you hold
+and says so in the hook answer after the command; when it cannot tell which task,
+the answer names the candidates. A subagent's commit goes to the task the subagent
+holds; when it holds none, the conversation that started it is told. Attach or move one with the
 `commits` group. The `refs` group records a `memory` record id materially
 used, or a `url`. Your own session needs no ref: Valkama records every write's.
 
@@ -326,7 +328,8 @@ follows from it. Asked to rate work along something an item has no field for, as
 the owner how it maps before writing it to many items.
 
 **Labels.** `labels` replaces the whole set; `labels_add` and `labels_remove`
-change it: see [the tool reference](references/tools.md#creating-an-item).
+change it: see [the tool reference](references/tools.md#creating-an-item). When
+`label_hints` names one that means the same, `labels_add` it, `labels_remove` yours.
 
 **Reading.** `get_work_item` answers with the card: the fields, `projects` (the
 projects the item changes) among them, the description, the checklist with each
@@ -473,20 +476,19 @@ cause found from two places — fold them into one with `merge_work_items`, as
 
 ## Delegating
 
-A worker writes to its own item: it claims it, ticks its steps, attaches refs,
-writes its report as the root of its own thread and replies in that thread
-afterwards. The agent that delegated files the new items a worker reports
-and closes them, after grouping the findings by cause, so two workers' reports
-of one cause become one item. Hand one agent several items only as the
-[work model](references/work-model.md#one-agent-several-items) allows.
+Before you launch a worker, see that its task can be taken, and make its claim the
+first call of the worker's packet: [Handing out work](references/work-model.md#handing-out-work).
+A worker writes to its own item: ticks, refs, its report as the root of a thread and
+its replies there. You file and close what it reports, one item per cause. Give one agent
+several items only [as the work model allows](references/work-model.md#one-agent-several-items).
 
 A subagent without the Valkama tools writes nothing to Valkama. It returns, for
 the delegating agent to record:
 
 - the item reference it worked on and the steps it finished, by `item_id` or
   text;
-- the commits it made, which Valkama attaches to the item its session holds,
-  and anything else worth a ref;
+- the commits it made, which Valkama attaches only to an item the subagent itself
+  holds, and anything else worth a ref;
 - each finding with its evidence (command, error text, versions), its cause,
   and where it belongs: a step of this item, a new item linked
   `discovered-from` this one, or the same change as an existing item;

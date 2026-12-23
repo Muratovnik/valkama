@@ -12,6 +12,9 @@ from server.hooks import git_hook
 
 from .commit_fixtures import CALL, CLAUDE, CODEX, PROJECT, CommitPlace
 
+#: The document its made-up repositories hold, never this repository's.
+NAMES_ONLY = ("README.md",)
+
 
 class GitHookEventTests(unittest.TestCase):
     """Git makes the history, and the same process as the test records each event."""

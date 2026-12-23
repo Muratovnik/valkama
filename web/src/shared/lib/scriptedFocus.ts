@@ -92,6 +92,16 @@ function show(node: ShownIfNeeded) {
   showAcross(node, ringReach(node))
 }
 
+/**
+ * Shows the control a key was pressed on, as focus arriving on it would. A window made narrower
+ * lays the page out anew and can leave a focused control past the screen's end, where a list it
+ * opens stands beside nothing the reader sees. The window's own change scrolls nothing, since the
+ * reader may be reading there: only the key that asks for the list brings its control back.
+ */
+export const showPressed = ({ currentTarget }: KeyboardEvent) => {
+  if (currentTarget instanceof Element) show(currentTarget)
+}
+
 /** Focuses `target`, if there is one, and shows it across by the nearest edge (`showAcross`). */
 export function placeFocus(
   target: HTMLElement | SVGElement | null | undefined,

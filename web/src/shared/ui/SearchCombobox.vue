@@ -16,6 +16,8 @@
  *
  * A host whose list is too long to hand over whole, such as a space's cards, fills `options`
  * from what is typed: each search is told (`search`), as the list opens and as words change.
+ * While the options are still being read (`waiting`) the list says so by the rule every wait
+ * follows (`loadingPresence.ts`), and never that it holds nothing; typing and adding go on.
  *
  * Reka's combobox owns the keys and the list's semantics; this owns the search, the
  * chips and Escape. Escape is caught on the field, because the dialog round a field
@@ -49,8 +51,9 @@ import {
   ComboboxRoot,
 } from 'reka-ui'
 
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { placeFocus, showPressed } from '@/shared/lib/scriptedFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { choiceToken, freshToken, searchChoices, tokenValue } from '@/shared/ui/searchChoices.ts'
 import SearchComboboxChips from '@/shared/ui/SearchComboboxChips.vue'
@@ -81,6 +84,8 @@ const props = withDefaults(
      * under one field of a pair stood that field taller than the other.
      */
     placeholder?: string
+    /** What the list says while its options are being read and may still come; empty otherwise. */
+    waiting?: string
     /** Explain a refused new value in the list and keep the full text available to edit. */
     createError?: (text: string) => string
     /** The row that adds the typed words as a new value; several values only. */
@@ -99,6 +104,7 @@ const props = withDefaults(
     max: Number.POSITIVE_INFINITY,
     placeholder: '',
     removeLabel: (label: string) => label,
+    waiting: '',
   },
 )
 const emit = defineEmits<{
@@ -264,6 +270,7 @@ function clearWords() {
 
 function keydown(event: KeyboardEvent) {
   if (event.isComposing) return
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') showPressed(event)
   if (event.key === 'Escape') words.value = ''
   if (event.key === 'Escape' && open.value) {
     event.preventDefault()
@@ -306,6 +313,21 @@ function pressBox(event: MouseEvent) {
   placeFocus(input)
   input.click()
 }
+
+const wait = useLoadingPresence(() => props.waiting !== '')
+/** The wait's words outlive it for as long as a wait once said stays said. */
+const waitWords = ref('')
+watch(
+  () => props.waiting,
+  (words) => {
+    if (words) waitWords.value = words
+  },
+  { immediate: true },
+)
+const bare = computed(() => !searched.value.found.length && !searched.value.fresh)
+/** Before the wait is said, its line stands empty only where the list would hold nothing. */
+const waitLine = computed(() => wait.shown.value || (wait.held.value && bare.value))
+const waitSaid = computed(() => (wait.shown.value ? waitWords.value : ''))
 
 defineExpose({ show })
 </script>
@@ -443,7 +465,15 @@ defineExpose({ show })
               {{ issue }}
             </p>
             <p
-              v-else-if="!searched.found.length && !searched.fresh"
+              v-else-if="waitLine"
+              class="combo-empty combo-wait"
+              aria-busy="true"
+              role="status"
+            >
+              {{ waitSaid }}
+            </p>
+            <p
+              v-else-if="bare"
               class="combo-empty"
             >
               {{ emptyLabel }}

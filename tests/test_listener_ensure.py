@@ -24,6 +24,7 @@ from unittest import mock
 from server import cli, launcher, launcher_queries, listener_ensure
 from server.listener_ensure import Probe, Started
 from server.ops import configuration
+from tests.test_launcher import commit, make_checkout
 
 DESKTOP = Path(__file__).resolve().parent.parent / "desktop"
 
@@ -62,6 +63,7 @@ def managed(pid: int = 77) -> dict[str, object]:
 
 FREE = {"state": "free", "port": PORT, "pid": None}
 FOREIGN = {"state": "foreign", "port": PORT, "pid": 5, "detail": "port 9011 is held by other.exe"}
+UNREADABLE = {"state": "foreign", "port": PORT, "pid": None, "unreadable": True, "detail": "?"}
 
 
 class Machine:
@@ -298,6 +300,23 @@ class RestartTests(unittest.TestCase):
         machine = Machine([managed()], [drifted(static="s2")], after_stop=[FOREIGN])
         outcome, _events = decide(machine, restart="stale")
         self.assertEqual("foreign", outcome["kind"])
+        self.assertEqual(["stop"], machine.effects)
+
+    def test_a_dying_owner_nobody_can_read_is_waited_out_after_the_stop(self) -> None:
+        machine = Machine(
+            [managed()],
+            [drifted(static="s2"), CURRENT],
+            after_stop=[UNREADABLE, UNREADABLE, FREE],
+            after_start=[managed(500)],
+        )
+        outcome, _events = decide(machine, restart="stale")
+        self.assertEqual({"outcome": "started", "port": PORT, "pid": 500}, outcome)
+        self.assertEqual(["stop", "start"], machine.effects)
+
+    def test_an_owner_that_stays_unreadable_after_the_stop_starts_nothing(self) -> None:
+        machine = Machine([managed()], [drifted(static="s2")], after_stop=[UNREADABLE])
+        outcome, _events = decide(machine, restart="stale")
+        self.assertEqual("stop-failed", outcome["kind"])
         self.assertEqual(["stop"], machine.effects)
 
     def test_a_stop_with_an_unknown_answer_starts_nothing(self) -> None:
@@ -542,6 +561,43 @@ class MachineTests(unittest.TestCase):
             outcome = listener_ensure.ensure_listener(Path(missing) / "bin", PORT)
         self.assertEqual("launcher", outcome["kind"])
         self.assertIn("not installed", _detail(outcome))
+
+    def test_only_the_installed_release_acts_on_the_port(self) -> None:
+        """Another copy of the code is sent to the installed command, the port untouched."""
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            root = Path(directory).resolve()
+            checkout = make_checkout(root / "checkout")
+            installed = launcher.install(
+                root / "bin",
+                checkout=checkout,
+                releases=root / "releases",
+                effects=launcher.ListenerEffects(process_reader=lambda _port: []),
+            )
+            release = Path(str(installed["source_script"]))
+
+            def ask(source: Path) -> dict[str, object]:
+                with mock.patch.object(launcher, "source_script", return_value=source):
+                    return listener_ensure.ensure_listener(root / "bin", PORT, restart="stale")
+
+            with (
+                mock.patch.object(launcher, "listener_status", return_value=managed()) as read,
+                mock.patch.object(launcher, "stop_listener") as stop,
+                mock.patch.object(listener_ensure, "probe_runtime", return_value=CURRENT),
+                mock.patch.object(
+                    listener_ensure.static_assets, "runtime_identity", return_value=EXPECTED
+                ),
+            ):
+                same_commit = ask(checkout / "valkama.py")
+                commit(checkout, "print('newer')\n", "newer")
+                other_commit = ask(checkout / "valkama.py")
+                read.assert_not_called()
+                self.assertEqual("reused", ask(release)["outcome"])
+                stop.assert_not_called()
+        for outcome in (same_commit, other_commit):
+            self.assertEqual("launcher", outcome["kind"])
+            self.assertIn(str(installed["command"]), _detail(outcome))
+            self.assertIn(str(installed["revision"]), _detail(outcome))
 
 
 def _lines(text: str) -> list[dict[str, object]]:

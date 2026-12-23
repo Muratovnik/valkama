@@ -113,10 +113,10 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 
 | Tool | Also carries |
 | --- | --- |
-| `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
+| `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
 | `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `started`, `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
 | `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -282,6 +282,11 @@ API sends, both as the text content and as `structuredContent`:
 `{"error": {"code": "...", "message": "..."}}`. That holds for a refused
 argument (an unknown one, a missing one, a `limit` or `offset` that is not an
 integer: `invalid_request`) as much as for a guard refusal or a stale write.
+
+A write waits up to five seconds for its turn while other sessions write to the
+store. One that did not get it is refused with `store_busy`: nothing of the call was
+written, and the same call can be sent again. Over HTTP the same store answers with
+status 503.
 
 A work item named by reference or id that no item answers to is refused with
 `not_found`, and over HTTP with status 404, wherever it is named: the item a
@@ -1274,6 +1279,30 @@ started](#a-build-that-was-already-old-when-it-started).
 Work in `triage` or `deferred` is not accepted and is never given, whatever its
 key.
 
+### Labels spelled another way
+
+A label an agent puts is taken as it is, and the answer of `create_work_item` and
+`apply_work_item_changes` says in `label_hints` what the space already has near it.
+There is one entry for each label the call put on the item, in the call's order:
+
+| Field | Meaning |
+| --- | --- |
+| `label` | the label the call put |
+| `items` | how many other items of the space, open and closed, carry it |
+| `new` | `true` when none does; absent otherwise |
+| `similar` | up to three labels it is spelled like, each `{label, items}`, the most used first; absent when there are none |
+
+Two labels are alike when they are forms of one word (`hook`, `hooks`; `plan`,
+`planning`), when they differ by one letter, or when one is the other cut short
+(`perf`, `performance`). Case and separators do not count. Labels whose numbers
+differ are not alike. The labels of one call are compared with each other as well.
+
+A label already in use has an entry only when a similar one came in the same call or is
+on at least five times as many items, and on ten or more. A label the item already
+had, a label with nothing to say of it and a release's label, one holding a
+number with a point such as `product-3.0.1`, have none, and `label_hints` is absent when
+no label has. The hint refuses nothing, and the HTTP writes answer without it.
+
 ### Reading one work item
 
 **Since 3.0.** `get_work_item` reads an item by parts: by default its card, and
@@ -1352,7 +1381,7 @@ The card leaves out what its reference and parts stand for: `work_item_id`,
 `comment_count`, the `state_id` and `is_terminal` of the state, the lease (the
 `claim` part) and every list of the history. A write's answer keeps, beside the
 card, what the write itself reports, such as `applied`, `started`, `requeued`,
-`released`, `merged`, `similar`, `warnings`, `overridden`, `from_person` and the
+`released`, `merged`, `similar`, `label_hints`, `warnings`, `overridden`, `from_person` and the
 `unreported_*` fields of a close.
 
 `parts` names each other part with what it holds, and leaves out a part with
@@ -1433,7 +1462,9 @@ caller does not attach its own session id as a ref.
 attachment first. Valkama attaches the commits a session makes; a caller
 attaches one by hand with the `commits` group of
 [Several changes in one call](#several-changes-in-one-call). A commit a rewrite
-replaced is not listed: its attachments moved to the commit that replaced it.
+replaced is not listed: its attachments moved to the commit that replaced it. One
+the repository went back to is listed again once a later commit stands on it or it
+is attached by hand.
 `delete_work_item` takes the item's attachments with it, and the commits stay.
 
 ```json
@@ -3890,6 +3921,10 @@ A change that landed between the read and the stream gives the model another rev
 and that model is the stream's first frame. `since` is taken once, not empty, and only
 with `view=planning`; any other use of it is refused with 400.
 
+Streams open on one space, with the same `project` or none, share one read of the model:
+each change is read once, and every one of them hears it. The live-work frame is shared
+the same way between streams that ask alike for `turns`.
+
 A browser that lost the stream reconnects to the same address by itself and sends the
 last event's `id` as `Last-Event-ID`. A request that carries that header is sent the
 model whatever `since` says: the page may by then hold a model newer than the read the
@@ -4424,6 +4459,9 @@ moves by a `remove` there and an attachment on the right one.
 - Each attachment and detachment writes the history event `commit_attached` or
   `commit_detached` with the detail `<repository> <hash>`. An attachment the item
   has already writes nothing.
+- A commit an amend or a rebase replaced is on no card. Attaching one that a branch
+  or a tag of its repository still has, as after a `git reset` back to it, shows it
+  again and answers `attached`, also where the item had it already.
 
 An entry is refused with `invalid_request`:
 
@@ -4431,6 +4469,8 @@ An entry is refused with `invalid_request`:
 | --- | --- |
 | a project the registry does not record | `[commit] <repository> is not a registered project: <ids>` |
 | a hash its repository holds no commit of, or one that is no hash | `[commit] <hash> is not a commit in <repository>` |
+| a commit of another repository one or two folders inside the project's root | the same, ending `: it is in <folder>, a repository of its own inside the project's root. Register <folder> as a project, or move the project's root to it, to attach its commits` |
+| a commit a rewrite replaced that no branch or tag has | `[commit] <repository> <hash> was rewritten as <newer> and no branch or tag has it: attach <newer>` |
 | a start of a hash, on a machine without the project's root | `[commit] <repository> has no root on this machine, so the short hash <hash> cannot be resolved: send the full hash` |
 | a start that more than one object of the repository begins with | `[commit] <hash> is ambiguous in <repository>: send more digits` |
 | `remove` of a commit the item does not have | `[commit] <repository> <hash> is not attached to <REF>` |
@@ -4962,8 +5002,16 @@ this change keep the text they were taken with until they are claimed again.
 
 Who may release or take over a claim follows the lease:
 
-- A call from the session that holds a `live` or `stale` lease is the holder,
-  whatever `author` it signs with and whichever of its subagents makes it.
+- A call from the conversation of the session that holds a `live` or `stale` lease is
+  the holder, whatever `author` it signs with and whichever of its subagents took it.
+- A call from a subagent is the holder of what it took itself, or what another
+  subagent of its session took and then stopped. `claim_work_item` on an item its
+  session's own conversation holds, or another subagent still running, needs `force`,
+  to take it and to release it: `MAIN-12 is already held by claude (session …), of
+  your own session: to do one step of it, take that step with
+  claim_work_item_checklist_item; pass force only when the whole task was handed to
+  you`. The holder may instead release the item first, and the subagent then claims
+  it as anybody would. Its other writes to the item are not refused for this.
 - Any other call needs `force` against a `live` lease, including a call from
   another session that signs with the same `author`, and a call with no
   confirmed session at all.
@@ -5005,6 +5053,17 @@ Who may release or take over a claim follows the lease:
   step is nobody's hold, and a step of a closed item never lapses. A claim or a
   step of the session making the call stays, as `claim_work_item` keeps its
   claim: the call is that session's sign of life.
+- `claim_work_item_checklist_item` on a step whose lease is `stale`, or whose
+  `unconfirmed` hold is past its lease term, releases that step before it does
+  anything else, without `force`, as `claim_work_item` does for an item. Its history
+  reads `checklist_released` and then `checklist_claimed`, and the task does not
+  leave its state on the way.
+- The step of a subagent that stopped -- its stop event ended its row, and neither a
+  start event nor a confirmed Planning write of its own followed -- may be taken,
+  ticked or released by any call without `force` and without an `overridden` event.
+  Taking it reads `checklist_taken_over`. Until somebody asks, the step stays held:
+  its lease is still its session's, every read shows it, and no sweep releases it.
+  A subagent whose client reports no stop reads as running.
 - An `unconfirmed` claim is compared by `author`, as every claim was before
   leases. It has no session to go quiet, so it lapses when its item has had no
   history event for the lease term, and so does a step whose holder no session proved.

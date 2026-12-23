@@ -24,6 +24,12 @@
   overflow-y: auto;
 }
 
+.choice-group-name {
+  padding: var(--space-2) var(--space-2) var(--space-half);
+  color: var(--color-text-tertiary);
+  font: var(--font-label);
+}
+
 .choice-option {
   position: relative;
   display: grid;

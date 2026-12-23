@@ -2062,6 +2062,14 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
                     {name: item["summary"][name] for name in ("done", "next")},
                 )
 
+    def test_the_tool_itself_says_that_a_summary_is_an_object(self) -> None:
+        # Codex prints this tool's fields without their descriptions, a summary as
+        # `{...} | string`: only the tool's own description tells it which one passes.
+        [tool] = [
+            tool for tool in mcp_surface.catalogue() if tool["name"] == "apply_work_item_changes"
+        ]
+        self.assertIn("summary is an object, {done, next}, never bare text", tool["description"])
+
     def test_a_summary_as_text_is_refused_with_the_object_to_send_instead(self) -> None:
         error = self.refusal("apply_work_item_changes", self.closing(summary="both steps done"))
         self.assertEqual(

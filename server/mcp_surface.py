@@ -33,6 +33,7 @@ from .planning import model as planning_model
 from .planning import space_window as planning_space_window
 from .planning import tools as planning_tools
 from .platform import tools as platform_tools
+from .sqlite_snapshot import is_busy
 from .store import connect, open_read_only
 from .store_identity import metadata as store_metadata
 
@@ -662,6 +663,13 @@ def _request(raw: bytes) -> dict | None:
     return message
 
 
+#: What a call hears that waited out its turn to write; what it had begun is rolled back.
+_STORE_BUSY = (
+    "other sessions kept the Valkama store busy for as long as this call may wait. Nothing"
+    " of it was written: send the same call again"
+)
+
+
 def _tool_answer(
     conn: sqlite3.Connection,
     params: dict,
@@ -691,10 +699,12 @@ def _tool_answer(
         payload = analytics_api.error_response(error)[1]
     except Exception as error:
         conn.rollback()
-        return {
-            "content": [{"type": "text", "text": f"{type(error).__name__}: {error}"}],
-            "isError": True,
-        }
+        if not is_busy(error):
+            return {
+                "content": [{"type": "text", "text": f"{type(error).__name__}: {error}"}],
+                "isError": True,
+            }
+        payload = {"error": {"code": "store_busy", "message": _STORE_BUSY}}
     # Keep the HTTP refusal code and fields for clients that read structuredContent.
     return {
         "content": [{"type": "text", "text": _compact(payload)}],

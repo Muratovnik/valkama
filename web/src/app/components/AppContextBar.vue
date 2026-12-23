@@ -158,35 +158,37 @@ const selectedSpaceValue = computed(() => {
 /**
  * The projects the open space can be narrowed to: its own, the default first, then those
  * of other spaces its items name, each with its own space's key. A project whose space the
- * registry does not name carries no key, and its hint says where it belongs.
+ * registry does not name carries no key, and its hint says where it belongs. The others
+ * stand under a heading of their own.
  */
-const projectChoices = computed<ChoiceOption[]>(() => {
+const projectChoices = computed(() => {
   const space = openSpace.value
-  if (space === undefined) return []
-  return [
-    ...space.projects.map((project) => ({
-      value: projectValue(project.project_id),
-      label: project.display_name,
-      icon: 'client' as const,
-    })),
-    ...space.other_space_projects.map((project) => ({
-      value: projectValue(project.project_id),
-      label: project.display_name,
-      icon: 'client' as const,
-      description:
-        project.space_key === null
-          ? t('platform.scope.externalUnknown', { key: space.space_key })
-          : t('platform.scope.externalFilter', { key: space.space_key, source: project.space_key }),
-    })),
-  ]
+  if (space === undefined) return { own: [], others: [] }
+  const own: ChoiceOption[] = space.projects.map((project) => ({
+    value: projectValue(project.project_id),
+    label: project.display_name,
+    icon: 'client' as const,
+  }))
+  const others: ChoiceOption[] = space.other_space_projects.map((project) => ({
+    value: projectValue(project.project_id),
+    label: project.display_name,
+    icon: 'client' as const,
+    group: t('platform.scope.otherSpaces'),
+    description:
+      project.space_key === null
+        ? t('platform.scope.externalUnknown', { key: space.space_key })
+        : t('platform.scope.externalFilter', { key: space.space_key, source: project.space_key }),
+  }))
+  return { own, others }
 })
+const listedProjects = computed(() => [...projectChoices.value.own, ...projectChoices.value.others])
 
 /** The project the address narrows to when the space does not list it. */
 const missingProject = computed<ChoiceOption[]>(() => {
   const { scope } = props
   if (scope?.kind !== 'space' || scope.project_ref === undefined) return []
   const value = projectValue(scope.project_ref.project_id)
-  if (projectChoices.value.some((option) => option.value === value)) return []
+  if (listedProjects.value.some((option) => option.value === value)) return []
   return [
     {
       value,
@@ -206,7 +208,7 @@ const missingProject = computed<ChoiceOption[]>(() => {
 const projectChoiceShown = computed(
   () =>
     openSpace.value !== undefined &&
-    (projectChoices.value.length > 1 ||
+    (listedProjects.value.length > 1 ||
       (props.scope?.kind === 'space' && props.scope.project_ref !== undefined)),
 )
 
@@ -217,8 +219,9 @@ const projectOptions = computed<ChoiceOption[]>(() => [
     description: t('platform.scope.inSpace', { key: openSpace.value?.space_key ?? '' }),
     icon: 'filters',
   },
-  ...projectChoices.value,
+  ...projectChoices.value.own,
   ...missingProject.value,
+  ...projectChoices.value.others,
 ])
 
 const projectSearchable = computed(() => projectOptions.value.length > 7)

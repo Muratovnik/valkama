@@ -51,6 +51,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 #: This test reads every module under `tests/`.
 READS_DIRECTORIES = ("tests",)
+#: The modules made up below read these.
+NAMES_ONLY = ("README.md", "docs/guides")
 
 #: Methods of a path that read a directory whole, and whether their pattern narrows
 #: what they read to its literal parts: `rglob`'s matches at any depth, so it does not.
@@ -141,24 +143,24 @@ def read_call(node: ast.AST) -> tuple[ast.expr, str | None, bool] | None:
     return owner, literal if isinstance(literal, str) else None, False
 
 
+def _scoped(tree: ast.Module) -> Iterator[tuple[ast.AST, tuple[Function, ...]]]:
+    """Every node of `tree` with the functions around it, the outermost first."""
+
+    pending: list[tuple[ast.AST, tuple[Function, ...]]] = [(tree, ())]
+    while pending:
+        node, scopes = pending.pop(0)
+        yield node, scopes
+        inside = (*scopes, node) if isinstance(node, Function) else scopes
+        pending.extend((child, inside) for child in ast.iter_child_nodes(node))
+
+
 def reads(source: str, text: str) -> Iterator[Read]:
     """Each call in `text` that reads a directory, with the functions around it."""
 
     tree = ast.parse(text)
-    parents: dict[ast.AST, ast.AST] = {}
-    for node in ast.walk(tree):
-        for child in ast.iter_child_nodes(node):
-            parents[child] = node
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or (found := read_call(node)) is None:
-            continue
-        scopes: list[Function] = []
-        above = parents.get(node)
-        while above is not None:
-            if isinstance(above, Function):
-                scopes.insert(0, above)
-            above = parents.get(above)
-        yield Read(source, node.lineno, *found, tuple(scopes), tree)
+    for node, scopes in _scoped(tree):
+        if isinstance(node, ast.Call) and (found := read_call(node)) is not None:
+            yield Read(source, node.lineno, *found, scopes, tree)
 
 
 def _loop_reads(read: Read) -> dict[str, Read]:
@@ -474,6 +476,78 @@ def problems(found: Mapping[str, str], namespace: Namespace = module_namespace) 
     return said
 
 
+def misdeclared(source: str, text: str, namespace: Namespace = module_namespace) -> list[str]:
+    """What breaks a `NAMES_ONLY` declaration in `text`, each as one line: a path of the
+    repository the module builds that is one declared or under it, one it opens relative to
+    the working directory, and an entry its text does not name.
+
+    A path built from what this cannot work out, such as `self.repository`, is taken for one
+    of a tree of the module's own.
+    """
+
+    declared = affected.names_only(text)
+    if not declared:
+        return []
+    tree = ast.parse(text)
+    at_top = _built(tree.body, set(), into_functions=False)
+    loaded = namespace(source)
+    said = []
+
+    def unread(path: str) -> str | None:
+        return next((name for name in declared if path == name or affected.under(path, name)), None)
+
+    for node, scopes in _scoped(tree):
+        if not isinstance(node, ast.BinOp | ast.Call):
+            continue
+        literals = [
+            part.value
+            for part in ast.walk(node)
+            if isinstance(part, ast.Constant) and isinstance(part.value, str)
+        ]
+        opened = None
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {"open", "Path"}
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+        ):
+            opened = str(node.args[0].value)
+        else:
+            try:
+                value = _evaluate(
+                    Read(source, node.lineno, node, None, False, scopes, tree), loaded
+                )
+                opened = _directory(value, BARE)
+            except Exception:  # noqa: BLE001 - a path that cannot be worked out is judged below
+                built = at_top
+                for function in scopes:
+                    built = _built(function.body, built, into_functions=True)
+                if _from_file(node, built) and isinstance(node, ast.BinOp):
+                    opened = next((name for name in literals if unread(name)), None)
+        if opened and (name := unread(opened)):
+            said.append(
+                f"{source}:{node.lineno}: builds {opened}, which {affected.UNREAD_DECLARATION}"
+                f" says it only names, as {name}"
+            )
+    outside = "\n".join(
+        line
+        for number, line in enumerate(text.splitlines(), 1)
+        if not any(
+            node.lineno <= number <= (node.end_lineno or node.lineno)
+            for node in tree.body
+            if isinstance(node, ast.Assign | ast.AnnAssign)
+            and affected.UNREAD_DECLARATION in ast.unparse(node).split("=")[0]
+        )
+    )
+    naming = affected._Naming(outside)
+    for name in declared:
+        held = affected._git("ls-files", "-z", "--", name).split("\0")
+        if not any(path and naming.names(path) for path in held):
+            said.append(f"{source}: declares {name}, and its text names nothing at or under it")
+    return said
+
+
 #: A read of a value itself, with no pattern: what a name of the module is.
 BARE = Read("", 0, ast.Constant(None), None, False, (), ast.Module(body=[], type_ignores=[]))
 
@@ -484,6 +558,12 @@ class DirectoryReadersTest(unittest.TestCase):
         self.assertIn("tests/test_docs_lifecycle.py", found)
         self.assertEqual([], problems(found))
 
+    def test_every_path_a_module_says_it_only_names_is_built_nowhere_in_it(self) -> None:
+        found = sources()
+        self.assertTrue(affected.names_only(found["tests/record_chain.py"]))
+        said = [line for source, text in found.items() for line in misdeclared(source, text)]
+        self.assertEqual([], said)
+
 
 #: A module this test makes up, as if it stood under `tests/`; it is never written to disk.
 PROBE = "tests/test_probe_reader.py"
@@ -492,15 +572,45 @@ PROBE = "tests/test_probe_reader.py"
 class ControlTest(unittest.TestCase):
     """The rule on made-up modules: what it refuses, and what passes beside it."""
 
-    def judged(self, text: str) -> list[str]:
+    def given(self, text: str) -> Namespace:
         namespace: dict[str, Any] = {"__file__": str(TESTS / "test_probe_reader.py")}
         # The probe is this test's own text, run as its module would be on import.
         exec(compile(text, PROBE, "exec"), namespace)  # noqa: S102
+        return lambda source: namespace if source == PROBE else module_namespace(source)
 
-        def given(source: str) -> Mapping[str, Any]:
-            return namespace if source == PROBE else module_namespace(source)
+    def judged(self, text: str) -> list[str]:
+        return problems({PROBE: text}, self.given(text))
 
-        return problems({PROBE: text}, given)
+    def test_a_path_said_to_be_named_only_may_be_built_in_no_way_the_module_shows(self) -> None:
+        written = (
+            "from pathlib import Path\n"
+            "from tests import affected\n"
+            "ROOT = Path(__file__).resolve().parents[1]\n"
+            'NAMES_ONLY = ("README.md", "docs/guides")\n'
+            "class Case:\n"
+            "    def test(self):\n"
+            '        (self.repository / "README.md").write_text("docs/guides/commands.md")\n'
+            "        {}\n"
+        )
+
+        def judged(line: str) -> list[str]:
+            text = written.format(line)
+            return misdeclared(PROBE, text, self.given(text.replace("        " + line, "")))
+
+        self.assertEqual([], judged("pass"))
+        for line in (
+            '(ROOT / "README.md").read_text()',
+            '(affected.ROOT / "README.md").read_text()',
+            'top = ROOT; (top / "docs" / "guides" / "commands.md").read_text()',
+            '(ROOT.joinpath(*self.parts) / "README.md").read_text()',
+            'open("README.md")',
+        ):
+            with self.subTest(line=line):
+                self.assertIn(f"{PROBE}:8: builds", "".join(judged(line)))
+        # The control: the same reads of another file are the module's own affair.
+        self.assertEqual([], judged('(ROOT / "CHANGELOG.md").read_text()'))
+        stale = 'NAMES_ONLY = ("README.md",)\n'
+        self.assertIn("its text names nothing", misdeclared(PROBE, stale, self.given(stale))[0])
 
     def test_an_undeclared_read_of_a_directory_built_from_parts_is_refused(self) -> None:
         refused = self.judged(

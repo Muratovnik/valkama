@@ -395,9 +395,12 @@ class OwnerGroupTests(GroupHarness):
         self.conn.commit()
         tasks = self.findings(4)
         goal, waits = self.assert_waits(self.group(tasks), tasks)
+        # What a session reads before it hands the task to a worker.
+        self.assertIn("ancestor_triage", self.card(tasks[0])["withheld"])
         before = self.counts()
         for write in (
             functools.partial(self.tool, "claim_work_item", id=tasks[0]),
+            functools.partial(self.tool, "claim_work_item", id=tasks[0], force=True),
             functools.partial(
                 self.tool, "apply_work_item_changes", id=tasks[0], transition={"state": "ready"}
             ),

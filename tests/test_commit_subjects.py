@@ -16,6 +16,8 @@ from server import processes
 from tests import commit_subjects
 
 ROOT = Path(__file__).resolve().parents[1]
+#: The subject of a made-up commit has it.
+NAMES_ONLY = ("README.md",)
 
 
 def checked(root: Path) -> tuple[int, str]:

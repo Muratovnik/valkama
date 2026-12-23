@@ -287,6 +287,24 @@ class AmendTests(RewriteCase):
         self.assertEqual([], self.place.everywhere())
 
 
+class ResetBackTests(RewriteCase):
+    def test_a_commit_on_top_of_a_replaced_one_returns_it_to_its_card(self) -> None:
+        """`git reset` back past an amend runs no hook; the next commit there shows it."""
+
+        t1 = self.task("Held", PROJECT)
+        self.claim(t1)
+        first = self.made("first")
+        self.taken()
+        amended = self.amended()
+        self.taken()
+        self.assertEqual([amended], [row[1] for row in self.attached()])
+        self.git("reset", "-q", "--hard", first)
+        after = self.made("after")
+        self.taken()
+        self.assertIsNone(self.rewritten()[first])
+        self.assertEqual({first, amended, after}, {row[1] for row in self.attached()})
+
+
 class RebaseTests(RewriteCase):
     """A rebase moves the links, a squash unites them, and foreign commits stay out."""
 

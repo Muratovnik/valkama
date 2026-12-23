@@ -214,8 +214,8 @@ rules and the archive's retention are in
 
 ## The Git commit hook
 
-Valkama attaches each commit an agent's shell makes to the task that agent's
-session holds. It learns of the commit from Git hooks it keeps in the global Git
+Valkama attaches each commit an agent's shell makes to the task that agent
+holds. It learns of the commit from Git hooks it keeps in the global Git
 configuration, the file `git config --global` writes:
 
 ```
@@ -244,7 +244,7 @@ first checks that the environment names a Claude Code or Codex session, so a
 commit made outside one — yours, a build's — ends in the shell Git started and
 never starts Python. Inside a session, a commit to a repository registered in
 the [project registry](configuration.md#project-registry) leaves one small JSON record: the
-repository and its project, each commit's hash, parents, subject and time, the
+repository and its project, the work tree and branch, each commit's hash, parents, subject and time, the
 old and new hashes of an amend or a rebase, and the client's session ids;
 never a file's content or a diff. The record goes to `commits/` beside the
 store, or to `valkama/commits/` in the repository's Git directory when the

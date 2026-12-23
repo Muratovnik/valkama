@@ -140,6 +140,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A line's height before the wait is said, so the list does not grow as it is. */
+.combo-wait {
+  min-height: calc(1lh + 2 * var(--space-3));
+}
+
 .combo-empty {
   padding: var(--space-3);
   margin: 0;

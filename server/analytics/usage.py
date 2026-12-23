@@ -100,6 +100,7 @@ from ..telemetry.usage_states import BACKGROUND
 from . import context_parts, skill_windows, space_scope
 from .context_parts import KINDS, OUTPUT, REASONING
 from .timeline_intervals import Interval, joined
+from .turns import Turns
 
 ACCOUNT = "account"
 PROJECT = "project"
@@ -194,7 +195,11 @@ _COLUMN_OF = {
 #: instead was trade that lock on every row the store handed back, each read costing several
 #: times its own work, and every one of a page's reads answered only at the end of all of
 #: them. In turn, the first is answered in its own time.
-_ONE_AT_A_TIME = threading.Lock()
+#:
+#: A read of one item's or one session's work takes turns with the period reads that wait:
+#: a card's first figures stand on it, and behind a page of period reads it waited for all
+#: of them.
+_ONE_AT_A_TIME = Turns()
 
 #: Where `None` is a group of its own and not unknown: work on no item, a session's own run,
 #: an item that names no project. Outside these `None` is a value the store does not hold;
@@ -964,6 +969,24 @@ def _client_environment(row: Sequence) -> str | None:
     return None
 
 
+def _named_work(filters: Mapping[str, frozenset[Value]]) -> tuple[str, tuple[str, ...]]:
+    """SQL that keeps the stretches of the items and sessions the filters admit, and its values.
+
+    `_filters` admits the same rows. Here they are found by index, so a read of one item's
+    work costs what that work is and not what its period holds.
+    """
+
+    clauses, parameters = "", []
+    for dimension, column in ((WORK_ITEM, "s.work_item_id"), (EXECUTOR, "s.session_id")):
+        admitted = filters.get(dimension)
+        if admitted is None:
+            continue
+        named = f"{column} IN (SELECT value FROM json_each(?))"  # noqa: S608 - constant columns
+        clauses += f" AND ({named} OR {column} IS NULL)" if None in admitted else f" AND {named}"
+        parameters.append(json.dumps(sorted(value for value in admitted if isinstance(value, str))))
+    return clauses, tuple(parameters)
+
+
 def _segment_read(
     filters: Mapping[str, frozenset[Value]], *, client: bool = False, projects: bool = False
 ) -> str:
@@ -1627,11 +1650,14 @@ def _collect_segments(
         request.filters, client=request.environment_by_client, projects=needs_projects
     )
     parameters = stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False)
-    rows: Iterable[Sequence] = (
-        cursor.execute(sql, parameters)
-        if period is None
-        else period.segments(cursor, sql, parameters)
-    )
+    values = admitted_values(conn, request)
+    rows: Iterable[Sequence]
+    if period is None:
+        named, chosen = _named_work(values)
+        rows = cursor.execute(sql + named, (*parameters, *chosen))
+    else:
+        # The reports that share these rows filter them each in its own way.
+        rows = period.segments(cursor, sql, parameters)
     seat_names: dict[str, dict] = {}
     listing = project_registry.read_registry() if needs_projects else None
     projects = [] if listing is None else listing["projects"]
@@ -1654,11 +1680,7 @@ def _collect_segments(
     filters = _filters(
         readers,
         project_reads,
-        {
-            dimension: admitted
-            for dimension, admitted in admitted_values(conn, request).items()
-            if dimension != SEAT
-        },
+        {dimension: admitted for dimension, admitted in values.items() if dimension != SEAT},
     )
     if request.space is not None and listing is not None and project_reads is not None:
         filters.append(
@@ -1787,7 +1809,8 @@ def tallies(
     held, in each skill's window, before anything names it: the figures `read` publishes, for a
     read that writes them its own way (`context`)."""
 
-    with _ONE_AT_A_TIME, read_snapshot(conn):
+    one_work = bool({WORK_ITEM, EXECUTOR} & request.filters.keys())
+    with _ONE_AT_A_TIME.turn(ahead=one_work), read_snapshot(conn):
         found = _collect(conn, request, series=False)
     for skill, tally in found.listing.items():
         found.main.groups[(LISTED + (skill or ""),)] = tally

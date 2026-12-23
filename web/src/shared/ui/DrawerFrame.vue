@@ -323,6 +323,14 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 </template>
 
 <style scoped>
+/* How much of a part of the bar is drawn. Typed, so that it runs from where it stands when the
+   reader turns back, and one figure says both how the part looks and whether it can be pressed. */
+@property --drawer-part-drawn {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
 /* The drawer is resizable and its width is the workspace's, not the
    viewport's, so what it holds lays itself out against the drawer. */
 .drawer-frame {
@@ -384,31 +392,40 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
    is out of reach too, from the moment it starts to go and until it has come in:
    `visibility` holds until a fade out has ended and turns at the first instant of a fade
    in, so a press went down on what was already leaving, and on what was not there to see
-   yet. So `pointer-events` is a transition only on the way in, where a discrete value
-   turns at the half of the eased progress, the very point at which the same curve has the
-   part half opaque; on the way out it is no transition and turns at once. The state each
-   part is going to says which. A control the keyboard holds stays where it is until the
-   keyboard moves on, one a press holds until the press ends, and what would stand over it
-   waits. */
+   yet. So `pointer-events` turns at once on the way out, and on the way in a cover over the
+   part takes the press until the part is half drawn. The cover reads how much is drawn
+   (`--drawer-part-drawn`) and not how long the fade has run: a fade turned back midway runs
+   from where it stood and for less time, and `pointer-events` in a transition of its own
+   turned after the part had been drawn past its half. A control the keyboard holds stays
+   where it is until the keyboard moves on, one a press holds until the press ends, and what
+   would stand over it waits. */
 .drawer-frame-identity,
 .drawer-frame-pinned-title,
 .drawer-frame-action {
   --duration-drawer-fade: var(--drawer-phase, var(--duration-surface));
 
+  position: relative;
+  opacity: var(--drawer-part-drawn);
   transition:
-    opacity var(--duration-drawer-fade) var(--ease-out),
-    visibility var(--duration-drawer-fade) var(--ease-out),
-    pointer-events var(--duration-drawer-fade) var(--ease-out);
-  transition-delay: var(--drawer-phase, 0s), 0s, var(--drawer-phase, 0s);
-  transition-behavior: allow-discrete;
+    --drawer-part-drawn var(--duration-drawer-fade) var(--ease-out),
+    visibility var(--duration-drawer-fade) var(--ease-out);
+  transition-delay: var(--drawer-phase, 0s), 0s;
+
+  /* Whole under half drawn, nothing from there on. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    scale: clamp(0, (0.5 - var(--drawer-part-drawn)) * 100000, 1);
+  }
 }
 
 .drawer-frame-pinned-title,
 .drawer-frame-action,
 .title-away .drawer-frame-identity {
-  opacity: 0;
+  --drawer-part-drawn: 0;
+
   transition-delay: 0s;
-  transition-behavior: normal;
   pointer-events: none;
   visibility: hidden;
 }
@@ -417,9 +434,9 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .action-away .drawer-frame-action,
 .drawer-frame-identity:has(:focus-visible),
 .drawer-frame-action:has(:focus-visible) {
-  opacity: 1;
-  transition-delay: var(--drawer-phase, 0s), 0s, var(--drawer-phase, 0s);
-  transition-behavior: allow-discrete;
+  --drawer-part-drawn: 1;
+
+  transition-delay: var(--drawer-phase, 0s), 0s;
   pointer-events: auto;
   visibility: visible;
 }

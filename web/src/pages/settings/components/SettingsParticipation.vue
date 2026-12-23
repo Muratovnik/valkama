@@ -317,6 +317,7 @@ const placeOptions = computed(() =>
           :rules="participation.labels"
           :scope="scope"
           :known="spacePlace.labels.value"
+          :known-read="spacePlace.labelsRead.value"
           :failed-labels="failedLabels"
           :failure-of="(label) => failureOf(`label:${label}`)"
           @edit="changeParticipation"

@@ -7,7 +7,8 @@ hook of the session that made the commit takes it here, in a transaction of its
 own, after the shell call the commit was made in.
 
 `take` records the commits of each record, strictly by the time it was written,
-across every session, and attaches each new one to the task its agent works on. Taking a record twice
+across every session, and attaches each new one to the task its maker works on.
+Taking a record twice
 inserts nothing the second time: the pair is unique, and only a commit inserted
 now is attached. A record that changes nothing is worked off, and whoever reads
 it may delete its file, inside a transaction not yet committed as well: what
@@ -16,28 +17,42 @@ transaction from a file nobody deletes before it commits.
 
 A rewrite, an amend or a rebase, carries the links of each old commit Valkama
 knows to its new one and marks the old one `rewritten_to` it (`_rewrite`); a
-squash unites the links of its old commits. A pair applies only when its record
+squash unites the links of its old commits.
+A commit made on top of a replaced one returns that one to its cards, and so does
+attaching it by hand while a branch or a tag still has it (`_returned`, `attach`):
+a reset back runs no Git hook.
+A pair applies only when its record
 is newer than the last pair applied to either of its commits, so a record read
 again never undoes a later one. A commit that a rewrite in the same
 batch replaces is not decided on its own, so `commit && commit --amend` in one
-shell call ends with one decision. A leftover, a record no hook took within its
-window, and the records the sweep takes after an hour (`sweep`), are decided by
-their session, their agent not being known.
+shell call ends with one decision.
 
-Which task. The holds count by the rule of `held`, for one holder at a time,
-in two levels: first the agent that made the commit, then, for a subagent, the
-session's own holder, and for the session's own holder its subagents. The first
-level that holds anything decides:
+Who made it. A commit goes to work its maker holds, so the maker comes first. The
+call of the hook that takes a record made it (`commit_records.MADE`), the record
+names it (a subagent's left to its session, a Codex thread's), or nobody knows: a
+leftover, a record no hook took within its window, and the records the sweep takes
+after an hour (`sweep`). An unknown maker is the session's own conversation when the
+session had no subagent that could have committed, and otherwise stays unknown.
+
+Which task. The maker's own holds count, by the rule of `held`, never those of
+another holder of the session:
 
 - one task: the commit goes to it;
-- several: to the one whose projects hold the commit's project, a task naming
-  none holding its space's default one; with several such, or none, the commit
-  goes nowhere and the answer names them, or every task held when none fits;
-- none at either level: to the task the session closed last, into review or
-  completed, within the period its own space sets (`recent_close_minutes` of
-  the participation setting, 30 by default), the same two levels deciding, when
-  its projects hold the commit's; otherwise nowhere, and the answer recalls the
-  rule. The setting is read once for the whole write (`participation.load`).
+- several: to the one the earlier commits of its branch are on, when they are all on
+  that one (`_branch_task`); else to the one whose named projects hold the commit's,
+  a task naming none holding its space's default one. A project a task has from its
+  commits alone chooses nothing: one commit placed there would draw every later one.
+  With several such, or none, the commit goes nowhere and the answer names them, or
+  every task held when none fits;
+- none: to the task the maker closed last, into review or completed, within the
+  period its own space sets (`recent_close_minutes` of the participation setting, 30
+  by default), when its projects hold the commit's; otherwise nowhere. The setting
+  is read once for the whole write (`participation.load`).
+
+A commit of an unknown maker is chosen a task by its branch alone, among everything
+the session's holders hold. A subagent whose commit goes nowhere for want of a held
+task hears nothing: the record is left to the conversation (`Taken.left`), whose next
+hook names the commit once.
 
 An attachment gives the task the commit's project with the source `commits`
 (`item_projects.put_from_commit`) and one `commit_attached` event, both signed
@@ -75,7 +90,7 @@ import sqlite3
 import subprocess
 import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .. import git_worktrees, utc_time
@@ -127,7 +142,7 @@ _RECENT = (
     " JOIN workflow_states st ON st.workflow_id = w.workflow_id AND st.key ="
     f" {event_detail.STATE_KEY_SQL}"
     " WHERE c.session_id = :session AND c.kind = :kind AND c.identity_state = :confirmed"
-    " AND {agent} AND e.action = 'transitioned'"
+    " AND COALESCE(c.agent_id, '') = COALESCE(:agent, '') AND e.action = 'transitioned'"
     " AND st.category IN (SELECT value FROM json_each(:categories))"
     " AND w.kind IN (SELECT value FROM json_each(:kinds))"
     " AND julianday(e.created_at) >= julianday(:now) - coalesce("
@@ -135,11 +150,26 @@ _RECENT = (
     " AND julianday(e.created_at) <= julianday(:now)"
     " ORDER BY e.id DESC LIMIT 1"
 )
-_AGENT_CLAUSES = {
-    "own": "c.agent_id IS NULL",
-    "agent": "c.agent_id = :agent",
-    "agents": "c.agent_id IS NOT NULL",
-}
+#: Whether a subagent of a session was at work at a moment, a minute either way for the
+#: clocks of the processes that wrote both. One whose end was never reported counts.
+_AGENT_AT_WORK = (
+    "SELECT 1 FROM sessions WHERE parent_session_id = :session AND agent_id <> ''"
+    " AND julianday(started_at) <= julianday(:at) + 1 / 1440.0"
+    " AND (status = 'active' OR julianday(last_seen) >= julianday(:at) - 1 / 1440.0) LIMIT 1"
+)
+#: The tasks the commits `:hashes` of a project are on now, each through its rewrites.
+_TASKS_OF_COMMITS = (
+    "WITH RECURSIVE live(id) AS (SELECT commit_id FROM commits"
+    " WHERE project_id = :project AND hash IN (SELECT value FROM json_each(:hashes))"
+    " UNION SELECT c.rewritten_to FROM commits c JOIN live ON c.commit_id = live.id"
+    " WHERE c.rewritten_to IS NOT NULL)"
+    " SELECT DISTINCT a.work_item_id FROM work_item_commits a JOIN live ON live.id = a.commit_id"
+)
+#: Branches many tasks' commits land on, which say nothing of the next one's task; so
+#: does the branch `origin` has as its default.
+_SHARED_BRANCHES = frozenset({"main", "master", "develop", "trunk"})
+#: How much of a branch's log is read, from its end: some hundreds of commits.
+_LOG_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -157,12 +187,14 @@ class Hook:
 class Taken:
     """What one `take` did: the lines that answer the agent, the files of the records that
     changed the store, those that changed nothing (worked off), and those of another
-    session that changed it, left for that session's hook."""
+    session that changed it, left for that session's hook; and the records not taken,
+    each with the subagent that leaves it to its session's conversation."""
 
     lines: list[str] = field(default_factory=list)
     applied: list[str] = field(default_factory=list)
     worked_off: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
+    left: list[tuple[str, dict, str]] = field(default_factory=list)
 
     @property
     def done(self) -> list[str]:
@@ -203,12 +235,12 @@ class _Task:
 
 
 @dataclass(frozen=True)
-class _Level:
-    """One holder level: the agent's own holds, or the session's other ones."""
+class _Maker:
+    """Who made a commit: a subagent of the session, its own conversation with None, or,
+    not `known`, any of them."""
 
-    holder: str  # "agent", "own" or "agents"
     agent: str | None
-    first: bool
+    known: bool = True
 
 
 class _Decision:
@@ -221,23 +253,17 @@ class _Decision:
         self.conn = conn
         self.hook = hook
         self.settings = settings
-        self._holds: dict[tuple[str, str | None], list[_Task]] = {}
+        self._holds: dict[_Maker, list[_Task]] = {}
         self._listing: project_registry.RegistryResult | None = None
 
-    def levels(self, agent: str | None) -> list[_Level]:
-        if agent:
-            return [_Level("agent", agent, True), _Level("own", None, False)]
-        return [_Level("own", None, True), _Level("agents", None, False)]
+    def holds(self, maker: _Maker) -> list[_Task]:
+        """The tasks the maker holds; for an unknown one, those any holder of the session does."""
 
-    def holds(self, level: _Level) -> list[_Task]:
-        key = (level.holder, level.agent)
-        if key not in self._holds:
+        if maker not in self._holds:
             session = self.hook.session_id
-            rows = (
-                held.held_by_agents(self.conn, session, settings=self.settings)
-                if level.holder == "agents"
-                else held.held_by_holder(self.conn, session, level.agent, settings=self.settings)
-            )
+            rows = held.held_by_holder(self.conn, session, maker.agent, settings=self.settings)
+            if not maker.known:
+                rows = [*rows, *held.held_by_agents(self.conn, session, settings=self.settings)]
             tasks = [
                 _Task(
                     str(row["work_item_id"]),
@@ -247,31 +273,36 @@ class _Decision:
                 for row in rows
                 if str(row["kind"]) in model.TASK_KINDS
             ]
-            self._holds[key] = sorted(tasks, key=lambda task: task.key)
-        return self._holds[key]
+            self._holds[maker] = sorted(set(tasks), key=lambda task: task.key)
+        return self._holds[maker]
 
-    def fits(self, task: _Task, project_id: str) -> bool:
-        """Whether the task's projects hold this one: its space's default when it names none."""
+    def fits(self, task: _Task, project_id: str, *, named: bool = False) -> bool:
+        """Whether the task's projects hold this one: its space's default when it has none.
+
+        `named` leaves out a project the task has from its commits alone.
+        """
 
         if self._listing is None:
             self._listing = project_registry.read_registry()
         roots = item_projects.project_roots(self.conn, task.work_item_id, listing=self._listing)
-        return any(root["project_id"] == project_id for root in roots)
+        if not any(root["project_id"] == project_id for root in roots):
+            return False
+        return not (named and item_projects.from_commits(self.conn, task.work_item_id, project_id))
 
-    def recent(self, level: _Level) -> tuple[_Task, int] | None:
-        """The task this level closed last within the period its own space sets, and how
+    def recent(self, maker: _Maker) -> tuple[_Task, int] | None:
+        """The task this maker closed last within the period its own space sets, and how
         many minutes ago: a newer close past its space's period hides no older one within
         its own."""
 
         spaces = (space for space in self.settings.own_values if space is not None)
         found = self.conn.execute(
-            _RECENT.format(agent=_AGENT_CLAUSES[level.holder]),
+            _RECENT,
             {
                 "now": self.hook.now,
                 "session": self.hook.session_id,
                 "kind": calls.KIND,
                 "confirmed": calls.CONFIRMED,
-                "agent": level.agent,
+                "agent": maker.agent,
                 "categories": json.dumps(CLOSED_CATEGORIES),
                 "kinds": json.dumps(sorted(model.TASK_KINDS)),
                 "periods": json.dumps(
@@ -287,55 +318,99 @@ class _Decision:
         )
         return task, max(int(found[3]), 0)
 
+    def closed(self, maker: _Maker, project_id: str) -> tuple[_Task, int] | None:
+        """`recent`, when that task's projects hold this one."""
 
-def agent_of(hook: Hook, record: dict) -> str | None:
-    """Which agent made the record's commits.
+        found = self.recent(maker)
+        return found if found is not None and self.fits(found[0], project_id) else None
 
-    The hook input's `agent_id` when it has one. Codex gives a subagent born of a
-    thread its own thread id, which the shell's `CODEX_THREAD_ID` carries, while its
-    hooks carry the parent's session: a record whose thread is not the session is
-    that agent's.
+
+def agent_of(client: str, session_id: str, record: dict) -> _Maker:
+    """Who made the record's commits, as the record alone tells.
+
+    A subagent that left the record to its session is named in it. Codex gives a
+    subagent born of a thread its own thread id, which the shell's `CODEX_THREAD_ID`
+    carries, while its hooks carry the parent's session: a record whose thread is not
+    the session is that agent's. Claude Code tells a shell nothing of its agent.
     """
 
-    if hook.agent_id:
-        return hook.agent_id
+    if record.get("agent"):
+        return _Maker(str(record["agent"]))
     codex = record.get("codex")
-    if hook.client == "codex" and isinstance(codex, dict):
+    if client == "codex" and isinstance(codex, dict):
         thread = codex.get("thread_id")
-        if isinstance(thread, str) and thread and thread != hook.session_id:
-            return thread
-    return None
+        if isinstance(thread, str) and thread:
+            return _Maker(thread if thread != session_id else None)
+    return _Maker(None, known=False)
+
+
+def _agent_at_work(conn: sqlite3.Connection, session: str, record: dict) -> bool:
+    """Whether a subagent of the session could have made the record's commits: one was at
+    work then, by its lifecycle, or one holds a task now, where no start of it was reported."""
+
+    found = conn.execute(_AGENT_AT_WORK, {"session": session, "at": record["occurred_at"]})
+    if found.fetchone() is not None:
+        return True
+    return bool(held.held_by_agents(conn, session, settings=participation.load(conn)))
 
 
 @dataclass(frozen=True)
 class _Entry:
     """One record a reader takes: its file, the hook of the session it is decided for, and
-    whether it is a leftover, whose agent is not known, so its session decides."""
+    who made its commits."""
 
     path: str
     record: dict
     hook: Hook
-    leftover: bool
+    maker: _Maker
 
 
-def take(conn: sqlite3.Connection, records: Iterable[tuple[str, dict, bool]], hook: Hook) -> Taken:
+def _waiting_entry(
+    conn: sqlite3.Connection, path: str, record: dict, owner: tuple[str, str], now: str
+) -> _Entry:
+    """A record no call vouches for, decided for the session its file is named for."""
+
+    client, session = owner
+    maker = agent_of(client, session, record)
+    if not maker.known and not _agent_at_work(conn, session, record):
+        maker = _Maker(None)
+    return _Entry(path, record, Hook(client, session, None, now), maker)
+
+
+def take(conn: sqlite3.Connection, records: Iterable[tuple[str, dict, str]], hook: Hook) -> Taken:
     """Take a client hook's records inside the caller's transaction; the lines that tell
     its agent where each commit went.
 
-    Each record comes with its file and whether it is a leftover. A batch holding
-    a rewrite first takes the records of the rewrite's project lying on disk before
-    it, any session's (`_earlier`): the record of the commit it rewrote may be
-    another session's, and a commit decided before that record would be decided
-    by the wrong session. Each of those is decided by its own session, and says
-    nothing to this agent; its file is left for its own session's hook, which finds
-    it worked off.
+    Each record comes with its file and how it comes to this hook
+    (`commit_records.taken`). One that is only maybe this call's waits when a subagent
+    may have made it. A batch holding a rewrite first takes the records on disk of the
+    commits it rewrote, any session's (`_earlier`): a commit decided before the
+    record of the one it replaces would be decided by the wrong maker. Each of those
+    is decided for its own session; one of another session says nothing to this agent,
+    and its file is left for its own session's hook, which finds it worked off.
     """
 
-    entries = [_Entry(path, record, hook, leftover) for path, record, leftover in records]
-    return _take(conn, entries, hook.session_id)
+    owner = (hook.client, hook.session_id)
+    entries = []
+    caller = hook.agent_id
+    for path, record, how in records:
+        entry = _waiting_entry(conn, path, record, owner, hook.now)
+        if how == commit_records.MADE:
+            maker = _Maker(hook.agent_id) if hook.agent_id else _Maker(entry.maker.agent)
+            entry = replace(entry, maker=maker, hook=replace(hook, agent_id=maker.agent))
+            caller = caller or maker.agent  # a Codex subagent's hook may not name it
+        elif how == commit_records.MAYBE and not entry.maker.known:
+            continue
+        entries.append(entry)
+    return _take(conn, entries, hook.session_id, caller)
 
 
-def _take(conn: sqlite3.Connection, entries: list[_Entry], reader: str | None) -> Taken:
+def _take(
+    conn: sqlite3.Connection,
+    entries: list[_Entry],
+    reader: str | None,
+    caller: str | None = None,
+) -> Taken:
     """Take records strictly by the time each was written, across every session.
 
     The lines and the files to delete are the reader's session's; a reader of
@@ -343,6 +418,10 @@ def _take(conn: sqlite3.Connection, entries: list[_Entry], reader: str | None) -
     a rewrite in this same batch replaces, the old commit known by then, is
     recorded without a decision of its own: the rewrite gives it the old one's
     links when its turn comes, so an amend reported twice is decided once.
+
+    `caller` is the subagent the answer goes to, None for the conversation. It hears of
+    its own commits alone, and one it holds no task for it leaves to the conversation,
+    with every later rewrite of that commit.
     """
 
     taken = Taken()
@@ -361,15 +440,25 @@ def _take(conn: sqlite3.Connection, entries: list[_Entry], reader: str | None) -
         for pair in entry.record["rewritten"]:
             project_id = str(entry.record["project_id"])
             replacing.setdefault((project_id, pair["to"]), []).append(pair["from"])
+    left: set[tuple[str, str]] = set()
     for entry in batch:
         hook, record = entry.hook, entry.record
         ours = reader is None or hook.session_id == reader
-        lines = taken.lines if ours else []
+        heard = ours and (caller is None or entry.maker == _Maker(caller))
+        lines = taken.lines if heard else []
         if record["rewrite"] is None:
             decision = decisions.setdefault(hook.session_id, _Decision(conn, hook, settings))
-            agent = None if entry.leftover else agent_of(hook, record)
-            changed = _record(conn, decision, record, agent, replacing, lines)
+            if caller is not None and heard and _homeless(conn, decision, entry, replacing):
+                left.update((str(record["project_id"]), made["hash"]) for made in record["commits"])
+                taken.left.append((entry.path, record, caller))
+                continue
+            changed = _record(conn, decision, entry, replacing, lines)
         else:
+            olds = {(str(record["project_id"]), pair["from"]) for pair in record["rewritten"]}
+            if caller is not None and olds & left:
+                left.update((str(record["project_id"]), pair["to"]) for pair in record["rewritten"])
+                taken.left.append((entry.path, record, caller))
+                continue
             changed = _rewrite(conn, record, hook, lines, _written(entry.path))
         if not changed:
             taken.worked_off.append(entry.path)
@@ -388,31 +477,36 @@ def _written(path: str) -> int:
 
 
 def _earlier(conn: sqlite3.Connection, entries: Sequence[_Entry]) -> list[_Entry]:
-    """The records lying on disk before a rewrite among `entries`, of its project and of
-    any session, that `entries` do not hold: each a leftover of the session its file
-    is named for."""
+    """The records on disk of the commits a rewrite among `entries` replaced, any
+    session's, that `entries` do not hold, through every rewrite before it.
 
-    before: dict[str, int] = {}
+    Only those: another record of the project may be a commit an agent's call has just
+    made, which that call's own hook is about to take, with the agent it names.
+    """
+
+    wanted: set[tuple[str, str]] = set()
+    latest = 0
     for entry in entries:
+        project_id = str(entry.record["project_id"])
+        wanted.update((project_id, pair["from"]) for pair in entry.record["rewritten"])
         if entry.record["rewrite"] is not None:
-            project_id = str(entry.record["project_id"])
-            before[project_id] = max(before.get(project_id, 0), _written(entry.path))
-    if not before:
+            latest = max(latest, _written(entry.path))
+    if not wanted:
         return []
     held = {_same(entry.path) for entry in entries}
     now = entries[0].hook.now
     found = []
-    for at, key, path in _files(conn):
-        if at >= max(before.values()):
-            break
-        if _same(path) in held:
+    for at, key, path in reversed(_files(conn)):
+        if at >= latest or _same(path) in held:
             continue
         record = commit_records.read(path, notify.loads)
         owner = _owner(record, key) if record is not None else None
         if record is None or owner is None:
             continue
-        if at < before.get(str(record["project_id"]), 0):
-            found.append(_Entry(path, record, Hook(owner[0], owner[1], None, now), True))
+        project_id = str(record["project_id"])
+        if any((project_id, commit["hash"]) in wanted for commit in record["commits"]):
+            wanted.update((project_id, pair["from"]) for pair in record["rewritten"])
+            found.append(_waiting_entry(conn, path, record, owner, now))
     return found
 
 
@@ -423,27 +517,81 @@ def _same(path: str) -> str:
 def _record(
     conn: sqlite3.Connection,
     decision: _Decision,
-    record: dict,
-    agent: str | None,
+    entry: _Entry,
     replacing: dict[tuple[str, str], list[str]],
     lines: list[str],
 ) -> bool:
     """Record the commits a commit or a merge reported and place each new one; whether any
     was new."""
 
-    hook = decision.hook
+    hook, record = entry.hook, entry.record
     project_id = str(record["project_id"])
     changed = False
     for commit in record["commits"]:
-        made = _insert(conn, project_id, commit, (hook.session_id, agent, hook.client), hook.now)
+        who = (hook.session_id, entry.maker.agent, hook.client)
+        made = _insert(conn, project_id, commit, who, hook.now)
         if made is None:
             continue
         changed = True
-        olds = replacing.get((project_id, made.hash), [])
-        if any(_known(conn, project_id, old) is not None for old in olds):
+        for parent in commit["parents"]:
+            _returned(conn, project_id, parent, _written(entry.path))
+        if _replaces_known(conn, project_id, made.hash, replacing):
             continue  # the rewrite that replaces a known commit with it brings its links
-        lines.append(_place(conn, decision, made, agent))
+        lines.append(_place(conn, decision, made, entry, len(commit["parents"]) > 1))
     return changed
+
+
+def _replaces_known(
+    conn: sqlite3.Connection,
+    project_id: str,
+    commit_hash: str,
+    replacing: dict[tuple[str, str], list[str]],
+) -> bool:
+    olds = replacing.get((project_id, commit_hash), [])
+    return any(_known(conn, project_id, old) is not None for old in olds)
+
+
+def _homeless(
+    conn: sqlite3.Connection,
+    decision: _Decision,
+    entry: _Entry,
+    replacing: dict[tuple[str, str], list[str]],
+) -> bool:
+    """Whether the record has a commit to decide and its maker has no task for it: it holds
+    none, and closed none lately that the commit fits."""
+
+    project_id = str(entry.record["project_id"])
+    if decision.holds(entry.maker) or decision.closed(entry.maker, project_id) is not None:
+        return False
+    return any(
+        _known(conn, project_id, commit["hash"]) is None
+        and not _replaces_known(conn, project_id, commit["hash"], replacing)
+        for commit in entry.record["commits"]
+    )
+
+
+def _returned(conn: sqlite3.Connection, project_id: str, commit_hash: str, recorded: int) -> None:
+    """Show a replaced commit again once a commit made after its rewrite stands on it.
+
+    `git reset` back to it runs no hook, so its mark would stay for good. The cards its
+    replacement took come back to it; the replacement keeps them too, since it may live
+    on another branch.
+    """
+
+    row = _known(conn, project_id, commit_hash)
+    if (
+        row is None
+        or row["rewritten_to"] is None
+        or int(row["rewrite_recorded_ns"] or 0) >= recorded
+    ):
+        return
+    commit = _Commit(int(row["commit_id"]), project_id, commit_hash, "")
+    cards = conn.execute(
+        "SELECT work_item_id FROM work_item_commits WHERE commit_id = ?", (row["rewritten_to"],)
+    ).fetchall()
+    conn.execute("UPDATE commits SET rewritten_to = NULL WHERE commit_id = ?", (row["commit_id"],))
+    for card in cards:
+        _attach(conn, commit, str(card[0]))
 
 
 def _insert(
@@ -586,67 +734,129 @@ def _older(row: sqlite3.Row, recorded: int, stamped: set[int]) -> bool:
 
 
 def _place(
-    conn: sqlite3.Connection, decision: _Decision, commit: _Commit, agent: str | None
+    conn: sqlite3.Connection, decision: _Decision, commit: _Commit, entry: _Entry, merge: bool
 ) -> str:
-    """Attach one new commit where its holder's work is, and the line that says so."""
+    """Attach one new commit where its maker's work is, and the line that says so."""
 
-    levels = decision.levels(agent)
-    for level in levels:
-        tasks = decision.holds(level)
-        if not tasks:
-            continue
-        if len(tasks) == 1:
-            return _attached(conn, commit, tasks[0], level)
-        fitting = [task for task in tasks if decision.fits(task, commit.project_id)]
-        if len(fitting) == 1:
-            return _attached(conn, commit, fitting[0], level)
-        named = fitting or tasks
+    maker = entry.maker
+    whose = f"commit {commit.named()}"
+    if maker == _Maker(entry.hook.agent_id):
+        whose = f"your {whose}"
+    elif maker.known:
+        whose += f" by your agent {maker.agent}"
+    else:
+        whose += " of your session"
+    elsewhere = (
+        " If it belongs elsewhere, move it with the commits group of apply_work_item_changes."
+    )
+    tasks = decision.holds(maker)
+    fitting = [task for task in tasks if decision.fits(task, commit.project_id, named=True)]
+    if maker.known and len(tasks) == 1:
+        _attach(conn, commit, tasks[0].work_item_id)
+        return f"Valkama attached {whose} to {tasks[0].reference}."
+    # A merge brings another branch's work into this one: the commits before it say nothing.
+    followed = None if merge else _branch_task(conn, entry.record, tasks)
+    if followed is not None:
+        _attach(conn, commit, followed.work_item_id)
         return (
-            f"Your commit {commit.named()} fits {_listed([task.reference for task in named])},"
-            " which you hold. Attach it to the right one: apply_work_item_changes"
-            f' {{"id": "<REF>", "commits": [{{"repository": "{commit.project_id}",'
-            f' "hash": "{commit.hash[:SHORT_HASH]}"}}]}}.'
+            f"Valkama attached {whose} to {followed.reference}, as the earlier commits of"
+            f" branch {entry.record['branch']}.{elsewhere}"
         )
-    for level in levels:
-        found = decision.recent(level)
-        if found is None:
-            continue
-        task, minutes = found
-        if decision.fits(task, commit.project_id):
-            _attach(conn, commit, task)
-            return (
-                f"Valkama attached your commit {commit.named()} to {task.reference}, which you"
-                f" closed {minutes} min ago. If it belongs elsewhere, move it with the commits"
-                " group of apply_work_item_changes."
-            )
-        break
+    if maker.known and len(fitting) == 1:
+        _attach(conn, commit, fitting[0].work_item_id)
+        return f"Valkama attached {whose} to {fitting[0].reference}."
+    closed = decision.closed(maker, commit.project_id) if maker.known and not tasks else None
+    if closed is not None:
+        task, minutes = closed
+        _attach(conn, commit, task.work_item_id)
+        return (
+            f"Valkama attached {whose} to {task.reference}, which"
+            f" {'you' if whose.startswith('your') else 'it'} closed {minutes} min ago.{elsewhere}"
+        )
+    subject = whose[0].upper() + whose[1:]
+    if tasks:
+        named = _listed([task.reference for task in fitting or tasks])
+        holder = "you hold" if maker == _Maker(entry.hook.agent_id) else "your session holds"
+        return (
+            f"{subject} fits {named}, which {holder}. Attach it to the right one:"
+            f' apply_work_item_changes {{"id": "<REF>", "commits": [{{"repository":'
+            f' "{commit.project_id}", "hash": "{commit.hash[:SHORT_HASH]}"}}]}}.'
+        )
+    if maker != _Maker(None):
+        return (
+            f"{subject} is on no card: {'it holds' if maker.known else 'your session holds'} no"
+            " task. To attach it, use the commits group of apply_work_item_changes on its card."
+        )
     return (
-        f"Your commit {commit.named()} is on no card: you hold no task it fits. Claim the task"
+        f"{subject} is on no card: you hold no task it fits. Claim the task"
         " before the work; to attach this commit, use the commits group of"
         " apply_work_item_changes on its card."
     )
 
 
-def _attached(conn: sqlite3.Connection, commit: _Commit, task: _Task, level: _Level) -> str:
-    _attach(conn, commit, task)
-    whose = "" if level.first else ", which your session holds"
-    return f"Valkama attached your commit {commit.named()} to {task.reference}{whose}."
+def _branch_task(conn: sqlite3.Connection, record: dict, tasks: Sequence[_Task]) -> _Task | None:
+    """The one of `tasks` the earlier commits of the record's branch are on; None when they
+    are on none, on several, or on another task."""
+
+    branch = record.get("branch")
+    if not tasks or not isinstance(branch, str):
+        return None
+    made = _made_on(str(record["root"]), branch)
+    if not made:
+        return None
+    found = conn.execute(
+        _TASKS_OF_COMMITS, {"project": str(record["project_id"]), "hashes": json.dumps(made)}
+    ).fetchall()
+    on = {str(row[0]) for row in found}
+    return next((task for task in tasks if on == {task.work_item_id}), None)
 
 
-def _attach(conn: sqlite3.Connection, commit: _Commit, task: _Task) -> None:
+def _made_on(root: str, branch: str) -> list[str]:
+    """The commits made on a branch, from the end of its log; none for a branch the work of
+    many tasks lands on, and none where Git keeps no log file for it.
+
+    The file is read, not asked of Git: this runs under the store's write lock. The commit
+    a branch was created at, and what a fast-forward, a reset or a pull brought, are not
+    of the branch.
+    """
+
+    git = os.path.join(root, ".git")
+    try:
+        with open(os.path.join(git, "refs", "remotes", "origin", "HEAD"), encoding="utf-8") as head:
+            default = head.read(4096).strip().rpartition("refs/remotes/origin/")[2]
+    except OSError, UnicodeDecodeError:
+        default = ""
+    if branch in _SHARED_BRANCHES or branch == default:
+        return []
+    try:
+        with open(os.path.join(git, "logs", "refs", "heads", *branch.split("/")), "rb") as log:
+            log.seek(max(0, log.seek(0, os.SEEK_END) - _LOG_BYTES))
+            lines = log.read(_LOG_BYTES).split(b"\n")
+    except OSError:
+        return []
+    made = []
+    for line in lines:
+        moved, _, message = line.partition(b"\t")
+        words = moved.split(b" ")
+        if message.startswith((b"commit", b"cherry-pick", b"revert", b"rebase")) and len(words) > 2:
+            made.append(words[1].decode("ascii", "replace"))
+    return made
+
+
+def _attach(conn: sqlite3.Connection, commit: _Commit, work_item_id: str) -> None:
     """The attachment, the task's project from it and its event, once per pair."""
 
-    call = calls.call_id(conn, task.work_item_id)
+    call = calls.call_id(conn, work_item_id)
     cursor = conn.execute(
         "INSERT OR IGNORE INTO work_item_commits(work_item_id, commit_id, attached_by, author,"
         " call_id) VALUES (?,?,'server',?,?)",
-        (task.work_item_id, commit.commit_id, AUTHOR, call),
+        (work_item_id, commit.commit_id, AUTHOR, call),
     )
     if cursor.rowcount <= 0:
         return
-    item_projects.put_from_commit(conn, task.work_item_id, commit.project_id)
+    item_projects.put_from_commit(conn, work_item_id, commit.project_id)
     pair = {"repository": commit.project_id, "hash": commit.hash}
-    _commit_event(conn, task.work_item_id, "commit_attached", pair, AUTHOR, call)
+    _commit_event(conn, work_item_id, "commit_attached", pair, AUTHOR, call)
 
 
 def _listed(references: Sequence[str]) -> str:
@@ -712,8 +922,8 @@ def sweep(conn: sqlite3.Connection, *, limit: int) -> int:
     """The planning sweep's step: take the oldest `limit` records nobody took for an hour.
 
     They are taken in one pass, by the time each was written across every session,
-    and each is decided by the session its file is named for, as a leftover is:
-    which agent made it is not known. The step answers nobody. It runs inside the
+    and each is decided for the session its file is named for, as a leftover is.
+    The step answers nobody. It runs inside the
     pass's transaction and has no moment after it commits, so it deletes only the
     records that changed nothing, which whatever made them so has committed already
     or writes in this transaction: a record it applied stays until the next pass or
@@ -728,8 +938,8 @@ def sweep(conn: sqlite3.Connection, *, limit: int) -> int:
         if isinstance(due, str):
             commit_records.reject(due)
             continue
-        path, record, (client, session) = due
-        entries.append(_Entry(path, record, Hook(client, session, None, now), True))
+        path, record, owner = due
+        entries.append(_waiting_entry(conn, path, record, owner, now))
     if not entries:
         return 0
     taken = _take(conn, entries, None)
@@ -963,7 +1173,7 @@ def unreported(conn: sqlite3.Connection, windows: Sequence[Window]) -> dict[str,
         window: item_projects.project_roots(conn, window.work_item_id, listing=listing)
         for window in windows
     }
-    _take_waiting(conn, windows, roots)
+    waiting = _take_waiting(conn, windows, roots)
     named: dict[tuple[str, str], dict] = {}
     unread: list[str] = []
     for window in windows:
@@ -977,7 +1187,7 @@ def unreported(conn: sqlite3.Connection, windows: Sequence[Window]) -> dict[str,
                 continue
             known = _recorded(conn, project_id, [commit["hash"] for commit in made])
             for commit in made:
-                if commit["hash"] not in known:
+                if commit["hash"] not in known and (project_id, commit["hash"]) not in waiting:
                     named.setdefault(
                         (project_id, commit["hash"]), {"repository": project_id, **commit}
                     )
@@ -1008,36 +1218,47 @@ def _unreported_fields(named: list[dict], unread: list[str]) -> dict[str, Any]:
 
 def _take_waiting(
     conn: sqlite3.Connection, windows: Sequence[Window], roots: Mapping[Window, list[dict]]
-) -> None:
+) -> set[tuple[str, str]]:
     """Take the records waiting for a closing session or for a commit in a closed card's
     projects, in a transaction of their own, and delete the files it is through with
     once it commits. They are taken by the time each was written across every
-    session, each decided by the session its file is named for, as a leftover is.
-    A busy store leaves them all for their session's hook or the sweep.
+    session, each decided for the session its file is named for, as a leftover is.
+    A record whose maker is not known yet waits for its own call's hook: taken here,
+    another agent's commit would lose its agent. A busy store leaves them all for their
+    session's hook or the sweep. The commits of the records left waiting, each a project
+    and a hash: a hook did report them.
     """
 
     sessions = {window.session for window in windows if window.session is not None}
     projects = {str(root["project_id"]) for found in roots.values() for root in found}
     now = commit_records.timestamp(_now_ns())
     entries: list[_Entry] = []
-    for _at, key, path in _files(conn):
+    waiting: set[tuple[str, str]] = set()
+    fresh = _now_ns() - commit_records.LEFTOVER_NS
+    for at, key, path in _files(conn):
         record = commit_records.read(path, notify.loads)
         owner = _owner(record, key) if record is not None else None
         if record is None or owner is None:
             continue
         if owner[1] in sessions or str(record["project_id"]) in projects:
-            entries.append(_Entry(path, record, Hook(owner[0], owner[1], None, now), True))
+            entry = _waiting_entry(conn, path, record, owner, now)
+            if at > fresh and not entry.maker.known:
+                project_id = str(record["project_id"])
+                waiting.update((project_id, commit["hash"]) for commit in record["commits"])
+            else:
+                entries.append(entry)
     if not entries:
-        return
+        return waiting
     done: list[str] = []
     try:
         with immediate_write(conn):
             with calls.bind(calls.valkama(), HOOK_TOOL):
                 done = _take(conn, entries, None).done
     except sqlite3.Error:
-        return  # busy past the connection's wait: the records wait too
+        return waiting  # busy past the connection's wait: the records wait too
     for path in done:
         commit_records.remove(path)
+    return waiting
 
 
 def _made_since(root: str, since: int) -> list[dict] | None:
@@ -1225,6 +1446,8 @@ _HASH = re.compile(r"[0-9a-f]{7,64}")
 _WHOLE = (40, 64)
 #: How long the project's repository may take to answer one question.
 _GIT_SECONDS = 10.0
+#: How many repositories inside a project's root a refusal looks for the commit in.
+_MOST_NESTED = 20
 #: What one entry of the group did, as `applied.commits` lists it.
 ATTACHED = "attached"
 REMOVED = "removed"
@@ -1242,6 +1465,10 @@ def attach(
 ) -> tuple[str, dict]:
     """Attach one commit to an item by hand: `attached`, or `unchanged` when it was there.
 
+    A commit a rewrite replaced is hidden on every card. When a branch or a tag of its
+    repository still has it, after a reset back to it, it is shown again and counts as
+    attached now; otherwise it is refused with the commit that replaced it.
+
     `repository` is a registered project's id and `hash_text` a whole hash or a
     start of at least seven digits, which the project's root expands. A commit
     Valkama did not know is recorded here, with no session.
@@ -1253,6 +1480,7 @@ def attach(
     project = registered(repository)
     whole = _resolved(project, stored_hash(hash_text, repository))
     commit_id = _commit_id(conn, project, whole)
+    shown = _shown_again(conn, project, whole)
     call = calls.call_id(conn, identity)
     actor = model.actor(author)
     cursor = conn.execute(
@@ -1267,7 +1495,7 @@ def attach(
         ),
     )
     pair = {"repository": repository, "hash": whole}
-    if cursor.rowcount <= 0:
+    if cursor.rowcount <= 0 and not shown:
         return UNCHANGED, pair
     if str(row["kind"]) != model.CONTAINER_KIND:
         item_projects.put_from_commit(conn, identity, repository)
@@ -1404,7 +1632,51 @@ def _resolved(project: dict[str, str], wanted: str) -> str:
         raise model.PlanningError(
             f"[commit] {wanted} is ambiguous in {repository}: send more digits"
         )
-    raise model.PlanningError(f"[commit] {wanted} is not a commit in {repository}")
+    raise model.PlanningError(
+        f"[commit] {wanted} is not a commit in {repository}{_nested_with(root, wanted)}"
+    )
+
+
+def _nested_with(root: str, wanted: str) -> str:
+    """The end of a refusal that says which repository inside the project's root has the
+    commit, when one does: it is not the repository the project is registered at."""
+
+    for folder in _repositories_in(root):
+        found = git_worktrees.git_text(
+            folder, "rev-parse", "--verify", "--quiet", f"{wanted}^{{commit}}", timeout=_GIT_SECONDS
+        )
+        if found.returncode == 0 and found.stdout.strip().startswith(wanted):
+            inside = os.path.relpath(folder, root).replace("\\", "/")
+            return (
+                f": it is in {inside}, a repository of its own inside the project's root."
+                f" Register {inside} as a project, or move the project's root to it, to attach"
+                " its commits"
+            )
+    return ""
+
+
+def _repositories_in(root: str) -> list[str]:
+    """The repositories one or two folders below `root`, its linked worktrees left out: a
+    worktree's `.git` is a file."""
+
+    found: list[str] = []
+    level = [root]
+    for _depth in range(2):
+        below: list[str] = []
+        for folder in level:
+            try:
+                with os.scandir(folder) as entries:
+                    below.extend(
+                        entry.path
+                        for entry in entries
+                        if entry.is_dir(follow_symlinks=False) and not entry.name.startswith(".")
+                    )
+            except OSError:
+                continue
+        repositories = [path for path in below if os.path.isdir(os.path.join(path, ".git"))]
+        found.extend(repositories)
+        level = [path for path in below if path not in repositories]
+    return found[:_MOST_NESTED]
 
 
 def _described(project: dict[str, str], whole: str) -> tuple[str, str | None]:
@@ -1448,6 +1720,44 @@ def _commit_id(conn: sqlite3.Connection, project: dict[str, str], whole: str) ->
     if cursor.lastrowid is None:
         raise model.PlanningError("the commit could not be recorded")
     return int(cursor.lastrowid)
+
+
+def _shown_again(conn: sqlite3.Connection, project: dict[str, str], whole: str) -> bool:
+    """Take a replaced commit's mark off when its repository still has it; whether it did.
+
+    Refused when no branch or tag leads to it: the card would show a commit that is gone.
+    A project without a root here cannot be asked, and whoever attaches the commit is
+    believed.
+    """
+
+    repository = project["project_id"]
+    row = _known(conn, repository, whole)
+    if row is None or row["rewritten_to"] is None:
+        return False
+    if rooted(project):
+        holding = git_worktrees.git_text(
+            project["root"],
+            "for-each-ref",
+            "--count=1",
+            "--format=%(refname)",
+            f"--contains={whole}",
+            "refs/heads",
+            "refs/tags",
+            "refs/remotes",
+            timeout=_GIT_SECONDS,
+            errors="replace",
+        )
+        if holding.returncode != 0 or not holding.stdout.strip():
+            newer = conn.execute(
+                "SELECT hash FROM commits WHERE commit_id = ?", (row["rewritten_to"],)
+            ).fetchone()
+            raise model.PlanningError(
+                f"[commit] {repository} {whole[:SHORT_HASH]} was rewritten as"
+                f" {newer[0][:SHORT_HASH]} and no branch or tag has it: attach"
+                f" {newer[0][:SHORT_HASH]}"
+            )
+    conn.execute("UPDATE commits SET rewritten_to = NULL WHERE commit_id = ?", (row["commit_id"],))
+    return True
 
 
 def _drop_project(conn: sqlite3.Connection, identity: str, project_id: str) -> None:

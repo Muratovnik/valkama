@@ -22,6 +22,7 @@ from unittest import mock
 from server import http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.planning import agents, calls, service
+from server.shared_reads import SharedReads
 
 PARENT = "6f1c2a8e-0000-4000-8000-000000000001"
 OTHER_PARENT = "6f1c2a8e-0000-4000-8000-000000000002"
@@ -500,6 +501,7 @@ class RowFactsTests(AgentsCase):
         self.started(5)
         self.conn.commit()
         handler = mock.Mock(headers={})
+        handler.server.shared_reads = SharedReads()
         handler._open_store.return_value = store.connect()
         ticks = iter([0, 1, 2])
 

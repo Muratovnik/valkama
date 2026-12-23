@@ -756,6 +756,9 @@ and only fades the end of a strip that scrolls on past it.
   answers and bounds the layout shift.
   `web/tests/startupSkeleton.test.ts` holds the two pages to one set of rules, and
   `production-first-launch.spec.ts` holds each part to the shell's box within half a pixel.
+- A window made narrower scrolls nothing for the keyboard, since the reader may be reading.
+  A focused choice it left past the screen's end comes back into sight with the key that opens
+  its list (`showPressed`), so a list never opens beside nothing.
 - The first screen downloads what the shell and the board draw, and nothing else. The
   card, the list of questions waiting for an answer, the graph, Settings and Analytics
   each download behind `web/src/shared/ui/lazyView.ts`: the card once the board stands and
@@ -779,6 +782,9 @@ and only fades the end of a strip that scrolls on past it.
   state five names. «Строим граф…» is not a read but the layout of what was read: it keeps
   its words and its longer delay over a drawing (600 ms), and once shown it stays as long
   as any wait does. A search told to open its first match says that instead of the word.
+  A list that is typed into (`SearchCombobox`) says the word in itself while its options are
+  being read or searched, a failed read or search says so there, and only an answer lets it
+  say that nothing matches. A new value can be typed whole all the while.
 - A wait is announced once, when it is shown: its word is written into a `role="status"`
   region that stands, empty, before the wait begins, and leaves it with the mark. A region
   drawn together with its words is not reliably announced, and one that held them from the
@@ -978,7 +984,8 @@ the board or resumes its existing tab. Its accessible name includes the space ke
 The second choice appears only in
 a space with more than one project to choose, and an address that
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
-come first. Each external project names its source space, for example «From SIDE».
+come first. External projects follow under the heading «From other spaces», and each names
+its source space, for example «From SIDE».
 Choosing it filters the current space. The new work form shows the same project and
 source and submits the selected identifier. The form names an external project's home
 in its title when the new task will open there. A task under a parent stays in the parent's
@@ -1474,7 +1481,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   closed, is the page's, and its hint would hold up the next Escape. It goes with a press,
   a scroll, whose end asks again for what the pointer rests on, and the pointer leaving: a
   hint the pointer raised can be entered and stays while the pointer is on it, going a
-  moment after the pointer leaves both. On its way from the element to such a hint the
+  moment after the pointer leaves both. A chart's step keeps its hint, with the new figures,
+  while the pointer rests and a live period reads itself again, though the chart moves from
+  under it; the pointer's next move asks again. On its way from the element to such a hint the
   pointer keeps it over whatever it crosses, as a rail row's cut name and pin: what it
   crosses takes over once the pointer rests on it a moment or turns off the way, never as
   it passes. Escape closes the hint and nothing else, never the
@@ -3801,7 +3810,7 @@ clip its place among the facts. Each has its
 room from the start, so its arrival cuts no word and shifts no neighbour; a reason goes
 with the facts and leaves the title its room. A control the keyboard holds in the bar stays until the keyboard moves on, and
 one a press went down on until the press ends; what has begun to fade takes no press, and
-what is fading in takes one once it is half there.
+what is fading in takes one once it is half there, turned back before it had gone too.
 Pinned, the bar and the tabs are no taller than the title and tabs of 2.1.0, and they say
 which item this is and keep the action and every section in reach: keeping the facts, a
 full-width action and two rows of tabs, an earlier head held 279px of a phone. A section

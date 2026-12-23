@@ -11,10 +11,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest import mock
 
 from server import cli, launcher, listener_owners, source_archive, static_assets
+from tests.ready_tree import copy_for
 
 
 def _refusal(winerror: int) -> PermissionError:
@@ -30,6 +32,10 @@ def _refusal(winerror: int) -> PermissionError:
 ENTRY = "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
 
 
+#: The document its made-up repositories hold, never this repository's.
+NAMES_ONLY = ("README.md",)
+
+
 def git(checkout: Path, *arguments: str) -> str:
     completed = subprocess.run(
         ["git", *arguments], cwd=checkout, check=True, capture_output=True, text=True
@@ -41,6 +47,19 @@ def make_checkout(path: Path, body: str = ENTRY) -> Path:
     """A Git checkout with one commit holding a Valkama entry point."""
 
     path.mkdir(parents=True)
+    _fill_checkout(path, body=body)
+    return path
+
+
+def copy_checkout(case: unittest.TestCase, path: Path, body: str = ENTRY) -> Path:
+    """What `make_checkout` makes, copied for `case` from one made once in a process."""
+
+    path.mkdir(parents=True)
+    copy_for(case, (copy_checkout, body), partial(_fill_checkout, body=body), path)
+    return path
+
+
+def _fill_checkout(path: Path, *, body: str) -> None:
     for arguments in (
         ("init", "-q"),
         ("config", "user.email", "launcher@test"),
@@ -48,7 +67,6 @@ def make_checkout(path: Path, body: str = ENTRY) -> Path:
     ):
         git(path, *arguments)
     commit(path, body, "seed")
-    return path
 
 
 def commit(checkout: Path, body: str, message: str) -> str:
@@ -62,7 +80,7 @@ class LauncherTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name).resolve()
-        self.checkout = make_checkout(self.root / "checkout")
+        self.checkout = copy_checkout(self, self.root / "checkout")
         self.source = self.checkout / "valkama.py"
         self.directory = self.root / "bin"
         self.releases = self.root / "releases"
@@ -999,7 +1017,7 @@ class SourceArchiveInstallTests(unittest.TestCase):
         self.assertEqual(installed["source_script"], self.install()["source_script"])
 
     def test_an_archive_pins_what_a_clone_of_its_commit_pins(self) -> None:
-        clone = make_checkout(self.root / "clone")
+        clone = copy_checkout(self, self.root / "clone")
         head = git(clone, "rev-parse", "HEAD")
         unpacked = unpack_archive(
             self.root / "from-clone", head, {"valkama.py": (clone / "valkama.py").read_bytes()}
@@ -1016,7 +1034,7 @@ class SourceArchiveInstallTests(unittest.TestCase):
         self.assertEqual(written(from_clone)["files"], written(from_archive)["files"])
 
     def test_an_archive_inside_a_git_work_tree_is_still_an_archive(self) -> None:
-        clone = make_checkout(self.root / "clone")
+        clone = copy_checkout(self, self.root / "clone")
         nested = unpack_archive(clone / "tmp" / "unpacked", self.commit, ARCHIVED)
         self.assertEqual(self.commit, self.install(nested)["revision"])
 

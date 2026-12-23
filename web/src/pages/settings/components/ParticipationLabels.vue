@@ -40,6 +40,8 @@ const props = defineProps<{
   failedLabels: readonly (LabelEdit & { descriptionDraft?: string })[]
   /** The labels the space's work carries, the most used first. */
   known: readonly string[]
+  /** Until they have been read, a label the list lacks may still be the space's. */
+  knownRead: 'failed' | 'reading' | 'read'
   rules: readonly ParticipationLabel[]
   scope: 'global' | 'space'
   failureOf: (label: string) => string
@@ -87,6 +89,10 @@ const failedAdds = computed(() =>
       hint: drafts.value.get(edit.label) ?? edit.description ?? '',
     })),
 )
+const nothingFound = computed(() =>
+  t(`settings.participation.labels.${props.knownRead === 'failed' ? 'unread' : 'none'}`),
+)
+const waiting = computed(() => (props.knownRead === 'reading' ? t('platform.states.loading') : ''))
 const options = computed(() =>
   [...new Set([...props.known, ...ruled.value])].map((label) => ({
     value: label,
@@ -275,7 +281,8 @@ function retryAdd(edit: LabelEdit) {
         :label="t('settings.participation.labels.add')"
         :placeholder="t('settings.participation.labels.find')"
         :options="options"
-        :empty-label="t('settings.participation.labels.none')"
+        :empty-label="nothingFound"
+        :waiting="waiting"
         :create-label="(label) => t('settings.participation.labels.create', { label })"
         :max="1"
         :create-error="labelError"

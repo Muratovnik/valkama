@@ -32,7 +32,7 @@ from ..planning import item_projects
 from ..planning import model as planning_model
 from ..planning import service as planning_service
 from ..sessions import op_ingest_session_event
-from ..sqlite_snapshot import immediate_write, savepoint
+from ..sqlite_snapshot import begin_write, immediate_write, is_busy, savepoint
 from . import results
 from . import service as execution_service
 from .drivers import capabilities_for
@@ -193,7 +193,7 @@ def _record_start(
     # in (`_end_sessions`) and leaves the session be. Between the claim and this
     # start it would end the session and leave the claim abandoned to any caller.
     # A replay of an acknowledged start must roll back on a normal return.
-    conn.execute("BEGIN IMMEDIATE")
+    begin_write(conn)
     try:
         # The commit may have succeeded despite a lost reply. A late start
         # must neither replay a committed event nor reopen a settled attempt.
@@ -278,10 +278,7 @@ def _describe_start(
 
 
 def _store_busy(failure: Exception) -> bool:
-    # Extended SQLite result codes carry their primary code in the low byte.
-    return isinstance(failure, sqlite3.OperationalError) and (
-        getattr(failure, "sqlite_errorcode", 0) & 0xFF
-    ) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    return isinstance(failure, sqlite3.OperationalError) and is_busy(failure)
 
 
 def _recover_starts(conn: sqlite3.Connection) -> None:
@@ -463,7 +460,7 @@ def _record_ending(conn: sqlite3.Connection, item: dict) -> None:
 
     # _record_handed_over checks in_transaction before rollback to distinguish
     # a blocked commit from a lost reply after the commit succeeded.
-    conn.execute("BEGIN IMMEDIATE")
+    begin_write(conn)
     _end_sessions(conn, item, client, status=status, detail=detail)
     _keep_announced_session(conn, item, client)
     recorded = False
