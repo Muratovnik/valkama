@@ -125,7 +125,10 @@ class ListAndAttachTests(ApiCase):
         attached, _line = self.commit()
         self.tool("claim_work_item", id=held, release=True)
         first, _line = self.commit()
-        second, _line = self.commit(agent_id="agent-1")
+        self.committed(CLAUDE_CODE_SESSION_ID=CLAUDE)
+        self.claude(agent_id="agent-1")
+        self.hook("claude", session_id=CLAUDE, tool_name="Read")  # the agent held no task
+        second = self.place.head()
         self.assertEqual([(held, attached, "server", "valkama")], self.attached())
 
         answer = self.listed(project=PROJECT)

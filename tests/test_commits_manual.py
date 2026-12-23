@@ -354,7 +354,7 @@ class CardTests(ManualCase):
 
     def test_the_session_s_commit_names_its_session(self) -> None:
         t1 = self.task("Session")
-        self.claim(t1)
+        self.claim(t1, "agent-1")
         commit, _line = self.commit(agent_id="agent-1")
         [entry] = self.card(t1, parts="commits")["commits"]
         self.assertEqual(

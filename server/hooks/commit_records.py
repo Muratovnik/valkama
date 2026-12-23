@@ -23,8 +23,9 @@ and no `git status` sees it. A store the configuration protects
 
 Which records a client hook takes is `taken`: a Codex hook the ones whose
 `tool_call_id` is its `tool_use_id`, a Claude Code hook on its shell tools the
-ones written within the call's duration, and any hook of the session the ones
-nobody took for eleven minutes. The planning sweep takes the rest after an hour
+ones its own call made (`commit_calls`), and a hook of the session's own
+conversation also the ones a subagent left to it and the ones nobody took for
+eleven minutes. The planning sweep takes the rest after an hour
 (`planning.commits.sweep`), and sets aside in `rejected/` a file it could not
 read for a week.
 
@@ -69,6 +70,17 @@ LEFTOVER_NS = 660_000_000_000
 REJECTED = "rejected"
 
 REWRITES = (None, "amend", "rebase")
+
+#: How a record comes to the hook that takes it (`taken`), which says who made it.
+#: The call of this hook made it.
+MADE = "made"
+#: A subagent made it, and left it to the session's conversation with its name on it.
+LEFT = "left"
+#: Written while a call of the conversation ran, with nothing that shows the call made
+#: it: the conversation's own only when the session had no subagent that could have.
+MAYBE = "maybe"
+#: No hook took it for `LEFTOVER_NS`.
+LEFTOVER = "leftover"
 
 _FILE_SAFE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
 
@@ -333,6 +345,11 @@ def _session(value: object, keys: tuple[str, ...]) -> bool:
     return all(value[key] is None or _text(value[key]) for key in keys[1:])
 
 
+#: The work tree and the branch committed in, which a record of an earlier release lacks,
+#: and the subagent that left the record to its session (`leave`).
+_OPTIONAL = ("worktree", "branch", "agent")
+
+
 def valid(record: object) -> bool:
     """Whether a parsed file is a record of this format and version, whole."""
 
@@ -346,6 +363,7 @@ def valid(record: object) -> bool:
         and _text(record.get("root"))
         and _text(record.get("project_id"), 160)
         and _text(record.get("occurred_at"), 64)
+        and all(record.get(key) is None or _text(record[key]) for key in _OPTIONAL)
         and record.get("rewrite") in REWRITES
         and isinstance(commits, list)
         and isinstance(rewritten, list)
@@ -387,6 +405,19 @@ def read(path: str, loads: Callable[[str], object]) -> dict | None:
     return record if valid(record) and isinstance(record, dict) else None
 
 
+def leave(path: str, record: Mapping[str, object], agent: str) -> bool:
+    """Leave a record to its session's conversation, named as this subagent's; false when
+    it could not be written, and it then waits as a record nobody took."""
+
+    from .. import atomic_files
+
+    try:
+        atomic_files.write(path, encode({**record, "agent": agent}), durable=False)
+    except OSError:
+        return False
+    return True
+
+
 def remove(path: str) -> bool:
     """Delete one record; false when it is gone already, or held. Two processes may both try."""
 
@@ -420,18 +451,22 @@ def taken(
     loads: Callable[[str], object],
     now_ns: int,
     environ: Mapping[str, str] | None = None,
-) -> list[tuple[str, dict, bool]]:
-    """The records this hook call takes, oldest first, each with its file and whether it
-    is a leftover.
+) -> list[tuple[str, dict, str]]:
+    """The records this hook call takes, oldest first, each with its file and how it comes
+    to this hook: `MADE`, `LEFT`, `MAYBE` or `LEFTOVER`.
 
     - Codex: the records of its session whose `tool_call_id` is the input's
       `tool_use_id`, the call the commit was made in.
-    - Claude Code, on `Bash` or `PowerShell`: the records of its session written
-      within `duration_ms` of now, and the slack; without it, within the longest
-      a shell call takes by default.
-    - Leftovers, on any call of either client: the records of its session no hook
-      took for `LEFTOVER_NS`, a background command's or one that outlasted its
-      window. Which agent made them is not known, so the session decides.
+    - Claude Code, on `Bash` or `PowerShell`: of the records of its session written
+      within `duration_ms` of now, and the slack (without it, within the longest a
+      shell call takes by default), those its call made. Every subagent's shell
+      carries the session's id, so the time alone would hand one agent's commit to
+      whichever agent's call ended next. One written in that time with nothing to
+      show who made it is `MAYBE`, for the conversation alone.
+    - The conversation, on any call of either client: the records a subagent left to
+      it, and those of its session no hook took for `LEFTOVER_NS`, a background
+      command's or those of a script that commits without a word. An input that
+      names a subagent takes neither.
 
     Nothing is opened but the directory listings, the registry and, for a
     candidate, its own file.
@@ -440,6 +475,7 @@ def taken(
     session = payload.get("session_id")
     if not _text(session, 256) or not isinstance(session, str):
         return []
+    inside = _text(payload.get("agent_id"), 256)
     call: object = None
     earliest: int | None = None
     if client == "codex":
@@ -453,14 +489,30 @@ def taken(
     for at, path in scan(record_directories(store_path, environ), file_key(session)):
         windowed = earliest is not None and earliest <= at <= now_ns
         left = at <= now_ns - LEFTOVER_NS
-        if not (windowed or left or (call is not None and at <= now_ns)):
+        if inside and not (windowed or (call is not None and at <= now_ns)):
             continue
         record = read(path, loads)
         own = record.get(client) if record is not None else None
         if record is None or not isinstance(own, dict) or own.get("session_id") != session:
             continue
-        if windowed or (call is not None and own.get("tool_call_id") == call):
-            found.append((path, record, False))
+        agent = record.get("agent")
+        mine = (call is not None and own.get("tool_call_id") == call) or (
+            windowed and _made(payload, record)
+        )
+        if mine and agent is None:
+            found.append((path, record, MADE))
+        elif inside:
+            continue
+        elif agent is not None:
+            found.append((path, record, LEFT))
         elif left:
-            found.append((path, record, True))
+            found.append((path, record, LEFTOVER))
+        elif windowed:
+            found.append((path, record, MAYBE))
     return found
+
+
+def _made(payload: Mapping[str, object], record: dict) -> bool:
+    from . import commit_calls
+
+    return commit_calls.made(payload, record)

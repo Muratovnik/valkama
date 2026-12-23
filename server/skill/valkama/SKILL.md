@@ -207,9 +207,10 @@ call that closes its item: the close would end it unanswered in the same write. 
 reply can name only a comment that existed before the call; `applied` lists the
 ids of the comments and questions the call wrote.
 
-**Commits and refs.** Valkama attaches each commit your session makes to the
-task you hold and says so in the hook answer after the command; when it cannot
-tell which task, the answer names the candidates. Attach or move one with the
+**Commits and refs.** Valkama attaches each commit you make to the task you hold
+and says so in the hook answer after the command; when it cannot tell which task,
+the answer names the candidates. A subagent's commit goes to the task the subagent
+holds; when it holds none, the conversation that started it is told. Attach or move one with the
 `commits` group. The `refs` group records a `memory` record id materially
 used, or a `url`. Your own session needs no ref: Valkama records every write's.
 
@@ -485,8 +486,8 @@ the delegating agent to record:
 
 - the item reference it worked on and the steps it finished, by `item_id` or
   text;
-- the commits it made, which Valkama attaches to the item its session holds,
-  and anything else worth a ref;
+- the commits it made, which Valkama attaches only to an item the subagent itself
+  holds, and anything else worth a ref;
 - each finding with its evidence (command, error text, versions), its cause,
   and where it belongs: a step of this item, a new item linked
   `discovered-from` this one, or the same change as an existing item;
