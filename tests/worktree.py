@@ -2,7 +2,7 @@
 
     python tests/worktree.py add [--worker] [-b BRANCH | --detach] PATH [COMMIT]
     python tests/worktree.py link PATH
-    python tests/worktree.py remove PATH
+    python tests/worktree.py remove [--discard-tmp] PATH
 
 A development tool and not part of the product: `valkama` has no such command,
 and nothing under `server/` imports this file. Run it from any checkout of the
@@ -36,9 +36,12 @@ worktree's registration and files but leaves a junction, and the directory that
 holds it, where a later recursive delete that follows the junction would empty
 the main checkout's modules. Before it touches a link, `remove` refuses a
 worktree that Git would refuse to remove: one that is locked or has changes. It
-never passes `--force`. After those refusals it moves the run records made on the
-main checkout's HEAD into the main checkout's `tmp/records/`, so a later chain
-check can use them.
+never passes `--force`. Git deletes the ignored `tmp/` without a word, and a task
+or a document may name a file there by its path inside the worktree, so `remove`
+also refuses while `tmp/` holds anything but run records, and names each entry.
+`--discard-tmp` says that nothing there is needed. After those refusals it moves
+the run records made on the main checkout's HEAD into the main checkout's
+`tmp/records/`, so a later chain check can use them.
 
 `defects` says how a worktree breaks the rules of parallel work: a copy of
 modules where a link was due, and a worker's commit that carries `web/dist`.
@@ -343,6 +346,39 @@ def _through_link(directory: Path, stop: Path) -> bool:
         current = current.parent
 
 
+def _size(entry: Path) -> int:
+    """The bytes `entry` holds, without following a link."""
+
+    if os.path.islink(entry) or git_worktrees.is_reparse_point(str(entry)):
+        return 0
+    if not entry.is_dir():
+        return entry.stat().st_size
+    return sum(_size(child) for child in entry.iterdir())
+
+
+def own_files(worktree: Path) -> list[tuple[str, int]]:
+    """What `tmp/` of `worktree` holds besides run records, with its size.
+
+    A record is found where `keep_records` looks for one: a directory of `tmp/`, or one
+    inside it. What lies beside a record is still the worktree's own.
+    """
+
+    scratch = worktree / "tmp"
+    if not scratch.is_dir() or _through_link(scratch, scratch):
+        return []
+    own: list[Path] = []
+    for entry in sorted(scratch.iterdir()):
+        inside = (
+            sorted(entry.iterdir()) if entry.is_dir() and not _through_link(entry, entry) else []
+        )
+        if entry / "record.json" in inside:
+            continue
+        others = [child for child in inside if not (child / "record.json").is_file()]
+        own.extend([entry] if len(others) == len(inside) else others)
+    sizes = [(entry.relative_to(worktree).as_posix(), _size(entry)) for entry in own]
+    return [(name, size) for name, size in sizes if size]
+
+
 def _is_clean_record_at(record_file: Path, commit: str) -> bool:
     """Whether `record_file` is a run record of a clean tree at `commit`; unreadable is no."""
 
@@ -399,7 +435,7 @@ def keep_records(main: Path, worktree: Path) -> list[str]:
     return said
 
 
-def remove(main: Path, worktree: Path) -> list[str]:
+def remove(main: Path, worktree: Path, *, discard_tmp: bool = False) -> list[str]:
     """Take the dependency links out of `worktree`, then `git worktree remove` it."""
 
     record = _registration(main, worktree)
@@ -414,6 +450,15 @@ def remove(main: Path, worktree: Path) -> list[str]:
     if status.stdout.strip():
         raise RefusalError(
             f"{worktree} has changes, so Git would not remove it:\n{status.stdout.rstrip()}"
+        )
+    own = [] if discard_tmp else own_files(worktree)
+    if own:
+        listed = "\n".join(f"  {name}  {-(-size // 1024):,} KB" for name, size in own)
+        raise RefusalError(
+            f"{worktree} holds files that Git would delete without a word:\n{listed}\n"
+            "Search open tasks and tracked documents for these names: a text written in the"
+            " worktree names them without its path. Move what is still needed, then repeat"
+            " with --discard-tmp"
         )
     said = keep_records(main, worktree)
     links = {name: worktree / name for name in release.environment_requirements()}
@@ -454,6 +499,9 @@ def _parser() -> argparse.ArgumentParser:
     linking.add_argument("path", type=Path)
     removing = commands.add_parser("remove", help="take the links out, then remove the worktree")
     removing.add_argument("path", type=Path)
+    removing.add_argument(
+        "--discard-tmp", action="store_true", help="delete what its tmp/ holds: nothing is needed"
+    )
     return parser
 
 
@@ -474,7 +522,7 @@ def main(argv: Sequence[str] | None = None, *, root: Path = ROOT) -> int:
         elif options.command == "link":
             said = link_dependencies(checkout, worktree)
         else:
-            said = remove(checkout, worktree)
+            said = remove(checkout, worktree, discard_tmp=options.discard_tmp)
     except RefusalError as refusal:
         sys.stderr.write(f"worktree: {refusal}\n")
         return 1

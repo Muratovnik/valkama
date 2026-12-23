@@ -386,7 +386,9 @@ explicitly authorizes that hook mutation and its rollback:
   Before changing pins, remove only that link and build a private environment.
   Remove the worktree with `python tests/worktree.py remove`, which takes
   the links out first and moves the records made at main's
-  head into the main checkout's `tmp/records/`. `npm ci` runs only in a package
+  head into the main checkout's `tmp/records/`. It refuses while `tmp/` holds
+  other files: open tasks may name them by the path inside the worktree. Move
+  what is needed, then add `--discard-tmp`. `npm ci` runs only in a package
   with no link: through one it empties the modules of every checkout sharing
   them. The runners refuse a worktree with a copy where a link was due.
 
