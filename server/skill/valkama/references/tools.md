@@ -753,6 +753,7 @@ match is weak, and an item with no attached commit cannot show.
 | --- | --- |
 | `revision_conflict` | Someone wrote since your read: read the item, then retry on the new `revision`. |
 | A claim held by another | Take other work, or take it over only on an instruction (`force: true`). |
+| A claim held by a holder `of your own session` | You are a subagent and your session holds the task. Handed one step, take it with `claim_work_item_checklist_item`; handed the whole task, send `force: true`. |
 | `workflow_guard` with `[executor]` | Claim the item or a step before moving it to an active state. |
 | `workflow_guard` with `[acceptance]` | Send `acceptance: "assignment"` only on the owner's word; otherwise leave the item to the owner to accept. |
 | `workflow_guard` with `[checklist]` or `[summary]` | Tick what was done, move undone work to an item of its own, record the summary, then close. |

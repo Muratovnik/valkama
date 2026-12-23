@@ -227,7 +227,9 @@ session was proved, which is also how every older claim and every claim made in
 the browser reads. An `unconfirmed` claim lapses after that many days without an event
 on the item, the owner's own included. An open question to the owner on the item
 stops both counts. Another session needs `force` to take a live claim, even when
-it signs with the same author. A stale claim is released by whoever meets it
+it signs with the same author. So does a subagent, to take the whole task its own
+session holds: a worker that was handed one step claims that step, and the session
+keeps the task. A stale claim is released by whoever meets it
 next, or by the
 [planning sweep](../connection-contract.md#the-planning-sweep) a running server
 repeats every ten minutes, and taking it over needs no `force`; the history

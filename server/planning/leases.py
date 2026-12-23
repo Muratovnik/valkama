@@ -40,7 +40,9 @@ only an explicit start reopens.
 A subagent that stopped is the one exception, and only for whoever asks. Its step
 stays its session's hold, since the session may continue the agent, so nothing here
 reads it `stale` and no sweep releases it; a write that takes, ticks or releases that
-step needs no `force` (`agent_stopped`).
+step needs no `force` (`agent_stopped`). A claim of the whole item is not a subagent's
+to take from its session's own conversation, or from another agent still running
+(`of_another_agent`): whoever handed out a step keeps the task.
 
 An open question to the owner on the item stops the count of silence: the
 holder waits for the owner, it has not left the work. The question is the
@@ -438,6 +440,24 @@ def held_by(found: Lease, caller: calls.Identity | None, actor: str) -> bool:
         and caller.state == calls.CONFIRMED
         and caller.session_id is not None
         and caller.session_id == found.session_id
+    )
+
+
+def of_another_agent(found: Lease, caller: calls.Identity | None) -> bool:
+    """Whether the caller is a subagent and the lease its session's, but not its own.
+
+    The session's own conversation answers for the whole session, so it is never told
+    apart from its agents: it hands work out and takes it back. Read beside `held_by`,
+    which says the session is the holder.
+    """
+
+    return (
+        found.state != UNCONFIRMED
+        and caller is not None
+        and caller.state == calls.CONFIRMED
+        and bool(caller.agent_id)
+        and caller.session_id == found.session_id
+        and (found.agent_id or None) != caller.agent_id
     )
 
 

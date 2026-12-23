@@ -238,13 +238,15 @@ class TwoSessionsTests(LeaseTestCase):
         released = self.claim(codex(ONE), author="someone-else", release=True)
         self.assertEqual(("", None), (released["claim_ref"], released["claim_state"]))
 
-    def test_a_subagent_of_the_holding_session_is_the_holder(self) -> None:
-        self.claim(codex(ONE), author="codex")
-        again = self.claim(codex(ONE, THREAD), author="codex-worker")
-        self.assertEqual("live", again["claim_state"])
+    def test_a_session_takes_back_and_releases_what_its_subagent_holds(self) -> None:
+        self.claim(codex(ONE, THREAD), author="codex-worker")
+        again = self.claim(codex(ONE), author="codex")
+        self.assertEqual((held(ONE), "live"), (again["claim_ref"], again["claim_state"]))
         self.assertNotIn("taken_over", [action for action, *_ in self.history()])
-        lease = self.item()["claim"]
-        self.assertEqual((ONE, THREAD), (lease["session_id"], lease["agent_id"]))
+        self.claim(codex(ONE), author="codex", release=True)
+        self.claim(codex(ONE, THREAD), author="codex-worker")
+        released = self.claim(codex(ONE), author="codex", release=True)
+        self.assertEqual("", released["claim_ref"])
 
     def test_force_still_takes_a_live_lease_over_and_records_it(self) -> None:
         self.claim(codex(ONE), author="codex")
@@ -1435,6 +1437,39 @@ class DelegationTests(HookedLeaseTestCase, SweepTestCase):
 
     def overrides(self) -> list[str]:
         return [e["detail"] for e in self.item()["events"] if e["action"] == "overridden"]
+
+    def test_the_worker_of_a_step_gets_the_step_and_never_the_item(self) -> None:
+        self.take(self.COORDINATOR)
+        self.assertNotIn("error", self.step(self.FIRST))
+        for answer in (
+            self.claim(self.FIRST, author="worker", started=True),
+            self.write(self.FIRST, claim=True),
+        ):
+            self.assertIn(f"already held by {held(ONE)}, of your own session", answer["error"])
+            self.assertIn("claim_work_item_checklist_item", answer["error"])
+        refused = self.claim(self.FIRST, author="worker", release=True, started=True)
+        self.assertIn(f"held by {held(ONE)}, not by you", refused["error"])
+        self.tick(self.FIRST, 0)
+        self.assertEqual((held(ONE), ["", "", ""], "dev"), self.holders())
+        self.assertEqual([], self.overrides())
+
+    def test_a_whole_task_is_handed_over_by_release_or_by_force(self) -> None:
+        worker = f"codex agent {THREAD} (session {ONE})"
+        self.take(self.COORDINATOR)
+        forced = self.claim(self.FIRST, author="worker", force=True, started=True)
+        self.assertEqual((worker, ["claim"]), (forced["claim_ref"], forced["overridden"]))
+        self.claim(self.COORDINATOR, author="codex", release=True, started=True)
+        self.take(self.FIRST)
+        self.assertEqual(worker, self.item()["claim_ref"])
+        self.assertEqual(["claim"], self.overrides())
+
+    def test_a_running_worker_keeps_the_whole_task_and_a_stopped_one_does_not(self) -> None:
+        self.take(self.FIRST)
+        refused = self.claim(self.SECOND, author="worker", started=True)
+        self.assertIn("of your own session", refused["error"])
+        self.stops()
+        self.take(self.SECOND)
+        self.assertEqual(f"codex agent {THREE} (session {ONE})", self.item()["claim_ref"])
 
     def test_the_step_of_a_stopped_worker_goes_to_the_next_without_force(self) -> None:
         first, second = (f"codex agent {thread} (session {ONE})" for thread in (THREAD, THREE))

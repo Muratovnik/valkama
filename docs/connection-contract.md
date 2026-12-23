@@ -4959,8 +4959,16 @@ this change keep the text they were taken with until they are claimed again.
 
 Who may release or take over a claim follows the lease:
 
-- A call from the session that holds a `live` or `stale` lease is the holder,
-  whatever `author` it signs with and whichever of its subagents makes it.
+- A call from the conversation of the session that holds a `live` or `stale` lease is
+  the holder, whatever `author` it signs with and whichever of its subagents took it.
+- A call from a subagent is the holder of what it took itself, or what another
+  subagent of its session took and then stopped. `claim_work_item` on an item its
+  session's own conversation holds, or another subagent still running, needs `force`,
+  to take it and to release it: `MAIN-12 is already held by claude (session …), of
+  your own session: to do one step of it, take that step with
+  claim_work_item_checklist_item; pass force only when the whole task was handed to
+  you`. The holder may instead release the item first, and the subagent then claims
+  it as anybody would. Its other writes to the item are not refused for this.
 - Any other call needs `force` against a `live` lease, including a call from
   another session that signs with the same `author`, and a call with no
   confirmed session at all.

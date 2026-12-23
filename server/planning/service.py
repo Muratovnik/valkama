@@ -3888,6 +3888,10 @@ def claim_work_item(
     one exception is the holding session itself: it is still the holder, and
     its own call has just counted as its heartbeat.
 
+    A subagent is not the holder of what its session's own conversation, or another
+    agent of it still running, holds (`_kept_from_agent`): it takes the step it was
+    given, and the whole task only with `force`, or once its holder released it.
+
     Nothing but a task is held, and only at work or blocked at it (`_holdable`).
     Taking an item that has not started starts it in the same write (`_starting`),
     and `start_reason` is what that transition records. Releasing an item under way
@@ -3912,7 +3916,8 @@ def claim_work_item(
         row = _expire(conn, row, lease, _lapsed_steps(conn, row, lease, settings=settings))
         lease, expired = None, True
     held = lease.holder if lease is not None else ""
-    holder = lease is not None and leases.held_by(lease, caller, actor)
+    kept = lease is not None and _kept_from_agent(conn, lease, caller)
+    holder = lease is not None and leases.held_by(lease, caller, actor) and not kept
     identity = str(row["work_item_id"])
     carried: list[str] = []
     start: _Start | None = None
@@ -3933,10 +3938,7 @@ def claim_work_item(
         start = _starting(conn, row, move_state, settings=settings)
         taking_over = lease is not None and not holder
         if taking_over and not force:
-            raise model.PlanningError(
-                f"{read_model.reference(conn, row)} is already held by {held};"
-                " pass force to take the work over"
-            )
+            raise _already_held(conn, row, held, kept)
         try:
             _hold(conn, row, label, start.updates, start.parameters)
         except model.RevisionConflictError:
@@ -3962,6 +3964,35 @@ def claim_work_item(
     if overridden:
         answer["overridden"] = overridden
     return answer
+
+
+def _kept_from_agent(
+    conn: sqlite3.Connection, lease: leases.Lease, caller: calls.Identity | None
+) -> bool:
+    """Whether the lease is held within the caller's own session by somebody still at work
+    other than the calling subagent: the conversation that launched it, or another agent."""
+
+    if not leases.of_another_agent(lease, caller):
+        return False
+    return not (
+        lease.session_id
+        and lease.agent_id
+        and leases.agent_stopped(conn, lease.session_id, lease.agent_id)
+    )
+
+
+def _already_held(
+    conn: sqlite3.Connection, row: sqlite3.Row, held: str, kept: bool
+) -> model.PlanningError:
+    """The refusal of a claim on an item `held` holds; `kept` says it is the caller's session."""
+
+    way = (
+        ", of your own session: to do one step of it, take that step with"
+        " claim_work_item_checklist_item; pass force only when the whole task was handed to you"
+        if kept
+        else "; pass force to take the work over"
+    )
+    return model.PlanningError(f"{read_model.reference(conn, row)} is already held by {held}{way}")
 
 
 def _holdable(conn: sqlite3.Connection, row: sqlite3.Row, author: str | None) -> None:
@@ -4336,13 +4367,12 @@ def _claim_lost(
 
     fresh = read_model.item_by_id(conn, str(row["work_item_id"]))
     lease = leases.lease(conn, fresh, settings=settings)
-    if lease is not None and leases.held_by(lease, calls.current(), actor):
+    caller = calls.current()
+    kept = lease is not None and _kept_from_agent(conn, lease, caller)
+    if lease is not None and leases.held_by(lease, caller, actor) and not kept:
         return read_model.present(conn, fresh, full=True, settings=settings)
     if lease is not None:
-        raise model.PlanningError(
-            f"{read_model.reference(conn, fresh)} is already held by {lease.holder};"
-            " pass force to take the work over"
-        ) from None
+        raise _already_held(conn, fresh, lease.holder, kept) from None
     raise model.RevisionConflictError(int(row["revision"]), int(fresh["revision"])) from None
 
 

@@ -1034,6 +1034,8 @@ TOOLS = [
         "Claim a work item",
         "Take ownership before working it. Refuses if somebody else holds it;"
         " force takes it over and records the takeover, release hands it back."
+        " A subagent is refused what its own session, or another running agent of it, holds:"
+        " handed one step, take that step; handed the whole task, send force."
         " Only a task is held: a goal or stage is refused, a task in review too (the"
         " owner's answer returns it to ready), and a closed one until it is reopened."
         " Claiming a task in a triage, deferred or ready state starts it: it moves to the"
