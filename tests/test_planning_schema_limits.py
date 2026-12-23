@@ -561,6 +561,28 @@ class SchemaLimitTests(unittest.TestCase):
             with self.subTest(field=where):
                 self.assertEqual(limit, fields[where].get("maxLength"))
 
+    def test_a_short_list_says_how_many_it_takes_where_codex_shows_it(self) -> None:
+        # Codex prints a tool's fields as TypeScript: each description, and no maxItems.
+        named = {}
+        for tool in tools.TOOLS:
+            for name, field in tool["inputSchema"]["properties"].items():
+                if field.get("maxItems", 100) <= 20:
+                    named[tool["name"], name] = field["maxItems"]
+                    with self.subTest(tool=tool["name"], field=name):
+                        said = field.get("description", "").lower()
+                        self.assertIn(f"up to {field['maxItems']}", said)
+        self.assertEqual(10, named["search_work_items", "queries"])
+        self.assertEqual(4, len(named), named)
+
+    def test_a_search_takes_ten_queries_and_refuses_an_eleventh(self) -> None:
+        queries = ["First", *(f"absent{index}" for index in range(9))]
+        found = self.tool("search_work_items", space="LIM", queries=queries)
+        self.assertEqual([self.one], [item["reference"] for item in found["work_items"]])
+        refused = self.refusal(
+            "search_work_items", {"space": "LIM", "queries": [*queries, "absent9"]}, None
+        )
+        self.assertIn("queries must hold at most 10 queries", str(refused))
+
     def test_a_title_at_its_limit_is_created_whole_and_one_over_creates_nothing(self) -> None:
         fields = published()
         limit = fields[("create_work_item", "title")].get("maxLength")

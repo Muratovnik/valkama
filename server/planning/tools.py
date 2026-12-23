@@ -95,6 +95,8 @@ _PROJECTS = {
     "type": "array",
     "items": _text(item_projects.PROJECT_ID_LIMIT),
     "maxItems": item_projects.MAX_PROJECTS,
+    "description": f"The projects it changes, up to {item_projects.MAX_PROJECTS}, by their ids in"
+    " the registry.",
 }
 WORK_ITEM_REFERENCE = {
     "type": "string",
@@ -1004,8 +1006,10 @@ TOOLS = [
                 "items": _text(service.MAX_QUERY),
                 "minItems": 1,
                 "maxItems": service.MAX_QUERIES,
-                "description": "Several queries in one call, each read as query is, with the"
-                " same filters and page; with query, query is the first of them.",
+                # Codex prints a field's description and never its maxItems.
+                "description": f"Up to {service.MAX_QUERIES} queries in one call, query counted"
+                " among them, each read as query is, with the same filters and page; with"
+                " query, query is the first of them.",
             },
             "similar": {
                 "type": "boolean",
@@ -1180,7 +1184,8 @@ TOOLS = [
                 "minItems": 1,
                 "maxItems": service.MAX_MERGE_ITEMS,
                 "items": _text(read_model.REFERENCE_LIMIT),
-                "description": "The items that merge into id and close as its duplicates.",
+                "description": f"The items, up to {service.MAX_MERGE_ITEMS}, that merge into id and"
+                " close as its duplicates.",
             },
             "reason": {
                 "type": "string",
@@ -1754,7 +1759,8 @@ TOOLS.extend(
                     "minItems": 1,
                     "maxItems": requests.MOST_ADDRESSEES,
                     "items": _text(requests.SESSION_ID_LIMIT),
-                    "description": "Top-level agent session ids to ask instead of the person;"
+                    "description": f"Up to {requests.MOST_ADDRESSEES} top-level agent session"
+                    " ids to ask instead of the person;"
                     " the answer is requests, each request_id with its addressee.",
                 },
             },
