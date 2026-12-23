@@ -116,7 +116,7 @@ describe('notification delivery on a work item', () => {
       })
       expect(card.get('button[aria-expanded]').text()).toBe(none)
       expect(card.findAll('li').map((row) => row.text())).toEqual([
-        `${line} · MAIN-42 · claude · silent-session`,
+        `${line} · MAIN-42 · Claude · silent-session`,
       ])
       await card.setProps({ receipts: [receipt], unconfirmed: [{ ...waiting, replied: true }] })
       expect(card.get('button[aria-expanded]').text()).toBe(partial)

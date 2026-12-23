@@ -31,9 +31,11 @@ const summary = computed(() => {
   if (!props.unconfirmed?.length) return t('workItem.noticeDelivery.summary')
   return t(`workItem.noticeDelivery.${props.receipts?.length ? 'partial' : 'unconfirmed'}`)
 })
+/** A holder signs its client's name in lowercase; a receipt's line beside it writes it whole. */
+const signed = (name: string) => name.replace(/^c(?=laude|odex)/u, 'C')
 function unconfirmedLine({ name, reference, replied, session }: NoticeRecipient) {
   const said = t(`workItem.noticeDelivery.${replied ? 'noneReplied' : 'none'}`)
-  return [said, reference, name, session].filter(Boolean).join(' · ')
+  return [said, reference, signed(name), session].filter(Boolean).join(' · ')
 }
 function receiptKey(row: NoticeReceipt) {
   return JSON.stringify([row.client, row.session, row.agent, row.reference, row.state, row.at])
