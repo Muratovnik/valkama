@@ -43,7 +43,7 @@ it('counts active cards across lanes even when another session holds just one st
     },
   })
   expect(wrapper.findAll('.column-working')).toHaveLength(1)
-  expect(wrapper.get('.column-working').text()).toBe('Agents working on: 4')
+  expect(wrapper.get('.column-working').text()).toBe('Agents: 4')
   await wrapper.setProps({
     live: { [boardId(12)]: { state: 'quiet', quiet_since: '2026-10-10T12:00:00Z' } },
   })
@@ -52,7 +52,7 @@ it('counts active cards across lanes even when another session holds just one st
   await wrapper.setProps({ live: {} })
   expect(wrapper.find('.column-working').exists()).toBe(false)
   await wrapper.setProps({ live: undefined })
-  expect(wrapper.get('.column-working').text()).toBe('Activity unknown')
+  expect(wrapper.get('.column-working').text()).toBe('Agents: ?')
   expect(wrapper.get('.work-item-lanes').classes()).toContain('with-activity')
   wrapper.unmount()
 })

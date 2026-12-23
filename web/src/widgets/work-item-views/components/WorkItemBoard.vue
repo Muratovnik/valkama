@@ -554,7 +554,7 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
      declaration here is the fallback, so a board with no inline style is one
      wide rather than zero. */
   --column-count: 1;
-  --column-width: minmax(272px, 1fr);
+  --column-width: minmax(268px, 1fr);
   --board-fold-width: 0px;
 
   /* One track per column, a folded one at its strip's width: the board says which inline. */

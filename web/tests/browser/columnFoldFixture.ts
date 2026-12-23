@@ -39,7 +39,12 @@ const stateOf = (key: string) => {
 }
 
 /** A work item of the space by its number, standing in `key`, or in none when accepted. */
-function brief(number: number, title: string, key: string | null, extra: Record<string, unknown>) {
+export function brief(
+  number: number,
+  title: string,
+  key: string | null,
+  extra: Record<string, unknown>,
+) {
   const state = key === null ? null : stateOf(key)
   return {
     ...planningReadModel.work_items[1],
@@ -97,7 +102,7 @@ const space = [
 ]
 const links = [{ from: identity(610), to: identity(609), kind: 'blocks' }]
 
-export const activity = { ru: 'Агенты выполняют: 1', en: 'Agents working on: 1' }
+export const activity = { ru: 'Агенты: 1', en: 'Agents: 1' }
 export const WORDS = {
   en: {
     open: 'Open',
@@ -134,7 +139,7 @@ export async function serve(
   page: Page,
   locale: 'en' | 'ru',
   width: number,
-  done = 0,
+  { done = 0, work = space }: { done?: number; work?: typeof space } = {},
 ): Promise<Move[]> {
   const moves: Move[] = []
   const archive = Array.from({ length: done }, (_, index) =>
@@ -154,7 +159,7 @@ export async function serve(
     const response = planningReadFor(new URL(route.request().url()).searchParams)
     if (response.status === 200 && 'work_items' in response.body) {
       response.body.workflow = workflow as never
-      response.body.work_items = [...space, ...archive] as never[]
+      response.body.work_items = [...work, ...archive] as never[]
       response.body.links = links as never[]
       response.body.stale_claims = []
       Object.assign(response.body, { live_work: { [identity(610)]: { state: 'working' } } })

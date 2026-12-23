@@ -38,6 +38,9 @@
  * The registry omits default values. When there is no exception to name,
  * the head has room to name low priority beside its arrow.
  *
+ * The last line (`data-tile-facts`) holds the time of the last activity at its start and, at its
+ * end, the executor and the conditions.
+ *
  * The title opens the sheet. Tab reaches the current tile's time control
  * and, while focus is inside the tile, its label buttons.
  */
@@ -284,20 +287,27 @@ const describedBy = computed(() => {
       v-memo="[labelKey, entered, expanded, props.filter, locale]"
       class="tile-labels"
     />
-    <WorkItemTiming
-      v-if="item.timing"
-      :id="timingId"
-      class="tile-timing"
-      :timing="item.timing"
-      :tab-stop="props.tabStop"
-    />
-    <component
-      :is="drawMarks(factRun, { surface: 'tile', words })"
-      v-if="factRun.length"
-      :id="factsId"
-      v-memo="[factRun, locale]"
-      class="tile-facts"
-    />
+    <span
+      v-if="item.timing || factRun.length"
+      class="tile-foot"
+      data-tile-facts
+    >
+      <WorkItemTiming
+        v-if="item.timing"
+        :id="timingId"
+        class="tile-timing"
+        :timing="item.timing"
+        :tab-stop="props.tabStop"
+        in-line
+      />
+      <component
+        :is="drawMarks(factRun, { surface: 'tile', words })"
+        v-if="factRun.length"
+        :id="factsId"
+        v-memo="[factRun, locale]"
+        class="tile-facts"
+      />
+    </span>
   </div>
 </template>
 
@@ -314,7 +324,7 @@ const describedBy = computed(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--color-surface-sheet);
   border-radius: var(--radius-card);
 
@@ -473,11 +483,25 @@ const describedBy = computed(() => {
   -webkit-line-clamp: 3;
 }
 
+/* The time, who holds the work and its conditions share one line. The time gives way first, and
+   the marks keep the line's end, where the conditions of a column's tiles stand under each other.
+   The room over the line keeps the time's target clear of the labels'. */
+.tile-foot {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: 0;
+  margin-block-start: var(--space-1);
+}
+
 /* Centre, not baseline: a flex box hands its baseline to its first item, and
    a glyph is a box rather than a line of text, so baseline alignment drags the
    text beside it off the row they share. */
 .tile-facts {
   display: flex;
+  flex: none;
+  flex-wrap: nowrap;
   align-items: center;
+  margin-inline-start: auto;
 }
 </style>

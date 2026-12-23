@@ -38,10 +38,7 @@ const openedCard = (page: Page) =>
   planningWorkItemRef(parsePlatformRoute(page.url()).entity)?.reference
 
 for (const locale of ['en', 'ru'] as const)
-  for (const [width, activityPosition] of [
-    [1280, 'beside'],
-    [390, 'beside'],
-  ] as const) {
+  for (const width of [1280, 390]) {
     const words = WORDS[locale]
 
     test(`eight columns with Deferred folded to its count, opened and folded back by a press (${locale}, ${width}px)`, async ({
@@ -57,7 +54,6 @@ for (const locale of ['en', 'ru'] as const)
         state: { en: 'In progress', ru: 'В работе' }[locale],
         count: '1',
         label: activity[locale],
-        position: activityPosition,
       })
       expect(await active.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       const unfold = toggle(page, words.unfold)
@@ -362,7 +358,7 @@ test('a drop in its own column asks nothing, and a phone shows one column at a t
 })
 
 for (const locale of ['en', 'ru'] as const)
-  test(`activity moves below the total on a narrower track (${locale})`, async ({ page }) => {
+  test(`activity stays beside the total on a narrower track (${locale})`, async ({ page }) => {
     await serve(page, locale, 1458)
     await page.goto(boardRoute())
     const header = page.locator('[data-column-track][data-state="dev"] > header')
@@ -371,7 +367,6 @@ for (const locale of ['en', 'ru'] as const)
       state: { en: 'In progress', ru: 'В работе' }[locale],
       count: '1',
       label: activity[locale],
-      position: 'below',
     })
   })
 
@@ -407,7 +402,7 @@ test('every column folds to its count and reopens from the keyboard', async ({ p
 test('fast scrolling reaches the entire Done archive without leaving the end between pages', async ({
   page,
 }) => {
-  await serve(page, 'en', 1280, 217)
+  await serve(page, 'en', 1280, { done: 217 })
   await page.goto(boardRoute())
   const done = page.locator('[data-column-track][data-state="done"]')
   await expect(done.locator('[data-column-total]')).toHaveText('217')

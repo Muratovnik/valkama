@@ -8,11 +8,14 @@ import { useWorkTimingWords } from '@/entities/work-item/composables/useWorkTimi
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   timing: NonNullable<WorkItemBrief['timing']>
+  /** On a line it shares with other facts: short of room it gives up «ago», then ends cut. */
+  inLine?: boolean
   standalone?: boolean
   /** A list ordered by waiting time names that measure instead of activity age. */
   stateFirst?: boolean
@@ -36,7 +39,10 @@ const stateSince = computed(() =>
 )
 const statePrimary = computed(() => props.stateFirst && Boolean(props.timing.state_since))
 const primary = computed(() => (statePrimary.value ? words.value.state : words.value.activity))
-const visible = computed(() => (statePrimary.value ? primary.value : words.value.age))
+const visible = computed(() => {
+  if (statePrimary.value) return primary.value
+  return props.inLine ? words.value.breakable : words.value.age
+})
 const updated = computed(() =>
   props.updatedAt && props.updatedAt !== props.timing.last_activity_at
     ? t('workItem.head.updated', { date: d(new Date(props.updatedAt), 'activity') })
@@ -50,7 +56,10 @@ const primaryAt = computed(
 </script>
 
 <template>
-  <span class="work-timing">
+  <span
+    class="work-timing"
+    :class="{ 'in-line': inLine }"
+  >
     <ActivityDetail
       v-if="standalone"
       :timing="timing"
@@ -85,7 +94,18 @@ const primaryAt = computed(
             name="clock"
             :size="14"
           />
-          <time :datetime="primaryAt">{{ visible }}</time>
+          <time
+            v-if="inLine"
+            v-tooltip.clipped="words.age"
+            class="timing-words"
+            :datetime="primaryAt"
+            >{{ visible }}</time
+          >
+          <time
+            v-else
+            :datetime="primaryAt"
+            >{{ visible }}</time
+          >
         </VButton>
       </template>
       <TimingReading
@@ -109,5 +129,26 @@ const primaryAt = computed(
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
+}
+
+/* The words stand on a line of the facts' own height, and the control keeps its target around
+   it. What does not fit wraps under that line, out of sight. */
+.in-line {
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  font: var(--font-line);
+
+  .reading {
+    min-inline-size: 0;
+    margin-block: calc(0.5lh - var(--size-control-inline) / 2);
+  }
+
+  .timing-words {
+    max-block-size: 1lh;
+    font: var(--font-line);
+    overflow-wrap: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 </style>

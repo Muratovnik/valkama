@@ -2704,7 +2704,11 @@ from another space whose native state has no column remain reachable above the
 board, named with that space and state. Count them there only. They neither create
 an empty lane nor add to a project's lane total. Open them in their own space in the same
 store and preserve the source tab's filter. A column's live count says how many tasks agents are
-working on; several agents on one task still count as one task.
+working on; several agents on one task still count as one task. It is short, «Agents: 1»,
+or «Agents: ?» while nothing tells, on the
+line of the state and its total, with the sentence in its hint, so the tiles of every lane start
+on one line: «Agents working on: 1» took a second line of the head and started its lane lower
+than the rest. A column is never under 268px, which keeps four of them beside the rail at 1440px.
 A goal's progress, lane state, and active work share the same semantic palette.
 Aggregate activity under a goal belongs to its lane's head, including its compact state,
 and to its frame on the graph, where it is the one sign of work moving
@@ -2757,8 +2761,14 @@ its whole words laid over them while they cut it (Hints), while the pointer rest
 on its lines rather than anywhere on the sheet, and on the focus a key brings it,
 then the labels on one line — as many whole ones as it holds, up to three, then
 a button naming the remaining labels («2 more labels»). It reveals the complete
-set in place, even for one label too long for the line. The holder and the
-steps follow when present. Only open items show steps. The holder is
+set in place, even for one label too long for the line. The last line holds three facts at
+once: the time of the last activity at its start, and at its end the holder and the steps, each
+when present, so the steps of a lane's tiles stand under each other. None of them is left out
+for room. The time gives way first: «назад» goes whole, then its words end in an ellipsis, with
+the whole of it in its hint and in its name; the holder's sign and the steps keep their size. A
+time, a holder and steps each on a line of their own made a tile 156 or 176px tall, often with
+«2/3» alone on the last, and a lane at 1600×1000 showed three or four whole ones; a tile that
+says all it can is 140px, and five stand whole. Only open items show steps. The holder is
 its executor: the glyph of the client whose session holds the item — Claude's,
 Codex's, a client's for any other — and after it what that session is doing, as the
 session's sign (`SessionSign`) the side panel draws, at the client glyph's 14px and on its
