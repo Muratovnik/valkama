@@ -494,7 +494,7 @@ class Collector:
             try:
                 self._read(target, work)
             except (OSError, *rollouts.DAMAGED):
-                self._mark(target, "unreadable")
+                self._mark(target, "unreadable", source(target, self.finder.bounds))
             except Exception as error:  # noqa: BLE001 -- one run must not cost the others
                 report(f"usage reader skipped a run: {type(error).__name__}")
         self._visited.clear()
@@ -525,17 +525,21 @@ class Collector:
             conn.execute(_LAUNCHED_BY, {"session": target.session, "agent": target.agent})
         return conn.execute(*select).fetchone()
 
-    def _mark(self, target: Target, status: str) -> None:
-        """Say a run cannot be read now. Only a change is written."""
+    def _mark(self, target: Target, status: str, path: str | None) -> None:
+        """Say whether the run can be read now. Only a change is written.
 
-        run = self._run(target, target.path or target.archive)
+        `path` is the file it is read from (`source`), so that a run read from its
+        archive is not given its own path here and the archive's back in the next pass.
+        """
+
+        run = self._run(target, path or target.path or target.archive)
         if run["status"] != status:
             self.conn.execute("UPDATE usage_runs SET status = ? WHERE id = ?", (status, run["id"]))
 
     def _read(self, target: Target, work: _Pass) -> None:
         path = source(target, self.finder.bounds)
         if path is None:
-            self._mark(target, "missing")
+            self._mark(target, "missing", path)
             return
         # A compressed file's size can require reading its contents.
         if (
@@ -548,11 +552,11 @@ class Collector:
         run = self._run(target, path)
         offset = int(run["read_offset"])
         if size < offset:
-            self._mark(target, "truncated")
+            self._mark(target, "truncated", path)
             return
         if size == offset:
             if run["status"] != "reading":
-                self._mark(target, "reading")
+                self._mark(target, "reading", path)
             return
         work.moved.add(target.session)
         if path != target.archive and not transcript_roots.readable(path):
