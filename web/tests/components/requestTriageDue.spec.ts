@@ -11,26 +11,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import { answerInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import group from '../fixtures/server/request-triage-group.json'
 import { chooseInMenu, inboxChoice, inboxMenu } from '../support/inboxMenu.ts'
-import {
-  answered,
-  requestEntry,
-  requestList,
-  twoQuestions,
-  unavailableSource,
-} from '../support/inputRequests.ts'
+import { answered, requestEntry, requestList, unavailableSource } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
-import { answer, checkedLabels } from '../support/radioAnswers.ts'
+import { answer } from '../support/radioAnswers.ts'
 import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
@@ -197,7 +189,6 @@ describe('the triage reminder', () => {
     triage.request.created_at = '2026-11-18T10:00:00Z'
     const wrapper = hub({ ...requestList([requestEntry(), triage]), triage_due: [MAIN] })
     await flushPromises()
-    expect(inboxChoice(wrapper, 'view')?.value).toBe('list')
     expect(inboxChoice(wrapper, 'kind')?.options.map(({ label }) => label)).toEqual([
       'All',
       'Choice 1',
@@ -212,10 +203,8 @@ describe('the triage reminder', () => {
     await section(wrapper, 'Answer').trigger('click')
     expect(inboxChoice(wrapper, 'kind')?.value).toBe('choice')
     expect(wrapper.get('[data-request-waiting]').isVisible()).toBe(true)
-    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
     await chooseInMenu(wrapper, 'kind', 'Triage 1')
     expect(wrapper.get('[data-triage-due]').isVisible()).toBe(false)
-    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
     // The narrowing stands over the list, and removing it there brings every kind back.
     const chip = wrapper.get<HTMLElement>('[data-part="kind"]')
     expect(chip.text()).toBe('Triage 1')
@@ -224,10 +213,7 @@ describe('the triage reminder', () => {
     await flushPromises()
     expect(wrapper.find('[data-part="kind"]').exists()).toBe(false)
     expect(document.activeElement).toBe(section(wrapper, 'Answer').element)
-    await chooseInMenu(wrapper, 'view', 'One at a time')
-    expect(wrapper.findComponent(SequenceDecision).exists()).toBe(true)
     await chooseInMenu(wrapper, 'kind', 'Triage 1')
-    expect(wrapper.findComponent(SequenceDecision).exists()).toBe(false)
     expect(wrapper.find('[data-findings]').exists()).toBe(true)
   })
 
@@ -243,8 +229,6 @@ describe('the triage reminder', () => {
     await flushPromises()
     const control = (label: string) => buttonNamed(wrapper, label)
     await chooseInMenu(wrapper, 'kind', 'Triage 2')
-    await chooseInMenu(wrapper, 'view', 'One at a time')
-    expect(inboxChoice(wrapper, 'view')?.value).toBe('single')
     const activeId = () => wrapper.get('[data-visible-request]').attributes('data-visible-request')
     const firstId = activeId()
     expect(place(wrapper)).toBe('Question 1 of 2')
@@ -254,23 +238,23 @@ describe('the triage reminder', () => {
     expect(chosenId).not.toBe(firstId)
     const finding = () =>
       wrapper.get('[data-findings]').get<HTMLInputElement>('input[type="checkbox"]')
-    const decision = () => wrapper.getComponent(SequenceDecision).getComponent(ChoiceSelect)
+    const card = () => wrapper.get(`[data-visible-request="${activeId()}"]`)
+    const dayOf = () => card().get<HTMLInputElement>('input[type="date"]').element.value
+    const later = () =>
+      present(
+        card()
+          .findAll('button')
+          .find((button) => button.text() === 'Another date…'),
+        'later',
+      )
     expect(finding().element.checked).toBe(true)
     await finding().setValue(false)
-    await decision().vm.$emit('update:modelValue', 'later')
+    await later().trigger('click')
     await flushPromises()
     const day = '2099-01-21'
-    await wrapper.get('input[type="date"]').setValue(day)
-
-    await chooseInMenu(wrapper, 'view', 'List')
-    await chooseInMenu(wrapper, 'view', 'One at a time')
-    expect(activeId()).toBe(chosenId)
-    expect(finding().element.checked).toBe(false)
-    expect(decision().props()).toMatchObject({ modelValue: 'later' })
-    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(day)
+    await card().get('input[type="date"]').setValue(day)
 
     await chooseInMenu(wrapper, 'kind', 'Choice 1')
-    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
     expect(wrapper.find(steps).exists()).toBe(false)
     expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(1)
     expect(wrapper.text()).not.toContain('Question 1 of 1')
@@ -295,44 +279,8 @@ describe('the triage reminder', () => {
     expect(place(wrapper)).toBe('Question 2 of 2')
     expect(activeId()).toBe(chosenId)
     expect(finding().element.checked).toBe(false)
-    await decision().vm.$emit('update:modelValue', 'later')
-    await flushPromises()
-    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(day)
+    expect(dayOf()).toBe(day)
     expect(answerInputRequest).not.toHaveBeenCalled()
-  })
-
-  it('keeps the result and the last waiting question accessible when a sequence shrinks', async () => {
-    const [first, last] = twoQuestions()
-    const wrapper = hub(requestList([first, last]))
-    await flushPromises()
-    const press = (label: string) => buttonNamed(wrapper, label).trigger('click')
-    await chooseInMenu(wrapper, 'view', 'One at a time')
-    expect(place(wrapper)).toBe('Question 1 of 2')
-    await answer(wrapper, 'Yes')
-    vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(first))
-    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([last]))
-    await press('Send')
-    await flushPromises()
-    expect(inboxChoice(wrapper, 'view')).toBeUndefined()
-    expect(place(wrapper)).toBe('Waiting for an answer: 1')
-    expect(wrapper.get('.request-state').text()).toMatch(/^You answered/u)
-    expect(wrapper.get('[data-request-waiting]').text()).toContain('Older question')
-    await press('Remove from list')
-    await flushPromises()
-    await answer(wrapper, 'Yes')
-    expect(wrapper.find(steps).exists()).toBe(false)
-    expect(wrapper.findAll('.request-card')).toHaveLength(1)
-    expect(wrapper.get('[data-request-waiting]').text()).toContain('Older question')
-    expect(checkedLabels(wrapper)).toEqual(['Yes'])
-    expect(answerInputRequest).toHaveBeenCalledTimes(1)
-    vi.mocked(answerInputRequest).mockResolvedValueOnce(answered(last))
-    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([]))
-    await press('Send')
-    await flushPromises()
-    expect(wrapper.findAll('[data-request-waiting]')).toHaveLength(0)
-    expect(wrapper.get('.request-state').text()).toMatch(/^You answered/u)
-    await press('Remove from list')
-    expect(wrapper.findAll('.request-card')).toHaveLength(0)
   })
 
   it('never draws the empty question message over findings, even if the answer list is empty', async () => {

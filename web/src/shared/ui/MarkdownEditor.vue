@@ -28,7 +28,7 @@
  * foot's end (`MarkdownFoot`), and a host whose action stands elsewhere leaves the
  * foot out.
  */
-import { computed, inject, ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { markdownEdit } from '@/shared/lib/markdownEdits.ts'
@@ -38,7 +38,6 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { editorImagePositions } from '@/shared/ui/editorImagePositions.ts'
-import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
 import MarkdownFoot from '@/shared/ui/MarkdownFoot.vue'
 import MarkdownSuggestions from '@/shared/ui/MarkdownSuggestions.vue'
 import MarkdownToolbar from '@/shared/ui/MarkdownToolbar.vue'
@@ -291,10 +290,7 @@ function shortcut(event: KeyboardEvent): MarkdownTool | null {
   return event.code === 'KeyI' ? 'italic' : null
 }
 
-const maySubmit = inject(editorSubmitAllowed, null)
-
 function sendFromEditor(event: KeyboardEvent) {
-  if (maySubmit?.value === false) return
   event.preventDefault()
   if (pictures.pending.value || props.disabled) return
   close()

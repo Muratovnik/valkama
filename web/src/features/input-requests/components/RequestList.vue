@@ -2,8 +2,7 @@
 /**
  * The questions of one scope: the list to choose one from (`RequestIndex`) and beside it the one
  * on show, with what its task has come to (`RequestItemContext`). Where there is no room for both
- * (`narrow`) they stand in turn, and so they do for a person who answers one at a time
- * (`sequence`), who is never shown the list.
+ * (`narrow`) they stand in turn.
  *
  * Which question is on show is the host's to keep (`chosen`, `choose`). With none the first that
  * waits is put there, in place of the address that named none; a person's own choice is a step of
@@ -13,9 +12,8 @@
  * the reader is still where the answer left them: one who went elsewhere while the answer was out
  * stays there, as the question itself leaves them (`grantFocus`), and one who moved it to another
  * control of the same question stays on that control. The answered one also stays on show where
- * there is something to read in how it ended: a changed answer, one that carried nothing out, one
- * whose status was asked for, and any while they are answered one at a time. With none left open
- * it stays, and focus goes to how it ended.
+ * there is something to read in how it ended: a changed answer, one that carried nothing out and
+ * one whose status was asked for. With none left open it stays, and focus goes to how it ended.
  *
  * A refresh the reader asked for that fails puts focus on the sentence saying
  * so, unless they have moved focus since they asked; one the poll started leaves
@@ -112,8 +110,6 @@ const props = withDefaults(
     recommendAll?: boolean
     /** How the read of a question no list brought goes. */
     seeking?: 'failed' | 'missing' | 'reading' | null
-    /** One question at a time. */
-    sequence?: boolean
     /** How many sessions wait over the questions to answer, so that none is not said of both. */
     sessions?: number
   }>(),
@@ -125,7 +121,6 @@ const props = withDefaults(
     narrow: false,
     recommendAll: false,
     seeking: null,
-    sequence: false,
     sessions: 0,
   },
 )
@@ -218,15 +213,7 @@ const recommendedScope = computed(() => `${tab.value}:${kinds.tab.value}`)
 const shown = computed(() => props.entries.filter((entry) => inTab(entry)))
 const shownAnswered = computed(() => props.answered.filter((entry) => inTab(entry)))
 const cards: Record<string, CardHandle | null> = {}
-const {
-  after,
-  at,
-  chosenKey,
-  multiple,
-  queue,
-  sequenceActive,
-  waiting: shownWaiting,
-} = useQuestionWay(shown, props)
+const { after, at, chosenKey, queue, waiting: shownWaiting } = useQuestionWay(shown, props)
 const reader = ref<HTMLElement | null>(null)
 const index = ref<HTMLElement | null>(null)
 const rows = ref<InstanceType<typeof RequestIndex> | null>(null)
@@ -239,19 +226,18 @@ const wayIn = (key: string) =>
   rows.value?.stopRow() ??
   (answeredFold.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>('button')
 
-/** The list and the question stand in turn, and which of the two stands now. */
-const inTurn = computed(() => props.narrow && !sequenceActive.value)
+/** A question stands on show or is looked for, so in turn the list gives way to it. */
 const onQuestion = computed(() => props.chosen !== undefined || props.seeking !== null)
-const listShown = computed(() => !sequenceActive.value && !(inTurn.value && onQuestion.value))
+const listShown = computed(() => !(props.narrow && onQuestion.value))
 /** Sessions alone wait: they are read in the list, and there is no question to stand beside it. */
 const sessionsAlone = computed(
   () => tab.value === 'answer' && Boolean(props.sessions) && !shownWaiting.value.length,
 )
-const readerShown = computed(() => onQuestion.value || !(inTurn.value || sessionsAlone.value))
+const readerShown = computed(() => onQuestion.value || !(props.narrow || sessionsAlone.value))
 
 /** The first that waits goes on show where the address names none and nobody has to choose. */
 const opening = computed(() =>
-  props.active && !firstHeld.value && !inTurn.value && !props.named
+  props.active && !firstHeld.value && !props.narrow && !props.named
     ? shownWaiting.value[0]
     : undefined,
 )
@@ -268,7 +254,7 @@ watch(kinds.tab, async () => {
   const { chosen } = props
   if (!chosen || !ofTab(chosen) || inTab(chosen)) return
   const first = shownWaiting.value[0] ?? shown.value[0]
-  emit('choose', (!inTurn.value && first) || null, 'replace')
+  emit('choose', (!props.narrow && first) || null, 'replace')
 })
 
 /** The question focus goes to once it is on show, under the right of what sends it there. */
@@ -291,7 +277,7 @@ watch(
       if (before && reader.value) reader.value.scrollTop = 0
       arrive()
     }
-    if (on || !wasOn || !inTurn.value) return
+    if (on || !wasOn || !props.narrow) return
     // Back in the list: what held focus went with the question, so its row takes it. One that is
     // gone, or stands under the closed fold of the day's answers, has no row to give.
     await nextTick()
@@ -301,7 +287,7 @@ watch(
 )
 /** A row chosen beside the question keeps focus; one that gives way to it hands focus over. */
 function choose(entry: InputRequestEntry) {
-  if (inTurn.value || requestIdentity(entry) === chosenKey.value)
+  if (props.narrow || requestIdentity(entry) === chosenKey.value)
     showNext(entry, grantFocus(), 'push')
   else emit('choose', entry, 'push')
 }
@@ -466,8 +452,6 @@ const draftedKeys = computed(
 )
 /** An answer has landed: the next open question comes on show, or how this one ended is read. */
 async function updated(entry: InputRequestEntry, right: FocusRight, reread: boolean) {
-  // The last answer but one ends the way one at a time, and is read as the others were.
-  const single = sequenceActive.value
   emit('updated', entry)
   const key = requestIdentity(entry)
   const { action, answer_version: version, status, warnings } = entry.request
@@ -477,7 +461,7 @@ async function updated(entry: InputRequestEntry, right: FocusRight, reread: bool
   const toRead = reread || version > 1 || Boolean(warnings?.length) || action?.outcome === 'dropped'
   let stands = false
   right.take(() => (stands = true))
-  if (single || !stands) return
+  if (!stands) return
   await nextTick()
   const next = toRead ? undefined : after(entry)
   if (next) showNext(next, right, 'replace')
@@ -489,9 +473,7 @@ defineExpose({
   holdsReader,
   kindOptions,
   menuEntries,
-  multiple,
   seesAnswer,
-  sequenceActive,
   toAnswer,
   go,
   way: computed(() => ({
@@ -544,7 +526,7 @@ defineExpose({
           class="request-pane"
         >
           <RequestRecommendedAll
-            v-if="recommendAll && !sequenceActive"
+            v-if="recommendAll"
             ref="review"
             :scope="recommendedScope"
             :draft-of="recordDraft"
@@ -556,7 +538,7 @@ defineExpose({
           />
           <slot name="sessions" />
           <DataEmptyState
-            v-if="empty && inTurn"
+            v-if="empty && narrow"
             :title="emptyLabel"
             compact
           />
@@ -621,7 +603,6 @@ defineExpose({
                 :ref="(card) => (cards[key] = card as CardHandle | null)"
                 :shown="onShow(key)"
                 :answer-read="answerReads?.[key]"
-                :sequence="sequenceActive"
                 :entry="entry"
                 :draft="draftFor(entry)"
                 :kind="recordOf(entry).kind"

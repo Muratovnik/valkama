@@ -12,10 +12,10 @@ const spaceKey = (space: { data_scope_id: string; space_key: string }) =>
   JSON.stringify([space.data_scope_id, space.space_key])
 
 /**
- * What the menu beside the tabs of «Needs my answer» holds, for the tab on show: the way to read
- * the questions, a list or one at a time, and their kind, while there is more than one of either;
- * accepting what is recommended; and the space the whole section is narrowed to. Narrowed to a
- * space alone, it also keeps the space's own cards or every card its board holds.
+ * What the menu beside the tabs of «Needs my answer» holds, for the tab on show: accepting what is
+ * recommended; the kind of question, while there is more than one; and the space the whole section
+ * is narrowed to. Narrowed to a space alone, it also keeps the space's own cards or every card its
+ * board holds.
  */
 export function useInboxMenu(inbox: Inbox, narrow: (scope: QuestionScope | null) => void) {
   const { t } = useI18n()
@@ -24,20 +24,6 @@ export function useInboxMenu(inbox: Inbox, narrow: (scope: QuestionScope | null)
   const views = computed<MenuEntry[]>(() => {
     const list = inbox.inList ? inbox.list : null
     const entries: MenuEntry[] = []
-    if (list?.multiple)
-      entries.push({
-        kind: 'choice',
-        key: 'view',
-        label: t('requests.kinds.view'),
-        options: [
-          { value: 'list', label: t('requests.kinds.listView') },
-          { value: 'single', label: t('requests.kinds.singleView') },
-        ],
-        value: inbox.sequence ? 'single' : 'list',
-        select: (value) => {
-          inbox.sequence = value === 'single'
-        },
-      })
     if (list?.kindOptions?.length)
       entries.push({
         kind: 'choice',

@@ -86,17 +86,12 @@ onMounted(stand)
 watch(() => inbox.active, stand, { flush: 'post' })
 /** Not measured yet, there is room for both. */
 const narrow = computed(() => width.value > 0 && width.value < ROOM_FOR_BOTH)
-const oneByOne = computed(() => inbox.list?.sequenceActive ?? false)
 /** The question stands in the list's place, so its head holds the way back instead of the tabs. */
 const inItsTurn = computed(
-  () =>
-    narrow.value &&
-    inbox.inList &&
-    !oneByOne.value &&
-    (inbox.chosen !== undefined || inbox.seeking !== null),
+  () => narrow.value && inbox.inList && (inbox.chosen !== undefined || inbox.seeking !== null),
 )
 const way = computed(() => {
-  const found = inbox.inList && inbox.chosen && (!narrow.value || inItsTurn.value || oneByOne.value)
+  const found = inbox.inList && inbox.chosen && (!narrow.value || inItsTurn.value)
   return found && inbox.list?.way && inbox.list.way.total > 1 ? inbox.list.way : null
 })
 const toList = () => inbox.show(null)
@@ -308,7 +303,6 @@ const noFindings = computed(() =>
         :named="inbox.named"
         :narrow="narrow"
         :seeking="inbox.seeking"
-        :sequence="inbox.sequence"
         :entries="inbox.inPlace"
         :answered="inbox.answered"
         :answered-read="inbox.answeredRead"

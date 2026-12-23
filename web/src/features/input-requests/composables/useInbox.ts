@@ -26,9 +26,6 @@ import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 export interface ShownList {
   kindOptions: readonly ChoiceOption[]
   menuEntries: readonly MenuEntry[]
-  multiple: boolean
-  /** The questions are answered one at a time, with no list beside them. */
-  sequenceActive: boolean
   /** The place of the question on show on the way through those that wait (`RequestNavigator`). */
   way: { at: number; left: number | null; total: number }
   expectRefresh: () => void
@@ -78,7 +75,6 @@ export function useInbox(host: {
   const kept = host.kept ?? host.open
   /** The list on show; until its code is resident it holds nothing a reader is in. */
   const list = shallowRef<Partial<ShownList> | null>(null)
-  const sequence = ref(false)
   const kindTab = ref('all')
   const isChosen = (entry: InputRequestEntry) => host.place().question === questionAddress(entry)
 
@@ -377,7 +373,6 @@ export function useInbox(host: {
     remove,
     scope: computed(() => host.scope()),
     seeking,
-    sequence,
     sessionsUnread,
     show,
     shown,
