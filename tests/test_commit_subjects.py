@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -86,7 +87,12 @@ class HistoryTests(unittest.TestCase):
         self.commit("feat: the first change")
 
     def git(self, *arguments: str) -> str:
-        result = processes.run_text(
+        result = self.run_git(*arguments)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout
+
+    def run_git(self, *arguments: str) -> processes.TextResult:
+        return processes.run_text(
             [
                 "git",
                 "-C",
@@ -98,8 +104,6 @@ class HistoryTests(unittest.TestCase):
                 *arguments,
             ]
         )
-        self.assertEqual(0, result.returncode, result.stderr)
-        return result.stdout
 
     def commit(self, subject: str) -> str:
         self.git("commit", "--allow-empty", "-m", subject)
@@ -191,6 +195,72 @@ class HistoryTests(unittest.TestCase):
 
         self.assertEqual(commit_subjects.SKIPPED, code)
         self.assertIn("has no commit yet", said)
+
+    def test_the_installed_hook_refuses_gits_merge_subject_before_the_commit(self) -> None:
+        self.install_hook()
+        self.git("switch", "-c", "side")
+        self.commit("fix(side): the side change")
+        self.git("switch", "main")
+        before = self.commit("docs: the main change")
+
+        refused = self.run_git("merge", "--no-ff", "--no-edit", "side")
+
+        self.assertNotEqual(0, refused.returncode)
+        self.assertIn("commit subject refused, nothing was committed: Merge branch", refused.stderr)
+        self.assertIn('git commit -m "chore: merge', refused.stderr)
+        self.assertEqual(before, self.git("log", "-1", "--format=%h").strip())
+        # The advice the refusal gives ends the same merge.
+        merge = self.commit("chore: merge side into main")
+        self.assertEqual(3, len(self.git("log", "-1", "--format=%h %p", merge).split()))
+
+    def test_the_installed_hook_covers_a_worktree_and_lets_an_older_checkout_commit(self) -> None:
+        self.install_hook()
+        self.git("worktree", "add", "-b", "older", str(self.root / "older"), "main~1")
+        self.git("worktree", "add", "-b", "newer", str(self.root / "newer"), "main")
+
+        older = self.run_git("-C", "../older", "commit", "--allow-empty", "-m", "Old habits")
+        newer = self.run_git("-C", "../newer", "commit", "--allow-empty", "-m", "Old habits")
+
+        self.assertEqual(0, older.returncode, older.stderr)
+        self.assertNotEqual(0, newer.returncode)
+        self.assertIn("commit subject refused", newer.stderr)
+
+    def install_hook(self) -> None:
+        """The repository as a checkout of Valkama that has the check, with the hook installed."""
+
+        for name in ("tests/commit_subjects.py", "server/__init__.py"):
+            (self.repo / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(ROOT / name, self.repo / name)
+        for module in ("git_worktrees", "processes"):
+            shutil.copyfile(ROOT / f"server/{module}.py", self.repo / f"server/{module}.py")
+        self.git("add", ".")
+        self.commit("test: carry the check")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = commit_subjects.install_hook(self.repo)
+        if "does not run hooks from its configuration" in said.getvalue():
+            self.skipTest("this Git runs no hook from its configuration")
+        self.assertEqual(0, code, said.getvalue())
+
+
+class MessageTests(unittest.TestCase):
+    def test_the_subject_is_read_past_blank_lines_and_comments(self) -> None:
+        cases = (
+            (0, "\n# Please enter the message\nfix(web): keep the row\n\nWhy it moved.\n"),
+            (0, "fixup! fix(web): keep the row\n"),
+            (0, "# only comments, so Git itself refuses the empty message\n"),
+            (1, "\nkeep the row\n\nfix(web): a body line is not the subject\n"),
+            (1, "fixup! keep the row\n"),
+        )
+        with tempfile.TemporaryDirectory(prefix="vk-message-") as directory:
+            path = Path(directory) / "COMMIT_EDITMSG"
+            for expected, message in cases:
+                with (
+                    self.subTest(message=message),
+                    contextlib.redirect_stderr(io.StringIO()) as said,
+                ):
+                    path.write_text(message, encoding="utf-8")
+                    self.assertEqual(expected, commit_subjects.main(["--message", str(path)]))
+                    self.assertEqual(bool(expected), "refused" in said.getvalue())
 
 
 if __name__ == "__main__":

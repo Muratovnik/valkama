@@ -427,6 +427,9 @@ carrying `merge: …` and Git's default merge subject, the release audit passed
 both times, and the history had to be rewritten. A directory with no history of
 its own, such as a source snapshot, is skipped with its reason and exit code 3,
 and `gates` refuses the step there, so neither reads as a pass.
+`python tests/commit_subjects.py --install-hook`, once per clone, has Git refuse
+such a subject before the commit exists, in every worktree of the clone. A
+checkout older than the hook commits as before.
 
 An npm gate on modules its lockfile does not pin fails in a way that reads as a
 defect in the code, so neither runner lets that happen, each in its own way.
