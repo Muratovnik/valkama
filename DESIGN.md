@@ -1232,7 +1232,8 @@ drops the offer. The return takes back only what the pass set. A priority somebo
 a label whose return would accept the task or has no room, and a task that is gone stay as they are,
 each named with its reason; a write whose answer never came is offered again (`useBulkPass`).
 On the narrow Work bar the current view keeps its name. The bulk edit
-button keeps its icon and hint so Reset fits beside the count. If the context and
+button keeps its icon and hint so Reset fits beside the count. Air parts Reset from the count,
+not a dot, which stood loose at the end of the line. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
 
