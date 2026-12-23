@@ -132,6 +132,20 @@ class ArtifactEvidenceTests(unittest.TestCase):
         self.assertEqual("unknown", result["quality"])
         self.assertIsNone(result["changed_files"])
 
+    def test_a_baseline_names_the_place_without_a_branch_and_without_a_commit(self) -> None:
+        on_branch = artifacts.baseline(str(self.repo))
+        self.assertEqual("main", on_branch["branch"])
+        self.git("checkout", "--detach")
+        detached = artifacts.baseline(str(self.repo))
+        self.assertEqual({**on_branch, "branch": ""}, detached)
+
+        empty = Path(self.scratch.name) / "empty"
+        empty.mkdir()
+        self.git("init", "-b", "main", repo=empty)
+        unborn = artifacts.baseline(str(empty))
+        self.assertEqual(git_worktrees.canonical(empty), unborn["repository"])
+        self.assertEqual(("", "", "unknown"), (unborn["head"], unborn["branch"], unborn["quality"]))
+
     def test_unavailable_git_at_outcome_cannot_be_observed_zero(self) -> None:
         base = artifacts.baseline(str(self.repo))
         with mock.patch("server.executions.artifacts.git_worktrees.git_text") as git_text:
