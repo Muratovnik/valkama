@@ -657,6 +657,15 @@ class PlanningDomainTests(unittest.TestCase):
         card = service.get_work_item(self.conn, reference)
         self.assertIn(kept, [comment["body"] for comment in card["comments"]])
         self.assertEqual(kept, card["summary"]["done"])
+        for text, stored in (
+            ("  - one\n    - under it\n  - two", "  - one\n    - under it\n  - two"),
+            ("    valkama serve", "    valkama serve"),
+            ("\tvalkama serve", "\tvalkama serve"),
+            ("   A word after spaces", "A word after spaces"),
+        ):
+            with self.subTest(text=text):
+                saved = service.update_work_item(self.conn, reference, description=text)
+                self.assertEqual(stored, saved["description"])
         for blank in ("", " \n \n", "   "):
             with self.subTest(blank=blank):
                 emptied = service.update_work_item(self.conn, reference, description=blank)

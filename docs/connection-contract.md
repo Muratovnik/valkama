@@ -6740,9 +6740,10 @@ and none of its subagents does.
 ### A text of several lines
 
 A description, a comment, a summary, a question or a note is kept as it was written, the
-indent of its first line included, because that indent makes the line code or a nested
-entry. Only blank lines before the text and blank space after it are dropped: Markdown
-gives them no meaning.
+indent of its first line included, because Markdown reads that indent: four columns make
+the line code, and in a text of several lines the others are nested by it. What Markdown
+gives no meaning is dropped: blank lines before the text, blank space after it, and an
+indent of less than four columns on a text of one line.
 
 ### Steps from a comment
 
