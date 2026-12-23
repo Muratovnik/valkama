@@ -334,6 +334,9 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 /* The drawer is resizable and its width is the workspace's, not the
    viewport's, so what it holds lays itself out against the drawer. */
 .drawer-frame {
+  /* Its end is nearer than a page's: a drawer is narrow, and its bar holds the way out. */
+  --space-drawer-end: max(var(--space-5), calc((100cqi - var(--size-reading-column)) / 2));
+
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 100%;
@@ -355,7 +358,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   gap: var(--space-2);
   align-items: center;
   height: calc(var(--size-control-target) + 2 * var(--space-1));
-  padding-inline: var(--size-page-inset) var(--space-5);
+  padding-inline: var(--space-reading-start) var(--space-drawer-end);
 }
 
 .drawer-frame-identity {
@@ -478,7 +481,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   flex-wrap: wrap;
   grid-row: 2;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-5) var(--space-3) var(--size-page-inset);
+  padding: var(--space-1) var(--space-drawer-end) var(--space-3) var(--space-reading-start);
 }
 
 /* The scrollbar is paid for out of the end inset, so the scroller's content ends
@@ -518,7 +521,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-lead,
 .drawer-frame-tabs,
 .drawer-frame-content {
-  padding-inline: var(--size-page-inset) calc(var(--space-5) - var(--size-scrollbar));
+  padding-inline: var(--space-reading-start) calc(var(--space-drawer-end) - var(--size-scrollbar));
 }
 
 .drawer-frame-lead {

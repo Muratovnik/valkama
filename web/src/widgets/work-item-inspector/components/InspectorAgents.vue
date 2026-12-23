@@ -382,7 +382,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3) var(--size-column-gutter);
   min-width: 0;
-  max-inline-size: 46rem;
 
   > * {
     grid-column: 1 / -1;
@@ -521,7 +520,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 }
 
 .agent-step {
-  max-inline-size: var(--size-reading-line);
   margin: 0;
   color: var(--color-text);
   font: var(--font-detail);

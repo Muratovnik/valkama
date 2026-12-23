@@ -86,7 +86,7 @@ withDefaults(
 }
 
 .empty-copy {
-  max-width: 42rem;
+  max-width: var(--size-reading-column);
 }
 
 .empty-title {

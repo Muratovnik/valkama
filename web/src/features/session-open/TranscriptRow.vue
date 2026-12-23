@@ -298,9 +298,6 @@ function openChild(event: MouseEvent) {
 </template>
 <style scoped>
 .transcript-row {
-  /* A message is read as a card's text is: its lines stop at the reading line. */
-  --rich-line-limit: var(--size-reading-line);
-
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);

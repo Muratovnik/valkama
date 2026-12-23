@@ -37,9 +37,13 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
    value on the column only made the two harder to keep equal. */
 .module-frame-content {
   position: relative;
-  width: min(var(--size-module-column), 100%);
   min-height: 100%;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--size-page-inset);
+  padding: var(--space-4) var(--space-page-end) var(--space-12) var(--space-page-start);
+}
+
+/* The settings are read a row at a time, a name and its value at the two ends of it. */
+.module-frame-content.module-settings {
+  padding-inline: var(--space-form-start) var(--space-form-end);
 }
 
 @container workspace (width <= 696px) {
@@ -61,7 +65,6 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
   .module-decisions,
   .module-volumes
 ) {
-  width: 100%;
   height: 100%;
   padding: 0;
 }

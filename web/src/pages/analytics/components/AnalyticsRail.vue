@@ -268,11 +268,15 @@ defineExpose({ focusSelected, revealSelected })
    Its entries' edge stands on the page's left line, the module
    name's inset in `AppContextBar.vue` (`AnalyticsView`). */
 .analytics-rail {
+  /* In a panel wider than the page's column the rail's ground runs on to the panel's edge, and
+     its entries keep their width. */
+  --rail-beyond: calc(var(--space-page-start) - var(--size-page-inset));
+
   position: relative;
   min-height: 0;
-  min-inline-size: 15rem;
-  max-inline-size: 16rem;
-  padding: var(--space-3) var(--space-2) var(--space-3) var(--size-page-inset);
+  min-inline-size: calc(15rem + var(--rail-beyond));
+  max-inline-size: calc(16rem + var(--rail-beyond));
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-page-start);
   background: var(--color-surface);
   overflow-y: auto;
   overscroll-behavior: contain;

@@ -111,7 +111,6 @@ function viewReport() {
    over both lines (`v-tooltip.clipped`), and the report holds it in full. */
 .outcome-preview-text {
   display: -webkit-box;
-  max-inline-size: var(--rich-line-limit, none);
   margin: 0;
   font: var(--font-reading);
   overflow-wrap: anywhere;

@@ -467,7 +467,7 @@ const noFindings = computed(() =>
   position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 60rem);
+  grid-template-columns: minmax(0, var(--size-reading-column));
   gap: var(--space-3);
   align-content: start;
   min-width: 0;

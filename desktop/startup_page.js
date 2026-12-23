@@ -22,7 +22,7 @@ const PAGE_COLORS = {
   action: '#ececec',
   actionText: '#0d0d0d',
   control: '#3d3d3d',
-  focus: '#7cacf8',
+  focus: '#ececec',
   info: '#7cacf8',
   danger: '#f99a8f',
   warning: '#d9b06a',

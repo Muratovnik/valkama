@@ -21,7 +21,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-content: start;
-  width: min(var(--size-module-column), 100%);
   min-height: 100%;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--size-page-inset);
+  padding: var(--space-4) var(--space-page-end) var(--space-12) var(--space-page-start);
 }

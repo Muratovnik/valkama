@@ -126,7 +126,7 @@
   --color-gray-50: #f2f2f2;
   --color-gray-0: #fff;
 
-  /* The quiet blue that carries selection, focus and links. */
+  /* The quiet blue of work under way. */
   --color-blue-500: #7cacf8;
 
   /* The mark's accent and nothing else's: a saturated teal the interface does
@@ -399,7 +399,10 @@
      green that used to mark ordinary backlog as workable was exactly that.
      `uiSystem.ts` assigns these; nothing else does. A kind is not among them: it
      has its own four below, which say what an item is. */
-  --color-accent: var(--color-blue-500);
+
+  /* What is chosen, focused or a link is the full ink, never a hue: blue is work under way
+     and nothing else, and one blue for all four said none of them. */
+  --color-accent: var(--color-gray-100);
   --color-action-primary: var(--color-gray-100);
 
   /* The primary hovered: the same light fill one step further from the dark
@@ -411,7 +414,10 @@
   --color-success: var(--color-green-500);
   --color-info: var(--color-blue-500);
   --color-warning: var(--color-amber-500);
-  --color-focus-ring: var(--color-blue-500);
+  --color-focus-ring: var(--color-gray-100);
+
+  /* The line under a link in a text: 3:1 to every ground a text stands on. */
+  --color-link-line: var(--color-gray-350);
   --color-text-on-action: var(--color-gray-1000);
 
   /* What a kind's glyph and word are drawn in, and nothing else: never a card, a
@@ -562,24 +568,34 @@
   --color-series-apart: var(--color-gray-150);
   --color-series-other: var(--color-gray-350);
 
-  /* The margin a module keeps from the panel edge, and how wide its content
-     column grows before it stops. Five files had written one or the other out
-     longhand and no two agreed: the column existed at 1360, 1120, 1180 and
-     1440, and the gutter as two different clamps. A reader moving between
-     modules saw the text start in a different place each time. */
+  /* The margin a module keeps from the panel edge. */
   --size-page-gutter: clamp(20px, 2.5vw, 32px);
 
   /* The left edge every section and every card starts at, from the edge of the panel it
      stands on. `.module-stage` steps it nearer in a narrow panel, once for all of them. */
   --size-page-inset: var(--space-5);
-  --size-module-column: 1360px;
 
-  /* The longest line of text a person reads: at most 80 characters of the interface's face,
-     whose `0` is wider than its average letter. Counted in the font of the words it holds, so
-     a smaller text gets a narrower line of the same length. A host asks for it by
-     `--rich-line-limit`, which `RichBlocks` gives to its words alone: a table and a code
-     sample keep the width of their column. */
-  --size-reading-line: 64ch;
+  /* How wide what is read grows before it stops: a page of figures and lists; the settings, a
+     name and its value to a row; and a thing read from the top down, a card, a conversation or a
+     question, whose line then holds about 80 characters. In a wider panel the column stands in
+     its middle. The board, the list and the graph take the whole panel. */
+  --size-page-column: 1296px;
+  --size-form-column: 800px;
+  --size-reading-column: 688px;
+
+  /* The room at each side of that column: the page's own edge until the panel outgrows the
+     column, then half of what is left. It is counted from the nearest container, which is the
+     panel or the drawer the page fills, and it is padding rather than a width, so a scroller
+     keeps its scrollbar at the panel's edge. `.module-stage` steps the start nearer with the
+     inset. */
+  --space-page-start: max(var(--size-page-inset), calc((100cqi - var(--size-page-column)) / 2));
+  --space-page-end: max(var(--size-page-gutter), calc((100cqi - var(--size-page-column)) / 2));
+  --space-form-start: max(var(--size-page-inset), calc((100cqi - var(--size-form-column)) / 2));
+  --space-form-end: max(var(--size-page-gutter), calc((100cqi - var(--size-form-column)) / 2));
+  --space-reading-start: max(
+    var(--size-page-inset),
+    calc((100cqi - var(--size-reading-column)) / 2)
+  );
 
   /* How far apart two columns of one record stand. A real `<table>` spends half
      of it inside each cell and a grid spends all of it as the gap, which is why

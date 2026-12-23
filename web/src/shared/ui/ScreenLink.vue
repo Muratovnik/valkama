@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A way to another screen, as the product draws one: the words in the accent ink, a chevron after
+ * A way to another screen, as the product draws one: the words as a label, a chevron after
  * them, an underline under the pointer. It is a real link, so it opens in a new tab and its target
  * reads in the status bar like any other address.
  */
@@ -25,7 +25,7 @@ withDefaults(defineProps<{ href: string; chevron?: boolean }>(), { chevron: true
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
-  color: var(--color-accent);
+  color: var(--color-text);
   font: var(--font-label);
   text-underline-offset: 0.2em;
 

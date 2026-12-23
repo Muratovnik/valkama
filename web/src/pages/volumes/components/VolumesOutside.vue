@@ -242,7 +242,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
 
 .volumes-bar {
   min-width: var(--space-hair);
-  background: var(--color-accent);
+  background: var(--color-text-tertiary);
   border-radius: var(--radius-control);
 }
 

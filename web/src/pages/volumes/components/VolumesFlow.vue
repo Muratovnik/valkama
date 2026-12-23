@@ -232,7 +232,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 }
 
 .volumes-flow-level {
-  background: var(--color-accent);
+  background: var(--color-text-tertiary);
   border-radius: var(--radius-control);
 }
 

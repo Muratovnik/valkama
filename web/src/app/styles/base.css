@@ -207,6 +207,17 @@ input:is([type='checkbox'], [type='radio']) {
   }
 }
 
+/* A link inside a text: the text's ink over a line of its own (DESIGN.md). */
+.text-link {
+  color: inherit;
+  text-decoration: underline var(--color-link-line) 1px;
+  text-underline-offset: 0.2em;
+
+  &:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
 ::selection {
   color: var(--color-text-on-action);
   background: var(--color-accent);

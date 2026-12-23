@@ -1,8 +1,9 @@
 /**
  * Where a card's parts stand by the card's own width, in the built app: how long a line of its
  * text runs, its properties under the title, and the one edge everything starts on.
- * The oracle is DESIGN.md: 80 characters a line at most, a table and a code sample at the column's
- * width, and the inset of the sections, 20px and 12 in a narrow panel.
+ * The oracle is DESIGN.md: one column of 688px in the middle of the card, whose line holds about
+ * 80 characters, the text, a table and a code sample alike as wide as it, and the inset of the
+ * sections, 20px and 12 in a narrow panel.
  */
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
@@ -46,27 +47,29 @@ function reading(drawer: Locator) {
       column: copy.getBoundingClientRect().width,
       code: width('pre'),
       longest: Math.max(...lines.values()),
+      paragraph: width('p'),
       table: width('table'),
     }
   })
 }
 
 for (const [width, filled] of [
-  [1600, 65],
-  [1440, 65],
-  [1024, 65],
+  [1600, 70],
+  [1440, 70],
+  [1024, 70],
   [390, 30],
 ] as const)
-  test(`a line of a card’s text holds 80 characters at most, at ${width}px, and a table its column`, async ({
+  test(`a card’s text, table and code share one column of a readable line at ${width}px`, async ({
     page,
   }) => {
     const drawer = await openCard(page, 'ru', width, { description: TEXT })
-    const { code, column, longest, table } = await reading(drawer)
-    expect(longest).toBeLessThanOrEqual(80)
+    const { code, column, longest, paragraph, table } = await reading(drawer)
+    expect(column).toBeLessThanOrEqual(688)
+    // About 80: a line of narrow letters holds a few more.
+    expect(longest).toBeLessThanOrEqual(88)
     // The words are long enough to fill the line wherever the card has room for it.
     expect(longest).toBeGreaterThan(filled)
-    expect(table).toBeCloseTo(column, 0)
-    expect(code).toBeCloseTo(column, 0)
+    for (const part of [paragraph, table, code]) expect(part).toBeCloseTo(column, 0)
   })
 
 /** Where a fact's name, the section's words and the card's own edges stand. */
@@ -101,7 +104,8 @@ for (const [width, inset] of [
     expect(names.length).toBeGreaterThanOrEqual(4)
     expect(names[0].top).toBeGreaterThan(title.bottom)
     for (const [index, name] of names.entries()) {
-      expect(name.left - card.x).toBe(inset)
+      // The column stands in the middle of a card wider than it.
+      expect(name.left - card.x).toBeCloseTo(Math.max(inset, (card.width - 688) / 2), 0)
       expect(name.top).toBeGreaterThanOrEqual(names[index - 1]?.bottom ?? 0)
       expect(name.bottom).toBeLessThan(tabs.y)
     }

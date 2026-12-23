@@ -781,7 +781,7 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
   align-content: start;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-3) calc(var(--size-page-gutter) - var(--size-scrollbar)) var(--space-6)
+  padding: var(--space-3) calc(var(--space-page-end) - var(--size-scrollbar)) var(--space-6)
     var(--size-page-gutter);
   overflow-y: auto;
   overscroll-behavior: contain;

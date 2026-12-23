@@ -18,7 +18,7 @@ colors:
   rule-strong: "rgb(255 255 255 / 18%)"
   scrollbar-thumb: "#464646"
   scrollbar-thumb-hover: "#5c5c5c"
-  accent: "#7cacf8"
+  accent: "#ececec"
   brand-body: "#ececec"
   brand-accent: "#08c5d5"
   action-primary: "#ececec"
@@ -87,7 +87,9 @@ spacing:
   section: "36px"
   page-gutter: "clamp(20px, 2.5vw, 32px)"
   page-inset: "20px"
-  reading-line: "64ch"
+  page-column: "1296px"
+  form-column: "800px"
+  reading-column: "688px"
   properties-column: "360px"
   column-gutter: "24px"
   control-height: "36px"
@@ -159,12 +161,10 @@ and only fades the end of a strip that scrolls on past it.
   16px from the next like any block, under a heading as large as its section's,
   and six accounts ran together into one 4279px list. What a module shows starts
   `--size-page-inset` from the panel's edge, 20px, and 12px in a panel up to 586px wide: a phone's,
-  or half of a pair. The token is the one owner of that edge, so the board, the overview, the
-  reports, the settings and «Needs my answer» all start on one line, and a window however wide
-  leaves them on it: each module's own number had put «Needs my answer» 4px to the left of the
-  rest, and a page centred in a wide window started nowhere the others did. Its first row stands
-  20px under the panel's top in every module as well, so switching sections moves no control up or
-  down. At its other side a module keeps `--size-page-gutter`. Density comes from alignment and
+  or half of a pair. The token is the one owner of that edge: each module's own number had put
+  «Needs my answer» 4px to the left of the rest. At its other side a module keeps
+  `--size-page-gutter`. Its first row stands 20px under the panel's top in every module as well, so
+  switching sections moves no control up or down. Density comes from alignment and
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
   read as one blur rather than scanned.
@@ -308,9 +308,16 @@ and only fades the end of a strip that scrolls on past it.
   the text: the tertiary tone stood at 4.08:1 on a hovered card before the
   ladder moved. The three stay three — full over muted at least 1.4, muted
   over tertiary at least 1.3.
-- The primary action is a light button on the dark ground. The accent
-  identifies selection, focus, and links, always as a ring, an outline or the
-  text itself around what is chosen; a state never draws a ring.
+- The primary action is a light button on the dark ground. The accent is the full ink and has
+  no hue. It identifies selection, focus and links, as a ground, a ring, an outline or a line
+  under the words; a state never draws a ring. One blue once meant all of these and work under
+  way as well, so a session's number, a chosen row and a running task looked alike.
+- A chosen row is told by its ground and its heavier words, with no bar on its edge. A chosen
+  chip is told by its outline.
+- A link in a text keeps the text's ink over a thin line, which comes to the full ink under the
+  pointer. A task, a file, a commit and an address are drawn alike; a path and a commit stay in
+  the monospace face, which says what they are. In a list, a menu and a bar a name that opens
+  something carries no line until it is pointed at (`.text-link`, `base.css`).
 - A colour on a work item means one thing, everywhere it appears, and ordinary
   work carries none. `uiSystem.ts` assigns them and nothing else does:
 
@@ -915,6 +922,14 @@ and only fades the end of a strip that scrolls on past it.
   laid out until it is shown again. What changes a width (the divider between two panes, the
   edge of the rail) therefore follows the pointer in every place alike, and nothing moves a
   guide line and waits for the release.
+- What is read stops growing before the panel does, and stands in the panel's middle. A page of
+  figures or lists is 1296px wide (`--size-page-column`), the settings 800
+  (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
+  board, the list and the graph take the whole panel. The width that counts is the panel's, so two
+  cards side by side are laid out as one is. The room beside the column is padding
+  (`--space-page-start` and its kin), so a page still scrolls at the panel's edge. Six files each
+  had a limit of their own at the left edge, and a wide window left everything beside it empty.
+  `check:ui-system` refuses a width of a page spelled in a file.
 - Vertical rhythm inside a component is one `gap` declared by the container,
   never a margin per child. Three regions of a card each setting their own
   margin is how the card came to read tighter at the top than at the bottom
@@ -3729,12 +3744,10 @@ awaits that; an empty goal says «Внутри пока нет задач.». Th
 answer comes and shows no figure until then: a slow read says the wait's word, a failed one that
 the contents could not be read, with «Повторить», and a failed refresh keeps the last answer and says so.
 It stands on every tab, so choosing one moves nothing. An item of an attached store has no such line.
-**Reading line.** No line of a card's text runs past 80 characters: the description, the
-conditions, the outcome, the comments, the questions and an agent's words stop at
-`--size-reading-line`, 64 of the face's `0`, whatever the card's width, and so do the messages of a
-conversation. It is one token, which `RichBlocks` gives to paragraphs and headings where the host
-asks (`--rich-line-limit`); a table and a code sample keep the width of their column, and a picture
-its own size. Across a tab at 1600px a line ran to 163 characters.
+**Reading line.** A card, a conversation and a question are read in one column,
+`--size-reading-column`, and everything in it is as wide as the column: the text, the comments, the
+editor, the tables, the rules between them. Its line holds about 80 characters. The text alone once
+stopped at 605px while the editor and the comments under it ran on to the edge of a 1600px tab.
 **Properties under the title.** At every width of the card its properties stand under the title,
 one under another, and scroll with the text: the names in a column as wide as the longest, the
 values on one edge beside them. Beside the text, in a column of their own at a wide card's end,

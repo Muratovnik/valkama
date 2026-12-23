@@ -586,7 +586,7 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   }
 
   .context-controls {
-    max-width: min(100%, var(--size-module-column));
+    max-width: 100%;
   }
 }
 

@@ -55,7 +55,7 @@ const { t } = useI18n()
   display: grid;
   gap: var(--space-1);
   min-width: 0;
-  max-inline-size: 60rem;
+  max-inline-size: var(--size-reading-column);
 }
 
 .lost-draft-note {

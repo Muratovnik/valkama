@@ -579,10 +579,6 @@ const headLeast = (project: string) => {
   font: var(--font-chip);
   background: var(--color-surface-muted);
   border-radius: var(--radius-card);
-
-  &[data-part='fresh'] {
-    color: var(--color-accent);
-  }
 }
 
 .project-remove {

@@ -839,6 +839,9 @@ const { resumeScope } = usePlatformEntryRestore({
 @container main (width <= 586px) {
   .module-stage {
     --size-page-inset: var(--space-3);
+    --space-page-start: var(--size-page-inset);
+    --space-form-start: var(--size-page-inset);
+    --space-reading-start: var(--size-page-inset);
   }
 }
 

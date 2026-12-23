@@ -241,7 +241,7 @@ async function back(index: number) {
 }
 
 .transcript-pages {
-  --space-transcript-inset: max(var(--space-3), 50cqi - 26rem);
+  --space-transcript-inset: max(var(--space-3), calc((100cqi - var(--size-reading-column)) / 2));
 
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

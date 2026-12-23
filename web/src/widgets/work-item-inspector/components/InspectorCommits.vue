@@ -49,7 +49,7 @@ function when(value: string | null): string {
           flush
           @click="peek(commit)"
         >
-          <span class="commit-name-words">{{ commitName(commit) }}</span>
+          <span class="commit-name-words text-link">{{ commitName(commit) }}</span>
         </VButton>
         <span
           v-if="commit.subject"
@@ -107,11 +107,8 @@ function when(value: string | null): string {
 }
 
 .commit-name-words {
-  color: var(--color-accent);
   font-family: var(--font-family-mono);
   text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
   overflow-wrap: anywhere;
 }
 

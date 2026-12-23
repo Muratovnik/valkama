@@ -6,10 +6,6 @@
  * the rhythm of the text around it. A heading is a paragraph in the strong
  * weight: the section this text stands in owns the outline (see `richText.ts`).
  *
- * `--rich-line-limit` is the longest line the host lets the words run to, a card's reading line.
- * It holds paragraphs and headings wherever they stand, and never a table or a code sample; a
- * picture's own largest width is under it. A host that names none gives the words its whole width.
- *
  * `document` is a whole Markdown file read on its own, which owns its outline: a
  * heading is a heading there, at the level `parseRichDocument` gave it, a frame too
  * wide for its content is a named stop on the keyboard's way (`keyScroll`), and a table's
@@ -206,7 +202,6 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 }
 
 .rich-paragraph {
-  max-inline-size: var(--rich-line-limit, none);
   margin: 0;
   overflow-wrap: anywhere;
 }

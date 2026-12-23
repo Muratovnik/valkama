@@ -707,7 +707,7 @@ defineExpose({
   align-items: start;
 
   @container (width >= 48rem) {
-    grid-template-columns: minmax(0, 46rem) minmax(16rem, 1fr);
+    grid-template-columns: minmax(0, var(--size-reading-column)) minmax(16rem, 1fr);
   }
 }
 

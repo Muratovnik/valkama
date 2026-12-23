@@ -170,9 +170,10 @@ describe('RichText', () => {
     expect(hintOf(buttons[0])).toBe('Open MAIN-12')
     // An id is compared character by character and set in the metadata font.
     expect(buttons[0]?.classes()).not.toContain('identifier')
-    // Written as code, it keeps the code's ground, drawn inside the control.
+    // Written as code, it keeps the code's face and drops its ground: a link has one look.
     expect(buttons[1]?.classes()).toContain('identifier')
-    expect(buttons[1]?.get('.rich-code').text()).toBe('a1b2c3d')
+    expect(buttons[1]?.get('.rich-path').text()).toBe('a1b2c3d')
+    expect(buttons[1]?.find('.rich-code').exists()).toBe(false)
     expect(wrapper.text()).toBe('MAIN-12, SHA-256 and a1b2c3d with ffffff1')
     await buttons[1]?.trigger('click')
     expect(open).toHaveBeenCalledExactlyOnceWith('a1b2c3d')

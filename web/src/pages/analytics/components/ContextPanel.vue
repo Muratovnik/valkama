@@ -734,7 +734,7 @@ const showTable = () => table.value?.reveal()
 }
 
 .context-ranked {
-  max-inline-size: 45rem;
+  max-inline-size: var(--size-reading-column);
 }
 
 .context-rest {
