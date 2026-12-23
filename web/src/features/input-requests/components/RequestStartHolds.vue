@@ -263,7 +263,6 @@ async function startAll() {
 
 .start-words {
   display: grid;
-  gap: var(--space-half);
   justify-items: start;
   min-width: 0;
   font: var(--font-label);

@@ -141,7 +141,6 @@ function tick(event: Event) {
 .recommended-what {
   display: grid;
   grid-column: 2;
-  gap: var(--space-half);
   min-width: 0;
 }
 

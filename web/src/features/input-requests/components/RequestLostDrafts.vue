@@ -60,11 +60,11 @@ const { t } = useI18n()
 .lost-draft-note {
   margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-note);
+  font: var(--font-detail);
 }
 
 .lost-draft-text {
-  font: var(--font-editor);
+  font: var(--font-reading);
 }
 
 .lost-draft-drop {
