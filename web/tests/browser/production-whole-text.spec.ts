@@ -2,7 +2,7 @@
  * A cut text says itself whole where it stands, in the built app: its whole words are laid over
  * the cut ones, their first letter on the cut text's first letter, in the same type and ink, and
  * run on to 8px short of the window's edge or to the figures beside the name. A cut name in
- * the rail, a holder in the list, a task's name in the Analytics table and a goal's lane head on
+ * the rail, a goal's path in the list, a task's name in the Analytics table and a goal's lane head on
  * the board are each pointed at, at 1440px
  * and 1024px.
  *
@@ -30,7 +30,9 @@ import { worked } from './served/overviewPage.ts'
 import { test } from './test.ts'
 import { drawnLines } from './textLines.ts'
 
-const LONG_HOLDER = 'a-reviewer-whose-name-runs-past-the-column-of-holders'
+/** A goal whose path is cut in its column and on the line under a title alike. */
+const LONG_GOAL =
+  'Rework the way a season of guided walks is planned, booked and paid for, from the first enquiry a visitor sends to the last review they leave, in every language the guides speak'
 const LONG_TASK =
   'ToolSpec: one Unity-free description of every tool the agents call, its arguments and errors'
 const GOAL_TITLE =
@@ -282,26 +284,34 @@ for (const width of [1440, 1024]) {
       await expect(whole(page)).toBeVisible()
     })
 
-    test('a holder the list cuts reads on over its row, and a press opens the row’s card', async ({
+    test('a goal’s path the list cuts reads on over its row, and a press opens the row’s card', async ({
       page,
     }, info) => {
       await page.setViewportSize({ width, height: 900 })
       await installBackend(page, {
         space: (model) => {
           const items = model.work_items as Record<string, unknown>[]
-          const held = { ...items[0], claim_ref: LONG_HOLDER, claim_state: 'unconfirmed' }
-          return { ...model, work_items: [held, ...items.slice(1)] }
+          const goal = {
+            ...items[0],
+            work_item_id: identity(970),
+            reference: 'MAIN-970',
+            number: 970,
+            kind: 'goal',
+            title: LONG_GOAL,
+            parent_id: null,
+          }
+          const under = { ...items[0], parent_id: goal.work_item_id }
+          return { ...model, work_items: [under, ...items.slice(1), goal] }
         },
       })
       await openList(page)
-      // In its column where the list is wide, on the row's line of facts where it is not.
-      const holder = page
-        .locator(
-          `.work-item-list tbody [data-tooltip-kind="clipped"][data-tooltip="${LONG_HOLDER}"]`,
-        )
-        .first()
+      // In its column where the list is wide, on the line under the row's title where it is not.
+      const path = page
+        .locator('.work-item-list tbody :is(.list-goal, .list-fact)')
+        .and(page.locator(`[data-tooltip-kind="clipped"][data-tooltip="${LONG_GOAL}"]`))
+      await expect(path).toHaveCount(1)
       await check(page, info, {
-        anchor: holder,
+        anchor: path,
         answered: () => expect(page.locator('.drawer')).toHaveCount(1),
         name: 'list',
         rows: '.work-item-list tbody tr',

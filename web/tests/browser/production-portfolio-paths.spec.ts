@@ -6,6 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { addressState, expectFilters, resetFilters } from './filterPage.ts'
 import {
   chooseInMenu,
   firstOnShow,
@@ -396,18 +397,16 @@ test('a status opens its board filter and reset brings the other categories back
   })
   await page.goto(portfolio)
   await page.locator('[data-number="triage"]').press('Enter')
-  await expect(
-    page.getByRole('button', { name: 'Remove from filter: State: Triage' }),
-  ).toBeVisible()
-  await expect(page.getByText('The filter hides all 2 tasks.')).toBeVisible()
+  await expectFilters(page, 1)
+  expect(addressState(page)).toEqual({ cat: 'triage' })
+  await expect(page.getByText('No tasks match these filters')).toBeVisible()
   await expect(page.getByText(workItem.title, { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await resetFilters(page).click()
   await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
   await page.goBack()
   await expect(page.locator('[data-number="active"]')).toBeVisible()
   await page.locator('[data-number="active"]').click()
-  await expect(
-    page.getByRole('button', { name: 'Remove from filter: State: In progress' }),
-  ).toBeVisible()
+  await expectFilters(page, 1)
+  expect(addressState(page)).toEqual({ cat: 'active' })
   await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
 })

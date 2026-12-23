@@ -150,7 +150,7 @@ async function sizeList(page: Page, width: number) {
   }))
   const seen = { ...space, width, heads, characters, least }
   const said = JSON.stringify(seen)
-  expect(heads, said).toHaveLength(space.fit === 'full' ? 9 : 7)
+  expect(heads, said).toHaveLength(space.fit === 'full' ? 8 : 6)
   expect(Math.max(...heads.map((head) => head.height)), said).toBeLessThanOrEqual(41)
   expect(characters, said).toBeGreaterThanOrEqual(36)
   expect(space.overflow, said).toBeLessThanOrEqual(0)

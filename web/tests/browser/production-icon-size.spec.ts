@@ -27,6 +27,7 @@ import { openBoard, serve } from './boardPage.ts'
 import { ASKING_HEAD, openHead } from './cardHeadPage.ts'
 import { serve as serveChain, smallChain } from './chainFixtures.ts'
 import { openMentionList } from './editorPage.ts'
+import { expectFilters } from './filterPage.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
@@ -84,14 +85,14 @@ async function withLiveWork(page: Page, open: () => Promise<void>) {
 }
 
 /**
- * The board narrowed by two labels, so its filter draws its chips and their removes, and the
- * navigation's quiet work unfolded where the navigation stands.
+ * The board narrowed by two labels, so its bar draws the filters' number and their reset, and
+ * the navigation's quiet work unfolded where the navigation stands.
  */
 async function board(page: Page) {
   await installBackend(page)
   await serve(page)
   await withLiveWork(page, () => openBoard(page, { group: 'goal', labels: 'coordinator,ui' }))
-  await expect(page.locator('.workspace-chips .filter-chip').first()).toBeVisible()
+  await expectFilters(page, 2)
   const fold = page.locator('.nav-fold-toggle').first()
   if (await fold.isVisible()) {
     await fold.click()

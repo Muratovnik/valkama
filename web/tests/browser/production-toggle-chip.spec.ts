@@ -5,12 +5,12 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { contrastRatio, relativeLuminance } from '../paletteColors.ts'
 import { installBackend } from './backend.ts'
-import { boxOf, chips, openSpace } from './filterPage.ts'
+import { addressState, expectFilters, filtersButton, openPanel, openSpace } from './filterPage.ts'
 import { requestedShot } from './keptShots.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
-/** The board with a label picked, whose chip's operator is the pressed chip read here. */
+/** The board with a label picked, whose chip in the filter's panel is the pressed chip read here. */
 const BOARD = serializePlatformRoute({
   module_id: 'planning',
   scope: spaceScope,
@@ -71,46 +71,55 @@ async function paintedRows(page: Page, chip: Locator) {
   return rows
 }
 
+/** Tab until the focus stands on `target`, no more presses than the panel has controls. */
+async function walkTo(page: Page, target: Locator) {
+  const focused = () => target.evaluate((node) => node === document.activeElement)
+  for (let step = 0; step < 80 && !(await focused()); step += 1) await page.keyboard.press('Tab')
+}
+
 test.describe('a narrow touch panel', () => {
   test.use({ hasTouch: true })
 
-  test('a pair of Russian labels fits with its remove buttons and focus rings', async ({
+  test('a pair of Russian labels fits with the way they combine, and one tapped out keeps the focus', async ({
     page,
   }) => {
     await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
     await openSpace(page, { width: 320, height: 568, state: { labels: '%any,ui,board' } })
-    const opener = page.getByRole('button', { name: 'Фильтры', exact: true })
-    await opener.tap()
+    await filtersButton(page).tap()
     const panel = page.getByRole('dialog', { name: 'Фильтры' })
-    const list = panel.getByRole('list', { name: 'Выбранные признаки' })
-    const labels = list.getByRole('button', { name: /Убрать из фильтра: Метка:/u })
-    await expect(labels).toHaveCount(2)
-    await expect(list.getByText('или', { exact: true })).toBeVisible()
-    await expect(labels.last()).toBeInViewport({ ratio: 1 })
+    const chosen = panel.getByRole('button', { pressed: true })
+    await expect(chosen).toHaveText(['board', 'ui', 'С любой меткой'])
+    await chosen.last().scrollIntoViewIfNeeded()
+    for (const chip of await chosen.all()) await expect(chip).toBeInViewport({ ratio: 1 })
     await expect(panel.getByRole('button', { name: 'Применить' })).toBeInViewport({ ratio: 1 })
-    expect(await list.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
-    await labels.last().tap()
-    await expect(labels.first()).toBeFocused()
+    expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    const board = panel.getByRole('button', { name: /^board(?:, исключено)?$/u })
+    await board.tap()
+    // One label is left to carry, so the choice between them goes.
+    await expect(chosen).toHaveText(['board', 'ui'])
+    await expect(board).toHaveAccessibleName('board, исключено')
+    await board.tap()
+    await expect(chosen).toHaveText(['ui'])
+    await expect(board).toBeFocused()
     await panel.getByRole('button', { name: 'Применить' }).tap()
-    await expect(opener).toBeFocused()
-    await expect(chips(page)).toHaveText(['Метка: ui'])
-    // The kept label and then the count stand on lines of their own under the filters.
-    const count = await boxOf(page.getByRole('status').filter({ hasText: /из \d+/u }))
-    const chip = await boxOf(chips(page))
-    const trigger = await boxOf(opener)
-    expect(chip.y - trigger.y - trigger.height).toBeGreaterThanOrEqual(4)
-    expect(count.y - chip.y - chip.height).toBeGreaterThanOrEqual(0)
+    await expect(filtersButton(page)).toBeFocused()
+    await expectFilters(page, 1)
+    await expect.poll(() => addressState(page)).toMatchObject({ labels: '%any,ui' })
   })
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`a pressed chip is plain in the ${colorScheme} forced palette`, async ({ page }) => {
+  test(`a value shut out is legible and struck through in the ${colorScheme} forced palette`, async ({
+    page,
+  }) => {
     await page.emulateMedia({ colorScheme, forcedColors: 'active' })
     await installBackend(page)
     await page.goto(BOARD)
-    const chip = page.getByRole('button', { name: 'Is not: Label: phase-1', exact: true })
+    const panel = await openPanel(page)
+    const chip = panel.getByRole('button', { name: /^phase-1(?:, excluded)?$/u })
     await chip.click()
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await expect(chip).toHaveAccessibleName('phase-1, excluded')
     await page.mouse.move(0, 0)
 
     const parts = await chip.evaluate((node) => {
@@ -119,7 +128,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       range.selectNodeContents(node)
       const word = range.getBoundingClientRect()
       return {
-        decoration: getComputedStyle(node, '::after').content,
+        decoration: getComputedStyle(node).textDecorationLine,
         middle: Math.round(box.width / 2),
         word: {
           bottom: Math.round(word.bottom - box.top),
@@ -131,9 +140,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
     const column = parts.middle + AROUND
     const rows = await paintedRows(page, chip)
-    // The sign carries the state without a second mark below it.
-    await expect(chip).toHaveText('≠')
-    expect(parts.decoration).toBe('none')
+    // The line through its words tells it from a value chosen.
+    expect(parts.decoration).toBe('line-through')
 
     // The word can be read against whatever the palette has put behind it.
     const word = rows
@@ -153,7 +161,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 
   for (const width of [1280, 390]) {
-    test(`focus survives scrolling to both ends of a filter in the ${colorScheme} forced palette at ${width}px`, async ({
+    test(`the focus ring stands whole at both ends of a long facet in the ${colorScheme} forced palette at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 720 })
@@ -167,29 +175,35 @@ for (const colorScheme of ['light', 'dark'] as const) {
           state: { labels: labels.join(',') },
         }),
       )
-      const list = page.getByRole('list', { name: 'Picked facets' })
-      const remove = list.getByRole('button', { name: /^Remove from filter:/ })
-      await expect(remove).toHaveCount(labels.length)
-      await page.getByRole('combobox', { name: 'Filter work' }).focus()
-      await page.keyboard.press('ArrowLeft')
-      await expect(remove.last()).toBeFocused()
-      expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
-      const bottom = await paintedRows(page, remove.last())
-      const middle = Math.floor((bottom[0]?.length ?? 0) / 2)
-      expect(
-        contrast(bottom.at(-3)?.[middle] as Rgb, bottom.at(-4)?.[middle] as Rgb),
-      ).toBeGreaterThanOrEqual(3)
-      await requestedShot(page, `end-${colorScheme}-${width}`)
-
-      for (let step = 1; step < labels.length; step += 1) await page.keyboard.press('ArrowLeft')
-      await expect(remove.first()).toBeFocused()
-      await page.keyboard.press('Shift+Tab')
-      const first = list.getByRole('button', { pressed: false }).first()
-      await expect(first).toBeFocused()
-      const top = await paintedRows(page, first)
-      const row = top[Math.floor(top.length / 2)]
-      expect(contrast(row?.[1] as Rgb, row?.[3] as Rgb)).toBeGreaterThanOrEqual(3)
+      const panel = await openPanel(page)
+      await panel
+        .getByRole('button', { name: `Label ${labels.length}`, exact: true })
+        .press('Enter')
+      const chosen = panel.getByRole('button', { name: /^p-\d+$/u, pressed: true })
+      await expect(chosen).toHaveCount(labels.length)
+      await panel.getByRole('searchbox', { name: 'Name of the label' }).focus()
+      const ringed = async (chip: Locator) => {
+        await expect(chip).toBeFocused()
+        await expect(chip).toBeInViewport({ ratio: 1 })
+        const rows = await paintedRows(page, chip)
+        const across = rows[Math.floor(rows.length / 2)]
+        const middle = Math.floor((rows[0]?.length ?? 0) / 2)
+        // The ring and the gap inside it, on every side of the chip.
+        for (const [ring, gap] of [
+          [rows[1]?.[middle], rows[3]?.[middle]],
+          [rows.at(-2)?.[middle], rows.at(-4)?.[middle]],
+          [across?.[1], across?.[3]],
+          [across?.at(-2), across?.at(-4)],
+        ])
+          expect(contrast(ring as Rgb, gap as Rgb)).toBeGreaterThanOrEqual(3)
+      }
+      const [start, end] = [chosen.first(), chosen.last()]
+      await walkTo(page, start)
+      await ringed(start)
       await requestedShot(page, `start-${colorScheme}-${width}`)
+      await walkTo(page, end)
+      await ringed(end)
+      await requestedShot(page, `end-${colorScheme}-${width}`)
     })
   }
 }

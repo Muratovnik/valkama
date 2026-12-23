@@ -68,10 +68,38 @@ interface OpenSpace {
 
 export const field = (page: Page) => page.getByRole('combobox', { name: 'Filter work' })
 export const menu = (page: Page) => page.getByRole('listbox', { name: 'Facets to filter by' })
-export const allOf = (page: Page) => page.getByRole('option', { name: 'Labels: all of those' })
-export const anyOf = (page: Page) => page.getByRole('option', { name: 'Labels: any of those' })
-export const chips = (page: Page) => page.locator('.workspace-chips .filter-chip')
-export const words = (page: Page) => page.locator('.workspace-chips .filter-chip-join')
+export const allOf = (page: Page) => page.getByRole('option', { name: 'With all the labels' })
+export const anyOf = (page: Page) => page.getByRole('option', { name: 'With any of the labels' })
+
+/** The button that opens the filter's panel; its name says how many filters are on. */
+export const filtersButton = (page: Page) =>
+  page.getByRole('button', { name: /^(?:Filters(?:, \d+ on)?|Фильтры(?:, включено: \d+)?)$/u })
+
+/** The cross beside that button, which takes every filter out and leaves the text. */
+export const resetFilters = (page: Page) =>
+  page
+    .locator('.workspace-head')
+    .getByRole('button', { name: /^(?:Reset filters|Сбросить фильтры)$/u })
+
+/** How many filters the bar says are on: the number on the panel's button, and the cross. */
+export async function expectFilters(page: Page, count: number) {
+  const said = count
+    ? new RegExp(`^(?:Filters, ${count} on|Фильтры, включено: ${count})$`, 'u')
+    : /^(?:Filters|Фильтры)$/u
+  await expect(filtersButton(page)).toHaveAccessibleName(said)
+  await expect(filtersButton(page)).toHaveText(
+    count ? new RegExp(`^(?:Filters|Фильтры)\\s*${count}$`, 'u') : said,
+  )
+  await expect(resetFilters(page)).toHaveCount(count ? 1 : 0)
+}
+
+/** The filter's panel, opened from its button. */
+export async function openPanel(page: Page) {
+  await filtersButton(page).click()
+  const panel = page.getByRole('dialog', { name: /^(?:Filters|Фильтры)$/u })
+  await expect(panel).toBeVisible()
+  return panel
+}
 
 /** Where something stands on screen, which a test goes on to measure. */
 export async function boxOf(what: Locator) {
@@ -118,72 +146,94 @@ export async function openFacet(page: Page, facet: string) {
   await expect(menu(page).getByRole('option', { name: 'Back to the facets' })).toHaveText(facet)
 }
 
+/** A folded facet of the panel by its name, which a value of another facet may share. */
+export const facetOf = (panel: Locator, name: string) =>
+  panel.getByRole('button', { name, exact: true, expanded: false })
+
+/** Where the first letter of a button's words stands across the screen. */
+const wordsStart = (button: Locator) =>
+  button.evaluate((node) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+    let text = walker.nextNode()
+    while (text && !text.textContent?.trim()) text = walker.nextNode()
+    if (!text) throw new Error(`No label: ${node.outerHTML}`)
+    const range = document.createRange()
+    range.setStart(text, (text.textContent ?? '').search(/\S/u))
+    range.setEnd(text, range.startOffset + 1)
+    return range.getBoundingClientRect().left
+  })
+
+/**
+ * The long facets of the Russian panel, one after another: twelve values and «Show more», each
+ * with its words inside its own chip, the group's name, its field and its first chip on one
+ * line down, and a chip that three presses take from chosen to shut out and back.
+ */
 export async function checkFilterLists(region: Locator, rows: Locator) {
   await checkFilterHits(
     region.getByRole('button', { name: /^(Можно брать|Из другого пространства)$/u }),
     2,
   )
-  for (const name of ['Цель', 'Этап']) {
-    const group = region.getByRole('button', { name, exact: true })
-    await group.click()
-    const searchStart = await region
-      .getByRole('searchbox', { name: `Поиск · ${name}` })
-      .evaluate((input) => {
-        const style = getComputedStyle(input)
-        return (
-          input.getBoundingClientRect().left +
-          Number.parseFloat(style.paddingLeft) +
-          Number.parseFloat(style.borderLeftWidth)
-        )
-      })
-    const position = await checkFilterHits(rows, 50, searchStart)
+  for (const [name, search] of [
+    ['Цель', 'Название цели'],
+    ['Этап', 'Название этапа'],
+  ]) {
+    await facetOf(region, name).click()
+    const group = region.getByRole('button', { name, exact: true, expanded: true })
+    const position = await checkFilterHits(rows, 12)
+    const start = await wordsStart(group)
+    for (const under of [region.getByRole('searchbox', { name: search }), rows.first()]) {
+      const { x } = await boxOf(under)
+      expect(Math.abs(x - start), `${name}: ${x} under ${start}`).toBeLessThanOrEqual(1)
+    }
     await checkFilterHits(region.getByRole('button', { name: 'Показать ещё' }), 1)
-    await rows.last().click({ position })
-    await expect(rows.last()).toHaveAttribute('aria-pressed', 'true')
-    await rows.last().click()
+    const last = rows.last()
+    await last.click({ position })
+    await expect(last).toHaveAttribute('aria-pressed', 'true')
+    await expect(last).not.toHaveAccessibleName(/исключено/u)
+    await last.click()
+    await expect(last).toHaveAttribute('aria-pressed', 'true')
+    await expect(last).toHaveAccessibleName(/исключено/u)
+    await last.click()
+    await expect(last).toHaveAttribute('aria-pressed', 'false')
     await group.click()
   }
 }
 
-async function checkFilterHits(buttons: Locator, count: number, searchStart?: number) {
+async function checkFilterHits(buttons: Locator, count: number) {
   await expect(buttons).toHaveCount(count)
-  const edges = await buttons.evaluateAll(
-    (rows, start) =>
-      rows.map((row) => {
-        row.scrollIntoView({ block: 'center', behavior: 'instant' })
-        const bounds = row.getBoundingClientRect()
-        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
-        const ranges: Range[] = []
-        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-          const content = text.textContent ?? ''
-          if (!content.trim() || text.parentElement?.closest('[aria-hidden="true"]')) continue
-          const range = document.createRange()
-          range.setStart(text, content.search(/\S/u))
-          range.setEnd(text, content.trimEnd().length)
-          ranges.push(range)
-        }
-        const first = ranges.at(0)
-        const last = ranges.at(-1)
-        if (!first || !last) throw new Error(`No label: ${row.outerHTML}`)
-        const end = last.cloneRange()
-        first.setEnd(first.startContainer, first.startOffset + 1)
-        end.setStart(end.endContainer, end.endOffset - 1)
-        if (start !== undefined && Math.abs(first.getBoundingClientRect().left - start) > 1)
-          throw new Error(`Misaligned label ${first.getBoundingClientRect().left} vs ${start}`)
-        const misses = [first, end].flatMap((range) => {
-          const box = range.getBoundingClientRect()
-          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-          return row.contains(hit) && box.top >= bounds.top && box.bottom <= bounds.bottom
-            ? []
-            : [{ label: row.textContent, hit: hit?.textContent, box, bounds }]
-        })
-        const box = end.getBoundingClientRect()
-        return {
-          misses,
-          position: { x: box.x + box.width / 2 - bounds.x, y: box.y + box.height / 2 - bounds.y },
-        }
-      }),
-    searchStart,
+  const edges = await buttons.evaluateAll((rows) =>
+    rows.map((row) => {
+      row.scrollIntoView({ block: 'center', behavior: 'instant' })
+      const bounds = row.getBoundingClientRect()
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+      const ranges: Range[] = []
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        const content = text.textContent ?? ''
+        if (!content.trim() || text.parentElement?.closest('[aria-hidden="true"]')) continue
+        const range = document.createRange()
+        range.setStart(text, content.search(/\S/u))
+        range.setEnd(text, content.trimEnd().length)
+        ranges.push(range)
+      }
+      const first = ranges.at(0)
+      const last = ranges.at(-1)
+      if (!first || !last) throw new Error(`No label: ${row.outerHTML}`)
+      const end = last.cloneRange()
+      first.setEnd(first.startContainer, first.startOffset + 1)
+      end.setStart(end.endContainer, end.endOffset - 1)
+      const misses = [first, end].flatMap((range) => {
+        const box = range.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return row.contains(hit) && box.top >= bounds.top && box.bottom <= bounds.bottom
+          ? []
+          : [{ label: row.textContent, hit: hit?.textContent, box, bounds }]
+      })
+      const box = end.getBoundingClientRect()
+      return {
+        misses,
+        position: { x: box.x + box.width / 2 - bounds.x, y: box.y + box.height / 2 - bounds.y },
+      }
+    }),
   )
   expect(edges.flatMap((edge) => edge.misses)).toEqual([])
   return edges.at(-1)?.position

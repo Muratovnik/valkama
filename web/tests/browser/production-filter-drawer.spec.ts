@@ -2,15 +2,31 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { pageAt } from './analyticsPage.ts'
-import { addressState, field, openSpace } from './filterPage.ts'
+import {
+  addressState,
+  checkFilterLists,
+  expectFilters,
+  facetOf,
+  field,
+  filtersButton,
+  openSpace,
+} from './filterPage.ts'
 import { serveLive } from './liveDouble.ts'
 import { DAYS } from './served/analyticsBar.ts'
+import { longFilterSpace } from './served/filter.ts'
 import { test } from './test.ts'
 
 function controls(page: Page) {
   const button = page.getByRole('button', { name: 'Filters', exact: true })
   const panel = page.getByRole('dialog', { name: 'Filters' })
-  return { button, panel, apply: panel.getByRole('button', { name: 'Apply', exact: true }) }
+  return {
+    button,
+    panel,
+    apply: panel.getByRole('button', { name: 'Apply', exact: true }),
+    /** A folded facet's name says how many of its values are chosen. */
+    project: (chosen = 0) =>
+      panel.getByRole('button', { name: chosen ? `Project ${chosen}` : 'Project', exact: true }),
+  }
 }
 
 test('outside the filter drawer a click saves pending work without reaching the board', async ({
@@ -21,7 +37,6 @@ test('outside the filter drawer a click saves pending work without reaching the 
   const pending = panel.getByRole('button', { name: 'Waiting for my answer', exact: true })
   const before = page.url()
   await button.click()
-  await panel.getByRole('button', { name: 'How filters combine' }).click()
   await pending.click()
   await page.keyboard.press('Tab')
   await expect
@@ -31,6 +46,8 @@ test('outside the filter drawer a click saves pending work without reaching the 
   await expect(panel).toBeHidden()
   await expect(button).toBeFocused()
   await expect(button).toHaveAccessibleDescription('Unapplied filters')
+  // A draft is not a filter in force: the button's name counts none.
+  await expect(button).toHaveAccessibleName('Filters')
   expect(page.url()).toBe(before)
   await field(page).fill('MAIN')
   await field(page).press('Escape')
@@ -38,29 +55,29 @@ test('outside the filter drawer a click saves pending work without reaching the 
   await expect(pending).toHaveAttribute('aria-pressed', 'true')
   await apply.click()
   await expect.poll(() => addressState(page)).toMatchObject({ query: 'MAIN', asked: true })
+  await expectFilters(page, 1)
 })
 
 test('analytics project choices survive Escape until Cancel or Apply', async ({ page }) => {
   await serveLive(page, DAYS)
   await page.goto(pageAt())
-  const { button, panel, apply } = controls(page)
-  const project = panel.getByRole('button', { name: 'Project', exact: true })
+  const { button, panel, apply, project } = controls(page)
   const option = panel.getByRole('button', { name: /^alpha/u })
   await button.click()
-  await project.click()
+  await project().click()
   await option.click()
   const before = page.url()
   await page.keyboard.press('Escape')
   await expect(button).toHaveAccessibleDescription('Unapplied filters')
   await button.click()
-  await project.click()
+  await project(1).click()
   await expect(option).toHaveAttribute('aria-pressed', 'true')
   await panel.getByRole('button', { name: 'Cancel' }).click()
   await expect(button).toBeFocused()
   await expect(button).not.toHaveAccessibleDescription('Unapplied filters')
   expect(page.url()).toBe(before)
   await button.click()
-  await project.click()
+  await project().click()
   await expect(option).toHaveAttribute('aria-pressed', 'false')
   await option.click()
   await apply.click()
@@ -72,13 +89,12 @@ test('analytics project choices survive Escape until Cancel or Apply', async ({ 
 test('analytics keeps a draft in its section until the reader cancels it', async ({ page }) => {
   await serveLive(page, DAYS)
   await page.goto(pageAt())
-  const { button, panel } = controls(page)
+  const { button, panel, project } = controls(page)
   const overview = page.locator('.analytics-rail [data-section="overview"]')
   const model = page.locator('.analytics-rail [data-section="model"]')
-  const project = panel.getByRole('button', { name: 'Project', exact: true })
   const option = panel.getByRole('button', { name: /^alpha/u })
   await button.click()
-  await project.click()
+  await project().click()
   await option.click()
   await page.keyboard.press('Escape')
   await expect(button).toHaveAccessibleDescription('Unapplied filters')
@@ -87,10 +103,64 @@ test('analytics keeps a draft in its section until the reader cancels it', async
   await overview.click()
   await expect(button).toHaveAccessibleDescription('Unapplied filters')
   await button.click()
-  await project.click()
+  await project(1).click()
   await expect(option).toHaveAttribute('aria-pressed', 'true')
   await panel.getByRole('button', { name: 'Cancel' }).click()
   await model.click()
   await overview.click()
   await expect(button).not.toHaveAccessibleDescription('Unapplied filters')
+})
+
+test('complete filter lists keep each label inside its own button', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+  await openSpace(page, { items: longFilterSpace(), width: 1024, height: 768 })
+  await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
+  const region = page.getByRole('dialog', { name: 'Фильтры' })
+  await expect(region).toBeInViewport({ ratio: 1 })
+  const rows = region.getByRole('button', { name: /^MAIN-\d+ ·/u })
+  await checkFilterLists(region, rows)
+  await facetOf(region, 'Этап').click()
+  await expect(rows.filter({ hasText: 'Проект 600' })).toContainText('MAIN-601 · Подготовка')
+  await expect(rows.filter({ hasText: 'Проект 602' })).toContainText('MAIN-603 · Подготовка')
+  await region.getByRole('searchbox', { name: 'Название этапа' }).fill('Проект 602')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toHaveAccessibleName(/^MAIN-603 · Подготовка .*MAIN-602 · Проект 602/u)
+})
+
+test.describe('a narrow touch panel', () => {
+  test.use({ hasTouch: true, colorScheme: 'dark' })
+
+  test('independent long goal and stage searches in Russian', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
+    await openSpace(page, {
+      items: longFilterSpace(),
+      width: 320,
+      height: 568,
+      state: { labels: 'ui', query: 'MAIN' },
+    })
+    await filtersButton(page).tap()
+    const region = page.getByRole('dialog', { name: 'Фильтры' })
+    for (const [name, looked, number] of [
+      ['Цель', 'Название цели', 728],
+      ['Этап', 'Название этапа', 729],
+    ] as const) {
+      await facetOf(region, name).tap()
+      const search = region.getByRole('searchbox', { name: looked })
+      await search.fill('Совпадение')
+      const result = region.getByRole('button', { name: new RegExp(`^MAIN-${number} ·`, 'u') })
+      await result.tap()
+      await expect(result).toHaveAttribute('aria-pressed', 'true')
+      await result.tap()
+      await expect(result).toHaveAccessibleName(/исключено/u)
+      await result.tap()
+      await expect(result).toHaveAttribute('aria-pressed', 'false')
+      await expect(search).toHaveValue('Совпадение')
+    }
+    const apply = region.getByRole('button', { name: 'Применить' })
+    await expect(apply).toBeInViewport({ ratio: 1 })
+    await apply.tap()
+    await expect
+      .poll(() => addressState(page))
+      .toEqual({ view: 'kanban', labels: 'ui', query: 'MAIN' })
+  })
 })

@@ -2,9 +2,10 @@
  * The filter's condition «Closed in a period», at a desktop's width and at a phone's in both
  * languages. An address with the condition and the state's category, as the Volumes page's Done
  * opens the board, shows the cards that came to be completed within the period's days and no
- * other, the first and the last day taken in whole; its chip says the condition, and the days of
- * the reader's own stand in two fields beside it, inside the window, where a day set anew narrows
- * the board at once. From the menu, the condition's row steps into its periods.
+ * other, the first and the last day taken in whole; the filters' button counts the condition, and
+ * the panel shows the days of the reader's own with the period, inside the window, where a day set
+ * anew narrows the board on Apply. From the menu, the condition's row steps into its periods, and
+ * «Days of my own» opens the panel.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -12,12 +13,14 @@ import type { Page } from '@playwright/test'
 import {
   addressState,
   boxOf,
-  chips,
   closedSpace,
-  field,
+  expectFilters,
+  filtersButton,
   menu,
   openFacet,
+  openPanel,
   openSpace,
+  resetFilters,
   shownTiles,
 } from './filterPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -26,18 +29,20 @@ import { test } from './test.ts'
 const DAYS = { cat: 'completed', period: 'custom', from: '2026-10-21', to: '2026-10-25' }
 const WORDS = {
   en: {
-    own: 'Closed in range',
-    today: 'Closed today',
+    apply: 'Apply',
     from: 'Closed from',
+    own: 'Days of my own',
+    range: 'Period',
     row: 'Closed in a period',
     field: 'Filter work',
     menu: 'Facets to filter by',
     period: 'Today',
   },
   ru: {
-    own: 'Закрыто за период',
-    today: 'Закрыто сегодня',
+    apply: 'Применить',
     from: 'Закрыто с',
+    own: 'Свои дни',
+    range: 'Период',
     row: 'Закрыто за период',
     field: 'Фильтр работы',
     menu: 'Признаки для фильтра',
@@ -62,14 +67,17 @@ for (const { width, locale } of CASES) {
     await open(page, width, locale, DAYS)
     // Done within the days, the first and the last taken in whole, and nothing that is not done.
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-406', 'MAIN-422'])
-    // The condition's chip first, as the conditions stand before the facets, then the state's.
-    await expect(chips(page)).toHaveCount(2)
-    await expect(chips(page).first()).toHaveText(WORDS[locale].own)
+    // The condition and the state, counted on the button.
+    await expectFilters(page, 2)
     await expect(page.locator('.workspace-figures')).toContainText(
       locale === 'ru' ? 'Закрыто 2' : 'Closed 2',
     )
-    // The days of the reader's own beside the chips, whole inside the window.
-    const days = page.locator('.workspace-chips input[type="date"]')
+    // The panel shows the days of the reader's own with the period, whole inside the window.
+    const panel = await openPanel(page)
+    await expect(panel.getByRole('combobox', { name: WORDS[locale].range })).toHaveText(
+      WORDS[locale].own,
+    )
+    const days = panel.locator('input[type="date"]')
     await expect(days).toHaveCount(2)
     await expect(days.first()).toHaveValue('2026-10-21')
     await expect(days.last()).toHaveValue('2026-10-25')
@@ -79,12 +87,14 @@ for (const { width, locale } of CASES) {
       expect(x + wide).toBeLessThanOrEqual(width)
     }
     await expectNoSilentClipping(page, `«Closed in a period» at ${width}px in ${locale}`)
-    await page.locator('.workspace-head').screenshot({
+    await panel.screenshot({
       path: testInfo.outputPath(`closed-days-${width}-${locale}.png`),
     })
 
-    // A first day set anew narrows the board at once and is the address's.
-    await page.getByLabel(WORDS[locale].from, { exact: true }).fill('2026-10-22')
+    // A first day set anew is a draft, and on Apply it narrows the board and is the address's.
+    await panel.getByLabel(WORDS[locale].from, { exact: true }).fill('2026-10-22')
+    expect(addressState(page)).toMatchObject(DAYS)
+    await panel.getByRole('button', { name: WORDS[locale].apply, exact: true }).click()
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-422'])
     await expect
       .poll(() => addressState(page))
@@ -101,16 +111,20 @@ for (const { width, locale } of CASES) {
     await menu.getByRole('option', { name: WORDS[locale].row, exact: true }).click()
     await menu.getByRole('option', { name: WORDS[locale].period, exact: true }).click()
     await page.keyboard.press('Escape')
-    await expect(chips(page)).toHaveText([WORDS[locale].today])
+    await expectFilters(page, 1)
     await expect.poll(() => addressState(page)).toEqual({ view: 'kanban', period: 'today' })
     // Today's closed work alone; the days' fields are for days of the reader's own only.
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-422'])
-    await expect(page.locator('.workspace-chips input[type="date"]')).toHaveCount(0)
+    const panel = await openPanel(page)
+    await expect(panel.getByRole('combobox', { name: WORDS[locale].range })).toHaveText(
+      WORDS[locale].period,
+    )
+    await expect(panel.locator('input[type="date"]')).toHaveCount(0)
   })
 }
 
 for (const width of [1280, 390]) {
-  test(`at ${width}px the open menu leaves conditions and both custom days within reach`, async ({
+  test(`at ${width}px «Days of my own» in the menu opens the panel on both days`, async ({
     page,
   }, info) => {
     await page.clock.setFixedTime(new Date(2026, 9, 26, 12))
@@ -125,36 +139,31 @@ for (const width of [1280, 390]) {
       await page.keyboard.press('ArrowLeft')
     }
     await openFacet(page, 'Closed in a period')
-    await expect(chips(page)).toHaveCount(2)
-    for (const chip of await chips(page).all()) await expect(chip).toBeInViewport({ ratio: 1 })
+    await expectFilters(page, 2)
     await menu(page).getByRole('option', { name: 'Days of my own' }).click()
-    const from = page.getByLabel('Closed from', { exact: true })
-    const to = page.getByLabel('Closed to', { exact: true })
-    await expect(from).toBeFocused()
+    const panel = page.getByRole('dialog', { name: 'Filters' })
+    const from = panel.getByLabel('Closed from', { exact: true })
+    const to = panel.getByLabel('Closed to', { exact: true })
     await expect(menu(page)).toBeHidden()
+    await expect(from).toBeInViewport({ ratio: 1 })
     await expect(to).toBeInViewport({ ratio: 1 })
     await from.fill('2026-10-22')
-    await expect.poll(() => shownTiles(page)).toEqual(['MAIN-421', 'MAIN-422'])
     await to.fill('2026-10-25')
+    await page.screenshot({ path: info.outputPath(`custom-days-${width}.png`) })
+    await panel.getByRole('button', { name: 'Apply' }).click()
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-422'])
-    await field(page).press('ArrowDown')
-    await expect(menu(page)).toBeVisible()
-    const head = await boxOf(page.locator('.workspace-head'))
-    const list = await boxOf(menu(page))
-    expect(list.y).toBeGreaterThanOrEqual(head.y + head.height)
-    await page.screenshot({ path: info.outputPath(`custom-menu-${width}.png`) })
-    await page.getByRole('button', { name: 'Remove from filter: Closed in range' }).click()
-    await expect(chips(page).first()).toBeFocused()
+    await expectFilters(page, 3)
+    // «Any time» takes the condition out and leaves the two facets.
+    await openPanel(page)
+    await panel.getByRole('combobox', { name: 'Period' }).click()
+    await page.getByRole('option', { name: 'Any time', exact: true }).click()
+    await expect(from).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Apply' }).click()
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-406', 'MAIN-421', 'MAIN-422'])
-    await page.keyboard.press('Enter')
-    await expect(chips(page)).toHaveCount(1)
-    await expect(chips(page)).toBeFocused()
-    await page
-      .locator('.workspace-figures')
-      .getByRole('button', { name: 'Reset', exact: true })
-      .click()
-    await expect(field(page)).toBeFocused()
-    await expect(chips(page)).toHaveCount(0)
+    await expectFilters(page, 2)
+    await resetFilters(page).click()
+    await expect(filtersButton(page)).toBeFocused()
+    await expectFilters(page, 0)
     await expect.poll(() => shownTiles(page)).toEqual(original)
   })
 }

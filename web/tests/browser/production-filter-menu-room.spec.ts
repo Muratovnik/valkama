@@ -2,9 +2,9 @@
  * The filter's menu on a space shaped as real ones are: every state category, every kind, a dozen
  * holders and sixty labels. It opens on the facets, which stand whole with nothing scrolled where
  * the window has their height, and on a shorter one scroll inside the window, each brought into
- * sight as the arrows reach it; the labels' step has how they combine in sight as it opens. The
- * menu is as tall as the window lets it be. A scenario of a few entries once passed while the
- * choice stood 37px below the menu on a real space.
+ * sight as the arrows reach it; with two labels in, the labels' step has how they combine in
+ * sight as it opens. The menu is as tall as the window lets it be. A scenario of a few entries
+ * once passed while the choice stood 37px below the menu on a real space.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -13,8 +13,22 @@ import { boxOf, field, menu, openFacet, openSpace } from './filterPage.ts'
 import { onlyLabelSpace, realSpace, workflowOf } from './served/filter.ts'
 import { test } from './test.ts'
 
-async function openMenu(page: Page, width: number, height: number, states = 8) {
-  await openSpace(page, { height, items: realSpace(), width, workflow: workflowOf(states) })
+/** Two labels in, the fewest that combine. */
+const PICKED = 'label-00,label-01'
+
+async function openMenu(
+  page: Page,
+  width: number,
+  height: number,
+  { labels = PICKED, states = 8 } = {},
+) {
+  await openSpace(page, {
+    height,
+    items: realSpace(),
+    state: { labels },
+    width,
+    workflow: workflowOf(states),
+  })
   await expect(page.locator('.work-item-tile').first()).toBeVisible()
   await field(page).press('ArrowDown')
   await expect(menu(page)).toBeVisible()
@@ -22,13 +36,13 @@ async function openMenu(page: Page, width: number, height: number, states = 8) {
 
 /** The menu stepped into the labels. */
 async function openLabels(page: Page, width: number, height: number, states = 8) {
-  await openMenu(page, width, height, states)
+  await openMenu(page, width, height, { states })
   await openFacet(page, 'Label')
 }
 
 const labelGroup = (page: Page) => menu(page).getByRole('group', { name: 'Label', exact: true })
 const head = (page: Page) => labelGroup(page).locator('.option-group-head')
-const choices = (page: Page) => head(page).getByRole('option', { name: /^Labels: /u })
+const choices = (page: Page) => head(page).getByRole('option', { name: /^With (?:all|any)/u })
 
 /** Which of these stand wholly on screen, inside the menu, with nothing drawn over them. */
 function inSight(page: Page) {
@@ -95,7 +109,7 @@ for (const [width, height] of [
     test(`the facets stand whole and the labels can be seen to combine, nothing scrolled, ${states} states at ${width}x${height}`, async ({
       page,
     }) => {
-      await openMenu(page, width, height, states)
+      await openMenu(page, width, height, { states })
       for (const row of await facetRows(page)) await expect(row).toBeInViewport({ ratio: 1 })
       expect(await overflow(page)).toBe(0)
       await labelsCombine(page, height)
@@ -113,7 +127,7 @@ for (const [width, height] of [
     test(`the facets come into sight as the arrows reach them and the labels can be seen to combine, ${states} states at ${width}x${height}`, async ({
       page,
     }) => {
-      await openMenu(page, width, height, states)
+      await openMenu(page, width, height, { states })
       const rows = await facetRows(page)
       expect(await overflow(page), 'the facets outrun this window').toBeGreaterThan(0)
       const box = await boxOf(menu(page))
@@ -136,7 +150,8 @@ for (const [width, height] of [
 test('the menu takes the height the window has, and no more than its entries need', async ({
   page,
 }) => {
-  await openLabels(page, 1280, 800)
+  await openMenu(page, 1280, 800, { labels: '' })
+  await openFacet(page, 'Label')
   const tall = await boxOf(menu(page))
   expect(tall.y + tall.height).toBeGreaterThan(760)
 
@@ -216,36 +231,14 @@ test('walking down with the arrows, the highlighted row is never under the head'
   }
 })
 
-test('a space with fewer than two labels has no choice', async ({ page }) => {
+test('fewer than two labels in have no choice', async ({ page }) => {
   await openSpace(page, {
     height: 420,
     items: onlyLabelSpace(),
+    state: { labels: 'only' },
     width: 1280,
     workflow: workflowOf(7),
   })
   await openFacet(page, 'Label')
   await expect(choices(page)).toHaveCount(0)
 })
-
-for (const width of [1280, 390]) {
-  test(`at ${width}px a quick filter's count stands beside its label, not at the menu's edge`, async ({
-    page,
-  }) => {
-    await openMenu(page, width, 800)
-    const counted = menu(page).locator('.option-row:has(.option-detail)')
-    // The scenario holds work in hand, or there is no count to place.
-    await expect(counted).not.toHaveCount(0)
-    const gaps = await counted.evaluateAll((rows) =>
-      rows.map((row) => {
-        // The words as drawn: a box grown to the row's end ends where the words do not.
-        const words = document.createRange()
-        words.selectNodeContents(row.querySelector('.option-text') ?? row)
-        const count = row.querySelector('.option-detail')?.getBoundingClientRect()
-        const gap = (count?.left ?? 0) - words.getBoundingClientRect().right
-        return { gap, row: row.textContent?.trim() }
-      }),
-    )
-    // The row's own gap: pushed to the far edge it stood 230px from its label at 1280.
-    for (const { gap, row } of gaps) expect(gap, row).toBeCloseTo(8, 0)
-  })
-}
