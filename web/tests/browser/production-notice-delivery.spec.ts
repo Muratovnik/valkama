@@ -56,3 +56,45 @@ test('checking a saved answer and its thread never resubmits the decision', asyn
   await expect(queued).toBeVisible()
   expect(requests.writes).toEqual([])
 })
+
+test('a card tells a missing confirmation from an entry meant for nobody', async ({ page }) => {
+  const session = '019a2b3c-4d5e-7000-8000-000000000001'
+  const { drawer, backend } = await openQuestion(page, [])
+  backend.item.claim = {
+    holder: `worker-b (session ${session})`,
+    state: 'live',
+    session_id: session,
+    agent_id: null,
+    source: 'claude-hook',
+    acquired_at: '2026-08-13T08:00:00Z',
+    last_seen: '2026-08-13T11:00:00Z',
+    expires_at: null,
+  }
+  const person = { by_person: true, author: 'user' }
+  const told = { ...receipt, client: 'claude' as const, session, state: 'hook_output' as const }
+  backend.item.comments.push(
+    root(1, 'Handed over', { ...person, delivery: [told] }),
+    root(2, 'Never confirmed', person),
+    reply(3, 2, 'A word back', { author_session: { client: 'claude', session_id: session } }),
+    root(4, 'A note of another agent'),
+    root(5, 'A question past the limit', {
+      awaits_reply: true,
+      answered: false,
+      delivery: [{ ...told, state: 'wake_limit' }],
+    }),
+  )
+  await page.reload()
+  const thread = (words: string) => drawer.getByRole('article').filter({ hasText: words })
+  const delivery = (words: string) =>
+    thread(words).getByRole('button', { name: /^Notification delivery/u })
+  await expect(delivery('Handed over')).toHaveText('Notification delivery')
+  await expect(delivery('Never confirmed')).toHaveText('Notification delivery: not confirmed')
+  await expect(delivery('A note of another agent')).toHaveCount(0)
+  await expect(thread('A question past the limit').getByRole('status')).toContainText(
+    'the hourly wake limit is spent',
+  )
+  await delivery('Never confirmed').click()
+  await expect(thread('Never confirmed').getByRole('listitem').first()).toContainText(
+    'but the agent replied in this thread',
+  )
+})

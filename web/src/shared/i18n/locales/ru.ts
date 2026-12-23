@@ -31,6 +31,7 @@ import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
 import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
+import { noticeDeliveryMessages } from '@/shared/i18n/noticeDeliveryMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 /* Русский каталог; tests/i18n.test.ts проверяет совпадение ключей. */
@@ -714,18 +715,7 @@ export const ru = {
       resume: 'Вернуться к неотправленному итогу',
     },
     unknownTime: 'Время неизвестно',
-    noticeDelivery: {
-      summary: 'Доставка уведомления',
-      hook_output: 'В выводе хука клиента есть уведомление',
-      hook_excerpt: 'В выводе хука клиента есть фрагмент записи',
-      queued: 'Уведомление принято в очередь',
-      queue_uncertain: 'Неизвестно, попало ли уведомление в очередь',
-      queue_failed: 'Не удалось добавить уведомление в очередь',
-      share: 'Передайте ссылку на задачу в эту сессию. Повторять запись не нужно.',
-      check:
-        'Сначала обновите карточку и проверьте очередь в этой сессии. Не отправляйте запись повторно.',
-      agent: 'Агент {agent}',
-    },
+    noticeDelivery: noticeDeliveryMessages.ru,
     unknownAuthor: 'Автор не указан',
     related: {
       add: 'Добавить связь',

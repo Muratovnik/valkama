@@ -110,6 +110,7 @@ defineExpose({ reveal: () => card.value?.reveal(), uploading })
       <InspectorThreadFlags :flags="flags" />
       <InspectorThreadReplies
         :busy="busy"
+        :item="item"
         :parent="parent"
         :replies="row.replies"
         :suggest="suggest"

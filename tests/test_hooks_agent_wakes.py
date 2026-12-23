@@ -33,7 +33,8 @@ import time
 import unittest
 from unittest import mock
 
-from server.hooks import marks, notify
+from server.hooks import entry, marks, notify
+from server.planning import service
 from tests.test_hooks_agent_notices import (
     AS_A,
     AS_B,
@@ -641,6 +642,33 @@ class BudgetTests(Wakes):
         later = self.hook(session=B)
         assert later is not None
         self.assertNotIn("would have woken", later, "the count is said once")
+
+    def test_the_writer_sees_that_the_limit_held_the_wake_back_until_the_next_call(self) -> None:
+        def states(comment: int) -> list[tuple[str, str]]:
+            comments = service.get_work_item(self.conn, self.held)["comments"]
+            [found] = [each for each in comments if each["id"] == comment]
+            return [(row["state"], row["session"]) for row in found.get("delivery", [])]
+
+        for number in range(1, 7):
+            self.assertIsNotNone(self.asked_and_continued(number))
+        plain = self.comment(AS_A, self.held, "Plain news, marker L-3")
+        waiting = self.ask(marker=7)
+        self.assertEqual([], states(waiting), "nothing is said before the limit held it back")
+        self.assertIsNone(self.stop(B))
+        self.assertEqual([("wake_limit", B)], states(waiting))
+        self.assertEqual([], states(plain), "news that asks for nobody was not held back")
+        idle = self.ask(marker=8)
+        self.assertEqual((0, ""), self.watch_as(B))
+        self.assertEqual(
+            [("wake_limit", B)], states(idle), "the watcher of an idle session says it"
+        )
+        entry.main(
+            ["claude", "post-tool-use"],
+            io.BytesIO(json.dumps({"session_id": B}).encode()),
+            io.BytesIO(),
+        )
+        self.assertEqual([("hook_output", B)], states(waiting))
+        self.assertEqual([("hook_output", B)], states(idle))
 
     def test_a_persons_news_is_not_counted_and_still_wakes_past_the_limit(self) -> None:
         for number in range(1, 7):

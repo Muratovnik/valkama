@@ -1051,7 +1051,11 @@ it idles, or continue its turn once at `Stop`:
   sessions' news count together, 6 per receiving session in the last hour. Past
   that, the news waits for the next tool call, which says how many events would
   have woken the session; those never wake it later. A wake that a person's news
-  makes anyway is the person's: not counted, and never held back.
+  makes anyway is the person's: not counted, and never held back. A comment or a
+  reply the limit held back says so to its writer: its `delivery` gains a receipt in
+  the state `wake_limit`, which names the session. The hook writes it at the
+  `Stop` or the watcher's check that held the wake back, never from silence, and the
+  receipt of the hook output that tells the words replaces it.
 - **Never by itself.** Nothing the recipient's own session wrote wakes it, its
   subagents' included. Its own writes are told to nobody; its subagents' state
   changes, summaries, releases, take-overs and questions to the owner are told to

@@ -79,6 +79,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 
 import { provideDocumentLinks } from '@/entities/project-document/documentLinks.ts'
 import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
+import { unconfirmedAsker } from '@/entities/work-item/utils/noticeRecipients.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
@@ -317,6 +318,10 @@ const changeFact = computed(() => {
   return request.value.answer_version >= ANSWER_VERSION_LIMIT ? t('requests.versionLimit') : ''
 })
 /** The error says the draft is kept only when there is one to keep. */
+/** In the card alone: in the list of what waits, an answer just sent needs no such line. */
+const unconfirmed = computed(() =>
+  props.standalone || props.itemClosed ? [] : unconfirmedAsker(request.value),
+)
 const errorText = computed(() => {
   const kept = hasDraft(props.draft) ? '' : 'Bare'
   return error.value
@@ -540,6 +545,7 @@ defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, 
     <NoticeDelivery
       v-if="request.status === 'answered' || request.status === 'declined'"
       :receipts="request.delivery"
+      :unconfirmed="unconfirmed"
     />
     <RequestFoot
       v-if="hasFoot"

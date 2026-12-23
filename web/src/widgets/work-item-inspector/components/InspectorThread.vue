@@ -268,6 +268,7 @@ defineExpose({ revealQuestion })
         class="thread-row"
       >
         <InspectorMentionLine
+          :item="item"
           :line="row.line"
           :when="when"
         />
