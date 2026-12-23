@@ -191,15 +191,57 @@ class WorkOffTests(RereadCase):
             self.assertTrue(self.pass_())
         self.assertEqual([], self.attempts)
 
+    def test_history_has_its_own_time_after_a_live_reading_that_used_all_of_its(self) -> None:
+        self.sessions(5)
+        self.make_stale()
+
+        def all_of_it(_report, seconds):
+            self.clock.now += seconds
+            return False
+
+        with mock.patch.object(self.history.collector, "run_pass", all_of_it):
+            self.assertTrue(self.pass_())
+        self.assertEqual(3, len(self.attempts))
+
+    def test_the_waiting_runs_are_looked_up_once_for_many_passes(self) -> None:
+        self.sessions(7)
+        self.make_stale()
+        lookups: list[str] = []
+        self.reader.set_trace_callback(
+            lambda sql: lookups.append(sql) if "ORDER BY COALESCE((SELECT main.id" in sql else None
+        )
+        self.addCleanup(self.reader.set_trace_callback, None)
+        self.assertTrue(self.pass_())
+        # Two runs the list still names: one no longer waits, and one read already waits anew.
+        current, anew = sorted(self.stale())[0], self.attempts[0]
+        self.reader.execute("UPDATE usage_runs SET reading = ? WHERE id = ?", (READING, current))
+        self.reader.execute("UPDATE usage_runs SET reading = 0 WHERE id = ?", (anew,))
+        self.assertTrue(self.pass_())
+        self.assertEqual(1, len(lookups))
+        drain(self.history)
+        self.assertEqual(set(), self.stale())
+        self.assertNotIn(current, self.attempts)
+        self.assertEqual((2, 7), (self.attempts.count(anew), len(self.attempts)))
+
+    def test_a_run_stale_meanwhile_joins_the_queue_within_a_minute(self) -> None:
+        self.sessions(7)
+        self.make_stale()
+        self.assertTrue(self.pass_())
+        newest = self.attempts[0]
+        self.reader.execute("UPDATE usage_runs SET reading = 0 WHERE id = ?", (newest,))
+        self.clock.now += usage_reread.WAITING_SECONDS
+        self.assertTrue(self.pass_())
+        self.assertEqual(newest, self.attempts[3])
+
     def slow_discovery(self) -> None:
         """Only history's discovery costs more than a pass, every time."""
 
         real = usage_collect.Finder.targets
 
-        def slow(finder, moved):
+        def slow(finder, moved, **options):
             if finder is not self.history.collector.finder:
                 self.clock.now += BUDGET + 0.1
-            yield from real(finder, moved)
+            yield from real(finder, moved, **options)
 
         patch = mock.patch.object(usage_collect.Finder, "targets", slow)
         patch.start()

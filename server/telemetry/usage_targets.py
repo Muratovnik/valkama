@@ -30,6 +30,10 @@ until it is heard from again, nothing of it is even looked at. A thread of no se
 settled the same way until a file of it changes. That is kept in memory, so the first
 whole pass after a start looks at everything once. A pass that ran out of time in the
 middle of a session has settled nothing, whatever it had read of it.
+
+A client that was killed says no end, so its session stays open in the store. One not
+heard from for `QUIET_SECONDS` is settled as an ended one is, but its files are looked at
+again every `QUIET_LOOK_SECONDS`, in case the client writes on and says nothing.
 """
 
 from __future__ import annotations
@@ -44,7 +48,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import sessions, transcript_roots, transcripts
+from .. import sessions, transcript_roots, transcripts, utc
 from ..executions.drivers import claude_transcript, codex_transcript
 from ..hooks.normalize import normalize_path
 from ..ops import configuration
@@ -56,6 +60,10 @@ CLAUDE = "claude"
 _HEAD_BYTES = 256 * 1024
 #: A file stamp cannot reveal a new sibling. Bound the time between directory walks.
 WALK_SECONDS = 60.0
+#: An open session not heard from for this long is no longer looked at in every pass.
+QUIET_SECONDS = 24 * 3600.0
+#: How often such a session's files are looked at all the same.
+QUIET_LOOK_SECONDS = 600.0
 CLAUDE_ROOT = "claude_session_root"
 CODEX_ROOT = "codex_rollout_root"
 _SESSIONS = "sessions"
@@ -349,20 +357,23 @@ class Finder:
             children.setdefault(owner, [])
             if owner != thread:
                 children[owner].append(thread)
+        quiet_before = utc.seconds(utc.now() - dt.timedelta(seconds=QUIET_SECONDS))
+        look = int(time.monotonic() // QUIET_LOOK_SECONDS)
         for row in rows:
             session, client = str(row["id"]), sessions.client_family(row["client"])
             if selected is not None and session not in selected:
                 continue
             agents = selected[session] if selected is not None else None
+            is_open = row["status"] == "active"
+            still = not is_open or str(row["last_seen"]) < quiet_before
             # A settled session can gain a child or move to archived_sessions
             # without a new event in the store.
             seen = (
                 row["status"],
                 row["last_seen"],
                 row["transcript_path"],
-                walk.family(session, children)
-                if client == CODEX and row["status"] != "active"
-                else (),
+                walk.family(session, children) if client == CODEX and still else (),
+                look if is_open else None,
             )
             if selected is None and self._settled.get(session) == seen:
                 continue
@@ -387,7 +398,7 @@ class Finder:
                             yield target
             else:
                 continue
-            if selected is None and row["status"] != "active" and session not in moved:
+            if selected is None and still and session not in moved:
                 self._settled[session] = seen
         for owner in sorted(children):
             if owner in known or (selected is not None and owner not in selected):
