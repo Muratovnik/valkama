@@ -40,7 +40,7 @@ async function openRename(page: Page, width: number, newer = false) {
     }),
   )
   const card = page.locator('.drawer')
-  const trigger = card.getByRole('button', { name: 'Rename work item…', exact: true })
+  const trigger = card.getByRole('button', { name: 'Rename work item', exact: true })
   await trigger.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Rename work item' })
   return {

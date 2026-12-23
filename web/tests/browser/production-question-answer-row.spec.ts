@@ -135,17 +135,17 @@ for (const locale of ['ru', 'en'] as const)
 const PROPOSED = {
   en: {
     later: 'Approve: put off until February 1, 2099',
-    drop: 'Approve: don’t do (3)…',
+    drop: 'Approve: don’t do (3)',
     do: 'Do',
-    otherDay: 'Another date…',
+    otherDay: 'Another date',
     dropNow: 'Don’t do (3)',
     waits: 'The goal waits with the ticked findings until February 1, 2099.',
   },
   ru: {
     later: 'Одобрить: отложить до 1 февраля 2099',
-    drop: 'Одобрить: не делать (3)…',
+    drop: 'Одобрить: не делать (3)',
     do: 'Делать',
-    otherDay: 'Другой срок…',
+    otherDay: 'Другой срок',
     dropNow: 'Не делать (3)',
     waits: 'Цель с отмеченными находками будет ждать до 1 февраля 2099.',
   },

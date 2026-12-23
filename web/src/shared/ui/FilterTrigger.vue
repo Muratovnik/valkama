@@ -23,6 +23,8 @@ const props = withDefaults(
 const emit = defineEmits<{ clear: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
+/** The button's gap parts the word and the number for the eye, and this for whoever reads it. */
+const BETWEEN = ' '
 const pending = computed(() => (props.dirty ? t('workItem.filter.pending') : undefined))
 const name = computed(() =>
   props.count
@@ -39,7 +41,7 @@ function clear() {
 }
 </script>
 <template>
-  <span class="filter-entry">
+  <span class="filter-entry reach-compact-row">
     <VButton
       ref="trigger"
       v-tooltip.name="hint"
@@ -49,6 +51,7 @@ function clear() {
       :aria-label="name"
       :aria-description="pending"
       :aria-expanded="open"
+      reach
       @click="open = true"
     >
       <VIcon
@@ -59,7 +62,7 @@ function clear() {
       <span
         v-if="count"
         class="filter-count"
-        >{{ count }}</span
+        >{{ BETWEEN }}{{ count }}</span
       >
       <span
         v-if="dirty"
@@ -113,3 +116,5 @@ function clear() {
   font: var(--font-detail);
 }
 </style>
+
+<style scoped src="./reach.css"></style>

@@ -135,7 +135,7 @@ for (const width of [1280, 390] as const)
     expect(await top(line)).toBeLessThan(await top(one.locator('[data-request-answers]')))
     await expect(one.locator('[data-evidence]').first()).toBeHidden()
 
-    await one.getByRole('button', { name: 'Return to work…', exact: true }).click()
+    await one.getByRole('button', { name: 'Return to work', exact: true }).click()
     const field = one.getByRole('textbox', { name: 'What to fix', exact: true })
     await expect(field).toBeFocused()
     const send = one.getByRole('button', { name: 'Return to work', exact: true })

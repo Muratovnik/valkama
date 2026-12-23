@@ -45,7 +45,7 @@ test('the rail edits its own space without switching boards and creates separate
   await menu.press('ArrowDown')
   const configure = page.getByRole('menuitem', { name: WORDS.en.configureEntry })
   await expect(configure).toBeFocused()
-  await expect(page.getByRole('menuitem', { name: 'Add project…' })).toBeEnabled()
+  await expect(page.getByRole('menuitem', { name: 'Add project' })).toBeEnabled()
   await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeEnabled()
   await expect(page.getByRole('menuitem', { name: 'Move down' })).toBeEnabled()
   await expect(page.getByRole('menuitem', { name: 'Restore default order' })).toBeDisabled()
@@ -72,7 +72,7 @@ for (const size of SIZES) {
 
   const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
   const keep = size.lang === 'ru' ? 'Оставить' : 'Keep'
-  const addProject = size.lang === 'ru' ? 'Добавить проект…' : 'Add project…'
+  const addProject = size.lang === 'ru' ? 'Добавить проект…' : 'Add project'
 
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })

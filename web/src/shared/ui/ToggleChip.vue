@@ -78,8 +78,9 @@ const emit = defineEmits<{ toggle: [] }>()
   &[aria-pressed='true'] {
     background: var(--color-surface-active);
 
-    /* Said again as an outline, inside the box, so that a press moves nothing. */
-    &:not(.plain) {
+    /* Said again as an outline, inside the box, so that a press moves nothing; the keyboard's
+       ring takes its place while the chip has focus. */
+    &:not(.plain, :focus-visible) {
       outline: 1px solid var(--color-accent);
       outline-offset: -1px;
     }

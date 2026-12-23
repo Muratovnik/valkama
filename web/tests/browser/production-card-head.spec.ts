@@ -145,7 +145,7 @@ test('the state chip moves the item from the keyboard and says why the server re
   const chip = drawer.getByRole('combobox', { name: /^Состояние: В работе/u })
   await drawer.locator('[data-drawer-controls]').getByRole('button').last().focus()
   for (let step = 0; step < 4; step += 1) await page.keyboard.press('Tab')
-  await expect(drawer.getByRole('button', { name: 'Переименовать задачу…' })).toBeFocused()
+  await expect(drawer.getByRole('button', { name: 'Переименовать задачу' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(drawer.getByRole('combobox', { name: /^Приоритет/u })).toBeFocused()
   await page.keyboard.press('Tab')

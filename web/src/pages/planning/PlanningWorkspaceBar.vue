@@ -13,7 +13,7 @@
  * besides the filter, how much a filtered list lets through where no column or bar of the stage
  * counts it (`countsOnStage`), and what cannot be done here. The counts are always read out.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { TriageCount } from '@/pages/planning/composables/usePlanningCensus.ts'
@@ -183,10 +183,13 @@ const {
 )
 
 /** A value of the search's menu. Days of the reader's own are set in the panel, which opens. */
-function pick(...args: Parameters<typeof work.pick>) {
-  const previous = filter.value.closed?.period
+async function pick(...args: Parameters<typeof work.pick>) {
+  const custom = () => filter.value.closed?.period === 'custom'
+  const was = custom()
   work.pick(...args)
-  if (previous !== 'custom' && filter.value.closed?.period === 'custom') panelOpen.value = true
+  // The host keeps the filter in the address, and hands it back a turn later.
+  await nextTick()
+  if (!was && custom()) panelOpen.value = true
 }
 defineExpose({ focusField, panelOpen })
 </script>
@@ -311,6 +314,7 @@ defineExpose({ focusField, panelOpen })
         size="compact"
         variant="ghost"
         class="workspace-reveal"
+        reach
         :aria-description="t('workItem.revealFirst')"
         data-hint-jump
         @click="emit('reveal')"
@@ -356,9 +360,8 @@ defineExpose({ focusField, panelOpen })
 
 <style scoped>
 /* One grammar across every module: what is looked for on the left, where the eye
-   starts, and the one primary action on the right. The head is the anchor for the menu below the filters. */
+   starts, and the one primary action on the right. */
 .workspace-head {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -366,8 +369,10 @@ defineExpose({ focusField, panelOpen })
 }
 
 /* One row of one height that never wraps where it has room: the search field
-   gives up width before anything else does. */
+   gives up width before anything else does. The search's menu hangs from this row and not from
+   the line under it, which comes and goes as values are picked and would carry the menu along. */
 .workspace-tools {
+  position: relative;
   display: flex;
   gap: var(--space-3);
   align-items: center;

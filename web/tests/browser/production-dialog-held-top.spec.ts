@@ -41,7 +41,7 @@ const WORDS = {
     putOff: 'Put off',
     why: 'Why it waits',
     more: 'More',
-    split: 'Split off a part…',
+    split: 'Split off a part',
     splitTitle: 'Split off a part',
     name: 'Title',
     create: 'Create',

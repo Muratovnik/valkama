@@ -63,21 +63,21 @@ const QUESTIONS = {
 const WORDS: Record<Locale, Record<keyof typeof QUESTIONS, { answers: string[]; ask: string }>> = {
   ru: {
     cancel: {
-      answers: ['Одобрить: отменить (2)…', 'Не отменять'],
+      answers: ['Одобрить: отменить (2)', 'Не отменять'],
       ask: 'Агент просит отменить эту работу, заведённую вне его собственной.',
     },
     return: {
-      answers: ['Взять в работу', 'Отложить снова…', 'Не делать…'],
+      answers: ['Взять в работу', 'Отложить снова', 'Не делать'],
       ask: 'Отложено до 3 новых комментариев, и они появились. Что делать дальше?',
     },
   },
   en: {
     cancel: {
-      answers: ['Approve: cancel (2)…', 'Don’t cancel'],
+      answers: ['Approve: cancel (2)', 'Don’t cancel'],
       ask: 'An agent asks to cancel this work, filed outside its own.',
     },
     return: {
-      answers: ['Take it on', 'Put off again…', 'Don’t do…'],
+      answers: ['Take it on', 'Put off again', 'Don’t do'],
       ask: 'Put off until 3 new comments, and they have come. What next?',
     },
   },

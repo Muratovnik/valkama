@@ -421,7 +421,7 @@ const SPLIT = {
   },
   'en-US': {
     more: 'More',
-    entry: 'Split off a part…',
+    entry: 'Split off a part',
     dialog: 'Split off a part',
     name: 'Title',
     create: 'Create',

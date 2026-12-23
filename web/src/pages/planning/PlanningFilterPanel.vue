@@ -53,23 +53,25 @@ const nameOf = (id: string) => {
 const quick = computed(() => ({
   name: t('workItem.filter.quick'),
   search: undefined,
+  /** A press takes a condition in and out, which its outline says. */
+  hint: undefined,
   turn: (key: string) => work.turn(key, null),
   values: () => ({ rows: work.source.conditions?.()?.rows ?? [] }),
 }))
 const groups = computed(() => [
   quick.value,
   ...work.source.facets().flatMap(({ id, name }) => {
-    const turn = (key: string) => work.turn(key, id)
+    const turned = { hint: work.turnHint, turn: (key: string) => work.turn(key, id) }
     if (id === 'goal')
       return (['goal', 'stage'] as const).map((kind) => ({
         name: t(`workItem.kind.${kind}`),
         search: t(`workItem.filter.names.${kind}`),
-        turn,
+        ...turned,
         values: (): ReturnType<typeof work.source.values> => ({
           rows: containers.value.filter((row) => stages.value.has(row.key) === (kind === 'stage')),
         }),
       }))
-    return [{ name, search: nameOf(id), turn, values: () => work.source.values(id) }]
+    return [{ name, search: nameOf(id), ...turned, values: () => work.source.values(id) }]
   }),
 ])
 </script>
@@ -90,7 +92,7 @@ const groups = computed(() => [
       v-for="group in groups"
       :key="group.name"
       :name="group.name"
-      :press-hint="work.turnHint"
+      :press-hint="group.hint"
       :search="group.search"
       :values="group.values"
       @pick="group.turn"

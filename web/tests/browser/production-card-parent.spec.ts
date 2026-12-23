@@ -84,7 +84,7 @@ async function openMove(page: Page, width: number, newer = false) {
   )
   const card = page.locator('.drawer')
   await card.getByRole('tab', { name: 'Relations', exact: true }).click()
-  const trigger = card.getByRole('button', { name: 'Move to goal or stage…', exact: true })
+  const trigger = card.getByRole('button', { name: 'Move to goal or stage', exact: true })
   await trigger.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Move to goal or stage' })
   return {

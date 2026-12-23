@@ -250,6 +250,11 @@ const NO_VALUE = undefined
 
   .option-group-head {
     bottom: calc(-1 * var(--space-1));
+  }
+
+  /* The air over a group goes with its box, so its head keeps it. The first group has none: the
+     choice comes with the second label picked, and moved every row down as it did. */
+  .option-group + & .option-group-head {
     margin-top: var(--space-1);
   }
 }

@@ -342,10 +342,6 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 
   /* The icons are a group of their own, a step further from the filters and the action. */
   margin-inline: var(--space-2);
-
-  &.reach-compact-row {
-    gap: var(--space-1);
-  }
 }
 
 /* Sort is the middle of the three icons. */

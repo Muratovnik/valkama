@@ -33,22 +33,22 @@ const POLL = 30_000
 const KINDS = [
   {
     prompt: 'The review question',
-    answers: ['Accept the result', 'Return to work…'],
+    answers: ['Accept the result', 'Return to work'],
     shows: 'The task has no outcome written.',
   },
   {
     prompt: 'The triage question',
-    answers: ['Approve: do (3)', 'Put off…', 'Don’t do…'],
+    answers: ['Approve: do (3)', 'Put off', 'Don’t do'],
     shows: 'MAIN-311',
   },
   {
     prompt: 'The goal question',
-    answers: ['Approve: do', 'Put off…', 'Don’t do…'],
+    answers: ['Approve: do', 'Put off', 'Don’t do'],
     shows: 'Open work under it: 0',
   },
   {
     prompt: 'The task question',
-    answers: ['Approve: do', 'Put off…', 'Keep out of the goal', ''],
+    answers: ['Approve: do', 'Put off', 'Keep out of the goal', ''],
     shows: 'Deliver the exact project vertical slice.',
   },
   {
@@ -58,7 +58,7 @@ const KINDS = [
   },
   {
     prompt: 'The cancel question',
-    answers: ['Approve: cancel (2)…', 'Don’t cancel'],
+    answers: ['Approve: cancel (2)', 'Don’t cancel'],
     shows: 'MAIN-301',
   },
   {
@@ -68,7 +68,7 @@ const KINDS = [
   },
   {
     prompt: 'The return question',
-    answers: ['Take it on', 'Put off again…', 'Don’t do…'],
+    answers: ['Take it on', 'Put off again', 'Don’t do'],
     shows: '',
   },
 ]
@@ -122,7 +122,7 @@ for (const width of WIDTHS) {
     await inboxTab(section, 'answer').click()
     const cancel = await show('The cancel question')
     await page.mouse.move(0, 0)
-    await cancel.getByRole('button', { name: 'Approve: cancel (2)…', exact: true }).click()
+    await cancel.getByRole('button', { name: 'Approve: cancel (2)', exact: true }).click()
     await expect(cancel.getByRole('alert')).toHaveText(
       'Confirm “Cancel (2)”: this work and the work listed above are cancelled.',
     )
@@ -138,7 +138,7 @@ for (const width of WIDTHS) {
     const { requests, show } = await openKinds(page, [byDay, byCard, byBoth], width)
 
     const day = await show('Put off by a day')
-    await day.getByRole('button', { name: 'Put off again…', exact: true }).click()
+    await day.getByRole('button', { name: 'Put off again', exact: true }).click()
     const putOff = day.getByRole('button', { name: 'Put off', exact: true })
     await expect(putOff).toBeDisabled()
     await expect(putOff).toHaveAccessibleDescription(
@@ -148,7 +148,7 @@ for (const width of WIDTHS) {
     await putOff.click()
 
     const card = await show('Put off by a card')
-    await card.getByRole('button', { name: 'Put off…', exact: true }).click()
+    await card.getByRole('button', { name: 'Put off', exact: true }).click()
     const combo = card.getByRole('combobox', { name: 'Until a card closes' })
     await combo.click()
     await combo.pressSequentially('tray')
@@ -160,7 +160,7 @@ for (const width of WIDTHS) {
     await card.getByRole('button', { name: 'Put off', exact: true }).click()
 
     const both = await show('Put off by comments')
-    await both.getByRole('button', { name: 'Put off again…', exact: true }).click()
+    await both.getByRole('button', { name: 'Put off again', exact: true }).click()
     await both.getByLabel('New comments').fill('3')
     await expect(both.locator('[data-until="either"]')).toHaveCount(0)
     await both.getByLabel('Until a day').fill('2099-03-01')
@@ -241,7 +241,7 @@ for (const width of WIDTHS) {
     const withdrawn = ofPurpose('goal', { prompt: 'Withdrawn by a close' })
     const { requests, show } = await openKinds(page, [withdrawn, ofPurpose('review')], width)
     const one = await show('Withdrawn by a close')
-    await one.getByRole('button', { name: 'Put off…', exact: true }).click()
+    await one.getByRole('button', { name: 'Put off', exact: true }).click()
     await one.getByLabel('Until a day').fill('2099-03-01')
 
     requests.settle(withdrawn.request.request_id, {
@@ -404,12 +404,12 @@ const GOAL_WORDS = {
   en: {
     inGoal: 'Its goal',
     conditions: 'Conditions of the goal',
-    answers: ['Approve: do', 'Put off…', 'Keep out of the goal', ''],
+    answers: ['Approve: do', 'Put off', 'Keep out of the goal', ''],
   },
   ru: {
     inGoal: 'Её цель',
     conditions: 'Условия цели',
-    answers: ['Одобрить: делать', 'Отложить…', 'Не оставлять в цели', ''],
+    answers: ['Одобрить: делать', 'Отложить', 'Не оставлять в цели', ''],
   },
 } as const
 
