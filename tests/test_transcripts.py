@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -559,6 +560,185 @@ class SilentSessionTests(ArchiveCase):
             "SELECT julianday(?) - julianday('now')", (found["oldest_pending"],)
         ).fetchone()[0]
         self.assertAlmostEqual(transcripts.QUIET_DAYS, age, places=1)
+
+
+class OutgrownCopyTests(ArchiveCase):
+    """A client writes on in a subagent's transcript after the stop it was copied at."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.first = synthetic(4)
+        self.whole = self.first + synthetic(3, marker="after the stop")
+        self.source = self.transcript(f"agent-{AGENT}.jsonl", self.first)
+        self.stop()
+        (row,) = self.rows()
+        self.short = row["archive_path"]
+
+    def stop(self) -> None:
+        self.deliver("subagent-stop", agent_id=AGENT, agent_transcript_path=self.source)
+
+    def write(self, data: bytes, *, settled: bool = True) -> None:
+        self.transcript(f"agent-{AGENT}.jsonl", data)
+        if settled:
+            self.age(self.source, transcripts.SETTLED_SECONDS + 60)
+
+    def age(self, path: str, seconds: float) -> None:
+        moment = time.time() - seconds
+        os.utime(path, (moment, moment))
+
+    def copies(self) -> list[bytes]:
+        """What the copies that a current row names hold; no other file may be there."""
+
+        named = sorted(transcripts.current(self.conn))
+        self.assertEqual(named, self.files())
+        return [self.read_copy(path) for path in named]
+
+    def purge(self) -> transcripts.PurgeResult:
+        return transcripts.purge_on_request(self.conn, sessions=[SESSION], root=self.root)
+
+    def once_after(self, name: str, act: Callable[[], object]) -> mock._patch:
+        """Have `act` happen, once, as soon as the module's function `name` has returned."""
+
+        real, waiting = getattr(transcripts, name), [act]
+
+        def called(*args: object, **options: object) -> object:
+            answer = real(*args, **options)
+            if waiting:
+                waiting.pop()()
+            return answer
+
+        return mock.patch.object(transcripts, name, called)
+
+    def test_the_whole_transcript_takes_the_place_of_the_short_copy_once(self) -> None:
+        self.write(self.whole)
+        self.assertEqual(transcripts.SweepResult(replaced=1), self.sweep())
+        self.assertEqual([self.whole], self.copies())
+        (gone,) = self.rows(transcripts.PURGED)
+        self.assertEqual((self.short, transcripts.REPLACED), (gone["archive_path"], gone["reason"]))
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+        self.assertEqual(2, len(self.rows()))
+
+    def test_a_transcript_written_a_moment_ago_is_left_to_settle(self) -> None:
+        self.write(self.whole, settled=False)
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+        self.assertEqual([self.first], self.copies())
+
+    def test_a_rewritten_transcript_does_not_cost_the_copy_it_no_longer_begins_with(self) -> None:
+        rewritten = synthetic(30, marker="rewritten")
+        self.write(rewritten)
+        self.assertEqual(1, self.sweep().replaced)
+        self.assertCountEqual([self.first, rewritten], self.copies())
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+
+    def test_a_shorter_or_deleted_transcript_leaves_the_copy(self) -> None:
+        self.write(self.first[:10])
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+        os.remove(self.source)
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+        self.assertEqual([self.first], self.copies())
+
+    def test_a_death_before_the_rows_leaves_the_short_copy(self) -> None:
+        self.write(self.whole)
+        for step, target in (
+            ("writing", (transcripts.os, "fsync")),
+            ("renaming", (transcripts.atomic_files, "replace_when_free")),
+            ("recording", (transcripts, "_append")),
+        ):
+            with (
+                self.subTest(step=step),
+                mock.patch.object(*target, side_effect=KeyboardInterrupt),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                self.sweep()
+            self.assertEqual([self.short], list(transcripts.current(self.conn)))
+            self.assertEqual(self.first, self.read_copy(self.short))
+        self.assertEqual(1, self.sweep().replaced)
+        self.assertEqual([self.whole], self.copies())
+
+    def test_a_death_after_the_rows_leaves_the_whole_copy(self) -> None:
+        self.write(self.whole)
+        with (
+            mock.patch.object(transcripts, "_discard", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.sweep()
+        (path,) = transcripts.current(self.conn)
+        self.assertEqual(self.whole, self.read_copy(path))
+        self.assertIn(self.short, self.files())
+        self.age(
+            os.path.join(self.root, *self.short.split("/")), transcripts.ORPHAN_GRACE_SECONDS + 60
+        )
+        self.assertEqual(transcripts.SweepResult(orphans=1), self.sweep())
+        self.assertEqual([self.whole], self.copies())
+
+    def test_two_sweeps_at_once_replace_a_copy_once(self) -> None:
+        self.write(self.whole)
+        with self.once_after("copy", lambda: self.assertEqual(1, self.sweep().replaced)):
+            self.assertEqual(0, self.sweep().replaced)
+        self.assertEqual([self.whole], self.copies())
+        self.assertEqual(2, len(self.rows()))
+
+    def test_nothing_brings_back_what_a_person_asked_to_delete(self) -> None:
+        self.assertEqual(1, self.purge().files)
+        self.write(self.whole)
+        main = self.transcript("session.jsonl", self.whole)
+        for name, act in (
+            ("the transcript grew", lambda: None),
+            ("the subagent stopped again", self.stop),
+            ("the session ended", lambda: self.deliver("session-end", transcript_path=main)),
+        ):
+            with self.subTest(name):
+                act()
+                self.assertEqual([], transcripts.pending(self.conn))
+                self.assertEqual(transcripts.SweepResult(), self.sweep())
+                self.assertEqual([], self.files())
+
+    def test_a_request_made_while_a_short_copy_is_replaced_wins(self) -> None:
+        self.write(self.whole)
+        with self.once_after("copy", self.purge):
+            self.assertEqual(0, self.sweep().replaced)
+        self.assertEqual([], self.copies())
+
+    def test_a_request_made_while_the_hook_copies_wins(self) -> None:
+        self.write(self.whole)
+        with self.once_after("copy", self.purge):
+            self.stop()
+        self.assertEqual([], self.copies())
+
+    def test_a_request_made_while_an_owed_copy_is_made_wins(self) -> None:
+        self.write(self.whole)
+        with mock.patch.object(transcripts, "HOOK_MAX_BYTES", 0):
+            self.stop()
+        with self.once_after("copy", self.purge):
+            self.assertEqual(0, self.sweep().archived)
+        self.assertEqual([], self.copies())
+
+    def test_a_copy_recorded_while_the_request_is_carried_out_goes_too(self) -> None:
+        self.write(self.whole)
+        with self.once_after("current", self.sweep):
+            self.purge()
+        self.assertEqual([], self.copies())
+
+    def test_a_request_made_before_the_store_heard_of_the_session_holds(self) -> None:
+        transcripts.purge_on_request(self.conn, sessions=[OTHER], root=self.root)
+        self.deliver(
+            "session-end",
+            session_id=OTHER,
+            transcript_path=self.transcript("other.jsonl", self.whole),
+        )
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+        self.assertEqual([self.first], self.copies())
+
+    def test_a_copy_a_dead_process_left_after_the_request_is_removed(self) -> None:
+        self.purge()
+        folder = os.path.join(self.root, SESSION)
+        os.makedirs(folder)
+        left = os.path.join(folder, "main-0123456789abcdef.jsonl")
+        with open(left, "wb") as handle:
+            handle.write(self.whole)
+        self.age(left, transcripts.ORPHAN_GRACE_SECONDS + 60)
+        self.assertEqual(1, self.sweep().orphans)
+        self.assertEqual([], self.files())
 
 
 class RetentionTests(ArchiveCase):

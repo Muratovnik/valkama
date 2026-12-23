@@ -1753,6 +1753,18 @@ server answers its first request while a large copy is still under way. A
 process that ends mid-copy leaves a `*.partial`, which a later sweep removes,
 and the copy stays owed.
 
+### A subagent's transcript that grew after its copy
+
+Claude Code goes on writing a subagent's transcript after `subagent_stop`: the
+report on that hook, and everything a subagent woken again does if it sends no
+new stop. The sweep therefore compares the size of each subagent's newest copy
+with its transcript, while the client still has it. A transcript that is longer
+and has not been written for an hour (`SETTLED_SECONDS`) is copied again. The new
+copy is in place before one transaction records it and, when it begins with all of
+the short one, the purge of the short one with `reason` `replaced`; the short file
+is deleted last. A transcript the client rewrote keeps both copies. The hook takes
+no part in this, and a sweep with nothing to replace reads no transcript.
+
 ### Compression on disk
 
 On Windows the listener on the configured port has the file system compress each
@@ -1797,7 +1809,8 @@ The sweep removes a copy by appending a `transcript_purged` row (with
 deleting the file. The sweep deletes only two other kinds of file, once they
 are more than ten minutes old: a copy whose newest row is its
 `transcript_purged` (a crash came between the row and the delete), and an
-abandoned `*.partial`. A copy that no row names at all is never deleted. A store
+abandoned `*.partial`. A copy that no row names is deleted only in the folder of
+a session whose copies a person asked to delete. Anywhere else it stays: a store
 restored from a snapshot older than its archive, or another store in the same
 directory, has no rows for files that may be the only copies left: the sweep
 records such a file when an owed end matches its name and content, and
@@ -1825,8 +1838,15 @@ The purge takes each current copy of those sessions the way retention does: a
 named session's folder that no row names is deleted too, with its own purge
 row. A copy still owed for such a session, or one its silence would owe later, is
 settled with a `transcript_archived` row without a file and with `reason`
-`on-request`, so no later sweep makes it. Items that refer to the session do not keep its copies:
+`on-request`. Items that refer to the session do not keep its copies:
 the command counts the distinct open ones and says so.
+
+The deletion holds from then on. A transcript only grows, so a later copy would
+hold the deleted content again: once a session has a row with `reason`
+`on-request`, neither the hook nor the sweep copies its transcript or any of its
+subagents', whatever ends or grows later, and a copy under way at that moment is
+deleted instead of recorded. A session given by name gets such a row even when
+there is nothing to delete yet.
 
 The output is counts only -- sessions, files, bytes, copies owed, open items --
 because another session's id or a transcript's path is itself personal data.
