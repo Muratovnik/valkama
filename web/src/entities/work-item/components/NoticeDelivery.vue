@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * What is known of an entry's way to an agent's session: folded, one line per recipient. A
- * failed queue attempt stands outside the fold, since the person has something to do about
- * it. A recipient nothing confirms (`unconfirmed`, from `noticeRecipients.ts`) is said in the
+ * failed queue attempt and a wake the hourly limit held back stand outside the fold, since
+ * they decide whether to do anything about it. A recipient nothing confirms (`unconfirmed`, from `noticeRecipients.ts`) is said in the
  * fold's own words, so it is told apart from an entry meant for nobody, which shows nothing.
  */
 import { computed } from 'vue'
@@ -15,12 +15,16 @@ import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ receipts?: NoticeReceipt[]; unconfirmed?: NoticeRecipient[] }>()
 const { t, d } = useI18n()
+/** What to do about a state that stands outside the fold. */
+const ACTIONS: Partial<Record<NoticeReceipt['state'], string>> = {
+  queue_failed: 'share',
+  queue_uncertain: 'check',
+  wake_limit: 'limited',
+}
 const issues = computed(() =>
   props.receipts?.flatMap((receipt) => {
-    const failed = receipt.state === 'queue_failed'
-    if (!failed && receipt.state !== 'queue_uncertain') return []
-    const action = failed ? t('workItem.noticeDelivery.share') : t('workItem.noticeDelivery.check')
-    return [{ receipt, action }]
+    const action = ACTIONS[receipt.state]
+    return action ? [{ receipt, action: t(`workItem.noticeDelivery.${action}`) }] : []
   }),
 )
 const summary = computed(() => {

@@ -69,6 +69,22 @@ describe('notification delivery on a work item', () => {
   )
 
   it.each([
+    ['en', 'Waits for the recipient’s next action: the hourly wake limit is spent'],
+    ['ru', 'Ждёт следующего действия адресата: исчерпан часовой лимит пробуждений'],
+  ] as const)('says without a press that the wake limit is spent, in %s', (locale, words) => {
+    i18n.global.locale.value = locale
+    const card = mount(NoticeDelivery, {
+      global: { plugins: [i18n] },
+      props: { receipts: [{ ...receipt, client: 'claude', state: 'wake_limit' }] },
+    })
+    const said = card.findAll('[role="status"]')
+    expect(said).toHaveLength(1)
+    expect(said[0]?.text()).toContain(words)
+    expect(said[0]?.text()).toContain('MAIN-42 · Claude')
+    card.unmount()
+  })
+
+  it.each([
     [
       'en',
       'Notification delivery: not confirmed',

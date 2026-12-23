@@ -1,4 +1,4 @@
-"""Per-recipient evidence for messages selected for a wake or written to a client hook."""
+"""Per-recipient evidence for messages selected for a wake, held back or written to a client hook."""
 
 from __future__ import annotations
 
@@ -16,11 +16,12 @@ from . import marks
 
 # A late queue result cannot replace evidence from the receiving hook.
 _PRIORITY = {
-    "queue_failed": 0,
-    "queue_uncertain": 1,
-    "queued": 2,
-    "hook_excerpt": 3,
-    "hook_output": 4,
+    "wake_limit": 0,
+    "queue_failed": 1,
+    "queue_uncertain": 2,
+    "queued": 3,
+    "hook_excerpt": 4,
+    "hook_output": 5,
 }
 _REFERENCE = re.compile(r"[A-Z][A-Z0-9]{1,7}-[1-9][0-9]{0,8}")
 

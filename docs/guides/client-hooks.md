@@ -119,7 +119,9 @@ Each entry identifies the receiving session and agent, the target item and the t
 A confirmed hook output means the client hook wrote that entry; a long entry can be
 marked as an excerpt. A Codex queue result records the earlier wake attempt.
 Below an entry whose notice failed to reach the queue, or may have failed, a line says
-so without opening the section.
+so without opening the section. So does a line below another agent's entry that asked for
+the session past [six wakes an hour](../hook-contract.md#when-another-sessions-news-wakes):
+it waits for that session's next action. Your own entries are never held back this way.
 
 While the work item is open, the section's title says **not confirmed** when an entry was
 meant for a session and Valkama has no record of handing it over. That covers your comment

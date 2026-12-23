@@ -15,6 +15,8 @@ export const noticeDeliveryMessages = {
     hook_excerpt: 'Excerpt included in client hook output',
     queued: 'Notification accepted by the queue',
     queue_uncertain: 'It is unclear whether the queue accepted the notification',
+    wake_limit: 'Waits for the recipient’s next action: the hourly wake limit is spent',
+    limited: 'The entry will not wake this session later. No need to submit it again.',
     queue_failed: 'Could not queue the notification',
     share: 'Share the work item link in this session. No need to submit the entry again.',
     check: 'First refresh the card and check the queue in this session. Do not resubmit the entry.',
@@ -30,6 +32,8 @@ export const noticeDeliveryMessages = {
     hook_excerpt: 'В выводе хука клиента есть фрагмент записи',
     queued: 'Уведомление принято в очередь',
     queue_uncertain: 'Неизвестно, попало ли уведомление в очередь',
+    wake_limit: 'Ждёт следующего действия адресата: исчерпан часовой лимит пробуждений',
+    limited: 'Позже эта запись сессию не разбудит. Повторять её не нужно.',
     queue_failed: 'Не удалось добавить уведомление в очередь',
     share: 'Передайте ссылку на задачу в эту сессию. Повторять запись не нужно.',
     check:
