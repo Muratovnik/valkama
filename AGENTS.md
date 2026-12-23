@@ -285,21 +285,34 @@ in the list below verifies that the committed bundle is reproducible.
 python -m ruff check .
 python -m ruff format --check .
 python tests/commit_subjects.py
-./.github/relkit.ps1 audit --history
 typos
+lint-imports --cache-dir .cache/import-linter
 vulture server tests valkama.py vulture_whitelist.py --min-confidence 60
 mypy
-lint-imports --cache-dir .cache/import-linter
+cd desktop
+npm test
+cd ../web
+npm run check:tokens
+npm run lint:dup
+npm run lint:dead
+npm run check:ui-system
+npm run typecheck
+npm run lint
+cd ..
 semgrep scan --config p/python --config p/security-audit --metrics off --error --strict --timeout 30 server valkama.py
+./.github/relkit.ps1 audit --history
 python tests/parallel.py --coverage
 python -m coverage report
 python windows/release.py coverage-margin
 cd web
-npm test
+npm run test:unit
 npm run build
-cd ../desktop
-npm test
 ```
+
+The quick gates come first and the long ones start at the history audit. When a
+quick one fails, fix it before you start a long one: the fix is a commit, and a
+commit needs a history audit of its own. The web lines before the audit and
+`npm run test:unit` are what `npm test` runs in `web/`.
 
 `tests/parallel.py` runs every test module in a process of its own, several at
 once, and sums their results into one unittest verdict. The same suite in one

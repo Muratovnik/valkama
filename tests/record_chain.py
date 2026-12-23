@@ -42,7 +42,8 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   `web/dist`, and every file a source there names. An untouched, passed `npm test`
   in `web/` covers the `npm run NAME` steps its `test` script runs, expanded
   through the scripts those run, so a touched one of them needs no record of its
-  own. A newer passed `test:unit:files` step can carry a touched selection when
+  own. The other way round, an untouched pass of every script `test` names, which
+  is how the gates run them, covers a touched `npm test`. A newer passed `test:unit:files` step can carry a touched selection when
   it names every one of those literal test files and has no filtering options;
 - the browser suite (`test:browser`, `playwright`) reads, spec by spec, the spec
   and the modules of `web/tests` it reaches by name (`SpecReach`), and for every
@@ -643,18 +644,27 @@ def _npm_runs(script: str) -> list[str]:
     return names
 
 
-def _test_expansion(top: str) -> frozenset[str]:
-    """The scripts `npm test` runs in the checked tree's `web/`, each expanded through its own script."""
+def _web_scripts(top: str) -> dict[str, object]:
+    """The scripts of the checked tree's `web/`, none when it has no `test` among them."""
 
     try:
         package = json.loads((Path(top) / "web" / "package.json").read_text(encoding="utf-8"))
     except OSError, ValueError:
-        return frozenset()
+        return {}
     scripts = package.get("scripts") if isinstance(package, dict) else None
     if not isinstance(scripts, dict) or not isinstance(scripts.get("test"), str):
+        return {}
+    return scripts
+
+
+def _test_expansion(top: str) -> frozenset[str]:
+    """The scripts `npm test` runs in the checked tree's `web/`, each expanded through its own script."""
+
+    scripts = _web_scripts(top)
+    if not scripts:
         return frozenset()
     found: set[str] = set()
-    pending = _npm_runs(scripts["test"])
+    pending = _npm_runs(str(scripts["test"]))
     while pending:
         name = pending.pop()
         if name not in found:
@@ -668,13 +678,23 @@ def _test_expansion(top: str) -> frozenset[str]:
 def _tested_by_npm(
     plain: Sequence[tuple[Link, Mapping[str, object], tuple[object, ...], str | None]], top: str
 ) -> frozenset[str]:
-    """The web scripts an untouched, passed `npm test` in `web/` covers, none without such a step."""
+    """The web scripts the untouched, passed npm steps in `web/` cover beside themselves.
 
-    passed = any(
-        touched is None and key[0] == WEB and _npm_script(entry) == "test" and entry["exit"] == 0
+    A passed `npm test` covers what it runs. Passes of every script `test` names,
+    each run whole, cover `test`.
+    """
+
+    passed = {
+        tuple(_argv(entry)[1:])
         for _, entry, key, touched in plain
-    )
-    return _test_expansion(top) if passed else frozenset()
+        if touched is None and key[0] == WEB and _npm_script(entry) and entry["exit"] == 0
+    }
+    if any(words[0] == "test" or words[:2] == ("run", "test") for words in passed):
+        return _test_expansion(top)
+    parts = _npm_runs(str(_web_scripts(top).get("test", "")))
+    if parts and all(("run", name) in passed for name in parts):
+        return frozenset({"test"})
+    return frozenset()
 
 
 def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:

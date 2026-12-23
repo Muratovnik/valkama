@@ -172,8 +172,9 @@ class Stage:
     runs an npm stage there in its copy of the sources. `resource` is the kind
     of run the machine's heavy-process gate holds for the whole stage, as
     `.heavy-gate.toml` declares it: none for a light stage, nor for one such as
-    `npm test` whose command takes a lease for a part of itself. `runners` names
-    which runners run it.
+    `npm run lint` whose command takes a lease for a part of itself. `runners` names
+    which runners run it. `long` marks the stages both runners leave to the end,
+    after every quick one, and `gates` does not start them once a quick one failed.
     """
 
     name: str
@@ -184,6 +185,7 @@ class Stage:
     needs_history: bool = False
     resource: str | None = None
     runners: frozenset[str] = frozenset({GATES, CHECK})
+    long: bool = False
 
     @property
     def needs_modules(self) -> bool:
@@ -203,6 +205,11 @@ UNITTEST_PARALLEL = "unittest-parallel"
 #: commits, the subjects and the history audit, are the gates' alone, and so is the
 #: coverage margin, a number for the integrator to read, not a condition of a
 #: release.
+#: The quick stages, which catch what a merge breaks, come before the `long` ones:
+#: a type error of a merge once showed in minute 28, after the history audit and the
+#: suite, and its fix made another commit for both to read. Among the quick ones the
+#: slower come later. The web stages before the `long` ones and `web-test` are the
+#: scripts `npm test` runs in `web/`, each a stage of its own so that none runs twice.
 STAGES = (
     Stage("scope", "python", "python windows/release.py scope", runners=frozenset({CHECK})),
     Stage("web-ci", "web", "npm ci", "web", runners=frozenset({CHECK})),
@@ -217,32 +224,51 @@ STAGES = (
         needs_history=True,
         runners=frozenset({GATES}),
     ),
-    Stage("relkit", "python", "./.github/relkit.ps1 audit --history", runners=frozenset({GATES})),
     Stage("typos", "python", "typos"),
+    Stage("lint-imports", "python", "lint-imports --cache-dir .cache/import-linter"),
     Stage(
         "vulture",
         "python",
         "vulture server tests valkama.py vulture_whitelist.py --min-confidence 60",
     ),
     Stage("mypy", "python", "mypy"),
-    Stage("lint-imports", "python", "lint-imports --cache-dir .cache/import-linter"),
+    Stage("desktop-test", "desktop", "npm test", "desktop"),
+    Stage("web-tokens", "web", "npm run check:tokens", "web"),
+    Stage("web-lint-dup", "web", "npm run lint:dup", "web"),
+    Stage("web-lint-dead", "web", "npm run lint:dead", "web"),
+    Stage("web-ui-system", "web", "npm run check:ui-system", "web"),
+    Stage("web-typecheck", "web", "npm run typecheck", "web"),
+    Stage("web-lint", "web", "npm run lint", "web"),
     Stage(
         "semgrep",
         "python",
         "semgrep scan --config p/python --config p/security-audit --metrics off --error"
         " --strict --timeout 30 server valkama.py",
     ),
-    Stage("unittest", "python", "python tests/parallel.py --coverage", resource=UNITTEST_PARALLEL),
-    Stage("coverage", "python", "python -m coverage report"),
+    Stage(
+        "relkit",
+        "python",
+        "./.github/relkit.ps1 audit --history",
+        runners=frozenset({GATES}),
+        long=True,
+    ),
+    Stage(
+        "unittest",
+        "python",
+        "python tests/parallel.py --coverage",
+        resource=UNITTEST_PARALLEL,
+        long=True,
+    ),
+    Stage("coverage", "python", "python -m coverage report", long=True),
     Stage(
         "coverage-margin",
         "python",
         "python windows/release.py coverage-margin",
         runners=frozenset({GATES}),
+        long=True,
     ),
-    Stage("web-test", "web", "npm test", "web"),
-    Stage("web-build", "web", "npm run build", "web"),
-    Stage("desktop-test", "desktop", "npm test", "desktop"),
+    Stage("web-test", "web", "npm run test:unit", "web", long=True),
+    Stage("web-build", "web", "npm run build", "web", long=True),
 )
 
 
