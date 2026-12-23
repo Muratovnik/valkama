@@ -45,8 +45,10 @@
  * its answer, its fold and what it left unsent are this frame's, whatever its kind. Where the
  * listing says the question's space and project, its head says them.
  *
- * A write started elsewhere for several questions at once goes through `send`, with the draft
- * it fills and a right to move focus of its own, and is told how it ended.
+ * A write started elsewhere for several questions at once goes through `sendSeen`, with the draft
+ * it fills, a right to move focus of its own and the revision it was reviewed at, and is told how
+ * it ended; why it did not go is `refusal`. One refused with a list of other work to cancel is
+ * confirmed only here, beside that list (`asksList`).
  */
 import { computed, nextTick, provide, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -185,6 +187,7 @@ const {
   requiresRefresh,
   resolve,
   sendDisabled,
+  sendSeen,
   stepBack,
   supported,
   unchanged,
@@ -256,8 +259,6 @@ const kind = useKindAnswers({
 })
 const { asking, byAnswers, chooseDay, fixControl, laterControl, offered, sendPart } = kind
 const { press: pressAnswer, stepStands, writeToFix } = kind
-/** Writes what another place filled, for several questions at once, and says how it ended. */
-const send = (draft: RequestDraft, right: FocusRight) => resolve('answer', { draft, right })
 /**
  * The question stopped waiting, and focus moves only when it fell to the page, where what held
  * it went; a control that stays keeps the focus the person put on it. The person's own write or
@@ -399,15 +400,26 @@ function writeNote(note: string) {
 }
 const visibleRequest = computed(() => (waiting.value ? request.value.request_id : undefined))
 const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
-const holdsAnswer = computed(
-  () =>
-    uploading.value ||
-    answerBlocked.value ||
-    busy.value ||
-    requiresRefresh.value ||
-    listed.value !== null,
-)
-defineExpose({ takeFocus: focus, focusOutcome, holdsFocus, holdsAnswer, reveal, send, uploading })
+const holdsAnswer = computed(() => uploading.value || answerBlocked.value || busy.value)
+const asksList = computed(() => listed.value !== null)
+/** Why the last write did not go, for a place that names this question among others. */
+const refusal = computed(() => {
+  if (asksList.value) return t('requests.record.cancelsMore')
+  return error.value
+    ? [t(`requests.${error.value}Bare`), detail.value].filter(Boolean).join(' ')
+    : ''
+})
+defineExpose({
+  asksList,
+  takeFocus: focus,
+  focusOutcome,
+  holdsFocus,
+  holdsAnswer,
+  refusal,
+  reveal,
+  sendSeen,
+  uploading,
+})
 </script>
 
 <template>

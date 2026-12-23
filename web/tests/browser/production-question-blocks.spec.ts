@@ -5,8 +5,8 @@
  * «Review recommendations» chooses nothing until it is pressed and sends nothing until «Accept
  * N» is: its press lists, a line a block, the task, the block and the option that would be chosen,
  * says how many blocks no recommendation answers, and «Accept N» stands under the list. Each
- * block is written on its own, so one the server refuses keeps the option filled with the reason
- * in its foot while the ones that went fold. An answer and a read of the list that cross each
+ * block is written on its own, so one the server refuses stays in the list and keeps the option
+ * filled, the reason in both, while the ones that went fold. An answer and a read of the list that cross each
  * other leave every question once, the answered one answered and what the read brought new.
  */
 import { expect } from '@playwright/test'
@@ -43,6 +43,7 @@ const WORDS = {
     sentPart:
       'The server confirmed 2 of 3 on submission. Not confirmed — 1. Check each question for the latest status.',
     conflict: 'This request changed or closed. Check its status; your draft is kept.',
+    conflictBare: 'This request changed or closed. Check its status.',
     answered: 'You answered',
     send: 'Send',
     check: 'Check status',
@@ -66,6 +67,7 @@ const WORDS = {
     sentPart:
       'При отправке сервер подтвердил 2 из 3. Не подтверждено — 1. Текущий статус указан в каждом вопросе.',
     conflict: 'Запрос изменён или закрыт. Проверьте его статус; черновик сохранён.',
+    conflictBare: 'Запрос изменён или закрыт. Проверьте его статус.',
     answered: 'Вы ответили',
     send: 'Отправить',
     check: 'Проверить статус',
@@ -224,6 +226,11 @@ for (const { width, locale } of CASES) {
     )
     expect(requests.writes).toHaveLength(2)
     expect(refused).toEqual([expect.objectContaining({ answers: { route: 'keep' } })])
+    // What went left the list; the refused one stays there, named, to be sent again.
+    await expect(lines).toHaveCount(1)
+    await expect(lines).toContainText('Settings window')
+    await expect(lines.locator('[data-row-why]')).toHaveText(words.conflictBare)
+    await list.getByRole('button', { name: words.closeReview }).click()
     await expect(list).toHaveCount(0)
 
     // The ones that went fold to how they ended; the refused one keeps its choice and says why.

@@ -93,7 +93,7 @@ function reportDetachedWrite(): Outcome {
  * (`grantFocus`), and the host's answers to how they ended move focus through it: a person who
  * went on into another field while the answer was out is left there. A write the person started
  * elsewhere, for several questions at once, comes with its own right and its own draft: what
- * one press of a kind's answer sends, or what accepting a recommendation filled.
+ * one press of a kind's answer sends, or what accepting a recommendation filled (`sendSeen`).
  */
 export function useRequestWrites(host: {
   answerRead: () => AnswerRead | undefined
@@ -397,12 +397,11 @@ export function useRequestWrites(host: {
       }
     }
   }
-  async function refresh() {
+  async function refresh(right = grantFocus()) {
     if (busy.value) return
     const entry = local.value
     const identity = requestIdentity(entry)
     const current = ++generation
-    const right = grantFocus()
     busyHere.value = true
     try {
       const result = await fetchInputRequest(entry.target, entry.request.request_id)
@@ -422,6 +421,20 @@ export function useRequestWrites(host: {
     } finally {
       if (current === generation) busyHere.value = false
     }
+  }
+  /**
+   * Writes what a list of several questions filled, for the question as that list showed it, at
+   * its revision. After a write that could not be confirmed the question is read first: the same
+   * answer already recorded counts as sent, and is not written again.
+   */
+  async function sendSeen(draft: RequestDraft, right: FocusRight, seen: number): Promise<Outcome> {
+    if (busy.value) return 'held'
+    if (requiresRefresh.value) {
+      await refresh(right)
+      if (requiresRefresh.value) return 'failed'
+      if (request.value.status === 'answered' && alreadySaid(request.value, draft)) return 'sent'
+    }
+    return request.value.revision === seen ? resolve('answer', { draft, right }) : 'held'
   }
   return {
     answerBlocked,
@@ -445,6 +458,7 @@ export function useRequestWrites(host: {
     requiresRefresh,
     resolve,
     sendDisabled,
+    sendSeen,
     stepBack,
     supported,
     unchanged,

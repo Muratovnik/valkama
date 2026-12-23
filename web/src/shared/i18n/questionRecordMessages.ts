@@ -27,6 +27,10 @@ export const questionRecordMessages = {
       changed: 'The proposed answers changed. Review them again before sending.',
       acceptN: 'Accept {n}',
       left: 'No matching recommendation for {n}\u{A0}more.',
+      apart: 'Decide on their own: {n}.',
+      section: '{deed}: {n}',
+      stale: 'This question changed or closed while the list was open. Decide it on its own.',
+      cancelsMore: 'It would also cancel other open work. Decide it in the question itself.',
       sent: 'Sent: {sent} of {total}.',
       sentPart:
         'The server confirmed {sent} of {total} on submission. Not confirmed — {failed}. Check each question for the latest status.',
@@ -55,6 +59,10 @@ export const questionRecordMessages = {
       changed: 'Состав ответов изменился. Перед отправкой проверьте его ещё раз.',
       acceptN: 'Принять {n}',
       left: 'Без подходящей рекомендации\u{A0}—\u{A0}{n}.',
+      apart: 'Решите отдельно\u{A0}—\u{A0}{n}.',
+      section: '{deed}: {n}',
+      stale: 'Вопрос изменился или закрылся, пока список был открыт. Решите его отдельно.',
+      cancelsMore: 'Вместе с этим отменится другая открытая работа. Решите это в самом вопросе.',
       sent: 'Отправлено: {sent} из {total}.',
       sentPart:
         'При отправке сервер подтвердил {sent} из {total}. Не подтверждено — {failed}. Текущий статус указан в каждом вопросе.',

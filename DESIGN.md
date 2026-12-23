@@ -3990,19 +3990,40 @@ choice in one review block or across outstanding choice blocks. It fills
 only what the person has not chosen and sends nothing by itself. In «Needs my answer»,
 «Review recommendations» appears in the question actions menu only in list view, when
 several questions wait in the current tab and a recommendation can answer at least one of them.
+What an agent proposes to a question answered by buttons is such a recommendation.
 Switching views and stepping between questions keep each block's answers, including
 unticked options and its own date. A new revision clears the single-question action.
-The group action is available in list view. Its preview names the task, question
-and recipient for each proposed answer. It distinguishes suggestions from choices
+The group action is available in list view. Its preview splits the answers by what comes of
+them, each part headed by its deed and how many go: «Don't do: 2», «Put off: 2», «Take it on: 22»,
+any other change an agent proposes, and last the choices of an option. What is refused and what
+waits stand first, since four such rows among twenty-six went unread. A list of choices alone has
+no headings. A row of a proposal names the task and the question and says what approving does in
+its button's words, with the findings' count and the day. What comes of it stands under the
+heading once where it is the same for the whole part, on each row otherwise. A change of
+conditions shows the change itself. For a choice the row names the
+recipient too. It distinguishes suggestions from choices
 already made and lists the selected options' writes, including changes to other
 cards. Show text answers, own options and comments with the field or block that
 receives them. Omit hidden fields. Count the blocks whose recommendation cannot
-answer them. Only «Accept N» sends the listed answers. A pending image insertion
-holds that confirmation and the question's own Send. If the proposed answers change
-before confirmation, the reader must review them again. Each block is filled and written
-by its own question, one write each, so a block refused does not hold the others back: one that
-went folds, and one that did not keeps what was filled, with the reason in its foot, and the
-line beside the press says how many went of how many. A read of the list that crosses an answer
+answer them, and apart from them the questions to decide on their own. Those are never listed: a
+result to accept, a goal to close, an answer that cancels work and so asks first, a proposal whose
+day has come, and a question given a day of the person's own. «Don't do» on a group whose findings
+all still wait in triage, held by nobody, is listed: the list is its first press and «Accept N» the second.
+Each row has a box, ticked at first. Unticking one leaves its question unanswered, moves no row,
+and holds when the list is opened again. The boxes are one Tab stop, walked by the arrows, Home
+and End, with the press that sends one Tab after them, and that press sticks to the panel's lower
+edge while the list scrolls.
+Only «Accept N» sends the ticked answers, N being how many are. A pending image insertion
+holds that confirmation and the question's own Send. A question that changes or closes while the
+list stands open does not go: its row says so, its box empty and out of use. One asked meanwhile
+does not join until the list is opened again, and once no row still stands the list closes and asks
+to be opened again. Each block is written by its own question, one write each, so a block refused
+does not hold the others back: one that went folds and leaves the list, and one that did not stays
+in it with its reason, and in its foot with what was filled in its form. «Accept N» then
+sends only what is left. A question whose write was not confirmed is read first: the same answer
+already recorded counts as sent and is not written twice, and a changed question is not
+answered. «Don't do» refused with a list of other work to cancel is confirmed in its question
+alone. The line over the list says how many went of how many and takes focus. A read of the list that crosses an answer
 leaves every block once: one read while its answer is out keeps what was filled, and a read begun
 before an answer landed says nothing over it. Every choice is a full-width row
 whatever their number: its label, a quiet word on the recommended one, and as much of
