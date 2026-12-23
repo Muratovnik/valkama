@@ -62,7 +62,7 @@ from .platform import core as platform_core
 from .platform import migrations as platform_migrations
 from .quota import store as quota_store
 from .schema_script import execute_script
-from .sqlite_snapshot import immediate_write
+from .sqlite_snapshot import begin_write, immediate_write
 from .sqlite_uri import file_uri
 from .store_identity import metadata as store_metadata
 from .store_identity import ownership
@@ -549,7 +549,7 @@ def schema_change(
     """
 
     conn.execute("PRAGMA foreign_keys=OFF")
-    conn.execute("BEGIN IMMEDIATE")
+    begin_write(conn)
     try:
         schema = _schema_cookie(conn)
         changes = conn.total_changes

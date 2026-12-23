@@ -405,6 +405,26 @@ writes one history event `labels_changed` whose `detail` is
 `{"from":[…],"to":[…]}`, the set before and after; one that leaves the set as it
 was, a reorder included, writes none. No other field's edit writes an event.
 
+A filter by label finds one exact name, so a second spelling hides work from it.
+The write goes through either way, and `label_hints` in the answer of
+`create_work_item` and `apply_work_item_changes` says what to look at, one entry
+for each label the call put:
+
+```json
+"label_hints": [
+  {"label": "testing", "items": 4, "similar": [{"label": "tests", "items": 215}]},
+  {"label": "export", "items": 0, "new": true}
+]
+```
+
+`items` counts the other items of the space with that label. When one under
+`similar` means the same, take it in place of yours, in one call:
+`{"update": {"labels_add": ["tests"], "labels_remove": ["testing"]}}`. When it
+means something else, leave yours. `new` with no `similar` says that no item of
+the space had the label and none is spelled like it: look whether another word
+is in use for it before you keep it. A label the item already had, one in common
+use and a release's label (`product-3.0.1`) get no entry.
+
 ## Steps
 
 A step is text, or `{"text": "…", "done": true}` for one already done, which is
@@ -754,6 +774,7 @@ match is weak, and an item with no attached commit cannot show.
 | Refusal | What to do |
 | --- | --- |
 | `revision_conflict` | Someone wrote since your read: read the item, then retry on the new `revision`. |
+| `store_busy` | Other sessions were writing and nothing of the call was written: send the same call again. |
 | A claim held by another | Take other work, or take it over only on an instruction (`force: true`). |
 | A claim held by a holder `of your own session` | You are a subagent and your session holds the task. Handed one step, take it with `claim_work_item_checklist_item`; handed the whole task, send `force: true`. |
 | `workflow_guard` with `[executor]` | Claim the item or a step before moving it to an active state. |

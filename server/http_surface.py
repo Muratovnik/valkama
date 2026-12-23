@@ -74,6 +74,7 @@ from .quota import settings as quota_settings
 from .quota import shares as quota_shares
 from .refs import resolve_ref, show_commit
 from .sessions import client_family, op_ingest_session_event, session_context
+from .sqlite_snapshot import is_busy
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
 from .store_identity import metadata as store_metadata
@@ -424,12 +425,7 @@ class _Boundary(NamedTuple):
         try:
             return self.errors(error)
         except Exception:
-            # SQLite extended result codes retain the primary code in the low byte.
-            if isinstance(error, sqlite3.Error):
-                code = getattr(error, "sqlite_errorcode", 0) & 0xFF
-                if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                    return _generic_failure(503)
-            return _generic_failure(500)
+            return _generic_failure(503 if is_busy(error) else 500)
 
 
 #: Any extensionless path under one module receives `index.html`. Which paths

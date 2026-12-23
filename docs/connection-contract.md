@@ -113,10 +113,10 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 
 | Tool | Also carries |
 | --- | --- |
-| `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
+| `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
 | `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `started`, `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
 | `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -282,6 +282,11 @@ API sends, both as the text content and as `structuredContent`:
 `{"error": {"code": "...", "message": "..."}}`. That holds for a refused
 argument (an unknown one, a missing one, a `limit` or `offset` that is not an
 integer: `invalid_request`) as much as for a guard refusal or a stale write.
+
+A write waits up to five seconds for its turn while other sessions write to the
+store. One that did not get it is refused with `store_busy`: nothing of the call was
+written, and the same call can be sent again. Over HTTP the same store answers with
+status 503.
 
 A work item named by reference or id that no item answers to is refused with
 `not_found`, and over HTTP with status 404, wherever it is named: the item a
@@ -1274,6 +1279,30 @@ started](#a-build-that-was-already-old-when-it-started).
 Work in `triage` or `deferred` is not accepted and is never given, whatever its
 key.
 
+### Labels spelled another way
+
+A label an agent puts is taken as it is, and the answer of `create_work_item` and
+`apply_work_item_changes` says in `label_hints` what the space already has near it.
+There is one entry for each label the call put on the item, in the call's order:
+
+| Field | Meaning |
+| --- | --- |
+| `label` | the label the call put |
+| `items` | how many other items of the space, open and closed, carry it |
+| `new` | `true` when none does; absent otherwise |
+| `similar` | up to three labels it is spelled like, each `{label, items}`, the most used first; absent when there are none |
+
+Two labels are alike when they are forms of one word (`hook`, `hooks`; `plan`,
+`planning`), when they differ by one letter, or when one is the other cut short
+(`perf`, `performance`). Case and separators do not count. Labels whose numbers
+differ are not alike. The labels of one call are compared with each other as well.
+
+A label already in use has an entry only when a similar one came in the same call or is
+on at least five times as many items, and on ten or more. A label the item already
+had, a label with nothing to say of it and a release's label, one holding a
+number with a point such as `product-3.0.1`, have none, and `label_hints` is absent when
+no label has. The hint refuses nothing, and the HTTP writes answer without it.
+
 ### Reading one work item
 
 **Since 3.0.** `get_work_item` reads an item by parts: by default its card, and
@@ -1352,7 +1381,7 @@ The card leaves out what its reference and parts stand for: `work_item_id`,
 `comment_count`, the `state_id` and `is_terminal` of the state, the lease (the
 `claim` part) and every list of the history. A write's answer keeps, beside the
 card, what the write itself reports, such as `applied`, `started`, `requeued`,
-`released`, `merged`, `similar`, `warnings`, `overridden`, `from_person` and the
+`released`, `merged`, `similar`, `label_hints`, `warnings`, `overridden`, `from_person` and the
 `unreported_*` fields of a close.
 
 `parts` names each other part with what it holds, and leaves out a part with
