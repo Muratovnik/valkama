@@ -40,6 +40,27 @@ def _text(repo: str, *args: str) -> str:
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
+def _place(repo: str) -> tuple[str, str, str]:
+    """The checkout's root, its commit and its branch, each empty when Git gave none.
+
+    One Git process for the three: `tests/run_record.py` reads a baseline for every
+    record it makes or checks, and on Windows the starts are most of that reading.
+    """
+
+    found = git_worktrees.git_text(
+        repo, "rev-parse", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD"
+    )
+    # From the end: a directory's name may hold a line break, a commit and a branch cannot.
+    lines = found.stdout.rstrip("\n").rsplit("\n", 2)
+    if found.returncode == 0 and len(lines) == 3:
+        top, head, branch = lines
+        # A detached HEAD names no branch, and `--abbrev-ref` says `HEAD`; an
+        # empty string is the honest form of "none".
+        return top, head, "" if branch == "HEAD" else branch
+    # No commit yet fails the whole call, and such a repository still has a root.
+    return _text(repo, "rev-parse", "--show-toplevel"), "", ""
+
+
 def baseline(repo: str) -> dict:
     """What the checkout is, right before an attempt starts running in it.
 
@@ -47,7 +68,7 @@ def baseline(repo: str) -> dict:
     unobservable baseline is an answer rather than an error.
     """
 
-    top = _text(repo, "rev-parse", "--show-toplevel")
+    top, head, branch = _place(repo)
     if not top:
         return {
             "repository": "",
@@ -58,21 +79,14 @@ def baseline(repo: str) -> dict:
             "quality": "unknown",
         }
     status = git_worktrees.git_text(repo, "status", "--porcelain")
-    head = _text(repo, "rev-parse", "HEAD")
     return {
         "repository": git_worktrees.canonical(top),
         "head": head,
-        # A detached HEAD names no branch, and `--abbrev-ref` says `HEAD`; an
-        # empty string is the honest form of "none".
-        "branch": _branch(_text(repo, "rev-parse", "--abbrev-ref", "HEAD")),
+        "branch": branch,
         "dirty": bool(status.stdout.strip()) if status.returncode == 0 else None,
         "worktree": git_worktrees.canonical(repo),
         "quality": "observed" if status.returncode == 0 and head else "unknown",
     }
-
-
-def _branch(name: str) -> str:
-    return "" if name in ("", "HEAD") else name
 
 
 def baseline_with(repo: str, added: Sequence[Mapping[str, object]]) -> dict:
@@ -131,8 +145,7 @@ def outcome(repo: str, base: dict) -> dict:
             "commits": [],
             "quality": "unknown",
         }
-    top = _text(repo, "rev-parse", "--show-toplevel")
-    head = _text(repo, "rev-parse", "HEAD")
+    top, head, branch = _place(repo)
     status = git_worktrees.git_text(repo, "status", "--porcelain")
     base_head = str(base.get("head") or "")
     measurable = (
@@ -148,7 +161,7 @@ def outcome(repo: str, base: dict) -> dict:
         commits = [line.strip() for line in listing.splitlines() if line.strip()]
     return {
         "head": head,
-        "branch": _branch(_text(repo, "rev-parse", "--abbrev-ref", "HEAD")),
+        "branch": branch,
         "dirty": bool(status.stdout.strip()) if status.returncode == 0 else None,
         "changed_files": changed,
         "insertions": insertions,
