@@ -89,14 +89,6 @@ export interface KindAnswer {
   widest?: { label: string; word: string }
 }
 
-/**
- * What names an answer among its question's: the option it sends, or `approve` for the agent's
- * proposal, since the same option can stand beside it with a day of the person's own.
- */
-export function answerKey(answer: KindAnswer): string {
-  return answer.approves ? 'approve' : String(Object.values(answer.answer)[0])
-}
-
 /** Its first press opens in place what it still needs, and that part's own press sends it. */
 export const opensPart = (answer: KindAnswer): boolean =>
   Boolean(answer.later) || answer.toFix === true

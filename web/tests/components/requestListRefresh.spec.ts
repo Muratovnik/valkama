@@ -25,7 +25,6 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
-import { chooseInMenu } from '../support/inboxMenu.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { heldAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
@@ -204,7 +203,7 @@ describe('answering while the list is read again', () => {
     expect(wrapper.get('.request-status').text()).toBe('Waiting for an answer: 1')
   })
 
-  it('keeps a refused choice blocked across views and steps until its status is checked', async () => {
+  it('keeps a refused choice blocked across steps until its status is checked', async () => {
     vi.mocked(fetchInputRequests).mockResolvedValue(requestList([first, second]))
     vi.mocked(answerInputRequest).mockRejectedValueOnce(new InputRequestError('changed', 409))
     const wrapper = hub()
@@ -213,10 +212,8 @@ describe('answering while the list is read again', () => {
     await current().get('input[value="merge"]').setValue(true)
     await press(wrapper, 'Send')
     expect(current().get('[role="alert"]').text()).toContain('draft is kept')
-    await chooseInMenu(wrapper, 'view', 'One at a time')
     await step(wrapper, 'Next question')
     await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)
-    await chooseInMenu(wrapper, 'view', 'List')
     await showRow(wrapper, 'First question')
     expect(current().get('[role="alert"]').text()).toContain('draft is kept')
     expect(checkedLabels(current())).toEqual(['Merge'])
@@ -243,7 +240,6 @@ describe('answering while the list is read again', () => {
     await cardOf(wrapper, 'First question').get('input[value="merge"]').setValue(true)
     await press(wrapper, 'Send')
     expect(answerInputRequest).toHaveBeenCalledTimes(1)
-    await chooseInMenu(wrapper, 'view', 'One at a time')
     expect(cardOf(wrapper, 'First question').attributes('aria-busy')).toBe('true')
     await step(wrapper, 'Next question')
     await cardOf(wrapper, 'Second question').get('input[value="keep"]').setValue(true)

@@ -50,7 +50,7 @@
  * it ended; why it did not go is `refusal`. One refused with a list of other work to cancel is
  * confirmed only here, beside that list (`asksList`).
  */
-import { computed, nextTick, provide, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
@@ -73,7 +73,6 @@ import { unsentChoices, versionLines } from '@/features/input-requests/utils/ans
 import { crowdedOptions } from '@/features/input-requests/utils/optionDescriptions.ts'
 import { promptBeside } from '@/features/input-requests/utils/promptBeside.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
-import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { withStartOnWord } from '@/features/input-requests/utils/startOnWord.ts'
 import { hasDraft, stillRefused } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -92,7 +91,6 @@ import { plainText } from '@/shared/lib/richText.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
-import { editorSubmitAllowed } from '@/shared/ui/editorSubmit.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -109,7 +107,6 @@ const props = withDefaults(
     itemClosed?: boolean
     kind?: QuestionRecord['kind']
     project?: QuestionRecord['project']
-    sequence?: boolean
     shown?: boolean
     space?: QuestionRecord['space']
     standalone?: boolean
@@ -121,7 +118,6 @@ const props = withDefaults(
     kind: 'choice',
     project: null,
     space: null,
-    sequence: false,
     shown: true,
     standalone: false,
     suggest: undefined,
@@ -134,10 +130,6 @@ const emit = defineEmits<{
   /** `reread`: the person asked how it stands, rather than wrote. */
   'updated': [entry: InputRequestEntry, right: FocusRight, reread: boolean]
 }>()
-provide(
-  editorSubmitAllowed,
-  computed(() => !props.sequence),
-)
 const { t, d } = useI18n()
 const wordsOf = useAnswerWords()
 const uploading = provideEditorUploads()
@@ -240,13 +232,7 @@ const currentAnswer = computed(() =>
 const crowded = computed(
   () => !props.standalone && inForm.value && crowdedOptions(fields.value[0]?.options ?? []),
 )
-// The foot is replaced on a view change. Keep its selection on the card for this revision only.
-const sequenceChoice = ref('')
-watch([() => requestIdentity(props.entry), () => request.value.revision], () => {
-  sequenceChoice.value = ''
-})
 const kind = useKindAnswers({
-  sequenceChoice: () => (props.sequence ? sequenceChoice.value : null),
   answers: () => props.answers,
   entry: () => props.entry,
   draft: () => props.draft,
@@ -330,11 +316,7 @@ const unconfirmed = computed(() =>
 /** The error says the draft is kept only when there is one to keep. */
 const errorText = computed(() => {
   const kept = hasDraft(props.draft) ? '' : 'Bare'
-  return error.value
-    ? [t(`requests.${error.value}${kept}`), props.sequence && detail.value]
-        .filter(Boolean)
-        .join(' ')
-    : ''
+  return error.value ? t(`requests.${error.value}${kept}`) : ''
 })
 /** What the form still held when the question closed some other way: words, and what was chosen. */
 const unsent = computed(() => (inForm.value ? '' : unsentWords(request.value, props.draft)))
@@ -404,7 +386,6 @@ function writeNote(note: string) {
   emit('update:draft', { ...props.draft, note })
 }
 const visibleRequest = computed(() => (waiting.value ? request.value.request_id : undefined))
-const sequenceEntry = computed(() => (props.sequence ? props.entry : undefined))
 const holdsAnswer = computed(() => uploading.value || answerBlocked.value || busy.value)
 const asksList = computed(() => listed.value !== null)
 /** Why the last write did not go, for a place that names this question among others. */
@@ -542,7 +523,7 @@ defineExpose({
         :suggest="suggest"
         @edit="edit"
         @note="writeNote"
-        @submit="!sequence && pressOnward()"
+        @submit="pressOnward"
       />
     </template>
     <RequestFold
@@ -572,8 +553,6 @@ defineExpose({
       v-if="hasFoot"
       v-show="!awaited"
       ref="foot"
-      v-model:sequence-choice="sequenceChoice"
-      :sequence-entry="sequenceEntry"
       :answers="offered"
       :asking="asking"
       :asking-cancel="askingCancel"

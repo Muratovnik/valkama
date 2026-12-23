@@ -1,13 +1,9 @@
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import type { Ref } from 'vue'
 
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { useStepAttention } from '@/features/input-requests/composables/useStepAttention.ts'
-import {
-  answerKey,
-  kindAnswerDraft,
-  opensPart,
-} from '@/features/input-requests/utils/questionRecord.ts'
+import { kindAnswerDraft, opensPart } from '@/features/input-requests/utils/questionRecord.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 import { editField } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
@@ -60,8 +56,6 @@ export function useKindAnswers(host: {
   /** Focus goes to the first field of what an answer opened. */
   focusPart: () => void
   kind: () => QuestionRecord['kind']
-  /** Null in the list, otherwise the selected action or an empty selection. */
-  sequenceChoice?: () => string | null
   /** What the form holds is replaced. */
   write: (draft: RequestDraft) => void
 }) {
@@ -97,15 +91,9 @@ export function useKindAnswers(host: {
   const written = () => host.draft().note.trim() !== ''
   const showPart = () => {
     const answer = host.answers()[opening.value]
-    const selected = host.sequenceChoice?.() ?? null
-    if (selected !== null) return answer !== undefined && selected === answerKey(answer)
     return answer?.toFix ? written() : dayIn(host.draft()) !== ''
   }
   const partOpen = ref(showPart())
-  if (host.sequenceChoice)
-    watch(host.sequenceChoice, () => {
-      partOpen.value = showPart()
-    })
   /** The choice of a day: its id, whether it stands open, and the day it holds. */
   const laterControl = computed(() =>
     byAnswers.value && laterAnswer.value >= 0

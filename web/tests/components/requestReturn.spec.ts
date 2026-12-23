@@ -26,7 +26,6 @@ import { answerInputRequest } from '@/shared/api/inputRequestApi.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
 import { answered, requestList } from '../support/inputRequests.ts'
@@ -65,25 +64,20 @@ const remark = {
   end: 4,
   comment: 'Name the field here',
 }
-const SECOND = '22222222-2222-4222-8222-222222222223'
 const mounted: VueWrapper[] = []
 
-async function review({ sequence = false } = {}) {
-  // One at a time stands only over two questions or more.
-  const second = { ...entry, request: { ...entry.request, request_id: SECOND } }
-  const entries = sequence ? [entry, second] : [entry]
+async function review() {
   const wrapper: VueWrapper = mount(RequestList, {
     props: {
       answered: [],
       drafts: {},
-      entries,
+      entries: [entry],
       failed: false,
       loading: false,
       partial: false,
       result: requestList([entry]),
-      sequence,
       waitingTab: 'accept',
-      waiting: new Set(entries.map((one) => requestIdentity(one))),
+      waiting: new Set([requestIdentity(entry)]),
       ...keepsChoice(() => wrapper),
       onDraft: (id: string, draft: RequestDraft) => {
         const { drafts } = wrapper.props() as { drafts: Record<string, RequestDraft> }
@@ -199,18 +193,5 @@ describe('returning work from its review', () => {
     expect(warning.element.closest('[hidden], [data-state]')).toBeNull()
     const answers = wrapper.get('[data-request-answers]').element
     expect(warning.element.compareDocumentPosition(answers)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-  })
-
-  it('asks for the same words one question at a time', async () => {
-    const wrapper = await review({ sequence: true })
-    const choice = wrapper.getComponent(ChoiceSelect)
-    choice.vm.$emit('update:modelValue', 'return')
-    await flushPromises()
-    expect(part(wrapper).exists()).toBe(true)
-    expect(sendBack(wrapper).element.disabled).toBe(true)
-    await wrapper.get('[data-request-return] textarea').setValue('The date is missing')
-    await sendBack(wrapper).trigger('click')
-    await flushPromises()
-    expect(answerInputRequest).toHaveBeenCalledOnce()
   })
 })

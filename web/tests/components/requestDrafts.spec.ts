@@ -23,7 +23,6 @@ import {
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
-import { chooseInMenu } from '../support/inboxMenu.ts'
 import { answered, requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels } from '../support/radioAnswers.ts'
@@ -170,7 +169,7 @@ describe('a draft whose question is not in the list', () => {
   })
 })
 
-it('keeps typed words and the comment with their question between the list and one at a time', async () => {
+it('keeps typed words and the comment with their question across a step to another and back', async () => {
   const [first, second] = twoQuestions()
   first.request.fields = [
     ...first.request.fields,
@@ -190,15 +189,11 @@ it('keeps typed words and the comment with their question between the list and o
   const written = ['Newer question', ['Yes'], ['It is late', 'Only after the backup']]
   expect(held()).toEqual(written)
 
-  await chooseInMenu(wrapper, 'view', 'One at a time')
-  expect(held()).toEqual(written)
   await wrapper.get('[aria-label="Next question"]').trigger('click')
   await flushPromises()
   expect(held()).toEqual(['Older question', [], []])
   await wrapper.get('[aria-label="Previous question"]').trigger('click')
   await flushPromises()
-  expect(held()).toEqual(written)
-  await chooseInMenu(wrapper, 'view', 'List')
   expect(held()).toEqual(written)
 })
 

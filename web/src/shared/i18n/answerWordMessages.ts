@@ -71,7 +71,6 @@ export const answerWordMessages = {
       },
     },
     effects: {
-      record: 'Sending records the chosen fields and comments for the requester.',
       review: {
         accept: 'The task closes as completed.',
         return: 'The task goes back to work.',
@@ -205,7 +204,6 @@ export const answerWordMessages = {
       },
     },
     effects: {
-      record: 'После отправки автор вопроса получит выбранные ответы и комментарии.',
       review: {
         accept: 'Задача закроется как выполненная.',
         return: 'Задача вернётся в работу.',

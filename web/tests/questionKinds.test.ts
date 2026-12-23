@@ -10,7 +10,7 @@ import { untilCame } from '@/features/input-requests/utils/agentProposal.ts'
 import { answerWords } from '@/features/input-requests/utils/answerWords.ts'
 import { kindOf, kindRecord, ticksOf } from '@/features/input-requests/utils/questionKinds.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
-import { answerKey, kindAnswerDraft } from '@/features/input-requests/utils/questionRecord.ts'
+import { kindAnswerDraft } from '@/features/input-requests/utils/questionRecord.ts'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -186,12 +186,6 @@ describe('the answers of a question', () => {
       expect(mainOf(answers)).toEqual(proposes ? [answers[0]] : [])
     },
   )
-
-  it.each(Object.keys(TABLE))('about %s are each named apart from the others', (about) => {
-    const keys = answersOf(EVERY[about as keyof typeof EVERY]()).map((answer) => answerKey(answer))
-    expect(keys.length).toBeGreaterThan(1)
-    expect(new Set(keys).size).toBe(keys.length)
-  })
 
   it('ask first before every cancel of work, the approved one too, and before nothing else', () => {
     expect(asks(groupAsked('drop'))).toEqual(['Approve: don’t do (2)…'])
