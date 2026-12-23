@@ -17,13 +17,11 @@
  * where its asking stands again, and focus goes to the list's first line as it goes to an error.
  *
  * Where the row's first answer takes work on, the mark that leaves its start to the person's word
- * (`RequestStartMark`) stands at the start of the buttons' line, and one by one under the answer
- * once it is chosen. Beside a proposal to put off or to drop the work it would read as part of that
- * answer, so there it is not offered: the goal's card holds its start once it is taken on. Marked
- * one by one, it stands here all the same, since the answer that takes the work on carries it, and
- * goes on standing once unmarked, so it does not go from under the press.
+ * (`RequestStartMark`) stands at the start of the buttons' line. Beside a proposal to put off or to
+ * drop the work it would read as part of that answer, so there it is not offered: the goal's card
+ * holds its start once it is taken on.
  */
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestActions from '@/features/input-requests/components/RequestActions.vue'
@@ -34,7 +32,6 @@ import RequestNoteToggle from '@/features/input-requests/components/RequestNoteT
 import RequestProgress from '@/features/input-requests/components/RequestProgress.vue'
 import RequestReturn from '@/features/input-requests/components/RequestReturn.vue'
 import RequestStartMark from '@/features/input-requests/components/RequestStartMark.vue'
-import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import type { AnswerProgress } from '@/features/input-requests/composables/useRequestWrites.ts'
 import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 
@@ -83,9 +80,8 @@ const props = withDefaults(
     listed?: CancelList | null
     /** The comment on the list can be opened from here, how it stands, and what it is on. */
     note?: { disabled: boolean; open: boolean; title: string; written: boolean } | null
-    sendWord?: string
     /** What Send says, where it sends something other than an answer. */
-    sequenceEntry?: InputRequestEntry
+    sendWord?: string
   }>(),
   {
     answers: () => [],
@@ -114,30 +110,17 @@ const emit = defineEmits<{
   'start': [onWord: boolean]
   'way-out': []
 }>()
-const sequenceChoice = defineModel<string>('sequenceChoice', { default: '' })
 const { t } = useI18n()
 /** Why the answer that puts off cannot be sent now, which its choice of a day says too. */
 const laterBlocked = computed(() => props.answers.find((answer) => answer.later)?.blocked)
-/** The start of the work an answer takes on: the row's first, or any one once it was marked. */
-const marked = ref(false)
-const start = computed(() => {
-  const [first] = props.answers
-  return marked.value ? props.answers.find((answer) => answer.start)?.start : first?.start
-})
-watch(
-  () => props.answers.some((answer) => answer.start?.onWord),
-  (onWord) => {
-    marked.value ||= onWord
-  },
-  { immediate: true },
-)
+/** The start of the work the row's first answer takes on. */
+const start = computed(() => props.answers[0]?.start)
 /** It stays as it is while an answer is out, or one asks whether to go on with what it says. */
 const startHeld = computed(() => props.disabled || props.busy || props.asking !== null)
 /** Where that reason stands, under the answers or under the open choice, which they name. */
 const blockedId = useId()
 /** It waits for one of its kind's answers rather than for its form. */
 const byAnswers = computed(() => props.waiting && props.answers.length > 0)
-const sequenceDecision = computed(() => byAnswers.value && Boolean(props.sequenceEntry))
 const checkBusy = computed(() => props.busy || undefined)
 const sending = computed(
   () =>
@@ -223,28 +206,8 @@ defineExpose({
       ref="list"
       :list="listed"
     />
-    <p
-      v-if="sequenceEntry && waiting && !answers.length"
-      class="request-undecided"
-    >
-      {{ t('requests.kinds.effects.record') }}
-    </p>
-    <SequenceDecision
-      v-if="sequenceDecision && sequenceEntry"
-      v-model="sequenceChoice"
-      :entry="sequenceEntry"
-      :sending="sendingAnswer"
-      :answers="answers"
-      :disabled="disabled"
-      :busy="busy"
-      :part-open="!!part?.open"
-      :refreshable="refreshable"
-      @answer="(index, confirmed) => emit('answer', index, confirmed)"
-      @refresh="emit('refresh')"
-      @start="emit('start', $event)"
-    />
     <RequestAnswerRow
-      v-else-if="byAnswers"
+      v-if="byAnswers"
       ref="actions"
       :answers="answers"
       :asking="asking"

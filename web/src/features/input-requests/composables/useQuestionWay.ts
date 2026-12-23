@@ -12,7 +12,6 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 export function useQuestionWay(
   shown: Readonly<Ref<InputRequestEntry[]>>,
   props: {
-    sequence: boolean
     waiting: ReadonlySet<string>
     chosen?: InputRequestEntry | undefined
   },
@@ -27,9 +26,6 @@ export function useQuestionWay(
   const at = computed(() =>
     queue.value.findIndex((entry) => requestIdentity(entry) === chosenKey.value),
   )
-  const multiple = computed(() => waiting.value.length > 1)
-  /** One at a time: the list gives way to the question, and an answer leaves it on show. */
-  const sequenceActive = computed(() => props.sequence && multiple.value)
   /** The first that waits after this one, round the end of the list. */
   function after(entry: InputRequestEntry) {
     const key = requestIdentity(entry)
@@ -37,5 +33,5 @@ export function useQuestionWay(
     const rest = [...shown.value.slice(from + 1), ...shown.value.slice(0, Math.max(from, 0))]
     return rest.find((candidate) => waits(candidate))
   }
-  return { after, at, chosenKey, multiple, queue, sequenceActive, waiting }
+  return { after, at, chosenKey, queue, waiting }
 }

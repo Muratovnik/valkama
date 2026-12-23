@@ -2,7 +2,7 @@
  * The mark «Start only on my word» on a question that takes work on. Beside the answer that does, it
  * says when agents may take the work: left alone, the line over the answers warns that they can at
  * once; marked, the same line says they wait, and the answer carries the wait. An answer that takes
- * nothing on never carries it. One by one the mark stands under that answer once it is chosen.
+ * nothing on never carries it.
  *
  * A goal that waits so keeps the wait as a question on itself, which its card says beside the
  * state: it is no question to answer among the others there, and is read there once ended.
@@ -13,19 +13,16 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import RequestFoot from '@/features/input-requests/components/RequestFoot.vue'
-import SequenceDecision from '@/features/input-requests/components/SequenceDecision.vue'
 import { useItemQuestions } from '@/features/input-requests/composables/useItemQuestions.ts'
 import { requestListView } from '@/features/input-requests/utils/requestListView.ts'
 
 import { answerInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 
-import { kindAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
+import { requestEntry, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
-import { EVERY, groupAsked, waitField } from '../support/purposeQuestions.ts'
+import { EVERY, waitField } from '../support/purposeQuestions.ts'
 import { RequestsHost } from '../support/requestsHost.ts'
 import { residentView } from '../support/residentView.ts'
 
@@ -111,65 +108,6 @@ it.each([
   const wrapper = await asked(EVERY[about]())
   expect(wrapper.findAll('[data-request-answers]')).toHaveLength(1)
   expect(mark(wrapper).exists()).toBe(has)
-})
-
-/** A group proposed to drop: the answer that takes it on stands second. */
-const answers = (onWord: boolean) => [
-  kindAnswer('Drop', { answer: 'drop' }),
-  kindAnswer('Do', { answer: 'do' }, { start: { onWord, otherwise: '' } }),
-]
-describe('one by one', () => {
-  it('the mark stands under the answer that takes work on, once it is chosen', async () => {
-    const wrapper = mount(SequenceDecision, {
-      props: {
-        entry: groupAsked('drop'),
-        answers: answers(false),
-        busy: false,
-        disabled: false,
-        partOpen: false,
-        refreshable: false,
-        sending: false,
-      },
-      global: { plugins: [createAppI18n('en')] },
-    })
-    wrappers.push(wrapper)
-    const choose = async (value: string) => {
-      wrapper.getComponent(ChoiceSelect).vm.$emit('update:modelValue', value)
-      await flushPromises()
-    }
-    await choose('drop')
-    expect(mark(wrapper).exists()).toBe(false)
-    await choose('do')
-    await mark(wrapper).setValue(true)
-    expect(wrapper.emitted('start')).toEqual([[true]])
-  })
-
-  it('the mark made there is in sight in the row too, and stays there once unmarked', async () => {
-    const still = { askingCancel: false, busy: false, changing: false, declining: false }
-    const wrapper = mount(RequestFoot, {
-      props: {
-        ...still,
-        answers: answers(false),
-        disabled: false,
-        dismissable: false,
-        error: '',
-        progress: undefined,
-        refreshable: false,
-        stuck: false,
-        undecided: 0,
-        waiting: true,
-      },
-      global: { plugins: [createAppI18n('en')] },
-    })
-    wrappers.push(wrapper)
-    expect(mark(wrapper).exists()).toBe(false)
-    await wrapper.setProps({ answers: answers(true) })
-    expect(mark(wrapper).element).toMatchObject({ checked: true })
-    await mark(wrapper).setValue(false)
-    expect(wrapper.emitted('start')).toEqual([[false]])
-    await wrapper.setProps({ answers: answers(false) })
-    expect(mark(wrapper).element).toMatchObject({ checked: false })
-  })
 })
 
 /** The wait of a goal, as the service keeps it: a question of no purpose, with one answer. */

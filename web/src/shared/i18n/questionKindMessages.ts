@@ -9,11 +9,6 @@ import { answerWordMessages } from '@/shared/i18n/answerWordMessages.ts'
 export const questionKindMessages = {
   en: {
     kinds: {
-      view: 'Question view',
-      listView: 'List',
-      singleView: 'One at a time',
-      sequence: 'One question at a time',
-      choose: 'Choose an answer',
       ...answerWordMessages.en,
       label: 'Kinds of question',
       tab: '{kind} {n}',
@@ -82,11 +77,6 @@ export const questionKindMessages = {
   },
   ru: {
     kinds: {
-      view: 'Вид очереди',
-      listView: 'Список',
-      singleView: 'По одному',
-      sequence: 'По одному вопросу',
-      choose: 'Выбрать ответ',
       ...answerWordMessages.ru,
       label: 'Виды вопросов',
       tab: '{kind} {n}',

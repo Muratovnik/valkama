@@ -9,7 +9,6 @@ import { expect } from '@playwright/test'
 import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 import type { OptionAction } from '@/shared/api/optionActionModel.ts'
 
-import { chooseInMenu } from './inboxPage.ts'
 import { answerMark, asked } from './questionBackend.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
@@ -80,10 +79,6 @@ test('the grouped preview names the recipient and selected writes before any ans
   const alternative = await show('Retain the alternative')
   const choice = () => alternative.getByRole('radio', { name: 'Move them', exact: true })
   await choice().check()
-  await chooseInMenu(section, 'view', 'One at a time')
-  await expect(choice()).toBeChecked()
-  await chooseInMenu(section, 'view', 'List')
-  await expect(choice()).toBeChecked()
   await section.getByRole('button', { name: 'Question actions' }).click()
   await page.getByRole('menuitem', { name: 'Review recommendations' }).click()
   const preview = section.getByRole('region', { name: 'Proposed answers' })
