@@ -136,8 +136,6 @@ const GET: Record<string, Check> = {
   '/api/alerts/settings': parsed(alertSettingsSchema, 'alerts.settings'),
   '/api/alerts/status': parsed(alertStatusSchema, 'alerts.status'),
   '/api/prices': parsed(modelPricesSchema, 'prices'),
-  '/api/prices/settings': parsed(modelPricesSchema, 'prices'),
-  '/api/prices/refresh': parsed(modelPricesSchema, 'prices'),
   '/api/quota/settings': parsed(quotaSettingsSchema, 'quota.settings'),
   '/api/quota/account-names': parsed(quotaNamesSchema, 'quota.names'),
 }
@@ -153,6 +151,8 @@ const POST: Record<string, Check> = {
   '/api/alerts/settings': parsed(alertSettingsSchema, 'alerts.settings'),
   '/api/alerts/test': parsed(alertTrialSchema, 'alerts.test'),
   '/api/images': parsed(keptSchema, 'images.upload'),
+  '/api/prices/settings': parsed(modelPricesSchema, 'prices'),
+  '/api/prices/refresh': parsed(modelPricesSchema, 'prices'),
 }
 
 /** The contract for a request, or null when the page reads that answer without one. */
