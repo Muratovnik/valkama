@@ -47,13 +47,18 @@ describe('admission of the full web static checks', () => {
     expect(canLock).not.toHaveBeenCalled()
   })
 
+  it('tells the gate the size of an ESLint run, by its threads', () => {
+    const { commands } = staticCheck('eslint', ['.'], false, () => true)
+    expect(commands[0]).toContain('--size=4')
+  })
+
   it('runs the same arguments directly when no Python can run the gate', () => {
-    const args = ['.', '--fix', '--', '--help']
+    const args = ['.', '--fix', '--', '--cache', '--help']
     const { commands, note } = staticCheck('eslint', args, false, () => false)
     expect(commands).toHaveLength(1)
     expect(commands[0]?.[0]).toBe(process.execPath)
     expect(commands[0]?.[1]).toMatch(/eslint\.js$/u)
-    expect(commands[0]?.slice(2)).toEqual(args)
+    expect(commands[0]?.slice(2)).toEqual(['--concurrency', '4', ...args])
     expect(note).toContain('without a lease')
   })
 })
@@ -69,5 +74,11 @@ describe('the programs of one check', () => {
     const run = vi.fn((_command: string[]) => Promise.resolve(2))
     expect(await runInOrder([['first'], ['second']], run)).toBe(2)
     expect(run.mock.calls).toEqual([[['first']]])
+  })
+  it('all run when asked to, and the first failure gives the exit code', async () => {
+    const codes = [2, 1, 0]
+    const run = vi.fn((_command: string[]) => Promise.resolve(codes.shift() ?? 0))
+    expect(await runInOrder([['first'], ['second'], ['third']], run, true)).toBe(2)
+    expect(run).toHaveBeenCalledTimes(3)
   })
 })

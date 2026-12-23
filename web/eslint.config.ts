@@ -598,7 +598,7 @@ export default ts.config(
   // doubles a model, a watcher on a fresh array, a bare focus. The lists say why.
   // The layers of `src`; then what only a shared primitive may write, where the lists above ride
   // along, since a rule takes one list per file.
-  productLayers,
+  ...productLayers,
   ...ownerBlocks({ script: [...appScript, ...importSyntax], template: templateExpressions }),
   {
     // A doc comment that restates the name of the thing it sits above is worse

@@ -369,14 +369,26 @@ files and the real-server project have their own histories. A full real-server
 run goes through `run_record.py run` with `--project=server`. A direct browser
 run uses `browser-targeted` for one spec or a probe. The gate admits a run by what earlier
 runs of its kind and size used, beside others while the machine has room.
-The web scripts lease `web-eslint` for the full ESLint pass in `lint:js` and
-`format`, and `web-vue-tsc` for `typecheck`, also when `build` starts it: one
+The web scripts lease `web-eslint` for the ESLint passes of `lint:js` and
+`format`, sized by their threads, and `web-vue-tsc` for `typecheck`, also when `build` starts it: one
 lease covers the native TypeScript pass and the Vue pass after it. The build
 releases that lease before Vite starts. The server browser
 build runs under its existing browser lease, which reserves for the preceding
 build. Help, version and other short CLI queries go direct. To check a specific
 ESLint file or TypeScript project, run `npx eslint FILE` or `npx vue-tsc -p PROJECT`
 from `web/`.
+
+`npm run lint:js` alone, the run to repeat while editing, keeps ESLint's cache in
+the checkout's `.cache/eslint` and judges again only the files that changed. The
+rules that read other files, listed in `web/eslint-cross-file.js`, judge the whole
+tree every time in a second, uncached pass: a rule you add that opens or resolves
+another source file goes on that list, or a warm cache hides its findings. The
+cache starts over when `web/eslint*.js`, `web/eslint*.ts`, `web/package.json`, the
+lockfile or the installed modules change, so keep a local rule in a file of that
+name. `npm run lint`, and with it `npm test`, the gates and a release, adds
+`--no-cache`: one pass by every rule over every file, in four threads. A record of
+`lint:js` therefore never stands for `lint`.
+
 In an agent's session a run that finds no room exits 75 at once and says why;
 `HEAVY_GATE_WAIT=1` makes it wait instead, saying why every minute.
 `windows/release.py check` and `tests/isolated.py gates` set it for all stages

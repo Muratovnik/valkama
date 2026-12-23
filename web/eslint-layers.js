@@ -24,6 +24,8 @@ import { join } from 'node:path'
 import importX, { createNodeResolver } from 'eslint-plugin-import-x'
 import ts from 'typescript-eslint'
 
+import { CROSS_FILE_RULES } from './eslint-cross-file.js'
+
 /** The layers from the top down. */
 const LAYERS = ['app', 'pages', 'widgets', 'features', 'entities', 'shared']
 
@@ -147,9 +149,18 @@ export function layerRules(src) {
   }
 }
 
-/** The block for the product's own `src`, beside this file. */
-export const productLayers = {
-  files: ['src/**/*.{ts,vue}'],
-  plugins: { layers: { rules: { 'runtime-cycle': runtimeCycle } } },
-  ...layerRules(join(import.meta.dirname, 'src')),
-}
+/** The block for the product's own `src`, beside this file, and what holds every file to it. */
+export const productLayers = [
+  {
+    files: ['src/**/*.{ts,vue}'],
+    plugins: { layers: { rules: { 'runtime-cycle': runtimeCycle } } },
+    ...layerRules(join(import.meta.dirname, 'src')),
+  },
+  {
+    // The cached run of ESLint judges these rules in a pass of their own, so its other pass would
+    // report a comment that disables one as unused. No file needs such a comment today.
+    rules: {
+      '@eslint-community/eslint-comments/no-restricted-disable': ['error', ...CROSS_FILE_RULES],
+    },
+  },
+]
