@@ -685,7 +685,12 @@ def _write_identity_checks(fallbacks: list[tuple]) -> list[dict]:
                 f" session: {_writers(faults)}",
                 " ".join(fixes),
                 presentation_code="planning-write-identity-fallback",
-                parameters=_writes_shown(faults),
+                parameters={
+                    "count": sum(row[3] for row in faults),
+                    "hours": RECENT_FALLBACK_HOURS,
+                    "at": max(row[4] for row in faults),
+                    "clients": _by_client(faults),
+                },
             )
         )
     if others:
@@ -697,7 +702,12 @@ def _write_identity_checks(fallbacks: list[tuple]) -> list[dict]:
                 f"In the last {RECENT_FALLBACK_HOURS} hours clients other than Claude Code and"
                 f" Codex, such as scripts, wrote without a session: {_writers(others)}",
                 presentation_code="planning-write-other-clients",
-                parameters=_writes_shown(others),
+                parameters={
+                    "count": sum(row[3] for row in others),
+                    "hours": RECENT_FALLBACK_HOURS,
+                    "at": max(row[4] for row in others),
+                    "clients": _by_client(others),
+                },
             )
         )
     return checks
@@ -711,16 +721,11 @@ def _writers(rows: list[tuple]) -> str:
     return f"{named}, the newest at {max(row[4] for row in rows)}"
 
 
-def _writes_shown(rows: list[tuple]) -> dict[str, object]:
-    by_name: dict[str, int] = {}
+def _by_client(rows: list[tuple]) -> list[dict]:
+    counts: dict[str, int] = {}
     for _, name, _, count, _ in rows:
-        by_name[name] = by_name.get(name, 0) + count
-    return {
-        "count": sum(by_name.values()),
-        "hours": RECENT_FALLBACK_HOURS,
-        "at": max(row[4] for row in rows),
-        "clients": [{"client": name, "count": count} for name, count in by_name.items()],
-    }
+        counts[name] = counts.get(name, 0) + count
+    return [{"client": name, "count": count} for name, count in counts.items()]
 
 
 def _facts() -> list[dict]:
