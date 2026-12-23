@@ -750,6 +750,9 @@ and only fades the end of a strip that scrolls on past it.
   answers and bounds the layout shift.
   `web/tests/startupSkeleton.test.ts` holds the two pages to one set of rules, and
   `production-first-launch.spec.ts` holds each part to the shell's box within half a pixel.
+- A window made narrower scrolls nothing for the keyboard, since the reader may be reading.
+  A focused choice it left past the screen's end comes back into sight with the key that opens
+  its list (`showPressed`), so a list never opens beside nothing.
 - The first screen downloads what the shell and the board draw, and nothing else. The
   card, the list of questions waiting for an answer, the graph, Settings and Analytics
   each download behind `web/src/shared/ui/lazyView.ts`: the card once the board stands and

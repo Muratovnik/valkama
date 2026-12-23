@@ -413,3 +413,33 @@ test('a segment under the pointer takes the hovered ground', async ({ page }) =>
   await expect.poll(() => ground(segment)).not.toBe(rest)
   expect(await ground(segment)).not.toBe(await ground(checked(set)))
 })
+
+const addField = (page: Page) => page.getByRole('combobox', { name: 'Add a rule to a label' })
+
+/** The field the keyboard is in, taken past the screen's end by a narrower window. */
+async function fieldPastTheEnd(page: Page) {
+  await installBackend(page)
+  await installParticipation(page)
+  await open(page, 1280)
+  const field = addField(page)
+  await field.press('ArrowDown')
+  await expect(page.getByRole('option', { name: 'platform' })).toBeVisible()
+  await field.press('Escape')
+  await expect(page.getByRole('option')).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 500 })
+  // The window alone takes the reader nowhere: only a key asks for the list.
+  await expect(field).not.toBeInViewport()
+  await expect(field).toBeFocused()
+  return field
+}
+
+for (const key of ['ArrowDown', 'ArrowUp'])
+  test(`${key} shows the field a narrower window put out of sight, with its list`, async ({
+    page,
+  }) => {
+    const field = await fieldPastTheEnd(page)
+    await page.keyboard.press(key)
+    await expect(page.getByRole('option', { name: 'platform' })).toBeInViewport()
+    await expect(field).toBeInViewport({ ratio: 1 })
+    await expect(field).toBeFocused()
+  })

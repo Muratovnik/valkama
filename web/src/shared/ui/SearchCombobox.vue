@@ -49,7 +49,7 @@ import {
   ComboboxRoot,
 } from 'reka-ui'
 
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { placeFocus, showPressed } from '@/shared/lib/scriptedFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { choiceToken, freshToken, searchChoices, tokenValue } from '@/shared/ui/searchChoices.ts'
@@ -270,6 +270,7 @@ function keydown(event: KeyboardEvent) {
     opened(false)
     text.value = shownLabel.value
   } else if (event.key === 'Enter' && open.value) {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') showPressed(event)
     // Enter on an open list chooses from it, and never sends the form round it.
     event.preventDefault()
   } else if (event.key === 'Backspace' && several.value && !text.value && chosen.value.length) {

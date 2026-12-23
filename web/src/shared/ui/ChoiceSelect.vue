@@ -29,7 +29,7 @@ import {
 } from 'reka-ui'
 import type { SelectItemSelectEvent } from 'reka-ui'
 
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { placeFocus, showPressed } from '@/shared/lib/scriptedFocus.ts'
 import {
   choicesMatching,
   choiceValueCodec,
@@ -213,6 +213,7 @@ defineExpose({
         :aria-describedby="describedby"
         :aria-disabled="refusedMark(disabled)"
         :tabindex="triggerTab"
+        @keydown.down.up.enter.space="showPressed"
       >
         <ControlIcon
           v-if="selected?.icon"
