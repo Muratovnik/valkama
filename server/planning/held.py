@@ -29,6 +29,7 @@ import json
 import sqlite3
 from collections.abc import Callable
 
+from ..hooks import notify
 from ..projects import project_registry
 from . import (
     acknowledgements,
@@ -378,11 +379,7 @@ def next_condition(steps: list[dict], suffix: str) -> dict | None:
     def ticked(step: dict) -> bool:
         return bool(step["done"]) and not step.get(FLAG)
 
-    own = (
-        step
-        for step in steps
-        if not step["done"] and str(step["claimed_by"] or "").endswith(suffix)
-    )
+    own = (step for step in steps if notify.holds_open_step([step], suffix))
     found = next(own, None) or next((step for step in steps if not ticked(step)), None)
     if found is None:
         return None
