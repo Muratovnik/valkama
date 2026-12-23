@@ -183,7 +183,7 @@ test('the action coming into the bar takes no press until it is there to see', a
     addEventListener(
       'click',
       ({ target }) =>
-        reached.push(target instanceof Element && target.closest('.drawer-frame-action') !== null),
+        reached.push(target instanceof Element && target.closest('.drawer-frame-action button') !== null),
       { capture: true },
     )
     Object.assign(window, { reached })
@@ -233,3 +233,99 @@ test('a press held on the bar keeps its control through the scroll, and the bar 
   await expect(bar).toHaveClass(/title-away/u)
   await expect(bar.locator('.drawer-frame-pinned-title')).toBeVisible()
 })
+
+/** The two parts of the bar that hold a control, and the end of the scroll each shows at. */
+const PARTS = [
+  { part: 'action', name: 'Release', shownAt: 'end' },
+  { part: 'identity', name: COPY_REFERENCE, shownAt: 'start' },
+] as const
+
+type Part = (typeof PARTS)[number]
+
+/** Scrolls to where the part shows, or away from it, and holds the bar's fades as they start. */
+function turnFades(drawer: Locator, { part, shownAt }: Part, shows: boolean) {
+  return drawer.locator('.drawer-frame-body').evaluate(
+    (scroller, { toEnd, part }) =>
+      new Promise<void>((done) => {
+        const bar = scroller.parentElement?.querySelector('.drawer-frame-bar')
+        if (!bar) throw new Error('no bar')
+        const turned = part === 'action' ? 'action-away' : 'title-away'
+        const observer = new MutationObserver(() => {
+          if (bar.classList.contains(turned) !== toEnd) return
+          observer.disconnect()
+          for (const fade of bar.getAnimations({ subtree: true })) fade.pause()
+          done()
+        })
+        observer.observe(bar, { attributes: true, attributeFilter: ['class'] })
+        scroller.scrollTo({ top: toEnd ? scroller.scrollHeight : 0 })
+      }),
+    { part, toEnd: (shownAt === 'end') === shows },
+  )
+}
+
+const finishFades = (bar: Locator) =>
+  bar.evaluate((node) => {
+    for (const fade of node.getAnimations({ subtree: true })) fade.finish()
+  })
+
+/** The part stands in the bar in full: the identity from the start, the action once scrolled to. */
+async function standInFull(drawer: Locator, part: Part) {
+  if (part.shownAt === 'end') await turnFades(drawer, part, true)
+  await finishFades(drawer.locator('.drawer-frame-bar'))
+}
+
+/** Moves the held fades to the first moment the part is drawn as far as `opacity`, and says it. */
+function drawnTo(bar: Locator, part: string, opacity: number, rising: boolean) {
+  return bar.evaluate(
+    (node, given) => {
+      const drawn = node.querySelector(`.drawer-frame-${given.part}`)
+      if (!drawn) throw new Error('no such part')
+      const fades = node.getAnimations({ subtree: true })
+      for (let time = 0; time <= 1000; time += 0.25) {
+        for (const fade of fades) fade.currentTime = time
+        const now = Number(getComputedStyle(drawn).opacity)
+        if (given.rising ? now >= given.opacity : now <= given.opacity) return now
+      }
+      throw new Error('the fade never came there')
+    },
+    { part, opacity, rising },
+  )
+}
+
+for (const part of PARTS)
+  test(`the ${part.part} turned back while it leaves takes a press once half of it is drawn`, async ({
+    page,
+  }) => {
+    const drawer = await openLongCard(page)
+    const bar = drawer.locator('.drawer-frame-bar')
+    const control = bar
+      .locator(`.drawer-frame-${part.part}`)
+      .getByRole('button', { name: part.name, exact: true })
+    const releases: unknown[] = []
+    await page.route('**/api/planning/work-item/claim', async (route) => {
+      releases.push(route.request().postDataJSON())
+      await route.fulfill({ json: heldBy('') })
+    })
+    const pressed = async () => {
+      const copies = await copiedTexts(page)
+      return releases.length + copies.length
+    }
+
+    await standInFull(drawer, part)
+    const at = await centreOf(control)
+    await turnFades(drawer, part, false)
+    // On its way out it takes no press, however much of it still shows.
+    expect(await drawnTo(bar, part.part, 0.8, false)).toBeGreaterThan(0.5)
+    await page.mouse.click(at.x, at.y)
+    expect(await pressed()).toBe(0)
+    expect(await drawnTo(bar, part.part, 0.34, false)).toBeGreaterThan(0.2)
+
+    // The reader turns back before it has gone.
+    await turnFades(drawer, part, true)
+    expect(await drawnTo(bar, part.part, 0.44, true)).toBeLessThan(0.5)
+    await page.mouse.click(at.x, at.y)
+    expect(await pressed()).toBe(0)
+    expect(await drawnTo(bar, part.part, 0.52, true)).toBeLessThan(0.6)
+    await page.mouse.click(at.x, at.y)
+    await expect.poll(pressed).toBe(1)
+  })

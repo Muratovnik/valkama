@@ -406,17 +406,18 @@ test('what the bar shows arrives by a fade on the surface tokens, and at once un
   const drawer = await openLongCard(page, 1024)
   // The outgoing title uses the first half of the surface duration.
   expect(await fadeOf(drawer)).toEqual({
-    duration: '0.12s, 0.12s, 0.12s',
+    duration: '0.12s, 0.12s',
     delay: '0s',
-    property: 'opacity, visibility, pointer-events',
+    property: '--drawer-part-drawn, visibility',
   })
-  // On entry both the ink and its pointer target wait for the reference to leave.
+  // On entry the title waits for the reference to leave, and its pointer target reads the same
+  // figure as its ink.
   await drawer.locator('.drawer-frame-body').evaluate((node) => node.scrollTo({ top: 400 }))
   await expect(inBar(drawer).locator('.drawer-frame-pinned-title')).toHaveCSS('opacity', '1')
   expect(await fadeOf(drawer)).toEqual({
-    duration: '0.12s, 0.12s, 0.12s',
-    delay: '0.12s, 0s, 0.12s',
-    property: 'opacity, visibility, pointer-events',
+    duration: '0.12s, 0.12s',
+    delay: '0.12s, 0s',
+    property: '--drawer-part-drawn, visibility',
   })
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
