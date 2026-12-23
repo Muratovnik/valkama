@@ -58,7 +58,13 @@ from ..projects import project_registry, scopes
 from ..quota import poll as quota_poll
 from ..quota import settings as quota_settings
 from ..store_identity import metadata as store_metadata
-from ..telemetry import usage_prices, usage_reread, usage_store, usage_targets
+from ..telemetry import (
+    price_updates,
+    usage_prices,
+    usage_reread,
+    usage_store,
+    usage_targets,
+)
 from . import configuration, desktop_app, git_hook, skills, toast
 
 #: What a check can conclude. `warn` is a real answer, not a soft failure: a
@@ -789,11 +795,12 @@ def _transcript_check(path: str) -> dict:
 
 
 def _unpriced_usage_check(path: str) -> dict:
-    """Models that spent tokens the price table has no price for.
+    """Models that spent tokens and have no price, in the table or among those fetched since.
 
     Such a row adds nothing to any cost, so an estimate reads low without a word
-    when a model comes into use before its price is added. A model its vendor gives no
-    public price (`usage_prices.UNLISTED`) is named and is no finding: nobody can add
+    when a model comes into use before its price is added. A model that has one by now is
+    no finding though its rows still wait for the background reader, and neither is one its
+    vendor gives no public price (`usage_prices.UNLISTED`), which is named: nobody can add
     what is not published. One aggregate query.
     """
 
@@ -809,6 +816,8 @@ def _unpriced_usage_check(path: str) -> dict:
             "Open the store once with the current build; it adds the table.",
             presentation_code="usage-prices-unreadable",
         )
+    price_updates.load(path)
+    found = [row for row in found if not (row[0] and usage_prices.priced(row[0]))]
     if not found:
         return _check(
             "usage-prices",

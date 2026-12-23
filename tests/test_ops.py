@@ -1517,7 +1517,7 @@ class DoctorUsagePriceTests(unittest.TestCase):
         )
         self.assertIn("claude-unknown-9: 2 segment(s), 170 token(s)", check["detail"])
         self.assertNotIn("claude-opus-5-5", check["detail"])
-        self.assertIn("usage_prices.py", check["fix"])
+        self.assertIn("Settings", check["fix"])
 
     def test_a_model_with_no_public_price_is_named_and_is_no_finding(self) -> None:
         self.segment("codex-auto-review", None, input=100, output=4)

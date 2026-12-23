@@ -6,15 +6,15 @@
  * switch is written, so the screen only reads and writes the setting.
  */
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeMount, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeMount, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
+import { useFieldArrival } from '@/pages/settings/utils/fieldArrival.ts'
 
 import { uiError, uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useQuotaSettingsStore } from '@/shared/stores/quotaSettingsStore.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -26,7 +26,6 @@ const emit = defineEmits<{ diagnostics: [] }>()
 const { t } = useI18n()
 const control = useTemplateRef<InstanceType<typeof ToggleSwitch>>('control')
 const group = useTemplateRef<InstanceType<typeof SettingsGroup>>('group')
-const enteredFrom = typeof document === 'undefined' ? null : document.activeElement
 const pollStore = useQuotaSettingsStore()
 const { shown, loadFailed } = storeToRefs(pollStore)
 const pollDefault = computed(() => (shown.value?.poll ? t('settings.quotaPoll.off') : undefined))
@@ -45,21 +44,17 @@ const failure = computed(() => {
     : ''
 })
 
-// A deep link focuses the control after its value arrives. A reader who moved
-// somewhere else while it loaded keeps that focus. A failed read offers its Retry.
-watch(
-  [() => props.focused, () => shown.value !== null, loadFailed, held],
+// A failed read offers its Retry in the control's place.
+useFieldArrival(
+  () => Boolean(props.focused),
   () => {
-    if (!props.focused || held.value) return
-    const root = group.value?.$el as HTMLElement | undefined
-    const active = document.activeElement
-    if (active && active !== document.body && active !== enteredFrom) return
-    const next =
-      control.value?.$el ??
-      (loadFailed.value ? root?.querySelector('.settings-quota-panel button') : null)
-    if (next instanceof HTMLElement) placeFocus(next)
+    if (held.value) return ''
+    if (shown.value) return 'control'
+    return loadFailed.value ? 'retry' : ''
   },
-  { flush: 'post' },
+  () =>
+    control.value?.$el ??
+    (group.value?.$el as HTMLElement | undefined)?.querySelector('.settings-quota-panel button'),
 )
 
 onBeforeMount(pollStore.load)

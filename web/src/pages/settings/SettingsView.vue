@@ -7,15 +7,18 @@ import SettingsAccounts from '@/pages/settings/components/SettingsAccounts.vue'
 import SettingsAlerts from '@/pages/settings/components/SettingsAlerts.vue'
 import SettingsGeneral from '@/pages/settings/components/SettingsGeneral.vue'
 import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
+import SettingsPrices from '@/pages/settings/components/SettingsPrices.vue'
 import SettingsQuota from '@/pages/settings/components/SettingsQuota.vue'
 import SettingsSheet from '@/pages/settings/components/SettingsSheet.vue'
-import { QUOTA_POLL_FIELD } from '@/pages/settings/utils/doctorField.ts'
+import { DOCTOR_FIELDS } from '@/pages/settings/utils/doctorField.ts'
+import type { DoctorField } from '@/pages/settings/utils/doctorField.ts'
 import { SETTINGS_SECTIONS, settingsSection } from '@/pages/settings/utils/settingsSections.ts'
 import type { SettingsSection } from '@/pages/settings/utils/settingsSections.ts'
 
 import type { DoctorReport } from '@/shared/api/doctorApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { useDiagnosticsStore } from '@/shared/stores/diagnosticsStore.ts'
+import { useModelPricesStore } from '@/shared/stores/modelPricesStore.ts'
 import { useQuotaSettingsStore } from '@/shared/stores/quotaSettingsStore.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
@@ -55,11 +58,16 @@ const tabs = useTabIds()
 
 const lastReport = shallowRef<DoctorReport | null>(null)
 const pollStore = useQuotaSettingsStore()
+const pricesStore = useModelPricesStore()
 let returning = false
 
-function openField() {
+/** A report read before a remedy's write has held would still name what it mends. */
+async function remediesSettled() {
+  await Promise.all([pollStore.settled(), pricesStore.settled()])
+}
+function openField(field: DoctorField) {
   returning = true
-  emit('state', { section: 'accounts', query: QUOTA_POLL_FIELD }, 'push')
+  emit('state', { section: DOCTOR_FIELDS[field].section, query: field }, 'push')
 }
 function returnToReport() {
   returning = true
@@ -69,7 +77,8 @@ function selectSection(section: SettingsSection) {
   returning = false
   emit('state', { section })
 }
-const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
+const quotaFocused = computed(() => props.query === 'quota-poll')
+const pricesFocused = computed(() => props.query === 'price-update')
 </script>
 
 <template>
@@ -120,11 +129,22 @@ const quotaFocused = computed(() => props.query === QUOTA_POLL_FIELD)
           <SettingsAccounts />
         </SettingsSheet>
       </section>
+      <section
+        v-else-if="activeSection === 'prices'"
+        :aria-label="t('settings.scope.installation')"
+      >
+        <SettingsSheet>
+          <SettingsPrices
+            :focused="pricesFocused"
+            @diagnostics="returnToReport"
+          />
+        </SettingsSheet>
+      </section>
       <InstallationHealth
         v-else-if="activeSection === 'diagnostics'"
         :previous="lastReport"
         :returning="returning"
-        :before-check="pollStore.settled"
+        :before-check="remediesSettled"
         @checked="(report) => (lastReport = report)"
         @open-field="openField"
       />

@@ -3794,6 +3794,60 @@ failing endpoint, or switched on with no listener polling, each with what to do.
 the setting from the store and the poll's state from `<store>.quota-poll.json`, which the
 listener writes and which names no account.
 
+### Model prices
+
+A request is priced from the price table of the build. Since the table changes only with a
+release, Valkama can also read [LiteLLM's public price
+list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json):
+once when a person presses «Update» in Settings, and by itself after they switch that on.
+The switch is off on a clean install, and until one of the two happens nothing asks for the
+list.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/prices` | the switch, the last look at the list and the prices of the models used in the last 30 days |
+| `PUT /api/prices/settings` | `{"auto": true}` or `{"auto": false}` turns the updates that run by themselves on or off; any other payload is refused with `400` |
+| `POST /api/prices/refresh` | reads the list now and answers once that is done. A list that could not be read is a `200` whose `failure` says why |
+
+Each answers with the read's shape. The read answers under the `Host` rule alone; the writes
+take the browser's credential, as the quota settings do.
+
+```json
+{"auto": false, "checked_at": "2030-03-05T12:00:00Z", "failure": null,
+ "models": [
+   {"model": "gpt-example-5", "source": "litellm", "since": "2030-03-05T12:00:00Z",
+    "prices": {"input": 1.5, "cached_read": 0.15, "output": 12.0},
+    "before": {"input": 1.75, "cached_read": 0.175, "output": 14.0}, "published": true}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `auto` | whether the updates run by themselves |
+| `checked_at` | when the list was last read, `null` until it was |
+| `failure` | the look after that one which failed: `at` and `reason`; `null` after a look that did not |
+| `models` | by name, each under the id it is listed under, without a date or a context suffix |
+| `prices` | USD per million tokens for a prompt of the ordinary length, `null` for a model without a price |
+| `source` | `release` for the build's table, `litellm` for a price taken from the list, `null` without one |
+| `since`, `before` | for a known price the list changed: from when the new one applies, and what it was; `null` otherwise |
+| `published` | `false` for a model whose vendor gives no public price |
+
+- **The request.** One `GET` of a fixed address on `raw.githubusercontent.com` over HTTPS.
+  It carries no query and nothing about this installation, and no redirect is followed.
+- **What it changes.** A model with no price takes the list's for all its requests. A known
+  model whose price the list gives differently takes the new one from the moment that was
+  noticed, since the list has no dates, and its earlier requests keep their cost. A model, or
+  a kind of token, the list does not name keeps what it has. A later release's own price
+  replaces a fetched one from the release's date.
+- **The costs already recorded.** The background reader prices the runs of a model that had
+  no price once more, a few at a time, so their cost appears after the answer.
+- **The pace.** With the switch on, the list is read once a day, at once when a model without
+  a price comes into use, and an hour after a failure. Only the listener does it.
+- **What is kept.** The switch, the fetched prices and the last look stand in
+  `<store>.prices.json` beside the store. Without the file the build's table prices alone.
+
+`valkama doctor` reports a model that spent tokens and has no price, in the table or in that
+file, under `usage-prices`.
+
 ### The space's stream
 
 `GET /api/planning` answers a space's whole read model, and

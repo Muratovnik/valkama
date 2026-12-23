@@ -352,10 +352,17 @@ class RefreshTests(UpdateCase):
                 self.assertEqual(price_updates.State(), price_updates.load(self.store_path))
                 self.assertEqual((NEW,), price_updates.unpriced(self.reader))
 
-    def test_the_doctor_sends_a_missing_price_to_the_settings(self) -> None:
+    def test_the_doctor_names_a_model_until_a_price_is_fetched_for_it(self) -> None:
+        self.assertEqual("warn", self.finding()["status"])
+        self.refresh({NEW: entry(), KNOWN: known()})
+        usage_prices.use(())  # as in the command, which only the file tells
+        # Its runs are priced in the background, and the reader is told nothing is missing.
+        self.assertEqual([None], self.costs())
+        self.assertEqual("ok", self.finding()["status"])
+
+    def finding(self) -> dict:
         (check,) = [c for c in doctor._store_checks() if c["id"] == "usage-prices"]
-        self.assertEqual("warn", check["status"])
-        self.assertIn("Settings", check["fix"])
+        return check
 
 
 class DueTests(unittest.TestCase):
