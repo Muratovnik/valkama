@@ -30,6 +30,10 @@ def _refusal(winerror: int) -> PermissionError:
 ENTRY = "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
 
 
+#: The document its made-up repositories hold, never this repository's.
+NAMES_ONLY = ("README.md",)
+
+
 def git(checkout: Path, *arguments: str) -> str:
     completed = subprocess.run(
         ["git", *arguments], cwd=checkout, check=True, capture_output=True, text=True

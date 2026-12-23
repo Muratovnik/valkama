@@ -37,6 +37,8 @@ PROJECT = "alpha"
 CLAUDE = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 CODEX = "019a3c2e-7777-7c11-9e0f-2f4b6d8a1c3e"
 CALL = "call_7Hq2vX"
+#: The document its made-up repositories hold, never this repository's.
+NAMES_ONLY = ("README.md",)
 
 
 def short_form(path: Path) -> str:

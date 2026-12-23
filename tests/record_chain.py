@@ -119,6 +119,9 @@ from pathlib import Path, PurePosixPath
 from server import git_worktrees
 from tests import affected, run_record, unit_environment, web_mentions
 
+#: The rules below name these; what they read of them is in the tree `check` is given.
+NAMES_ONLY = ("DESIGN.md", "desktop", "tests/fixtures", "web", "windows")
+
 #: What a step is, for what it reads.
 NEWEST = "newest"
 UNITS = "unittest"

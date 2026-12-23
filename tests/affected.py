@@ -38,7 +38,12 @@ A test module is reached when:
   declaration is read from the text, not by importing the module; a declaration
   that is no such tuple, or a file that does not parse, stops the selection with
   `DeclarationError`, naming the file. `tests/test_affected_readers.py` says
-  which reads it holds to a declaration and which it cannot see;
+  which reads it holds to a declaration and which it cannot see. The other way
+  round, a module that names a file or a directory of the repository and reads it
+  only in a tree of its own, such as a document it writes into a made-up
+  repository, lists that path in `NAMES_ONLY`, written the same way: its text then
+  names nothing at or under it. The same test holds each such path to be opened
+  nowhere in the module by a path built from `__file__`;
 - it is one of `SURFACES`, which run on every change under `server/`.
 
 A change under `web/`, other than `web/dist`, is printed as the command that covers it,
@@ -58,7 +63,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,6 +139,8 @@ PARALLEL = ROOT / "tests" / "parallel.py"
 
 #: The name of a module's declaration of the directories it reads whole.
 DECLARATION = "READS_DIRECTORIES"
+#: The name of its declaration of the paths its text names and it never reads here.
+UNREAD_DECLARATION = "NAMES_ONLY"
 
 WEB = "web/"
 WEB_BUILD = "web/dist/"
@@ -198,7 +205,7 @@ def module_of(path: str) -> str | None:
 
 
 class DeclarationError(ValueError):
-    """A module's `READS_DIRECTORIES` cannot be read; the message names the module."""
+    """A module's `READS_DIRECTORIES` or `NAMES_ONLY` cannot be read; the message names the module."""
 
 
 def declared_directories(text: str) -> tuple[str, ...]:
@@ -210,7 +217,17 @@ def declared_directories(text: str) -> tuple[str, ...]:
     else raises ValueError, and a text that does not parse SyntaxError.
     """
 
-    if DECLARATION not in text:
+    return _declared(text, DECLARATION, "directory")
+
+
+def names_only(text: str) -> tuple[str, ...]:
+    """The files and directories a module's source declares in `NAMES_ONLY`, read the same way."""
+
+    return _declared(text, UNREAD_DECLARATION, "path")
+
+
+def _declared(text: str, declaration: str, kind: str) -> tuple[str, ...]:
+    if declaration not in text:
         return ()
     for node in ast.parse(text).body:
         if isinstance(node, ast.Assign):
@@ -219,7 +236,7 @@ def declared_directories(text: str) -> tuple[str, ...]:
             targets, value = [node.target], node.value
         else:
             continue
-        if not any(isinstance(target, ast.Name) and target.id == DECLARATION for target in targets):
+        if not any(isinstance(target, ast.Name) and target.id == declaration for target in targets):
             continue
         try:
             found = ast.literal_eval(value)
@@ -227,12 +244,12 @@ def declared_directories(text: str) -> tuple[str, ...]:
             # TypeError: a literal Python cannot build, such as a set of lists.
             found = None
         if not isinstance(found, tuple) or not all(isinstance(item, str) for item in found):
-            raise ValueError(f"{DECLARATION} is a tuple of string literals, line {node.lineno}")
+            raise ValueError(f"{declaration} is a tuple of string literals, line {node.lineno}")
         for directory in found:
             parts = directory.split("/")
             if "\\" in directory or any(part in {"", ".", ".."} for part in parts):
                 raise ValueError(
-                    f"{DECLARATION} names {directory!r}, which is not a directory under the"
+                    f"{declaration} names {directory!r}, which is not a {kind} under the"
                     f" repository as Git writes it, line {node.lineno}"
                 )
         return found
@@ -271,6 +288,15 @@ class _Naming:
         )
 
 
+def _read_declaration(
+    source: str, text: str, declared: Callable[[str], tuple[str, ...]]
+) -> tuple[str, ...]:
+    try:
+        return declared(text)
+    except (ValueError, SyntaxError) as error:
+        raise DeclarationError(f"{source}: {error}") from error
+
+
 def select(
     changed: Iterable[str],
     graph: grimp.ImportGraph,
@@ -300,10 +326,13 @@ def select(
 
     if named:
         namings = {path: _Naming(text) for path, text in sources.items()}
+        unread = {path: _read_declaration(path, text, names_only) for path, text in sources.items()}
         for path in named:
             for source, naming in namings.items():
                 holder = module_of(source)
                 if holder is None or holder not in graph.modules or not naming.names(path):
+                    continue
+                if any(path == name or under(path, name) for name in unread[source]):
                     continue
                 take([holder], f"names {path}")
                 take(graph.find_downstream_modules(holder), f"imports {holder}, which names {path}")
@@ -312,11 +341,7 @@ def select(
         holder = module_of(source)
         if holder is None or holder not in graph.modules:
             continue
-        try:
-            declared = declared_directories(text)
-        except (ValueError, SyntaxError) as error:
-            raise DeclarationError(f"{source}: {error}") from error
-        for directory in declared:
+        for directory in _read_declaration(source, text, declared_directories):
             inside = next((path for path in changed if under(path, directory)), None)
             if inside is None:
                 continue

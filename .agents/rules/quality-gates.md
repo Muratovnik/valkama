@@ -570,7 +570,9 @@ worker, or a step the record chain sent to `integration`, found the failure.
 
 - `python tests/affected.py BASE..HEAD` selects and runs the targeted tests;
   `--staged --list --why` before a commit shows the selection and why each
-  module is in it. Do not trim the selection by
+  module is in it. A module that names a file of the repository and reads it only
+  in a tree it makes up lists the path in `NAMES_ONLY`; a test refuses the entry
+  when the module builds that path from `__file__`. Do not trim the selection by
   hand: hand-picked runs left a module that imports the change red for the next
   worker. For `web/` it prints the `npx vitest related` command; it selects no
   browser spec.

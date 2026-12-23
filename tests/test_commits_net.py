@@ -32,6 +32,8 @@ OTHER = "019a3c2e-9999-7c11-9e0f-2f4b6d8a1c3e"
 FIELDS = ("unreported_commits", "unreported_total", "unreported_unread")
 #: The summary every close here records.
 SUMMARY = {"done": "the change", "next": "nothing"}
+#: The document its made-up repositories hold, never this repository's.
+NAMES_ONLY = ("README.md",)
 
 
 class NetCase(RuleCase):

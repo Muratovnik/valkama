@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCUMENT = "docs/guides/rules.md"
 #: Its path from a source two directories below the root.
 CLIMBED = "../" * 2 + DOCUMENT
+#: One of those sources stands for it.
+NAMES_ONLY = ("web/package.json",)
 
 
 def names(path: str, text: str) -> bool:

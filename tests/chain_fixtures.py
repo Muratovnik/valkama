@@ -16,6 +16,9 @@ from unittest import mock
 
 from tests import record_chain, run_record, test_run_record, unit_environment
 
+#: The files of the repositories made up here.
+NAMES_ONLY = ("DESIGN.md", "web")
+
 #: A step as the record keeps it: name, command, directory under the tree, exit code, log.
 Step = tuple[str, list[str], str, int, str]
 TYPOS: Step = ("typos", ["C:/tools/typos.EXE"], "", 0, "")
