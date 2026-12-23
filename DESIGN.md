@@ -3899,9 +3899,9 @@ are any. The line opens the list of the conditions, each with its own mark and t
 reason behind it. In the card's own list each done condition carries the same words after who did
 it. The changed files the outcome does not name are a number under the conditions, their list
 behind it, and only once an outcome is written: before that there is nothing to miss them from,
-and two hundred paths pushed the conditions out of sight. The description over conditions is held
-to eight lines, and to twelve where there are none, so that the conditions start on the first
-screen of a desktop window.
+and two hundred paths pushed the conditions out of sight. The description is held to
+twelve lines, over conditions as well: at the reading size they still start on the first screen of
+a desktop window.
 Otherwise Overview opens with the next condition, when there is one: a quiet line, «Следующее условие
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
 its words as a description reads, with no heading over one sentence. «Все условия» at the end

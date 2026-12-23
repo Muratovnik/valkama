@@ -221,7 +221,7 @@ const SCREENS = [
   { locale: 'en', width: 390, height: 900 },
   { locale: 'en', width: 1280, height: 480, title: LONG_TITLE },
   // Too low for the reference as well: it scrolls away, and the warning stands.
-  { locale: 'ru', width: 320, height: 556, title: LONG_TITLE, reference: false },
+  { locale: 'ru', width: 320, height: 528, title: LONG_TITLE, reference: false },
   // The lowest that holds the warning and the answers at once, to the last pixel of a line.
   {
     locale: 'ru',

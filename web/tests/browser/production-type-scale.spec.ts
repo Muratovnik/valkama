@@ -58,7 +58,7 @@ const texts = (page: Page) =>
       const words = walker.currentNode.textContent?.trim()
       const holder = walker.currentNode.parentElement
       if (!words || !holder?.checkVisibility({ visibilityProperty: true })) continue
-      if (holder.closest('.visually-hidden, .sr-only')) continue
+      if (holder.closest('.visually-hidden')) continue
       const range = document.createRange()
       range.selectNodeContents(walker.currentNode)
       if (range.getBoundingClientRect().width < 2) continue
