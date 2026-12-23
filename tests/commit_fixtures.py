@@ -14,12 +14,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest import mock
 
 from server import store
 from server.hooks import git_hook
 
+from .ready_tree import copy_for
 from .registry_fixtures import project_entry, registry_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,7 +64,10 @@ def _respelled(path: Path) -> str:
 
 
 class CommitPlace:
-    """W, R in it, the registry, a fresh store and a global Git file, under one directory."""
+    """W, R in it, the registry, a fresh store and a global Git file, under one directory.
+
+    The two repositories and the Git file are copies of ones made once in a process, which
+    takes twelve Git processes."""
 
     def __init__(self, case: unittest.TestCase, *, python: str = sys.executable) -> None:
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -74,9 +79,8 @@ class CommitPlace:
         self.local = self.base / "local"
         self.store = self.base / "store" / "valkama.sqlite3"
         self.global_file = self.base / "gitconfig"
-        for folder in (self.repository, self.home, self.local / "Valkama", self.store.parent):
+        for folder in (self.home, self.local / "Valkama", self.store.parent):
             folder.mkdir(parents=True)
-        self.global_file.write_bytes(b"")
         self.environ = {
             name: value
             for name, value in os.environ.items()
@@ -96,6 +100,7 @@ class CommitPlace:
                 "VALKAMA_DB": str(self.store),
             }
         )
+        copy_for(case, (CommitPlace, python), partial(self._make, python), self.base)
         with mock.patch.dict(os.environ, {"VALKAMA_DB": str(self.store)}):
             store.connect().close()
         # Registered by another spelling than Git's: backslashes, the case changed and,
@@ -103,28 +108,31 @@ class CommitPlace:
         (self.local / "Valkama" / "projects.json").write_bytes(
             registry_bytes([project_entry(PROJECT, _respelled(self.repository))])
         )
-        for folder in (self.space, self.repository):
-            self.git(folder, "init", "-q", "-b", "main")
-            (folder / "README.md").write_text(folder.name, encoding="utf-8")
-            self.git(folder, "add", "README.md")
-            self.git(folder, "commit", "-qm", "start")
-        self.install(python)
 
-    def install(self, python: str) -> None:
+    def _make(self, python: str, base: Path) -> None:
+        """What each place has a copy of, in `base`: W and R with a commit each, and the
+        global file with the three hooks, as the release writes them."""
+
+        space = base / self.space.name
+        global_file = base / self.global_file.name
+        global_file.write_bytes(b"")
+        environ = {**self.environ, "GIT_CONFIG_GLOBAL": str(global_file)}
+        for folder in (space, space / self.repository.name):
+            folder.mkdir()
+            self.git(folder, "init", "-q", "-b", "main", environ=environ)
+            (folder / "README.md").write_text(folder.name, encoding="utf-8")
+            self.git(folder, "add", "README.md", environ=environ)
+            self.git(folder, "commit", "-qm", "start", environ=environ)
+        self.install(python, global_file)
+
+    def install(self, python: str, global_file: Path | None = None) -> None:
         """The three hooks, in the place's global file, as the release writes them."""
 
+        file = global_file or self.global_file
         for event, name in git_hook.NAMES.items():
-            self.git(
-                self.base,
-                "config",
-                "--file",
-                str(self.global_file),
-                f"hook.{name}.command",
-                git_hook.command(python, SCRIPT, event),
-            )
-            self.git(
-                self.base, "config", "--file", str(self.global_file), f"hook.{name}.event", event
-            )
+            command = git_hook.command(python, SCRIPT, event)
+            for key, value in (("command", command), ("event", event)):
+                self.git(file.parent, "config", "--file", str(file), f"hook.{name}.{key}", value)
 
     def git(
         self, cwd: Path, *arguments: str, environ: dict[str, str] | None = None
