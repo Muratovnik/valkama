@@ -57,6 +57,32 @@ Give one agent several items only when:
 Never give one session unrelated items: the context of the first weighs on
 every later one and the results get worse [Claude Code, Codex].
 
+## Handing out work
+
+Before launching workers, check each task you hand out:
+
+- the answer that filed, grouped or accepted it has no `waits_for_owner`. While the
+  owner has not answered, every claim under that goal is refused, `force` or not;
+- its card's `withheld` is empty, or holds only what your own claim put there
+  (`not_ready`, `held`) or `queue_off`, which stops the queue and not a claim by
+  number. Any other reason, such as `question`, `waits` or one that begins with
+  `ancestor_`, means it is not to be started: launch nobody for it.
+
+A worker launched all the same reads its whole brief before it learns of the refusal.
+So the packet begins with the claim, before the brief, the item's text or any code,
+and says to stop and return the refusal if there is one. The packet names one of two:
+
+- **One step.** You keep the claim of the item. The worker's first call is
+  `claim_work_item_checklist_item` with the `item_id` you give it, and it ticks that
+  step when done. Its `claim_work_item` on your item is refused.
+- **The whole task.** Leave the task unclaimed, or release it: the worker's first call
+  is `claim_work_item`. If you keep holding it until the worker starts, the packet
+  says so and tells the worker to send `force: true`, which the history records.
+
+When the worker stops, its unfinished step can be taken, ticked or released without
+`force`. A worker you continue claims its step again first; a refusal names who has
+it now.
+
 ## Who writes what
 
 Workers write to their own item: the claim, the ticks, the refs and the
