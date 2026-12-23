@@ -51,6 +51,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -167,8 +168,6 @@ const folderOpen = defineModel<boolean>('folderOpen', { default: false })
 const excluding = defineModel<boolean>('excluding', { default: false })
 const departing = ref('')
 const replacement = ref('')
-const details = ref(false)
-const helpHint = computed(() => (details.value ? '' : t('spaceWindow.defaultHint')))
 
 const primary = computed(() => rows.value.find((row) => isDefault(row.project_id)))
 const alternatives = computed(() =>
@@ -272,21 +271,11 @@ const headLeast = (project: string) => {
   >
     <div class="projects-heading">
       <h3 class="projects-head">{{ t('spaceWindow.projects') }}</h3>
-      <VButton
+      <InfoTip
         v-if="primary"
-        v-tooltip.detail="helpHint"
-        variant="ghost"
-        size="compact"
-        :aria-label="t('spaceWindow.defaultGroup')"
-        :aria-expanded="details"
-        icon
-        @click="details = !details"
+        :label="t('spaceWindow.defaultGroup')"
+        >{{ t('spaceWindow.defaultHint') }}</InfoTip
       >
-        <VIcon
-          name="info"
-          :size="15"
-        />
-      </VButton>
     </div>
     <span
       ref="dots"
@@ -296,8 +285,7 @@ const headLeast = (project: string) => {
     >
     <p
       :id="`${group}-purpose`"
-      class="project-purpose"
-      :hidden="!details || !primary"
+      class="visually-hidden"
     >
       {{ t('spaceWindow.defaultHint') }}
     </p>
@@ -476,13 +464,6 @@ const headLeast = (project: string) => {
   display: flex;
   gap: var(--space-2);
   align-items: center;
-}
-
-.project-purpose {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
 }
 
 .project-rows {

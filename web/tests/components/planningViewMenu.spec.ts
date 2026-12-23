@@ -294,10 +294,10 @@ describe('the view menu’s grouping and order', () => {
     ).toEqual([
       [{ key: 'mode', kind: 'choice', label: 'View' }],
       [{ key: 'grouping', kind: 'choice', label: 'Grouping' }],
-      [{ key: 'save', kind: 'action', label: 'Save view…' }],
+      [{ key: 'save', kind: 'action', label: 'Save view' }],
     ])
     expect(wrapper.get('button[aria-haspopup="dialog"]').attributes('aria-label')).toBe(
-      'Sort: Created…',
+      'Sort: Created',
     )
     expect(wrapper.findComponent(SelectStub).exists()).toBe(false)
     const { sort, direction } = await openOrdering(wrapper)

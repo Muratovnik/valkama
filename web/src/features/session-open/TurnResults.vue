@@ -1,11 +1,12 @@
 <script setup lang="ts">
-/** Reading and launching leave a turn here until the reader explicitly marks it. */
+/**
+ * What finished turns said, the newest first. Reading and launching leave a turn here until the
+ * reader explicitly marks it, one at a time or all that are shown at once.
+ */
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import OpenAction from '@/features/session-open/OpenAction.vue'
 import ResultNotice from '@/features/session-open/ResultNotice.vue'
-import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -13,13 +14,13 @@ import { fetchTurnResults, recordOpenedResult } from '@/shared/api/turnResultApi
 import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { failureMessageKey, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
-import { conversationName } from '@/shared/lib/actor.ts'
 import { plainText } from '@/shared/lib/richText.ts'
-import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
+import EntryAction from '@/shared/ui/EntryAction.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ scope: QuestionScope | null }>()
@@ -54,11 +55,10 @@ const unsaved = ref(new Set<string>())
 const rows = computed(() =>
   items.value.map((row) => ({
     row,
-    name: conversationName(row),
     said: row.message && plainText(row.message),
     date: d(new Date(row.at), 'activity'),
     key: turnKey(row),
-    task: [row.reference, row.task].filter(Boolean).join(' ') || t('requests.hub.sessionOnly'),
+    task: row.reference ? (row.task ?? '') : t('requests.hub.sessionOnly'),
     pending: saving.value.has(turnKey(row)),
     retry: unsaved.value.has(turnKey(row)),
   })),
@@ -137,24 +137,28 @@ async function refresh(force = false, append = false) {
   }
 }
 
-async function markRead(row: TurnResult) {
-  const key = scopeKey.value
+async function markOne(row: TurnResult, key: string) {
   const turn = turnKey(row)
   if (saving.value.has(turn)) return
   saving.value.add(turn)
   try {
     await recordOpenedResult(row)
     if (!mounted || key !== scopeKey.value) return
-    current?.abort()
     items.value = items.value.filter((entry) => turnKey(entry) !== turn)
     unsaved.value.delete(turn)
-    void refresh(true)
   } catch {
     if (mounted && key === scopeKey.value) unsaved.value.add(turn)
   } finally {
     saving.value.delete(turn)
   }
 }
+async function markRead(marked: readonly TurnResult[]) {
+  const key = scopeKey.value
+  current?.abort()
+  await Promise.all(marked.map((row) => markOne(row, key)))
+  if (mounted && key === scopeKey.value) void refresh(true)
+}
+const marking = computed(() => saving.value.size > 0 || undefined)
 
 function update() {
   void refresh()
@@ -191,7 +195,21 @@ defineExpose({ refresh: () => void refresh(true) })
     class="turn-results"
     :aria-label="t('requests.hub.results')"
   >
-    <SectionHeading v-if="items.length">{{ t('requests.hub.results') }}</SectionHeading>
+    <div
+      v-if="items.length"
+      class="turn-heading"
+    >
+      <SectionHeading>{{ t('requests.hub.results') }}</SectionHeading>
+      <VButton
+        v-if="items.length > 1"
+        variant="text"
+        size="compact"
+        :aria-busy="marking"
+        flush
+        @click="!marking && markRead(items)"
+        >{{ t('requests.hub.markAll') }}</VButton
+      >
+    </div>
     <span
       v-if="held"
       role="status"
@@ -209,24 +227,28 @@ defineExpose({ refresh: () => void refresh(true) })
       class="turn-list"
     >
       <li
-        v-for="{ row, name, said, date, retry, key, task, pending } in rows"
+        v-for="{ row, said, date, retry, key, task, pending } in rows"
         :key="key"
         class="turn-row"
       >
-        <div class="turn-action">
-          <TranscriptAction
+        <div class="turn-head">
+          <SessionLink
+            class="turn-name"
             :session="row.session"
             :client="row.client"
-            :label="name"
-            :session-title="name"
-            :short-id="name"
+            :fallback="row.title || row.folder"
           />
-          <SessionCopy :session="row.session" />
-          <OpenAction
-            :transcript="false"
-            :family="sessionFamilyOf(row.client)"
-            :session="row.session"
-            destination
+          <time
+            class="turn-note"
+            :datetime="row.at"
+            >{{ date }}</time
+          >
+          <EntryAction
+            v-if="!retry"
+            icon="check"
+            :label="t('requests.hub.markRead')"
+            :aria-busy="pending"
+            @click="markRead([row])"
           />
         </div>
         <!-- An agent wrote it: words alone, with no link or picture of its to press or load. -->
@@ -236,24 +258,18 @@ defineExpose({ refresh: () => void refresh(true) })
         >
           {{ said }}
         </p>
-        <div class="turn-details">
-          <span class="turn-time"
-            >{{ task }} · {{ row.client }} · <time :datetime="row.at">{{ date }}</time></span
-          >
-          <VButton
-            v-if="!retry"
-            variant="text"
-            size="compact"
-            :aria-busy="pending"
-            flush
-            @click="markRead(row)"
-            >{{ t('requests.hub.markRead') }}</VButton
-          >
-        </div>
+        <p class="turn-note">
+          <RichText
+            v-if="row.reference"
+            :source="row.reference"
+            inline
+          />
+          {{ task }}
+        </p>
         <ResultNotice
           v-if="retry"
           class="receipt-notice"
-          @retry="markRead(row)"
+          @retry="markRead([row])"
         >
           {{ t('requests.hub.resultUnsaved') }}
         </ResultNotice>
@@ -293,40 +309,47 @@ defineExpose({ refresh: () => void refresh(true) })
   list-style: none;
 }
 
+.turn-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  justify-content: space-between;
+  align-items: baseline;
+}
+
 .turn-row {
-  padding: var(--space-3);
-  background: var(--color-surface-muted);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  background: var(--color-surface-sheet);
+  border-radius: var(--radius-card);
+}
+
+.turn-said,
+.turn-note {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .turn-said {
   display: -webkit-box;
-  margin: 0;
-  overflow-wrap: anywhere;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 
-.turn-details {
+.turn-head {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.turn-action {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-3);
   align-items: center;
   min-width: 0;
 }
 
-.turn-time {
-  min-width: 0;
+.turn-name {
+  flex: 1 1 auto;
+}
+
+.turn-note {
   color: var(--color-text-muted);
   font: var(--font-detail);
-  overflow-wrap: anywhere;
 }
 </style>

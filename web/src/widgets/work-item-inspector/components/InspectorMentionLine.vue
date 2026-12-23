@@ -57,8 +57,8 @@ const authorSession = computed(() => (props.line.byPerson ? '' : actorSession(pr
       class="mention-head"
       :when="when(line.at)"
       :session="authorSession"
-      >{{ authorName }}</MetaLine
-    >
+      :who="authorName"
+    />
     <NoticeDelivery
       :receipts="line.delivery"
       :unconfirmed="unconfirmed"

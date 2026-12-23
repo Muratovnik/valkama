@@ -1,4 +1,72 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import InspectorActionDialogs from '@/widgets/work-item-inspector/components/InspectorActionDialogs.vue'
+import InspectorActivity from '@/widgets/work-item-inspector/components/InspectorActivity.vue'
+import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorAgents.vue'
+import InspectorChain from '@/widgets/work-item-inspector/components/InspectorChain.vue'
+import InspectorControls from '@/widgets/work-item-inspector/components/InspectorControls.vue'
+import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
+import InspectorExecutorQuestions from '@/widgets/work-item-inspector/components/InspectorExecutorQuestions.vue'
+import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
+import InspectorGoalAnswer from '@/widgets/work-item-inspector/components/InspectorGoalAnswer.vue'
+import InspectorIdentity from '@/widgets/work-item-inspector/components/InspectorIdentity.vue'
+import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorMemory.vue'
+import InspectorNeighbours from '@/widgets/work-item-inspector/components/InspectorNeighbours.vue'
+import InspectorNotices from '@/widgets/work-item-inspector/components/InspectorNotices.vue'
+import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
+import InspectorReadRecovery from '@/widgets/work-item-inspector/components/InspectorReadRecovery.vue'
+import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
+import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
+import InspectorRenameDialog from '@/widgets/work-item-inspector/components/InspectorRenameDialog.vue'
+import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
+import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
+import { agentCount } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
+import { provideInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
+import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
+import { inspectorTarget } from '@/widgets/work-item-inspector/utils/inspectorTarget.ts'
+import { provideDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
+import { provideDraftGuard } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
+import { useFailureText } from '@/widgets/work-item-inspector/utils/useFailureText.ts'
+import { useInspectorExecution } from '@/widgets/work-item-inspector/utils/useInspectorExecution.ts'
+import { useInspectorRecord } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
+import { useInspectorReturn } from '@/widgets/work-item-inspector/utils/useInspectorReturn.ts'
+import { useInspectorSections } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
+import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
+import { useInspectorWrites } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
+import { useQuestionReveal } from '@/widgets/work-item-inspector/utils/useQuestionReveal.ts'
+import { useTakeoverQuestion } from '@/widgets/work-item-inspector/utils/useTakeoverQuestion.ts'
+import { useTriageFlow } from '@/widgets/work-item-inspector/utils/useTriageFlow.ts'
+import { useWorkItemChain } from '@/widgets/work-item-inspector/utils/useWorkItemChain.ts'
+import { watchInspectorRefresh } from '@/widgets/work-item-inspector/utils/watchInspectorRefresh.ts'
+
+import LaunchDialog from '@/features/work-item-launch/LaunchDialog.vue'
+
+import WorkBrief from '@/entities/work-item/components/WorkBrief.vue'
+import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
+import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { reviewStep } from '@/entities/work-item/composables/reviewStep.ts'
+import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
+import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
+
+import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
+import type {
+  PlanningReadModel,
+  PlanningWorkflow,
+  WorkItemBrief,
+} from '@/shared/api/planningModel.ts'
+import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+import { useShownCardTitle } from '@/shared/lib/shownCardTitle.ts'
+import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
+import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
+import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 /**
  * One work item, opened by its reference.
  *
@@ -32,76 +100,7 @@
  * under it, and moved all of that when the answer came. The bar's controls and the
  * waiting mark are all that stand until then, and a failed read gets the head back.
  */
-import { computed, nextTick, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-
-import InspectorActionDialogs from '@/widgets/work-item-inspector/components/InspectorActionDialogs.vue'
-import InspectorActivity from '@/widgets/work-item-inspector/components/InspectorActivity.vue'
-import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorAgents.vue'
-import InspectorChain from '@/widgets/work-item-inspector/components/InspectorChain.vue'
-import InspectorControls from '@/widgets/work-item-inspector/components/InspectorControls.vue'
-import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
-import InspectorExecutorQuestions from '@/widgets/work-item-inspector/components/InspectorExecutorQuestions.vue'
-import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
-import InspectorGoalAnswer from '@/widgets/work-item-inspector/components/InspectorGoalAnswer.vue'
-import InspectorIdentity from '@/widgets/work-item-inspector/components/InspectorIdentity.vue'
-import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorMemory.vue'
-import InspectorNeighbours from '@/widgets/work-item-inspector/components/InspectorNeighbours.vue'
-import InspectorNotices from '@/widgets/work-item-inspector/components/InspectorNotices.vue'
-import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
-import InspectorReadRecovery from '@/widgets/work-item-inspector/components/InspectorReadRecovery.vue'
-import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
-import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
-import InspectorRenameDialog from '@/widgets/work-item-inspector/components/InspectorRenameDialog.vue'
-import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
-import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
-import { agentCount, cardSessionLabels } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
-import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
-import { provideInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
-import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
-import { inspectorTarget } from '@/widgets/work-item-inspector/utils/inspectorTarget.ts'
-import { provideDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
-import { provideDraftGuard } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
-import { useFailureText } from '@/widgets/work-item-inspector/utils/useFailureText.ts'
-import { useInspectorExecution } from '@/widgets/work-item-inspector/utils/useInspectorExecution.ts'
-import { useInspectorRecord } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
-import { useInspectorReturn } from '@/widgets/work-item-inspector/utils/useInspectorReturn.ts'
-import { useInspectorSections } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
-import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
-import { useInspectorWrites } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
-import { useQuestionReveal } from '@/widgets/work-item-inspector/utils/useQuestionReveal.ts'
-import { useTakeoverQuestion } from '@/widgets/work-item-inspector/utils/useTakeoverQuestion.ts'
-import { useTriageFlow } from '@/widgets/work-item-inspector/utils/useTriageFlow.ts'
-import { useWorkItemChain } from '@/widgets/work-item-inspector/utils/useWorkItemChain.ts'
-import { watchInspectorRefresh } from '@/widgets/work-item-inspector/utils/watchInspectorRefresh.ts'
-
-import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
-import { provideMissingPlaces } from '@/features/session-open/missingPlaces.ts'
-import LaunchDialog from '@/features/work-item-launch/LaunchDialog.vue'
-
-import WorkBrief from '@/entities/work-item/components/WorkBrief.vue'
-import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
-import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
-import { reviewStep } from '@/entities/work-item/composables/reviewStep.ts'
-import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
-import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
-
-import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import type {
-  PlanningReadModel,
-  PlanningWorkflow,
-  WorkItemBrief,
-} from '@/shared/api/planningModel.ts'
-import { typedFailure } from '@/shared/api/typedFailure.ts'
-import { moveFocus } from '@/shared/lib/moveFocus.ts'
-import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
-import { useShownCardTitle } from '@/shared/lib/shownCardTitle.ts'
-import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
-import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
-import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
-import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
-import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import TabPanel from '@/shared/ui/TabPanel.vue'
 import TabStrip from '@/shared/ui/TabStrip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -216,7 +215,6 @@ const {
   storageError,
 } = provideDraftGuard()
 // A program this computer lacks is said once for the card, under its facts.
-provideMissingPlaces()
 
 const failureText = useFailureText()
 
@@ -230,11 +228,7 @@ const {
   hasUsage,
   state,
 } = useInspectorRecord(props, (failure) => failureText(failure, 'workItem.loadFailed'))
-const sessionLabel = computed(() => cardSessionLabels(item.value, labelScope.value))
-provideTranscriptScope(
-  () => props.writable,
-  (id) => sessionLabel.value(id),
-)
+provideTranscriptScope(() => props.writable)
 
 // A tab waiting for its record has no Close to focus. Hand the keys to
 // the first action when it arrives, only if focus still waits on the host.
@@ -711,12 +705,12 @@ defineExpose({ close, openFrom, dirty })
               #destination
             >
               <div class="brief-destination">
-                <span>{{
-                  `${t('workBrief.destination', { session: payload.claim.executor.session })} `
-                }}</span>
-                <ExecutorLink
-                  :holder="payload.claim.holder"
-                  :executor="payload.claim.executor"
+                <span>{{ `${t('workBrief.destination')} ` }}</span>
+                <SessionLink
+                  :session="payload.claim.executor.session"
+                  :agent="payload.claim.executor.agent"
+                  :client="payload.claim.executor.family"
+                  live
                 />
               </div>
             </template>

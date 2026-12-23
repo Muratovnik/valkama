@@ -39,6 +39,7 @@ import { ONE_LINE_COPIES, scanOneLineCopies } from './ui-system/one-line.mjs'
 import { scanRevealCopies } from './ui-system/reveal.mjs'
 import { scanScrollers } from './ui-system/scrollers.mjs'
 import { COPIED_PAINT, scanSemanticStateOwnership } from './ui-system/semantic-states.mjs'
+import { scanSessionIds, SESSION_IDS } from './ui-system/session-ids.mjs'
 import { collectVueSources, defaultSourceRoot } from './ui-system/sources.mjs'
 import { scanStateNames, STATE_NAME_READS } from './ui-system/state-names.mjs'
 import {
@@ -67,6 +68,7 @@ export function scanUiTree(root = defaultSourceRoot) {
   const hints = product ? NATIVE_TITLES : new Map()
   const details = product ? DETAIL_TOOLTIPS : new Map()
   const sided = product ? SIDED_TOOLTIPS : new Map()
+  const sessionIds = product ? SESSION_IDS : new Map()
   const stateReads = product ? STATE_NAME_READS : new Map()
   const oneLines = product ? ONE_LINE_COPIES : new Map()
   return [
@@ -86,6 +88,7 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanTooltipSides(sources, sided),
     ...scanTooltipImports(sources),
     ...scanStateNames(sources, stateReads),
+    ...scanSessionIds(sources, sessionIds),
     ...scanTreeRoles(sources),
     ...scanControlSizes(sources, sizes),
     ...scanFocusRingWidths(sources),

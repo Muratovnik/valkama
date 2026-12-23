@@ -64,6 +64,7 @@ import {
   namesSchema as quotaNamesSchema,
   settingsSchema as quotaSettingsSchema,
 } from '@/shared/api/quotaApi.ts'
+import { validateSessionNames } from '@/shared/api/sessionNamesApi.ts'
 
 /** One answer as a spec serves it: the route it answers and the body it sends. */
 export interface Served {
@@ -126,6 +127,7 @@ const GET: Record<string, Check> = {
   '/api/doctor': (body) => validateDoctorReport(body),
   '/api/open-plan': (body) => validateOpenPlan(body),
   '/api/open-places': (body) => validateOpenPlaces(body),
+  '/api/planning/sessions': (body) => validateSessionNames(body),
   '/api/documents/resolve': (body) => validateResolved(body),
   '/api/documents/search': (body) => validateFound(body),
   '/api/documents/read': (body) => validateDocument(body),

@@ -7,8 +7,8 @@
  * A section is a place on the page, so the rail is navigation — a landmark of buttons, the one on
  * show marked as the page — rather than a value chosen in a field. Every entry is a box at rest,
  * and the entries take their states from the model the page's rows share (`rowStates.css`): the
- * selected entry has a brighter ground and a heavier name. Only a forced palette, which
- * removes that ground, needs the row's start mark as well.
+ * selected entry has a brighter ground. Only a forced palette, which removes that ground, needs
+ * the row's start mark as well.
  *
  * Each entry is a tile: the section's name and, under it, its figures in the page's measure
  * (`RailTile`) — the overview's total, its change and its days; a dimension's count of values, its
@@ -203,16 +203,11 @@ defineExpose({ focusSelected, revealSelected })
         >
           <span class="analytics-rail-head">
             <span
-              class="analytics-rail-name-room"
-              :data-room="section.label"
+              :id="section.nameId"
+              class="analytics-rail-name"
+              data-rail-name
+              >{{ section.label }}</span
             >
-              <span
-                :id="section.nameId"
-                class="analytics-rail-name"
-                data-rail-name
-                >{{ section.label }}</span
-              >
-            </span>
             <VIcon
               v-if="list"
               class="analytics-rail-chevron"
@@ -314,8 +309,8 @@ defineExpose({ focusSelected, revealSelected })
   list-style: none;
 }
 
-/* A navigation tile already has a ground and a heavier name. Keep the shared row mark only
-   where forced colours replace that ground. */
+/* A navigation tile already has a ground. Keep the shared row mark only where forced colours
+   replace it. */
 @media (forced-colors: none) {
   .analytics-rail-entry.row-state.selected[aria-current='page']::before {
     content: none;
@@ -353,26 +348,11 @@ defineExpose({ focusSelected, revealSelected })
   padding-inline-end: var(--space-8);
 }
 
-/* The copy in the chosen weight reserves both width and wrapped lines. A new selection
-   never moves the entries below it, even when the heavier name needs another line. */
-.analytics-rail-name-room {
-  display: grid;
-  flex: 0 1 auto;
+.analytics-rail-name {
   min-width: 0;
   margin-inline-end: auto;
-  overflow-wrap: anywhere;
-
-  &::after {
-    content: attr(data-room) / '';
-    grid-area: 1 / 1;
-    font-weight: 600;
-    visibility: hidden;
-  }
-}
-
-.analytics-rail-name {
-  grid-area: 1 / 1;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
 /* Keep the count's line before its first read so arriving figures leave the list still. */

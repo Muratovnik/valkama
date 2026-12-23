@@ -11,7 +11,6 @@ import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 import type { StateMove } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
 import { useItemQuestions } from '@/features/input-requests/composables/useItemQuestions.ts'
-import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
 import StepMark from '@/entities/work-item/components/StepMark.vue'
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
@@ -22,10 +21,12 @@ import { uploadImage } from '@/shared/api/imageApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { actorName } from '@/shared/lib/actor.ts'
 import { moveFocus, walkFocus } from '@/shared/lib/moveFocus.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { provideEditorImages } from '@/shared/ui/useEditorImages.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -324,9 +325,11 @@ defineExpose({
                 class="step-holder-dot"
                 aria-hidden="true"
                 >·</span
-              ><ExecutorLink
-                :holder="stepHolder(step)"
-                :executor="step.executor"
+              ><SessionLink
+                :session="step.executor?.session"
+                :agent="step.executor?.agent"
+                :client="step.executor?.family"
+                :fallback="actorName(stepHolder(step))"
             /></span>
             <span
               v-if="stepEvidence(step)"
@@ -384,7 +387,6 @@ defineExpose({
       :reread="reread"
       :writable="writable"
       @answered="answered"
-      @condition="revealStep"
       @read-questions="readQuestions"
       @refresh="emit('refresh')"
       @resume="(move) => emit('resume', move)"

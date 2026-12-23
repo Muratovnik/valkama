@@ -4,7 +4,7 @@ import type { BranchLane } from '@/widgets/work-item-inspector/utils/chainBranch
 
 import { CHAIN_PROGRESS_ORDER } from '@/shared/api/planningChainGroups.ts'
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 
 /*
@@ -34,6 +34,7 @@ function groupCounts(lanes: readonly BranchLane[]) {
  */
 export function useBranchText(groupName: (group: ChainGroup) => string) {
   const { t } = useI18n()
+  const { holderName } = useSessionNames()
   const standingName = useStandingName()
 
   function laneName(lane: BranchLane): string {

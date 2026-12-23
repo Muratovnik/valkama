@@ -1,0 +1,26 @@
+/** What a conversation's card says of it, in words. */
+import { useI18n } from 'vue-i18n'
+
+import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
+import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
+import { sessionFamilyOf } from '@/shared/lib/settings.ts'
+
+export function useSessionFacts() {
+  const { t, d } = useI18n()
+  const { nameOf, subagentOf } = useSessionNames()
+  return ({ agent_id, client = '', sessionTitle, session_id }: TranscriptSelection) => {
+    const session = knownSession(session_id)
+    const conversation = nameOf(session_id)
+    const family = session?.client ?? sessionFamilyOf(client)
+    const title = agent_id
+      ? sessionTitle || subagentOf(conversation)
+      : conversation || t('session.plain')
+    const facts = [
+      title.includes(conversation) ? '' : conversation,
+      family === 'other' ? '' : t(`workItem.facet.client.${family}`),
+      session?.folder,
+      session ? t('session.since', { date: d(new Date(session.started_at), 'activity') }) : '',
+    ]
+    return { facts: facts.filter(Boolean).join(' · '), family, title }
+  }
+}

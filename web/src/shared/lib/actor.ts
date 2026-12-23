@@ -83,45 +83,6 @@ export function distinctIdLabels(
   return (id: string) => labels.get(id) ?? id
 }
 
-/** Leave room for the last four characters within a session's usual width. */
-export const sessionLabels = (ids: Iterable<string>) => distinctIdLabels(ids, sessionStart, 8)
-
 /** Navigation leads with the tail so conversations begun together differ immediately. */
 export const conversationLabels = (ids: Iterable<string>) =>
   distinctIdLabels(ids, (value) => value.slice(-8), 6)
-
-/**
- * Who holds a work item or a step, as every surface prints it. The server
- * names a holder whose client proved its session `claude (session 5937…)`,
- * so two sessions of one client read as two holders: the name, then the
- * start of the session id. A holder with no session is its name alone.
- */
-export function holderName(raw: string, sessionLabel?: string): string {
-  const { name, session } = splitActor(raw)
-  return session && name !== raw.trim()
-    ? `${name} · ${sessionLabel ?? sessionStart(session)}`
-    : name
-}
-
-/** What a read says a session goes by; the folder stands in where its client gave it no title. */
-export interface NamedSession {
-  session: string
-  client?: string | null
-  folder?: string | null
-  title?: string | null
-}
-
-/**
- * What a person knows a session by, on every surface that names one: its title in its client. One
- * with no title is its folder, as the live list has it, with the start of its id, since several
- * sessions stand in one folder; its client stands in for a folder nobody knows.
- */
-export function conversationName({ client = '', folder, session, title }: NamedSession): string {
-  return title || sessionName(folder || (client ?? ''), session)
-}
-
-/** A session no holder names, as a holder of it would print: its client, if known, and its start. */
-export function sessionName(client: string, session: string): string {
-  const start = sessionStart(session)
-  return client ? `${client} · ${start}` : start
-}

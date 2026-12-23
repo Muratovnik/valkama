@@ -89,7 +89,7 @@ describe('a goal the owner is asked to take on', () => {
   it('carries no wait in an answer that takes nothing on', async () => {
     const wrapper = await asked(EVERY['a new goal']())
     await mark(wrapper).setValue(true)
-    await press(wrapper, 'Не делать…')
+    await press(wrapper, 'Не делать')
     await press(wrapper, 'Не делать')
     expect(sent()).toEqual([{ answer: 'drop' }])
   })

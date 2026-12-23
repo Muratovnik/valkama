@@ -85,8 +85,8 @@ function who({ by_person: person, answered_by: by }: Request['history'][number])
         <MetaLine
           class="request-history-meta"
           :when="version.when"
-          >{{ version.who }}</MetaLine
-        >
+          :who="version.who"
+        />
         <p
           v-for="line in version.lines"
           :key="line.id"

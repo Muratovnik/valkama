@@ -53,7 +53,6 @@ export const openMessages = {
         at: 'Open session {name} {where}',
         plain: 'Open session {name}',
         running: 'Session {name} is running {where}: what can be done',
-        runningAction: '{action} — it is running {where}: what can be done',
         silent: '{subject} — {state} {where}. Show what can be done',
       },
       tip: {
@@ -243,7 +242,6 @@ export const openMessages = {
         at: 'Открыть сессию {name} {where}',
         plain: 'Открыть сессию {name}',
         running: 'Сессия {name} идёт {where}: что можно сделать',
-        runningAction: '{action} — она идёт {where}: что можно сделать',
         silent: '{subject} — {state} {where}. Показать, что можно сделать',
       },
       tip: {

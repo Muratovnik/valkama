@@ -2,7 +2,7 @@
  * A group of findings in the list of everything waiting, on the question the server asks it
  * with: the main button approves what the agent proposes, its findings stand ticked, an unticked
  * one leaves the group's answer and the main button says how many go, with none ticked it and
- * Put off… are unavailable with the reason under them, and Don't do over open work the question
+ * Put off are unavailable with the reason under them, and Don't do over open work the question
  * did not ask about confirms the list the server's refusal hands back, by that refusal's token
  * and never by the one the question was asked with.
  */
@@ -163,7 +163,7 @@ describe('a group of findings', () => {
       ['main-28', true],
       ['main-29', true],
     ])
-    expect(answers(wrapper)).toEqual(['Approve: do (2)', 'Put off…', 'Don’t do…'])
+    expect(answers(wrapper)).toEqual(['Approve: do (2)', 'Put off', 'Don’t do'])
   })
 
   it('holds from the start the room of the count each button says once a finding is unticked', async () => {
@@ -173,13 +173,13 @@ describe('a group of findings', () => {
     const before = rooms()
     expect(before.map((room) => room?.[0])).toEqual([
       'Approve: do (2)',
-      'Put off…',
-      'Don’t do (2)…',
+      'Put off',
+      'Don’t do (2)',
     ])
     // The box that confirms a drop, beside the one that says it, holds the drop's own count.
     expect(before[1]).toContain('Don’t do (2)')
     await present(boxes(wrapper)[0], 'the first finding').setValue(false)
-    expect(answers(wrapper)).toEqual(['Approve: do (1)', 'Put off…', 'Don’t do (1)…'])
+    expect(answers(wrapper)).toEqual(['Approve: do (1)', 'Put off', 'Don’t do (1)'])
     expect(rooms()).toEqual(before)
   })
 
@@ -196,11 +196,11 @@ describe('a group of findings', () => {
     const entry = putOffProposed()
     vi.mocked(answerInputRequest).mockResolvedValue(answered(entry, { answer: 'later' }))
     const wrapper = await list(entry)
-    // The fourth answer, Don't do…, stands in the menu, whose button has no words.
+    // The fourth answer, Don't do, stands in the menu, whose button has no words.
     expect(answers(wrapper)).toEqual([
       'Approve: put off until January 2',
       'Do',
-      'Another date…',
+      'Another date',
       '',
     ])
     await press(wrapper, 'Approve: put off until January 2')
@@ -229,23 +229,23 @@ describe('a group of findings', () => {
     expect(sent()).toEqual([{ answer: 'do', items: ['main-28'] }])
   })
 
-  it('with no finding ticked offers the main answer and Put off… unavailable, the reason under them', async () => {
+  it('with no finding ticked offers the main answer and Put off unavailable, the reason under them', async () => {
     const wrapper = await list(group())
     await untickAll(wrapper)
     const reason = wrapper.get('.request-blocked')
     expect(reason.text()).toBe(UNTICKED)
-    for (const name of ['Approve: do (0)', 'Put off…']) {
+    for (const name of ['Approve: do (0)', 'Put off']) {
       expect(button(wrapper, name).attributes()).toHaveProperty('disabled')
       expect(described(wrapper, name)).toEqual([reason.attributes('id')])
     }
-    expect(button(wrapper, 'Don’t do (0)…').attributes()).not.toHaveProperty('disabled')
+    expect(button(wrapper, 'Don’t do (0)').attributes()).not.toHaveProperty('disabled')
     expect(answerInputRequest).not.toHaveBeenCalled()
 
     // One ticked again gives both back, and the reason goes.
     await present(boxes(wrapper)[0], 'the first finding').setValue(true)
     expect(wrapper.find('.request-blocked').exists()).toBe(false)
     expect(button(wrapper, 'Approve: do (1)').attributes()).not.toHaveProperty('disabled')
-    expect(button(wrapper, 'Put off…').attributes()).not.toHaveProperty('disabled')
+    expect(button(wrapper, 'Put off').attributes()).not.toHaveProperty('disabled')
   })
 
   it('holds the room of the reason under the answers while the question waits, ticked or not', async () => {
@@ -260,7 +260,7 @@ describe('a group of findings', () => {
 
   it('keeps Put off unavailable for the same reason once nothing is ticked, said once', async () => {
     const wrapper = await list(group())
-    await press(wrapper, 'Put off…')
+    await press(wrapper, 'Put off')
     await wrapper.get('input[type="date"]').setValue('2099-03-01')
     expect(button(wrapper, 'Put off').attributes()).not.toHaveProperty('disabled')
     await untickAll(wrapper)
@@ -279,9 +279,9 @@ describe('a group of findings', () => {
     vi.mocked(answerInputRequest).mockResolvedValue(answered(entry, { answer: 'drop' }))
     const wrapper = await list(entry)
     await untickAll(wrapper)
-    await press(wrapper, 'Don’t do (0)…')
+    await press(wrapper, 'Don’t do (0)')
     expect(answerInputRequest).not.toHaveBeenCalled()
-    // Put off… is blocked, but the box it lends to the asking says Don't do and takes the press.
+    // Put off is blocked, but the box it lends to the asking says Don't do and takes the press.
     expect(button(wrapper, 'Don’t do (0)').attributes()).not.toHaveProperty('disabled')
     await press(wrapper, 'Don’t do (0)')
     // Nothing ticked goes as no ticks at all, which the server reads as none kept.
@@ -299,7 +299,7 @@ describe('a group of findings', () => {
       .mockRejectedValueOnce(new InputRequestError('cancel_list', 409, { cancelList: REFUSED }))
       .mockResolvedValueOnce(answered(entry, { answer: 'do' }))
     const wrapper = await list(entry)
-    await press(wrapper, 'Don’t do…')
+    await press(wrapper, 'Don’t do')
     await press(wrapper, 'Don’t do')
     expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 1 · Dependents: 0')
     await wrapper.get('[data-cancel-list] [role="alert"]').trigger('keydown', { key: 'Escape' })
@@ -318,7 +318,7 @@ describe('a group of findings', () => {
       .mockRejectedValueOnce(new InputRequestError('cancel_list', 409, { cancelList: REFUSED }))
       .mockResolvedValueOnce(answered(entry, { answer: 'drop' }))
     const wrapper = await list(entry)
-    await press(wrapper, 'Don’t do…')
+    await press(wrapper, 'Don’t do')
     expect(answerInputRequest).not.toHaveBeenCalled()
     await press(wrapper, 'Don’t do')
     expect(sent()).toEqual([{ answer: 'drop', items: ['main-28', 'main-29'] }])

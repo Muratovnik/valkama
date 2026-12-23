@@ -122,15 +122,15 @@ describe("an accepted open goal's state menu", () => {
     expect(options(stateRow(goal('in_progress')).wrapper)).toEqual([
       'In progress',
       'Start only on my word',
-      'Put off…',
-      'Cancel…',
+      'Put off',
+      'Cancel',
     ])
     const awaiting = stateRow(goal('awaiting_confirmation')).wrapper
     expect(options(awaiting)).toEqual([
       'Awaiting confirmation',
       'Confirm close',
-      'Put off…',
-      'Cancel…',
+      'Put off',
+      'Cancel',
     ])
     expect(awaiting.get('[data-closing="confirm"]').text()).toBe('Confirm close')
     expect(stateRow(goal('in_progress')).wrapper.find('[data-closing="confirm"]').exists()).toBe(

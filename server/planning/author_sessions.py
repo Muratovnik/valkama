@@ -11,7 +11,7 @@ import json
 import sqlite3
 
 from .. import sessions
-from . import calls, live_sessions
+from . import calls
 
 
 def _actor(row: sqlite3.Row) -> dict[str, str] | None:
@@ -103,31 +103,3 @@ def enrich(conn: sqlite3.Connection, payload: dict) -> None:
     comments.extend([item["last_reply"] for item in comments if item.get("last_reply")])
     _comments(conn, comments)
     _questions(conn, questions)
-    if payload.get("request"):
-        name_askers(conn, questions)
-
-
-def name_askers(conn: sqlite3.Connection, visible: list[dict]) -> None:
-    """Read names only for the page sent to the browser, once per proved session.
-
-    A child may work in the same thread as its parent. The parent's title must
-    not become the name of the child. The existing session reader knows which
-    clients keep a title and what to do when the file is unavailable.
-    """
-
-    authors = [
-        author
-        for question in visible
-        if (author := question.get("author_session")) and not author.get("agent_id")
-    ]
-    if not authors:
-        return
-    names = live_sessions.names(conn, (author["session_id"] for author in authors))
-    for author in authors:
-        if (name := names.get(author["session_id"])) is None:
-            continue
-        # With no title the folder stands in, as it does in the live list.
-        if name.title:
-            author["title"] = name.title
-        elif name.folder:
-            author["folder"] = name.folder

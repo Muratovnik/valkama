@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, reactive, watch } from 'vue'
+import { computed, onScopeDispose, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { resolveWorkItemReference } from '@/features/work-item-link/workItemLink.ts'
@@ -6,13 +6,14 @@ import { resolveWorkItemReference } from '@/features/work-item-link/workItemLink
 import type { PreviewCandidate } from '@/entities/work-item/composables/useWorkItemPreviewReads.ts'
 import { useReadWorkItemPreview } from '@/entities/work-item/composables/useWorkItemReferencePreview.ts'
 
-import { fetchSessionContext } from '@/shared/api/api.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { ShellSpace } from '@/shared/api/platformApiTypes.ts'
 import { sameSpace } from '@/shared/api/platformPlanningRefs.ts'
 import { workItemLinkAddress } from '@/shared/api/platformRoute.ts'
 import type { SayNotice } from '@/shared/lib/notice.ts'
 import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
+import type { ReferencePreview } from '@/shared/lib/referenceLinks.ts'
+import { knownSession } from '@/shared/lib/sessionNames.ts'
 
 /** Every space this workstation lists, by its key, where a press looks first leading. */
 function spacesByKey(spaces: readonly ShellSpace[], primary: string | undefined) {
@@ -39,8 +40,8 @@ function spacesByKey(spaces: readonly ShellSpace[], primary: string | undefined)
  *   for its own references below this layer, from the items it holds. Resting
  *   on it reads the item from the spaces that key names, the primary store first
  *   because that is where a press would find it.
- * - A session id is a link once the server's session table knows it; it is
- *   asked once per id and remembered for as long as the app runs.
+ * - A session id is a link once the server names it, and brings up the same card its
+ *   name does everywhere else.
  * - A path means nothing without the space its text belongs to, so it is text
  *   here. The card and the question provide the layer that answers for one.
  */
@@ -50,32 +51,19 @@ export function useAppReferenceLinks(options: {
   openTarget: (target: PlanningTarget) => void
   /** The store whose space a press finds first when two stores hold one key. */
   primaryScope: () => string | undefined
+  /** The card of a conversation. */
+  sessionPreview?: (target: { session_id: string }) => ReferencePreview
   /** Changing the page or reader ends any outstanding navigation from its text. */
   source?: () => unknown
   spaces: () => readonly ShellSpace[]
 }) {
   const { t } = useI18n()
-  /** Per session id the server answered for: whether it knows it. */
-  const sessions = reactive(new Map<string, boolean>())
-  /** Ids already asked about, so a render asks once and never writes what it reads. */
-  const asked = new Set<string>()
-
   const previewRead = useReadWorkItemPreview(
     (space) => options.spaces().find((item) => sameSpace(item, space))?.name ?? null,
     options.primaryScope,
   )
 
   const spaces = computed(() => spacesByKey(options.spaces(), options.primaryScope()))
-
-  function knownSession(id: string): boolean {
-    if (!asked.has(id)) {
-      asked.add(id)
-      fetchSessionContext(id)
-        .then((context) => sessions.set(id, context.resolved))
-        .catch(() => sessions.set(id, false))
-    }
-    return sessions.get(id) === true
-  }
 
   let resolving: AbortController | null = null
   function cancelOpening() {
@@ -145,6 +133,7 @@ export function useAppReferenceLinks(options: {
               cancelOpening()
               options.openSession(value)
             },
+            preview: options.sessionPreview?.({ session_id: value }),
           }
         : null
     return null

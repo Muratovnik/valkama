@@ -16,7 +16,7 @@ from . import sessions, transcript_roots, utc_time
 from .executions import drivers
 from .executions.drivers import codex_transcript
 from .hooks.normalize import normalize_path
-from .planning import agents, calls, leases, live_sessions, live_work
+from .planning import agents, calls, leases, live_work
 from .telemetry.cache import FileIdentity, file_identity
 from .transcript_window import MAX_ANCESTORS, MAX_LINE, Source, StaleError, Window, record
 
@@ -464,7 +464,6 @@ def read(
     *,
     continuation: bool = False,
     finals: bool = False,
-    named: bool = False,
 ) -> tuple[int, dict]:
     """Resolve both the client and the file again for every page, poll or detail."""
 
@@ -491,10 +490,6 @@ def read(
             # Tabs opened before an upgrade validate the page against a closed schema.
             if "children" in fields:
                 page["children"] = _children(conn, verified)
-            # A subagent's journal is no session of its own, and its parent's name is not its.
-            if named and "agent_id" not in fields and "before" not in fields:
-                name = live_sessions.names(conn, [verified.session])[verified.session]
-                page["name"] = {"title": name.title, "folder": name.folder}
             return 200, page
     except StaleError:
         return missing if "detail" in fields or "progress" in fields else (200, _empty("reset"))

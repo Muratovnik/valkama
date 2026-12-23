@@ -26,7 +26,7 @@ import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
-import SessionStart from '@/shared/ui/SessionStart.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -247,10 +247,9 @@ const sourceMessages = {
         v-if="entry.author"
         class="entry-author"
       >
-        {{ actorName(entry.author) }}
-        <SessionStart
-          v-if="actorSession(entry.author)"
+        <SessionLink
           :session="actorSession(entry.author)"
+          :fallback="actorName(entry.author)"
         />
       </p>
     </li>

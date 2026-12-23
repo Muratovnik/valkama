@@ -5,7 +5,7 @@
  * The header lets the reader move to a loaded message or failed tool and back to the row
  * at the reading edge, without expanding details, changing the order or losing a parent page.
  */
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
@@ -17,7 +17,6 @@ import { useTranscriptHistory } from '@/features/session-open/useTranscriptHisto
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
-import { conversationName } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -28,7 +27,6 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
 const emit = defineEmits<{
   child: [target: TranscriptTarget, trigger: HTMLElement]
-  named: [name: string]
 }>()
 const { t } = useI18n()
 const feed = useTemplateRef<HTMLElement>('feed')
@@ -39,7 +37,6 @@ const {
   current,
   tool,
   children,
-  name,
   state,
   verifiedOnly,
   prepending,
@@ -55,15 +52,6 @@ const {
   rememberReading,
   scrolled,
 } = useTranscriptHistory(props.target, () => props.active, feed, list)
-
-/** Whatever opened it, the conversation goes by the name its session has now. */
-watch(name, (now) => {
-  if (now)
-    emit(
-      'named',
-      conversationName({ ...now, client: props.target.client, session: props.target.session_id }),
-    )
-})
 
 const reader = useTranscriptOpening()
 const activeSession = computed(

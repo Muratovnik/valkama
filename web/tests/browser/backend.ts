@@ -12,6 +12,8 @@ import assert from 'node:assert/strict'
 
 import type { Page } from '@playwright/test'
 
+import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
+
 import { chainResponse, emptyChain } from '../fixtures/chain.ts'
 import { noSessionUsage, noUsage, usageAnswer } from '../fixtures/usage.ts'
 import { decisionsDouble } from '../support/decisionsDouble.ts'
@@ -73,6 +75,8 @@ export type BackendOptions = {
    * own body is not.
    */
   longRead?: boolean
+  /** The conversations the server knows by name; none by default, so the record's words stand. */
+  sessionNames?: readonly NamedSession[]
   /** The card's item points here instead of at the plan the fixture has. */
   source?: string
   /** The text of the card's first checklist step, where a test needs markdown in it. */
@@ -216,6 +220,13 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         // Nobody's work has reached these items unless a test says so.
         '/api/planning/work-item/usage': () => fulfill(usageAnswer(noUsage())),
         '/api/planning/session/usage': () => fulfill(usageAnswer(noSessionUsage())),
+        '/api/planning/sessions': () => {
+          const asked = url.searchParams.getAll('session_id')
+          return fulfill({
+            interface_version: 'valkama-planning-api',
+            sessions: (options.sessionNames ?? []).filter((one) => asked.includes(one.session_id)),
+          })
+        },
         '/api/planning/activity': () =>
           fulfill({ interface_version: 'valkama-planning-api', activity: activityRows() }),
         '/api/sessions': () => fulfill({ sessions: structuredClone(monitorSessions), inbox: [] }),

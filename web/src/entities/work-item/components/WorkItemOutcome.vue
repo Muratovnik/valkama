@@ -90,10 +90,9 @@ function viewReport() {
   justify-self: start;
 }
 
-/* The section's name is the toggle, in the type every section's heading is set in, unless the
-   host sets another (`--font-outcome-title`). */
+/* The section's name is the toggle, in the type every section's heading is set in. */
 .outcome-details {
-  --font-disclosure: var(--font-outcome-title, var(--font-heading));
+  --font-disclosure: var(--font-heading);
   --space-disclosure-gap: var(--space-heading-content);
 }
 

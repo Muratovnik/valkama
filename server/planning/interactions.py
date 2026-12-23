@@ -519,7 +519,6 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
     page = items[offset : offset + limit]
     local = [item["request"] for item in page if item["target"]["writable"]]
     author_sessions.enrich(routing.conn, {"requests": local})
-    author_sessions.name_askers(routing.conn, local)
     return {
         "interface_version": "valkama-planning-requests",
         "items": page,

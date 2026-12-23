@@ -46,6 +46,7 @@ import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
@@ -111,12 +112,21 @@ const answerTime = computed(() =>
  * "You" is the server's word about the call that closed this, and so is "agent": a name is only
  * what it signed. With no call behind the answer, as before calls were recorded, it is a name.
  */
+const { nameOf } = useSessionNames()
+const answerIdentity = computed(() =>
+  props.target?.writable && !props.request.by_person ? props.request.answer_session : null,
+)
+/** Who a record names: the conversation, where one call answered from it, else as it signed. */
+function actorOf(by: string) {
+  const answered = answerIdentity.value
+  return (answered && !answered.agent_id && nameOf(answered.session_id)) || actorName(by)
+}
 const replier = computed(() => {
   const { answered_by: by, by_person: person } = props.request
   if (person) return t('requests.youAnswered')
   if (!by) return t('requests.answered')
   const signed = person === false ? 'requests.agentAnswered' : 'requests.answeredBy'
-  return t(signed, { actor: actorName(by) })
+  return t(signed, { actor: actorOf(by) })
 })
 /** The warning's sentence, its task's number one word no line breaks at its hyphen. */
 const warningRuns = computed(() =>
@@ -149,18 +159,15 @@ const closing = computed(() => {
   if (status === 'declined' && person) return t('requests.youDeclined')
   if (status === 'declined' && by) {
     const declined = person === false ? 'requests.agentDeclined' : 'requests.declinedBy'
-    return t(declined, { actor: actorName(by) })
+    return t(declined, { actor: actorOf(by) })
   }
   const state = endedByClose(props.request)
     ? t('requests.record.withdrawn', { reference: props.request.reference })
     : t(`requests.${status}`)
   if (!by) return state
   const signed = person === false ? 'requests.agentResolved' : 'requests.resolvedBy'
-  return `${state} · ${t(signed, { actor: actorName(by) })}`
+  return `${state} · ${t(signed, { actor: actorOf(by) })}`
 })
-const answerIdentity = computed(() =>
-  props.target?.writable && !props.request.by_person ? props.request.answer_session : null,
-)
 </script>
 
 <template>
@@ -183,10 +190,9 @@ const answerIdentity = computed(() =>
         role="status"
         :when="answerTime"
         :identity="answerIdentity"
-        :author-label="replier"
+        :who="replier"
         phrase
-        >{{ replier }}</MetaLine
-      >
+      />
       <p
         v-if="warned"
         :id="warningId"

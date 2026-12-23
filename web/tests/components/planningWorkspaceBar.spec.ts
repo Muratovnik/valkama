@@ -160,7 +160,7 @@ describe('the work bar', () => {
 
   it('offers the groupings of the current view and omits arrangement on the graph', async () => {
     const wrapper = bar({ grouping: 'goal', sort: { key: 'queue', descending: false } })
-    expect(wrapper.find('button[aria-label="Sort: Queue order…"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Sort: Queue order"]').exists()).toBe(true)
     const { grouping } = viewMenu(wrapper)
     expect(grouping).toMatchObject({ label: 'Grouping', value: 'goal' })
     expect(grouping?.options.map((option) => option.label)).toEqual(['No grouping', 'By goal'])

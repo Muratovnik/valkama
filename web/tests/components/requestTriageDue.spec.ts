@@ -244,7 +244,7 @@ describe('the triage reminder', () => {
       present(
         card()
           .findAll('button')
-          .find((button) => button.text() === 'Another date…'),
+          .find((button) => button.text() === 'Another date'),
         'later',
       )
     expect(finding().element.checked).toBe(true)

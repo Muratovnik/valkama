@@ -54,8 +54,9 @@ import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.
 
 import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
 import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
-import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
+import OpenPanelHost from '@/features/session-open/OpenPanelHost.vue'
 import SessionContext from '@/features/session-open/SessionContext.vue'
+import { provideSessionOpening } from '@/features/session-open/sessionOpening.ts'
 import SpaceWindow from '@/features/space-window/SpaceWindow.vue'
 import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 
@@ -457,7 +458,7 @@ useDocumentOpening(say, (document) => {
   openLink({ kind: 'document', document }, from?.dataset.readsBeside)
   return true
 })
-provideOpenNotice(say)
+const sessionPreview = provideSessionOpening(say)
 function followTranscript(target: TranscriptSelection, source?: string) {
   if (!workspaceReady.value) return false
   requests.follow(() => openTranscript(target, overlayTop() === null ? source : undefined))
@@ -473,7 +474,7 @@ const transcript = provideTranscriptOpening(
     void openSession(actor.session_id, { actor, source, mode: preview ? 'preview' : 'read' }),
   () => t('transcript.openTab'),
   turn,
-  followTranscript,
+  { follow: followTranscript, preview: sessionPreview },
 )
 provideTranscriptShell({
   context: contextReady,
@@ -484,7 +485,6 @@ provideTranscriptShell({
   go: (next) => writeRoute(next),
 })
 const transcriptKey = computed(() => JSON.stringify(transcript.value))
-// References written in free text, anywhere in the shell: see the composable.
 useAppReferenceLinks({
   source: () => [
     route.value,
@@ -503,6 +503,7 @@ useAppReferenceLinks({
     openTarget(target, followReader)
   },
   openSession: (id) => void openSession(id),
+  sessionPreview,
   say,
 })
 const selectLocale = useLocaleChoice()
@@ -799,6 +800,7 @@ const { resumeScope } = usePlatformEntryRestore({
     @dismiss="dismissNotice"
   />
   <SpaceWindow v-if="documentPage === null" />
+  <OpenPanelHost />
   <ReferencePreview />
   <TooltipHost />
 </template>

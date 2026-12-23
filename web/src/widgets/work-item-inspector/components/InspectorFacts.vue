@@ -46,7 +46,6 @@ import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 import { provideFactLinks } from '@/widgets/work-item-inspector/utils/provideFactLinks.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
-import MissingPlaces from '@/features/session-open/MissingPlaces.vue'
 import WorkItemLabels from '@/features/work-item-labels/WorkItemLabels.vue'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
@@ -308,7 +307,6 @@ defineExpose({ actionCell, requestMove })
       <span class="card-row-label">{{ t('workItem.facts.accepted') }}</span>
       <p class="card-row-value card-accepted">{{ accepted }}</p>
     </div>
-    <MissingPlaces class="card-missing" />
   </div>
 </template>
 

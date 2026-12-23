@@ -21,9 +21,6 @@ import {
   matchesRecorded,
 } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
 
-import OpenAction from '@/features/session-open/OpenAction.vue'
-import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
-
 import { isLiveAttempt } from '@/shared/api/executionModel.ts'
 import type { Execution } from '@/shared/api/executionModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
@@ -33,7 +30,7 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
@@ -346,13 +343,11 @@ function evidence(attempt: Execution): string {
                 :key="entry.session_id"
                 class="attempt-shape"
               >
-                <TranscriptAction
+                <SessionLink
                   :session="entry.session_id"
                   :client="sessionFamilyOf(entry.client)"
-                  :short-id="entry.session_id"
                 />
-                <SessionCopy :session="entry.session_id" /> · {{ entry.status }} ·
-                {{ entry.attention }}
+                · {{ entry.status }} · {{ entry.attention }}
               </p>
             </VDisclosure>
 
@@ -364,11 +359,11 @@ function evidence(attempt: Execution): string {
                 v-for="entry in attempt.sessions"
                 :key="entry.session_id"
               >
-                <OpenAction
+                {{ t(`execution.relation.${entry.relation}`) }}:
+                <SessionLink
                   :session="entry.session_id"
-                  :family="sessionFamilyOf(entry.client)"
-                  :name="`${t(`execution.relation.${entry.relation}`)} · ${actorName(entry.client)}`"
-                  :detail="entry.session_id"
+                  :client="sessionFamilyOf(entry.client)"
+                  :fallback="actorName(entry.client)"
                 />
               </li>
             </ul>

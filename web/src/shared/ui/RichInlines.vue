@@ -84,10 +84,12 @@ const hoverTitle = (reference: TextReference) =>
   previewFor(reference) ? undefined : titleFor(reference)
 const describedAs = (reference: TextReference) =>
   previewFor(reference) ? titleFor(reference) : undefined
+/** An id shown as itself; a caption is words, whatever it stands for. */
 const isId = ({ caption, code, reference }: ReferenceNode) =>
-  reference.kind === 'document'
-    ? code && !caption
-    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item'
+  !caption &&
+  (reference.kind === 'document'
+    ? code
+    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item')
 const isPath = ({ reference }: ReferenceNode) => reference.kind === 'document'
 /** What a control shows without a caption: the part of the run it covers. */
 const labelOf = (reference: TextReference) => resolve(reference)?.label ?? reference.value
@@ -292,25 +294,19 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
    is a little over 1.2em. Not below, because what a box overflows below lengthens what
    its scroller scrolls, and on a text's last line a pixel of it showed «Show all» a pixel
    short; above, nothing scrolls. Each line of a wrapped reference is drawn whole, with
-   its own padding and focus ring. Where a line under it holds words at once, as the time
-   under a session's start does, the host sets `--rich-reference-below` to 0, and the reach
-   ends at the words; its ring stands off them by `--rich-reference-ring`, as far as the line
-   under them leaves room for. Focus scrolls a reference only just into view, so it keeps that
-   ring's room and a hair for the scroll's whole pixel as its scroll margin, as a landing does
-   (`.focus-landing`): resting on a drawer's foot, a session's start took a key's ring with its
-   lower side cut. */
+   its own padding and focus ring. Focus scrolls a reference only just into view, so it keeps
+   its ring's room and a hair for the scroll's whole pixel as its scroll margin, as a landing
+   does (`.focus-landing`): resting on a drawer's foot, a session's name took a key's ring with
+   its lower side cut. */
 .rich-reference {
-  --reference-below: var(--rich-reference-below, var(--space-half));
-  --reference-ring: var(--rich-reference-ring, var(--reference-below));
-
-  padding-block: calc(1lh - 1.2em - 1px) calc(var(--reference-below));
-  color: var(--rich-reference-ink, inherit);
+  padding-block: calc(1lh - 1.2em - 1px) var(--space-half);
+  color: inherit;
   cursor: pointer;
   box-decoration-break: clone;
-  scroll-margin: calc(var(--reference-ring) + var(--size-focus-ring) + var(--space-hair));
+  scroll-margin: calc(var(--space-half) + var(--size-focus-ring) + var(--space-hair));
 
   &:focus-visible {
-    outline-offset: var(--reference-ring);
+    outline-offset: var(--space-half);
   }
 
   /* The metadata font sits lower in a line of the same leading and made it a pixel taller. */

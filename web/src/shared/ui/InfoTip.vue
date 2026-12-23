@@ -5,9 +5,18 @@ const reading = new WeakMap<Document, () => void>()
 </script>
 
 <script setup lang="ts">
+/**
+ * The one sign of an explanation: a quiet «i» beside the words it explains. The pointer resting
+ * on it or a press opens the explanation over the page, and a press pins it there. The sign
+ * answers a finger past its glyph and changes nothing under the pointer: it is no command.
+ *
+ * Words that explain themselves draw their own trigger in the slot (`WhyWords`) and take the
+ * pointer's part from it (`hover`).
+ */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
+import { useTimeoutFn } from '@vueuse/core'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
@@ -54,12 +63,26 @@ const anchor = ref<HTMLElement | null>(null)
 const root = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 
-/** Opens the panel from the control that asked, or closes it when it is open. */
+/** Opened by a press or a key, it stays until it is closed; the pointer's leaves with it. */
+const pinned = ref(false)
+/** How long it stays after the pointer leaves, for the pointer to reach it. */
+const LINGER_MS = 300
+const { start: leaveSoon, stop: stay } = useTimeoutFn(() => close(), LINGER_MS, {
+  immediate: false,
+})
+
+/** Opens the panel from the control that asked, pins one the pointer opened, or closes it. */
 function toggle(event?: Event) {
-  if (isOpen.value) {
+  if (isOpen.value && pinned.value) {
     close()
     return
   }
+  pinned.value = true
+  if (!isOpen.value) open(event)
+}
+
+function open(event?: Event) {
+  stay()
   anchor.value =
     (event?.currentTarget as HTMLElement | null | undefined) ??
     (document.activeElement as HTMLElement | null)
@@ -77,9 +100,23 @@ function release() {
 }
 onBeforeUnmount(release)
 
+/** The pointer's part: a mouse resting on the control opens the panel, and may move onto it. */
+const hover = {
+  pointerenter: (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !props.active || props.interactive) return
+    stay()
+    if (!isOpen.value) open(event)
+  },
+  pointerleave: (event: PointerEvent) => {
+    if (event.pointerType === 'mouse' && isOpen.value && !pinned.value) leaveSoon()
+  },
+}
+
 /** Closes the panel; focus goes back to the control that opened it when asked. */
 function close(restoreFocus = false) {
+  stay()
   release()
+  pinned.value = false
   isOpen.value = false
   if (restoreFocus) placeFocus(anchor.value)
 }
@@ -146,8 +183,8 @@ const panelStyle = computed(() => ({
   top: `${Math.round(y.value)}px`,
 }))
 
-watch(isOpen, async (open) => {
-  if (!open) return
+watch(isOpen, async (shown) => {
+  if (!shown) return
   await nextTick()
   // A dialog's first control takes focus, so the keyboard reaches it at once; a tooltip never takes focus.
   if (props.interactive) placeFocus(panel.value?.querySelector('button'))
@@ -170,18 +207,20 @@ defineExpose({ close })
       name="trigger"
       :toggle="toggle"
       :popup="popup"
+      :hover="hover"
     >
       <button
         type="button"
-        class="info-tip-trigger"
+        class="info-tip-trigger reach reach-box"
         :aria-label="props.label"
         :aria-controls="popup.controls"
         :aria-expanded="popup.expanded"
+        v-on="hover"
         @click="toggle"
       >
         <VIcon
           name="info"
-          :size="18"
+          :size="16"
         />
       </button>
     </slot>
@@ -198,6 +237,7 @@ defineExpose({ close })
         :aria-label="panelName"
         :style="panelStyle"
         data-popup-surface
+        v-on="hover"
         @focusout="closeWhenFocusLeaves"
         @keydown.esc="dismiss"
         @keydown.tab="leavePanel"
@@ -215,24 +255,21 @@ defineExpose({ close })
   vertical-align: middle;
 }
 
+/* A glyph beside words, in a box no taller than their line needs: no ground of its own, at rest
+   or under the pointer, since what answers it is the explanation. */
 .info-tip-trigger {
   display: inline-grid;
   place-items: center;
-  inline-size: var(--size-control-target, 44px);
-  min-inline-size: var(--size-control-target, 44px);
-  block-size: var(--size-control-target, 44px);
-  min-block-size: var(--size-control-target, 44px);
+  inline-size: var(--size-control-inline);
+  min-inline-size: 0;
+  block-size: var(--size-control-inline);
+  min-block-size: 0;
   padding: 0;
   border: 0;
   color: var(--color-text-muted);
-  background: transparent;
+  background: none;
   border-radius: var(--radius-control);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--color-text);
-    background: var(--color-surface-hover);
-  }
+  cursor: help;
 }
 
 .info-tip-panel {
@@ -249,3 +286,5 @@ defineExpose({ close })
   box-shadow: 0 12px 28px var(--color-shadow);
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

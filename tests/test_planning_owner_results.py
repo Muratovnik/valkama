@@ -10,8 +10,6 @@ from unittest import mock
 from server import session_transcript, store, transcript_roots
 from server.planning import (
     api,
-    author_sessions,
-    calls,
     live_sessions,
     model,
     requests,
@@ -19,7 +17,7 @@ from server.planning import (
 from server.store_identity.metadata import read_store_metadata
 from tests.test_planning_held import FIELD
 from tests.test_planning_live_sessions import SessionsCase
-from tests.test_planning_live_work import ago, confirmed
+from tests.test_planning_live_work import ago
 
 READ = "/api/planning/turn-results"
 OPEN = READ + "/opened"
@@ -262,19 +260,14 @@ class NamedResultTests(ResultsCase):
 
         live = next(row for row in self.listed() if row["session"] == session)
         result = next(row for row in self.results() if row["session"] == session)
-        with calls.bind(confirmed(session), "create_work_item_request"):
-            asked = requests.create(
-                self.conn, self.item(), kind="question", prompt="?", fields=[FIELD], author="claude"
-            )
-        payload = {"request": asked}
-        author_sessions.enrich(self.conn, payload)
-        author = payload["request"]["author_session"]
-        _, page = session_transcript.read(self.conn, {"session_id": [session]}, named=True)
+        _, page = api.handle_get(
+            self.conn, "/api/planning/sessions", {"session_id": [session]}
+        ) or (0, {})
+        (named,) = page["sessions"]
         return {
             "live": (live["title"], live["folder"]),
             "result": (result["title"], result["folder"]),
-            "question": (author.get("title"), author.get("folder")),
-            "conversation": (page["name"]["title"], page["name"]["folder"]),
+            "session": (named["title"], named["folder"]),
         }
 
     def test_one_session_has_one_name_wherever_it_is_read(self) -> None:

@@ -1,0 +1,108 @@
+/**
+ * What a person knows a conversation by, once for every screen that names one.
+ *
+ * A surface holds a session's id; its name is the title its client gave it, which the server reads
+ * from the client's own record. The ids a screen draws in one pass are asked for in one read and
+ * the answers are kept for the page, so a second place that names the same conversation draws it
+ * whole at once. A name can change, since a client names a conversation after its first message,
+ * so one drawn again a minute later is asked for again while the known name stands.
+ *
+ * With no title a conversation is told by where it ran and when it began; its id is no name, and
+ * stands on its card alone (`SessionCard`).
+ */
+import { inject, shallowReactive } from 'vue'
+import type { InjectionKey } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { fetchSessionNames, NAMED_AT_ONCE } from '@/shared/api/sessionNamesApi.ts'
+import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
+import { splitActor } from '@/shared/lib/actor.ts'
+
+/** How long an answer stands before a new drawing of its name asks again. */
+const FRESH_MS = 60_000
+/** How a record signs a subagent: `claude agent a1b2c3 (session …)`. */
+const SUBAGENT = / agent [\w.:-]+$/u
+
+/** Whether what is drawn here comes from this computer's own store, whose sessions it knows. */
+export const SESSION_SCOPE: InjectionKey<() => boolean> = Symbol('session-scope')
+
+/** By id: what the server answered, or null for a session it has no record of. */
+const known = shallowReactive(new Map<string, NamedSession | null>())
+const askedAt = new Map<string, number>()
+let waiting = new Set<string>()
+
+async function read(ids: string[]) {
+  let found: Map<string, NamedSession>
+  try {
+    const sessions = await fetchSessionNames(ids)
+    found = new Map(sessions.map((one) => [one.session_id, one]))
+  } catch {
+    // Not knowing is no answer: the words of the record stand, and the next drawing asks again.
+    for (const id of ids) askedAt.delete(id)
+    return
+  }
+  for (const id of ids) {
+    const next = found.get(id) ?? null
+    if (!known.has(id) || JSON.stringify(known.get(id)) !== JSON.stringify(next))
+      known.set(id, next)
+  }
+}
+
+function askWaiting() {
+  const ids = [...waiting]
+  waiting = new Set()
+  for (let at = 0; at < ids.length; at += NAMED_AT_ONCE)
+    void read(ids.slice(at, at + NAMED_AT_ONCE))
+}
+
+/** The session as the server knows it; undefined until it has answered. Asks as it is drawn. */
+export function knownSession(id: string): NamedSession | null | undefined {
+  const now = Date.now()
+  if (id && now - (askedAt.get(id) ?? -Infinity) >= FRESH_MS) {
+    askedAt.set(id, now)
+    if (!waiting.size) queueMicrotask(askWaiting)
+    waiting.add(id)
+  }
+  return known.get(id)
+}
+
+/**
+ * A holder where no words can be composed, as in a facet's hint: its conversation's title, or the
+ * name the record was signed with.
+ */
+export function holderTitle(raw: string): string {
+  const { name, session } = splitActor(raw)
+  return knownSession(session)?.title || name.replace(SUBAGENT, '')
+}
+
+/** The words a conversation and a holder go by. */
+export function useSessionNames() {
+  const { t, d } = useI18n()
+  const local = inject(SESSION_SCOPE, () => true)
+
+  /** The conversation's name; empty while nothing is known of it, and for another store's. */
+  function nameOf(id: string): string {
+    const session = id && local() ? knownSession(id) : null
+    if (!session) return ''
+    if (session.title) return session.title
+    const client =
+      session.client === 'other' ? t('session.plain') : t(`workItem.facet.client.${session.client}`)
+    return `${session.folder || client} · ${d(new Date(session.started_at), 'activity')}`
+  }
+
+  /** A subagent nobody named, by the conversation it works for. */
+  const subagentOf = (conversation: string) =>
+    [t('transcript.subagent'), conversation].filter(Boolean).join(' · ')
+
+  /**
+   * A holder in words: the conversation that holds it, a subagent as one of its conversation, and
+   * anybody else by the name the record was signed with.
+   */
+  function holderName(raw: string): string {
+    const { name, session } = splitActor(raw)
+    const conversation = nameOf(session) || name.replace(SUBAGENT, '')
+    return SUBAGENT.test(name) ? subagentOf(conversation) : conversation
+  }
+
+  return { holderName, nameOf, subagentOf }
+}

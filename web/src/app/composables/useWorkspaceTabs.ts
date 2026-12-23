@@ -26,7 +26,7 @@ import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { sameScope } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
+import { knownSession } from '@/shared/lib/sessionNames.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
@@ -290,8 +290,8 @@ export function useWorkspaceTabs({
     source?: string,
   ) {
     kept.take()
-    const label = target.sessionLabel ?? sessionStart(target.session_id)
-    const fallback = [target.client, label, target.agent_id].filter(Boolean).join(' · ')
+    // The reader names its tab as soon as it is drawn (`nameConversation`).
+    const fallback = knownSession(target.session_id)?.title ?? target.client ?? ''
     const row =
       entries.value.find((entry) => reads(entry, target)) ??
       append(

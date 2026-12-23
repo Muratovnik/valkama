@@ -1,7 +1,7 @@
 export const workBriefMessages = {
   en: {
     title: 'Prepare handoff text',
-    destination: 'Linked session: {session}',
+    destination: 'Conversation:',
     preview: 'Text for manual handoff',
     copy: 'Copy task brief',
     conditions: 'Open conditions',
@@ -18,7 +18,7 @@ export const workBriefMessages = {
   },
   ru: {
     title: 'Подготовить текст для передачи',
-    destination: 'Связанная сессия: {session}',
+    destination: 'Беседа:',
     preview: 'Текст для ручной передачи',
     copy: 'Скопировать задание',
     conditions: 'Открытые условия',

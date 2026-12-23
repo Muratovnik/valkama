@@ -193,23 +193,6 @@ defineExpose({ focusHeading: () => list.value?.focusHeading() })
       </template>
       <template #actions>
         <InfoTip :label="t('liveWork.chatScope')">
-          <template #trigger="{ toggle: toggleTip, popup }">
-            <VButton
-              v-tooltip.name="t('liveWork.chatScope')"
-              variant="ghost"
-              :size="actionSize"
-              :aria-label="t('liveWork.chatScope')"
-              :aria-expanded="popup.expanded"
-              :aria-controls="popup.controls"
-              icon
-              @click="toggleTip"
-            >
-              <VIcon
-                name="info"
-                :size="16"
-              />
-            </VButton>
-          </template>
           {{ t('liveWork.chatRule', { count: PREVIEW }) }}
         </InfoTip>
         <VButton

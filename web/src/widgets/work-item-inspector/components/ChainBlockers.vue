@@ -8,12 +8,13 @@ import type { Block } from '@/widgets/work-item-inspector/utils/chainWaits.ts'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ chain: WorkItemChain }>()
 const emit = defineEmits<{ open: [reference: string] }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 
 /** The first step that waits, in the server's work order. */
 const nextWait = computed(() => chainWaits(props.chain).at(0) ?? null)

@@ -18,7 +18,7 @@ import ChartTable from '@/shared/ui/ChartTable.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
-import SessionStart from '@/shared/ui/SessionStart.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
@@ -337,7 +337,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                     role="rowheader"
                     :data-label="t('mcpActivity.session')"
                   >
-                    <SessionStart
+                    <SessionLink
                       v-if="row.session_id"
                       :session="row.session_id"
                     /><template v-else>{{ t('mcpActivity.noSession') }}</template>

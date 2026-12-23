@@ -14,7 +14,7 @@ import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
 import type { PlanningSearchResult } from '@/shared/api/planningSearchApi.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
 import { explicitlyRefused } from '@/shared/lib/useDialogWrite.ts'
@@ -36,6 +36,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ changed: []; close: []; open: [reference: string] }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const stateName = useStateName()
 const kind = ref(props.initialKind)
 const direction = ref(props.initialDirection)

@@ -15,9 +15,9 @@
  * - Hover: the hovered rung and the full ink, on a row that acts — a link, a button, or a table
  *   row holding one. A name that opens something brings its underline to the ink
  *   (`--row-state-underline`, which such a name reads).
- * - Chosen (`.selected`): the pressed rung, a step over the hovered one, and the full ink in the
- *   heavier weight. Under the pointer it stays chosen. A row that is chosen keeps the room of its heavier words itself; a table
- *   row keeps the weight of its words instead.
+ * - Chosen (`.selected`): the pressed rung, a step over the hovered one, and the full ink. Under
+ *   the pointer it stays chosen. Its words keep their weight: a line on its edge, a heavier weight
+ *   and a ground said one thing three times, and the weight widened the words.
  * - Focus: the keyboard's ring inside the box's edge, which moves nothing. A table row draws
  *   its own ring round the whole row, and the ring of the one control it holds in place of that
  *   control's; a row of several controls (`.cells`) draws a control's round its cell, inside it.
@@ -42,7 +42,6 @@
 
   &.selected {
     color: var(--color-text);
-    font-weight: 600;
     background: var(--color-surface-active);
   }
 
@@ -62,15 +61,10 @@
 
 /* A table row (`.tabular`) is its cells: they take its ground, and its first and last round its
    corners. A name cell that stays at the frame's start as the figures scroll takes the ground as
-   well, so the row reads whole under the pointer and chosen. A table sets its columns by their widest words, so a chosen row keeps the
-   weight of its words: heavier, they widened its columns and moved the row's edge. */
+   well, so the row reads whole under the pointer and chosen. */
 .row-state.tabular {
   &:is(.tabular[tabindex], :has([href], [type='button'])):not(.selected):hover > * {
     background: var(--color-surface-hover);
-  }
-
-  &.selected {
-    font-weight: inherit;
   }
 
   &.selected > * {

@@ -41,6 +41,7 @@ import {
   validatePlanningWorkItemPayload,
   validatePlatformPlanningPayload,
 } from '@/shared/api/platformPlanningPayload.ts'
+import { validateSessionNames } from '@/shared/api/sessionNamesApi.ts'
 import { validateAttachedCommit } from '@/shared/api/unattachedCommitsApi.ts'
 import { validateGoalVolumesAnswer, validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
 
@@ -91,6 +92,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'documents-search.json': validateFound,
   'goal-volumes.json': validateGoalVolumesAnswer,
   'live-frame.json': validateLiveFrame,
+  'session-names.json': validateSessionNames,
   'open-places.json': validateOpenPlaces,
   'open-plan-copy.json': validateOpenPlan,
   'open-plan-file-desktop.json': validateOpenPlan,

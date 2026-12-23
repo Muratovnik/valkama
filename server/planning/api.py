@@ -37,6 +37,7 @@ from . import (
     images,
     item_projects,
     live_frame,
+    live_sessions,
     mention_records,
     model,
     owner_results,
@@ -691,6 +692,40 @@ def _goal_volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]])
     }
 
 
+#: The most sessions one read names. A card or a table asks for all of its own at once.
+_NAMED_SESSIONS = 200
+
+
+def _session_names(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """What a person knows each of the sessions named by, once for every screen that draws one.
+
+    A session with no row is left out rather than refused: a text can name any id.
+    """
+
+    asked = dict.fromkeys(parameters.get("session_id", []))
+    if not asked:
+        raise PlanningHttpError(400, "invalid_request", "session_id is required")
+    if len(asked) > _NAMED_SESSIONS:
+        raise PlanningHttpError(
+            400, "invalid_request", f"at most {_NAMED_SESSIONS} sessions can be named at once"
+        )
+    names = live_sessions.names(conn, asked)
+    return {
+        "interface_version": PLANNING_API_INTERFACE,
+        "sessions": [
+            {
+                "session_id": session,
+                "title": name.title,
+                "folder": name.folder,
+                "client": name.client,
+                "started_at": name.started_at,
+            }
+            for session in asked
+            if (name := names.get(session)) is not None
+        ],
+    }
+
+
 TURN_RESULTS = "/api/planning/turn-results"
 #: The reads under `/api/planning/` that name their scope exactly, by `data_scope_id` and
 #: `space_key`, and answer for the store this service writes. Every other read here
@@ -716,6 +751,7 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
     "/api/planning/work-item/chain": _chain,
     _ITEM_USAGE: _item_usage,
     _SESSION_USAGE: _session_usage,
+    "/api/planning/sessions": _session_names,
     "/api/planning/search": _search,
     "/api/planning/requests": _requests,
     "/api/planning/request": _request,

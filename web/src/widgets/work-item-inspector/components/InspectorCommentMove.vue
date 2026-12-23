@@ -36,8 +36,8 @@ const moveText = computed(() => transitionParts(props.move.detail, nameState, t,
       <MetaLine
         :session="session"
         :when="when"
-        >{{ author }}</MetaLine
-      >
+        :who="author"
+      />
       <RichText
         v-if="moveText.reason"
         :source="moveText.reason"

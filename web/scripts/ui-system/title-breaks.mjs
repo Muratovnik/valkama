@@ -72,6 +72,10 @@ export const OTHER_TITLES = new Map([
     "a question's title",
   ],
   [
+    'features/session-open/SessionCard.vue v-slash-breaks="said.title" in p.session-card-name',
+    "a conversation's title, as its client named it",
+  ],
+  [
     'pages/analytics/components/PanelLevel.vue v-slash-breaks="title" in component.level-heading',
     `a level's heading while it takes the room of the others it takes in turn: ${NOT_A_WORK_ITEM}`,
   ],
@@ -135,6 +139,10 @@ export const OTHER_TITLES = new Map([
   [
     'widgets/work-item-inspector/components/InspectorActivity.vue {{ title(entry) }} in span.entry-title',
     'what happened, in the history',
+  ],
+  [
+    `widgets/work-item-inspector/components/InspectorAgents.vue v-slash-breaks="title || t('workItem.usage.ownRun')" in span.agent-title`,
+    "a run's name: what its launch was called, or the interface's words for the session's own",
   ],
   [
     'widgets/work-item-inspector/components/InspectorOutcomeForm.vue {{ title }} in div.closing-head > SectionHeading',

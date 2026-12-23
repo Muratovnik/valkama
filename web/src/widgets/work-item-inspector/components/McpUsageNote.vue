@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { mcpActivityAddress } from '@/shared/api/analyticsAddress.ts'
 import type { McpCounts } from '@/shared/api/mcpActivityModel.ts'
 import type { UsageScope } from '@/shared/api/planningUsageApi.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 
 const props = defineProps<{
@@ -15,6 +15,7 @@ const props = defineProps<{
   value: string
 }>()
 const { t, n } = useI18n()
+const { nameOf } = useSessionNames()
 const summary = computed(() => {
   const { writes, without_usage, partial_sessions } = props.counts
   const sentences = [t('mcpActivity.note', { count: n(writes) })]
@@ -38,7 +39,7 @@ const href = computed(() => {
 })
 const linkName = computed(() =>
   props.scope === 'session'
-    ? t('mcpActivity.openSession', { session: sessionStart(props.value) })
+    ? t('mcpActivity.openSession', { session: nameOf(props.value) || t('session.plain') })
     : t('mcpActivity.openItem'),
 )
 </script>

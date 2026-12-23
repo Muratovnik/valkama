@@ -2,11 +2,7 @@ import { computed } from 'vue'
 
 import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
 import { kindRecord } from '@/features/input-requests/utils/questionKinds.ts'
-import {
-  isCommentList,
-  requestIdentity,
-  targetIdentity,
-} from '@/features/input-requests/utils/requestIdentity.ts'
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
@@ -29,14 +25,6 @@ export function useQuestionRecords(
   )
   const recordOf = (entry: InputRequestEntry) =>
     records.value.get(requestIdentity(entry)) ?? kindRecord(entry, wordsOf(entry.request))
-  const otherPending = (current: InputRequestEntry) =>
-    entries().filter(
-      (entry) =>
-        entry.request.status === 'pending' &&
-        !isCommentList(entry) &&
-        targetIdentity(entry.target) === targetIdentity(current.target) &&
-        entry.request.request_id !== current.request.request_id,
-    )
   /** A question's answers as its buttons say them over what its form holds now. */
   const answersOf = (entry: InputRequestEntry) =>
     kindRecord(entry, wordsOf(entry.request), draftFor(entry)).answers
@@ -45,7 +33,5 @@ export function useQuestionRecords(
     ...recordOf(entry),
     answers: answersOf(entry),
   })
-  const relatedQuestions = (entry: InputRequestEntry) =>
-    recordOf(entry).kind === 'review' ? otherPending(entry) : undefined
-  return { recordOf, recordOver, answersOf, relatedQuestions }
+  return { recordOf, recordOver, answersOf }
 }

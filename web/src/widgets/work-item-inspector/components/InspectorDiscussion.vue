@@ -78,7 +78,6 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   'answered': [entry: InputRequestEntry]
-  'condition': [id: string]
   'read-questions': []
   'refresh': []
   'resume': [move: StateMove]
@@ -423,12 +422,10 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       :pending="pending"
       :questions="questions"
       :answer-reads="answerReads"
-      :questions-partial="questionsCut || questionsUnread"
       :reread="reread"
       :suggest="mentions.suggest"
       :writable="writable"
       @answered="emit('answered', $event)"
-      @condition="emit('condition', $event)"
       @refresh="emit('refresh')"
       @select="select"
     />

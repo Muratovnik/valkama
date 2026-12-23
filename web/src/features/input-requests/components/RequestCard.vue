@@ -90,7 +90,6 @@ import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
-import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -447,15 +446,11 @@ defineExpose({
       :progress="progress"
     />
     <template v-if="inForm">
-      <CollapsibleText
+      <RichText
+        :id="promptId"
         class="request-prompt"
-        :reset-key="request.request_id"
-      >
-        <RichText
-          :id="promptId"
-          :source="prompt"
-        />
-      </CollapsibleText>
+        :source="prompt"
+      />
       <p
         v-if="request.purpose === 'triage'"
         class="request-fact"
@@ -565,7 +560,7 @@ defineExpose({
       :error="errorText"
       :progress="progress"
       :refreshable="canRefresh"
-      :stuck="answerFields?.structured ?? false"
+      :stuck="byAnswers || (answerFields?.structured ?? false)"
       :undecided="answerFields?.undecided ?? 0"
       :fix="fixControl"
       :later="laterControl"

@@ -44,7 +44,7 @@ import { spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 
 const props = withDefaults(
@@ -151,8 +151,7 @@ defineExpose({ height })
       v-if="request.session_id"
       class="request-fact request-session"
     >
-      <span>{{ t('requests.session', { id: request.session_id }) }}</span>
-      <SessionCopy :session="request.session_id" />
+      <SessionLink :session="request.session_id" />
     </p>
   </div>
 </template>
@@ -204,8 +203,17 @@ defineExpose({ height })
   background: inherit;
 }
 
-.request-header-actions:empty {
-  display: none;
+/* The comment on the block stands on the axis of the ones on its questions under it
+   (`RequestField`). */
+.request-header-actions {
+  position: relative;
+  inset-inline-end: calc(
+    var(--space-half) + (var(--size-control-height) - var(--size-control-inline)) / 2
+  );
+
+  &:empty {
+    display: none;
+  }
 }
 
 /* The question is the object the section holds open, so its title is the screen's name. */

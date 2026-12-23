@@ -25,8 +25,8 @@ export const workItemClosingMessages = {
       },
       action: {
         hold: 'Start only on my word',
-        defer: 'Put off…',
-        cancel: 'Cancel…',
+        defer: 'Put off',
+        cancel: 'Cancel',
         confirm: 'Confirm close',
       },
       onWord: {
@@ -132,8 +132,8 @@ export const workItemClosingMessages = {
       },
       action: {
         hold: 'Начать только по моему слову',
-        defer: 'Отложить…',
-        cancel: 'Отменить…',
+        defer: 'Отложить',
+        cancel: 'Отменить',
         confirm: 'Подтвердить закрытие',
       },
       onWord: {

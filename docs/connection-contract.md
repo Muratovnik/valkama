@@ -4060,8 +4060,14 @@ so it is computed for the frame and kept nowhere: it never enters the store, a l
 or a diagnostic. Nothing else of a transcript's content is read for the frame. Codex keeps
 its thread names in an index beside its rollouts, which is read the same way; another client's
 files are not read. A session with no such name goes by the label the store has for it, else
-has `title: null`. Turn results, a question's `author_session` and an open transcript name a
-session from the same place.
+has `title: null`. Turn results name a session from the same place.
+
+`GET /api/planning/sessions?session_id=<id>&session_id=<id>` gives that name for up to 200
+sessions at once, and it is where a page learns what to call a conversation it draws. Each entry
+of `sessions` has `session_id`, `title` (`null` where the client gave it none), `folder`, the last
+part of the folder it works in and never a path, `client` (`claude`, `codex` or `other`) and
+`started_at`. The entries follow the order asked. A session the store has no record of is left
+out. A read with no `session_id`, or with more than 200, is refused with `invalid_request`.
 
 **Order.** Spaces by key. In a space, a row that is another row's parent is a
 group: the groups come first, by the place of their state in its workflow and

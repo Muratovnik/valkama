@@ -37,14 +37,14 @@ import { REASONED_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { parseRichInline } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -61,6 +61,7 @@ const props = withDefaults(
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
 const { d, locale, t } = useI18n()
+const { holderName } = useSessionNames()
 const resolve = useReferenceLinks()
 /** What was decided in the reader's language, from the key it was composed of. */
 const composed = useComposedText()
@@ -140,8 +141,6 @@ const rows = computed(() =>
       decision,
       at: d(new Date(decision.at), 'moment'),
       point: pointWords(decision),
-      session: holderName(decision.session),
-      sessionId: decision.session_id ?? sessionStart(actorSession(decision.session)),
       what: decisionText(parseRichInline(said(decision)), link?.href),
       unexplained: unexplained(decision),
       byAnswer: byAnswer(decision),
@@ -240,11 +239,9 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
           />
         </th>
         <td class="chart-cell decisions-session">
-          {{ row.session }}
-          <SessionCopy
-            v-if="row.sessionId"
-            :session="row.sessionId"
-            :visible-only="!row.decision.session_id"
+          <SessionLink
+            :session="row.decision.session_id"
+            :fallback="holderName(row.decision.session)"
           />
         </td>
         <td class="chart-cell decisions-what">

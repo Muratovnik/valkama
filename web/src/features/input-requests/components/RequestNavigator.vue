@@ -8,8 +8,8 @@
  * A step shows the next question and leaves focus on the step, so that pressing it again goes
  * on. The arrows do the same from any control of the group, and Home and End go to the first and
  * the last. The count itself goes to where the question is answered: its first field takes
- * focus, as an in-page link's target does. The count keeps the room of its widest number, so the
- * steps beside it never move.
+ * focus, as an in-page link's target does. The steps stand after it at the line's end, so a count
+ * that gains a digit grows away from them.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -32,17 +32,11 @@ const props = defineProps<{
 const emit = defineEmits<{ answer: []; go: [place: number] }>()
 const { t } = useI18n()
 
-/**
- * The list is read whole, so its count has no ceiling: the room is kept for three digits, and a
- * fourth grows the count toward its start, moving nothing else.
- */
-const WIDEST = 888
 const place = computed(() =>
   typeof props.left === 'number'
     ? t('requests.count', { count: props.left })
     : t('requests.hub.place', { n: props.at + 1, m: props.total }),
 )
-const widest = computed(() => t('requests.hub.place', { n: WIDEST, m: WIDEST }))
 
 function go(to: number) {
   const next = Math.min(Math.max(to, 0), props.total - 1)
@@ -77,18 +71,11 @@ function walk(event: KeyboardEvent) {
       @click="emit('answer')"
       @keydown="walk"
     >
-      <span class="request-navigator-count">
-        <span
-          class="request-navigator-widest"
-          aria-hidden="true"
-          >{{ widest }}</span
-        >
-        <span
-          class="request-navigator-now"
-          aria-live="polite"
-          >{{ place }}</span
-        >
-      </span>
+      <span
+        class="request-navigator-now"
+        aria-live="polite"
+        >{{ place }}</span
+      >
     </VButton>
     <VButton
       v-tooltip.name="t('requests.hub.previous')"
@@ -121,31 +108,12 @@ function walk(event: KeyboardEvent) {
   min-width: 0;
 }
 
-/* Its words and the room of its widest number in one cell: a number gaining a digit moves
-   nothing beside it. */
-.request-navigator-count {
-  display: inline-grid;
-  justify-items: end;
+.request-navigator-now {
   font-variant-numeric: tabular-nums;
 }
 
-.request-navigator-widest,
-.request-navigator-now {
-  grid-area: 1 / 1;
-}
-
-.request-navigator-widest {
-  visibility: hidden;
-}
-
-.request-navigator.stretched {
-  & > .request-navigator-place {
-    margin-inline-end: auto;
-  }
-
-  & .request-navigator-count {
-    justify-items: start;
-  }
+.request-navigator.stretched > .request-navigator-place {
+  margin-inline-end: auto;
 }
 </style>
 

@@ -116,15 +116,6 @@ class TranscriptTests(unittest.TestCase):
         self.path.unlink()
         self.assertEqual(404, self.request(detail=first, continuation="1")[0])
 
-    def test_only_a_tab_that_asks_for_it_gets_the_sessions_name(self) -> None:
-        self.path.write_bytes(
-            encoded(message("Hello"), {"type": "ai-title", "aiTitle": "Build the demo"})
-        )
-        page = self.request(continuation="3")[1]
-        self.assertEqual("Build the demo", page["name"]["title"])
-        self.assertIn("name", self.request(continuation="3", after=page["after"])[1])
-        self.assertNotIn("name", self.request(continuation="2")[1])
-
     def test_final_answer_arrives_whole_only_in_a_tab_that_names_it(self) -> None:
         answer = "ответ " * 5000 + "Конец!"
         ended = message(answer, role="assistant")

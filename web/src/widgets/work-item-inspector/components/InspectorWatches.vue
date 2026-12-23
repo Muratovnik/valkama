@@ -28,7 +28,7 @@ import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
-import SessionStart from '@/shared/ui/SessionStart.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -135,10 +135,9 @@ function confirm(watchId: string) {
           <span
             v-tooltip.detail="row.agent"
             class="watch-by"
-            >{{ row.by }}
-            <SessionStart
-              v-if="row.session"
+            ><SessionLink
               :session="row.session"
+              :fallback="row.by"
           /></span>
         </p>
         <ConfirmStrip

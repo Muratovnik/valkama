@@ -30,8 +30,6 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
-import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** The account's key among the quota's answer (`accountKey`). */
@@ -95,23 +93,6 @@ function choose(value: Shown) {
         />
         <InfoTip :label="t('analytics.detail.about')">
           <p class="window-detail-basis">{{ t('analytics.quota.spent.basis') }}</p>
-          <template #trigger="{ toggle, popup }">
-            <VButton
-              class="window-detail-about"
-              variant="ghost"
-              size="compact"
-              :aria-label="t('analytics.detail.about')"
-              :aria-controls="popup.controls"
-              :aria-expanded="popup.expanded"
-              icon
-              @click="toggle"
-            >
-              <VIcon
-                name="info"
-                :size="16"
-              />
-            </VButton>
-          </template>
         </InfoTip>
       </div>
     </template>

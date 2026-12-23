@@ -38,7 +38,7 @@ import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts
 import { holderRef, printsFacet } from '@/entities/work-item/utils/facets.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -83,6 +83,7 @@ const emit = defineEmits<{
   focus: [id: string]
 }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const stateName = useStandingName()
 
 /** The marker's state (`nodeMarkerState`); the shared UI system owns its tone. */

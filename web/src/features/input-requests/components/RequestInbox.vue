@@ -284,6 +284,7 @@ const noFindings = computed(() =>
     </div>
     <RequestLostDrafts
       v-if="inbox.lost.length && inbox.inList && !inItsTurn"
+      class="inbox-lost"
       :drafts="inbox.lost"
       @drop="dropDraft"
     />
@@ -419,7 +420,20 @@ const noFindings = computed(() =>
 </template>
 
 <style scoped>
+/* The list and the question stand together in the middle of a wide panel, under a head as wide as
+   the two (`--space-inbox-side` is the room left at each side of them). The room is padding of what
+   scrolls, not a margin, so each scrolls under the pointer up to the panel's edge. */
 .inbox {
+  --size-inbox-list: 20rem;
+  --space-inbox-gap: var(--size-column-gutter);
+  --space-inbox-side: max(
+    0px,
+    calc(
+      (100cqi - var(--size-inbox-list) - var(--space-inbox-gap) - var(--size-reading-column)) / 2 -
+        var(--space-dialog-inset)
+    )
+  );
+
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -435,6 +449,7 @@ const noFindings = computed(() =>
   gap: var(--space-2) var(--space-3);
   align-items: center;
   min-width: 0;
+  margin-inline: var(--space-inbox-side);
 }
 
 .inbox-tabs {
@@ -467,12 +482,12 @@ const noFindings = computed(() =>
   position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, var(--size-reading-column));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   align-content: start;
   min-width: 0;
   min-block-size: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) calc(var(--space-2) + var(--space-inbox-side));
   margin-inline: calc(-1 * var(--space-2));
   overflow: hidden auto;
 }
@@ -482,6 +497,11 @@ const noFindings = computed(() =>
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
+  margin-inline: var(--space-inbox-side);
+}
+
+.inbox-lost {
+  margin-inline: var(--space-inbox-side);
 }
 
 .inbox-note {

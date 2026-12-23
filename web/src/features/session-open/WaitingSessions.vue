@@ -8,18 +8,14 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import OpenAction from '@/features/session-open/OpenAction.vue'
-import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
-
 import type { WaitingSession } from '@/shared/api/inputRequestModel.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-import { conversationName } from '@/shared/lib/actor.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
-import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 const props = defineProps<{ sessions: readonly WaitingSession[] }>()
 const emit = defineEmits<{ select: [target: PlanningTarget] }>()
@@ -33,7 +29,6 @@ const rows = computed(() =>
         : null
     return {
       ...row,
-      name: conversationName(row),
       age: spanWords(Math.max(0, now.value - Date.parse(row.since)), spanWordsOf(t)),
       target,
       href: target ? serializePlatformRoute(planningTargetRoute(target)) : undefined,
@@ -56,21 +51,13 @@ function openTask(event: MouseEvent, target: PlanningTarget) {
       class="waiting-session"
       :data-waiting-session="row.session"
     >
-      <div class="waiting-name">
-        <TranscriptAction
-          :session="row.session"
-          :client="row.client"
-          :label="row.name"
-          :session-title="row.name"
-          :short-id="row.name"
-        />
-        <OpenAction
-          :transcript="false"
-          :family="sessionFamilyOf(row.client)"
-          :session="row.session"
-          destination
-        />
-      </div>
+      <SessionLink
+        class="waiting-name"
+        :session="row.session"
+        :client="row.client"
+        :fallback="row.title || row.folder"
+        live
+      />
       <p class="waiting-why">
         <strong class="waiting-reason">{{ t(`liveWork.waitReason.${row.reason}`) }}</strong>
         <time :datetime="row.since">{{ row.age }}</time>
@@ -106,7 +93,6 @@ function openTask(event: MouseEvent, target: PlanningTarget) {
   border-radius: var(--radius-control);
 }
 
-.waiting-name,
 .waiting-why {
   display: flex;
   flex-wrap: wrap;
@@ -114,9 +100,6 @@ function openTask(event: MouseEvent, target: PlanningTarget) {
   align-items: center;
   min-width: 0;
   margin: 0;
-}
-
-.waiting-why {
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;

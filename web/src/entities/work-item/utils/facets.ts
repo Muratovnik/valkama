@@ -31,7 +31,7 @@ import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { holderTitle } from '@/shared/lib/sessionNames.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
 import type { IconName, SemanticStatePair } from '@/shared/lib/uiSystem.ts'
@@ -519,10 +519,10 @@ function holderText(item: FacetSubject, rule: FacetRule, executor: Executor | nu
   const holder = holderRef(item)
   // A glyph alone says its words on hover, where a bare name would not say what it is.
   if (holder && rule.executor)
-    return { key: executorWords(executor), params: { holder: holderName(holder) } }
+    return { key: executorWords(executor), params: { holder: holderTitle(holder) } }
   if (holder && !item.open)
-    return { key: 'workItem.previousHolder', params: { holder: holderName(holder) } }
-  if (holder) return { literal: holderName(holder) }
+    return { key: 'workItem.previousHolder', params: { holder: holderTitle(holder) } }
+  if (holder) return { literal: holderTitle(holder) }
   return { key: 'workItem.noClaim' }
 }
 

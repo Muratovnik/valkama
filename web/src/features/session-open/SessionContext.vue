@@ -177,11 +177,8 @@ async function attach() {
       <OpenAction
         v-if="!target"
         size="compact"
-        variant="ghost"
-        :transcript="false"
         :session="context.session ?? context.value"
         :family="context.client_family ?? sessionFamilyOf(context.client ?? '')"
-        :action="t('session.open')"
       />
     </template>
   </DialogFrame>

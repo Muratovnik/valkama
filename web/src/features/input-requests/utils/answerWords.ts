@@ -90,7 +90,6 @@ export function answerWords(request: Request, { knows, passed, say, state, until
     counted: (said: string, n: number) => say(`${K}.counted`, { deed: said, n }),
     /** A deed whose work starts on the person's word. */
     onWord: (said: string) => say(`${K}.onWord`, { deed: said }),
-    opens: (said: string) => say(`${K}.opens`, { deed: said }),
     /** An option as the form and the fold name it; empty for one these words do not know. */
     option(option: string): string {
       if (about !== 'consent') return capital(deed(option))

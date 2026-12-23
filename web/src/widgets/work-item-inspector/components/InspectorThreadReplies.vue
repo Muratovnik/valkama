@@ -166,10 +166,9 @@ function unconfirmedOf(reply: ThreadComment) {
             :when="when(reply.at)"
             :session="sessionOf(reply)"
             :identity="replyIdentity(reply)"
-            :author-label="authorOf(reply)"
+            :who="authorOf(reply)"
             :after="waitingOf(reply)"
-            >{{ authorOf(reply) }}</MetaLine
-          >
+          />
           <template
             v-if="canReply"
             #actions

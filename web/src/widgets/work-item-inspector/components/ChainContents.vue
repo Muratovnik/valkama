@@ -26,7 +26,7 @@ import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts
 
 import type { ChainMember, WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { CONTAINER_STATES, STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { treeGridAttrs, treeRowAttrs } from '@/shared/lib/treeRows.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
@@ -44,6 +44,7 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [reference: string] }>()
 
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const standingName = useStandingName()
 
 const tree = useContentsTree(

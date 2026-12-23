@@ -126,7 +126,7 @@ describe('returning work from its review', () => {
   it('opens the field at the first press and sends nothing while it says nothing', async () => {
     const wrapper = await review()
     expect(part(wrapper).exists()).toBe(false)
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await getButton(wrapper, 'Return to work').trigger('click')
     await flushPromises()
     expect(part(wrapper).exists()).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('[data-request-return] textarea').element)
@@ -144,13 +144,13 @@ describe('returning work from its review', () => {
 
   it('sends what to fix with the second press, and holds the acceptance meanwhile', async () => {
     const wrapper = await review()
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await getButton(wrapper, 'Return to work').trigger('click')
     expect(accept(wrapper).disabled).toBe(false)
     await wrapper.get('[data-request-return] textarea').setValue('The date is missing')
     expect(accept(wrapper).disabled).toBe(true)
     expect(wrapper.text()).toContain('clear the field to accept')
     // The press that opened the field does not close it over what is written.
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await getButton(wrapper, 'Return to work').trigger('click')
     expect(part(wrapper).exists()).toBe(true)
     await sendBack(wrapper).trigger('click')
     await flushPromises()
@@ -165,7 +165,7 @@ describe('returning work from its review', () => {
     expect(wrapper.get('[data-line-notes]').text()).toBe(
       'Notes on lines: 1. They go only with a return to work.',
     )
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await getButton(wrapper, 'Return to work').trigger('click')
     expect(part(wrapper).text()).toContain('Name the field here')
     // A note on a line says what to fix, so it is a reason by itself.
     expect(sendBack(wrapper).element.disabled).toBe(false)

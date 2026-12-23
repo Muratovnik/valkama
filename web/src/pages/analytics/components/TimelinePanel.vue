@@ -14,6 +14,7 @@ import { fetchTimeline, TimelineSelectionRejected } from '@/shared/api/analytics
 import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import type { StripRow, TimelineTrack } from '@/shared/ui/timelineGeometry.ts'
 import TimelineTracks from '@/shared/ui/TimelineTracks.vue'
@@ -30,6 +31,7 @@ const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined]
 const { d, locale, n, t, te } = useI18n()
 reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
+const { nameOf } = useSessionNames()
 const heading = computed(() => t('analytics.timeline.section'))
 const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
@@ -114,7 +116,8 @@ const tracks = computed<TimelineTrack[]>(() => {
     session: track.agent_id ? undefined : track.session_id,
     name: track.agent_id
       ? t('analytics.timeline.agentTrack', { id: track.agent_id.slice(0, 8) })
-      : t('analytics.timeline.sessionTrack', {
+      : nameOf(track.session_id) ||
+        t('analytics.timeline.sessionTrack', {
           client: track.client,
           id: track.session_id.slice(0, 8),
         }),

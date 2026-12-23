@@ -118,10 +118,9 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
         :when="when(root.at)"
         :session="authorSession"
         :identity="authorIdentity"
-        :author-label="authorName"
+        :who="authorName"
         :after="waiting"
-        >{{ authorName }}</MetaLine
-      >
+      />
       <template
         v-if="writable"
         #actions

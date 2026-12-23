@@ -172,8 +172,8 @@ it('has one main button: the agent’s day, or Put off while a day of one’s ow
   const main = () => wrapper.findAll('.request-card .variant-primary').map((one) => one.text())
   const other = () =>
     present(
-      wrapper.findAll('button').find((one) => one.text() === 'Another date…'),
-      'Another date…',
+      wrapper.findAll('button').find((one) => one.text() === 'Another date'),
+      'Another date',
     )
   expect(main()).toEqual(['Approve: put off until February 1, 2099'])
   await other().trigger('click')

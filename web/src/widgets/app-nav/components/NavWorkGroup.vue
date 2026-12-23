@@ -13,9 +13,8 @@
  * and the same rows: the frame is the store's, and so is what folds are open. Its heading
  * starts where the spaces' names do.
  *
- * The group, not a row, holds the panel a press on a session goes on in, for both lists
- * (`useRowOpen`): a refresh that drops the row, fades it or moves it into a fold leaves the
- * panel and the focus in it where they are. Closed, the panel gives focus back to the control
+ * A press on a session goes on in the window's panel, for both lists (`useRowOpen`). Closed,
+ * the panel gives focus back to the control
  * that opened it while that control is still on the page; once a refresh has taken it away,
  * focus comes back to the list's head instead of falling to the page (`landFocus`).
  */
@@ -27,8 +26,6 @@ import NavWorkTree, { NAME_INDENT_TOUCH } from '@/widgets/app-nav/components/Nav
 import type { NavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { provideRowOpen } from '@/widgets/app-nav/composables/useRowOpen.ts'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
-
-import OpenPanel from '@/features/session-open/OpenPanel.vue'
 
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
@@ -61,7 +58,7 @@ const panelOpen = ref(false)
 onTranscriptFollowed(() => {
   panelOpen.value = false
 })
-const { context: openContext, finished: openFinished, panel: openPanel } = provideRowOpen()
+const openPanel = provideRowOpen()
 
 const railButton = useTemplateRef<HTMLElement>('rail-button')
 const list = useTemplateRef<InstanceType<typeof NavList>>('list')
@@ -229,16 +226,6 @@ const countWords = computed(() => {
         />
       </NavList>
     </SidePanel>
-    <OpenPanel
-      v-if="openPanel"
-      :actions="openPanel.actions"
-      :context="openContext"
-      :notice="openPanel.notice"
-      :offer="openPanel.offer"
-      :opens="openPanel.opens"
-      @close="openPanel = null"
-      @finished="openFinished"
-    />
   </div>
 </template>
 

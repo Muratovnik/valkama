@@ -73,13 +73,11 @@ const props = defineProps<{
   answerReads?: Readonly<Record<string, AnswerRead>>
   /** The question that stands at the head of the card instead of here, and where that is. */
   lead?: { id: string; place: HTMLElement } | null
-  questionsPartial?: boolean
   /** Reads the card again after a write, done once what it shows is the write's. */
   reread: () => Promise<unknown>
 }>()
 const emit = defineEmits<{
   answered: [entry: InputRequestEntry]
-  condition: [id: string]
   refresh: []
   select: [commentId: number]
 }>()
@@ -93,10 +91,7 @@ const { draftFor, keepDraft } = useAnswerDrafts(
   () => props.item.work_item_id,
   () => props.questions,
 )
-const { recordOf, answersOf, relatedQuestions } = useQuestionRecords(
-  () => props.questions,
-  draftFor,
-)
+const { recordOf, answersOf } = useQuestionRecords(() => props.questions, draftFor)
 const forms = useThreadForms(
   () => props.item.work_item_id,
   () => props.reread(),
@@ -179,8 +174,6 @@ function questionProps(row: QuestionRow) {
     item: props.item,
     kind: recordOf(entry).kind,
     open: isOpen(row.key),
-    partial: props.questionsPartial,
-    related: relatedQuestions(entry),
     row,
     suggest: props.suggest,
     when,
@@ -199,8 +192,6 @@ defineExpose({ revealQuestion })
       :ref="(card) => (cards[leadRow!.key] = card as CardHandle | null)"
       v-bind="questionProps(leadRow)"
       @answered="emit('answered', $event)"
-      @condition="emit('condition', $event)"
-      @question="revealQuestion($event.request.request_id)"
       @refresh="emit('refresh')"
       @reply="show(leadRow.key, 'reply', $event)"
       @update:draft="keepDraft(leadRow.entry, $event)"
@@ -224,8 +215,6 @@ defineExpose({ revealQuestion })
           :ref="(card) => (cards[row.key] = card as CardHandle | null)"
           v-bind="questionProps(row)"
           @answered="emit('answered', $event)"
-          @condition="emit('condition', $event)"
-          @question="revealQuestion($event.request.request_id)"
           @refresh="emit('refresh')"
           @reply="show(row.key, 'reply', $event)"
           @update:draft="keepDraft(row.entry, $event)"

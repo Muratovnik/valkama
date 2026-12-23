@@ -31,8 +31,8 @@ import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { CancelListError } from '@/shared/api/planningApi.ts'
 import { cancelWorkItem, fetchCancelPreview } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { holderName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -52,6 +52,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; done: [] }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 
 type Row = CancelList['cancels'][number]
 const list = ref<CancelList | null>(null)

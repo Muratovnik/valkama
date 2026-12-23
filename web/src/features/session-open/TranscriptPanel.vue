@@ -3,11 +3,11 @@ import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef, watch 
 import { useI18n } from 'vue-i18n'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import { useSessionFacts } from '@/features/session-open/sessionFacts.ts'
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
 import TranscriptInlineFrame from '@/features/session-open/TranscriptInlineFrame.vue'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
@@ -43,14 +43,14 @@ const heading = computed(() => ({ title: t('transcript.title') }))
 const trail = shallowRef([props.target])
 const activePage = (index: number) => index === trail.value.length - 1
 const selected = computed(() => trail.value.at(-1) ?? props.target)
-const context = computed(() => {
-  const { client, session_id, agent_id } = selected.value
-  const label = session_id === props.target.session_id ? props.target.sessionLabel : undefined
-  return [client, props.inline ? session_id : (label ?? sessionStart(session_id)), agent_id]
-    .filter(Boolean)
-    .join(' · ')
-})
-const copyDetail = computed(() => (props.inline ? context.value : undefined))
+const factsOf = useSessionFacts()
+const context = computed(() => factsOf(selected.value).facts)
+/** The name of the conversation the reader was opened on, for the tab that holds it. */
+watch(
+  () => factsOf(props.target).title,
+  (name) => emit('named', name),
+  { immediate: true },
+)
 const actionLabel = computed(() => (selected.value.agent_id ? t('open.action.parent') : undefined))
 const family = computed(() => {
   const { client } = selected.value
@@ -63,9 +63,7 @@ const path = computed(() =>
   trail.value.map((at, index) => {
     if (!index) return (at.agent_id && at.sessionTitle) || t('transcript.history')
     const name = pages[index - 1]?.labelFor(at)
-    return (
-      name || [t('transcript.subagent'), sessionStart(at.agent_id ?? at.session_id)].join(' · ')
-    )
+    return name || t('transcript.subagent')
   }),
 )
 const jumps = computed(() => (props.active ? (pages[trail.value.length - 1]?.jumps ?? []) : []))
@@ -150,7 +148,6 @@ async function back(index: number) {
       <SessionCopy
         size="compact"
         :session="selected.session_id"
-        :detail="copyDetail"
       />
       <VMenu
         v-if="jumps.length"
@@ -161,12 +158,10 @@ async function back(index: number) {
       />
       <OpenAction
         size="compact"
-        variant="ghost"
         :action="actionLabel"
         :session="selected.session_id"
         :family="family"
-        :transcript="false"
-        destination
+        icon
       />
     </template>
     <div
@@ -219,7 +214,6 @@ async function back(index: number) {
         :target="at"
         :active="active && activePage(index)"
         @child="go"
-        @named="(name) => !index && emit('named', name)"
       />
     </div>
     <template

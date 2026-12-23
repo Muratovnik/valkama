@@ -51,6 +51,20 @@ test('English and Russian catalogs have exactly the same keys', () => {
   assert.deepEqual(catalogKeys(messages.en), catalogKeys(messages.ru))
 })
 
+// «…» says that something is under way. After a command it meant «this asks for more», which no
+// reader was told, and read as words cut short.
+const UNDER_WAY =
+  /(?:loading|reading|checking|saving|sending|submitting|refreshing|running|searching|linking|waiting|attaching)\w*$|\.earlier$/iu
+test('only what is under way ends in an ellipsis', () => {
+  const trailing = Object.values(messages).flatMap((catalog) =>
+    catalogKeys(catalog).filter((key) => {
+      const caption = catalogValue(catalog, key)
+      return typeof caption === 'string' && caption.endsWith('…') && !UNDER_WAY.test(key)
+    }),
+  )
+  assert.deepEqual(trailing, [])
+})
+
 test('a trailing count after a dash stays with the word it measures', () => {
   const loose: string[] = []
   for (const [locale, catalog] of Object.entries(messages)) {

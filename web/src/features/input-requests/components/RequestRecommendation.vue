@@ -6,18 +6,24 @@ import { useI18n } from 'vue-i18n'
 import RequestOptionActions from '@/features/input-requests/components/RequestOptionActions.vue'
 import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
 import { displayAnswer } from '@/features/input-requests/utils/answerDisplay.ts'
-import { askerName } from '@/features/input-requests/utils/askerName.ts'
 import type { RecommendedAnswer } from '@/features/input-requests/utils/questionRecord.ts'
 import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { choosesIn } from '@/features/input-requests/utils/validateAnswers.ts'
 
+import { actorName } from '@/shared/lib/actor.ts'
 import { labelled } from '@/shared/lib/sentences.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 
 const props = defineProps<{ answer: RecommendedAnswer }>()
 const { t } = useI18n()
 const wordsOf = useAnswerWords()
 const request = computed(() => props.answer.record.entry.request)
-const recipient = computed(() => askerName(request.value))
+const { nameOf } = useSessionNames()
+/** The conversation that asked; a subagent by the name it signed with. */
+const recipient = computed(() => {
+  const { author, author_session: asker } = request.value
+  return (asker && !asker.agent_id && nameOf(asker.session_id)) || actorName(author)
+})
 const note = computed(() => props.answer.draft.note.trim())
 const details = computed(() => {
   const { checked, picked } = props.answer

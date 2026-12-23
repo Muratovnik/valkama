@@ -3,17 +3,11 @@ import type { InjectionKey, Ref } from 'vue'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
+import type { ReferencePreview } from '@/shared/lib/referenceLinks.ts'
+import { SESSION_SCOPE } from '@/shared/lib/sessionNames.ts'
 
-/** Only the reader needs the card's disambiguation. Requests still use the full target. */
-/** Display hints from the opener. Neither changes which conversation is read. */
-export type TranscriptSelection = TranscriptTarget & {
-  sessionLabel?: string
-  sessionTitle?: string
-}
-type SessionLabel = (session: string) => string
-const LABEL: InjectionKey<SessionLabel> = Symbol('session-label')
-export const useSessionLabel = () => inject(LABEL, null)
+/** The opener's name for it, which never changes which conversation is read. */
+export type TranscriptSelection = TranscriptTarget & { sessionTitle?: string }
 type Open = (target: TranscriptTarget, source?: string, preview?: boolean) => void
 const AUTHOR: InjectionKey<{ open: Open; preview?: Open; label: () => string }> =
   Symbol('open-session-author')
@@ -23,24 +17,26 @@ const FOLLOWED: InjectionKey<() => void> = Symbol('transcript-followed')
 export const onTranscriptFollowed = (callback: () => void) => provide(FOLLOWED, callback)
 const SOURCE: InjectionKey<string> = Symbol('transcript-source')
 export const provideTranscriptSource = (key: string) => provide(SOURCE, key)
+type Preview = (target: TranscriptSelection) => ReferencePreview
 const OPEN: InjectionKey<{
   open: Follow
   target: Readonly<Ref<TranscriptSelection | null>>
+  preview?: Preview
   turn?: Turn
 }> = Symbol('open-transcript')
-const LOCAL: InjectionKey<() => boolean> = Symbol('transcript-local-scope')
 
 export function provideTranscriptOpening(
   author: Open,
   label: () => string,
   turn?: Turn,
-  follow?: Follow,
+  { follow, preview }: { follow?: Follow; preview?: Preview } = {},
 ) {
   provide(AUTHOR, { open: author, label, preview: (actor) => author(actor, undefined, true) })
   const target = shallowRef<TranscriptSelection | null>(null)
   provide(OPEN, {
     target,
     turn,
+    preview,
     open(next, source) {
       if (follow?.(next, source)) return true
       target.value = next
@@ -50,27 +46,16 @@ export function provideTranscriptOpening(
   return target
 }
 
-export function provideTranscriptScope(local: () => boolean, label?: SessionLabel) {
-  provide(LOCAL, local)
-  if (label) provide(LABEL, label)
-}
+export const provideTranscriptScope = (local: () => boolean) => provide(SESSION_SCOPE, local)
 
 export function useTranscriptOpening() {
   const reader = inject(OPEN, null)
   const followed = inject(FOLLOWED, null)
   const author = inject(AUTHOR, null)
   const source = inject(SOURCE, undefined)
-  const local = inject(LOCAL, () => true)
-  const label = useSessionLabel()
+  const local = inject(SESSION_SCOPE, () => true)
   function open(next: TranscriptSelection) {
-    const sessionLabel = label?.(next.session_id)
-    const opened = reader?.open(
-      sessionLabel && sessionLabel !== sessionStart(next.session_id)
-        ? { ...next, sessionLabel }
-        : next,
-      source,
-    )
-    if (opened) followed?.()
+    if (reader?.open(next, source)) followed?.()
   }
   return {
     author: author && {
@@ -79,6 +64,7 @@ export function useTranscriptOpening() {
         source ? author.open(target, source) : author.open(target),
     },
     open: reader ? open : undefined,
+    preview: reader?.preview,
     target: reader?.target,
     local,
     available: (session: string, client?: string | null) =>

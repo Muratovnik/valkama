@@ -162,13 +162,10 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
   const deed = another ? words.otherDay() : words.deed(option, day) || label
   const twoStep = ASKS_FIRST.has(option)
   const returns = option === RETURN
-  // «…» says a press asks for more, a day, what to fix or a second word, whoever proposed the answer.
-  const asksMore = picksDay || returns || twoStep
   const saying = (count: number | null) => {
     const said = count === null ? deed : words.counted(deed, count)
-    const shown = asksMore ? words.opens(said) : said
     return {
-      label: approves ? words.approval(option, shown) : capital(shown),
+      label: approves ? words.approval(option, said) : capital(said),
       word: capital(said),
     }
   }

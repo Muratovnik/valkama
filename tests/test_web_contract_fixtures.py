@@ -71,6 +71,10 @@ _INSTANT = "2026-01-02T03:04:05"
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+#: The session that claims a task and falls silent (`live_frame`).
+QUIET_SESSION = "6f1c2a8e-0000-4000-8000-000000000004"
+
+
 def _uri_path(root: Path) -> str:
     return root.as_uri().removeprefix("file:///")
 
@@ -1038,7 +1042,7 @@ class _Scenario:
     def live_frame(self) -> dict:
         """The frame a pin answers with: the pinned card, a waiting row, a quiet one under a goal."""
 
-        quiet = "6f1c2a8e-0000-4000-8000-000000000004"
+        quiet = QUIET_SESSION
         conn = store.connect()
         try:
             goal = str(
@@ -1521,6 +1525,11 @@ class _Scenario:
             **self.documents(),
             **self.open_plans(),
             "live-frame": self.live_frame(),
+            # A session the store knows, and one it has no record of, which is left out.
+            "session-names": self.http(
+                "/api/planning/sessions?"
+                + urlencode([("session_id", QUIET_SESSION), ("session_id", "absent")])
+            ),
             **self.usage(),
             "doctor-vocabulary": {"quota": _doctor_quota_codes(), "commit": _doctor_commit_codes()},
             **self.quota(),

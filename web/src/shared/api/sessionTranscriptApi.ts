@@ -50,8 +50,6 @@ const page = strictObject({
   state: z.enum(['ready', 'unavailable', 'reset']),
   entries: z.array(entry),
   children: z.array(child).optional(),
-  // What the session goes by now. A subagent has no name of its own here.
-  name: strictObject({ title: z.string().nullable(), folder: z.string() }).optional(),
   visibility: z.literal('verified_thread_only').optional(),
   before: key.nullable(),
   after: z.string(),
@@ -84,7 +82,7 @@ async function read(
   if (cursor) for (const [name, value] of Object.entries(cursor)) params.set(name, value)
   const { payload, response } = await readJsonResponse(`/api/session-transcript?${params}`, {
     cache: 'no-store',
-    headers: { 'X-Valkama-Transcript-Continuation': '3' },
+    headers: { 'X-Valkama-Transcript-Continuation': '2' },
     signal,
   })
   if (!response.ok) throw new Error('Transcript unavailable')

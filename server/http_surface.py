@@ -1608,8 +1608,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/session-transcript":
             # A tab opened before an upgrade refuses a field its schema does not name, so
-            # each tab says what it reads: 1 for continuations, 2 for final answers as well, 3
-            # for the session's name too.
+            # each tab says what it reads: 1 for continuations, 2 for final answers as well. A
+            # tab that says 3 was once given the session's name too, which has a read of its own.
             reads = self.headers.get("X-Valkama-Transcript-Continuation")
             self._send_private_read(
                 lambda conn, query: session_transcript.read(
@@ -1617,7 +1617,6 @@ class Handler(BaseHTTPRequestHandler):
                     query,
                     continuation=reads in {"1", "2", "3"},
                     finals=reads in {"2", "3"},
-                    named=reads == "3",
                 ),
                 parameters,
             )

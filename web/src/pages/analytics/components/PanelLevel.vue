@@ -69,8 +69,6 @@ import InfoTip from '@/shared/ui/InfoTip.vue'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
-import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 type Level = 'section' | 'group' | 'block'
 
@@ -223,23 +221,6 @@ const levelStyle = computed(() => ({
               {{ caveat }}
             </p>
           </div>
-          <template #trigger="{ toggle, popup }">
-            <VButton
-              class="level-about-press"
-              variant="ghost"
-              :size="ACTION_SIZE"
-              :aria-label="aboutName"
-              :aria-controls="popup.controls"
-              :aria-expanded="popup.expanded"
-              icon
-              @click="toggle"
-            >
-              <VIcon
-                name="info"
-                :size="16"
-              />
-            </VButton>
-          </template>
         </InfoTip>
       </LineEnd>
       <slot name="beside" />
