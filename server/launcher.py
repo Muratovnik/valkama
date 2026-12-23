@@ -719,6 +719,7 @@ def _classify_listener_processes(
             "state": "foreign",
             "port": port,
             "pid": None,
+            "unreadable": True,
             "detail": (
                 f"port {port} has listener ownership Windows could not verify; "
                 "Valkama left it untouched. Stop that process or choose another port, "
@@ -840,6 +841,24 @@ def _same_listener_process(first: dict[str, object], second: dict[str, object]) 
         and first["process_identity"] == second.get("process_identity")
         and first.get("on_demand") == second.get("on_demand")
     )
+
+
+def after_stop(stopped: dict[str, object], reading: dict[str, object]) -> str:
+    """What a reading taken after a stop says: `free`, `releasing` or `taken`.
+
+    Windows drops a terminated process's image and command line before it drops its
+    socket, so for some milliseconds the port has an owner nobody can read. That is
+    `releasing`, as the stopped process itself still is: the caller reads again, for a
+    bounded time, and never counts the port as free. A readable other owner is `taken`.
+    """
+
+    if reading["state"] == "free":
+        return "free"
+    if reading.get("unreadable") or (
+        reading["state"] == "managed" and _same_listener_process(stopped, reading)
+    ):
+        return "releasing"
+    return "taken"
 
 
 def _refused_stop(port: int, detail: str, *, pid: object = None) -> dict[str, object]:
@@ -982,6 +1001,9 @@ class WindowsRunKey:
 #: Where autostart is recorded. Read through this module: the tests swap it.
 AUTOSTART_STORE: AutostartStore = WindowsRunKey()
 
+#: Between two readings of a port that is changing hands.
+_CHECK_SECONDS = 0.2
+
 
 class ListenerEffects(NamedTuple):
     """What touching the machine means to the listener steps; a test passes its own."""
@@ -990,7 +1012,8 @@ class ListenerEffects(NamedTuple):
     process_guard: Callable[[int], contextlib.AbstractContextManager] | None = None
     stopper: Callable[[int], None] | None = None
     spawner: Callable[[list[str], Path], int] | None = None
-    #: How long a stopped listener gets to release the port, in checks 200 ms apart.
+    #: How long a stopped listener gets to release the port, and a started one to take
+    #: it, in checks `_CHECK_SECONDS` apart.
     release_checks: int = 25
 
 
@@ -1146,7 +1169,11 @@ def _autostart_port(autostart: dict[str, object]) -> int:
 def _stop_on_demand(
     root: Path, platform: str, port: int, used: ListenerEffects
 ) -> dict[str, object] | None:
-    """Stop only a proven holder. An uncertain inventory is a refusal, never a free port."""
+    """Stop only a proven holder. An uncertain inventory is a refusal, never a free port.
+
+    None when the port is free or cannot be inspected here; `none` when what holds it is
+    not this step's to stop.
+    """
 
     if platform != "nt" or (used.process_reader is None and os.name != "nt"):
         return None
@@ -1160,8 +1187,21 @@ def _stop_on_demand(
         holding = inspect()
         if holding["state"] == "foreign" and holding["pid"] is None:
             return _refused_stop(port, str(holding["detail"]))
-        if holding["state"] != "managed" or not holding.get("on_demand"):
+        if holding["state"] == "free":
             return None
+        if holding["state"] != "managed":
+            return {"state": "none", "port": port, "detail": holding["detail"]}
+        if not holding.get("on_demand"):
+            return {
+                "state": "none",
+                "port": port,
+                "pid": holding["pid"],
+                "detail": (
+                    f"{holding['detail']}, a plain `serve` that keeps running the release it "
+                    "started from; `launcher ensure-listener --restart stale`, run through "
+                    "the installed command, replaces it"
+                ),
+            }
 
         stopped = stop_listener(
             root,
@@ -1175,15 +1215,26 @@ def _stop_on_demand(
         if stopped["state"] == "refused":
             return stopped
         # A PID that disappeared before termination does not prove a free port.
+        reading = holding
         for check in range(used.release_checks):
             if check:
-                time.sleep(0.2)
+                time.sleep(_CHECK_SECONDS)
             reading = inspect()
-            if reading["state"] == "free":
+            now = after_stop(holding, reading)
+            if now == "free":
                 return stopped
-            if reading["state"] != "managed" or not _same_listener_process(holding, reading):
-                return _refused_stop(port, "listener changed while waiting for the port")
-        return {"state": "refused", "port": port, "detail": "timed out waiting for a free port"}
+            if now == "taken":
+                return _refused_stop(
+                    port,
+                    f"listener changed while waiting for the port: {reading['detail']}",
+                    pid=reading["pid"],
+                )
+        return {
+            "state": "refused",
+            "port": port,
+            "pid": reading["pid"],
+            "detail": f"timed out waiting for a free port: {reading['detail']}",
+        }
     except (OSError, LauncherError) as error:
         return {"state": "failed", "port": port, "detail": str(error)}
 
@@ -1412,9 +1463,14 @@ def _settle_on_demand(
     autostart: dict[str, object] | None,
     used: ListenerEffects,
 ) -> dict[str, object]:
-    """What the new pin means for the listener: never a reason to fail the install."""
+    """What the new pin means for the listener: never a reason to fail the install.
 
-    was_running = stopped is not None
+    A stop that ended without a free port is read once more here: the port may have
+    come free since, and then nothing else would bring the address back.
+    """
+
+    was_running = stopped is not None and stopped["state"] != "none"
+    kept = stopped if stopped is not None and stopped["state"] not in {"stopped", "free"} else None
     enabled = autostart is not None and autostart["state"] in {"enabled", "stale"}
     try:
         if enabled and autostart is not None:
@@ -1426,19 +1482,53 @@ def _settle_on_demand(
                 AUTOSTART_STORE.write(command)
             else:
                 enabled = False
-        if stopped is not None and stopped["state"] in {"refused", "failed"}:
-            return stopped
         if not was_running and not enabled:
-            return {"state": "none", "port": port}
+            return kept or {"state": "none", "port": port}
         reading = listener_status(
             root, port=port, platform_name=platform, process_reader=used.process_reader
         )
         if reading["state"] != "free":
-            return {"state": "none", "port": port, "detail": reading.get("detail")}
+            return kept or {"state": "none", "port": port, "detail": reading.get("detail")}
         pid = start_on_demand_listener(root, port, platform_name=platform, effects=used)
     except (OSError, LauncherError) as error:
         return {"state": "failed", "port": port, "detail": str(error)}
-    return {"state": "restarted" if was_running else "started", "port": port, "pid": pid}
+    return {
+        "state": "restarted" if was_running else "started",
+        "port": port,
+        "pid": pid,
+        **_port_taken_by(root, platform, port, pid, used),
+    }
+
+
+def _port_taken_by(
+    root: Path, platform: str, port: int, pid: int, used: ListenerEffects
+) -> dict[str, object]:
+    """Whether the listener just started holds the port, and what stands there if not.
+
+    A start answers as soon as the process exists. Reported alone it would call an
+    address restored that still refuses every connection.
+    """
+
+    detail: object = None
+    for check in range(used.release_checks):
+        if check:
+            time.sleep(_CHECK_SECONDS)
+        try:
+            reading = listener_status(
+                root, port=port, platform_name=platform, process_reader=used.process_reader
+            )
+        except (OSError, LauncherError) as error:
+            detail = str(error)
+            continue
+        if reading["state"] == "managed" and reading["pid"] == pid:
+            return {"holds_port": True}
+        detail = reading["detail"]
+        if reading["state"] != "free" and not reading.get("unreadable"):
+            break
+    return {
+        "holds_port": False,
+        "detail": detail or f"process {pid} has not taken port {port} yet; on-demand.log says why",
+    }
 
 
 def check_uninstall(

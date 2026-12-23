@@ -242,17 +242,13 @@ def _released(
             return _failed(
                 port, "unverified", "listener ownership could not be verified after stop"
             )
-        if reading.get("state") == "free":
-            return reading
         # Another client can bind between two reads. A reused process id alone
         # cannot show that the process stopped here is still holding the port.
-        if reading.get("state") == "managed" and (
-            reading.get("pid") != stopped.get("pid")
-            or reading.get("process_identity") != stopped.get("process_identity")
-        ):
-            return reading
-        if reading.get("state") == "foreign":
+        now = launcher.after_stop(stopped, reading)
+        if now == "taken" and reading["state"] != "managed":
             return _failed(port, "foreign", reading.get("detail"))
+        if now != "releasing":
+            return reading
     return _failed(port, "stop-failed", "the managed listener did not release the port")
 
 
@@ -334,9 +330,22 @@ def machine_effects(
     *,
     start: Callable[[], Started | None] | None = None,
 ) -> Effects:
-    """The effects on this machine. `start` replaces the detached server start."""
+    """The effects on this machine. `start` replaces the detached server start.
+
+    Only the installed release may act on its port. A runtime identity names the
+    directory it runs from, so to any other copy of the code, the same commit
+    included, the installed server looks stale: it would be stopped, and the one
+    started in its place, the same release again, would never match either.
+    """
 
     current = launcher.managed_status(directory)
+    if Path(str(current["source_script"])) != launcher.source_script():
+        raise launcher.LauncherError(
+            f"this command runs from {launcher.source_script().parent}, not from the installed "
+            f"release {current.get('revision')}; nothing was stopped or started. Run it with "
+            f"the same options through the installed command: "
+            f'"{current["command"]}" launcher ensure-listener --port {port}'
+        )
 
     def start_detached() -> Started | None:
         environment = dict(os.environ)
