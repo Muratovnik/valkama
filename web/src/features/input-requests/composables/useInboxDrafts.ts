@@ -108,9 +108,13 @@ export function useInboxDrafts(host: {
       asking.delete(key)
     }
   }
-  watch(host.read, (read) => {
-    if (!read) return
-    for (const [key] of held.value) if (!known.value.has(key) && !gone.value.has(key)) void ask(key)
+  /** The drafts whose question no reader knows, each to be asked for. */
+  const strays = computed(() =>
+    held.value.map(([key]) => key).filter((key) => !known.value.has(key) && !gone.value.has(key)),
+  )
+  // A question can leave a reader between two reads of the list too, its task merged away.
+  watch([host.read, () => JSON.stringify(strays.value)], ([read]) => {
+    if (read) for (const key of strays.value) void ask(key)
   })
 
   function save() {

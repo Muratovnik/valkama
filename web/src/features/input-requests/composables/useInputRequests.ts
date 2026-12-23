@@ -51,6 +51,9 @@ export function announceRequestWrite() {
  */
 export type RequestSource = PlanningTarget | QuestionScope | AnswersOfDay | 'all' | null
 
+const isSameRequest = (one: InputRequestEntry, other: InputRequestEntry) =>
+  one.request.request_id === other.request.request_id
+
 /** The answers in force given within the last day, in one scope or everywhere. */
 interface AnswersOfDay {
   answered: QuestionScope | 'all'
@@ -275,6 +278,11 @@ export function useInputRequests(
         const latest = await fetchInputRequest(entry.target, entry.request.request_id, signal)
         const held = resolved.value[key]
         if (signal.aborted || !held) return
+        // Its task was merged into another, and the list brings it under that one.
+        if (requestIdentity(latest) !== key && isSameRequest(latest, entry)) {
+          dismiss(entry)
+          return
+        }
         if (requestIdentity(latest) !== key || !currentEnough(held, latest)) {
           answerReads.value[key] = 'failed'
           return

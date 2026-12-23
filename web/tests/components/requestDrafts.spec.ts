@@ -27,7 +27,7 @@ import { chooseInMenu } from '../support/inboxMenu.ts'
 import { answered, requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { answer, checkedLabels } from '../support/radioAnswers.ts'
-import { asksBeforeLeaving, rowTitles, showRow } from '../support/requestsHost.ts'
+import { asksBeforeLeaving, requestRows, rowTitles, showRow } from '../support/requestsHost.ts'
 import { RequestsShell } from '../support/requestsShell.ts'
 import { residentView } from '../support/residentView.ts'
 
@@ -64,6 +64,18 @@ const tabs = (wrapper: VueWrapper) => wrapper.findAll('[role="tab"]').map((tab) 
 function keep(entry: InputRequestEntry, draft: Partial<RequestDraft>) {
   const kept = { [requestIdentity(entry)]: JSON.stringify({ ...EMPTY_DRAFT, ...draft }) }
   sessionStorage.setItem('valkama:draft:1:requests', JSON.stringify(kept))
+}
+
+/** The question under the number of the task its own was merged into. */
+function mergedAway() {
+  const moved = requestEntry()
+  moved.target.reference = 'TASK-9'
+  moved.request = {
+    ...moved.request,
+    reference: 'TASK-9',
+    work_item_id: '33333333-3333-4333-8333-333333333339',
+  }
+  return moved
 }
 
 beforeEach(() => {
@@ -120,13 +132,7 @@ describe('a draft whose question is not in the list', () => {
   })
 
   it('goes with its question to the task that one was merged into', async () => {
-    const moved = requestEntry()
-    moved.target.reference = 'TASK-9'
-    moved.request = {
-      ...moved.request,
-      reference: 'TASK-9',
-      work_item_id: '33333333-3333-4333-8333-333333333339',
-    }
+    const moved = mergedAway()
     keep(requestEntry(), { answers: { proceed: true } })
     serve([])
     vi.mocked(fetchInputRequest).mockResolvedValue(moved)
@@ -134,6 +140,21 @@ describe('a draft whose question is not in the list', () => {
     const card = await showRow(wrapper, 'TASK-9')
     expect(checkedLabels(card)).toEqual(['Yes'])
     expect(fetchInputRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes there from the question on show too, which stands in the list once', async () => {
+    serve([requestEntry()])
+    const wrapper = await open()
+    await showRow(wrapper, 'TASK-7')
+    await answer(wrapper, 'Yes')
+    serve([mergedAway()])
+    vi.mocked(fetchInputRequest).mockResolvedValue(mergedAway())
+    await vi.advanceTimersByTimeAsync(POLL)
+    await flushPromises()
+    const rows = requestRows(wrapper).map((row) => row.text())
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toContain('TASK-9')
+    expect(checkedLabels(wrapper.get('.request-card'))).toEqual(['Yes'])
   })
 
   it('stands in sight when the question was answered elsewhere', async () => {
