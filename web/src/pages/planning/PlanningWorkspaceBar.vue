@@ -451,14 +451,15 @@ defineExpose({ focusField, panelOpen })
 /* What the views are narrowed to, what the filter lets through and the way out of it, each a
    line of its own text. */
 .workspace-status {
+  /* As tall as the reset beside the counts, so the work does not move as the counts change. */
+  --size-status-line: var(--size-control-height);
+
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   align-items: center;
   min-width: 0;
-
-  /* As tall as the reset beside the counts, so the work does not move as the counts change. */
-  min-height: var(--size-control-inline);
+  min-height: var(--size-status-line);
 
   /* With nothing to show the line gives its room, and the gap over it, to the work. */
   &[data-quiet] {
@@ -470,7 +471,7 @@ defineExpose({ focusField, panelOpen })
 /* The values of the filter's menu hang from the head: the first one picked draws the line, and
    the next press has to find the same value under it. */
 .workspace-head:has(.workspace-filter[data-facet-values]) .workspace-status[data-quiet] {
-  min-height: var(--size-control-inline);
+  min-height: var(--size-status-line);
   margin-block-start: 0;
 }
 
@@ -595,6 +596,8 @@ defineExpose({ focusField, panelOpen })
      a line of their own over the counts. */
   .workspace-figures {
     flex: 1 1 min-content;
+    align-content: center;
+    min-block-size: var(--size-status-line);
     margin-inline-start: 0;
   }
 
@@ -606,9 +609,17 @@ defineExpose({ focusField, panelOpen })
   }
 
   /* Reserve the first chip's row so the next tap still hits the same choice. */
-  .workspace-head:has(.workspace-filter[data-facet-values]) .workspace-chips:empty {
-    display: flex;
-    min-block-size: var(--size-control-target);
+  .workspace-head:has(.workspace-filter[data-facet-values]) {
+    .workspace-chips:empty {
+      display: flex;
+      min-block-size: var(--size-control-target);
+    }
+
+    /* And the counts' own, which a quiet line does not draw. */
+    .workspace-status[data-quiet] {
+      align-content: start;
+      min-height: calc(var(--size-control-target) + var(--space-1) + var(--size-status-line));
+    }
   }
 }
 
@@ -618,6 +629,10 @@ defineExpose({ focusField, panelOpen })
   .workspace-tools {
     --space-compact-button-inset: var(--space-2);
     --space-text-input-inline: var(--space-2);
+  }
+
+  .workspace-status {
+    --size-status-line: var(--size-control-target);
   }
 
   .workspace-figures {

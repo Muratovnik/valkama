@@ -468,12 +468,12 @@ and only fades the end of a strip that scrolls on past it.
   pair, which stands that field taller than its neighbour.
   `production-row-controls.spec.ts` measures each such row's heights and top edges.
 - **A label gives its words the same room on every side.** Its face is 20px tall
-  (`--size-chip-face`) with 4px at the ends on every surface, a tile, a list row, the card and
-  the hover card alike, which leaves about 5px between the drawn letters and each edge. A line of
-  text already holds room over its capitals and under their foot, so equal padding round the line
-  drew the words closer to the ends than to the top. The face is what is drawn; the press reaches
-  28px, the height of the «+» beside it on the card. `labelInsets.ts` measures the letters' ink
-  against the face, not the line's box.
+  (`--size-chip-face`) with 5px at the ends on a tile, in a list row and on the card alike, so
+  5px stand between the drawn letters and each edge. A line of text already holds room over its
+  capitals and under their foot, so padding of one number round the line left the words nearer to
+  one pair of edges than to the other. The face is what is drawn; the press reaches 28px, the
+  height of the «+» beside it on the card. `labelInsets.ts` measures the letters' ink against the
+  face, not the line's box.
 - **A menu draws a value as its button does.** A list of priorities, kinds or states
   — the card's state and priority, the new task's kind and priority, the filter's
   kinds, priorities and states — draws each value with the registry's mark
@@ -971,8 +971,8 @@ card. Put the count of own cards under «Space contents». The card it is unfold
 the others keep the height they rest at, and only the rows below move down. Show up to four project
 names on separate lines. For longer lists open all projects in a dialog.
 Each project opens the board narrowed to that project. The board says so in a chip over its
-columns, «Project: Example», whose cross gives the whole space back. Give the state labels
-the same starting edge as the space name, with the hover fill extending past it.
+columns, «Project: Example», whose cross gives the whole space back under the filter in force.
+Give the state labels the same starting edge as the space name, with the hover fill extending past it.
 The full-width «Open space» at the foot opens
 the board or resumes its existing tab. Its accessible name includes the space key.
 The second choice appears only in

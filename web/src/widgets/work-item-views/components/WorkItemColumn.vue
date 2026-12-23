@@ -234,11 +234,13 @@ defineExpose({ drawTo })
      presses reach in from the edge. The sign's own box is wider than its ink and passes the
      lane's edge by a pixel. */
   .column-fold-button {
-    --color-button-fill-hover: transparent;
-
     flex-shrink: 0;
     justify-content: flex-end;
     margin-inline-start: auto;
+
+    &:hover:not(:disabled) {
+      --color-button-fill-hover: transparent;
+    }
 
     &:focus-visible {
       outline-offset: calc(-1 * var(--size-focus-ring));

@@ -49,7 +49,6 @@ import { filterTokens } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
-import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import { termOf } from '@/shared/lib/textFold.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
@@ -97,7 +96,6 @@ const props = defineProps<{
   /** The space is being read: the bar stands, and the stage says so in place of a view. */
   reading?: boolean
   selectedId?: string | null
-  spaceRef?: PlanningSpaceRef
 }>()
 
 const emit = defineEmits<{
@@ -106,10 +104,11 @@ const emit = defineEmits<{
   'create': []
   'exit-branch': []
   'exit-chain': []
+  /** The whole space in place of the one project, under the filter in force. */
+  'exit-project': []
   'find': [text: string]
   'group': [grouping: ViewGrouping]
   'open': [reference: string]
-  'open-space': [space: PlanningSpaceRef]
   'place': [move: BoardMove]
   'retry-chain': []
   'show-chain': [reference: string]
@@ -417,7 +416,6 @@ const visit = useListVisit({
   view: () => listView.value ?? boardView.value,
   workspace: () => workspace.value,
 })
-const emptyProject = computed(() => (props.project ? props.spaceRef : undefined))
 const emptyTitle = computed(() =>
   t(props.project || props.chain ? 'workBrief.emptyScope' : 'workBrief.emptySpace'),
 )
@@ -476,7 +474,7 @@ defineExpose({
       @update:filter="setFilter"
       @create="emit('create')"
       @exit-chain="emit('exit-chain')"
-      @exit-project="spaceRef && emit('open-space', spaceRef)"
+      @exit-project="emit('exit-project')"
       @find="(text) => emit('find', text)"
       @group="(value) => emit('group', value)"
       @sort="setSort"
@@ -526,7 +524,7 @@ defineExpose({
           :title="emptyTitle"
         >
           <template
-            v-if="emptyProject || writable || chain"
+            v-if="project || writable || chain"
             #action
           >
             <VButton
@@ -535,8 +533,8 @@ defineExpose({
               >{{ t('graph.chainExit', { reference: chain.root.reference }) }}</VButton
             >
             <VButton
-              v-else-if="emptyProject"
-              @click="emit('open-space', emptyProject)"
+              v-else-if="project"
+              @click="emit('exit-project')"
               >{{ t('platform.scope.allProjects') }}</VButton
             >
             <VButton

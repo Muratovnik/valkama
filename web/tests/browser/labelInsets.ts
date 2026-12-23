@@ -32,15 +32,19 @@ const labelInsets = (faces: Locator) =>
     })
   })
 
-/** Every label in sight has about the same room on all four sides. */
+/**
+ * Every label in sight has the same room over its words and under them, and as much at their
+ * ends. A letter's own side bearing moves an end by up to a pixel, so the ends count together.
+ */
 export async function expectEvenLabels(faces: Locator, least: number) {
   await faces.page().evaluate(() => document.fonts.ready)
   const seen = await labelInsets(faces)
   expect(seen.length).toBeGreaterThanOrEqual(least)
   for (const { text, ...sides } of seen) {
-    const room = Object.values(sides)
-    expect(Math.max(...room) - Math.min(...room), `${text}: ${JSON.stringify(sides)}`).toBeLessThan(
-      1.5,
-    )
+    const said = `${text}: ${JSON.stringify(sides)}`
+    const upright = (sides.top + sides.bottom) / 2
+    const across = (sides.start + sides.end) / 2
+    expect(Math.abs(sides.top - sides.bottom), said).toBeLessThan(0.75)
+    expect(Math.abs(upright - across), said).toBeLessThan(0.75)
   }
 }

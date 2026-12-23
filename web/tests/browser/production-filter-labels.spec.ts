@@ -34,6 +34,9 @@ import { visibleCard } from './workspacePage.ts'
 const pick = (page: Page, label: string) =>
   page.getByRole('option', { name: label, exact: true }).click()
 
+const placeOf = (page: Page, label: string) =>
+  centre(menu(page).getByRole('option', { name: label, exact: true }))
+
 /** The row the field names as active, the one a screen reader is told of. */
 async function active(page: Page) {
   const id = await field(page).getAttribute('aria-activedescendant')
@@ -279,6 +282,15 @@ test('the menu with the choice passes the accessibility checks', async ({ page }
   expect(results.violations.map((violation) => violation.id)).toEqual([])
 })
 
+for (const width of [1440, 560])
+  test(`picking a label leaves the next one under the pointer at ${width}px`, async ({ page }) => {
+    await openLabels(page, width)
+    const next = await placeOf(page, 'api')
+    await pick(page, 'ui')
+    await expect(chips(page)).toHaveCount(1)
+    expect(await placeOf(page, 'api')).toEqual(next)
+  })
+
 test.describe('picking more than one label on a phone', () => {
   test.use({ hasTouch: true })
 
@@ -286,21 +298,19 @@ test.describe('picking more than one label on a phone', () => {
     page,
   }) => {
     await openLabels(page, 390)
-    const api = menu(page).getByRole('option', { name: 'api', exact: true })
-    const next = await centre(api)
+    const next = await placeOf(page, 'api')
     await menu(page).getByRole('option', { name: 'ui', exact: true }).tap()
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403'])
 
     // A locator would follow the label if the first chip pushed the menu down.
     await page.touchscreen.tap(next.x, next.y)
     expect(await menuLabels(page)).toEqual(['board', '+ui', '+api'])
-    expect(await centre(api)).toEqual(next)
+    expect(await placeOf(page, 'api')).toEqual(next)
     await expect.poll(() => addressState(page)).toMatchObject({ labels: 'ui,api' })
     await expect.poll(() => shownTiles(page)).toEqual([])
     await page.keyboard.press('Escape')
-    const picked = page.locator('[data-filter-chip]')
-    await expect(picked).toHaveCount(2)
-    await expect(picked.last()).toBeVisible()
+    await expect(chips(page)).toHaveCount(2)
+    await expect(chips(page).last()).toBeVisible()
   })
 
   test('the chips stay visible through both steps of the menu', async ({ page }) => {

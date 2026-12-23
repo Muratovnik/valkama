@@ -140,6 +140,7 @@ const {
   selection: routeSelection,
   space: boundSpace,
   spaceResourceRef: boundSpaceResourceRef,
+  wholeSpace,
   workspaceProject,
 } = usePlanningRouteSelection({
   route: () => props.route,
@@ -557,7 +558,6 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
       :route-state="route.state"
       :state-bytes="stateBytes"
       :view-place="viewPlace"
-      :space-ref="boundSpace"
       :chain="chainScope"
       :chain-branch="chainBranch"
       :chain-pending="chainPending"
@@ -580,8 +580,8 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
       @exit-branch="exitBranch"
       @find="(text) => emit('find', text)"
       @group="(next) => emit('state', withGrouping(route.state, next))"
+      @exit-project="wholeSpace && emit('go', wholeSpace)"
       @open="(reference) => openItem(reference)"
-      @open-space="(space) => emit('open-space', space)"
       @place="placeItem"
       @show-chain="(reference) => narrow({ reference, scope: 'chain' })"
       @state="(state) => emit('state', state)"

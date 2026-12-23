@@ -224,6 +224,22 @@ for (const lang of ['en', 'ru']) {
     })
 }
 
+test('leaving a project shows the whole space under the filter in force', async ({ page }) => {
+  await serveScopes(page, 'en')
+  // The space's own tab stands open under a filter of its own.
+  await page.goto(boardOf(undefined, { labels: 'ui' }))
+  await expect(visibleWorkspace(page).locator('[data-filter-chip]')).toHaveCount(1)
+  await page.goto(boardOf(SECOND_PROJECT))
+  await expect(page.getByRole('tab', { name: /MAIN/u })).toHaveCount(2)
+  const field = visibleWorkspace(page).getByRole('combobox', { name: 'Filter work' })
+  await field.fill('MAIN')
+  await field.press('Escape')
+  await visibleWorkspace(page).getByText('Project: Second project', { exact: true }).click()
+  await expect(page).toHaveURL(boardOf(undefined, { query: 'MAIN' }))
+  await expect(field).toHaveValue('MAIN')
+  await expect(visibleWorkspace(page).locator('[data-filter-chip]')).toHaveCount(0)
+})
+
 test('new work with several projects in the filter, or an unknown one, stays with the space', async ({
   page,
 }) => {

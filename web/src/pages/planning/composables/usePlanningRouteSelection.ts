@@ -109,6 +109,14 @@ export function usePlanningRouteSelection(inputs: RouteInputs) {
     return local ? project : { ...project, space_key: null }
   })
 
+  /** The space without the project it is narrowed to, under the same view and filter. */
+  const wholeSpace = computed<PlatformRoute | null>(() => {
+    const { scope, state } = inputs.route()
+    return scope.kind === 'space'
+      ? { module_id: 'planning', scope: { kind: 'space', space_ref: scope.space_ref }, state }
+      : null
+  })
+
   /** Which item the route names. */
   const open = computed(() =>
     selection.value.status === 'ready' ? (selection.value.work_item_ref?.reference ?? null) : null,
@@ -138,6 +146,7 @@ export function usePlanningRouteSelection(inputs: RouteInputs) {
     selection,
     space,
     spaceResourceRef,
+    wholeSpace,
     workspaceProject,
   }
 }

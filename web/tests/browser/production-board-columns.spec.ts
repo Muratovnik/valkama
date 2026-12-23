@@ -19,6 +19,7 @@ import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { boardRoute, cell, drag, expectColumnTotal, lane, shot, sight, tiles } from './boardPage.ts'
 import { GOAL, serve, STAGE, toggle, WORDS } from './columnFoldFixture.ts'
 import type { Move } from './columnFoldFixture.ts'
+import { tokenInk } from './contrast.ts'
 import { test } from './test.ts'
 import { pairOnWideScreen } from './workspacePlacement.ts'
 
@@ -405,6 +406,11 @@ for (const width of [1920, 1440, 390])
     expect(drawn.bar).toBeGreaterThan(0)
     expect(drawn.gap).toBeCloseTo(4, 0)
     expect(Math.abs(drawn.off)).toBeLessThanOrEqual(0.5)
+    // So near the edge a ground under the pointer would stand beside the sign and be cut.
+    const fold = done.locator('[data-column-fold]')
+    await fold.hover()
+    await expect(fold).toHaveCSS('color', await tokenInk(page, '--color-text'))
+    await expect(fold).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   })
 
 test('fast scrolling reaches the entire Done archive without leaving the end between pages', async ({
