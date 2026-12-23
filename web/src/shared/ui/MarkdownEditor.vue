@@ -486,7 +486,7 @@ defineExpose({
 .markdown-surface {
   display: grid;
   min-width: 0;
-  border: 1px solid var(--color-rule-strong);
+  border: 1px solid var(--color-rule-field);
   background: var(--color-surface-sheet);
   overflow: clip;
   border-radius: var(--radius-control);
@@ -521,7 +521,7 @@ defineExpose({
 .markdown-body {
   position: relative;
   min-width: 0;
-  background: var(--color-control-surface);
+  background: var(--color-field-surface);
 }
 
 .markdown-input[inert] {

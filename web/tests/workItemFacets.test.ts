@@ -297,37 +297,38 @@ describe('holder', () => {
   /** The same claim on finished work. */
   const finished = item(claim, 'done')
 
-  test('the tile names the holder of open work, the list always, the finder never', () => {
+  test('the tile and the list name the holder of open work, the finder never', () => {
     assert.deepEqual(printedOn('holder', held), ['tile', 'list', 'graph', 'card'])
-    assert.deepEqual(printedOn('holder', finished), ['list', 'graph', 'card'])
-    assert.deepEqual(printedOn('holder', item()), ['list', 'card'])
+    assert.deepEqual(printedOn('holder', finished), ['graph', 'card'])
+    assert.deepEqual(printedOn('holder', item()), ['card'])
   })
 
-  test('nobody is a dash in the list column and a sentence in the card', () => {
-    assert.deepEqual(only(facetMarks('holder', 'list', item())).text, { literal: '—' })
+  test('nobody is nothing in the list and a sentence in the card', () => {
+    assert.deepEqual(facetMarks('holder', 'list', item()), [])
     assert.deepEqual(only(facetMarks('holder', 'card', item())).text, { key: 'workItem.noClaim' })
   })
 
   test('whoever held finished work is said to have held it before, not to hold it', () => {
-    for (const surface of ['list', 'card'] as const)
-      assert.deepEqual(only(facetMarks('holder', surface, finished)).text, {
-        key: 'workItem.previousHolder',
-        params: { holder: 'claude · 5937aa01-1234' },
-      })
-    assert.deepEqual(only(facetMarks('holder', 'list', held)).text, {
+    assert.deepEqual(only(facetMarks('holder', 'card', finished)).text, {
+      key: 'workItem.previousHolder',
+      params: { holder: 'claude · 5937aa01-1234' },
+    })
+    assert.deepEqual(only(facetMarks('holder', 'card', held)).text, {
       literal: 'claude · 5937aa01-1234',
     })
   })
 
-  test('a tile holder is a glyph whose words say who holds it, and only a stale claim has a tone', () => {
+  test('a tile and a list draw the holder as a glyph whose words say who it is, toned only when stale', () => {
     const params = { holder: 'claude · 5937aa01-1234' }
-    const mark = only(facetMarks('holder', 'tile', held))
-    assert.equal(mark.form, 'glyph')
-    assert.deepEqual(mark.text, { key: 'workItem.facet.heldBy', params })
-    assert.equal(semanticStatePresentation(mark.tone).tone, 'neutral')
-    const stale = only(facetMarks('holder', 'tile', { ...held, claim_state: 'stale' }))
-    assert.deepEqual(stale.text, { key: 'workItem.facet.heldStale', params })
-    assert.equal(semanticStatePresentation(stale.tone).tone, 'warning')
+    for (const surface of ['tile', 'list'] as const) {
+      const mark = only(facetMarks('holder', surface, held))
+      assert.equal(mark.form, 'glyph')
+      assert.deepEqual(mark.text, { key: 'workItem.facet.heldBy', params })
+      assert.equal(semanticStatePresentation(mark.tone).tone, 'neutral')
+      const stale = only(facetMarks('holder', surface, { ...held, claim_state: 'stale' }))
+      assert.deepEqual(stale.text, { key: 'workItem.facet.heldStale', params })
+      assert.equal(semanticStatePresentation(stale.tone).tone, 'warning')
+    }
   })
 })
 

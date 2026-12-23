@@ -959,12 +959,11 @@ export const en = {
     list: {
       caption: 'Work items in this space, sortable by every column.',
       reference: 'Ref',
-      title: 'Title',
+      title: 'Task',
       goal: 'Goal and stage',
       project: 'Project',
       state: 'State',
       priority: 'Priority',
-      claim: 'Assignee',
       checklist: 'Conditions',
       updated: 'Updated',
       sortBy: 'Sort by',

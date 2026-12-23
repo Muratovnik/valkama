@@ -301,6 +301,13 @@ export function useAnalyticsFilter(input: {
   /** ← from the start of the field's text: the last chip. */
   const focusChips = () => chipRow.value?.focusLast()
 
+  const draftEmpty = computed(() => !Object.values(panel.draft.value).some((keys) => keys.length))
+  /** Every filter out of the panel's draft, which Apply then writes. */
+  function resetDraft() {
+    refused.value = ''
+    panel.draft.value = {}
+  }
+
   /** Every filter out: the button that did it goes with them, so the caret goes to the field. */
   function clear() {
     input.clear()
@@ -312,11 +319,13 @@ export function useAnalyticsFilter(input: {
     panel,
     refused,
     clear,
+    draftEmpty,
     focusChips,
     focusField,
     menuWords,
     need,
     pick,
+    resetDraft,
     source,
     takeOut,
     takeOutLast,

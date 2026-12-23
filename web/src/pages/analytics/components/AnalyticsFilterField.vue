@@ -55,7 +55,6 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
       <FilterTrigger
         v-model:open="panelOpen"
         :dirty="filter.panel.dirty.value"
-        compact
       />
     </template>
     <template #value="{ option }">
@@ -69,11 +68,13 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
   <FacetDrawer
     v-model:open="panelOpen"
     :source="filter.source"
+    :empty="filter.draftEmpty.value"
     :refused="filter.refused.value"
     @need="filter.need"
     @pick="filter.pick"
     @apply="filter.panel.apply"
     @cancel="filter.panel.cancel"
+    @reset="filter.resetDraft"
   >
     <template #default="{ row }"
       ><span

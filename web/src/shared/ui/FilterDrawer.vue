@@ -7,8 +7,13 @@ import { useElementBounding } from '@vueuse/core'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
-defineProps<{ disabled?: boolean; refused?: string }>()
-const emit = defineEmits<{ apply: []; cancel: [] }>()
+defineProps<{
+  disabled?: boolean
+  /** Nothing is chosen, so there is nothing to take out. */
+  empty?: boolean
+  refused?: string
+}>()
+const emit = defineEmits<{ apply: []; cancel: []; reset: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 
@@ -50,11 +55,20 @@ const placement = computed(() =>
     </section>
     <template #footer>
       <VButton
+        class="filter-reset filter-press"
+        variant="ghost"
+        :disabled="empty"
+        @click="emit('reset')"
+        >{{ t('workItem.filter.resetAll') }}</VButton
+      >
+      <VButton
+        class="filter-press"
         variant="ghost"
         @click="emit('cancel')"
         >{{ t('workItem.filter.cancel') }}</VButton
       >
       <VButton
+        class="filter-press"
         variant="primary"
         :disabled="disabled"
         @click="emit('apply')"
@@ -67,6 +81,18 @@ const placement = computed(() =>
 .filter-drawer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-5);
+}
+
+/* Apart from the pair that ends the panel, at the other end of the foot. */
+.filter-reset {
+  margin-inline-end: auto;
+}
+
+/* On a phone the three stand on one row by giving up some of the air inside them. */
+.filter-press {
+  @container overlay (width <= 30rem) {
+    padding-inline: var(--space-3);
+  }
 }
 </style>

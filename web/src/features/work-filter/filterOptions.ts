@@ -13,7 +13,6 @@ import type { FacetMark } from '@/entities/work-item/utils/facets.ts'
 import {
   filterTokens,
   hasToken,
-  isFlag,
   NO_PROJECT,
   WORK_FILTER_CONDITIONS,
 } from '@/entities/work-item/utils/workFilter.ts'
@@ -52,7 +51,7 @@ const CLOSED = 'closed'
  * What a project or a goal is called where its id or reference alone would say less: a
  * project's name, a container's reference and title. Read from the work the bar counts.
  */
-export type FilterWords = (token: WorkFilterToken) => string | undefined
+type FilterWords = (token: WorkFilterToken) => string | undefined
 
 /**
  * The menu's facets, in the order a reader narrows by them: the closed vocabularies every space
@@ -107,23 +106,8 @@ function tokenValue(token: WorkFilterToken, t: Translate, words?: FilterWords): 
   }
 }
 
-/** What a chip says: «Метка: coordinator», «Метка: не coordinator»; a condition by its own name. */
-export function tokenName(token: WorkFilterToken, t: Translate, words?: FilterWords): string {
-  if (isFlag(token)) return tokenValue(token, t)
-  if (token.facet === 'closed')
-    return t(
-      `workItem.filter.${token.closed.event ? 'createdIn' : 'closedIn'}.chip.${token.closed.period}`,
-    )
-  if (token.facet === 'elsewhere')
-    return token.not ? t('workItem.facet.notElsewhere') : tokenValue(token, t)
-  return t(token.not ? 'workItem.filter.chipNot' : 'workItem.filter.chip', {
-    facet: t(`workItem.filter.facet.${token.facet}`),
-    value: tokenValue(token, t, words),
-  })
-}
-
 /** The words a project's and a goal's token is said in, from the work in sight. */
-export function filterWords(items: readonly WorkItemBrief[]): FilterWords {
+function filterWords(items: readonly WorkItemBrief[]): FilterWords {
   const projects = new Map<string, string>()
   for (const item of items)
     for (const project of item.projects)
@@ -140,9 +124,9 @@ export function filterWords(items: readonly WorkItemBrief[]): FilterWords {
 
 /**
  * A token's key, the same whether it is negated or not: a value is in the filter
- * one way at most, and the chip that switches it keeps its place and its focus.
+ * one way at most, and the chip that turns it keeps its place and its focus.
  */
-export function tokenKey(token: WorkFilterToken): string {
+function tokenKey(token: WorkFilterToken): string {
   if (token.facet === 'closed') return `${CLOSED}:${token.closed.period}`
   return 'value' in token ? `${token.facet}:${token.value}` : token.facet
 }
@@ -150,8 +134,8 @@ export function tokenKey(token: WorkFilterToken): string {
 const LABELS_MATCHES: readonly LabelsMatch[] = ['all', 'any']
 
 /**
- * How the labels picked can combine, offered in the head of their group as soon as there are two
- * labels to combine, whichever are picked.
+ * How the labels picked combine, offered once two are: with one label both ways let the same work
+ * through, and the choice asked about nothing.
  */
 function labelsChoices(t: Translate, chosen: LabelsMatch): FacetChoice[] {
   return LABELS_MATCHES.map((match) => ({
@@ -265,10 +249,6 @@ export type WorkFilterRow = OptionRow & {
   mark?: FacetMark
 }
 
-export function filterIndicator(row: WorkFilterRow, selected: 'check' | 'bar' = 'check') {
-  return row.icon === 'close' ? 'minus' : selected
-}
-
 /**
  * The token a row stands for, by the key `tokenKey` gave it; undefined for a key of no token. A
  * period's token keeps the days the filter holds for it (`closedToken`).
@@ -302,7 +282,7 @@ function valueRow(
 ): WorkFilterRow {
   const text = tokenValue(token, t, words)
   const mark = markOf(token, text)
-  // A value the work must not carry is in the filter too, marked as the chip's cross is.
+  // A value the work must not carry is in the filter too, marked apart.
   const negated = 'value' in token && hasToken(filter, { ...token, not: true } as ValueToken)
   return {
     key: tokenKey(token),
@@ -328,8 +308,6 @@ export function workFilterSource(input: {
   t: Translate
   categories: () => readonly StateCategory[]
   filter: () => WorkFilter
-  /** How many open items are held: the held condition's count; none while it is unknown. */
-  held: () => number | null
   items: () => readonly WorkItemBrief[]
   /** The interface's language, whose order the labels and holders of one count read in. */
   locale: () => string
@@ -348,13 +326,7 @@ export function workFilterSource(input: {
   return {
     conditions: () => ({
       name: t('workItem.filter.conditions'),
-      rows: WORK_FILTER_CONDITIONS.map((token) => {
-        const held = input.held()
-        return {
-          ...valueRow(token, input.filter(), t),
-          ...(token.facet === 'held' && held !== null ? { detail: String(held) } : {}),
-        }
-      }),
+      rows: WORK_FILTER_CONDITIONS.map((token) => valueRow(token, input.filter(), t)),
       facets: [{ id: CLOSED, name: t('workItem.filter.closedIn.name') }],
     }),
     facets: () =>
@@ -379,7 +351,7 @@ export function workFilterSource(input: {
             detail: path?.(value),
           }),
         ),
-        ...(facet === 'labels' && values.length > 1
+        ...(facet === 'labels' && (filter.labels?.length ?? 0) > 1
           ? { choices: labelsChoices(t, filter.labelsMatch ?? 'all') }
           : {}),
       }

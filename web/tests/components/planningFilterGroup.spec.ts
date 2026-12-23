@@ -8,33 +8,58 @@ import PlanningFilterGroup from '@/pages/planning/PlanningFilterGroup.vue'
 import { messages } from '@/shared/i18n/index.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-it.each(['Goal', 'Project', 'Label', 'Holder'])(
-  'names the search inside %s without repeating the heading',
-  async (name) => {
-    const group = mount(PlanningFilterGroup, {
-      props: {
-        name,
-        searchable: true,
-        values: () => ({
-          rows: [
-            { key: 'a', text: 'Red' },
-            { key: 'b', text: 'Blue' },
-          ],
-        }),
-      },
-      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
-    })
-    await group.get('button[aria-expanded]').trigger('click')
-    const field = group.getComponent(VTextInput)
-    expect(field.props('hideLabel')).toBe(true)
-    expect(field.get('svg').attributes('aria-hidden')).toBe('true')
-    const search = field.get('input[type="search"]')
-    expect(search.attributes('aria-label')).toBe(`Search · ${name}`)
-    expect(group.findAll('[aria-pressed]')).toHaveLength(2)
-    await search.setValue('blu')
-    expect(group.findAll('[aria-pressed]')).toHaveLength(1)
-    await group.get('[aria-pressed]').trigger('click')
-    expect(group.emitted('pick')).toEqual([['b']])
-    group.unmount()
-  },
-)
+const row = (key: string, text: string) => ({ key, text })
+
+function group(rows: { key: string; text: string }[]) {
+  return mount(PlanningFilterGroup, {
+    props: {
+      name: 'Project',
+      search: 'Name of the project',
+      pressHint: () => undefined,
+      values: () => ({ rows }),
+    },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+  })
+}
+const chips = (wrapper: ReturnType<typeof group>) => wrapper.findAll('[aria-pressed]')
+
+it('stands open with every value of a short facet as a chip, and no search over so few', async () => {
+  const wrapper = group([row('a', 'Red'), row('b', 'Blue')])
+  expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe('true')
+  expect(wrapper.findComponent(VTextInput).exists()).toBe(false)
+  expect(chips(wrapper).map((chip) => chip.text())).toEqual(['Red', 'Blue'])
+  await chips(wrapper)[1]?.trigger('click')
+  expect(wrapper.emitted('pick')).toEqual([['b']])
+  wrapper.unmount()
+})
+
+it('opens a long facet on request, with a search that says what it looks for', async () => {
+  const many = Array.from({ length: 30 }, (_, at) => row(`p${at}`, `Project ${at}`))
+  const wrapper = group(many)
+  expect(chips(wrapper)).toHaveLength(0)
+  await wrapper.get('button[aria-expanded]').trigger('click')
+  const field = wrapper.getComponent(VTextInput)
+  expect(field.props('hideLabel')).toBe(true)
+  const search = field.get('input[type="search"]')
+  expect(search.attributes('aria-label')).toBe('Name of the project')
+  expect(search.attributes('placeholder')).toBe('Name of the project')
+  expect(chips(wrapper)).toHaveLength(12)
+  await search.setValue('29')
+  expect(chips(wrapper).map((chip) => chip.text())).toEqual(['Project 29'])
+  wrapper.unmount()
+})
+
+it('says beside the name of a closed facet how many of its values are chosen', async () => {
+  const wrapper = group([
+    { ...row('a', 'Red'), selected: true },
+    { ...row('b', 'Blue'), selected: true, icon: 'close' },
+  ] as never)
+  expect(chips(wrapper).map((chip) => chip.attributes('aria-pressed'))).toEqual(['true', 'true'])
+  // A value shut out is told from a chosen one by more than a colour.
+  expect(chips(wrapper).map((chip) => chip.classes('excluded'))).toEqual([false, true])
+  const head = wrapper.get('button[aria-expanded]')
+  expect(head.text()).toBe('Project')
+  await head.trigger('click')
+  expect(head.get('.filter-chosen').text()).toBe('2')
+  wrapper.unmount()
+})

@@ -25,7 +25,7 @@ const standing = (fit: Fit, columns = LIST_COLUMNS) =>
   columns.filter((column) => !isFolded(fit, column.key)).map((column) => column.key)
 
 describe('the list columns as the list narrows', () => {
-  it('stand all nine in the full fit', () => {
+  it('stand all eight in the full fit', () => {
     expect(standing('full')).toEqual([
       'reference',
       'title',
@@ -33,7 +33,6 @@ describe('the list columns as the list narrows', () => {
       'project',
       'state',
       'priority',
-      'claim',
       'checklist',
       'updated',
     ])
@@ -45,13 +44,12 @@ describe('the list columns as the list narrows', () => {
       'title',
       'state',
       'priority',
-      'claim',
       'checklist',
       'updated',
     ])
   })
 
-  it('then fold the state, the priority and the holder, keeping the conditions and the date', () => {
+  it('then fold the state and the priority, keeping the conditions and the date', () => {
     expect(standing('medium')).toEqual(['reference', 'title', 'checklist', 'updated'])
   })
 
@@ -59,8 +57,8 @@ describe('the list columns as the list narrows', () => {
     expect(standing('narrow')).toEqual(['reference', 'title'])
   })
 
-  it('offer the folded sorts as one choice wherever the state, the priority and the holder fold', () => {
-    // A run of five sorts after the title's took a second line of the head; of two it holds one.
+  it('offer the folded sorts as one choice wherever the state and the priority fold', () => {
+    // A run of four sorts after the title's took a second line of the head; of two it holds one.
     expect(LEVELS.map((level) => sortsChosen(fitOf(level)))).toEqual([
       false,
       false,
@@ -127,7 +125,6 @@ describe('the columns a list draws', () => {
       'goal',
       'state',
       'priority',
-      'claim',
       'checklist',
       'updated',
     ])
@@ -142,7 +139,6 @@ describe('the columns a list draws', () => {
       'project',
       'state',
       'priority',
-      'claim',
       'checklist',
       'updated',
     ])
@@ -156,7 +152,6 @@ describe('the columns a list draws', () => {
       'title',
       'state',
       'priority',
-      'claim',
       'checklist',
       'updated',
     ])

@@ -1,4 +1,11 @@
 <script setup lang="ts" generic="Row extends OptionRow">
+/**
+ * One facet of a filter's panel: its values as chips that wrap, every facet drawn alike. A long
+ * facet starts with a field that says what it looks for.
+ *
+ * A facet of a few values stands open where its host says so (`standing`), so a state and a
+ * priority are one press away; a long one opens on request and says how many it holds chosen.
+ */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -6,24 +13,37 @@ import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import type { OptionRow } from '@/shared/ui/choiceControls.ts'
 import type { FacetChoice } from '@/shared/ui/facetMenu.ts'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-const props = defineProps<{
-  name: string
-  searchable: boolean
-  values: () => { rows: readonly Row[]; choices?: readonly FacetChoice[]; note?: string }
-}>()
+const props = withDefaults(
+  defineProps<{
+    name: string
+    /** What the field of a long facet looks for, «Name of the project»; none for a short one. */
+    search?: string
+    /** Open from the start while its values are few. */
+    standing?: boolean
+    /** What a press on a value already chosen does, where it does more than take it out. */
+    pressHint?: (row: Row) => string | undefined
+    values: () => { rows: readonly Row[]; choices?: readonly FacetChoice[]; note?: string }
+  }>(),
+  { search: undefined, pressHint: undefined, standing: false },
+)
+
 const emit = defineEmits<{ choose: [key: string]; expand: [open: boolean]; pick: [key: string] }>()
+
+/** The most values a facet shows before «Show more», and before it folds. */
+const FEW = 12
+
 const { t } = useI18n()
-const open = ref(false)
+const open = ref(props.standing && props.values().rows.length <= FEW)
 watch(open, (value) => emit('expand', value))
 const query = ref('')
-const batch = 50
-const limit = ref(batch)
+const limit = ref(FEW)
 watch(query, () => {
-  limit.value = batch
+  limit.value = FEW
 })
 const list = computed(() => props.values())
 const rows = computed(() => {
@@ -32,52 +52,55 @@ const rows = computed(() => {
     (row) => holdsTerm(row.text, term) || (row.detail && holdsTerm(row.detail, term)),
   )
 })
-const shown = computed(() => rows.value.slice(0, limit.value))
+/** The few that stand first, and every chosen one past them, each in its own place. */
+const shown = computed(() => rows.value.filter((row, at) => at < limit.value || row.selected))
+const searches = computed(() => (list.value.rows.length > FEW ? props.search : undefined))
+const chosen = computed(() => list.value.rows.filter((row) => row.selected).length)
+
+/** The row stands for work without the value, as `FacetSource` marks it. */
+const isExcluded = (row: Row) => row.icon === 'close'
 
 function rowName(row: Row) {
   const name = row.name ?? row.text
   return row.detail ? `${name} ${row.detail}` : name
 }
-const indicator = (row: Row) => (row.icon === 'close' ? 'minus' : 'check')
 </script>
 <template>
   <VDisclosure
     v-model:open="open"
+    class="filter-group"
     trailing
   >
-    <template #summary>{{ name }}</template>
+    <template #summary
+      >{{ name
+      }}<span
+        v-if="chosen && !open"
+        class="filter-chosen"
+      >
+        {{ chosen }}</span
+      ></template
+    >
     <div
       v-if="open"
       class="filter-options"
     >
-      <div
-        v-if="list.choices"
-        class="label-mode"
-      >
-        <ToggleChip
-          v-for="choice in list.choices"
-          :key="choice.key"
-          :pressed="!!choice.selected"
-          :aria-label="choice.name"
-          @toggle="emit('choose', choice.key)"
-          >{{ choice.text }}</ToggleChip
-        >
-      </div>
       <VTextInput
-        v-if="searchable"
+        v-if="searches"
         v-model="query"
         type="search"
-        :label="t('workItem.filter.searchFor', { name })"
+        :label="searches"
+        :placeholder="searches"
         hide-label
         search-icon
       />
-      <div class="filter-rows">
+      <div class="filter-values">
         <ToggleChip
           v-for="row in shown"
           :key="row.key"
-          class="filter-row"
-          :indicator="indicator(row)"
+          v-tooltip.detail="pressHint?.(row)"
+          class="filter-value"
           :pressed="!!row.selected"
+          :excluded="isExcluded(row)"
           :aria-label="rowName(row)"
           @toggle="emit('pick', row.key)"
         >
@@ -91,63 +114,87 @@ const indicator = (row: Row) => (row.icon === 'close' ? 'minus' : 'check')
           </span>
         </ToggleChip>
         <VButton
-          v-if="rows.length > limit"
+          v-if="rows.length > shown.length"
           variant="text"
-          @click="limit += batch"
+          @click="limit += 4 * FEW"
           >{{ t('workItem.filter.more') }}</VButton
         >
         <p
           v-if="list.note || !rows.length"
+          class="filter-note"
           role="status"
         >
           {{ list.note ?? t('workItem.filter.noMatches') }}
         </p>
       </div>
+      <div
+        v-if="list.choices"
+        class="filter-values"
+      >
+        <ToggleChip
+          v-for="choice in list.choices"
+          :key="choice.key"
+          :pressed="!!choice.selected"
+          :aria-label="choice.name"
+          @toggle="emit('choose', choice.key)"
+          >{{ choice.name }}</ToggleChip
+        >
+      </div>
     </div>
   </VDisclosure>
 </template>
 <style scoped>
-.filter-options,
-.filter-rows {
+/* The name is a press of its own with an inset round it: the inset goes out of the column, so the
+   name starts where the values under it do. */
+.filter-group {
+  margin-inline: calc(-1 * var(--space-2));
+}
+
+.filter-options {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+
+.filter-chosen {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
   min-width: 0;
 }
 
-.filter-rows {
-  position: relative;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: max-content;
-  max-height: min(32vh, 20rem);
-  padding: var(--space-1);
-  margin-inline: calc(-1 * var(--space-1));
-  overflow: auto;
-}
-
-.label-mode {
-  display: flex;
-  gap: var(--space-1);
-}
-
-.filter-rows .filter-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 1em;
-  place-items: baseline start;
-  align-content: center;
-  height: auto;
-  padding: var(--space-1) calc(var(--space-text-input-inline) + var(--space-hair));
+/* A goal's title is longer than a chip: it wraps inside one, and the chip never leaves its row. */
+.filter-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-inline-size: 100%;
+  padding-block: var(--space-1);
   text-align: start;
   white-space: normal;
 }
 
 .value-word {
-  grid-area: 1 / 1;
-  max-width: 100%;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .value-path {
   display: block;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+.filter-note {
+  margin: 0;
+  color: var(--color-text-muted);
   font: var(--font-detail);
 }
 </style>

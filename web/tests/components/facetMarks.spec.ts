@@ -254,7 +254,6 @@ describe('LabelChip', () => {
 describe('FacetMarks in a column', () => {
   it('prints a word form as the word alone, and the lead run as glyphs alone', () => {
     const held = boardItem(1, 'dev', {
-      claim_ref: 'codex',
       priority: 'high',
       checklist: [
         {
@@ -267,10 +266,10 @@ describe('FacetMarks in a column', () => {
         },
       ],
     })
-    // The holder and steps columns name their facet in the heading.
-    const column = marks({ item: held, surface: 'list', facets: ['holder', 'steps'] })
+    // The steps column names its facet in the heading.
+    const column = marks({ item: held, surface: 'list', facets: ['steps'] })
     expect(column.findAll('svg')).toHaveLength(0)
-    expect(column.text()).toContain('codex')
+    expect(column.text()).toBe('1/1')
     const lead = marks({ item: held, surface: 'list', facets: ['priority', 'kind'], lead: true })
     expect(lead.findAll('[data-facet]').map((mark) => mark.attributes('data-facet'))).toEqual([
       'priority',

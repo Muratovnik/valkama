@@ -99,13 +99,15 @@ describe('the executor on a tile', () => {
 
   test('of an unconfirmed claim is drawn only while a session is at work on it', () => {
     const unconfirmed = held({ claim_state: 'unconfirmed' })
-    const tile = (context: object) => printsFacet('holder', 'tile', unconfirmed, context)
     assert.deepEqual(
       SURFACES.filter((surface) => printsFacet('holder', surface, unconfirmed, {})),
-      ['list', 'graph', 'card'],
+      ['graph', 'card'],
     )
-    assert.equal(tile({ live: { state: 'quiet', quiet_since: '2026-11-01T10:00:00Z' } }), false)
-    assert.equal(tile({ live: { state: 'working' } }), true)
+    for (const surface of ['tile', 'list'] as const) {
+      const drawn = (context: object) => printsFacet('holder', surface, unconfirmed, context)
+      assert.equal(drawn({ live: { state: 'quiet', quiet_since: '2026-11-01T10:00:00Z' } }), false)
+      assert.equal(drawn({ live: { state: 'working' } }), true)
+    }
     assert.equal(tileMark(unconfirmed, { live: { state: 'working' } }).session, 'working')
   })
 })

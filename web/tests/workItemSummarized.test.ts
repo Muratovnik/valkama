@@ -5,8 +5,6 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { tokenName } from '@/features/work-filter/filterOptions.ts'
-
 import { facetMarks, printsFacet, surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import {
   addToken,
@@ -20,9 +18,7 @@ import { validateManifestRouteState } from '@/shared/api/platformRoute.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
 
 import { boardItem, references } from './fixtures/board.ts'
-import { i18n } from './support/workItemBoardHarness.ts'
 
-const { t } = i18n().global
 const left = boardItem(1, 'todo', { left_with_summary: true })
 const untouched = boardItem(2, 'todo')
 
@@ -58,7 +54,6 @@ describe('the condition «Has an outcome»', () => {
   it('keeps those tasks and nothing else', () => {
     const kept = [left, untouched].filter((item) => matchesWorkFilter(item, filter))
     expect(references(kept)).toEqual(['MAIN-1'])
-    expect(tokenName({ facet: 'summarized' }, t)).toBe('Has an outcome')
   })
 
   it('rides an address the planning manifest admits', () => {

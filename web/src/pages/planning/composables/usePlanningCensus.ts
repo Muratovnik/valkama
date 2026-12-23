@@ -95,8 +95,8 @@ export function usePlanningCensus(input: CensusInput) {
   /**
    * The numbers above the stage. Unfiltered they say how much of the space's own work is
    * open; filtered they answer the filter: how many open items it let through of the open
-   * ones, and how many closed ones came with them, since a view draws those too. The held
-   * count belongs to its preset. Another space's cards that name this space's project are
+   * ones, and how many closed ones came with them, since a view draws those too.
+   * Another space's cards that name this space's project are
    * not this space's work: they are counted apart (`elsewhere`), what the filter let through
    * of them, and the far ends of links never, since the population holds none.
    */
@@ -109,7 +109,6 @@ export function usePlanningCensus(input: CensusInput) {
     return {
       total: items.length,
       open: items.filter((item) => isOpen(item)).length,
-      held: items.filter((item) => item.claim_ref !== '' && isOpen(item)).length,
       matchedOpen: shownOpen,
       matchedClosed: own.length - shownOpen,
       elsewhere: shown.length - own.length,

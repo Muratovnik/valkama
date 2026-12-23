@@ -30,17 +30,15 @@ describe('the holder of finished work', () => {
     const closed = boardItem(12, 'done', { last_claim_ref: SESSION })
     assert.deepEqual(
       SURFACES.filter((surface) => printsFacet('holder', surface, closed)),
-      ['list', 'graph', 'card'],
+      ['graph', 'card'],
     )
-    for (const surface of ['list', 'card'] as const) {
-      const mark = only(facetMarks('holder', surface, closed))
-      assert.deepEqual(mark.text, {
-        key: 'workItem.previousHolder',
-        params: { holder: SHORT },
-      })
-      assert.equal(mark.glyph, 'holder', surface)
-      assert.equal(mark.quiet, false, surface)
-    }
+    const mark = only(facetMarks('holder', 'card', closed))
+    assert.deepEqual(mark.text, {
+      key: 'workItem.previousHolder',
+      params: { holder: SHORT },
+    })
+    assert.equal(mark.glyph, 'holder')
+    assert.equal(mark.quiet, false)
   })
 
   test('an item closed with its claim still on it reads that claim as its former holder', () => {
@@ -55,7 +53,7 @@ describe('the holder of finished work', () => {
   test('finished work closed unheld names nobody', () => {
     const unheld = boardItem(12, 'done', { last_claim_ref: null })
     assert.equal(holderRef(unheld), '')
-    assert.deepEqual(only(facetMarks('holder', 'list', unheld)).text, { literal: '—' })
+    assert.deepEqual(facetMarks('holder', 'list', unheld), [])
     assert.deepEqual(only(facetMarks('holder', 'card', unheld)).text, {
       key: 'workItem.noClaim',
     })

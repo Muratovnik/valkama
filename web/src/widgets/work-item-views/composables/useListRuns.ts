@@ -23,6 +23,7 @@ import type { FacetContext, FacetId, FacetMark } from '@/entities/work-item/util
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
+import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 interface ListRuns {
@@ -31,11 +32,13 @@ interface ListRuns {
   /** The items the rows can stand for, which the links' waits are read among. */
   items: () => readonly WorkItemBrief[]
   links: () => readonly PlanningEdge[]
+  /** What an agent's session is doing on an item now, null where none is at it. */
+  live: (item: WorkItemBrief) => LiveWork | null
   narrow: () => boolean
   onFilter: (token: WorkFilterToken) => void
 }
 
-export function useListRuns({ filter, items, links, narrow, onFilter, width }: ListRuns) {
+export function useListRuns({ filter, items, links, live, narrow, onFilter, width }: ListRuns) {
   const words = useMarkWords()
   const entered = ref<string>()
   const expanded = ref<string>()
@@ -50,6 +53,7 @@ export function useListRuns({ filter, items, links, narrow, onFilter, width }: L
   const readWidth = computed(() => markWidth('list', width.value))
   function context(item: WorkItemBrief): FacetContext {
     return {
+      live: live(item),
       labelsExpanded: expanded.value === item.work_item_id,
       waitingOn: waiting.value.get(item.work_item_id) ?? null,
       width: readWidth.value,
@@ -76,9 +80,13 @@ export function useListRuns({ filter, items, links, narrow, onFilter, width }: L
     /** Marks read as facts. */
     facts: (item: WorkItemBrief, facets: readonly FacetId[], asked: FacetContext = {}) =>
       drawMarks(surfaceMarks('list', item, asked, facets), { surface: 'list', words }),
-    /** One mark in a cell of its own. */
+    /** What stands in a cell of its own. */
     fact: (item: WorkItemBrief, facet: readonly FacetId[]) =>
-      drawMarks(surfaceMarks('list', item, {}, facet), { solo: true, surface: 'list', words }),
+      drawMarks(surfaceMarks('list', item, context(item), facet), {
+        solo: true,
+        surface: 'list',
+        words,
+      }),
     entered,
     expanded,
     under: (item: WorkItemBrief, marks: readonly FacetMark[]) =>

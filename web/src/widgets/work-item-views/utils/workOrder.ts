@@ -55,7 +55,6 @@ export const VIEW_SORT_KEYS: readonly ViewSortKey[] = [
   'goal',
   'project',
   'state',
-  'claim',
   'checklist',
 ]
 

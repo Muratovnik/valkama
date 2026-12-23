@@ -1,5 +1,3 @@
-import { toRaw } from 'vue'
-
 import {
   groupingOf,
   VIEW_GROUPINGS,
@@ -24,13 +22,6 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
  * so there is nothing to keep in step with another window; a `useStorage` made on each call
  * would leave its listener behind on every navigation.
  */
-
-// Only this navigation was restored. A shared URL or named view with identical
-// values is an explicit choice and must never carry the reset prompt.
-const restored = new WeakSet<object>()
-export function wasRestored(state: PlatformRoute['state']) {
-  return state !== undefined && restored.has(toRaw(state))
-}
 
 /** Only the server chooses the space and project to return to. */
 function keyFor(route: PlatformRoute) {
@@ -109,9 +100,7 @@ export function restoreWorkFilter(
       manifest,
       mode === 'kanban' ? filter : { ...filter, view: mode },
     )
-    if (!Object.keys(state).length) return { route, found: true }
-    restored.add(state)
-    return { route: { ...route, state }, found: true }
+    return { route: Object.keys(state).length ? { ...route, state } : route, found: true }
   } catch {
     return { route, discarded: true }
   }

@@ -193,9 +193,9 @@ defineExpose({ focusLast })
           v-if="chip.operator"
           v-tooltip.name="chip.operator.name"
           class="filter-chip-operator"
-          indicator="content"
           :pressed="chip.operator.pressed"
           :aria-label="chip.operator.name"
+          plain
           @toggle="emit('negate', chip.key)"
         >
           <span class="filter-chip-sign">{{ chip.sign }}</span>

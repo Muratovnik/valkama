@@ -25,7 +25,6 @@ function field(filter: WorkFilter = EMPTY_WORK_FILTER, locale = 'en') {
     attachTo: document.body,
     props: {
       'categories': ['triage', 'ready', 'review', 'blocked'] as const,
-      'held': 7,
       items,
       filter,
       'onUpdate:filter': (next: WorkFilter) => wrapper.setProps({ filter: next }),
@@ -51,8 +50,9 @@ const groupNames = (wrapper: ReturnType<typeof field>) =>
   wrapper.findAll('[role="listbox"] [role="group"] .option-group-name').map((name) => name.text())
 const everywhere = (text: string) => `Search for “${text}” in all projects`
 // Work that names no project offers «No project», so the project's facet is there too.
-/** The conditions after the held count. */
-const CONDITIONS_AFTER = [
+const CONDITIONS = [
+  'Workable',
+  'Has an assignee',
   'Waiting for my answer',
   'Awaiting triage',
   'Has an outcome',
@@ -80,7 +80,7 @@ describe('the Work filter field', () => {
 
     const held = field()
     await input(held).trigger('click')
-    await option(held, 'Has an assignee7').trigger('click')
+    await option(held, 'Has an assignee').trigger('click')
     expect(lastFilter(held)).toEqual(toggleToken(EMPTY_WORK_FILTER, { facet: 'held' }))
 
     const label = field()
@@ -97,14 +97,7 @@ describe('the Work filter field', () => {
     await input(wrapper).trigger('click')
     expect(input(wrapper).attributes('aria-expanded')).toBe('true')
     expect(groupNames(wrapper)).toEqual(['Filters', 'Filter by'])
-    // The held condition says how many it lets through, as its preset did.
-    expect(options(wrapper)).toEqual([
-      'Workable',
-      'Has an assignee7',
-      ...CONDITIONS_AFTER,
-      ...FACETS,
-    ])
-    expect(option(wrapper, 'Has an assignee7').get('.option-detail').text()).toBe('7')
+    expect(options(wrapper)).toEqual([...CONDITIONS, ...FACETS])
     // A facet's row leads somewhere and is no value, so it is not «not selected» either.
     for (const name of FACETS)
       expect(option(wrapper, name).attributes('aria-selected')).toBeUndefined()
@@ -116,21 +109,27 @@ describe('the Work filter field', () => {
       'Assignee: back to the facets',
     )
     await option(wrapper, 'Assignee').trigger('click')
-    expect(options(wrapper)).toEqual([
-      'Workable',
-      'Has an assignee7',
-      ...CONDITIONS_AFTER,
-      ...FACETS,
-    ])
+    expect(options(wrapper)).toEqual([...CONDITIONS, ...FACETS])
 
-    // Labels by how many items carry them, under the choice of how they combine.
+    // Labels by how many items carry them; none is chosen until one is taken.
     await option(wrapper, 'Label').trigger('click')
-    expect(options(wrapper)).toEqual(['Label', 'all', 'any', 'ui', 'agent'])
-    // One way of combining stands chosen; no value is, until one is taken.
+    expect(options(wrapper)).toEqual(['Label', 'ui', 'agent'])
     const chosen = (names: string[]) =>
       names.map((name) => option(wrapper, name).attributes('aria-selected'))
-    expect(chosen(['all', 'any']).filter((one) => one === 'true')).toHaveLength(1)
     expect(chosen(['ui', 'agent'])).toEqual(['false', 'false'])
+  })
+
+  it('asks how labels combine only from the second one chosen', async () => {
+    const wrapper = field({ text: '', labels: ['ui'], not: { labels: ['old'] } })
+    await input(wrapper).trigger('click')
+    await option(wrapper, 'Label').trigger('click')
+    // A label shut out combines with nothing.
+    expect(options(wrapper)).not.toContain('all')
+    await wrapper.setProps({ filter: { text: '', labels: ['ui', 'agent'] } })
+    const combining = ['all', 'any'].map((name) => option(wrapper, name))
+    expect(combining.map((one) => one.attributes('aria-selected'))).toEqual(['true', 'false'])
+    await combining[1]?.trigger('click')
+    expect(lastFilter(wrapper)).toEqual({ text: '', labels: ['ui', 'agent'], labelsMatch: 'any' })
   })
 
   it('finds a value of any facet from the facets, and Enter takes it into its own facet', async () => {
@@ -165,7 +164,7 @@ describe('the Work filter field', () => {
   })
 
   it('leaves the labels’ choice out of a list narrowed to some of them', async () => {
-    const wrapper = field()
+    const wrapper = field({ text: '', labels: ['ui', 'agent'] })
     await input(wrapper).setValue('agen')
     expect(options(wrapper)).toEqual(['agent', everywhere('agen')])
     // The facet's own name offers all of it, and the choice is part of that.
@@ -173,7 +172,7 @@ describe('the Work filter field', () => {
     expect(options(wrapper)).toEqual(['all', 'any', 'ui', 'agent', everywhere('label')])
   })
 
-  it('walks the steps by keyboard: Enter in, ← or Backspace out, and ← past them to the chips', async () => {
+  it('walks the steps by keyboard: Enter in, ← or Backspace out', async () => {
     const wrapper = field({ text: '', kind: ['bug'] })
     const element = input(wrapper).element as HTMLInputElement
     element.focus()
@@ -194,9 +193,8 @@ describe('the Work filter field', () => {
 
     await input(wrapper).trigger('keydown', { key: 'ArrowLeft' })
     await flushPromises()
-    // Back on the facet it went into, and the chips are not reached on the way.
+    // Back on the facet it went into.
     expect(highlighted(wrapper)).toBe('Kind')
-    expect(wrapper.emitted('chips')).toBeUndefined()
 
     await input(wrapper).trigger('keydown', { key: 'Enter' })
     await flushPromises()
@@ -204,10 +202,6 @@ describe('the Work filter field', () => {
     await flushPromises()
     expect(highlighted(wrapper)).toBe('Kind')
     expect(lastFilter(wrapper)).toBeUndefined()
-
-    // From the facets the keys are the chips' again.
-    await input(wrapper).trigger('keydown', { key: 'ArrowLeft' })
-    expect(wrapper.emitted('chips')).toHaveLength(1)
   })
 
   it('hands the text to the search over every project from the menu’s last row', async () => {
@@ -263,19 +257,13 @@ describe('the Work filter field', () => {
     document.removeEventListener('keydown', escapeBehind)
   })
 
-  it('takes out the last facet with Backspace and asks for the chips with ←', async () => {
-    const wrapper = field({ text: '', labels: ['ui'], kind: ['bug'] })
+  it('takes out no filter with Backspace: the ones that are on are not in sight there', async () => {
+    const wrapper = field({ text: 'a', labels: ['ui'], kind: ['bug'] })
     const element = input(wrapper).element as HTMLInputElement
     element.focus()
-    await input(wrapper).trigger('keydown', { key: 'ArrowLeft' })
-    expect(wrapper.emitted('chips')).toHaveLength(1)
+    await input(wrapper).setValue('')
     await input(wrapper).trigger('keydown', { key: 'Backspace' })
-    expect(lastFilter(wrapper)).toEqual({ text: '', kind: ['bug'] })
-    // Inside the text the keys are the text's.
-    await input(wrapper).setValue('ab')
-    element.setSelectionRange(2, 2)
-    await input(wrapper).trigger('keydown', { key: 'Backspace' })
-    expect(lastFilter(wrapper)).toEqual({ text: 'ab', kind: ['bug'] })
+    expect(lastFilter(wrapper)).toEqual({ text: '', labels: ['ui'], kind: ['bug'] })
   })
 
   it('comes to `/` from the page, but not from a text field or under a dialog', async () => {

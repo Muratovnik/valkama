@@ -64,12 +64,6 @@ const sortState = (key: SortKey) => {
 /** One press sorts by a column from the end it reads first; a second turns it over. */
 const sortBy = (key: ViewSortKey) => emit('sort', nextSort(props.sort, key))
 
-/**
- * A column that sorts numerically must carry the mark and every other column must
- * not carry it at all — `data-numeric="false"` styles as a truthy attribute
- * selector, which is how the text columns once came out right-aligned.
- */
-const numericMark = (column: { numeric?: boolean }) => (column.numeric ? 'true' : undefined)
 const holdsTitle = (column: ListColumn) => column.key === 'title'
 
 /** The sorts a heading offers as buttons: its own, and on the title's those folded under it. */
@@ -135,7 +129,6 @@ function choose(value: string) {
         :class="headClass(column)"
         :style="columnSize(column, index)"
         :aria-sort="sortState(column.key)"
-        :data-numeric="numericMark(column)"
       >
         <span class="list-sorts">
           <button
@@ -206,10 +199,6 @@ function choose(value: string) {
   text-align: start;
   white-space: nowrap;
   background: var(--color-surface);
-
-  &[data-numeric='true'] {
-    text-align: end;
-  }
 }
 
 .list-head-title {
@@ -232,10 +221,6 @@ function choose(value: string) {
   .wraps & {
     flex-wrap: wrap;
   }
-
-  .list-head[data-numeric='true'] & {
-    justify-content: flex-end;
-  }
 }
 
 .list-sort {
@@ -255,10 +240,6 @@ function choose(value: string) {
   &:hover,
   &:focus-visible {
     color: var(--color-text);
-  }
-
-  .list-head[data-numeric='true'] & {
-    justify-content: flex-end;
   }
 
   /* A heading with more than one sort, as a run or as the title's sort and the choice; a

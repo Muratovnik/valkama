@@ -436,6 +436,12 @@
      stands on instead of rising above the resting fill.
      tests/designTokens.test.ts holds the relation. */
   --color-control-surface: var(--color-gray-700);
+
+  /* A field is a well with an edge, where a button and a chip are plates: on one ground and with
+     one fill, a search over a list of chips read as one more chip. The edge holds 3:1 to the
+     well and to the card and the drawer it is cut into (WCAG 1.4.11). */
+  --color-field-surface: var(--color-surface-recess);
+  --color-rule-field: var(--color-gray-450);
   --color-control-disabled-surface: var(--color-gray-800);
 
   /* A label chip's face is a percentage of white, like a rule, because a chip

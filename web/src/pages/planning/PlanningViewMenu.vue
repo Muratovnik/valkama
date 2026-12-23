@@ -7,7 +7,8 @@
  * The graph has no grouping or sort. A list column chosen from its header stays
  * available in the sort dialog for as long as it defines the order.
  *
- * The bar's filters stand in the default slot, between which view it is and how it is arranged.
+ * The bar's search and filters stand in the default slot, between which view it is and how it is
+ * arranged.
  *
  * A saved view keeps the address options and the full filter under a name. Choosing one
  * restores that state. Among equal views the one most recently chosen or saved is checked. Saving
@@ -228,7 +229,7 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </script>
 
 <template>
-  <div class="view-controls reach-compact-row">
+  <span class="view-mode">
     <VMenu
       size="compact"
       align="start"
@@ -253,7 +254,9 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
         </VButton>
       </template>
     </VMenu>
-    <slot />
+  </span>
+  <slot />
+  <div class="view-controls reach-compact-row">
     <VMenu
       v-if="groups.length"
       size="compact"
@@ -325,22 +328,23 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
 </template>
 
 <style scoped>
+/* The areas are the bar's (`PlanningWorkspaceBar`), which stands in two rows where it is narrow. */
+.view-mode {
+  flex: none;
+  grid-area: view;
+}
+
 .view-controls {
   display: flex;
   flex: none;
+  grid-area: arrange;
   align-items: center;
 
-  /* The step between the search, these and the action, which stand in one row. */
-  &.reach-compact-row {
-    gap: var(--space-2);
-  }
-}
+  /* The icons are a group of their own, a step further from the filters and the action. */
+  margin-inline: var(--space-2);
 
-/* Under the search and the action, which share the row over it (`PlanningWorkspaceBar`). */
-@container workspace (width <= 624px) {
-  .view-controls {
-    flex: 1 1 100%;
-    order: 2;
+  &.reach-compact-row {
+    gap: var(--space-1);
   }
 }
 

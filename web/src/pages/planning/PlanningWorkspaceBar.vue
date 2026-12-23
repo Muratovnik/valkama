@@ -1,26 +1,24 @@
 <script setup lang="ts">
 /**
- * The bar above the work: one row of controls, and a line of state under it.
+ * The bar above the work: one row of controls, and a line under it for what the row cannot say.
  *
- * The row reads from what is looked for to what is made: the search, the view, the filters, how
+ * The row reads from which view it is to what is made: the view, the search, the filters, how
  * the view is arranged and kept, and the one primary action at its end.
  *
- * Text, applied conditions and the panel share one filter. Only the panel
- * has a draft, so a sequence of picks writes the address once, on Apply.
+ * Text, the search's menu and the panel share one filter. Only the panel has a draft, so a
+ * sequence of picks writes the address once, on Apply. The filters that are on are not listed
+ * here: their number stands on the panel's button, with the way to take them all out.
  *
- * The line under it answers the filter: how much of the open work it lets
- * through, with the way back out of it, and what the views are narrowed to. The held
- * count rides its condition in the filter's menu. Over a stage that says the counts itself,
- * which a board does in its columns and a graph on its bar (`countsOnStage`), the line takes no
- * room until something narrows the work (`data-quiet`) and is read out alone.
+ * The line under the row is there only while it says something: what the views are narrowed to
+ * besides the filter, how much a filtered list lets through where no column or bar of the stage
+ * counts it (`countsOnStage`), and what cannot be done here. The counts are always read out.
  */
-import { computed, nextTick, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { TriageCount } from '@/pages/planning/composables/usePlanningCensus.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import { useWorkBarLine } from '@/pages/planning/composables/useWorkBarLine.ts'
-import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
 import PlanningFilterPanel from '@/pages/planning/PlanningFilterPanel.vue'
 import PlanningViewMenu from '@/pages/planning/PlanningViewMenu.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
@@ -32,14 +30,12 @@ import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 import ChainScopeChip from '@/entities/work-item/components/ChainScopeChip.vue'
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
-import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
+import { withoutTokens } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
-import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import FilterTrigger from '@/shared/ui/FilterTrigger.vue'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -57,7 +53,6 @@ const props = defineProps<{
   /** The space's own work; `elsewhere`, the cards of other spaces that name its project. */
   counts: {
     elsewhere: number
-    held: number
     matchedClosed: number
     matchedOpen: number
     open: number
@@ -89,7 +84,6 @@ const props = defineProps<{
   narrowed?: { id: string; name: string }
   /** The space is being read, so the bar has nothing to count yet and says no number. */
   reading?: boolean
-  restored?: boolean
   returnLabel?: string
   revealTarget?: string
   /** The order the view on the stage draws in; null for a view with none. */
@@ -133,8 +127,6 @@ const createHint = computed(() =>
  * `aria-busy="false"` is a claim about a state the row is not in.
  */
 const countsBusy = computed(() => (props.busy || props.reading ? true : undefined))
-/** The held condition's count, which a space still being read does not have. */
-const heldCount = computed(() => (props.reading ? null : props.counts.held))
 
 /** The facts of the line under the row (`useWorkBarLine`). */
 const {
@@ -145,15 +137,17 @@ const {
   () => props,
   () => filter.value.closed,
 )
-const quietCounts = computed(
-  () =>
-    props.countsOnStage && !props.filtered && !props.restored && !props.chain && !props.narrowed,
-)
+/** The counts are drawn over a view that shows none, once a filter lets a part of it through. */
+const showsCounts = computed(() => props.filtered && !props.countsOnStage)
+const reveals = computed(() => props.filtered && !props.reading && Boolean(props.revealTarget))
 /** Nothing on the line but counts that are only read out. Absent rather than false: the styles
  *  ask for the attribute alone. */
 const quietLine = computed(
   () =>
-    (quietCounts.value &&
+    (!showsCounts.value &&
+      !reveals.value &&
+      !props.chain &&
+      !props.narrowed &&
       !props.returnLabel &&
       props.stored &&
       (props.writable || Boolean(props.accessPending))) ||
@@ -163,43 +157,16 @@ const closedFirst = computed(() => closedText.value && !props.counts.matchedOpen
 /** The space the line breaks at between two facts with no separator; markup drops a bare one. */
 const BETWEEN = ' '
 
-/** The filter on the shared field and chips (`useWorkFilter`). */
+/** The filter on the shared field (`useWorkFilter`). */
 const work = useWorkFilter({
   categories: () => props.categories,
   filter,
-  held: () => heldCount.value,
   items: () => props.items,
 })
 const { field: fieldWords, text: filterText } = work
-/** Where focus goes when the last chip on the narrow line is taken out. */
 const field = useTemplateRef<{ takeFocus: () => void }>('field')
 function focusField() {
   field.value?.takeFocus()
-}
-const resetDescription = computed(() =>
-  props.restored ? undefined : t('workItem.filter.resetAll'),
-)
-const resetLabel = computed(() =>
-  t(props.restored ? 'workItem.filter.resetView' : 'workItem.filter.reset'),
-)
-/** Reset takes the button that did it away, so the caret goes to the field. */
-function reset() {
-  if (props.restored) emit('state', {})
-  else filter.value = EMPTY_WORK_FILTER
-  focusField()
-}
-const chips = useTemplateRef<{ focusLast: () => boolean }>('chips')
-function focusChips() {
-  chips.value?.focusLast()
-}
-const conditions = useTemplateRef<HTMLElement>('conditions')
-async function pick(...args: Parameters<typeof work.pick>) {
-  const previous = filter.value.closed?.period
-  work.pick(...args)
-  await nextTick()
-  if (previous !== 'custom' && filter.value.closed?.period === 'custom') {
-    placeFocus(conditions.value?.querySelector<HTMLInputElement>('input[type="date"]'))
-  }
 }
 const {
   open: panelOpen,
@@ -214,39 +181,19 @@ const {
     filter.value = next
   },
 )
+
+/** A value of the search's menu. Days of the reader's own are set in the panel, which opens. */
+function pick(...args: Parameters<typeof work.pick>) {
+  const previous = filter.value.closed?.period
+  work.pick(...args)
+  if (previous !== 'custom' && filter.value.closed?.period === 'custom') panelOpen.value = true
+}
 defineExpose({ focusField, panelOpen })
 </script>
 
 <template>
   <header class="workspace-head">
     <div class="workspace-tools">
-      <FacetFilter
-        ref="field"
-        v-model:text="filterText"
-        class="workspace-filter"
-        :chips="work.count.value"
-        :clear-label="fieldWords.clearLabel"
-        :label="fieldWords.label"
-        :menu-label="fieldWords.menuLabel"
-        :placeholder="fieldWords.placeholder"
-        :short-placeholder="fieldWords.shortPlaceholder"
-        :source="work.source"
-        :words="fieldWords.words"
-        explicit-menu
-        @chips="focusChips"
-        @choose="work.choose"
-        @find="(text) => emit('find', text)"
-        @pick="pick"
-        @remove-last="work.removeLast"
-      >
-        <template #value="{ option }">
-          <FacetChoiceMark
-            v-if="option.mark"
-            :mark="option.mark"
-          />
-          <template v-else>{{ option.text }}</template>
-        </template>
-      </FacetFilter>
       <PlanningViewMenu
         :grouping="grouping"
         :groupings="groupings"
@@ -259,9 +206,37 @@ defineExpose({ focusField, panelOpen })
         @state="(state) => emit('state', state)"
         @view="(mode) => emit('view', mode)"
       >
+        <FacetFilter
+          ref="field"
+          v-model:text="filterText"
+          class="workspace-filter"
+          :chips="0"
+          :clear-label="fieldWords.clearLabel"
+          :label="fieldWords.label"
+          :menu-label="fieldWords.menuLabel"
+          :placeholder="fieldWords.placeholder"
+          :short-placeholder="fieldWords.shortPlaceholder"
+          :source="work.source"
+          :words="fieldWords.words"
+          explicit-menu
+          @choose="work.choose"
+          @find="(text) => emit('find', text)"
+          @pick="pick"
+        >
+          <template #value="{ option }">
+            <FacetChoiceMark
+              v-if="option.mark"
+              :mark="option.mark"
+            />
+            <template v-else>{{ option.text }}</template>
+          </template>
+        </FacetFilter>
         <FilterTrigger
           v-model:open="panelOpen"
+          class="workspace-filters"
+          :count="work.count.value"
           :dirty="dirty"
+          @clear="filter = withoutTokens(filter)"
         />
       </PlanningViewMenu>
       <VButton
@@ -306,31 +281,10 @@ defineExpose({ focusField, panelOpen })
         :exit-label="t('workItem.filter.leaveProject', { project: narrowed.name })"
         @exit="emit('exit-project')"
       />
-      <div
-        ref="conditions"
-        class="workspace-chips"
-      >
-        <span
-          v-if="work.labelSummary.value"
-          class="label-summary"
-          >{{ work.labelSummary.value }}</span
-        >
-        <FacetFilterChips
-          ref="chips"
-          :aria-description="work.labelSummary.value"
-          :chips="work.chips.value"
-          :label="t('workItem.filter.tokens')"
-          bounded
-          @leave="focusField"
-          @negate="work.negate"
-          @remove="work.remove"
-        />
-        <PlanningClosedDays v-model:filter="filter" />
-      </div>
       <p
         class="workspace-figures"
         role="status"
-        :class="{ 'visually-hidden': quietCounts }"
+        :class="{ 'visually-hidden': !showsCounts }"
         :aria-busy="countsBusy"
       >
         <template v-if="closedFirst"
@@ -346,40 +300,30 @@ defineExpose({ focusField, panelOpen })
           class="workspace-closed"
         >
           · <span class="workspace-fact">{{ closedText }}</span></span
-        ><template v-if="filtered && !reading && revealTarget">
-          <VButton
-            v-tooltip.name="{
-              text: t('workItem.revealCard', { state: revealTarget }),
-              clipped: true,
-            }"
-            size="compact"
-            variant="ghost"
-            class="workspace-match-action workspace-reveal"
-            :aria-description="t('workItem.revealFirst')"
-            data-hint-jump
-            @click="emit('reveal')"
-          >
-            <VIcon
-              class="workspace-locate"
-              name="locate"
-              :size="16"
-            />
-            <span class="workspace-location">{{
-              t('workItem.revealCard', { state: revealTarget })
-            }}</span>
-          </VButton></template
-        ><template v-if="filtered || restored"
-          >{{ BETWEEN
-          }}<VButton
-            size="compact"
-            variant="ghost"
-            class="workspace-match-action workspace-reset"
-            :aria-description="resetDescription"
-            @click="reset"
-            >{{ resetLabel }}</VButton
-          ></template
         >
       </p>
+      <VButton
+        v-if="reveals"
+        v-tooltip.name="{
+          text: t('workItem.revealCard', { state: revealTarget }),
+          clipped: true,
+        }"
+        size="compact"
+        variant="ghost"
+        class="workspace-reveal"
+        :aria-description="t('workItem.revealFirst')"
+        data-hint-jump
+        @click="emit('reveal')"
+      >
+        <VIcon
+          class="workspace-locate"
+          name="locate"
+          :size="16"
+        />
+        <span class="workspace-location">{{
+          t('workItem.revealCard', { state: revealTarget })
+        }}</span>
+      </VButton>
       <p
         v-if="!stored"
         class="workspace-left-out"
@@ -405,7 +349,6 @@ defineExpose({ focusField, panelOpen })
     v-model:filter="draft"
     :items="items"
     :categories="categories"
-    :held="heldCount"
     @apply="apply"
     @cancel="cancel"
   />
@@ -418,25 +361,31 @@ defineExpose({ focusField, panelOpen })
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
 }
 
-/* One row of one height that never wraps where it has room: the filter field
+/* One row of one height that never wraps where it has room: the search field
    gives up width before anything else does. */
 .workspace-tools {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: center;
   min-width: 0;
   min-height: var(--size-control-height);
 
   .workspace-filter {
     position: static;
+    grid-area: search;
   }
 }
 
+.workspace-filters {
+  grid-area: filters;
+}
+
 .workspace-action {
+  grid-area: action;
   min-height: var(--size-control-height);
   margin-inline-start: auto;
 }
@@ -446,69 +395,33 @@ defineExpose({ focusField, panelOpen })
   visibility: hidden;
 }
 
-/* What the views are narrowed to, what the filter lets through and the way out of it, each a
-   line of its own text. */
+/* What the views are narrowed to besides the filter, how much a filtered list lets through, and
+   what cannot be done here, each a line of its own text. */
 .workspace-status {
-  /* As tall as the reset beside the counts, so the work does not move as the counts change. */
-  --size-status-line: var(--size-control-height);
-
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   align-items: center;
   min-width: 0;
-  min-height: var(--size-status-line);
+  min-height: var(--size-control-height);
 
   /* With nothing to show the line gives its room, and the gap over it, to the work. */
   &[data-quiet] {
     min-height: 0;
-    margin-block-start: calc(-1 * var(--space-2));
+    margin-block-start: calc(-1 * var(--space-3));
   }
-}
-
-/* The values of the filter's menu hang from the head: the first one picked draws the line, and
-   the next press has to find the same value under it. */
-.workspace-head:has(.workspace-filter[data-facet-values]) .workspace-status[data-quiet] {
-  min-height: var(--size-status-line);
-  margin-block-start: 0;
 }
 
 .workspace-chip {
   max-width: 100%;
 }
 
-/* The picked facets, first on the line they explain, and the days of «Closed in a period» of the
-   reader's own after them; gone with the last one. */
-.workspace-chips {
-  display: flex;
-
-  /* A longer operator changes the words after it. Let the chips use the free space
-     so the first toggle stays under the pointer while the counts stay at the end. */
-  flex-grow: 1;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
-  min-width: 0;
-
-  &:empty {
-    display: none;
-  }
-}
-
-.label-summary {
-  flex-basis: 100%;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
-/* The facts and the way out of the filter, as one line of words at the end of the row. A line
-   tall while the space is read and there is no fact yet, so the bar does not move when one
-   arrives. */
+/* The facts as one line of words. A line tall while the space is read and there is no fact yet,
+   so the bar does not move when one arrives. */
 .workspace-figures {
   min-width: 0;
   min-block-size: 1lh;
   margin: 0;
-  margin-inline-start: auto;
   color: var(--color-text-muted);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
@@ -521,22 +434,10 @@ defineExpose({ focusField, panelOpen })
   white-space: nowrap;
 }
 
-/* The icon and label have different baselines. Align their targets to the
-   count so the board stays put as soon as the first match appears. */
-.workspace-match-action {
-  vertical-align: middle;
-}
-
 .workspace-reveal {
   max-width: 100%;
   overflow-wrap: anywhere;
   white-space: normal;
-}
-
-/* A control on its own ground needs room from the fact before it, not a dot. */
-.workspace-reveal,
-.workspace-reset {
-  margin-inline-start: var(--space-2);
 }
 
 .workspace-locate {
@@ -578,46 +479,22 @@ defineExpose({ focusField, panelOpen })
   }
 }
 
-/* The field and the action share the first row and the view's controls take the next one
-   whole (`PlanningViewMenu`): beside them the field had no room for a reference. */
+/* The field and the action share the first row and the view, the filters and the icons
+   (`PlanningViewMenu`) the next one: beside them the field had no room for a reference. */
 @container workspace (width <= 624px) {
   .workspace-tools {
-    flex-wrap: wrap;
-  }
-
-  .workspace-action {
-    order: 1;
-    margin-inline-start: 0;
-  }
-
-  /* The line starts where the rows over it do, and the chain and the picked facets each take
-     a line of their own over the counts. */
-  .workspace-figures {
-    flex: 1 1 min-content;
-    align-content: center;
-    min-block-size: var(--size-status-line);
-    margin-inline-start: 0;
+    display: grid;
+    grid-template-areas:
+      'search search search action'
+      'view filters arrange arrange';
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: var(--space-2);
   }
 
   .workspace-chip,
-  .workspace-chips,
   .workspace-left-out,
   .workspace-note {
     flex: 1 1 100%;
-  }
-
-  /* Reserve the first chip's row so the next tap still hits the same choice. */
-  .workspace-head:has(.workspace-filter[data-facet-values]) {
-    .workspace-chips:empty {
-      display: flex;
-      min-block-size: var(--size-control-target);
-    }
-
-    /* And the counts' own, which a quiet line does not draw. */
-    .workspace-status[data-quiet] {
-      align-content: start;
-      min-height: calc(var(--size-control-target) + var(--space-1) + var(--size-status-line));
-    }
   }
 }
 
@@ -627,17 +504,6 @@ defineExpose({ focusField, panelOpen })
   .workspace-tools {
     --space-compact-button-inset: var(--space-2);
     --space-text-input-inline: var(--space-2);
-  }
-
-  .workspace-status {
-    --size-status-line: var(--size-control-target);
-  }
-
-  .workspace-figures {
-    --space-compact-button-inset: var(--space-1);
-    --size-button-target: var(--size-control-target);
-
-    flex-basis: 0;
   }
 
   .workspace-fact {

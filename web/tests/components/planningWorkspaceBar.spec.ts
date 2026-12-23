@@ -20,7 +20,7 @@ import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
-const COUNTS = { elsewhere: 0, held: 1, matchedClosed: 0, matchedOpen: 2, open: 2, total: 3 }
+const COUNTS = { elsewhere: 0, matchedClosed: 0, matchedOpen: 2, open: 2, total: 3 }
 
 /** The view's menu as the bar hands it over: its name and its entries, each to be chosen. */
 const MenuStub = defineComponent({
@@ -110,11 +110,11 @@ describe('the work bar', () => {
     expect(row.find('[role="radiogroup"]').exists()).toBe(false)
     expect(row.get('button[aria-label="View: Kanban"]').text()).toBe('Kanban')
     expect(row.get('input[role="combobox"]').attributes('aria-label')).toBe('Filter work')
-    // From what is looked for to what is made: the search, the view, the filters, then how the
-    // view is arranged and kept.
+    // The view leads, then what is looked for in it and the filters, then how the view is
+    // arranged and kept.
     const controls = [
-      'input[role="combobox"]',
       '.menu-stub[aria-label="View"]',
+      'input[role="combobox"]',
       '.filter-trigger',
       '.menu-stub[aria-label="Grouping"]',
       '.menu-stub[aria-label="Saved views"]',
@@ -135,28 +135,27 @@ describe('the work bar', () => {
     expect(wrapper.find('[aria-label="Work queue"]').exists()).toBe(false)
   })
 
-  it('shows each applied condition once and keeps its controls in the panel', () => {
-    const wrapper = bar({
-      filtered: true,
-      filter: { text: '', asked: true, closed: { period: 'today', from: '', to: '' } },
-    })
-    expect(wrapper.get('input[role="combobox"]').attributes('placeholder')).toBe(
-      'Search by reference or title',
-    )
-    const buttons = wrapper
-      .get('header')
-      .findAll('button')
-      .map((button) => button.text())
-    expect(buttons.filter((word) => word === 'Filters')).toHaveLength(1)
-    expect(buttons.filter((word) => word === 'Waiting for my answer')).toHaveLength(1)
-    expect(wrapper.get('[aria-label="Remove from filter: Waiting for my answer"]').text()).toBe(
-      'Waiting for my answer',
-    )
-    expect(wrapper.get('[aria-label="Remove from filter: Closed today"]').text()).toBe(
-      'Closed today',
-    )
-    expect(wrapper.find('[aria-label="Period"]').exists()).toBe(false)
-    expect(wrapper.find('[aria-label="Date event"]').exists()).toBe(false)
+  it('says how many filters are on at their button and nowhere else, and takes them out there', async () => {
+    const filter: WorkFilter = {
+      text: 'x',
+      asked: true,
+      closed: { period: 'today', from: '', to: '' },
+      labels: ['ui'],
+      not: { labels: ['old'] },
+    }
+    const wrapper = bar({ filtered: true, filter })
+    const trigger = wrapper.get('.filter-trigger')
+    // The text is in the field and is no filter of the panel.
+    expect(trigger.text()).toBe('Filters4')
+    expect(trigger.attributes('aria-label')).toBe('Filters, 4 on')
+    for (const words of ['Waiting for my answer', 'Closed today', 'Label', 'old'])
+      expect(wrapper.text()).not.toContain(words)
+    await wrapper.get('button[aria-label="Reset filters"]').trigger('click')
+    expect(wrapper.emitted<[WorkFilter]>('update:filter')?.at(-1)?.[0]).toEqual({ text: 'x' })
+    expect(wrapper.get('.filter-trigger').text()).toBe('Filters')
+    expect(wrapper.find('button[aria-label="Reset filters"]').exists()).toBe(false)
+    // The cross went with the filters; the focus is on the button beside it, not on the page.
+    expect(document.activeElement).toBe(wrapper.get('.filter-trigger').element)
   })
 
   it('offers the groupings of the current view and omits arrangement on the graph', async () => {
@@ -222,8 +221,8 @@ describe('the work bar', () => {
   it.each([
     ['en', false, '2 open of 3 and 2 from other spaces'],
     ['ru', false, '2\u{A0}открытые из 3 и 2 из других пространств'],
-    ['en', true, '2 of 2 open and 2 from other spaces Reset'],
-    ['ru', true, '2 из 2\u{A0}открытых и 2 из других пространств Сбросить'],
+    ['en', true, '2 of 2 open and 2 from other spaces'],
+    ['ru', true, '2 из 2\u{A0}открытых и 2 из других пространств'],
   ] as const)(
     'says another space’s cards apart from this space’s work (%s, filtered: %s)',
     (locale, filtered, line) => {
@@ -234,22 +233,22 @@ describe('the work bar', () => {
   )
 
   it.each([
-    ['en', [42, 319, 0], '42 of 319 open Reset'],
-    ['en', [5, 319, 2], '5 of 319 open · 2 closed Reset'],
-    ['ru', [42, 319, 0], '42 из 319\u{A0}открытых Сбросить'],
-    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · 1\u{A0}закрытая Сбросить'],
+    ['en', [42, 319, 0], '42 of 319 open'],
+    ['en', [5, 319, 2], '5 of 319 open · 2 closed'],
+    ['ru', [42, 319, 0], '42 из 319\u{A0}открытых'],
+    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · 1\u{A0}закрытая'],
     // With nothing open let through, the closed ones that came with it are said.
-    ['en', [0, 319, 1], '1 closed · 0 of 319 open Reset'],
-    ['en', [0, 319, 3], '3 closed · 0 of 319 open Reset'],
-    ['ru', [0, 319, 1], '1\u{A0}закрытая · 0 из 319\u{A0}открытых Сбросить'],
-    ['ru', [0, 319, 2], '2\u{A0}закрытые · 0 из 319\u{A0}открытых Сбросить'],
-    ['ru', [0, 319, 5], '5\u{A0}закрытых · 0 из 319\u{A0}открытых Сбросить'],
-    ['ru', [0, 319, 21], '21\u{A0}закрытая · 0 из 319\u{A0}открытых Сбросить'],
+    ['en', [0, 319, 1], '1 closed · 0 of 319 open'],
+    ['en', [0, 319, 3], '3 closed · 0 of 319 open'],
+    ['ru', [0, 319, 1], '1\u{A0}закрытая · 0 из 319\u{A0}открытых'],
+    ['ru', [0, 319, 2], '2\u{A0}закрытые · 0 из 319\u{A0}открытых'],
+    ['ru', [0, 319, 5], '5\u{A0}закрытых · 0 из 319\u{A0}открытых'],
+    ['ru', [0, 319, 21], '21\u{A0}закрытая · 0 из 319\u{A0}открытых'],
     // Nothing let through is a number too, not the open count it is out of.
-    ['en', [0, 319, 0], '0 of 319 open Reset'],
-    ['ru', [0, 319, 0], '0 из 319\u{A0}открытых Сбросить'],
+    ['en', [0, 319, 0], '0 of 319 open'],
+    ['ru', [0, 319, 0], '0 из 319\u{A0}открытых'],
     // The word agrees with the open count it follows, not with what matched.
-    ['ru', [2, 21, 0], '2 из 21\u{A0}открытой Сбросить'],
+    ['ru', [2, 21, 0], '2 из 21\u{A0}открытой'],
   ] as const)(
     'answers the filter (%s, %j: let through, open, closed let through)',
     (locale, [matchedOpen, open, matchedClosed], line) => {
@@ -266,10 +265,10 @@ describe('the work bar', () => {
   )
 
   it.each([
-    ['en', { period: 'today' }, [0, 0], 'Closed 0 Reset'],
-    ['ru', { period: 'week' }, [0, 3], 'Закрыто 3 Сбросить'],
-    ['ru', { period: 'today', event: 'created' }, [0, 0], 'Создано 0 Сбросить'],
-    ['en', { period: 'week', event: 'created' }, [2, 1], 'Created 3 Reset'],
+    ['en', { period: 'today' }, [0, 0], 'Closed 0'],
+    ['ru', { period: 'week' }, [0, 3], 'Закрыто 3'],
+    ['ru', { period: 'today', event: 'created' }, [0, 0], 'Создано 0'],
+    ['en', { period: 'week', event: 'created' }, [2, 1], 'Created 3'],
   ] as const)(
     'counts the selected date event in %s even with no matches (%j)',
     (locale, closed, [matchedOpen, matchedClosed], expected) => {
@@ -282,89 +281,6 @@ describe('the work bar', () => {
         locale,
       )
       expect(wrapper.get('.workspace-figures').text()).toBe(expected)
-    },
-  )
-
-  it('takes the filter back to nothing from the line of state', async () => {
-    const wrapper = bar({ filter: { text: 'x', labels: ['ui'] }, filtered: true })
-    await wrapper.get('.workspace-figures button').trigger('click')
-    expect(wrapper.emitted<[WorkFilter]>('update:filter')?.at(-1)?.[0]).toEqual(EMPTY_WORK_FILTER)
-    // The button went with the filter; the caret is in the field, not on the page.
-    expect(document.activeElement).toBe(wrapper.get('input').element)
-  })
-
-  it('shows each picked facet as a chip that takes itself out', async () => {
-    const wrapper = bar({
-      filter: { text: '', labels: ['ui'], priority: ['high'] },
-      filtered: true,
-    })
-    const chips = wrapper.findAll('.workspace-chips .filter-chip')
-    expect(chips.map((chip) => chip.text())).toEqual(['Priority: High', 'Label: ui'])
-    expect(chips[1]?.attributes('aria-label')).toBe('Remove from filter: Label: ui')
-    await chips[1]?.trigger('click')
-    expect(wrapper.emitted<[WorkFilter]>('update:filter')?.at(-1)?.[0]).toEqual({
-      text: '',
-      priority: ['high'],
-    })
-  })
-
-  it('switches a chip’s value to «is not» and back, the chip keeping its place and focus', async () => {
-    const wrapper = bar({ filter: { text: '', labels: ['ui'], ready: true }, filtered: true })
-    // A condition is no value of a facet, and has no operator.
-    expect(wrapper.findAll('.workspace-chips .filter-chip-operator')).toHaveLength(1)
-    const operator = wrapper.get('.workspace-chips .filter-chip-operator')
-    expect(operator.text()).toBe('=')
-    expect(operator.attributes('aria-pressed')).toBe('false')
-    expect(operator.attributes('aria-label')).toBe('Is not: Label: ui')
-    ;(operator.element as HTMLButtonElement).focus()
-    await operator.trigger('click')
-    expect(wrapper.emitted<[WorkFilter]>('update:filter')?.at(-1)?.[0]).toEqual({
-      text: '',
-      ready: true,
-      not: { labels: ['ui'] },
-    })
-    const switched = wrapper.get('.workspace-chips .filter-chip-operator')
-    expect(switched.text()).toBe('≠')
-    expect(switched.attributes('aria-pressed')).toBe('true')
-    expect(document.activeElement).toBe(switched.element)
-    const chip = wrapper.findAll('.workspace-chips .filter-chip').at(-1)
-    expect(chip?.text()).toBe('Label: not ui')
-    expect(chip?.attributes('aria-label')).toBe('Remove from filter: Label: not ui')
-
-    await switched.trigger('click')
-    expect(wrapper.emitted<[WorkFilter]>('update:filter')?.at(-1)?.[0]).toEqual({
-      text: '',
-      ready: true,
-      labels: ['ui'],
-    })
-  })
-
-  it('says «and» before a negated label even where any label will do', () => {
-    const wrapper = bar({
-      filter: { text: '', labels: ['ui', 'api'], labelsMatch: 'any', not: { labels: ['old'] } },
-      filtered: true,
-    })
-    expect(wrapper.findAll('.filter-chip-join').map((word) => word.text())).toEqual(['or', 'and'])
-  })
-
-  it.each([
-    [undefined, 'Labels: all of those picked'],
-    ['any', 'Labels: any of those picked'],
-  ] as const)(
-    'names the label rule once for a long selection (labelsMatch=%s)',
-    (labelsMatch, rule) => {
-      const labels = ['ui', 'api', 'board']
-      const wrapper = bar({
-        filtered: true,
-        filter: { text: '', labels, labelsMatch, not: { labels: ['old'] } },
-      })
-      expect(wrapper.get('.workspace-chips').text()).toContain(`${rule} (3)`)
-      expect(wrapper.findAll('.filter-chip-join')).toHaveLength(0)
-      expect(wrapper.findAll('.filter-chip').map((chip) => chip.text())).toEqual([
-        ...labels,
-        'Label: not old',
-      ])
-      expect(wrapper.get('[aria-label="Remove from filter: Label: board"]').text()).toBe('board')
     },
   )
 
@@ -409,16 +325,18 @@ describe('the work bar', () => {
   })
 
   it.each([
-    ['a filter', { filtered: true, filter: { text: 'x' } }],
-    ['a view that says no counts itself', { view: 'list' as const, countsOnStage: false }],
+    [
+      'a filter over a view that says no counts',
+      { view: 'list' as const, countsOnStage: false, filtered: true, filter: { text: 'x' } },
+    ],
+    ['work a filter found and the view leaves out', { filtered: true, revealTarget: 'triage' }],
     ['one project', { narrowed: { id: 'alpha', name: 'Alpha' } }],
     ['a chain', { chain: { reference: 'MAIN-1', scope: 'chain' as const } }],
-    ['a saved view to go back from', { restored: true }],
     ['a way back', { returnLabel: 'Back to the filter' }],
     ['a filter the address cannot keep', { stored: false }],
     ['a store that cannot be written', { writable: false }],
   ])(
-    'gives the line of state no room over a stage that says the counts, and some with %s',
+    'gives the line of state no room while it has nothing to say, and some with %s',
     async (_, props) => {
       const wrapper = bar()
       expect(wrapper.get('.workspace-status').attributes('data-quiet')).toBe('true')

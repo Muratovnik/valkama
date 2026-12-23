@@ -19,6 +19,10 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
+    'shared/ui/FilterGroup.vue <ToggleChip> v-tooltip.detail="pressHint?.(row)"',
+    'what the next press on a chosen value does: it goes from chosen to shut out to neither',
+  ],
+  [
     'features/space-window/SpaceProjects.vue <VButton> v-tooltip.detail="helpHint"',
     'how changing the default project affects existing tasks with and without a project',
   ],

@@ -281,7 +281,6 @@ defineExpose({
           <FilterTrigger
             v-model:open="filter.panel.open.value"
             :dirty="filter.panel.dirty.value"
-            compact
           />
         </template>
       </FacetFilter>
@@ -395,10 +394,12 @@ defineExpose({
     <FacetDrawer
       v-model:open="filter.panel.open.value"
       :source="filter.facets"
+      :empty="filter.draftEmpty.value"
       :refused="refused"
       @pick="filter.pick"
       @apply="filter.panel.apply"
       @cancel="filter.panel.cancel"
+      @reset="filter.resetDraft"
     />
     <DialogFrame
       placement="start"

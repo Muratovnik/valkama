@@ -8,8 +8,8 @@
  * Kanban answers where the work sits.
  *
  * The title is what a row is read for, so it takes the width the other columns
- * leave; they are as wide as what they hold, and the holder, whose values run
- * long, stops at a measure and ends in an ellipsis with the whole name on
+ * leave; they are as wide as what they hold, and the goal's path, whose values run
+ * long, stops at a measure and ends in an ellipsis with the whole path on
  * hover. Where the list is too narrow for every column, columns give way in a
  * stated order rather than being pushed off the edge (`listColumns.ts`). «Project»
  * stands only where the host gives the space's projects: a space of several, with no
@@ -30,9 +30,9 @@
  * the order every surface reads an item in: the kind leads the reference as a
  * glyph, in a slot of its own so a reference stands where the one above it does;
  * the priority column says the priority, the default quietly, and where that
- * column has folded away the priority's glyph follows the reference instead; the holder column says nobody with a dash, never
- * «Можно брать», which is the norm of the backlog and the queue preset's to
- * ask; an open blocker is the one readiness a row says. The glyphs filter by
+ * column has folded away the priority's glyph follows the reference instead; the state is
+ * followed by the client whose session is on the work, as a tile draws it, and by nothing
+ * where nobody is; an open blocker is the one readiness a row says. The glyphs filter by
  * pointer. Tab reaches the labels once focus enters the row.
  *
  * Grouped by goal, the list is a tree (`useListTree.ts`) and a `treegrid`: the
@@ -72,6 +72,7 @@ import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts
 import { EMPTY_WORK_FILTER, isWorkFilterEmpty } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
+import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { treeGridAttrs, treeRowAttrs } from '@/shared/lib/treeRows.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
@@ -89,6 +90,8 @@ const props = withDefaults(
     filter?: WorkFilter
     /** A goal's row says what it spent: the list's work is in the store the read answers for. */
     goalVolumes?: boolean
+    /** What an agent's session is doing on each item with live work, by item id. */
+    live?: Readonly<Record<string, LiveWork>>
     /**
      * The space's projects where a row names its own; null where the list draws no
      * «Project». Read as the list is made, as `tree` is: its host makes it again to change it.
@@ -147,7 +150,7 @@ const tree = useListTreeRows({
 const { cellTab, isGroup, isPath, matchingOf, nameId, rows, treeOf, underOf } = tree
 
 const words = useListWords(() => source.value, tree.indentOf, space, projects)
-const { goalCellOf, goalOf, holderOf, projectCellOf, projectOf, updatedOf, widths } = words
+const { goalCellOf, goalOf, projectCellOf, projectOf, updatedOf, widths } = words
 
 // One listener each for the whole list rather than three on every row: a
 // space of a thousand rows paid for three thousand of them on every opening.
@@ -203,13 +206,14 @@ const runs = useListRuns({
   filter: () => props.filter,
   items: () => source.value,
   links: () => props.links,
+  live: (item) => props.live?.[item.work_item_id] ?? null,
   narrow: () => narrow.value,
   onFilter: (token) => emit('filter', token),
   width,
 })
 const { fact, lead, priorityWord, readWidth, waiting, word } = runs
 
-const { HOLDER, STATE, STEPS } = ROW_FACETS
+const { STATE, STEPS } = ROW_FACETS
 
 const folded = (key: SortKey) => isFolded(fit.value, key)
 const showsTiming = () => props.sort.key === 'waiting'
@@ -238,6 +242,7 @@ function memo(entry: ListEntry<WorkItemBrief>): unknown[] {
     runs.expanded.value === item.work_item_id,
     spend.memoOf(item),
     waiting.value.get(item.work_item_id),
+    props.live?.[item.work_item_id],
     fit.value,
     readWidth.value,
     props.filter,
@@ -425,20 +430,8 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
                 <component :is="priorityWord(entry.row)" />
               </td>
               <td
-                v-if="!folded('claim')"
-                v-tooltip.clipped="holderOf(entry.row)"
-                class="list-cell list-holder one-line"
-                :tabindex="cellTab"
-              >
-                <component
-                  :is="word(entry.row, HOLDER)"
-                  class="list-claim"
-                />
-              </td>
-              <td
                 v-if="!folded('checklist')"
-                class="list-cell"
-                data-numeric="true"
+                class="list-cell list-steps"
                 :tabindex="cellTab"
               >
                 <component :is="word(entry.row, STEPS)" />
@@ -504,9 +497,8 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   border-spacing: 0;
 }
 
-.list-cell[data-numeric='true'] {
+.list-steps {
   font-variant-numeric: tabular-nums;
-  text-align: end;
 }
 
 /* The row the keyboard is on is marked as the row the pointer is over, and the
@@ -574,17 +566,10 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   color: var(--color-text-muted);
 }
 
-/* An open blocker and the labels, on their own line under the title; empty, an inline
-   box that takes no room. */
-.list-under:not(:empty) {
-  display: block;
-  padding-top: var(--space-1);
-}
-
-/* The columns folded under the title, as one muted line of facts that wraps
-   rather than running off the row. A fact does not wrap inside — a holder's
-   name, «Waiting on MAIN-12» — so the line takes the title's width rather than
-   lending the table its own, and a fact longer than that ends in an ellipsis. */
+/* What stands under the title — the columns folded there, an open blocker, the labels — as
+   one muted line of facts that wraps rather than running off the row. A fact does not wrap
+   inside — a project's name, «Waiting on MAIN-12» — so the line takes the title's width
+   rather than lending the table its own, and a fact longer than that ends in an ellipsis. */
 .list-facts {
   display: flex;
   flex-wrap: wrap;
@@ -608,13 +593,8 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
 /* The columns whose values run long stop at a measure, and the cell's padding is
    outside it; the cell is one line (`.one-line`), and the whole name or path is its
    hover while the cell cuts it. */
-.list-holder,
 .list-goal,
 .list-project {
   max-width: calc(10rem + 2 * var(--space-list-inset));
-}
-
-.list-claim {
-  cursor: inherit;
 }
 </style>

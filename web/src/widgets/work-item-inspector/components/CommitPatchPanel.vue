@@ -147,9 +147,9 @@ const visiblePatch = computed(() => {
       <ToggleChip
         v-if="canMark"
         v-tooltip.name="markLabel"
-        indicator="content"
         :aria-label="markLabel"
         :pressed="reviewed"
+        plain
         reach
         @toggle="mark"
       >

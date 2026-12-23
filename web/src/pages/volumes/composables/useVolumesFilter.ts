@@ -176,6 +176,14 @@ export function useVolumesFilter(options: {
     const last = chips.value.at(-1)
     if (last) pick(last.key)
   }
+  const draftEmpty = computed(
+    () => !panel.draft.value.kinds.length && !panel.draft.value.labels.length,
+  )
+  /** Every filter out of the panel's draft, which Apply then writes. */
+  function resetDraft() {
+    refused.value = ''
+    panel.draft.value = { kinds: [], labels: [] }
+  }
   function clear() {
     refused.value = ''
     text.value = ''
@@ -185,11 +193,13 @@ export function useVolumesFilter(options: {
   return {
     chips,
     clear,
+    draftEmpty,
     facets,
     field,
     panel,
     pick,
     refused,
+    resetDraft,
     row,
     source,
     takeOutLast,

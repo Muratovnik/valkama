@@ -3,13 +3,13 @@
  * whole days of the reader's calendar. Which cards it keeps; that on one store's answers it keeps
  * exactly the cards the Volumes read counts as Done and as Cancelled for the period, with the
  * state category beside it; how it rides the address, which the planning manifest admits; and
- * what its chip and its periods are called.
+ * how its periods are offered.
  */
 import assert from 'node:assert/strict'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { tokenName, tokenOfKey, workFilterSource } from '@/features/work-filter/filterOptions.ts'
+import { tokenOfKey, workFilterSource } from '@/features/work-filter/filterOptions.ts'
 
 import type { ClosedPeriod } from '@/entities/work-item/utils/closedPeriod.ts'
 import {
@@ -217,22 +217,11 @@ describe('its address', () => {
 })
 
 describe('its words and its menu', () => {
-  it('names each period on its chip, in either language', () => {
-    const { global } = i18n()
-    const chip = (closed: ClosedPeriod) => tokenName({ facet: 'closed', closed }, global.t)
-    expect(chip(preset('week'))).toBe('Closed this week')
-    expect(chip(custom('2026-11-12', '2026-11-18'))).toBe('Closed in range')
-    global.locale.value = 'ru'
-    expect(chip(preset('week'))).toBe('Закрыто на этой неделе')
-    expect(chip(preset('weeks4'))).toBe('Закрыто за 4 недели')
-  })
-
   it('stands among the conditions, its row stepping into the periods, one chosen at a time', () => {
     const { t } = i18n().global
     const source = workFilterSource({
       categories: () => [],
       filter: () => ({ text: '' }),
-      held: () => null,
       items: () => [],
       locale: () => 'en',
       t,

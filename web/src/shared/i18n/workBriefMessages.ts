@@ -15,7 +15,6 @@ export const workBriefMessages = {
     refresh: 'Rebuild from the current card',
     emptySpace: 'No tasks in this space yet.',
     emptyScope: 'No tasks in this scope yet.',
-    hidden: 'The filter hides all {count} tasks.',
   },
   ru: {
     title: 'Подготовить текст для передачи',
@@ -33,6 +32,5 @@ export const workBriefMessages = {
     refresh: 'Собрать заново из карточки',
     emptySpace: 'В пространстве пока нет задач.',
     emptyScope: 'В этой области пока нет задач.',
-    hidden: 'Условия скрыли все задачи ({count}).',
   },
 } as const

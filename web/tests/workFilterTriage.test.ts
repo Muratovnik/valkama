@@ -6,8 +6,6 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { tokenName } from '@/features/work-filter/filterOptions.ts'
-
 import {
   addToken,
   filterRouteState,
@@ -25,9 +23,7 @@ import { validateManifestRouteState } from '@/shared/api/platformRoute.ts'
 
 import { boardItem, references } from './fixtures/board.ts'
 import { readServerFixture } from './support/serverFixtures.ts'
-import { i18n } from './support/workItemBoardHarness.ts'
 
-const { t } = i18n().global
 const unmarked = { seen_at: null, seen_by: null }
 const marked = { seen_at: '2026-11-19T09:00:00Z', seen_by: 'worker-a' }
 
@@ -51,7 +47,6 @@ const kept = (items: readonly WorkItemBrief[], filter: WorkFilter) =>
 describe('«Awaiting triage»', () => {
   it('keeps the space’s own stack cards no review has marked, and nothing else', () => {
     expect(kept(space, AWAITING)).toEqual(['MAIN-1'])
-    expect(tokenName({ facet: 'triage' }, t)).toBe('Awaiting triage')
   })
 
   it('keeps as many cards of the board as the server’s line counts for that space', () => {

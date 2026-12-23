@@ -79,21 +79,22 @@ function i18n() {
 }
 
 describe('Planning semantic presentation', () => {
-  it('distinguishes previous ownership in the list while retaining active assignees', async () => {
-    const item = workItem({ claim_ref: 'claude' })
+  it('draws who is on the work after its state in the list, and nobody on finished work', async () => {
+    const item = workItem({ claim_ref: 'claude', claim_state: 'live' })
     const wrapper = mount(WorkItemList, {
       props: { items: [item], links: [] },
       global: { plugins: [i18n()] },
     })
     // The list draws its rows once it has measured its own width.
     await flushPromises()
-    expect(wrapper.get('.list-claim').text()).toBe('claude')
+    const holder = () => wrapper.find('.list-row [data-facet="holder"]')
+    expect(holder().find('svg').exists()).toBe(true)
+    expect(hintOf(holder())).toBe('Held by claude')
     await wrapper.setProps({
       items: [{ ...item, open: false, state: { ...stateOf(item), is_terminal: true } }],
     })
-    expect(wrapper.get('.list-claim').text()).toBe('Previously responsible: claude')
-    // The cell cuts a long holder, so the cell says it whole.
-    expect(hintOf(wrapper.get('.list-holder'))).toBe('Previously responsible: claude')
+    expect(holder().exists()).toBe(false)
+    expect(wrapper.get('tbody').text()).not.toContain('claude')
   })
 
   it('says the holder and a stale claim with one glyph, and only while the work is open', async () => {

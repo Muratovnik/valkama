@@ -574,3 +574,11 @@ test('destructive actions use an action role instead of an operational status ro
   assert.match(dangerVariant[1], /--color-button-ink:\s*var\(--color-action-danger\);/)
   assert.doesNotMatch(dangerVariant[1], /var\(--color-danger\)/)
 })
+
+test('a field’s edge holds 3:1 to its well, the page and the card or drawer it is cut into', () => {
+  // WCAG 2.2, 1.4.11: what tells a control apart from what is around it.
+  for (const ground of ['--color-field-surface', '--color-canvas', '--color-surface']) {
+    const measured = between('--color-rule-field', ground)
+    assert.ok(measured >= 3, `a field's edge on ${ground} is ${measured.toFixed(2)}:1`)
+  }
+})

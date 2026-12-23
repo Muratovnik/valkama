@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { tokenName, workFilterSource } from '@/features/work-filter/filterOptions.ts'
+import { workFilterSource } from '@/features/work-filter/filterOptions.ts'
 
 import {
   addToken,
@@ -82,9 +82,6 @@ describe('the new conditions', () => {
     expect(kept(only)).toEqual(['MAIN-5'])
     const none = negateToken(only, { facet: 'elsewhere', value: 'other' })
     expect(kept(none)).toEqual(['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-4', 'MAIN-6'])
-    expect(tokenName({ facet: 'elsewhere', value: 'other', not: true }, t)).toBe(
-      'Not from another space',
-    )
   })
 })
 
@@ -115,7 +112,6 @@ describe('the menu', () => {
   const source = workFilterSource({
     categories: () => [],
     filter: () => ({ text: '' }),
-    held: () => 0,
     items: () => space,
     locale: () => 'en',
     t,

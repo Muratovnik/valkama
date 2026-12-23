@@ -230,7 +230,7 @@ const FACET_RULES: Readonly<Record<FacetId, Partial<Record<FacetSurface, FacetRu
     list: { form: 'chips', limit: 2, minWidth: 900 },
     card: { form: 'chips' },
   },
-  // A tile says who holds the item as its executor: the client's glyph, and what its
+  // A tile and a list row say who holds the item as its executor: the client's glyph, and what its
   // session is doing as the side panel says it, or that the claim is stale; the hover
   // names who. A claim no session holds or proved prints nothing: a person's glyph there
   // said only that a claim existed, on items nobody was working. The name and «Захват
@@ -238,7 +238,7 @@ const FACET_RULES: Readonly<Record<FacetId, Partial<Record<FacetSurface, FacetRu
   // the hover card say both.
   holder: {
     tile: { form: 'glyph', openOnly: true, executor: true },
-    list: { form: 'word', always: true },
+    list: { form: 'glyph', openOnly: true, executor: true },
     graph: { form: 'glyph-word' },
     card: { form: 'glyph-word', always: true },
     // Nobody prints nothing; a finished item names who held it before.
@@ -512,23 +512,18 @@ function readinessMark(value: string, rule: FacetRule, context: FacetContext): F
 }
 
 /**
- * Nobody, in a column, is a dash; in a sentence of facts it is said. Whoever
- * held finished work held it before: said as a holder, the name read as
+ * Nobody is said in words. Whoever held finished work held it before: said as a holder, the name read as
  * somebody still on it.
  */
-function holderText(
-  item: FacetSubject,
-  surface: FacetSurface,
-  executor: Executor | null,
-): FacetText {
+function holderText(item: FacetSubject, rule: FacetRule, executor: Executor | null): FacetText {
   const holder = holderRef(item)
   // A glyph alone says its words on hover, where a bare name would not say what it is.
-  if (holder && surface === 'tile')
+  if (holder && rule.executor)
     return { key: executorWords(executor), params: { holder: holderName(holder) } }
   if (holder && !item.open)
     return { key: 'workItem.previousHolder', params: { holder: holderName(holder) } }
   if (holder) return { literal: holderName(holder) }
-  return surface === 'list' ? { literal: '—' } : { key: 'workItem.noClaim' }
+  return { key: 'workItem.noClaim' }
 }
 
 /**
@@ -542,12 +537,7 @@ export function holderRef(item: FacetSubject): string {
   return item.open ? current : item.last_claim_ref || current
 }
 
-function holderMark(
-  item: FacetSubject,
-  rule: FacetRule,
-  surface: FacetSurface,
-  context: FacetContext,
-): FacetMark {
+function holderMark(item: FacetSubject, rule: FacetRule, context: FacetContext): FacetMark {
   const stale = item.claim_state === 'stale' && item.open
   const holder = holderRef(item)
   const executor = rule.executor ? executorOf(item, context.live) : null
@@ -556,7 +546,7 @@ function holderMark(
     value: holder,
     form: rule.form,
     glyph: holderGlyph(holder, executor),
-    text: holderText(item, surface, executor),
+    text: holderText(item, rule, executor),
     // Only a stale claim has something to say; a live or unconfirmed one is quiet.
     tone: stale ? { dimension: 'claim-lease', state: 'stale' } : PLAIN,
     filter: null,
@@ -583,7 +573,7 @@ export function facetMarks(
   if (facet === 'priority') return [priorityMark(item.priority, rule)]
   if (facet === 'state') return [stateMark(item, form)]
   if (facet === 'labels') return labelMarks(item, rule, context)
-  if (facet === 'holder') return [holderMark(item, rule, surface, context)]
+  if (facet === 'holder') return [holderMark(item, rule, context)]
   if (facet === 'readiness') return readinessMarks(item, surface, context)
   if (facet === 'outcome') return [summarizedMark(form)]
   if (facet === 'parent') return [parentMark(surface, form, context)]

@@ -12,7 +12,7 @@ import type { Fit, SortKey } from '@/widgets/work-item-views/utils/listColumns.t
 
 import { cellWords, runWords } from '@/entities/work-item/components/drawMarks.ts'
 import type { MarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
-import { holderRef, leadMarks, surfaceMarks } from '@/entities/work-item/utils/facets.ts'
+import { leadMarks, surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetContext, FacetId } from '@/entities/work-item/utils/facets.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -21,17 +21,19 @@ import { drawnText } from '@/shared/ui/textRuns.ts'
 
 /** The facets of a row's runs, each in the place the row gives it. */
 export const ROW_FACETS = {
-  HOLDER: ['holder'],
   PRIORITY: ['priority'],
-  STATE: ['state'],
+  /** Where the work stands, and the client whose session is on it, as a tile draws it. */
+  STATE: ['state', 'holder'],
   STEPS: ['steps'],
   /** An open blocker, an outcome already written and the labels, under the title of a wide list. */
   UNDER: ['readiness', 'outcome', 'labels'],
 } as const satisfies Record<string, readonly FacetId[]>
 
-/** The line of facts: the state, where its column folded, an open blocker, an outcome written. */
+/** The line of facts: what the state's column says, where it folded, an open blocker, an outcome. */
 export function factsOf(fit: Fit): readonly FacetId[] {
-  return isFolded(fit, 'state') ? ['state', 'readiness', 'outcome'] : ['readiness', 'outcome']
+  return isFolded(fit, 'state')
+    ? [...ROW_FACETS.STATE, 'readiness', 'outcome']
+    : ['readiness', 'outcome']
 }
 
 /** How a row reads at the list's width and in its language. */
@@ -81,8 +83,6 @@ function underTitle(item: WorkItemBrief, reading: RowReading): string[] {
   if (labelsUnder(fit))
     return [...said, ...runWords(marksOf(item, ROW_FACETS.UNDER, context), words)]
   said.push(...runWords(marksOf(item, factsOf(fit), context), words))
-  // A dash says "nobody" under a heading; on a line of facts it says nothing.
-  if (holderRef(item)) said.push(...runWords(marksOf(item, ROW_FACETS.HOLDER), words))
   if (isFolded(fit, 'checklist') && item.checklist.length)
     said.push(...runWords(marksOf(item, ROW_FACETS.STEPS), words))
   if (isFolded(fit, 'updated')) said.push(updatedFact)
@@ -111,7 +111,6 @@ export function rowWords(item: WorkItemBrief, reading: RowReading): string[] {
     ...(project && shown('project') ? [project.cell] : []),
     ...(shown('state') ? runWords(marksOf(item, ROW_FACETS.STATE), words) : []),
     ...(shown('priority') ? cell(ROW_FACETS.PRIORITY) : []),
-    ...(shown('claim') ? cell(ROW_FACETS.HOLDER) : []),
     ...(shown('checklist') ? cell(ROW_FACETS.STEPS) : []),
     ...(shown('updated') ? [updated] : []),
   ]

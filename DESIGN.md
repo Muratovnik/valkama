@@ -377,7 +377,8 @@ and only fades the end of a strip that scrolls on past it.
   differentiates with color and fill, a generator draws a border around
   everything. Four roles earn a line, and only these: a **divider** between
   rows or sections that share one ground (`--color-rule`); the **field** edge of a
-  place to type (`--color-rule-strong`); the **overlay** hairline that keeps a
+  place to type (`--color-rule-field`), at 3:1 to the well it rings and to the ground the well
+  is cut into, so a search over chips never reads as one more chip; the **overlay** hairline that keeps a
   floating surface from melting into what it covers, always lighter than both
   grounds; and a **status** edge — 2-3px in a semantic color that carries real
   state. One boundary, one divider: a container whose tone already separates it
@@ -1239,8 +1240,8 @@ permits. Show one pane joins all groups and keeps the tabs open.
 
 The rail's width is the reader's. Its right edge is a window splitter, the same edge a
 drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End taking it to
-its narrowest and widest. During a drag, a line follows the pointer within those limits.
-Reflow the panes once on release so a long conversation stays still. Escape cancels the
+its narrowest and widest. During a drag the rail and the panes follow the pointer live, one
+reflow a frame, and only the panes in sight take part. Escape cancels the
 drag. Folding and unfolding at the edge take effect immediately.
 The expanded rail starts at 260px: 12 more would show the last letters of Russian's longest
 states and take from the task list its «Project» column in a window of 1600px. It goes no narrower than
@@ -1261,8 +1262,7 @@ they were; with room it opens the rail on its conversations, and its icon is the
 The top bar's two labelled controls open the
 product destinations and the live queue in separate panels. The answer count
 and its button stay in the top bar, reachable without opening either panel.
-On the narrow Work bar the current view keeps its name. Air parts Reset from the count,
-not a dot, which stood loose at the end of the line. If the context and
+On the narrow Work bar the current view keeps its name. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
 
@@ -1567,7 +1567,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   in what labels or describes it — a `<label>` around it or for it, what its `aria-labelledby` or
   `aria-describedby` names — as a question's radio its option's cut excerpt and a space's radio
   its project's cut folder, unless it has a hint of its own; a text in a control inside it is that
-  control's. A tree's row lays its title, and → to the holder's cell lays the holder's name; a
+  control's. A tree's row lays its title, and → to a cell that cuts its words lays those; a
   field's words are its label's alone, and a list and a landing hold none of their own. Before,
   focus on a row of a goal's contents stood on the row while its cut title lay in the row's cell,
   and focus on a question's radio while its option's cut excerpt lay in the label around it, and
@@ -2324,14 +2324,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   what lies under it keep quiet. A chip is a press that takes its value out; once the chips
   without it are drawn, the focus goes to the chip before it, the next one when it was the
   first, and the field when none is left, so it never falls to the page. ← from the start
-  of the text reaches the last chip, and Backspace there takes it out. Every bar composes
-  the two alike: the field stands in the bar's row and takes the room the row leaves, and
-  the chips stand in a line of their own under the row, the way to take every filter out
-  at that line's end, so the chips never compete with the field for one row's width.
-  In Work the menu opens below the whole bar, leaving applied conditions, dates and
-  Reset in reach. A narrow bar reserves the first chip's row while choosing values so
-  the first pick leaves the next under the reader's finger. Choosing «Days of my own»
-  closes the menu and moves focus to the first of the two dates.
+  of the text reaches the last chip, and Backspace there takes it out. The field stands in
+  the bar's row and takes the room the row leaves. A report's chips stand in a line of
+  their own under the row, the way to take every filter out at that line's end: they say
+  what its figures count. Work draws none: the board shows what the filter let through,
+  and the panel's button says how many filters are on. There Backspace takes out no filter,
+  since none is in sight. Choosing «Days of my own» opens the panel, which holds the dates.
   The Analytics page once had a list of its own, a field for each dimension under a button: an
   unplaced account's «<id> · аккаунт не определён» wrapped to two lines there, 52px beside
   rows of 40px.
@@ -2612,9 +2610,10 @@ the one-off cheaper than the shared thing.
 ### Work
 
 Work presents board, list, and graph views from the same Planning read model.
-The first row reads from what is looked for to what is made: the search, the view,
-«Filters», grouping, sorting, «Saved views» and, at the far end, «New task», all at compact
-height with one 8px step between them. The search takes the room the rest leaves. The view's
+The first row reads from the view to what is made: the view, the search, «Filters», then
+grouping, sorting and «Saved views», and at the far end «New task», all at compact height.
+Controls of one group stand 12px apart and groups 20px, and the view of the work starts 20px
+under the row. The search takes the room the rest leaves. The view's
 switch is named for the current view, lists «Kanban», «List» and «Graph» and marks the current
 one. Keep the name visible even on a phone. Keep «Saved views» available in all three views;
 grouping and sorting stand on a board and a list alone. Where space runs short, the search and
@@ -2622,11 +2621,10 @@ the primary action keep the first line and the view's controls take the next one
 ordinary reference readable beside the clear button. A long query scrolls to the caret during
 editing.
 
-The line under the row says how much of the available work is shown, what narrows it and the way
-back. A board nothing narrows has its counts in its columns and a graph on its own bar, so there
-the line takes no height and is only read out, and going from one to the other moves nothing.
-While the filter's values are open the line keeps its height, so the next press finds the same
-value. Where all of the work is in triage, the line names both numbers a
+The line under the row says what narrows the work beyond the filters — a chain, one project — the
+way back, and how much a filter let through where the view says no counts itself. A board has its
+counts in its columns and a graph on its own bar, so there the line takes no height and is only
+read out, and going from one to the other moves nothing. Where all of the work is in triage, the line names both numbers a
 reader meets there: every card in triage, and the new ones, which no triage review has marked:
 «324 in triage, 117 of them new». Narrowed to the new ones, the line says «117 new of 324 in
 triage».
@@ -2665,7 +2663,21 @@ own settings. Choosing a view restores its state. Keep the chosen name when two
 views share that state. Deletion must target the named view the person selected. A
 space never lists another space's views.
 
-The filter panel holds the period, common conditions and facets together.
+The filter panel holds the period, «Quick filters» and the facets together, every value as a
+chip that wraps, one look for all of them. A facet of twelve values or fewer stands open; a
+longer one opens on request, shows twelve and «Show more», and starts with a framed field that
+says what it looks for, «Name of the project». A closed facet says how many of its values are
+chosen. A press takes a value's chip from neither to chosen, the next to shut out, the next back;
+chosen draws an outline, shut out a line through its words as well, and the hint of a chosen chip
+says what the next press does. «With all the labels» and «With any of the labels» stand under the
+labels once two are chosen, since one label combines with nothing. «Reset filters» stands at the
+foot's start, apart from «Cancel» and «Apply», and changes the draft alone. No line in the panel
+explains how filters work: a control that needs one is redrawn instead.
+The button that opens the panel is one everywhere: the funnel, «Filters» where the bar has room for
+the word, the number of filters on, and a cross beside it that takes them all out and leaves the
+text. Nothing else on the page repeats the filters in force.
+A view with no match says «No tasks match these filters» and offers «Reset filters», with neither
+the number hidden nor an explanation.
 «Waiting for my answer» selects tasks where an open question prevents a claim.
 «Awaiting triage» selects unreviewed work on this space's triage stack. Triage is read card by card
 from any board or list, with no screen of its own. The order is the view's, under its filter, as it
@@ -2681,7 +2693,7 @@ A decision made on a card stands on the board as soon as the store confirms it: 
 new state or leaves the filter then, not when the space has been read again. A refused one leaves
 the tile where it is, with the reason on the card.
 «Has an outcome» selects open tasks nobody holds whose outcome is already written.
-«From another space» includes cards held elsewhere. Negate it to exclude them.
+«From another space» includes cards held elsewhere. Shut it out to exclude them.
 «Workable» and «Has an assignee» can both be selected.
 
 Use the reader's calendar for the selected event, creation or closure.
@@ -2689,16 +2701,13 @@ Use the reader's calendar for the selected event, creation or closure.
 «Past 4 weeks» run through today. «Days of my own» includes both dates
 entered. Count completion and cancellation at the same instant as Volumes.
 Combine the period with a state to distinguish Done from Cancelled.
-In the panel, show the dates with the period. Apply commits the draft.
-On the board, keep the selected period and any custom dates together.
+The panel shows the dates with the period. Apply commits the draft.
 The address stores `period` and, for custom dates, `from` and `to`.
 The server decides which tasks are workable using the same rules as
 the claim queue. Manual assignment can leave that queue empty.
 
 Use «Search by reference or title» where it fits and «Search» in a
-narrow field. «Filters» opens the panel for the period and conditions.
-Show an applied condition once on the board, with a way to clear it.
-The shared facet filter offers state, kind, priority, holder, project,
+narrow field. The shared facet filter offers state, kind, priority, holder, project,
 goal or stage, and label
 under the conditions. «Project» offers the projects the work names, by name, and «No
 project»; «Goal or stage» offers each container as «MAIN-12 · title» with its path of
@@ -2716,16 +2725,12 @@ longest list, and until the list reaches it its head waits at the menu's lower e
 choice is in sight as the menu opens, on a short window too. The menu once
 stood 420px tall with the head 37px under it, and the spec passed on a fixture of few entries.
 The arrows reach that choice as they reach a value, because
-a list has one focus and it stays in the field. Connect two selected labels
-with their matching rule. For longer sets show the rule once for the group.
-A facet's value is «is» until its chip says otherwise. The chip
-starts with its operator, «=», a pressed toggle that turns to «≠» and the chip's words
-to «Label: not ui», so the work must not carry that value; work nobody holds is not held
-by the holder named. Linear asks for the operator the same way, on the chip, rather than
-on every pick as GitLab's three steps do. The menu marks a value negated with the chip's
-cross in its check's place, and a press there takes it out whichever way it was in. In the
-address a negated value rides its facet's own key behind `%-`, which no older link holds. On a phone the counts' line is as tall as the reset that joins it while a filter
-is on, so the work does not move as a filter turns on. Identify the population behind
+a list has one focus and it stays in the field. The menu marks a value shut out with a
+cross in its check's place, and a press there takes it out whichever way it was in; work nobody
+holds is not held by the holder named. In the
+address a negated value rides its facet's own key behind `%-`, which no older link holds.
+The counts of a filter stand over a view only where the view says none itself, and only while a
+filter lets a part of the work through; a screen reader hears them always. Identify the population behind
 each count. Distinguish matches from displayed rows and from work available to take.
 If closed matches are hidden, account for them even when open items also match.
 A date filter counts matches for its chosen event, including zero. Creation
@@ -2754,9 +2759,9 @@ working session's sign, «◌ 5», and the reference is cut before the mark goes
 whole, since then nothing on the field says work is running. The header's hover text says
 it whole, as a zoomed-out card's does, and so does its button's name: over the work under no
 parent, whose one button is the fold, the fold's.
-Wherever the list folds the state, the priority and the holder, its folded orders are one
+Wherever the list folds the state and the priority, its folded orders are one
 choice in the title's heading, in the heading's font, and an order's name is never cut. So the
-head folds before it wraps: as a run of buttons after the title's sort those five took three
+head folds before it wraps: as a run of buttons after the title's sort they took three
 lines of a phone's head, and a second line of the head at 1024px once «Steps» became
 «Conditions». The two that fold first, «Goal and stage» and «Project», stay a run. A heading
 holds one line. Where even the narrowest fit's does not, the list stands that fit once more
@@ -2954,7 +2959,7 @@ that card's goal. The column sorts by the path. It gives way first: beside every
 column a list of 900px left the title 20 characters and pushed the table past its edge.
 Folded, the path leads what the row prints under its title, on one line cut at the row's
 edge and whole on hover: a line of its own above an open blocker and the labels while the
-state, the priority and the holder stand, and the first fact of the line of facts once they
+state and the priority stand, and the first fact of the line of facts once they
 fold with it. The list by goal draws
 no such column, since a row's place there is its goal; the list by project does.
 After it «Project» («Проект») names what a row changes, drawn by the rule of a tile's
@@ -3077,9 +3082,12 @@ starts where the slot does; the priority column says every priority as its word
 alone, in its tone, and medium quietly, and only where that column has folded away
 for want of room does the priority (but medium) follow the reference as its
 glyph, because a blank cell in a sortable column
-reads as unknown; the holder column
-says nobody with a dash, never «Workable»; the labels sit under the title
-while the state, the priority and the holder stand; an open blocker is named, «Waiting on MAIN-12», wherever it
+reads as unknown. No column names the holder: most rows had nobody, and the column drew a line of
+dashes. The state is followed by the glyph of the client whose session is on the work, as on a
+tile, and by nothing where nobody is. Every column starts where its heading does, the conditions
+too, and the heading over the titles is «Task». The labels sit under the title, in one line with
+the goal and the project folded there,
+while the state and the priority stand; an open blocker is named, «Waiting on MAIN-12», wherever it
 lives. A graph node leads with the kind, says its state as a dot and a name
 in the hue of its chain edge, says workable quietly in the state's place and
 never in heavier ink, and reads high or urgent after its reference; its glyphs are read,

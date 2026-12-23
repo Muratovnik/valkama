@@ -21,10 +21,9 @@ export default defineComponent({
       required: true,
     },
     filter: { type: Object as PropType<WorkFilter>, required: true },
-    held: { type: Number as PropType<number | null>, default: null },
     items: { type: Array as PropType<readonly WorkItemBrief[]>, required: true },
   },
-  emits: ['chips', 'find', 'update:filter'],
+  emits: ['find', 'update:filter'],
   setup(props, { emit }) {
     const filter = computed({
       get: () => props.filter,
@@ -33,7 +32,6 @@ export default defineComponent({
     const work = useWorkFilter({
       categories: () => props.categories,
       filter,
-      held: () => props.held,
       items: () => props.items,
     })
     return () =>
@@ -44,14 +42,12 @@ export default defineComponent({
           'onUpdate:text': (next: string) => {
             work.text.value = next
           },
-          'chips': work.count.value,
+          'chips': 0,
           ...work.field.value,
           'source': work.source,
-          'onChips': () => emit('chips'),
           'onChoose': work.choose,
           'onFind': (text: string) => emit('find', text),
           'onPick': work.pick,
-          'onRemoveLast': work.removeLast,
         },
         {
           value: ({ option }: { option: { text: string; mark?: never } }) =>

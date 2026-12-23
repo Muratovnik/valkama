@@ -129,14 +129,14 @@ describe('the list as one Tab stop', () => {
     await press('ArrowUp')
     expect(named()).toBe('Ref')
     await press('ArrowRight')
-    expect(named()).toBe('Title')
+    expect(named()).toBe('Task')
     // The title's choice of order stays in its heading, hidden in a fit that offers the folded
     // sorts as buttons, and the keys pass it by to the next heading's sort.
     expect(document.querySelector('thead [hidden] [role="combobox"]')).not.toBeNull()
     await press('ArrowRight')
     expect(named()).toBe('Goal and stage')
     await press('ArrowLeft')
-    expect(named()).toBe('Title')
+    expect(named()).toBe('Task')
     await press('End')
     expect(document.activeElement).toBe(heads().at(-1))
     await press('Home')
@@ -155,7 +155,7 @@ describe('the list as one Tab stop', () => {
     // The tree grid's first cell, then the title's.
     expect(document.activeElement?.classList.contains('list-title')).toBe(true)
     await press('ArrowUp')
-    expect(named()).toBe('Title')
+    expect(named()).toBe('Task')
     await press('ArrowDown')
     expect(document.activeElement).toBe(rowOf('MAIN-1'))
   })

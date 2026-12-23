@@ -961,12 +961,11 @@ export const ru = {
     list: {
       caption: 'Работа этого пространства; сортируется по любому столбцу.',
       reference: 'Ссылка',
-      title: 'Название',
+      title: 'Задача',
       goal: 'Цель и этап',
       project: 'Проект',
       state: 'Состояние',
       priority: 'Приоритет',
-      claim: 'Исполнитель',
       checklist: 'Условия',
       updated: 'Обновлено',
       sortBy: 'Сортировать по',

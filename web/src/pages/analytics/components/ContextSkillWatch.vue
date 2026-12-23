@@ -161,7 +161,6 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
         />
         <ToggleChip
           class="skill-watch-filter"
-          indicator="check"
           :pressed="onlyUnloaded"
           @toggle="onlyUnloaded = !onlyUnloaded"
         >
