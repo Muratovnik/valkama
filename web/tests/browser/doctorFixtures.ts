@@ -64,7 +64,7 @@ export const doctorReport = {
           title: 'Listener identity',
           status: 'fail',
           detail: 'the listener serves a different build',
-          fix: 'Stop that process and start it again from here.',
+          fix: 'Publish this checkout with `launcher install`.',
           presentation: { code: 'listener-stale', parameters: { port: 8642 } },
         },
       ],

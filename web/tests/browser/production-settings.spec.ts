@@ -240,7 +240,7 @@ test('Settings reads the installation in levels, each problem with its fix', asy
   const findings = health.locator('.health-attention .health-finding')
   await expect(findings).toHaveCount(2)
   await expect(findings.locator('.health-group')).toHaveText(['Projects', 'Connections'])
-  await expect(findings.nth(1)).toContainText('Stop that process')
+  await expect(findings.nth(1)).toContainText('Install the build you want')
   await expect(findings.nth(0)).toContainText('Check that the registry file exists')
   const counts = health.locator('.health-countline')
   await expect(counts.nth(0)).toHaveText(/Needs attention\s*2/)
