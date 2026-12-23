@@ -119,6 +119,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'request-session-gone.json': validateInputRequestDetail,
   'request-triage-group.json': validateInputRequestDetail,
   'request-under-on-word.json': validateInputRequestDetail,
+  'requests-on-word.json': validateInputRequestList,
   'requests-triage-due.json': validateInputRequestList,
   'requests.json': validateInputRequestList,
   'space-settings.json': validateSpaceRecord,

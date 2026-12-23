@@ -32,6 +32,7 @@ from . import (
     request_model,
     requests,
     service,
+    start_word,
     task_filter,
     triage,
 )
@@ -121,6 +122,13 @@ def _target(routing: PlanningRouting, space_ref: dict, reference: str) -> dict:
         "reference": reference,
         "writable": space_ref["data_scope_id"] == routing.metadata["data_scope_id"],
     }
+
+
+def _home(routing: PlanningRouting, space_ref: dict, reference: str) -> dict:
+    """The target of a card in its own space, which opens it and takes its answers, whatever
+    space's board the read found it on."""
+
+    return _target(routing, {**space_ref, "space_key": reference.rsplit("-", 1)[0]}, reference)
 
 
 def _resources(routing: PlanningRouting) -> list[dict]:
@@ -347,6 +355,8 @@ def outgoing_questions(routing: PlanningRouting, parameters: Mapping[str, list[s
 class _Inbox(NamedTuple):
     by_space: dict[str, list[dict]]
     reminders: dict[str, dict]
+    #: The goals and stages waiting for the owner's word to start.
+    starts: dict[str, list[dict]]
 
 
 _SOURCE_ERRORS = (api.PlanningHttpError, ValueError, sqlite3.Error, KeyError, TypeError)
@@ -366,7 +376,10 @@ def _pending_inbox(
             for record in _every_request(conn, None, "pending", None, within):
                 by_space[record["reference"].rsplit("-", 1)[0]].append(record)
             reminders = triage.due(conn, participation.load(conn)) if reminds else {}
-            return _Inbox(by_space, reminders)
+            starts: dict[str, list[dict]] = {key: [] for key in by_space}
+            for hold in start_word.waiting(conn, *(within or ((), ()))) if reminds else ():
+                starts[hold["reference"].rsplit("-", 1)[0]].append(hold)
+            return _Inbox(by_space, reminders, starts)
     except _SOURCE_ERRORS:
         return None
 
@@ -392,6 +405,11 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
     a whole, not to a page: only the first page reads it, and a read of answered or
     closed questions, or of one item's, has none. It is the source's stack whole, which
     holds the space's own cards alone, however the questions beside it are narrowed.
+
+    `start_holds`, on the same reads, lists the goals and stages that wait for the owner's
+    word to start (`start_word.waiting`), the longest wait first, each with the target of its
+    own space. The owner put them off themselves, so they are no question and are in no number
+    of this answer; the read's scope and filter keep them as they keep the questions.
 
     `waiting` is what waits for the owner in all the read covers, on the same reads as
     `triage_due` and null on any other: the numbers `awaiting` adds up and, in `sessions`, the agent sessions waiting in their client, which are no question
@@ -433,6 +451,7 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
     items: list[dict] = []
     coverage: list[dict] = []
     due: list[dict] = []
+    starts: list[dict] = []
     inboxes: dict[str, _Inbox | None] = {}
     seen: set[tuple[str, str]] = set()
     for space_ref in resources:
@@ -463,24 +482,31 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
                     identity = (space_ref["data_scope_id"], record["request_id"])
                     if identity not in seen:
                         seen.add(identity)
-                        # A card of another space is that space's to open and to answer on.
-                        home = {**space_ref, "space_key": record["reference"].rsplit("-", 1)[0]}
                         items.append(
                             {
-                                "target": _target(routing, home, record["reference"]),
+                                "target": _home(routing, space_ref, record["reference"]),
                                 "request": record,
                             }
                         )
                 line = None
+                holds: list[dict] = []
                 if inbox is not None:
                     line = inbox.reminders.get(key)
+                    holds = inbox.starts[key]
                 elif reminds:
                     space = read_model.space_identity(conn, key)
                     line = triage.due(conn, participation.load(conn), space).get(key)
+                    clauses, values = within or ([], [])
+                    if own is not None:
+                        clauses, values = [*clauses, "i.planning_space_id = ?"], [*values, space]
+                    holds = start_word.waiting(conn, clauses, values)
             entry.update(status="searched", reason=None)
             if line is not None:
                 # The source's own ref: two stores may hold a space of one key.
                 due.append({"space_ref": space_ref, **line})
+            for hold in holds:
+                target = _home(routing, space_ref, hold.pop("reference"))
+                starts.append({"target": target, **hold})
         except _SOURCE_ERRORS:
             if scope_kind != "global":
                 raise
@@ -489,6 +515,7 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
         key=lambda entry: (entry["request"]["created_at"], entry["request"]["request_id"]),
         reverse=True,
     )
+    starts.sort(key=lambda hold: hold["since"])
     page = items[offset : offset + limit]
     local = [item["request"] for item in page if item["target"]["writable"]]
     author_sessions.enrich(routing.conn, {"requests": local})
@@ -501,6 +528,7 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
         "total": len(items),
         "has_more": offset + limit < len(items),
         "triage_due": due,
+        "start_holds": starts,
         "waiting": _waiting(routing, scoped, held, tasks, items) if reminds else None,
     }
 

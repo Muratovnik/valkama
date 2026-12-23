@@ -2,10 +2,11 @@
  * The words of «Needs my answer» around its questions: its tabs and what it can be narrowed to,
  * the sessions waiting in their client, what is new, the list of questions and the way through
  * them: which of those that wait is on show and how many they are, the steps to the one before
- * and after, the way back to the list, what the question's task has come to, how the reading of
- * one its address names went, a draft whose question is gone, what was put aside, and the line
- * of a space whose stack waits for a triage review past its thresholds, with the way to that
- * space's board narrowed to the stack's cards no review has marked.
+ * and after, the goals that wait for the owner's word to start, the way back to the list, what the
+ * question's task has come to, how the reading of one its address names went, a draft whose
+ * question is gone, what was put aside, and the line of a space whose stack waits for a triage
+ * review past its thresholds, with the way to that space's board narrowed to the stack's cards no
+ * review has marked.
  */
 export const requestHubMessages = {
   en: {
@@ -58,7 +59,33 @@ export const requestHubMessages = {
         commit_attached: 'Commit attached',
       },
       sections: 'What waits and what is new',
-      tab: { answer: 'Answer', accept: 'Accept', findings: 'Triage', news: 'New' },
+      tab: {
+        answer: 'Answer',
+        accept: 'Accept',
+        start: 'Start',
+        findings: 'Triage',
+        news: 'New',
+      },
+      start: {
+        count: 'Goals and stages waiting for your word to start: {n}',
+        list: 'Goals and stages waiting for your word to start',
+        goal: 'Goal · open tasks: {n} · waits since {since}',
+        stage: 'Stage · open tasks: {n} · waits since {since}',
+        over: '{reference} above it waits for your word too: until it starts, agents take nothing here.',
+        startOf: 'Start {reference}',
+        all: 'Start all: {n}',
+        ask: 'Start all that wait for your word: {n}? Agents will be able to take the open tasks under them: {tasks}.',
+        askNone:
+          'Start all that wait for your word: {n}? There are no open tasks agents could take yet.',
+        confirm: 'Yes, start {n}',
+        sending: 'Starting {n}…',
+        sentOne: 'Started: {reference}.',
+        sent: 'Started: {sent} of {total}.',
+        sentPart: 'Started: {sent} of {total}. Not started: {failed}, the reason is in its row.',
+        sentRest: 'Started: {sent} of {total}. The rest no longer wait for your word.',
+        failed: 'Could not refresh what waits for your word.',
+        none: 'Nothing waits for your word to start.',
+      },
       space: 'Space',
       ownCards: 'Only this space’s own cards',
       everyKind: 'Show every kind of question',
@@ -136,7 +163,33 @@ export const requestHubMessages = {
         commit_attached: 'Привязан коммит',
       },
       sections: 'Что ждёт и что нового',
-      tab: { answer: 'Ответить', accept: 'Принять', findings: 'Разобрать', news: 'Новое' },
+      tab: {
+        answer: 'Ответить',
+        accept: 'Принять',
+        start: 'Начать',
+        findings: 'Разобрать',
+        news: 'Новое',
+      },
+      start: {
+        count: 'Целей и этапов, которые ждут вашего слова, чтобы начаться: {n}',
+        list: 'Цели и этапы, которые ждут вашего слова',
+        goal: 'Цель · открытых задач: {n} · ждёт с {since}',
+        stage: 'Этап · открытых задач: {n} · ждёт с {since}',
+        over: 'Выше ждёт вашего слова и {reference}: пока не начнётся и там, агенты здесь ничего не возьмут.',
+        startOf: 'Начать {reference}',
+        all: 'Начать все: {n}',
+        ask: 'Начать всё, что ждёт вашего слова: {n}? Агенты смогут взять открытые задачи внутри: {tasks}.',
+        askNone:
+          'Начать всё, что ждёт вашего слова: {n}? Открытых задач, которые агенты смогут взять, пока нет.',
+        confirm: 'Да, начать {n}',
+        sending: 'Начинаем: {n}…',
+        sentOne: 'Начато: {reference}.',
+        sent: 'Начато: {sent} из {total}.',
+        sentPart: 'Начато: {sent} из {total}. Не начато: {failed}, причина указана в строке.',
+        sentRest: 'Начато: {sent} из {total}. Остальное больше не ждёт вашего слова.',
+        failed: 'Не удалось обновить список того, что ждёт вашего слова.',
+        none: 'Ничего не ждёт вашего слова.',
+      },
       space: 'Пространство',
       ownCards: 'Только карточки этого пространства',
       everyKind: 'Показать вопросы всех видов',

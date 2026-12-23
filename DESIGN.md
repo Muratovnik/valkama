@@ -4188,7 +4188,8 @@ the findings it listed. If the work has changed again, the server sends back the
 another reading.
 «Needs my answer» holds everything that waits for the owner and everything new, over all spaces,
 under one row of tabs, each with its number: Answer, the questions and decisions and the sessions
-stopped in their client; Accept, the results in review; Triage, the findings due for it; New, the
+stopped in their client; Accept, the results in review; Start, the goals that wait for the owner's
+word, a tab only while there are any; Triage, the findings due for it; New, the
 turn results not opened yet and the changes in the spaces. It opens on Answer, or on Accept when
 nothing waits for an answer and a result does; from then on the tab is the reader's. It is a
 section like the others, one tab of the workspace, and nothing on the screen is darkened or held
@@ -4198,7 +4199,8 @@ question on show, never what is typed: Back, Forward, a refresh and a copied add
 same question. A choice made by the reader is a step of the history. The section putting the next
 question on show, or the first one, replaces the address. A number that is not the whole carries a
 plus, a tab whose read failed a question mark, and one not read yet no number. The rail counts
-Answer and Accept together, never Triage or New, since nobody waits for those. The server adds
+Answer and Accept together, never Start, Triage or New, since nobody waits for those: a goal
+under Start was put off by the owner, and is no question left unanswered. The server adds
 that number up in one place (`awaiting.py`), so the rail, the section, a space's card and «Waiting
 for me» on Volumes say one number of one scope. The number of Triage counts only findings nobody
 has looked at yet, fewer than the whole stack holds, so its hint and its description say «New
@@ -4281,6 +4283,25 @@ leave it no room, opens that space's board filtered by «Awaiting
 triage», the cards the line counts. The space is the line's own, in the store the read found it
 in, whatever scope the section was opened over, «All spaces» included; its accessible name adds
 the space's name, since every line's word is the same.
+
+Start lists the goals and stages that wait for the owner's word, the longest wait first. Each row
+names the card and opens it, says whether it is a goal or a stage, how many open tasks stand
+under it at any depth and since what day it waits: «Цель · открытых задач: 12 · ждёт с 23
+декабря». One under another that waits too names that one, since starting it alone lets agents
+take nothing. «Начать» («Start») at the row's end, on a phone too, is one press and one write,
+the same as beside the state on the goal's own card. «Начать все: 20» («Start all: 20»), there
+from two rows on, asks once more in place, with how many start and how many open tasks agents may
+then take, those under two that wait counted once. What was asked about is what starts: a goal
+held since does not join. Each goal is written by itself. One that started leaves; one that did
+not stays with its reason under it and can be sent again. While several are being started the
+line over the rows says so, «Начинаем: 19…»; after, it says how many started of how many, and
+which one after a single press. Focus goes to the row that takes the started one's place, and to
+that line after the last and after all. Rows move up under the pointer, so a press it has not
+moved for starts nothing. The tab goes once nothing waits, but not from under a reader: when the
+last goal starts while they are in it, it stays with that line until they leave it, and an
+address of it opens on Answer when nothing waits. The rows follow the section's narrowing as the
+questions do, so a filter of kinds or labels, which keeps tasks alone, leaves none. An attached
+store's rows have no «Start»: it is only read.
 
 New opens with one line of what changed in the spaces since the reader last marked it read,
 how many questions, answers and commits, so the digest of every space is two presses away; opened,

@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
+import { useBatchSend } from '@/features/input-requests/composables/useBatchSend.ts'
 import type { Outcome } from '@/features/input-requests/composables/useRequestWrites.ts'
 import { recommendedAnswers } from '@/features/input-requests/utils/questionRecord.ts'
 import type {
@@ -63,10 +64,14 @@ export function useRecommendedReview(
   const unticked = ref(new Set<string>())
   /** Why each row that did not go did not, by its question. */
   const failed = shallowRef<ReadonlyMap<string, string>>(new Map())
-  const sending = ref(false)
+  const batch = useBatchSend<ReviewRow>()
+  const { sending } = batch
   /** Nothing listed stands as it was shown any more, so the list closed by itself. */
   const changed = ref(false)
-  const result = ref<{ sent: number; total: number } | null>(null)
+  const result = computed(() => {
+    const end = batch.result.value
+    return end && { sent: end.went.length, total: end.went.length + end.stayed.length }
+  })
   const available = computed(() => host.records.length > 1 && split.value.ready.length > 0)
 
   const now = computed(() => new Map(split.value.ready.map((one) => [keyOf(one.record), one])))
@@ -122,7 +127,7 @@ export function useRecommendedReview(
       if (sending.value) return
       forget()
       unticked.value = new Set()
-      result.value = null
+      batch.result.value = null
       changed.value = false
     },
   )
@@ -145,7 +150,7 @@ export function useRecommendedReview(
     const fits = split.value.ready.filter(({ record }) => !host.asksList(record))
     if (!fits.length) return false
     forget()
-    result.value = null
+    batch.result.value = null
     changed.value = false
     listed.value = fits
     return true
@@ -166,22 +171,20 @@ export function useRecommendedReview(
   async function send() {
     const out = going.value
     if (sending.value || blocked.value || !out.length) return false
-    result.value = null
-    sending.value = true
-    const ends = await Promise.all(
-      out.map(async ({ answer, key }) => ({ answer, key, end: await host.send(answer) })),
+    await batch.send<string>(
+      out,
+      async ({ answer }) =>
+        (await host.send(answer)) === 'sent'
+          ? null
+          : () => host.refusalOf(answer.record) || words.held(),
+      (errors) => {
+        const sent = new Set(out.flatMap(({ key }) => (errors.has(key) ? [] : [key])))
+        failed.value = errors
+        listed.value = errors.size
+          ? (listed.value ?? []).filter(({ record }) => !sent.has(keyOf(record)))
+          : null
+      },
     )
-    const sent = new Set(ends.filter(({ end }) => end === 'sent').map(({ key }) => key))
-    failed.value = new Map(
-      ends
-        .filter(({ key }) => !sent.has(key))
-        .map(({ answer, key }) => [key, host.refusalOf(answer.record) || words.held()]),
-    )
-    listed.value = failed.value.size
-      ? (listed.value ?? []).filter(({ record }) => !sent.has(keyOf(record)))
-      : null
-    sending.value = false
-    result.value = { sent: sent.size, total: out.length }
     return true
   }
   return {
