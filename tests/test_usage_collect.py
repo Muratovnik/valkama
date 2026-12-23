@@ -6,11 +6,12 @@ import os
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from server import housekeeping
 from server.telemetry import usage_collect, usage_targets
-from tests.usage_fixtures import HOUR, Case
+from tests.usage_fixtures import HOUR, Case, ClaudeRun
 
 
 class ReadingTests(Case):
@@ -134,26 +135,47 @@ class ReadingTests(Case):
         self.assertEqual("missing", self.run_row()["status"])
         self.assertEqual(40.0, self.seconds("sess-2"))
 
+    def archive(self, run: ClaudeRun) -> Path:
+        """The archived copy of a session's transcript as it is now, which its client then deletes."""
+
+        archived = self.root / "transcripts" / run.session / "main-abc.jsonl"
+        archived.parent.mkdir(parents=True)
+        archived.write_bytes(run.path.read_bytes())
+        self.conn.execute(
+            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+            " session_id, archive_path) VALUES ('x', 'transcript_archived', 'confirmed', 'valkama', ?, ?)",
+            (run.session, f"{run.session}/{archived.name}"),
+        )
+        self.conn.commit()
+        return archived
+
     def test_a_deleted_transcript_is_read_on_from_its_archive(self) -> None:
         run = self.session()
         self.ticks((0, HOUR))
         run.prompt(0)
         self.read()
         run.end_turn(30)
-        archive_name = "sess-1/main-abc.jsonl"
-        archived = self.root / "transcripts" / "sess-1" / "main-abc.jsonl"
-        archived.parent.mkdir(parents=True)
-        archived.write_bytes(run.path.read_bytes())
+        archived = self.archive(run)
         run.path.unlink()
-        self.conn.execute(
-            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
-            " session_id, archive_path) VALUES ('x', 'transcript_archived', 'confirmed', 'valkama', ?, ?)",
-            ("sess-1", archive_name),
-        )
-        self.conn.commit()
         self.read()
         self.assertEqual(30.0, self.seconds())
         self.assertEqual(str(archived), self.run_row()["path"])
+
+    def test_an_archive_shorter_than_what_was_read_is_written_down_once(self) -> None:
+        run = self.session()
+        self.ticks((0, HOUR))
+        run.prompt(0)
+        archived = self.archive(run)
+        run.end_turn(30)
+        self.read()
+        run.path.unlink()
+        self.read()
+        row = self.run_row()
+        self.assertEqual(("truncated", str(archived)), (row["status"], row["path"]))
+        writes = self.collector.conn.total_changes
+        self.read()
+        self.assertEqual(writes, self.collector.conn.total_changes)
+        self.assertEqual(30.0, self.seconds())
 
     def test_a_budget_spent_leaves_the_rest_and_says_so(self) -> None:
         run = self.session()
