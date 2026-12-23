@@ -161,12 +161,13 @@ const ACTIONS: Partial<Record<Purpose, Request['action']>> = {
   }),
 }
 
+const FIRST_ASKED = Date.parse('2026-10-24T10:00:00Z')
 let serial = 0
 /** A question of a purpose, asked later than every one made before it. */
 export function ofPurpose(purpose: Purpose | null, change: Partial<Request> = {}) {
   serial += 1
   const id = `88888888-8888-4888-8888-${String(serial).padStart(12, '0')}`
-  const created = `2026-10-24T10:${String(serial).padStart(2, '0')}:00Z`
+  const created = new Date(FIRST_ASKED + serial * 60_000).toISOString()
   if (purpose === null) return asked({ request_id: id, created_at: created, ...change })
   return question({
     request_id: id,
