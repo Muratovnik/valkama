@@ -1433,7 +1433,9 @@ caller does not attach its own session id as a ref.
 attachment first. Valkama attaches the commits a session makes; a caller
 attaches one by hand with the `commits` group of
 [Several changes in one call](#several-changes-in-one-call). A commit a rewrite
-replaced is not listed: its attachments moved to the commit that replaced it.
+replaced is not listed: its attachments moved to the commit that replaced it. One
+the repository went back to is listed again once a later commit stands on it or it
+is attached by hand.
 `delete_work_item` takes the item's attachments with it, and the commits stay.
 
 ```json
@@ -4424,6 +4426,9 @@ moves by a `remove` there and an attachment on the right one.
 - Each attachment and detachment writes the history event `commit_attached` or
   `commit_detached` with the detail `<repository> <hash>`. An attachment the item
   has already writes nothing.
+- A commit an amend or a rebase replaced is on no card. Attaching one that a branch
+  or a tag of its repository still has, as after a `git reset` back to it, shows it
+  again and answers `attached`, also where the item had it already.
 
 An entry is refused with `invalid_request`:
 
@@ -4431,6 +4436,7 @@ An entry is refused with `invalid_request`:
 | --- | --- |
 | a project the registry does not record | `[commit] <repository> is not a registered project: <ids>` |
 | a hash its repository holds no commit of, or one that is no hash | `[commit] <hash> is not a commit in <repository>` |
+| a commit a rewrite replaced that no branch or tag has | `[commit] <repository> <hash> was rewritten as <newer> and no branch or tag has it: attach <newer>` |
 | a start of a hash, on a machine without the project's root | `[commit] <repository> has no root on this machine, so the short hash <hash> cannot be resolved: send the full hash` |
 | a start that more than one object of the repository begins with | `[commit] <hash> is ambiguous in <repository>: send more digits` |
 | `remove` of a commit the item does not have | `[commit] <repository> <hash> is not attached to <REF>` |

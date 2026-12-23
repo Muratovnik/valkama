@@ -341,15 +341,41 @@ class CardTests(ManualCase):
         self.batch(
             t1, {"repository": PROJECT, "hash": first}, {"repository": PROJECT, "hash": second}
         )
+        self.replaced(first, second)
+        self.assertEqual({"count": 1}, self.card(t1)["parts"]["commits"])
+        self.assertEqual([second], self.listed(t1))
+
+    def replaced(self, old: str, new: str) -> None:
         self.conn.execute(
             "UPDATE commits SET rewritten_to = (SELECT commit_id FROM commits WHERE hash = ?)"
             " WHERE hash = ?",
-            (second, first),
+            (new, old),
         )
         self.conn.commit()
-        self.assertEqual({"count": 1}, self.card(t1)["parts"]["commits"])
+
+    def listed(self, reference: str) -> list[str]:
+        return [entry["hash"] for entry in self.card(reference, parts="commits")["commits"]]
+
+    def test_a_replaced_commit_a_branch_still_has_is_shown_again_by_attaching_it(self) -> None:
+        """After `git reset` back to it no hook runs; attached already and hidden, it is not
+        `unchanged`. One no branch has is refused with its replacement."""
+
+        t1 = self.task("Returned")
+        kept, gone = self.made("kept"), self.made("gone")
+        self.place.git(self.place.repository, "reset", "-q", "--hard", kept)
+        entry = {"repository": PROJECT, "hash": kept}
+        self.batch(t1, entry, {"repository": PROJECT, "hash": gone})
+        self.replaced(kept, gone)
+        self.assertEqual([gone], self.listed(t1))
+        done = self.batch(t1, entry)
+        self.assertEqual({"attached": [entry], "removed": [], "unchanged": 0}, done)
+        self.assertEqual({kept, gone}, set(self.listed(t1)))
+        self.assertEqual(1, self.batch(t1, entry)["unchanged"])
+        self.replaced(gone, kept)
         self.assertEqual(
-            [second], [entry["hash"] for entry in self.card(t1, parts="commits")["commits"]]
+            f"commits[0]: [commit] {PROJECT} {gone[:9]} was rewritten as {kept[:9]} and no"
+            f" branch or tag has it: attach {kept[:9]}",
+            self.refused(t1, {"repository": PROJECT, "hash": gone})["message"],
         )
 
     def test_the_session_s_commit_names_its_session(self) -> None:

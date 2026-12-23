@@ -18,6 +18,9 @@ transaction from a file nobody deletes before it commits.
 A rewrite, an amend or a rebase, carries the links of each old commit Valkama
 knows to its new one and marks the old one `rewritten_to` it (`_rewrite`); a
 squash unites the links of its old commits.
+A commit made on top of a replaced one returns that one to its cards, and so does
+attaching it by hand while a branch or a tag still has it (`_returned`, `attach`):
+a reset back runs no Git hook.
 A pair applies only when its record
 is newer than the last pair applied to either of its commits, so a record read
 again never undoes a later one. A commit that a rewrite in the same
@@ -530,6 +533,8 @@ def _record(
         if made is None:
             continue
         changed = True
+        for parent in commit["parents"]:
+            _returned(conn, project_id, parent, _written(entry.path))
         if _replaces_known(conn, project_id, made.hash, replacing):
             continue  # the rewrite that replaces a known commit with it brings its links
         lines.append(_place(conn, decision, made, entry, len(commit["parents"]) > 1))
@@ -563,6 +568,30 @@ def _homeless(
         and not _replaces_known(conn, project_id, commit["hash"], replacing)
         for commit in entry.record["commits"]
     )
+
+
+def _returned(conn: sqlite3.Connection, project_id: str, commit_hash: str, recorded: int) -> None:
+    """Show a replaced commit again once a commit made after its rewrite stands on it.
+
+    `git reset` back to it runs no hook, so its mark would stay for good. The cards its
+    replacement took come back to it; the replacement keeps them too, since it may live
+    on another branch.
+    """
+
+    row = _known(conn, project_id, commit_hash)
+    if (
+        row is None
+        or row["rewritten_to"] is None
+        or int(row["rewrite_recorded_ns"] or 0) >= recorded
+    ):
+        return
+    commit = _Commit(int(row["commit_id"]), project_id, commit_hash, "")
+    cards = conn.execute(
+        "SELECT work_item_id FROM work_item_commits WHERE commit_id = ?", (row["rewritten_to"],)
+    ).fetchall()
+    conn.execute("UPDATE commits SET rewritten_to = NULL WHERE commit_id = ?", (row["commit_id"],))
+    for card in cards:
+        _attach(conn, commit, str(card[0]))
 
 
 def _insert(
@@ -1434,6 +1463,10 @@ def attach(
 ) -> tuple[str, dict]:
     """Attach one commit to an item by hand: `attached`, or `unchanged` when it was there.
 
+    A commit a rewrite replaced is hidden on every card. When a branch or a tag of its
+    repository still has it, after a reset back to it, it is shown again and counts as
+    attached now; otherwise it is refused with the commit that replaced it.
+
     `repository` is a registered project's id and `hash_text` a whole hash or a
     start of at least seven digits, which the project's root expands. A commit
     Valkama did not know is recorded here, with no session.
@@ -1445,6 +1478,7 @@ def attach(
     project = registered(repository)
     whole = _resolved(project, stored_hash(hash_text, repository))
     commit_id = _commit_id(conn, project, whole)
+    shown = _shown_again(conn, project, whole)
     call = calls.call_id(conn, identity)
     actor = model.actor(author)
     cursor = conn.execute(
@@ -1459,7 +1493,7 @@ def attach(
         ),
     )
     pair = {"repository": repository, "hash": whole}
-    if cursor.rowcount <= 0:
+    if cursor.rowcount <= 0 and not shown:
         return UNCHANGED, pair
     if str(row["kind"]) != model.CONTAINER_KIND:
         item_projects.put_from_commit(conn, identity, repository)
@@ -1640,6 +1674,44 @@ def _commit_id(conn: sqlite3.Connection, project: dict[str, str], whole: str) ->
     if cursor.lastrowid is None:
         raise model.PlanningError("the commit could not be recorded")
     return int(cursor.lastrowid)
+
+
+def _shown_again(conn: sqlite3.Connection, project: dict[str, str], whole: str) -> bool:
+    """Take a replaced commit's mark off when its repository still has it; whether it did.
+
+    Refused when no branch or tag leads to it: the card would show a commit that is gone.
+    A project without a root here cannot be asked, and whoever attaches the commit is
+    believed.
+    """
+
+    repository = project["project_id"]
+    row = _known(conn, repository, whole)
+    if row is None or row["rewritten_to"] is None:
+        return False
+    if rooted(project):
+        holding = git_worktrees.git_text(
+            project["root"],
+            "for-each-ref",
+            "--count=1",
+            "--format=%(refname)",
+            f"--contains={whole}",
+            "refs/heads",
+            "refs/tags",
+            "refs/remotes",
+            timeout=_GIT_SECONDS,
+            errors="replace",
+        )
+        if holding.returncode != 0 or not holding.stdout.strip():
+            newer = conn.execute(
+                "SELECT hash FROM commits WHERE commit_id = ?", (row["rewritten_to"],)
+            ).fetchone()
+            raise model.PlanningError(
+                f"[commit] {repository} {whole[:SHORT_HASH]} was rewritten as"
+                f" {newer[0][:SHORT_HASH]} and no branch or tag has it: attach"
+                f" {newer[0][:SHORT_HASH]}"
+            )
+    conn.execute("UPDATE commits SET rewritten_to = NULL WHERE commit_id = ?", (row["commit_id"],))
+    return True
 
 
 def _drop_project(conn: sqlite3.Connection, identity: str, project_id: str) -> None:

@@ -2614,7 +2614,10 @@ new commit, the pairs of one record not counting against each other (a squash
 names one new commit several times). A record read again, which the sweep does
 until its next pass and a hook does with another session's record, therefore
 changes nothing and is worked off: without this, a rewrite back read again
-would hide the first commit and return it on every pass. A pair whose old
+would hide the first commit and return it on every pass. A `git reset` back to a
+replaced commit runs no hook; a commit recorded later on top of it shows that it
+lives, takes its mark off and attaches it again to the cards its replacement is
+on, which the replacement keeps too. A pair whose old
 and new hash are one changes nothing. A card's projects stay as they are: the
 repository is the same. When the old commit is unknown nothing is recorded for
 the pair: after an amend the new commit is the session's own, and
