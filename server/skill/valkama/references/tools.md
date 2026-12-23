@@ -212,7 +212,9 @@ item whose comment told this one), and `text`, whole up to 1500 characters. A
 longer one is cut there and says `cut: true`, and the `comments` part of
 `get_work_item` has the rest. It lists the newest 20, and
 `from_person_omitted` counts the earlier ones. Each event is told once, to
-whichever agent writes to the item next.
+whichever agent writes to the item next. A write that only files the item (labels,
+priority, projects, parent, kind, source, a link, `triage_seen`) is answered the same way
+but leaves the news standing for whoever works on the item: you need not copy it there.
 
 A claim of a task or of a step also answers with `waiting` when a person acted on
 a goal or stage over the task while no live session worked under it: one entry per

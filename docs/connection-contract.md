@@ -5709,7 +5709,11 @@ claim only what came later counts, and before any agent wrote, everything a
 person did since the item was made. The window keeps no state: an agent's write
 moves it by being written, a refused write is rolled back and moves nothing, and
 whichever agent writes next -- an orchestrator or its subagent -- is the one told,
-once. Valkama's own release of a lapsed claim and a write made outside any call
+once. A write that only files the item among others is not work on it: an edit of
+nothing but `labels`, `priority`, `projects`, `parent`, `kind` or `source`, a link, a
+`triage_seen` mark, or these together. Its answer carries `from_person` like any
+other, and it moves the window only for the session and agent that made it, so
+whoever takes the item next is still told. Valkama's own release of a lapsed claim and a write made outside any call
 are on neither side. An agent's write to another item -- the far end of a link, or
 a comment there that [mentions](#mentions) this one -- does not move this item's
 window. Order is the call rows' ids.
@@ -5861,7 +5865,8 @@ orchestrator, and the orchestrator being told does not tell its subagent.
 
 When the call proves no session, or there is no marks file for that session and
 agent, the item's window decides instead: the close is refused while the window
-is not empty, and any agent's write empties it. That covers a client without the
+is not empty, and any agent's write empties it, as [above](#what-a-person-did-reaches-the-agent),
+another agent's filing apart. That covers a client without the
 hook, notices switched off, and a marks file that does not read.
 
 The place is read when the close is judged. A hook of a parallel call of the same

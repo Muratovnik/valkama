@@ -2100,7 +2100,9 @@ def _told(
             return answer
         told: dict[str, object] = {}
         events = (
-            person_events.since_last_agent_write(conn, own[1], own_call=own[0])
+            person_events.since_last_agent_write(
+                conn, own[1], own_call=own[0], asking=calls.caller()
+            )
             if own[1] is not None
             else []
         )
