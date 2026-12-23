@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { computed, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
 /**
  * How much work stands in each state of a scope, what each goal took and has left, the work
  * outside goals, how work flowed in a period and the done work estimates are judged by: one read
@@ -32,8 +35,7 @@
  * its own height, which the goals' table frame is held to (`volumes-panel`), so a bar of two rows
  * on a phone leaves it no less room than it has.
  */
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { until } from '@vueuse/core'
 
 import VolumesCommits from '@/pages/volumes/components/VolumesCommits.vue'
 import VolumesCoverage from '@/pages/volumes/components/VolumesCoverage.vue'
@@ -146,17 +148,22 @@ const section = computed(() => view.value.section ?? (shown.value?.goals.length 
 const showsSection = (value: Section) => section.value === 'all' || section.value === value
 const report = useTemplateRef<HTMLElement>('report')
 
-async function chooseSection(value: ShownSection) {
+/** A section is chosen in the address, which answers later than a tick. Until it does, the
+ * sections before the change stand here, and a place found among them is lost when they go. */
+async function showSection(value: ShownSection) {
   change({ section: value })
-  await nextTick()
+  await until(section).toBe(value, { flush: 'post' })
+}
+
+async function chooseSection(value: ShownSection) {
+  await showSection(value)
   report.value?.scrollIntoView?.({ block: 'start' })
 }
 
 const goalsTree = useTemplateRef<{ show: (id: string) => Promise<void> }>('goalsTree')
 /** A goal found by the field: its section shown, whatever section was, and its row reached. */
 async function findGoal(id: string) {
-  if (!showsSection('goals')) change({ section: 'goals' })
-  await nextTick()
+  if (!showsSection('goals')) await showSection('goals')
   await goalsTree.value?.show(id)
 }
 
