@@ -55,6 +55,40 @@ it('Enter in search accepts only one available match after composition ends', as
   wrapper.unmount()
 })
 
+it('names a group of options to a screen reader and searches through it', async () => {
+  const wrapper = mount(ChoiceSelect, {
+    global,
+    attachTo: document.body,
+    props: {
+      label: 'Project',
+      modelValue: 'own',
+      searchable: true,
+      options: [
+        { value: 'own', label: 'Own' },
+        { value: 'far', label: 'Far', group: 'From other spaces' },
+        { value: 'farther', label: 'Farther', group: 'From other spaces' },
+      ],
+    },
+  })
+  await wrapper.get('[role="combobox"]').trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+  const groups = () => [...document.querySelectorAll<HTMLElement>('[role="group"]')]
+  expect(groups()).toHaveLength(1)
+  const name = document.querySelector(`[id="${groups()[0]?.getAttribute('aria-labelledby')}"]`)
+  expect(name?.textContent?.trim()).toBe('From other spaces')
+  expect(groups()[0]?.contains(optionNamed('Far'))).toBe(true)
+  expect(optionNamed('Own').closest('[role="group"]')).toBeNull()
+
+  const field = present(document.querySelector<HTMLInputElement>('input[type="search"]'), 'search')
+  field.value = 'own'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await flushPromises()
+  // A heading over no option would name nothing.
+  expect(groups()).toHaveLength(0)
+  expect(optionNamed('Own')).toBeDefined()
+  wrapper.unmount()
+})
+
 describe('ChoiceSelect as an action select', () => {
   // A parent that answers a choice by leaving its model empty — the state move
   // the server refused — must get the same choice again. Reka decides at mount

@@ -7,6 +7,8 @@
  * A host's drawing keeps the one-line rule the default title has, and its box says the value's
  * words whole while it is cut: the trigger's box the chosen value's, as each row its option's.
  *
+ * Options that name a `group` stand under it as a heading, which the arrows and Tab pass by.
+ *
  * A choice that cannot be made now is refused by this component rather than taken out of reach:
  * the button of a `disabled` choice and an option marked `disabled` are `aria-disabled`, so Tab
  * and the arrows still stop on them and their hints show — a bare button's value, an option's
@@ -15,12 +17,15 @@
  * either hint.
  */
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import type { FunctionalComponent } from 'vue'
 
 import {
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectItemIndicator,
   SelectItemText,
+  SelectLabel,
   SelectPortal,
   SelectRoot,
   SelectTrigger,
@@ -31,6 +36,7 @@ import type { SelectItemSelectEvent } from 'reka-ui'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import {
+  choiceRuns,
   choicesMatching,
   choiceValueCodec,
   decodeChoiceValue,
@@ -101,6 +107,11 @@ const selected = computed(() => props.options.find((option) => option.value === 
 // choosing it again changed nothing and sent nothing.
 const internalValue = computed(() => encodeChoiceValue(codec.value, props.modelValue) ?? null)
 const filtered = computed(() => choicesMatching(props.options, query.value))
+/** Options under no heading stand in the list itself, with no group around them to announce. */
+const BareRun: FunctionalComponent = (_props, { slots }) => slots.default?.()
+const runs = computed(() =>
+  choiceRuns(filtered.value).map((run) => ({ ...run, box: run.group ? SelectGroup : BareRun })),
+)
 /** What a bare button's hint says: the words it does not show. */
 const bareName = computed(() => (props.bare ? selected.value?.label || props.placeholder : ''))
 /** Out of the Tab order where the host's keys reach the button. */
@@ -283,51 +294,62 @@ defineExpose({
             @keydown="searchKey"
           />
           <SelectViewport class="choice-viewport">
-            <!-- Its own element, so the refusal it writes is not Reka's: Reka writes its own
-                 `aria-disabled` and `data-disabled` over what is handed to the item. No
-                 `data-disabled` here: Reka's arrows pass by an item that has it. -->
-            <SelectItem
-              v-for="option in filtered"
-              :key="option.value"
-              :value="optionToken(option.value)"
-              :text-value="`${option.label} ${option.description ?? ''}`"
-              as-child
-              @select="selectOption(option, $event)"
+            <component
+              :is="run.box"
+              v-for="(run, place) in runs"
+              :key="run.group ?? place"
             >
-              <div
-                v-tooltip.detail="{ text: option.title, words: option.label }"
-                class="choice-option"
-                :class="{ 'has-icon': option.icon }"
-                :aria-disabled="refusedMark(option.disabled)"
+              <SelectLabel
+                v-if="run.group"
+                class="choice-group-name"
+                >{{ run.group }}</SelectLabel
               >
-                <ControlIcon
-                  v-if="option.icon"
-                  class="choice-icon"
-                  :name="option.icon"
-                  :size="24"
-                />
-                <SelectItemText as-child>
-                  <span class="choice-value">
-                    <slot
-                      name="option"
-                      :option="option"
-                      ><strong class="choice-title one-line">{{ option.label }}</strong></slot
-                    >
-                    <small
-                      v-if="option.description"
-                      v-tooltip.clipped="option.description"
-                      class="choice-note one-line"
-                      >{{ option.description }}</small
-                    >
-                  </span>
-                </SelectItemText>
-                <SelectItemIndicator
-                  ><ControlIcon
-                    class="choice-check"
-                    name="check"
-                /></SelectItemIndicator>
-              </div>
-            </SelectItem>
+              <!-- Its own element, so the refusal it writes is not Reka's: Reka writes its own
+                   `aria-disabled` and `data-disabled` over what is handed to the item. No
+                   `data-disabled` here: Reka's arrows pass by an item that has it. -->
+              <SelectItem
+                v-for="option in run.options"
+                :key="option.value"
+                :value="optionToken(option.value)"
+                :text-value="`${option.label} ${option.description ?? ''}`"
+                as-child
+                @select="selectOption(option, $event)"
+              >
+                <div
+                  v-tooltip.detail="{ text: option.title, words: option.label }"
+                  class="choice-option"
+                  :class="{ 'has-icon': option.icon }"
+                  :aria-disabled="refusedMark(option.disabled)"
+                >
+                  <ControlIcon
+                    v-if="option.icon"
+                    class="choice-icon"
+                    :name="option.icon"
+                    :size="24"
+                  />
+                  <SelectItemText as-child>
+                    <span class="choice-value">
+                      <slot
+                        name="option"
+                        :option="option"
+                        ><strong class="choice-title one-line">{{ option.label }}</strong></slot
+                      >
+                      <small
+                        v-if="option.description"
+                        v-tooltip.clipped="option.description"
+                        class="choice-note one-line"
+                        >{{ option.description }}</small
+                      >
+                    </span>
+                  </SelectItemText>
+                  <SelectItemIndicator
+                    ><ControlIcon
+                      class="choice-check"
+                      name="check"
+                  /></SelectItemIndicator>
+                </div>
+              </SelectItem>
+            </component>
             <p
               v-if="!filtered.length"
               class="choice-empty"

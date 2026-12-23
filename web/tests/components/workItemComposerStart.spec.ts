@@ -275,12 +275,23 @@ describe('the project of new work', () => {
     expect(await create(wrapper)).toMatchObject({ projects: ['external-tools'] })
   })
 
-  it('starts on the project the workspace stands on, and sends none for the default', async () => {
-    mountComposer({ projects: PROJECTS, project: 'main' })
+  it('takes a kept draft off a project that left the space, and shows where it will go', async () => {
+    const wrapper = mountComposer({ projects: PROJECTS, project: 'main' })
+    await choose('Project', 'Tools')
+    await wrapper.get('input').setValue('Kept words')
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ projects: PROJECTS.slice(0, 1) })
+    await wrapper.setProps({ open: true })
+    expect(wrapper.get('input').element.value).toBe('Kept words')
     expect(trigger('Project').textContent?.trim()).toBe('Main')
-    expect(await create(mounted[0] as ReturnType<typeof mountComposer>)).not.toHaveProperty(
-      'projects',
-    )
+    // The server reads the space's default project from a request that names none.
+    expect(await create(wrapper)).not.toHaveProperty('projects')
+  })
+
+  it.each(['main', ''])('starts on the default for «%s», and sends no project', async (project) => {
+    const wrapper = mountComposer({ projects: PROJECTS, project })
+    expect(trigger('Project').textContent?.trim()).toBe('Main')
+    expect(await create(wrapper)).not.toHaveProperty('projects')
   })
 
   it('sends the project chosen, or the one the workspace is narrowed to, by its id', async () => {

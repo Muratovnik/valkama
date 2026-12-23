@@ -17,7 +17,8 @@
  * they stand under it there: a line is a condition (`conditionLines`), and they are written in
  * the same write as the item. A goal chosen with a parent is a
  * stage, and the kind's field names it so (`composerKinds`). The project is the space's: the
- * one the workspace is narrowed to, else its default. A goal or stage holds the work of any
+ * one the workspace is narrowed to, else its default. The field always shows the project the
+ * item will be created with, a kept draft whose project left the space included. A goal or stage holds the work of any
  * project and names none, so for one the field says so and takes no choice; the server
  * refuses a container that names a project. A space with no project draws no field.
  *
@@ -121,6 +122,8 @@ async function insertExample() {
   await nextTick()
   editor.value?.focusAtTop()
 }
+const defaultProject = computed(() => props.projects?.find((one) => one.default)?.project_id)
+const startProject = computed(() => props.project || (defaultProject.value ?? ''))
 const suggest = mentionSuggest(() => props.space)
 // The preview's references are text: opening one from this modal dialog put the
 // card it named behind the dialog, where it could be seen and not reached.
@@ -150,7 +153,7 @@ watch(
     priority.value = 'medium'
     labels.value = []
     parent.value = ''
-    project.value = props.project
+    project.value = startProject.value
     triaged.value = false
     error.value = ''
   },
@@ -185,8 +188,7 @@ const holdsTitles = (row: readonly ComposerField[]) =>
 const container = computed(() => kind.value === 'goal')
 // Cross-space filters can name a project outside the local list. Keep it visible and
 // selectable even after switching to a local project and back.
-const projectOptions = computed(() => {
-  if (container.value) return [{ value: '', label: t('compose.anyProject') }]
+const offeredProjects = computed(() => {
   const options = (props.projects ?? []).map((one) => ({
     value: one.project_id,
     label: one.display_name,
@@ -201,6 +203,14 @@ const projectOptions = computed(() => {
   }
   return options
 })
+// A closed draft outlives a refresh of the space's projects. One the field no longer offers
+// would leave it blank and still be sent.
+watch(offeredProjects, (offered) => {
+  if (!offered.some((one) => one.value === project.value)) project.value = startProject.value
+})
+const projectOptions = computed(() =>
+  container.value ? [{ value: '', label: t('compose.anyProject') }] : offeredProjects.value,
+)
 /** Why the field takes no choice for a goal or stage, as its accessible description. */
 const anyProjectId = useId()
 const projectHint = computed(() => (container.value ? anyProjectId : undefined))
@@ -211,10 +221,9 @@ const projectChoice = computed({
   },
 })
 /** The project to name: none where the server reads the default without being told. */
-const projectSent = computed(() => {
-  const fallback = props.projects?.find((one) => one.default)?.project_id
-  return container.value || project.value === fallback ? '' : project.value
-})
+const projectSent = computed(() =>
+  container.value || project.value === defaultProject.value ? '' : project.value,
+)
 const externalHome = computed(() =>
   !parent.value && projectSent.value === props.externalProject?.project_id
     ? props.externalProject.space_key
