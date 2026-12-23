@@ -1,13 +1,15 @@
-"""The background reader: what is new first, then the stale runs, while the pass has time.
+"""The background reader: what is new first, then the stale runs, each in a time of its own.
 
 A run is stale when an older reading wrote its rows (`usage_store.READING`), when a
 request it counted moved to another run, when a price arrived for tokens it holds
 without a cost, when it may count a history its thread was forked with, or when it holds a
 question to the person as a permission. `Reader.run_pass` reads what is new
 (`Collector.run_pass`) and only when nothing new is left reads stale runs again, one run
-per transaction, through the rebuild (`usage_rebuild.rebuild_run`). It starts none after
-the pass's deadline, so live reading never waits for history, and it says there is more to
-do while any run waits, so the next pass comes as soon as one after a backlog does.
+per transaction, through the rebuild (`usage_rebuild.rebuild_run`). Looking at every
+transcript for new bytes can take all the time live reading has, so history has as much
+again from when that ended. It starts no run after that, which is how long live reading
+waits for it, and it says there is more to do while any run waits, so the next pass comes
+as soon as one after a backlog does.
 
 - No liveness file, no reading again: observed time would come back as estimated.
 - Before the first run of a process is read again there is a verified snapshot of the
@@ -69,13 +71,20 @@ LINE_SECONDS = 10.0
 #: How long `read_all` waits for a writer, as the server's reader does.
 _BUSY_MS = 5000
 
+#: How long a list of the waiting runs is followed before they are looked up anew, which
+#: reads the whole table with the state of every run in it. A run that becomes stale
+#: meanwhile joins then, and one that no longer waits is found out when its turn comes.
+WAITING_SECONDS = 60.0
+#: How many waiting runs' transcripts are looked for at once: more than a pass reads.
+_AT_ONCE = 32
+
 #: The runs waiting to be read again, newest first: stale, and not refused for the current
 #: reading. A session's runs come together, where its main run stands, the main run first:
 #: a subagent's windows are those the main run's reading says its launch was made in
 #: (`usage_ledger.launched_in`), so one read before it would be read again after it. Both
 #: take `READING` twice.
 _WAITING = (
-    "SELECT run.id FROM usage_runs AS run WHERE run.reading < ?"
+    "SELECT run.id, run.session_id, run.agent_id FROM usage_runs AS run WHERE run.reading < ?"
     " AND (run.refused_reading IS NULL OR run.refused_reading < ?)"
     " ORDER BY COALESCE((SELECT main.id FROM usage_runs AS main"
     " WHERE main.session_id = run.session_id AND main.agent_id = ''), run.id) DESC,"
@@ -245,6 +254,8 @@ class Reader:
 
     def __init__(self, conn: sqlite3.Connection, store_path: str) -> None:
         self.collector = Collector(conn, store_path)
+        #: A collector of its own: the targets it finds settle nothing for the live one.
+        self._history = Collector(conn, store_path)
         self.conn = conn
         self.store_path = store_path
         #: The prices the runs without a cost were last checked against.
@@ -252,18 +263,21 @@ class Reader:
         self._corrected = False
         self._prepared: _Prepared | None = None
         self._roots: tuple[str, ...] = ()
-        #: A run read in part, the collector reading it and how far it got: resumed first.
-        self._unfinished: tuple[int, Collector, Rereading] | None = None
+        #: A run read in part and how far it got: resumed first.
+        self._unfinished: tuple[int, Rereading] | None = None
         #: Runs whose reading in part was dropped because they moved: they go last.
         self._moving: set[int] = set()
+        #: The waiting runs in the order they are read, by id, each with its session and
+        #: agent, and when they were looked up.
+        self._queue: dict[int, tuple[str, str]] = {}
+        self._queued_at = 0.0
         #: What this reader did: runs read again, and runs refused for the current reading.
         self.rebuilt = 0
         self.refused = 0
 
     def run_pass(self, report: Callable[[str], None], seconds: float = PASS_SECONDS) -> bool:
-        """Read what is new, then stale runs, for about `seconds`; whether anything is left."""
+        """Read what is new, then stale runs, each for about `seconds`; whether anything is left."""
 
-        deadline = time.monotonic() + seconds
         price_updates.load(self.store_path)
         if self._priced != usage_prices.book():
             mark_priced(self.conn)
@@ -272,21 +286,29 @@ class Reader:
             mark_questions(self.conn)
             mark_copies(self.conn)
             self._corrected = True
-        remaining = deadline - time.monotonic()
-        if remaining <= 0 or self.collector.run_pass(report, remaining):
+        if self.collector.run_pass(report, seconds):
             self._prepared = None
             return True
-        return self._reread(report, deadline)
+        return self._reread(report, time.monotonic() + seconds)
 
-    def _waiting(self) -> list[int]:
-        return [int(row[0]) for row in self.conn.execute(_WAITING, (READING, READING))]
+    def _waiting(self) -> dict[int, tuple[str, str]]:
+        """The queue, looked up anew once it is empty or `WAITING_SECONDS` old."""
+
+        now = time.monotonic()
+        if not self._queue or now - self._queued_at >= WAITING_SECONDS:
+            found = [
+                (int(run_id), (str(session), str(agent)))
+                for run_id, session, agent in self.conn.execute(_WAITING, (READING, READING))
+            ]
+            found.sort(key=lambda run: run[0] in self._moving)
+            self._queue, self._queued_at = dict(found), now
+        return self._queue
 
     def _reread(self, report: Callable[[str], None], deadline: float) -> bool:
         prepared, self._prepared = self._prepared, None
         if not os.path.isfile(liveness.path_for(self.store_path)):
             return False
-        waiting = self._waiting()
-        if not waiting:
+        if not self._waiting():
             self._unfinished = None
             return False
         if time.monotonic() >= deadline:
@@ -302,37 +324,31 @@ class Reader:
         if roots != self._roots:
             prepared = self._unfinished = None
             self._roots = roots
+        # The live pass refreshed the archive index used to count subagent time.
+        self._history.finder.archives = self.collector.finder.archives
         unfinished, self._unfinished = self._unfinished, None
-        if unfinished is not None and unfinished[0] in waiting:
-            run_id, collector, again = unfinished
-            waiting.remove(run_id)
+        if unfinished is not None:
+            run_id, again = unfinished
             run = self._run(run_id)
             if run is not None and self._one(
-                collector, run, again.target, again.work.coverage, deadline, again
+                run, again.target, again.work.coverage, deadline, again
             ):
                 return True
-        waiting.sort(key=self._moving.__contains__)
-        if not waiting:
-            return bool(self._waiting())
-        if time.monotonic() >= deadline:
-            return True
-
-        # A collector of its own: the targets it finds settle nothing for the live one.
-        history = Collector(self.conn, self.store_path)
-        if prepared is not None:
-            run = self._run(waiting[0])
-            if run is not None and prepared.inputs == self._inputs(run):
-                # The live pass refreshed the archive index used to count subagent time.
-                session = run["session_id"]
-                history.finder.archives[session] = self.collector.finder.archives.get(session, {})
-                waiting.pop(0)
-                if self._one(history, run, prepared.target, prepared.coverage, deadline, None):
-                    return True
-        if not waiting:
-            return bool(self._waiting())
-        if time.monotonic() >= deadline:
-            return True
-        return self._batch(history, waiting, deadline)
+        if prepared is not None and self._queue and time.monotonic() < deadline:
+            run = self._run(next(iter(self._queue)))
+            if (
+                run is not None
+                and prepared.inputs == self._inputs(run)
+                and self._one(run, prepared.target, prepared.coverage, deadline, None)
+            ):
+                return True
+        waiting = list(self._queue)
+        for start in range(0, len(waiting), _AT_ONCE):
+            if time.monotonic() >= deadline or self._batch(
+                waiting[start : start + _AT_ONCE], deadline
+            ):
+                return True
+        return bool(self._waiting())
 
     def _inputs(self, run: sqlite3.Row) -> tuple:
         """A prepared target belongs only to the same run, session and allowed sources."""
@@ -354,22 +370,24 @@ class Reader:
             self.collector.finder.archives.get(session, {}).get(run["agent_id"]),
         )
 
-    def _batch(self, history: Collector, waiting: list[int], deadline: float) -> bool:
-        first = self._run(waiting[0])
+    def _batch(self, waiting: list[int], deadline: float) -> bool:
+        """Read these waiting runs again; whether the pass's time ended before them."""
+
+        first = next((run for run_id in waiting if (run := self._run(run_id)) is not None), None)
         if first is None:
-            return True
+            return False
         inputs = self._inputs(first)
-        key = (first["session_id"], first["agent_id"])
         coverage = liveness.Coverage(liveness.intervals(self.store_path))
-        targets = {}
-        for found in history.finder.targets(set()):
-            targets[found.session, found.agent] = found
-            if key in targets and time.monotonic() >= deadline:
-                break
+        wanted = {self._queue[run_id] for run_id in waiting if run_id in self._queue}
+        targets = {
+            (found.session, found.agent): found
+            for found in self._history.finder.targets(set(), wanted=wanted)
+        }
         if time.monotonic() >= deadline:
-            # Rediscovering everything on every pass can leave even the first run
-            # waiting forever. Only this one target survives until the next pass.
-            self._prepared = _Prepared(inputs, targets.get(key), coverage)
+            # Discovery that spends every pass would leave even the first run waiting
+            # forever. Only this one target survives until the next pass.
+            found = targets.get((first["session_id"], first["agent_id"]))
+            self._prepared = _Prepared(inputs, found, coverage)
             return True
         for run_id in waiting:
             if time.monotonic() >= deadline:
@@ -378,16 +396,20 @@ class Reader:
             if run is None:
                 continue
             target = targets.get((run["session_id"], run["agent_id"]))
-            if self._one(history, run, target, coverage, deadline, None):
+            if self._one(run, target, coverage, deadline, None):
                 return True
-        return bool(self._waiting())
+        return False
 
     def _run(self, run_id: int) -> sqlite3.Row | None:
-        return self.conn.execute(_WAITING_RUN, (run_id, READING, READING)).fetchone()
+        """The run while it still waits; one that does not leaves the queue."""
+
+        run = self.conn.execute(_WAITING_RUN, (run_id, READING, READING)).fetchone()
+        if run is None:
+            self._queue.pop(run_id, None)
+        return run
 
     def _one(
         self,
-        collector: Collector,
         run: sqlite3.Row,
         target: Target | None,
         coverage: liveness.Coverage,
@@ -399,14 +421,15 @@ class Reader:
         run_id = int(run["id"])
         if time.monotonic() >= deadline:
             if resume is not None:
-                self._unfinished = (run_id, collector, resume)
+                self._unfinished = (run_id, resume)
             return True
         line = usage_rebuild.rebuild_run(
-            collector, run, target, coverage, deadline=deadline, resume=resume
+            self._history, run, target, coverage, deadline=deadline, resume=resume
         )
         if line.rereading is not None:
-            self._unfinished = (run_id, collector, line.rereading)
+            self._unfinished = (run_id, line.rereading)
             return True
+        self._queue.pop(run_id, None)
         if resume is not None and line.reason == "moved":
             self._moving.add(run_id)
         elif line.outcome == usage_rebuild.REBUILT:
