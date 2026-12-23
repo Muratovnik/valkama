@@ -9,6 +9,7 @@ import { narrowDoctorReport } from './doctorFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { openBoardScope } from './workspacePage.ts'
 
 /** What a part of the page says, its words run together. */
 const words = (part: Locator) => part.evaluate((node) => node.textContent?.trim() ?? '')
@@ -248,10 +249,11 @@ test('Settings reads the installation in levels, each problem with its fix', asy
     health.locator('.health-passed-row').getByText('Store schema — Supported', { exact: true }),
   ).toBeVisible()
   await expect(health.locator('.health-passed button')).toHaveCount(0)
-  await expect(page.locator('.context-controls')).toHaveCount(0)
+  await expect(page.locator('[data-scope-choice]')).toHaveCount(0)
   await openSettingsSection(page, 'Participation')
-  await expect(page.locator('[data-scope-choice="space"]')).toBeVisible()
-  await expect(page.locator('[data-scope-choice="project"]')).toHaveCount(0)
+  const choices = await openBoardScope(page, 'section')
+  await expect(choices.locator('[data-scope-choice="space"]')).toBeVisible()
+  await expect(choices.locator('[data-scope-choice="project"]')).toHaveCount(0)
 })
 
 test('Settings diagnostic actions stay readable at working widths', async ({ page }) => {

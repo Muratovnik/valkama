@@ -345,8 +345,16 @@ test('a card unfolds alone and the others keep the height they rest at', async (
   await expect(cards).toHaveCount(8)
   const heights = () =>
     cards.evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().height)))
+  /** How many heights each row of cards holds: one where they stand level. */
+  const shapes = () =>
+    cards.evaluateAll((all) => {
+      const boxes = all.map((card) => card.getBoundingClientRect())
+      return [...new Set(boxes.map(({ top }) => top))].map(
+        (row) => new Set(boxes.filter(({ top }) => top === row).map(({ height }) => height)).size,
+      )
+    })
   const rest = await heights()
-  expect(new Set(rest).size).toBe(1)
+  expect(await shapes()).toEqual([1, 1, 1])
   const main = cards.first()
   await main.getByRole('button', { name: 'Space contents' }).click()
   await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
@@ -355,13 +363,9 @@ test('a card unfolds alone and the others keep the height they rest at', async (
   expect(others).toEqual(rest.slice(1))
   // Narrower, the cards rest at another height, and still the open one alone stands taller.
   await page.setViewportSize({ width: 900, height: 900 })
-  const shapes = async () => {
-    const [first, ...rows] = await heights()
-    return { alone: first > rows[0], heights: new Set(rows).size }
-  }
-  await expect.poll(shapes).toEqual({ alone: true, heights: 1 })
+  await expect.poll(shapes).toEqual([2, 1, 1, 1])
   await main.getByRole('button', { name: 'Space contents' }).click()
-  await expect.poll(async () => new Set(await heights()).size).toBe(1)
+  await expect.poll(shapes).toEqual([1, 1, 1, 1])
 })
 
 test('a status opens its board filter and reset brings the other categories back', async ({

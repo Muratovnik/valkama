@@ -53,7 +53,7 @@ const MARK_ACCENT =
   'M62.91 64.17L73 44H52.83L62.91 64.17ZM75 0L79.65 13.35L90.5 18L79.65 22.65L75 36L70.35 22.65L59.5 18L70.35 13.35L75 0Z'
 
 /** The rail's width when the window has not yet heard the one the reader chose. */
-const NAV_DEFAULT_WIDTH = 260
+const NAV_DEFAULT_WIDTH = 272
 const NAV_ICON_WIDTH = 64
 /** How long a start runs before the page says what it is waiting for. */
 const STATUS_DELAY_MS = 1000
@@ -252,8 +252,8 @@ body { overflow: hidden; color: ${c.text}; font: 400 13px/calc(20 / 13) 'Inter V
 .sk-head {
   box-sizing: border-box;
   flex: none;
-  height: 64px;
-  padding: 17px 0 0 16px;
+  height: 60px;
+  padding: 15px 0 0 16px;
   color: ${c.onDark};
 }
 .sk-mark {
@@ -282,9 +282,6 @@ body { overflow: hidden; color: ${c.text}; font: 400 13px/calc(20 / 13) 'Inter V
   display: block;
   height: var(--sk-height);
 }
-.sk-entry + .sk-entry {
-  margin-top: 2px;
-}
 .sk-list .sk-work {
   margin-top: var(--space-3, 12px);
 }
@@ -295,7 +292,6 @@ body { overflow: hidden; color: ${c.text}; font: 400 13px/calc(20 / 13) 'Inter V
   border-radius: 5px;
   background: ${c.raised};
 }
-/* Match the centre of the text in the interface font, 0.7px above the icon centre. */
 .sk-entry::before {
   left: calc(var(--sk-gutter) + 1px);
   top: calc(var(--sk-height) / 2 - 10px);
@@ -304,7 +300,7 @@ body { overflow: hidden; color: ${c.text}; font: 400 13px/calc(20 / 13) 'Inter V
 }
 .sk-entry::after {
   left: calc(var(--sk-gutter) + 22px + var(--sk-module-gap));
-  top: calc(var(--sk-height) / 2 - 5.7px);
+  top: calc(var(--sk-height) / 2 - 5px);
   width: 112px;
   height: 10px;
 }

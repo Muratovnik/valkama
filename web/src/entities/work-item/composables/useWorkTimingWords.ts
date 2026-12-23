@@ -11,9 +11,17 @@ export function useWorkTimingWords() {
   const now = useMinuteClock()
   const words = computed(() => spanWordsOf(t))
   return (timing: NonNullable<WorkItemBrief['timing']>) => {
-    const age = agoWords(Date.parse(timing.last_activity_at), now.value, words.value)
+    const at = Date.parse(timing.last_activity_at)
+    const age = agoWords(at, now.value, words.value)
+    const span = spanWords(now.value - at, words.value)
     return {
       age,
+      // The same words with one place to break, after the span: a line short of room drops
+      // «ago» whole and keeps the time.
+      breakable:
+        age === words.value.justNow
+          ? age.replaceAll(' ', '\u{A0}')
+          : age.replace(`${span}\u{A0}`, `${span} `),
       state: timing.state_since
         ? t('workTiming.state', {
             duration: spanWords(now.value - Date.parse(timing.state_since), words.value),

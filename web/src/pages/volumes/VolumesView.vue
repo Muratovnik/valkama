@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { computed, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
 /**
  * How much work stands in each state of a scope, what each goal took and has left, the work
  * outside goals, how work flowed in a period and the done work estimates are judged by: one read
  * of `GET /api/planning/volumes` (`useVolumesRead`), with a choice of sections. The scope,
  * coverage warnings and numbers stay visible for every choice.
  *
- * The space and the project are the context bar's, as Agent decisions and Participation take
+ * The space and the project are the scope choice's, as Agent decisions and Participation take
  * them, so the scope is chosen once. Its own filters are the period — today, this week, the past
  * four weeks or days of the reader's own — and task kinds and labels, in a period bar over
  * the sections (`PeriodBar`), which stays in place while they scroll. Under the kind and label
@@ -32,8 +35,7 @@
  * its own height, which the goals' table frame is held to (`volumes-panel`), so a bar of two rows
  * on a phone leaves it no less room than it has.
  */
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { until } from '@vueuse/core'
 
 import VolumesCommits from '@/pages/volumes/components/VolumesCommits.vue'
 import VolumesCoverage from '@/pages/volumes/components/VolumesCoverage.vue'
@@ -72,7 +74,7 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** The context bar's scope: every space, a space, or a space narrowed to a project. */
+    /** The scope chosen: every space, a space, or a space narrowed to a project. */
     scope: OperatingScope
     /** The module's part of the address: what `writeView` wrote, or nothing. */
     routeState?: Readonly<Record<string, string | number | boolean>>
@@ -146,17 +148,22 @@ const section = computed(() => view.value.section ?? (shown.value?.goals.length 
 const showsSection = (value: Section) => section.value === 'all' || section.value === value
 const report = useTemplateRef<HTMLElement>('report')
 
-async function chooseSection(value: ShownSection) {
+/** A section is chosen in the address, which answers later than a tick. Until it does, the
+ * sections before the change stand here, and a place found among them is lost when they go. */
+async function showSection(value: ShownSection) {
   change({ section: value })
-  await nextTick()
+  await until(section).toBe(value, { flush: 'post' })
+}
+
+async function chooseSection(value: ShownSection) {
+  await showSection(value)
   report.value?.scrollIntoView?.({ block: 'start' })
 }
 
 const goalsTree = useTemplateRef<{ show: (id: string) => Promise<void> }>('goalsTree')
 /** A goal found by the field: its section shown, whatever section was, and its row reached. */
 async function findGoal(id: string) {
-  if (!showsSection('goals')) change({ section: 'goals' })
-  await nextTick()
+  if (!showsSection('goals')) await showSection('goals')
   await goalsTree.value?.show(id)
 }
 
@@ -215,7 +222,11 @@ const emptyDescription = computed(() => {
     : undefined
 })
 
-defineExpose({ refresh: read.refresh })
+const bar = useTemplateRef<{ scopeTarget: HTMLElement | null }>('bar')
+defineExpose({
+  refresh: read.refresh,
+  scopeTarget: computed(() => bar.value?.scopeTarget ?? null),
+})
 </script>
 
 <template>
@@ -224,6 +235,7 @@ defineExpose({ refresh: read.refresh })
     :aria-label="t('volumes.title')"
   >
     <PeriodBar
+      ref="bar"
       class="volumes-bar report-bar"
       :from="view.from"
       :line-room="40"
@@ -453,16 +465,16 @@ defineExpose({ refresh: read.refresh })
 
 @container (width <= 30rem) {
   .volumes-filter {
-    grid-area: 2 / 1 / 3 / 4;
+    grid-area: 3 / 1 / 4 / 4;
     min-inline-size: 0;
   }
 
   .volumes-chips {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 4 / 1 / 5 / -1;
   }
 
   .volumes-refresh {
-    grid-area: 2 / 4 / 3 / 5;
+    grid-area: 3 / 4 / 4 / 5;
   }
 }
 </style>

@@ -20,10 +20,13 @@ function pinnedIn(tabs: readonly StripTab[], selected: string | null, width: num
   return own < 0 ? tabs.findIndex((tab) => tab.board) : own
 }
 
+/** A label that gives way once the strip is short of room; a shorter one always stands whole. */
+const longLabel = (label: string) => label.length > 12
+
 function columnOf({ kind, label }: StripTab, pinned: boolean) {
   if (pinned) return 'max-content'
   if (kind === 'card') return 'var(--card-tab)'
-  return label.length > 12 ? 'var(--long-tab)' : 'max-content'
+  return longLabel(label) ? 'var(--long-tab)' : 'max-content'
 }
 
 /** A card's number already tells it apart, so it keeps the number and the title's beginning. */
@@ -44,6 +47,9 @@ export function stripLayout<T extends StripTab>(
     tabs: listed.map((tab, place) => ({
       ...tab,
       pinned: place === pinned,
+      // Its column is held open by a copy of its label: a pinned tab spans the row, and a long
+      // one is as wide as its label up to the least a long tab gives way to.
+      held: place === pinned || (tab.kind !== 'card' && longLabel(tab.label)),
       column: place + 1,
       // A sticky close button needs the rest of the row to travel along, as its tab does.
       closeColumn: place === pinned ? `${place + 1} / -1` : place + 1,

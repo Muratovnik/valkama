@@ -106,7 +106,9 @@ continues to follow activity across spaces.
 
 ## Choosing a project
 
-Choose a space in the top bar. **All projects** includes work without a
+Choose a space and one of its projects from the **Space and project** button,
+beside the filter on a board and first in the bar of a report, where it shows
+the current choice. **All projects** includes work without a
 project in that space. A project marked **From SIDE**, for example, belongs
 to SIDE. Selecting it filters the current space without switching to SIDE.
 When creating work, check the project in the form. A task for an external

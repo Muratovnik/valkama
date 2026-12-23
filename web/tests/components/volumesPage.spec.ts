@@ -107,6 +107,7 @@ describe('the Volumes page’s goals', () => {
     expect(goal.get('progress').attributes()).toMatchObject({ max: '6', value: '3' })
     expect(page.get('.volumes-flow').isVisible()).toBe(false)
     await choose('Flow')
+    await flushPromises()
     expect(reveal).toHaveBeenLastCalledWith({ block: 'start' })
     expect(page.get('.volumes-flow').isVisible()).toBe(true)
     expect(goal.isVisible()).toBe(false)

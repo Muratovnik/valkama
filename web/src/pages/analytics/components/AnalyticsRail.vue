@@ -272,7 +272,7 @@ defineExpose({ focusSelected, revealSelected })
   min-height: 0;
   min-inline-size: 15rem;
   max-inline-size: 16rem;
-  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--size-page-inset);
   background: var(--color-surface);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -287,15 +287,8 @@ defineExpose({ focusSelected, revealSelected })
 .analytics-rail-whole {
   min-inline-size: 0;
   max-inline-size: none;
-  padding-inline: var(--space-5) calc(var(--size-page-gutter) - var(--size-scrollbar));
+  padding-inline: var(--size-page-inset) calc(var(--size-page-gutter) - var(--size-scrollbar));
   border-start-end-radius: 0;
-}
-
-/* The module's name stands a step nearer the edge in a main column of 586px or less. */
-@container main (width <= 586px) {
-  .analytics-rail-whole {
-    padding-inline-start: var(--space-3);
-  }
 }
 
 .rail-order-row {

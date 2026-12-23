@@ -43,7 +43,7 @@
     -->
     <style>
       :root {
-        --sk-rail: clamp(200px, var(--sk-chosen, 260px), max(200px, min(480px, 100vw - 500px)));
+        --sk-rail: clamp(200px, var(--sk-chosen, 272px), max(200px, min(480px, 100vw - 500px)));
       }
       /* Startup layout */
       .sk {
@@ -61,8 +61,8 @@
       .sk-head {
         box-sizing: border-box;
         flex: none;
-        height: 64px;
-        padding: 17px 0 0 16px;
+        height: 60px;
+        padding: 15px 0 0 16px;
         color: var(--color-text-on-dark);
       }
       .sk-mark {
@@ -91,9 +91,6 @@
         display: block;
         height: var(--sk-height);
       }
-      .sk-entry + .sk-entry {
-        margin-top: 2px;
-      }
       .sk-list .sk-work {
         margin-top: var(--space-3, 12px);
       }
@@ -104,7 +101,6 @@
         border-radius: 5px;
         background: var(--color-navigation-raised);
       }
-      /* Match the centre of the text in the interface font, 0.7px above the icon centre. */
       .sk-entry::before {
         left: calc(var(--sk-gutter) + 1px);
         top: calc(var(--sk-height) / 2 - 10px);
@@ -113,7 +109,7 @@
       }
       .sk-entry::after {
         left: calc(var(--sk-gutter) + 22px + var(--sk-module-gap));
-        top: calc(var(--sk-height) / 2 - 5.7px);
+        top: calc(var(--sk-height) / 2 - 5px);
         width: 112px;
         height: 10px;
       }

@@ -89,6 +89,9 @@ const cardOverlay = ref<InstanceType<typeof PlanningCardOverlay> | null>(null)
 const analyticsSurface = ref<InstanceType<typeof AnalyticsView> | null>(null)
 const decisionsSurface = ref<InstanceType<typeof DecisionsView> | null>(null)
 const volumesSurface = ref<InstanceType<typeof VolumesView> | null>(null)
+const settingsSurface = ref<InstanceType<typeof SettingsView> | null>(null)
+/** A report with no bar, since it cannot be read for this space, keeps the way to another. */
+const restrictedScope = ref<HTMLElement | null>(null)
 async function refresh(): Promise<SurfaceRefresh> {
   if (planningSurface.value) {
     await planningSurface.value.refresh()
@@ -131,7 +134,7 @@ const reportRestriction = computed(() => {
   )
 })
 const spaceNames = useSpaceNames()
-/** That project's name as the context bar names it, or its id where the space does not offer it. */
+/** That project's name as the scope choice names it, or its id where the space does not offer it. */
 const scopeProjectTitle = computed(() =>
   scopeSpace.value && scopeProject.value
     ? projectName(spaceNames.value, scopeSpace.value, scopeProject.value)
@@ -190,7 +193,13 @@ function forCard(reference: string, show: () => void) {
   const board = planningSurface.value?.forCard(reference)
   return board ? { ...board, show } : null
 }
-const scopeTarget = computed(() => planningSurface.value?.scopeTarget ?? null)
+/** Where the module on show keeps the choice of its space. */
+const scopeTarget = computed(
+  () =>
+    [planningSurface, analyticsSurface, decisionsSurface, volumesSurface, settingsSurface]
+      .map(({ value }) => value?.scopeTarget)
+      .find(Boolean) ?? restrictedScope.value,
+)
 defineExpose({
   keyView: computed(() => planningSurface.value?.keyView),
   suspendedDialog,
@@ -250,6 +259,7 @@ defineExpose({
       v-if="reportRestriction"
       class="report-restriction"
     >
+      <div ref="restrictedScope" />
       <PlatformStatePanel
         :state="reportRestriction"
         :retryable="false"
@@ -296,6 +306,7 @@ defineExpose({
     :label="moduleTitle"
   >
     <SettingsView
+      ref="settingsSurface"
       :locale="locale"
       :section="stateValue('section', 'general')"
       :query="stateValue('query')"
@@ -330,6 +341,9 @@ defineExpose({
 }
 
 .report-restriction {
-  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  padding: var(--space-4) var(--size-page-gutter) var(--space-4) var(--size-page-inset);
 }
 </style>

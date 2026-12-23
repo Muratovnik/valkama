@@ -93,6 +93,39 @@ it.each([
   expect(wrapper.find('[data-scope-choice="space-menu"]').exists()).toBe(shown)
 })
 
+/** The bar drawn into the place a page keeps for it, saying the scope. */
+function mountSaid(scope: OperatingScope) {
+  const place = document.body.appendChild(document.createElement('div'))
+  const wrapper = mount(AppContextBar, {
+    attachTo: document.body,
+    props: { inlineTarget: place, saysScope: true, scope, spaces: SPACES, title: 'Volumes' },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+  })
+  wrappers.push(wrapper)
+  return place
+}
+
+describe('the scope button in a bar of the page', () => {
+  it.each([
+    ['every space', { kind: 'global' } as const, 'All spaces', 'All'],
+    ['a space', inMain, 'MAIN', 'MAIN'],
+    [
+      'a project of a space',
+      { ...inMain, project_ref: { project_id: 'beta' } },
+      'MAIN · Beta',
+      'MAIN',
+    ],
+  ])('names %s whole and by its key, and draws no title', (_, scope, whole, short) => {
+    const place = mountSaid(scope)
+    const button = place.querySelector('[data-scope-choice="section"]')
+    expect(button?.getAttribute('aria-label')).toBe(`Space and project: ${whole}`)
+    expect(button?.querySelector('.scope-whole')?.textContent).toBe(whole)
+    expect(button?.querySelector('.scope-short')?.textContent).toBe(short)
+    expect(document.querySelector('.context-bar')).toBeNull()
+    expect(document.querySelector('h1')).toBeNull()
+  })
+})
+
 describe('the scope choice in the context bar', () => {
   it('offers «All spaces» first and then every space by its key and name', () => {
     const space = choice(mountBar({ kind: 'global' }), 'space')

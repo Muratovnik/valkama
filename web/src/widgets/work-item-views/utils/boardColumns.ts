@@ -20,7 +20,7 @@ import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 /** The narrowest a column is drawn; at 1440px four of them fit beside the rail. */
-export const COLUMN_FLOOR = 272
+export const COLUMN_FLOOR = 268
 
 /** How wide a folded column's strip is: its chevron, its name running down it, its count. */
 export const FOLDED_COLUMN = 40

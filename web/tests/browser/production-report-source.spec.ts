@@ -1,5 +1,5 @@
 /**
- * The context picker can offer two spaces named MAIN. A report for one space
+ * The choice of a space can offer two spaces named MAIN. A report for one space
  * belongs to the main store, including the link to a decision's history event.
  */
 import { expect } from '@playwright/test'
@@ -14,6 +14,8 @@ import { volumesAnswer } from '../support/volumesDouble.ts'
 import { record, serve } from './analyticsPage.ts'
 import { attachedSpaceRef, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { chooseScope } from './twoSpaces.ts'
+import { boardScope } from './workspacePage.ts'
 
 const archived = { kind: 'space' as const, space_ref: attachedSpaceRef }
 const spaces = [
@@ -22,14 +24,21 @@ const spaces = [
   { ...shellSpaceFor({ ...attachedSpaceRef, space_key: 'AWAY' }), name: 'Remote' },
 ]
 type Report = 'analytics' | 'decisions' | 'volumes'
-const picker = (page: Page) => page.getByRole('combobox', { name: 'Space', exact: true })
+const picker = (page: Page) => boardScope(page, 'section')
 const event = (page: Page) =>
   page.getByRole('link', { name: /Open the decision event for MAIN-1/u })
 
+/** What the button says of a space: its key, and the end of its store where two share the key. */
+const SAID: Record<string, RegExp> = {
+  Archive: /^MAIN · …\d+1/u,
+  Local: /^MAIN · …\d+0/u,
+  Remote: /^AWAY/u,
+}
+const says = (page: Page, name: string) => expect(picker(page)).toContainText(SAID[name] ?? name)
+
 async function choose(page: Page, name: string) {
-  await picker(page).click()
-  await page.getByRole('option', { name }).click()
-  await expect(picker(page)).toContainText(name)
+  await chooseScope(page, name, 'section')
+  await says(page, name)
 }
 
 async function primaryResult(page: Page, moduleId: Report, global = false) {
@@ -94,7 +103,7 @@ for (const moduleId of ['analytics', 'decisions', 'volumes'] as const) {
     })
     await page.goto(serializePlatformRoute({ module_id: moduleId, scope: archived }))
     await expect(page.getByRole('main').getByText(refusal)).toBeVisible()
-    await expect(picker(page)).toContainText('Archive')
+    await says(page, 'Archive')
     expect(asked).toHaveLength(0)
     await page.screenshot({ path: info.outputPath(`${moduleId}-attached.png`) })
 
@@ -103,12 +112,12 @@ for (const moduleId of ['analytics', 'decisions', 'volumes'] as const) {
     expect(asked.length).toBeGreaterThan(0)
     await page.goBack()
     await expect(page.getByRole('main').getByText(refusal)).toBeVisible()
-    await expect(picker(page)).toContainText('Archive')
+    await says(page, 'Archive')
     const before = asked.length
     await choose(page, 'Remote')
     await expect(page.getByRole('main').getByText(refusal)).toBeVisible()
     await page.reload()
-    await expect(picker(page)).toContainText('Remote')
+    await says(page, 'Remote')
     await expect(page.getByRole('main').getByText(refusal)).toBeVisible()
     expect(asked).toHaveLength(before)
     await choose(page, volumes ? 'All spaces' : 'Spaces in the main store')

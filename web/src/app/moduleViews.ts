@@ -15,9 +15,6 @@ export const requestsSection = (address: PlatformRoute) => address.module_id ===
 /** The tab a document named by a question on it is read beside. */
 export const readsBeside = ({ key, route }: { key: string; route: PlatformRoute }) =>
   requestsSection(route) ? key : undefined
-/** A section with no bar over it: its name is on its tab, and is read out as its heading. */
-export const barless = (address: PlatformRoute) =>
-  requestsSection(address) || (address.module_id === 'planning' && address.scope.kind === 'global')
 export const hidesScopes = (address: PlatformRoute) =>
   hidesProjects(address) && address.state?.section !== 'participation'
 

@@ -370,12 +370,12 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
               t('workItem.revealCard', { state: revealTarget })
             }}</span>
           </VButton></template
-        ><template v-if="filtered || restored">
-          <template v-if="reading || !revealTarget"> · </template>
-          <VButton
+        ><template v-if="filtered || restored"
+          >{{ BETWEEN
+          }}<VButton
             size="compact"
             variant="ghost"
-            class="workspace-match-action"
+            class="workspace-match-action workspace-reset"
             :aria-description="resetDescription"
             @click="reset"
             >{{ resetLabel }}</VButton
@@ -561,6 +561,11 @@ defineExpose({ focusField, focusBulk, scopeTarget, panelOpen })
   margin-inline: var(--space-1);
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* A control on its own ground needs room from the fact before it, not a dot. */
+.workspace-reset {
+  margin-inline-start: var(--space-2);
 }
 
 .workspace-locate {

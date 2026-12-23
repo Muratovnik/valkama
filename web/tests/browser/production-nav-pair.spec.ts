@@ -67,15 +67,15 @@ test('widening through the top bar breakpoint never hides an open board', async 
   await open(page, 760)
   const draft = await pair(page)
   await both(page, 'top')
-  for (const width of [761, 780, 991]) {
+  for (const width of [761, 780, 1003]) {
     await viewport(page, width)
     await both(page, 'top')
     await expect(draft).toBeFocused()
   }
-  await viewport(page, 992)
+  await viewport(page, 1004)
   await both(page, 'side')
-  await expect(edge(page)).toHaveAttribute('aria-valuenow', '260')
-  await viewport(page, 991)
+  await expect(edge(page)).toHaveAttribute('aria-valuenow', '272')
+  await viewport(page, 1003)
   await both(page, 'top')
   await viewport(page, 731)
   await expect(beside(page)).toHaveCount(0)
@@ -90,7 +90,7 @@ test('joining and splitting again gives the rail back the space the pair release
   page,
 }) => {
   await open(page, 780)
-  await expect(edge(page)).toHaveAttribute('aria-valuenow', '260')
+  await expect(edge(page)).toHaveAttribute('aria-valuenow', '272')
   const draft = await pair(page)
   await both(page, 'top')
   const destinations = page.getByRole('button', { name: 'Sections' })
@@ -103,7 +103,7 @@ test('joining and splitting again gives the rail back the space the pair release
   await page.keyboard.press('Escape')
   await expect(destinations).toBeFocused()
   await paneCommand(page, 'Show one pane', (item) => item.press('Enter'))
-  await expect(edge(page)).toHaveAttribute('aria-valuenow', '260')
+  await expect(edge(page)).toHaveAttribute('aria-valuenow', '272')
   await expect(beside(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Arrange the selected tab' }).press('Enter')
   await page.getByRole('menuitem', { name: /Show .* on the right/ }).press('Enter')
@@ -145,8 +145,8 @@ test('the chosen rail width and its icon strip have independent thresholds and s
 test('a folded rail beside a pair opens its spaces in a menu beside it and moves nothing', async ({
   page,
 }) => {
-  // 900px: both 360px panes, the 12px divider and the 64px strip fit (796px); the 260px open
-  // rail would not (992px), so opening it would move navigation and both panes to the top.
+  // 900px: both 360px panes, the 12px divider and the 64px strip fit (796px); the 272px open
+  // rail would not (1004px), so opening it would move navigation and both panes to the top.
   await viewport(page, 900)
   await installBackend(page, { includeEmptySpace: true })
   await page.goto(boardRoute())
@@ -172,7 +172,7 @@ test('a folded rail beside a pair opens its spaces in a menu beside it and moves
   const stored = await kept()
   expect(stored).toEqual({
     'valkama-navigation-width': '64',
-    'valkama-navigation-width-expanded': '260',
+    'valkama-navigation-width-expanded': '272',
   })
   const before = await panes()
   expect(before).toHaveLength(2)

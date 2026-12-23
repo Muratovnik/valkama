@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InstallationHealth from '@/pages/settings/components/InstallationHealth.vue'
@@ -28,7 +28,7 @@ const props = defineProps<{
   locale: string
   primaryWriteScopeId: string | null
   section: string
-  /** The space chosen in the context bar, whose own values Participation shows; null for all. */
+  /** The space chosen in the scope choice, whose own values Participation shows; null for all. */
   space: PlanningSpaceRef | null
   query?: string
 }>()
@@ -79,6 +79,10 @@ function selectSection(section: SettingsSection) {
 }
 const quotaFocused = computed(() => props.query === 'quota-poll')
 const pricesFocused = computed(() => props.query === 'price-update')
+/** Where the shell draws the choice of the space, which Participation is read by. */
+const scopeTarget = useTemplateRef<HTMLElement>('scopeTarget')
+
+defineExpose({ scopeTarget })
 </script>
 
 <template>
@@ -96,6 +100,11 @@ const pricesFocused = computed(() => props.query === 'price-update')
         :tabs="tabs"
         wrap
         @update:model-value="selectSection"
+      />
+      <div
+        v-show="activeSection === 'participation'"
+        ref="scopeTarget"
+        class="settings-page-scope"
       />
     </header>
 
@@ -181,6 +190,12 @@ const pricesFocused = computed(() => props.query === 'price-update')
   min-width: 0;
   padding-block: var(--space-2);
   background: var(--color-canvas);
+}
+
+.settings-page-scope {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: 18rem;
 }
 
 .settings-page-panel {

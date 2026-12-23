@@ -213,8 +213,8 @@ describe('the work bar', () => {
   it.each([
     ['en', false, '2 open of 3 and 2 from other spaces'],
     ['ru', false, '2\u{A0}открытые из 3 и 2 из других пространств'],
-    ['en', true, '2 of 2 open and 2 from other spaces · Reset'],
-    ['ru', true, '2 из 2\u{A0}открытых и 2 из других пространств · Сбросить'],
+    ['en', true, '2 of 2 open and 2 from other spaces Reset'],
+    ['ru', true, '2 из 2\u{A0}открытых и 2 из других пространств Сбросить'],
   ] as const)(
     'says another space’s cards apart from this space’s work (%s, filtered: %s)',
     (locale, filtered, line) => {
@@ -250,22 +250,22 @@ describe('the work bar', () => {
   })
 
   it.each([
-    ['en', [42, 319, 0], '42 of 319 open · Reset'],
-    ['en', [5, 319, 2], '5 of 319 open · 2 closed · Reset'],
-    ['ru', [42, 319, 0], '42 из 319\u{A0}открытых · Сбросить'],
-    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · 1\u{A0}закрытая · Сбросить'],
+    ['en', [42, 319, 0], '42 of 319 open Reset'],
+    ['en', [5, 319, 2], '5 of 319 open · 2 closed Reset'],
+    ['ru', [42, 319, 0], '42 из 319\u{A0}открытых Сбросить'],
+    ['ru', [1, 21, 1], '1 из 21\u{A0}открытой · 1\u{A0}закрытая Сбросить'],
     // With nothing open let through, the closed ones that came with it are said.
-    ['en', [0, 319, 1], '1 closed · 0 of 319 open · Reset'],
-    ['en', [0, 319, 3], '3 closed · 0 of 319 open · Reset'],
-    ['ru', [0, 319, 1], '1\u{A0}закрытая · 0 из 319\u{A0}открытых · Сбросить'],
-    ['ru', [0, 319, 2], '2\u{A0}закрытые · 0 из 319\u{A0}открытых · Сбросить'],
-    ['ru', [0, 319, 5], '5\u{A0}закрытых · 0 из 319\u{A0}открытых · Сбросить'],
-    ['ru', [0, 319, 21], '21\u{A0}закрытая · 0 из 319\u{A0}открытых · Сбросить'],
+    ['en', [0, 319, 1], '1 closed · 0 of 319 open Reset'],
+    ['en', [0, 319, 3], '3 closed · 0 of 319 open Reset'],
+    ['ru', [0, 319, 1], '1\u{A0}закрытая · 0 из 319\u{A0}открытых Сбросить'],
+    ['ru', [0, 319, 2], '2\u{A0}закрытые · 0 из 319\u{A0}открытых Сбросить'],
+    ['ru', [0, 319, 5], '5\u{A0}закрытых · 0 из 319\u{A0}открытых Сбросить'],
+    ['ru', [0, 319, 21], '21\u{A0}закрытая · 0 из 319\u{A0}открытых Сбросить'],
     // Nothing let through is a number too, not the open count it is out of.
-    ['en', [0, 319, 0], '0 of 319 open · Reset'],
-    ['ru', [0, 319, 0], '0 из 319\u{A0}открытых · Сбросить'],
+    ['en', [0, 319, 0], '0 of 319 open Reset'],
+    ['ru', [0, 319, 0], '0 из 319\u{A0}открытых Сбросить'],
     // The word agrees with the open count it follows, not with what matched.
-    ['ru', [2, 21, 0], '2 из 21\u{A0}открытой · Сбросить'],
+    ['ru', [2, 21, 0], '2 из 21\u{A0}открытой Сбросить'],
   ] as const)(
     'answers the filter (%s, %j: let through, open, closed let through)',
     (locale, [matchedOpen, open, matchedClosed], line) => {
@@ -282,10 +282,10 @@ describe('the work bar', () => {
   )
 
   it.each([
-    ['en', { period: 'today' }, [0, 0], 'Closed 0 · Reset'],
-    ['ru', { period: 'week' }, [0, 3], 'Закрыто 3 · Сбросить'],
-    ['ru', { period: 'today', event: 'created' }, [0, 0], 'Создано 0 · Сбросить'],
-    ['en', { period: 'week', event: 'created' }, [2, 1], 'Created 3 · Reset'],
+    ['en', { period: 'today' }, [0, 0], 'Closed 0 Reset'],
+    ['ru', { period: 'week' }, [0, 3], 'Закрыто 3 Сбросить'],
+    ['ru', { period: 'today', event: 'created' }, [0, 0], 'Создано 0 Сбросить'],
+    ['en', { period: 'week', event: 'created' }, [2, 1], 'Created 3 Reset'],
   ] as const)(
     'counts the selected date event in %s even with no matches (%j)',
     (locale, closed, [matchedOpen, matchedClosed], expected) => {

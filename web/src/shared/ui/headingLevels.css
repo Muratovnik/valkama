@@ -3,7 +3,7 @@
  * the type scale as its own scoped style (DESIGN.md, System rules): a section at the reading size,
  * 600; a group at the interface size, 600; a block at the interface size, 500. Three sizes hold
  * five levels, so size and weight together say the level, and no heading is as strong as the one
- * over it. The name of the screen over them, at 18px, is the context bar's, and the label over a
+ * over it. The name of an open object over them, at 18px, is its header's, and the label over a
  * block's lines belongs to the block that writes it.
  *
  * `SectionHeading` heads a section or a group anywhere, and the Analytics panel's `PanelLevel`

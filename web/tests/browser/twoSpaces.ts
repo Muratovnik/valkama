@@ -19,7 +19,8 @@ import {
   spaceScope,
 } from './planningFixtures.ts'
 import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
-import { boardScope, openBoardScope, visibleWorkspace } from './workspacePage.ts'
+import { boardScope, openBoardScope } from './workspacePage.ts'
+import type { ScopeTrigger } from './workspacePage.ts'
 
 export const SECOND_KEY = 'NEXT'
 export const SECOND_TITLE = 'Second space'
@@ -94,8 +95,8 @@ export const firstSpace = (state?: Record<string, string | boolean>) =>
   serializePlatformRoute({ module_id: 'planning', scope: spaceScope, state })
 
 /** Choose a place in the shell's space choice, by its name or key. */
-export async function chooseScope(page: Page, name: string, from: 'board' | 'bar' = 'board') {
-  const host = from === 'board' ? await openBoardScope(page) : visibleWorkspace(page)
+export async function chooseScope(page: Page, name: string, from: ScopeTrigger = 'board') {
+  const host = await openBoardScope(page, from)
   await host.locator('[data-scope-choice="space"] [role="combobox"]').click()
   await page.getByRole('option', { name: new RegExp(name, 'u') }).click()
 }

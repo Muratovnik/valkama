@@ -1,6 +1,6 @@
 /**
  * The grid of columns the Analytics page stands on, in the real app in Russian, at the window
- * sizes it is used at: the module's name over the page, the bar's first control and the edge of
+ * sizes it is used at: the bar's first control, the choice of the space, and the edge of
  * the chosen entry of the rail on one left line; the bar and the panel ending on one right edge;
  * and the rail as wide as its entries need, so no section's name is cut, with the panel beside it
  * 640 pixels or more wherever the two stand side by side. The rail keeps its scrollbar's room
@@ -52,7 +52,7 @@ const lines = (page: Page) =>
       .map((part) => shown(part))
       .find((found) => found && found.width > 0)
     return {
-      heading: box('.module-title')?.left,
+      scope: box('[data-scope-choice="section"]')?.left,
       first: period?.getBoundingClientRect().left,
       firstEnd: period?.getBoundingClientRect().right,
       entry: box('.analytics-rail-entry[aria-current="page"]')?.left,
@@ -129,7 +129,7 @@ const GRID_CASES = [
 ]
 
 for (const { width, height, by } of GRID_CASES)
-  test(`at ${width}×${height} the heading, the bar and the rail stand on one grid for ${by}`, async ({
+  test(`at ${width}×${height} the bar and the rail stand on one grid for ${by}`, async ({
     page,
   }, info) => {
     await serve(page, EVERY_DIMENSION)
@@ -139,12 +139,8 @@ for (const { width, height, by } of GRID_CASES)
     await record(info, `analytics lines ${width}x${height}`, { ...measured, cut })
 
     expect(
-      off(measured.first, measured.heading),
-      "the bar's first control off the heading's line",
-    ).toBeLessThanOrEqual(1)
-    expect(
-      off(measured.entry, measured.heading),
-      "the chosen entry's box off the heading's line",
+      off(measured.entry, measured.scope),
+      "the chosen entry's box off the line of the bar's first control",
     ).toBeLessThanOrEqual(1)
     const inset = (measured.entryText ?? Number.NaN) - (measured.entry ?? Number.NaN)
     const otherInset = (measured.otherText ?? Number.NaN) - (measured.otherEntry ?? Number.NaN)

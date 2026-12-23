@@ -86,13 +86,14 @@ spacing:
   panel: "16px"
   section: "36px"
   page-gutter: "clamp(20px, 2.5vw, 32px)"
+  page-inset: "20px"
   reading-line: "64ch"
   properties-column: "360px"
   column-gutter: "24px"
   control-height: "36px"
   control-inline: "28px"
   control-target: "44px"
-  nav-expanded: "260px"
+  nav-expanded: "272px"
   nav-collapsed: "64px"
   inspector-default: "620px"
 ---
@@ -138,7 +139,7 @@ and only fades the end of a strip that scrolls on past it.
 
 ## System rules
 
-- Navigation starts as a 260px rail on wide windows. A narrow window has a
+- Navigation starts as a 272px rail on wide windows. A narrow window has a
   labelled top bar that opens the destinations and live queue separately.
 - Spacing stays on the four-pixel grid: label/value gaps are 8px, heading/content
   gaps are 12px and panel spacing is 16px. What a module lays out stands at four
@@ -149,23 +150,28 @@ and only fades the end of a strip that scrolls on past it.
   is the same whichever view each block shows: the day chart stood 16px under a ring, whose
   drawing reaches its block's foot, and its heading read as stuck to it. A heading says
   its level before it is read, by its size and weight together, the same in every module:
-  the screen's or the open object's name is 18px at 600, a section 15px at 600, a group
+  the open object's name is 18px at 600, a section 15px at 600, a group
   13px at 600, a block 13px at 500, and a label over a block's lines takes the quieter
   ink — so no heading is as strong as the one over it. Everything on a line of a
   heading's row shares one centre line — the heading, an icon-only control, a text button, a
   switch. In particular, the actions menu stays centred beside the quota account name
   even when the name wraps. With no group level, an account of the quota stood
   16px from the next like any block, under a heading as large as its section's,
-  and six accounts ran together into one 4279px list. A module keeps
-  `--size-page-gutter` from the panel edge. Density comes from alignment and
+  and six accounts ran together into one 4279px list. What a module shows starts
+  `--size-page-inset` from the panel's edge, 20px, and 12px in a panel up to 586px wide: a phone's,
+  or half of a pair. The token is the one owner of that edge, so the board, the overview, the
+  reports, the settings and «Needs my answer» all start on one line, and a window however wide
+  leaves them on it: each module's own number had put «Needs my answer» 4px to the left of the
+  rest, and a page centred in a wide window started nowhere the others did. At its other side a
+  module keeps `--size-page-gutter`. Density comes from alignment and
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
   read as one blur rather than scanned.
-- The tab names the board. The context bar names other modules. Avoid repeating the
-  same title or introductory copy merely to fill space. A line under the name
-  earns its place only by stating a fact the reader acts on; every module once
-  carried a sentence describing what the module is, which the rail and the
-  screen already said, and it took a second row of the header for it.
+- The tab names a section, a board included, and nothing in the section says that name again: a
+  heading of the first level carries it for a screen reader alone. The rail, the tab and then a
+  title in a bar of its own said «Analytics» three times and took a row of the screen for it.
+  A card is an open object and says its own name, at 18px. Avoid introductory copy that
+  merely fills space: every module once carried a sentence describing what the module is.
 - A permanent explanation is not placed. A paragraph that stands over a section
   saying what it holds or what its search searches is read once and then pushes
   the content down on every visit; a card's History, Executions and their intro
@@ -175,7 +181,7 @@ and only fades the end of a strip that scrolls on past it.
   a `detail` hint on the control. A field's own hint under it (`VField`) is part
   of that field, not a paragraph over a section.
 - The shell has two zones and they must read as two. The chrome — the
-  navigation rail and the context bar — is the dark backing of the whole
+  navigation rail and the row of tabs — is the dark backing of the whole
   window, and the workspace is a lighter panel lying on it. Two adjacent zones
   separated only by a sub-threshold delta collapse into one dark mass, which
   this palette has now managed three times: `#0d0d0d`/`#121212`, after the
@@ -206,11 +212,11 @@ and only fades the end of a strip that scrolls on past it.
   tokens must stay on the same chosen branch, since a mismatched hover would
   make a seam one state deeper.
 - The chrome is one ground with a corner in it, painted from one token. The
-  rail and the context bar drew from two, so the corner where they meet had a
+  rail and the bar over the panel drew from two, so the corner where they meet had a
   seam and the header read as a third zone; the same test pins both to
   `--color-navigation`.
 - The workspace panel is the only element that breaks out of the chrome, and it
-  does so at one corner: the top-left, where the rail and the context bar hand
+  does so at one corner: the top-left, where the rail and the row of tabs hand
   over, at `--radius-shell`. The tone step between the two zones is the whole
   boundary — the corner drew a hairline on its two edges once, which was a
   second divider on a boundary the tone had already divided. Its other three
@@ -225,7 +231,7 @@ and only fades the end of a strip that scrolls on past it.
 
   | Rung | Token | Value | Contrast to what it lies on | What stands there |
   | --- | --- | --- | --- | --- |
-  | chrome | `--color-navigation` | `#030405` | — | the rail and the context bar |
+  | chrome | `--color-navigation` | `#030405` | — | the rail and the row of tabs |
   | workspace panel | `--color-canvas` | `#181818` | 1.16 on the chrome | the module panel |
   | ground | `--color-surface` | `#252525` | 1.16 on the panel | a lane, a list, a table, a drawer |
   | sheet | `--color-surface-sheet` | `#333333` | 1.21 on its lane | a card, a panel lying on a ground |
@@ -558,7 +564,7 @@ and only fades the end of a strip that scrolls on past it.
 
   | Role | Size/leading, weight | What it is for |
   |---|---|---|
-  | `title` | 18/24, 600 | the name of the screen or of the open object |
+  | `title` | 18/24, 600 | the name of the open object |
   | `heading` | 15/24, 600 | a section inside a card, a report or a document; a leading figure |
   | `reading` | 15/24, 400 | text a person reads or writes at length |
   | `label` | 13/20, 600 | a group inside a section, a label over lines |
@@ -599,9 +605,9 @@ and only fades the end of a strip that scrolls on past it.
   too: `var(--text-secondary-size, 0.75rem)` spelled 12px behind a token that
   was never missing.
 - Layout asks its container how much room there is, never the window. The rail
-  is 260px or 64px depending on a state the viewport knows nothing about, the
+  is 272px or 64px depending on a state the viewport knows nothing about, the
   inspector's width is dragged by the operator, and a dialog stops growing at
-  640px — so a viewport threshold names the wrong box by up to 196px in the
+  640px — so a viewport threshold names the wrong box by up to 208px in the
   shell, and a dialog was rearranging its fields on news about the monitor.
   Named containers: `main` right of the rail, `workspace` for the module panel,
   `overlay` for a dialog, drawer or inspector, plus `nav`, `card`,
@@ -652,8 +658,8 @@ and only fades the end of a strip that scrolls on past it.
   look like a log file.
 - Text has three sizes. 13px is the interface: lists, tiles, tables, controls, labels and
   code. 15px is reading and writing, and the headings inside a card or a report. 18px is
-  the name of the screen or of the open object, once on a screen; where a module says its
-  name in the tab instead — a board, a phone's module — nothing stands at 18px. The three
+  the name of the open object, once on a screen; a section says its name in its tab, so
+  nothing in a section stands at 18px. The three
   stand 15 to 20% apart, which the eye tells apart; the six before them, 12, 13, 14, 15, 16
   and 18px, stood 7% apart where they met, and a screen of them read as one size drawn
   unevenly. Everything between two sizes is said by weight, by the three text tones and by
@@ -726,7 +732,7 @@ and only fades the end of a strip that scrolls on past it.
   entries. A switch of space on a two-megabyte board reads in about 170–200 ms, which
   the 500 ms delay also covers with room to spare.
 - Before the application mounts, `web/index.html` draws the shell's chrome and nothing
-  else: the rail with its mark and the outline of its first entries, the context bar and
+  else: the rail with its mark and the outline of its first entries, the row of tabs and
   the workspace panel, each where the shell draws it, so the shell takes its place
   without a jump and a slow bundle never leaves the bare ground on screen. The desktop
   window's starting page draws the same chrome while it finds the server. After one
@@ -935,8 +941,10 @@ replaces the scope picker. Keep its page heading visible in compact layouts and
 available to screen readers at every width. Offer creation once above the cards.
 The board opens both labelled scope choices from «Space and project» beside its filter.
 In a narrow pane the space key and arrow identify that button. Place the available
-space actions below the choices and separate creation from configuration. Other views
-keep them at the end of the context bar. The first
+space actions below the choices and separate creation from configuration. A report opens the
+same choices from the first control of its bar and Participation from the row of its sections;
+there the button says the space chosen, and the dialog has actions only for a space it can act
+on. The first
 is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
 every space with its work count and projects. Put spaces awaiting an answer
 first, then the remaining spaces with work in progress. Keep directory order
@@ -951,15 +959,16 @@ open the board. Under the key a card says when a card of its board last changed;
 and one without figures say nothing there.
 A space without these figures shows «—» and explains why. An
 earlier build wrote its store, which is «No data», or its store could not be read.
-Align the status rows across cards and give every card the height of the fullest one
-at rest. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
+Align the status rows across cards and give every card the height of the fullest one of its row
+at rest: at the height of the fullest of all, a row of quiet spaces held empty lines in every
+card. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
 the others keep the height they rest at, and only the rows below move down. Show up to four project
 names on separate lines. For longer lists open all projects in a dialog.
 Each project opens the board narrowed to that project. Give the state labels
 the same starting edge as the space name, with the hover fill extending past it.
 The full-width «Open space» at the foot opens
 the board or resumes its existing tab. Its accessible name includes the space key.
-The second choice in the bar appears only in
+The second choice appears only in
 a space with more than one project to choose, and an address that
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
 come first. Each external project names its source space, for example «From SIDE».
@@ -1051,8 +1060,8 @@ creates a second one. After a save the shell follows the space: into a new one, 
 key, and to «All spaces» from a removed one. Where the dialog is under 520px wide a project's
 folder goes under its name.
 
-The chrome says only what it has read. Until the module list names the module, the
-context bar's title stands empty on its line; until the spaces are read and the
+The chrome says only what it has read. Until the module list names the module, its
+title stands empty; until the spaces are read and the
 place a launch comes back to is restored, the space choice keeps its box and paints
 nothing, and the rail marks no entry as current. At launch it once said the module's id,
 then «Global» and «Work» as current, and then wherever the app actually came back to.
@@ -1195,7 +1204,9 @@ drawer is resized by: dragged, or stepped 16px by the arrow keys, Home and End t
 its narrowest and widest. During a drag, a line follows the pointer within those limits.
 Reflow the panes once on release so a long conversation stays still. Escape cancels the
 drag. Folding and unfolding at the edge take effect immediately.
-The expanded rail starts at 260px, goes no narrower than
+The expanded rail starts at 272px, the width at which a row's state and time stand whole in
+Russian («ждёт вас · причина неизвестна», «нет признаков работы · 42 мин»): at 260px each lost
+its end by a letter. It goes no narrower than
 200px and no wider than 480px or than leaves the workspace 500px. Dragging
 past the lower limit folds the rail to 64px. Enter on the splitter or the
 button at the foot toggles that icon strip. Remember both the folded state
@@ -1228,7 +1239,8 @@ drops the offer. The return takes back only what the pass set. A priority somebo
 a label whose return would accept the task or has no room, and a task that is gone stay as they are,
 each named with its reason; a write whose answer never came is offered again (`useBulkPass`).
 On the narrow Work bar the current view keeps its name. The bulk edit
-button keeps its icon and hint so Reset fits beside the count. If the context and
+button keeps its icon and hint so Reset fits beside the count. Air parts Reset from the count,
+not a dot, which stood loose at the end of the line. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
 
@@ -1295,7 +1307,7 @@ item or the folder for a session with a title of its own. A session names its fo
 that is not the main project of its space, since there it repeats the space. The line never
 wraps. What does not fit gives way whole, so a duration never parts from its unit: first where
 the row belongs, cut and then gone, then the agents, then the number, then how long. The state
-goes last, and only an ellipsis cuts it: at 260px none but the longest does, at 200px two. The
+goes last, and only an ellipsis cuts it: at 272px none but the longest does, at 200px two. The
 hint on the line says all of it while any part is out of sight. How long is the largest whole
 unit («N мин», «N ч», «N дн.») or nothing under a minute; it counts from the session's `since`
 and moves on once a minute, from one clock for the whole list. Time passing never changes the
@@ -2702,7 +2714,11 @@ from another space whose native state has no column remain reachable above the
 board, named with that space and state. Count them there only. They neither create
 an empty lane nor add to a project's lane total. Open them in their own space in the same
 store and preserve the source tab's filter. A column's live count says how many tasks agents are
-working on; several agents on one task still count as one task.
+working on; several agents on one task still count as one task. It is short, «Agents: 1»,
+or «Agents: ?» while nothing tells, on the
+line of the state and its total, with the sentence in its hint, so the tiles of every lane start
+on one line: «Agents working on: 1» took a second line of the head and started its lane lower
+than the rest. A column is never under 268px, which keeps four of them beside the rail at 1440px.
 A goal's progress, lane state, and active work share the same semantic palette.
 Aggregate activity under a goal belongs to its lane's head, including its compact state,
 and to its frame on the graph, where it is the one sign of work moving
@@ -2755,8 +2771,14 @@ its whole words laid over them while they cut it (Hints), while the pointer rest
 on its lines rather than anywhere on the sheet, and on the focus a key brings it,
 then the labels on one line — as many whole ones as it holds, up to three, then
 a button naming the remaining labels («2 more labels»). It reveals the complete
-set in place, even for one label too long for the line. The holder and the
-steps follow when present. Only open items show steps. The holder is
+set in place, even for one label too long for the line. The last line holds three facts at
+once: the time of the last activity at its start, and at its end the holder and the steps, each
+when present, so the steps of a lane's tiles stand under each other. None of them is left out
+for room. The time gives way first: «назад» goes whole, then its words end in an ellipsis, with
+the whole of it in its hint and in its name; the holder's sign and the steps keep their size. A
+time, a holder and steps each on a line of their own made a tile 156 or 176px tall, often with
+«2/3» alone on the last, and a lane at 1600×1000 showed three or four whole ones; a tile that
+says all it can is 140px, and five stand whole. Only open items show steps. The holder is
 its executor: the glyph of the client whose session holds the item — Claude's,
 Codex's, a client's for any other — and after it what that session is doing, as the
 session's sign (`SessionSign`) the side panel draws, at the client glyph's 14px and on its
@@ -4608,10 +4630,13 @@ no longer fit, show the selected pane and keep the other's position. Closing the
 returns to the same conversation. Keep addresses, session identifiers and draft text out of
 the pane's browser history entry.
 
+A tab is as wide as its label. A strip short of room narrows a long label's tab first, to 14rem
+at the least, and it ends in an ellipsis with the whole words in its hint. Held at 14rem from
+the start, «Analytics · AW» stood beside 90px of nothing.
 The board tab identifies its space in both single and split views. Keep one space
 and project button beside the filter. Its dialog offers the usual selectors, actions
-on the selected space and a separate way to create a space. Keep the context bar
-available on pages without board tools.
+on the selected space and a separate way to create a space. A page without board tools keeps
+that button in its own bar.
 
 ### Analytics
 
@@ -4619,7 +4644,7 @@ Analytics is a monitor of what agent work spent, and it fills the window: a bar 
 and a panel. Nothing in it moves under the pointer or when an answer arrives; a hint lies over
 the page and shifts nothing, and a part that has nothing to say yet keeps the room it will need.
 
-Usage figures follow the scope selected in the context bar. In a space they include
+Usage figures follow the scope selected at the start of the bar. In a space they include
 work on items the board holds, its own and items of other spaces that name its projects,
 and the work on no item whose session stands in one of its projects; a project chosen there
 narrows it as it narrows the board, and «All spaces» reads every space of the store this
@@ -4687,13 +4712,13 @@ heading move with the panel and shake behind the rows.
 Analytics, Agent decisions and Volumes share a short-pane layout. A pane can
 run out of room when filters wrap or when the workspace splits vertically.
 If the space below the filters cannot hold the headings, a readable row and
-the totals, scroll from the context and filters through the results in one
+the totals, scroll from the filters through the results in one
 column. Sorting and totals then travel with the rows. Wide tables still
 scroll sideways. Keep the focused item in view as the pane changes height
 and leave the neighbouring pane in place.
 
 The bar, the rail and the panel share the page's outer grid. The edge of the rail's entry
-boxes, the bar's first control and the page's heading share one left line. Entry names sit
+boxes and the bar's first control share one left line. Entry names sit
 inside their boxes. Within the bar, the filters follow the period controls when they share a
 row. The bar and the panel end on one right edge. Each part
 kept an inset of its own, which put four left edges within 20px — the chosen entry's box, the
@@ -4705,8 +4730,15 @@ keeps its scrollbar's room too, out of its end inset, so what it holds ends on t
 whether it scrolls or not; with the room taken only while it scrolled, a section ended 10px
 short of the bar.
 
-The bar holds the period, filters, data freshness and the
-refresh icon. The context bar identifies the space and optional project. Each section
+The bar is the only one over the page, in Analytics, Agent decisions and Volumes alike. It
+holds the space and optional project, the period, filters, data freshness and the
+refresh icon. The space stood in a bar of its own over this one, under the section's name said a
+third time, and the figures started 60px lower. Its button says the scope, «MAIN · Alpha», cut
+at 18rem with the whole in its hint; a bar up to 88rem wide says the key alone, «MAIN», or «All»
+at the top. Only the bar's width decides that, not the fitting of the line, so the periods stand
+where they stood when one of them is chosen. In a bar up to 44rem wide the button has the row
+over the periods to itself and says the scope whole again. The bar keeps the button's room before it comes, and neither choosing a
+space nor a refresh moves the page under the bar. Each section
 retains its scope for screen readers. Section help explains provisional figures for
 running sessions. Quotas belong to the account regardless of the project filter.
 
@@ -4736,7 +4768,7 @@ height nor the place of any other control. Fitted for the bar as it stood, a fai
 «Add filter» 260px and the age as far, gave up the failure's own words beside a span of days
 at 1440px, and
 turned a line of 1280px into two rows that moved the panel. Beside a span of days, in Russian,
-the line needs a 1390px window, the filter's field taking 30px more than the button it replaced;
+the line needs a 1460px window, the space beside the periods taking 70px of it;
 at 1108px «Refresh» ran 188px past the bar's end, and pressing it
 scrolled the bar sideways. There, choosing such a span moves the panel down by the second row:
 one line wherever it fits was chosen over a bar of one height for every period.
@@ -4746,13 +4778,13 @@ the reader's own period at the start of the second row and the
 freshness with the refresh at its end. One row cannot hold them there: at 1024px the line is
 about 712px, and the periods and two date fields alone take 693px of it in Russian. Standing
 beside the periods, the ends pushed the filters and then the freshness onto a third row, and the
-panel moved down 44px when a span of days was chosen. On a phone the bar is two rows: the periods
-across the whole first row, wrapping onto more lines of their track where one has no room for
+panel moved down 44px when a span of days was chosen. On a phone the bar is the space's row and two
+under it: the periods across the whole first of them, wrapping onto more lines of their track where one has no room for
 them, in columns of one width, as every wrapped row of segments does (Segmented choice); then the
 filter, a failure, the freshness and the refresh; with a filter set, the chips' row right under
 them, before the reader's own days. Each wrapped line sharing its own room, the breaks
 of two lines missed each other: at 390px Analytics' five periods stood three over two.
-The reader's own days take a third row once chosen, which moves the panel down by it. The periods
+The reader's own days take a row more once chosen, which moves the panel down by it. The periods
 scrolled sideways beside the freshness, opening with «Now» cut and «Custom» past the edge, and a row
 held for the reader's own days under every other period stood as an empty band of 72px over the
 panel; the period bar of Agent decisions and Volumes is the same bar. On the narrowest phone, a
@@ -5505,11 +5537,10 @@ participation point let an agent take without asking, and the work it took up by
 By default it stands beside Analytics in the rail's Understand group. A bar and one table
 fill the window.
 
-Its scope is the context bar's, as on every page that reads a space: a space, a project of it
+Its scope is chosen in its bar, as on every page that reads a space: a space, a project of it
 or every space in the main store, where decisions are recorded. As in Analytics, an attached
 space has no report. A decision links to the event on its card in the same store.
-The page has no choice of space or project of its own, so the scope
-is chosen once and a page never disagrees with the bar over it.
+The shell draws that choice in the bar's first place, so it is one choice on every page.
 
 Its own filters are the period, the group of decisions and their kind. The bar is the period strip
 Analytics stands on: today, this week, the past four weeks or days of the reader's own, chosen in
@@ -5581,9 +5612,9 @@ spent only as the sum its rows carry. By default it stands in the rail's Underst
 beside Analytics and Agent decisions. It fills the window with a fixed bar above a scrolling
 panel of sections. In a short pane the bar scrolls with the sections as in Analytics.
 
-Choose a space in the main store, one of its projects or all spaces in the context bar.
+Choose a space in the main store, one of its projects or all spaces at the start of the bar.
 For a space in an attached store, explain where to see the combined counts before
-requesting any data for that space. Every space at the top is every space the bar's picker offers, those of
+requesting any data for that space. Every space at the top is every space that choice offers, those of
 attached stores too: the eight categories and «Waiting for me» count them all, as the
 portfolio's cards count each of them. What only this service writes — what work spent, the
 owner's decisions and the commits — is counted in its own store alone, so the goals, the work
@@ -5650,9 +5681,9 @@ number counts by, so a question on a goal or a stage is never among them; at the
 the selected kinds and labels narrow every space's questions the same way, an attached store's as the
 number counts them. A line under its tabs says the scope
 and the filter («…, only on tasks of kind Bug with the label ui»), and a chip before it
-names the space, the project after it by the name the context bar gives it, and then the kinds
-and labels («Main · Alpha app · Bug · ui», at the top «Bug · ui»). A project the bar does
-not offer in the space is named by its id, as the bar names it. Removing the chip lists every
+names the space, the project after it by the name the scope choice gives it, and then the kinds
+and labels («Main · Alpha app · Bug · ui», at the top «Bug · ui»). A project that choice does
+not offer in the space is named by its id, as it names it. Removing the chip lists every
 space's questions again, with no filter. At the top with no kind or label it lists every
 space's, with no chip. The rail's count stays every space's while the list is narrowed, and the
 rail opens it on every space's.
@@ -5809,7 +5840,7 @@ inside its own frame, the model's name staying beside its prices.
 
 Participation, the tab before Diagnostics, says at which points an agent's
 decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and
-«Пространство MAIN» («Space MAIN»), the space chosen in the context bar, which it starts on;
+«Пространство MAIN» («Space MAIN»), the space chosen beside the sections, which it starts on;
 with all spaces chosen there it has the shared segment alone and a line under it saying a
 space is chosen at the top, not by a second choice of space on the page. Under it stand the
 set, then the groups «Кто решает» («Who decides»), a row per point with «Агент | Человек»

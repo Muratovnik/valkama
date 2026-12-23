@@ -4,12 +4,12 @@ import type { Ref } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 
 /**
- * The height the cards of a grid rest at, held while one of them is unfolded.
+ * The height each card of a grid rests at, held while one of them is unfolded.
  *
- * Every card stands as tall as the tallest, which rows of one shared height give by themselves.
- * What a card unfolds counted into that height too, so opening one stretched every card on the
- * page. While any is open the grid therefore keeps the height it had closed as each card's least
- * (`--card-rest-height`) and leaves its rows to their content, and only the open card grows.
+ * A card stands as tall as the tallest of its row, which the grid gives by itself. What a card
+ * unfolds counted into that height too, so opening one stretched its neighbours. While any is
+ * open each card therefore keeps the height it had closed as its least (`--card-rest-height`),
+ * and only the open card grows.
  *
  * The height is measured with what is unfolded taken out (`data-measuring`), again whenever the
  * grid's width or its cards change, in one pass before the page is drawn.
@@ -20,12 +20,14 @@ export function useRestingCards(grid: Ref<HTMLElement | null>, cards: () => unkn
   function measure() {
     const element = grid.value
     if (!element) return
-    element.style.removeProperty('--card-rest-height')
+    const resting = [...element.children] as HTMLElement[]
+    for (const card of resting) card.style.removeProperty('--card-rest-height')
     if (!open.value.size) return
     element.dataset.measuring = ''
-    const height = element.firstElementChild?.getBoundingClientRect().height ?? 0
+    const heights = resting.map((card) => card.getBoundingClientRect().height)
     delete element.dataset.measuring
-    element.style.setProperty('--card-rest-height', `${height}px`)
+    for (const [index, card] of resting.entries())
+      card.style.setProperty('--card-rest-height', `${heights[index]}px`)
   }
 
   function setOpen(card: string, opened: boolean) {

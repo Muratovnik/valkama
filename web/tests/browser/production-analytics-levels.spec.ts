@@ -230,7 +230,7 @@ const rankOf = (tag: string) => Number(tag.slice(1))
 async function outline(page: Page) {
   const read = await page.evaluate(() => {
     const HEADING = ':is(h1, h2, h3, h4, h5, h6)'
-    const moduleName = document.querySelector(`.context-bar ${HEADING}`)
+    const moduleName = document.querySelector('[data-section-name]')
     const enclosing = (heading: Element) => {
       let level = heading.parentElement?.closest('[data-level]')
       while (level) {

@@ -1,7 +1,7 @@
 /**
  * Where a heading of the Analytics panel stands in the document's outline: one under the nearest
  * level around it that has a heading of its own, so the outline follows how the levels nest. The
- * panel stands under the module's name, the context bar's `h1`: a section is an `h2`, a group in
+ * panel stands under the section's name, its tab panel's `h1`: a section is an `h2`, a group in
  * it an `h3`, a block an `h3` under its section or an `h4` under its group, and a heading inside a
  * block one under the block's. A level with no heading adds no step. The size is not this: it is
  * the level's (`headingLevels.css`).

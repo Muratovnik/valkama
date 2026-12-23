@@ -367,7 +367,7 @@ defineExpose({ drawTo, readingOrder, reveal })
    the bar's width; the container stays for the fallback and the narrow wrap. */
 .work-item-lanes {
   --column-count: 1;
-  --column-width: minmax(272px, 1fr);
+  --column-width: minmax(268px, 1fr);
 
   /* What a lane heading is held to until the scroller has been measured. */
   --board-visible-width: 100cqi;

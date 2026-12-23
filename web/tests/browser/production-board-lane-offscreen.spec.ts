@@ -22,7 +22,8 @@ test.use({ locale: 'ru-RU' })
 
 /**
  * The board opened `from` px wide with every lane laid out once and back at its top, then
- * narrowed to 390 with some lanes out of sight, skipped. Collects what the page reports as errors.
+ * narrowed to 390 with some lanes out of sight, skipped. It opens in a window low enough that the
+ * last lanes lie past the room the browser lays out ahead. Collects what the page reports as errors.
  */
 async function narrowedWithLanesAway(page: Page, from: number) {
   await page.addInitScript(() => {
@@ -30,7 +31,7 @@ async function narrowedWithLanesAway(page: Page, from: number) {
     Object.assign(window, { reports })
     window.addEventListener('error', ({ message }) => reports.push(`${innerWidth}px: ${message}`))
   })
-  await page.setViewportSize({ width: from, height: 420 })
+  await page.setViewportSize({ width: from, height: 320 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await installBackend(page)
   await serve(page)

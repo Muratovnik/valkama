@@ -205,13 +205,6 @@
   }
 }
 
-/* Beside a state, whose word is trimmed to its letters and centred (`SemanticState`), the line of
-   a glyph alone is trimmed as well: a whole line centred in the run put its capitals a quarter
-   of a pixel lower than the state's. */
-.facet-marks[data-surface='finder'] > .facet-mark.glyph-alone {
-  text-box: trim-both cap alphabetic;
-}
-
 /* The one place a mark's glyph is set in its line: its middle on the middle of the
    line's capitals (`--size-text-middle`), which puts its foot half its 14px
    (`drawMarks`) below there. `vertical-align: middle` centred it on the lowercase

@@ -338,13 +338,6 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   }
 }
 
-/* In a narrow workspace panel a card starts where the sections do there. */
-@container main (width <= 586px) {
-  .drawer-frame {
-    --size-page-inset: var(--space-3);
-  }
-}
-
 /* One height whatever it shows. The identity may run under the action's cell, which
    stands empty while the identity is in sight: the title stops short of that cell
    from the start, so the action arrives without cutting a word it had already shown. */

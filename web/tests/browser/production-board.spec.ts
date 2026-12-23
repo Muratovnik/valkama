@@ -33,10 +33,10 @@ import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 import { chooseGrouping, selectView } from './workspacePage.ts'
 
-for (const [width, oneRow, activityPosition] of [
-  [1440, true, 'beside'],
-  [1024, true, 'beside'],
-  [390, false, 'beside'],
+for (const [width, oneRow] of [
+  [1440, true],
+  [1024, true],
+  [390, false],
 ] as const) {
   test(`the board reads by goal at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 })
@@ -49,8 +49,7 @@ for (const [width, oneRow, activityPosition] of [
     await expectColumnActivity(active, {
       state: 'In progress',
       count: '3',
-      label: 'Activity unknown',
-      position: activityPosition,
+      label: 'Agents: ?',
     })
     await expect(lanes.locator('.lane-reference')).toHaveText(['MAIN-401', 'MAIN-410', 'MAIN-420'])
     await expect(lanes.nth(3)).toHaveAttribute('aria-label', 'No goal')
@@ -407,7 +406,7 @@ test('a lane names the work it holds out of sight and keeps its heading while it
   const backlog = goal.locator('.lane-cell[data-state="backlog"]')
   await backlog.evaluate((cell) => {
     const lanes = cell.closest('.work-item-lanes') as HTMLElement
-    lanes.scrollTop += cell.getBoundingClientRect().top - lanes.getBoundingClientRect().top + 60
+    lanes.scrollTop += cell.getBoundingClientRect().top - lanes.getBoundingClientRect().top + 40
   })
   const [head, states, body] = await Promise.all([
     goal.locator('.lane-head').boundingBox(),

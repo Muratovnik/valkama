@@ -65,7 +65,7 @@ function sampleChrome() {
       scope:
         document.querySelector('[data-scope-choice="board"]')?.getAttribute('aria-description') ??
         words(document.querySelector('.operating-scope [role="combobox"]')),
-      title: words(document.querySelector('.context-bar .module-title')),
+      title: words(document.querySelector(':is(.context-bar .module-title, [data-section-name])')),
     }
     const key = JSON.stringify(next)
     if (key === last) return
@@ -139,8 +139,8 @@ async function launch(
   await streams.live(busyFrame())
   await expect(page.locator('.nav-work-list .nav-row').first()).toBeVisible()
   if (scope === null) {
-    await expect(page.locator('.context-bar .module-title')).toHaveText(/\S/u)
-    await expect(page.locator('[data-scope-choice="space"]')).toHaveCount(0)
+    await expect(page.locator('[data-section-name]')).toHaveText(/\S/u)
+    await expect(page.locator('[data-scope-choice]')).toHaveCount(0)
   } else {
     await expect(boardScope(page)).toHaveAccessibleDescription(scope)
     await expect(

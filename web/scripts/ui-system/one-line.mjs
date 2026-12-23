@@ -37,6 +37,10 @@ const OWN_RULES = new Set(['.one-line', '.trimmed-word'])
  */
 export const ONE_LINE_COPIES = new Map([
   [
+    'entities/work-item/components/WorkItemTiming.vue .in-line .timing-words',
+    'the time on a line of facts may wrap, so that «ago» goes whole under the line before the time itself is cut; it carries the clipped hint of its whole words',
+  ],
+  [
     'widgets/app-nav/components/NavWorkDetail.vue .detail-rest &::before',
     'an unseen measure of no height: it asks for the width the state and its time take whole, which decides whether the number stands beside them, so no reader sees it cut',
   ],
