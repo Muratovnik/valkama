@@ -1475,6 +1475,7 @@ def _judge(
             )
             browser_whole = browser_whole or key[0] == BROWSER
     decided: dict[tuple[object, ...], Link] = {}
+    # Failures a later run of the same record answered: the code did not change between them.
     replaced: list[str] = []
     failed_keys = {key for _, entry, key, change in plain if change is None and entry["exit"]}
     for link, entry, key, touched in plain:
@@ -1482,15 +1483,19 @@ def _judge(
             continue
         if entry["exit"] != 0:
             program = _launcher(link, entry)
-            if program is not None and any(
-                candidate == key
+            passes = [
+                source
+                for source, other, candidate, change in plain
+                if program is not None
+                and candidate == key
                 and change is None
                 and other["exit"] == 0
                 and _launcher(source, other) == program
                 and _later(source, other, link, entry)
-                for source, other, candidate, change in plain
-            ):
-                replaced.append(f"{entry['name']} exit={entry['exit']}")
+            ]
+            if passes:
+                if any(source is link for source in passes):
+                    replaced.append(f"{entry['name']} exit={entry['exit']}")
                 continue
         elif key not in failed_keys and decided.setdefault(key, link) is not link:
             continue
@@ -1523,7 +1528,7 @@ def _judge(
                     continue
             else:
                 later = [
-                    other
+                    (source, other)
                     for source, step, other, _ in runs
                     if step["exit"] == 0
                     and other.can_repair(ran)
@@ -1531,10 +1536,12 @@ def _judge(
                     and _known_mode(step)
                     and _later(source, step, link, entry)
                 ]
-                if ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), later):
-                    replaced.append(f"{entry['name']} exit={entry['exit']}")
+                passed = [other for _, other in later]
+                if ran.units != frozenset() and _superseded(_Ran(ran.units, frozenset()), passed):
+                    if any(source is link for source, _ in later):
+                        replaced.append(f"{entry['name']} exit={entry['exit']}")
                     continue
-                if _repaired(link, entry, ran, later):
+                if _repaired(link, entry, ran, passed):
                     repaired.add(id(entry))
             counting.append((link, entry))
         covered += [ran for entry, ran in mine if entry["exit"] == 0]
