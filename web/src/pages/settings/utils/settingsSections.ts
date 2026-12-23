@@ -1,4 +1,4 @@
-import { QUOTA_POLL_FIELD } from '@/pages/settings/utils/doctorField.ts'
+import { DOCTOR_FIELDS, isDoctorField } from '@/pages/settings/utils/doctorField.ts'
 
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -6,6 +6,7 @@ export const SETTINGS_SECTIONS = [
   'general',
   'alerts',
   'accounts',
+  'prices',
   'participation',
   'diagnostics',
 ] as const
@@ -17,8 +18,8 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
  * General and the field, and still leads to the switch.
  */
 export function settingsSection(value: unknown, field?: unknown): SettingsSection | undefined {
-  return field === QUOTA_POLL_FIELD
-    ? 'accounts'
+  return isDoctorField(field)
+    ? DOCTOR_FIELDS[field].section
     : SETTINGS_SECTIONS.find((section) => section === value)
 }
 

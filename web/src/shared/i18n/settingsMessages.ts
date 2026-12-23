@@ -2,6 +2,7 @@
 
 import { accountAliasMessages } from '@/shared/i18n/accountAliasMessages.ts'
 import { kindColorMessages } from '@/shared/i18n/kindColorMessages.ts'
+import { modelPriceMessages } from '@/shared/i18n/modelPriceMessages.ts'
 import { participationMessages } from '@/shared/i18n/participationMessages.ts'
 import { scopedSettingMessages } from '@/shared/i18n/scopedSettingMessages.ts'
 
@@ -14,6 +15,7 @@ export const settingsMessages = {
         general: 'General',
         alerts: 'Notifications',
         accounts: 'Accounts and quota',
+        prices: 'Model prices',
         participation: 'Participation',
         diagnostics: 'Diagnostics',
       },
@@ -56,6 +58,7 @@ export const settingsMessages = {
       },
       kindColors: kindColorMessages.en,
       accountAliases: accountAliasMessages.en,
+      prices: modelPriceMessages.en,
       scoped: scopedSettingMessages.en,
       participation: participationMessages.en,
       searchOptions: 'Search options',
@@ -63,6 +66,7 @@ export const settingsMessages = {
       diagnostics: {
         needsAttention: 'Needs attention',
         openQuota: 'Open quota poll settings',
+        openPrices: 'Open model prices',
         returnCheck: 'Return to diagnostics and check again',
         passed: 'Passed checks',
       },
@@ -76,6 +80,7 @@ export const settingsMessages = {
         general: 'Общие',
         alerts: 'Оповещения',
         accounts: 'Аккаунты и квота',
+        prices: 'Цены моделей',
         participation: 'Участие',
         diagnostics: 'Диагностика',
       },
@@ -118,6 +123,7 @@ export const settingsMessages = {
       },
       kindColors: kindColorMessages.ru,
       accountAliases: accountAliasMessages.ru,
+      prices: modelPriceMessages.ru,
       scoped: scopedSettingMessages.ru,
       participation: participationMessages.ru,
       searchOptions: 'Поиск по вариантам',
@@ -125,6 +131,7 @@ export const settingsMessages = {
       diagnostics: {
         needsAttention: 'Требует внимания',
         openQuota: 'Открыть настройку опроса квоты',
+        openPrices: 'Открыть цены моделей',
         returnCheck: 'Вернуться в диагностику и проверить снова',
         passed: 'Успешные проверки',
       },

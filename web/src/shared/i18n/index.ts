@@ -91,6 +91,8 @@ const NUMBERS = {
   percentTenths: { style: 'percent', maximumFractionDigits: 1 },
   /** An amount in dollars, to the cent: «$1.25». */
   usd: { style: 'currency', currency: 'USD' },
+  /** A price of a million tokens, its cents always there: «4.00», «0.0125». */
+  rate: { minimumFractionDigits: 2, maximumFractionDigits: 4 },
 } as const satisfies Record<string, Intl.NumberFormatOptions>
 
 export function createAppI18n(locale: AppLocale) {

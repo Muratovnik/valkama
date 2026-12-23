@@ -22,7 +22,6 @@ from server.telemetry import (
     liveness,
     rollouts,
     usage_collect,
-    usage_ledger,
     usage_prices,
     usage_rebuild,
     usage_reread,
@@ -908,13 +907,14 @@ class PricedTests(RereadCase):
         return row[0], row[1]
 
     def new_table(self) -> None:
-        """This build's table: the model listed, under a new `PRICE_BOOK`."""
+        """This build's table: the model listed, under a new date."""
 
         rates = usage_prices._ANTHROPIC["claude-opus-5-5"]
-        patches = [mock.patch.dict(usage_prices._ANTHROPIC, {NEW_MODEL: rates})]
-        for module in (usage_prices, usage_collect, usage_ledger, usage_rebuild, usage_reread):
-            patches.append(mock.patch.object(module, "PRICE_BOOK", NEW_BOOK))
-        for patch in patches:
+        for patch in (
+            mock.patch.dict(usage_prices._ANTHROPIC, {NEW_MODEL: rates}),
+            mock.patch.object(usage_prices, "PRICE_BOOK", NEW_BOOK),
+            mock.patch.object(usage_prices, "_BOOK", NEW_BOOK),
+        ):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -945,7 +945,7 @@ class PricedTests(RereadCase):
         self.assertEqual("missing", self.run_row("unpriced")["reread_refused"])
 
     def test_without_a_new_price_nothing_is_marked(self) -> None:
-        with mock.patch.object(usage_reread, "PRICE_BOOK", NEW_BOOK):
+        with mock.patch.object(usage_prices, "_BOOK", NEW_BOOK):
             self.assertEqual(0, usage_reread.mark_priced(self.reader))
         self.assertEqual(set(), self.stale())
 

@@ -17,6 +17,7 @@ const SECTIONS = [
   'General',
   'Notifications',
   'Accounts and quota',
+  'Model prices',
   'Participation',
   'Diagnostics',
 ] as const
@@ -192,6 +193,7 @@ test('the sections are tabs that open on Enter, since Diagnostics runs the check
   await page.keyboard.press('ArrowRight')
   await expect(alerts).toBeFocused()
   await expect(alerts).toHaveAttribute('aria-selected', 'false')
+  await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await expect(participation).toBeFocused()
@@ -388,6 +390,7 @@ for (const width of [1440, 1024, 390])
       ['General', 2],
       ['Notifications', 1],
       ['Accounts and quota', 1],
+      ['Model prices', 1],
     ] as const) {
       await openSettingsSection(page, section)
       const switches = page.locator('.settings-page').getByRole('switch')

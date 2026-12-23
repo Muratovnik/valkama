@@ -307,7 +307,7 @@ for (const locale of ['en', 'ru'] as const)
     await installBackend(page)
     await openSettings(page, 320)
     const track = `[role="tablist"][aria-label="${SECTIONS[locale]}"]`
-    await expect(page.locator(`${track} [role="tab"]`)).toHaveCount(5)
+    await expect(page.locator(`${track} [role="tab"]`)).toHaveCount(6)
     await page.evaluate(() => document.fonts.ready)
     /** How many tabs each line holds. */
     const lines = async () => {
@@ -329,14 +329,14 @@ for (const locale of ['en', 'ru'] as const)
         .poll(
           async () => {
             const [tabs] = await segmentLines(page, [track])
-            return tabs?.lines.flat().length === 5 ? missesOf(tabs) : ['the five tabs not drawn']
+            return tabs?.lines.flat().length === 6 ? missesOf(tabs) : ['the six tabs not drawn']
           },
           { message: `${locale} at ${width}px` },
         )
         .toEqual([])
     }
     await page.setViewportSize({ width: 1280, height: 900 })
-    await expect.poll(lines).toEqual([5])
+    await expect.poll(lines).toEqual([6])
   })
 
 /**

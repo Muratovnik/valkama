@@ -59,6 +59,7 @@ import {
   validatePlanningWorkItemPayload,
   validatePlatformPlanningPayload,
 } from '@/shared/api/platformPlanningPayload.ts'
+import { modelPricesSchema } from '@/shared/api/pricesApi.ts'
 import {
   namesSchema as quotaNamesSchema,
   settingsSchema as quotaSettingsSchema,
@@ -134,6 +135,9 @@ const GET: Record<string, Check> = {
   '/api/memory/linked': parsed(memoryLinksSchema, 'memory.links'),
   '/api/alerts/settings': parsed(alertSettingsSchema, 'alerts.settings'),
   '/api/alerts/status': parsed(alertStatusSchema, 'alerts.status'),
+  '/api/prices': parsed(modelPricesSchema, 'prices'),
+  '/api/prices/settings': parsed(modelPricesSchema, 'prices'),
+  '/api/prices/refresh': parsed(modelPricesSchema, 'prices'),
   '/api/quota/settings': parsed(quotaSettingsSchema, 'quota.settings'),
   '/api/quota/account-names': parsed(quotaNamesSchema, 'quota.names'),
 }

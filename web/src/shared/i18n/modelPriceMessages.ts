@@ -1,0 +1,83 @@
+/* The words of the model prices in Settings. */
+
+export const modelPriceMessages = {
+  en: {
+    title: 'Model prices',
+    auto: {
+      label: 'Update prices automatically',
+      hint: 'Once a day, and when a model without a price comes into use, Valkama downloads LiteLLM’s public price list from GitHub. Nothing about you or your models is sent. A changed price applies to new requests; earlier ones keep their cost.',
+      on: 'On',
+      off: 'Off',
+      saveFailed: 'Not saved: {reason}',
+    },
+    update: {
+      label: 'Last update',
+      never: 'Not updated yet. The prices are those of this Valkama release.',
+      press: 'Update',
+      running: 'Updating…',
+      none: 'No price has changed.',
+      added: 'Added: {models}.',
+      changed: 'Changed: {models}.',
+      failed:
+        'The LiteLLM list could not be read ({moment}): {reason}. The prices stay as they were.',
+      unanswered: 'Not updated: {reason}',
+    },
+    table: {
+      label: 'Prices of the models used in the last 30 days',
+      model: 'USD per 1M tokens',
+      input: 'Input',
+      cachedRead: 'Cache read',
+      output: 'Output',
+      none: 'No model was used in the last 30 days',
+    },
+    group: {
+      missing: 'No price, left out of the cost',
+      litellm: 'From the LiteLLM list',
+      release: 'From the Valkama release',
+    },
+    unpublished: 'No public price',
+    unlisted: 'Not in the LiteLLM list yet',
+    notFetched: 'Update the prices to look for it',
+    since: 'Since {day}, before that {input} / {cachedRead} / {output}',
+    loadFailed: 'Could not read the model prices.',
+  },
+  ru: {
+    title: 'Цены моделей',
+    auto: {
+      label: 'Обновлять цены автоматически',
+      hint: 'Раз в сутки, а также когда появляется модель без цены, Valkama скачивает с GitHub открытый список цен LiteLLM. Данные о вас и ваших моделях не отправляются. Изменённая цена действует на новые запросы, стоимость прежних не меняется.',
+      on: 'Включено',
+      off: 'Выключено',
+      saveFailed: 'Не сохранено: {reason}',
+    },
+    update: {
+      label: 'Последнее обновление',
+      never: 'Ещё не было. Действуют цены из выпуска Valkama.',
+      press: 'Обновить',
+      running: 'Обновляются…',
+      none: 'Цены не изменились.',
+      added: 'Добавлены: {models}.',
+      changed: 'Изменились: {models}.',
+      failed: 'Не удалось прочитать список LiteLLM ({moment}): {reason}. Цены остались прежними.',
+      unanswered: 'Не обновлено: {reason}',
+    },
+    table: {
+      label: 'Цены моделей, которые работали за последние 30 дней',
+      model: '$ за 1 млн токенов',
+      input: 'Вход',
+      cachedRead: 'Чтение кеша',
+      output: 'Выход',
+      none: 'За последние 30 дней модели не работали',
+    },
+    group: {
+      missing: 'Без цены, в стоимость не входят',
+      litellm: 'Из списка LiteLLM',
+      release: 'Из выпуска Valkama',
+    },
+    unpublished: 'Публичной цены нет',
+    unlisted: 'В списке LiteLLM пока нет',
+    notFetched: 'Обновите цены, чтобы её найти',
+    since: 'С {day}, до этого {input} / {cachedRead} / {output}',
+    loadFailed: 'Не удалось прочитать цены моделей.',
+  },
+} as const

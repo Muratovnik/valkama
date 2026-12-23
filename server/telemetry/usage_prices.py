@@ -2,8 +2,13 @@
 
 A subscription pays differently, so nothing computed here says what anyone paid. The
 price depends on the size of each request, so it is worked out per request when a
-transcript is read, and the row keeps `PRICE_BOOK` to say which table it came from.
+transcript is read, and the row keeps `book()` to say which prices it came from.
 A model neither page names has no price: the answer is None and never a guess.
+
+The table is what this build knows. Prices the owner had fetched since (`price_updates`)
+stand beside it as periods (`use`): they price a model the table does not carry, and a
+model whose price changed from the moment that was noticed, so a request pays what was in
+force when it was made. A newer table is authoritative from its own date on.
 
 Anthropic, read 2026-11-05 at https://platform.claude.com/docs/en/about-claude/pricing
 and https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool, and the
@@ -41,11 +46,14 @@ Reasoning tokens are part of the output count at both, so they cost nothing apar
 
 from __future__ import annotations
 
+import hashlib
+import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 
+#: The day this table was last checked against the vendors' pages.
 PRICE_BOOK = "2026-12-23"
 
 #: Tokens per unit a price is stated in.
@@ -87,6 +95,21 @@ class Listing:
     rates: Rates
     long: Rates | None = None
     long_prompt: int | None = None
+
+
+@dataclass(frozen=True)
+class Period:
+    """Prices of one model fetched since this build, and the time they apply to.
+
+    `since` is the Unix time a change of a known price was noticed at, and `before` what the
+    model cost until then. Without `since` the model had no price, so there is no earlier
+    one to keep and these apply to every request.
+    """
+
+    model: str
+    listing: Listing
+    since: float | None = None
+    before: Listing | None = None
 
 
 _FABLE_52 = Rates(8, 0.20, 10, 16, 40)
@@ -172,10 +195,14 @@ _SOL_PROMOTION_RATES = (Rates(4, 0.40, 5, 10, 20), Rates(8, 0.80, 10, 20, 30))
 _DATED = re.compile(r"-\d{8}$")
 
 
-def _anthropic_name(model: str) -> str:
-    """A model id without the date or the context suffix a client may give it."""
+def listed_name(model: str) -> str:
+    """The id a model is listed under, from any id a client gives it.
 
-    return _DATED.sub("", model.partition("[")[0])
+    A Claude id may carry a date or a context suffix; Codex names a model of its own.
+    """
+
+    name = _DATED.sub("", model.partition("[")[0])
+    return name if name.startswith("claude-") else _OPENAI_NAMES.get(model, model)
 
 
 def prompt_tokens(tokens: Mapping[str, int]) -> int:
@@ -187,46 +214,95 @@ def prompt_tokens(tokens: Mapping[str, int]) -> int:
 def listings() -> dict[str, Listing]:
     """Every model this table prices, by the id it is listed under."""
 
-    found = {}
-    for name, rates in _ANTHROPIC.items():
-        long = _ANTHROPIC_LONG.get(name)
-        found[name] = Listing(
-            "anthropic", rates, long[0] if long else None, long[1] if long else None
-        )
-    for name, (short, long_prompt) in _OPENAI.items():
-        found[name] = Listing(
-            "openai", short, long_prompt, _OPENAI_LONG_PROMPT if long_prompt else None
-        )
-    return found
+    return {
+        name: listing
+        for name in (*_ANTHROPIC, *_OPENAI)
+        if (listing := _table_listing(name)) is not None
+    }
+
+
+def _table_listing(name: str) -> Listing | None:
+    rates = _ANTHROPIC.get(name)
+    if rates is not None:
+        long, long_prompt = _ANTHROPIC_LONG.get(name, (None, None))
+        return Listing("anthropic", rates, long, long_prompt)
+    tiers = _OPENAI.get(name)
+    if tiers is None:
+        return None
+    return Listing("openai", *tiers, _OPENAI_LONG_PROMPT if tiers[1] else None)
+
+
+#: What a model's requests pay from each moment on, the latest first, for the models with
+#: fetched periods. Replaced whole and never changed in place: every thread reads it.
+_STEPS: dict[str, tuple[tuple[float, Listing], ...]] = {}
+_BOOK = PRICE_BOOK
+
+
+def use(periods: Iterable[Period]) -> None:
+    """Price with these fetched periods beside the table, in place of any before them."""
+
+    global _STEPS, _BOOK
+    by_model: dict[str, list[Period]] = {}
+    held = tuple(periods)
+    for period in held:
+        by_model.setdefault(period.model, []).append(period)
+    _STEPS = {name: steps for name, found in by_model.items() if (steps := _steps(name, found))}
+    digest = hashlib.sha256(repr(held).encode()).hexdigest()[:12]
+    _BOOK = f"{PRICE_BOOK}+{digest}" if held else PRICE_BOOK
+
+
+def _steps(name: str, periods: list[Period]) -> tuple[tuple[float, Listing], ...]:
+    table = _table_listing(name)
+    changes = sorted(
+        ((period.since, period) for period in periods if period.since is not None),
+        key=lambda change: change[0],
+    )
+    always = next((period.listing for period in periods if period.since is None), None)
+    if not changes:
+        return () if table is not None or always is None else ((-math.inf, always),)
+    steps = [(since, period.listing) for since, period in changes]
+    first = changes[0][1].before or table or always
+    if first is not None:
+        steps.append((-math.inf, first))
+    checked = datetime.fromisoformat(PRICE_BOOK).replace(tzinfo=UTC).timestamp()
+    if table is not None and checked > changes[0][0]:
+        steps.append((checked, table))
+    return tuple(sorted(steps, key=lambda step: step[0], reverse=True))
+
+
+def book() -> str:
+    """Which prices a cost is worked out from now: the table's date and the periods beside it."""
+
+    return _BOOK
+
+
+def listing_at(model: str, at: float | None = None) -> Listing | None:
+    """What a model's requests pay at a Unix time, or by the latest prices without one."""
+
+    name = listed_name(model)
+    if name == "gpt-5.6-sol" and at is not None and _SOL_PROMOTION_START <= at < _SOL_PROMOTION_END:
+        return Listing("openai", *_SOL_PROMOTION_RATES, _OPENAI_LONG_PROMPT)
+    steps = _STEPS.get(name)
+    if steps is None:
+        return _table_listing(name)
+    when = math.inf if at is None else at
+    return next((listing for start, listing in steps if when >= start), None)
 
 
 def priced(model: str) -> bool:
-    """Whether this table has a price for a model, under any id a client gives it."""
+    """Whether a model has a price, under any id a client gives it."""
 
-    return _rates(model, 0) is not None
+    return listing_at(model) is not None
 
 
 def _rates(model: str, prompt: int, at: float | None = None) -> tuple[Rates, bool] | None:
-    name = _anthropic_name(model)
-    rates = _ANTHROPIC.get(name)
-    if rates is not None:
-        long = _ANTHROPIC_LONG.get(name)
-        if long is not None and prompt > long[1]:
-            return long[0], True
-        return rates, True
-    tiers = _OPENAI.get(_OPENAI_NAMES.get(model, model))
-    if tiers is None:
+    listing = listing_at(model, at)
+    if listing is None:
         return None
-    if (
-        model == "gpt-5.6-sol"
-        and at is not None
-        and _SOL_PROMOTION_START <= at < _SOL_PROMOTION_END
-    ):
-        tiers = _SOL_PROMOTION_RATES
-    short, long_prompt = tiers
-    return (
-        long_prompt if long_prompt is not None and prompt > _OPENAI_LONG_PROMPT else short
-    ), False
+    anthropic = listing.vendor == "anthropic"
+    if listing.long is not None and prompt > (listing.long_prompt or 0):
+        return listing.long, anthropic
+    return listing.rates, anthropic
 
 
 def _speed_factor(model: str, anthropic: bool, speed: str | None, at: float | None) -> float | None:
@@ -235,7 +311,7 @@ def _speed_factor(model: str, anthropic: bool, speed: str | None, at: float | No
     if anthropic:
         if speed in (None, "standard"):
             return 1.0
-        return _FAST if speed == "fast" and _anthropic_name(model) in _ANTHROPIC_FAST else None
+        return _FAST if speed == "fast" and listed_name(model) in _ANTHROPIC_FAST else None
     if speed in (None, "default", "auto", "standard"):
         return 1.0
     if speed == "ultrafast" and model in ("gpt-6.2-astra", "gpt-6.2-sol"):
