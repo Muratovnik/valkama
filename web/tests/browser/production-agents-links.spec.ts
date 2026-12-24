@@ -55,7 +55,7 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
   await page.mouse.move(0, 0)
   await expect(page.locator('.reference-preview')).toHaveCount(0)
   // Beside a wide card the conversation leaves focus where it was: Escape is its own once in it.
-  await conversation.getByRole('region', { name: /^(Беседа|Conversation)$/u }).press('Escape')
+  await conversation.getByRole('region', { name: /^(Сообщения|Messages)$/u }).press('Escape')
   await expect(conversation).toHaveCount(0)
   await expect(opener).toBeVisible()
   await expect(opener).toBeFocused()
