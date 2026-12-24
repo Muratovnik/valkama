@@ -296,6 +296,7 @@ TOKEN_READS = (
     "windows/make_icon.py",
     "desktop/main.js",
     "desktop/startup_page.js",
+    "desktop/quota_icon.js",
     "server/ops/desktop_app.py",
     "DESIGN.md",
 )
