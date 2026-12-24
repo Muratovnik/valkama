@@ -335,6 +335,10 @@ class NumberTests(Harness):
             (AGENT.session_id, "2030-01-01T00:00:00Z"),
         )
         found = self.held_and_silent(None, days=4)
+        # An open blocker keeps a task nobody worked on for a day: only the silence ends it.
+        blocker = service.create_work_item(self.conn, space="BETA", title="First")["reference"]
+        for reference in found.values():
+            service.link_work_items(self.conn, blocker, reference, "blocks")
         states = {
             key: service.get_work_item(self.conn, reference)["claim"]["state"]
             for key, reference in found.items()

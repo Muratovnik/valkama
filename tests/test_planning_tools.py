@@ -735,6 +735,8 @@ class PlanningCompactReadTests(unittest.TestCase):
                 "claim_state": "unconfirmed",
                 # Why the queue does not give it; a row it gives says its place instead.
                 "withheld": ["not_ready", "held"],
+                # Nothing shows the work of a holder nobody confirmed, so it is not judged.
+                "work": {"working": True},
             },
             rows[self.child["reference"]],
         )
@@ -747,7 +749,9 @@ class PlanningCompactReadTests(unittest.TestCase):
 
     def test_verbose_answers_exactly_what_the_boundary_answers(self) -> None:
         answer = self.call("list_work_items", space="QA", verbose=True)
-        direct = planning_api.handle_get(self.conn, "/api/planning/work-items", {"space": ["QA"]})
+        direct = planning_api.handle_get(
+            self.conn, "/api/planning/work-items", {"space": ["QA"], "work": ["true"]}
+        )
         assert direct is not None
         self.assertEqual(direct[1], answer)
         # The boundary itself now says whether its page was the whole answer.
@@ -823,11 +827,12 @@ class PlanningCompactReadTests(unittest.TestCase):
             {"reference": closed["reference"], "title": "Umbrella stand, retired"},
             {k: v for k, v in rows[closed["reference"]].items() if k not in ("kind", "state")},
         )
-        # Open and held: the same row as the list's, the holder's state kept while it
-        # is not live.
+        # Open and held: the same row as the list's but for who works on it, the holder's
+        # state kept while it is not live.
         listed = {
             row["reference"]: row for row in self.call("list_work_items", space="QA")["work_items"]
         }
+        del listed[self.child["reference"]]["work"]
         self.assertEqual(listed[self.child["reference"]], rows[self.child["reference"]])
         self.assertEqual("unconfirmed", rows[self.child["reference"]]["claim_state"])
         # An open goal nobody holds and with no parent names neither.

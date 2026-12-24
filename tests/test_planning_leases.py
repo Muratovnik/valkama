@@ -40,7 +40,16 @@ from unittest import mock
 from server import housekeeping, http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.ops import tray
-from server.planning import calls, leases, participation, requests, service, sweep, views
+from server.planning import (
+    calls,
+    leases,
+    participation,
+    read_model,
+    requests,
+    service,
+    sweep,
+    views,
+)
 from server.planning.stream import PlanningStream
 
 PROTOCOL = {"io.modelcontextprotocol/protocolVersion": mcp_surface.MODERN_PROTOCOL}
@@ -1282,7 +1291,10 @@ class StepHoldTests(SweepTestCase):
         self.assertEqual(("", [label, "", ""], "dev"), self.holders(), "held under the digest")
         # The item is quiet past the lease term, which lapses only a hold no session proved.
         self.quiet_item(self.reference, QUIET + MINUTE)
-        self.assertEqual(0, self.sweep(), "the session is alive, so its step stays")
+        row = read_model.item_row(self.conn, self.reference)
+        with self.at_now():
+            lease = leases.of_step(self.conn, row, label, settings=participation.load(self.conn))
+        self.assertEqual("live", lease.state, "the session is alive, so its step is held")
         self.assertEqual(("", [label, "", ""], "dev"), self.holders())
         self.silent(LONG, QUIET + MINUTE)
         self.assertEqual(1, self.sweep(), "and lapses with the session")
@@ -1510,6 +1522,33 @@ class DelegationTests(HookedLeaseTestCase, SweepTestCase):
         self.assertEqual(("", [worker, "", ""], "dev"), self.holders())
         self.hook("subagent-start", datetime.now(UTC) + timedelta(seconds=1), agent_id=THREAD)
         self.assertIn(f"already held by {worker}", self.step(self.SECOND)["error"])
+
+    def test_the_step_of_a_stopped_worker_keeps_no_task_out_of_the_queue(self) -> None:
+        worker = f"codex agent {THREAD} (session {ONE})"
+        self.take(self.COORDINATOR)
+        self.step(self.FIRST)
+        self.stops()
+        released = self.claim(self.COORDINATOR, author="codex", release=True, started=True)
+        self.assertEqual({"from": "dev", "to": "ready"}, released["requeued"])
+        self.assertEqual(("", [worker, "", ""], "ready"), self.holders())
+        self.assertEqual([], self.item()["withheld"])
+        # Continued, the worker is at its step again, and the queue leaves the task.
+        self.hook("subagent-start", datetime.now(UTC) + timedelta(seconds=1), agent_id=THREAD)
+        self.assertEqual(["held"], self.item()["withheld"])
+        self.stops(ago=-2)
+        given = self.mcp("claim_ready_work_item", {"space": "LSE", "author": "x"}, codex(TWO))
+        self.assertEqual(held(TWO), self.item()["claim_ref"], given)
+
+    def test_a_running_workers_step_keeps_the_task_at_work_when_the_claim_is_released(
+        self,
+    ) -> None:
+        worker = f"codex agent {THREAD} (session {ONE})"
+        self.take(self.COORDINATOR)
+        self.step(self.FIRST)
+        released = self.claim(self.COORDINATOR, author="codex", release=True, started=True)
+        self.assertNotIn("requeued", released)
+        self.assertEqual(("", [worker, "", ""], "dev"), self.holders())
+        self.assertIn("held", self.item()["withheld"])
 
     def test_a_write_after_the_stop_shows_the_worker_was_continued(self) -> None:
         self.step(self.FIRST)

@@ -240,7 +240,9 @@ def _read_model(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
             "The complete read model does not accept limit; use /api/planning/work-items",
         )
     space, project = _chosen_space(parameters)
-    return views.planning_payload(conn, space=space, project=project)
+    return views.planning_payload(
+        conn, space=space, project=project, work=_switch(parameters, "work")
+    )
 
 
 def _space_alone(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
@@ -355,6 +357,7 @@ def _work_items(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
             other_spaces=True,
             limit=PlanningHttpError.limit(parameters, 200),
             offset=_offset(parameters),
+            work=_switch(parameters, "work"),
         ),
     }
 
@@ -406,6 +409,7 @@ def _work_item(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) ->
             events=_count(parameters, "events"),
             sessions=_switch(parameters, "sessions"),
             participants=True,
+            work=_switch(parameters, "work"),
         ),
     }
 
@@ -1951,7 +1955,8 @@ def _apply_step(
 
     if group == "claim":
         claimed = _claim(conn, base)
-        return {name: claimed[name] for name in ("started", "warnings") if claimed.get(name)}, True
+        kept = ("started", "previous_claim", "warnings")
+        return {name: claimed[name] for name in kept if claimed.get(name)}, True
     if group == "subscribe":
         row = read_model.item_row(conn, _text(base, "id"))
         return {}, subscriptions.subscribe(conn, row, entry["follows"])

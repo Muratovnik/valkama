@@ -8,7 +8,7 @@ import sqlite3
 from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
 from ..store_identity.metadata import read_store_metadata
-from . import leases, live_work, participation, questions, read_model, views
+from . import leases, live_work, participation, questions, read_model, task_work, views
 
 # External editors can change visible fields without advancing revision.
 # Keep the brief fields in SQLite's compact UTF-8. Histories append, or leave with a deleted
@@ -33,6 +33,10 @@ _GRAPH = (
 )
 
 
+#: What of an item the rules of live work read.
+_LIVE_INPUTS = ("work_item_id", "claim_ref", "checklist", "state", "waits_for")
+
+
 class PlanningStream:
     """Keep the graph's inputs and just enough of it to check live work."""
 
@@ -43,10 +47,19 @@ class PlanningStream:
         self._space_id: str | None = None
         self._stale: list[dict] = []
         self._live: dict = {}
+        #: What the model said of the work on each task, and of agents on none; None when
+        #: it was not asked to.
+        self._work: tuple[dict[str, dict], int] | None = None
+        self._space_key = ""
 
     @read_model.whole_store_read()
     def refresh(
-        self, conn: sqlite3.Connection, *, space: str | None, project: str | None = None
+        self,
+        conn: sqlite3.Connection,
+        *,
+        space: str | None,
+        project: str | None = None,
+        work: bool = False,
     ) -> dict | None:
         """Return a fresh model or None when the last one still holds."""
 
@@ -56,6 +69,7 @@ class PlanningStream:
             inputs = (
                 space,
                 project,
+                work,
                 read_store_metadata(conn)["data_scope_id"],
                 project_registry.read_registry(),
                 settings,
@@ -65,13 +79,10 @@ class PlanningStream:
             if inputs == self._inputs and self._current(conn, settings, asked):
                 return None
 
-            model = views.planning_payload(conn, space=space, project=project)
+            model = views.planning_payload(conn, space=space, project=project, work=work)
             self._inputs = inputs
             self._space_id = (model["planning_space"] or {}).get("planning_space_id")
-            self._items = [
-                {key: item[key] for key in ("work_item_id", "reference", "claim_ref", "checklist")}
-                for item in model["work_items"]
-            ]
+            self._items = [{key: item[key] for key in _LIVE_INPUTS} for item in model["work_items"]]
             self._claims = {
                 item["work_item_id"]: item["claim_state"]
                 for item in model["work_items"]
@@ -79,6 +90,15 @@ class PlanningStream:
             }
             self._stale = model["stale_claims"]
             self._live = model["live_work"]
+            self._space_key = str((model["planning_space"] or {}).get("key", ""))
+            self._work = None
+            if work:
+                said = {
+                    item["work_item_id"]: item["work"]
+                    for item in model["work_items"]
+                    if "work" in item
+                }
+                self._work = (said, model["unplaced_agents"])
             return model
 
     def _current(
@@ -100,6 +120,14 @@ class PlanningStream:
                     conn, row, settings=settings, asked=identity in asked
                 ):
                     return False
-        return self._stale == views.stale_claims(
-            conn, settings=settings, space=self._space_id
-        ) and self._live == live_work.live_work(conn, self._items, settings=settings)
+        if self._stale != views.stale_claims(conn, settings=settings, space=self._space_id):
+            return False
+        placement = live_work.placed(conn, self._items, settings=settings)
+        return self._live == placement.live and (
+            self._work is None
+            or self._work
+            == (
+                task_work.records(conn, self._items, settings=settings, placement=placement),
+                task_work.unplaced(conn, placement, self._space_key),
+            )
+        )

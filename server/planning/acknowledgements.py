@@ -72,7 +72,9 @@ def _moved(item: dict) -> dict:
     """What a claim or a release did to the state, and what the caller must not miss.
 
     `started` is a claim moving unstarted work into the active state, with
-    `left_with_summary` when the task had a closing summary already; `requeued`
+    `left_with_summary` when the task had a closing summary already; `previous_claim`
+    whose claim of another session this one follows and the commits it left off the main
+    branch; `requeued`
     a release putting work under way back in the queue; `released` the holder
     whose claim a move into a terminal state ended; `warnings` what the move's
     guards had to say, or why an item that should have moved did not;
@@ -88,6 +90,7 @@ def _moved(item: dict) -> dict:
         name: item[name]
         for name in (
             "started",
+            "previous_claim",
             "requeued",
             "released",
             "warnings",

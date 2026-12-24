@@ -67,6 +67,10 @@ event, the owner's own claim from the browser included. It still reads
 `unconfirmed` until a write releases it; `abandoned` and `lapsed` say whether it
 has gone.
 
+A live lease promises only that somebody is there, not that the task is worked on. Whether it
+is, and the return of one nobody worked on for a day, is `task_work`'s: a lease it ends
+reads `live` until it is released.
+
 Expiry is not done here, and it lives with every other write in `service`. A
 caller who asks for the item releases an abandoned lease at once, in its grace
 or not. The sweep and the take-next queue release only a lapsed one, past it.
@@ -98,7 +102,9 @@ EXPIRY_TOOL = "lease-expiry"
 SESSION_ENDED = "session-ended"
 SESSION_MISSING = "session-missing"
 LEASE_EXPIRED = "lease-expired"
-_EXPIRY_REASONS = (SESSION_ENDED, SESSION_MISSING, LEASE_EXPIRED)
+#: The session is live, and nobody of it worked on the task for a day (`task_work`).
+CLAIM_IDLE = "claim-idle"
+_EXPIRY_REASONS = (SESSION_ENDED, SESSION_MISSING, LEASE_EXPIRED, CLAIM_IDLE)
 
 _ENDED = ("ended", "failed")
 
@@ -498,6 +504,16 @@ def agent_stopped(conn: sqlite3.Connection, session_id: str, agent_id: str) -> b
         },
     )
     return wrote.fetchone() is None
+
+
+def left_by_stopped_agent(conn: sqlite3.Connection, held: str) -> bool:
+    """Whether a step's holder is a subagent that stopped: its session holds the step still,
+    and nobody works on it until that agent is continued (`agent_stopped`)."""
+
+    session, agent = calls.holder_ids(held) or (None, None)
+    if session is None or agent is None:
+        return False
+    return agent_stopped(conn, calls.labelled_session(conn, session), agent)
 
 
 def expiry_detail(found: Lease) -> str:

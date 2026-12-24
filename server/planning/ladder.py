@@ -1,7 +1,7 @@
 """The signals that place an agent's work on one item, strongest first.
 
-One order for both readers of it: `telemetry.usage_clock` answers for a stretch of work
-already done, and `live_work` for an agent running now.
+One order for every reader of it: `telemetry.usage_clock` answers for a stretch of work
+already done, `live_work` for an agent running now, and `task_work` for one that ended.
 
 | Signal | Who | What it means |
 |---|---|---|
@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 from ..hooks import normalize
 from . import mentions, states
@@ -45,6 +45,11 @@ SINGLE_HOLD = "single_hold"
 #: How many candidates one text may spend reads on. A packet quoting a whole space is
 #: not a packet that means its thousandth number.
 _MOST_CANDIDATES = 32
+
+_IN_WORK = (
+    "SELECT w.work_item_id FROM work_items w JOIN workflow_states s ON s.state_id = w.state_id"
+    " WHERE w.work_item_id IN (SELECT value FROM json_each(?)) AND s.category = 'active'"
+)
 
 
 def named_references(text: str) -> list[str]:
@@ -80,6 +85,23 @@ def first_named_item(conn: sqlite3.Connection, text: str) -> str | None:
     """The item the first real number in `text` names."""
 
     return next(named_items(conn, text), None)
+
+
+def mentioned(conn: sqlite3.Connection, packet_item: object, label: str) -> list[str]:
+    """The items a subagent's packet and then its label name, in the order they are asked."""
+
+    signs = [str(packet_item)] if packet_item else []
+    signs.extend(named_items(conn, label))
+    return signs
+
+
+def in_work(conn: sqlite3.Connection, items: Iterable[str]) -> set[str]:
+    """Which of these items are in an active state of their workflow."""
+
+    asked = sorted(items)
+    if not asked:
+        return set()
+    return {str(row[0]) for row in conn.execute(_IN_WORK, (json.dumps(asked),))}
 
 
 def held_steps(conn: sqlite3.Connection) -> dict[str, str]:

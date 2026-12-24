@@ -1600,6 +1600,40 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 raise AssertionError("Planning stream closed before its next snapshot")
         raise AssertionError("Planning stream did not publish the changed model")
 
+    def test_the_work_on_a_task_is_told_only_to_a_page_that_asks(self) -> None:
+        with contextlib.closing(store.connect()) as conn:
+            service.claim_work_item(conn, "SAME-1", author="someone")
+            conn.commit()
+        scope = self.refs["primary"]
+        listed = "/api/planning/work-items?" + urlencode({"space": scope["space_key"]})
+        card = "/api/modules/planning/work-item?" + urlencode(
+            {"scope_kind": "space", "reference": "SAME-1", **scope}
+        )
+
+        def told(path: str) -> dict | None:
+            status, body = self.request(path)
+            self.assertEqual(200, status, body)
+            if "state" in body:
+                return body["state"]["payload"]["work_item"].get("work")
+            self.assertEqual("work=true" in path, "unplaced_agents" in body)
+            [item] = [one for one in body["work_items"] if one["reference"] == "SAME-1"]
+            return item.get("work")
+
+        expected = {"working": True, "last_work_at": None, "taken_at": None, "waits": None}
+        for path in (self.model_path("primary"), listed, card, card + "&brief=true"):
+            with self.subTest(path):
+                self.assertIsNone(told(path))
+                self.assertEqual(expected, told(path + "&work=true"))
+        for asked in ("", "&work=true"):
+            with self.subTest("the stream", asked=asked):
+                client = http.client.HTTPConnection(
+                    "127.0.0.1", self.server.server_port, timeout=60
+                )
+                self.addCleanup(client.close)
+                client.request("GET", self.stream_path("primary") + asked)
+                frame = self.read_frame(client.getresponse())
+                self.assertEqual(bool(asked), "unplaced_agents" in frame)
+
     def test_exact_stream_reads_and_observes_attached_store_without_primary_fallback(self) -> None:
         self.bind("attached")
         self.name_project("attached")
