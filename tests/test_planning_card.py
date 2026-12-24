@@ -154,6 +154,7 @@ class FullItemCase(CardCase):
             return {
                 "count": questions["total"],
                 "open": questions["open"],
+                "lists_open": questions["lists_open"],
                 "addressed_open": questions["addressed_open"],
             }
         if name == "claim":
@@ -551,7 +552,7 @@ class SizeTests(unittest.TestCase):
         counts: dict[str, dict[str, int]] = {name: {"count": most} for name in read_model.PARTS}
         counts["comments"] |= {"threads": most, "chars": most}
         counts["events"] |= {"chars": most}
-        counts["questions"] |= {"open": most, "addressed_open": most}
+        counts["questions"] |= {"open": most, "lists_open": most, "addressed_open": most}
         # An item has one lease or none.
         counts["claim"] = {"count": 1}
         # The confirmation part is not the card's own: it stands only on a goal or stage

@@ -8,6 +8,7 @@ export const doctorViewMessages = {
     facts: 'Справочные сведения',
     refreshing: 'Проверяем заново…',
     unknown: 'Не удалось проверить',
+    unnamedClient: 'клиент без имени',
     writeState: { confirmed: 'Автор подтверждён', unconfirmed: 'Автор не подтверждён' },
     writeSource: {
       'codex-meta': 'Метаданные Codex',
@@ -33,6 +34,7 @@ export const doctorViewMessages = {
     facts: 'Reference information',
     refreshing: 'Checking again…',
     unknown: 'Could not verify',
+    unnamedClient: 'a client that gave no name',
     writeState: { confirmed: 'Confirmed author', unconfirmed: 'Unconfirmed author' },
     writeSource: {
       'codex-meta': 'Codex metadata',

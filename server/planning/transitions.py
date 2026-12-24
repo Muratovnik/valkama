@@ -514,7 +514,7 @@ def person_spoke(
     spared = _heard_answers(conn, work_item_id, own_call) if completing else frozenset()
     if told is None:
         events = person_events.since_last_agent_write(
-            conn, work_item_id, own_call=own_call, spared=spared
+            conn, work_item_id, own_call=own_call, spared=spared, asking=calls.caller()
         )
         since = "since an agent last wrote to it"
     else:

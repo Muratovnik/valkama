@@ -129,7 +129,7 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(
             "\n".join(
                 (
-                    "Valkama now: this session holds 4 open items; the 3 it wrote to last:",
+                    "Valkama now: this session holds 4 open items; the 3 to see to first:",
                     "- MAIN-12 «Widen the check», Dev. Next condition 2/5: «Add the probe for"
                     " the second client». 1 new answer. Stage MAIN-3 of goal"
                     " MAIN-1.",
@@ -160,7 +160,8 @@ class ComposeTests(unittest.TestCase):
         many = [entry(f"MAIN-{number}", "Held") for number in range(1, 1201)]
         header = str(held_note.compose(many, agent=False)).splitlines()[0]
         self.assertEqual(
-            "Valkama now: this session holds 999+ open items; the 3 it wrote to last:", header
+            "Valkama now: this session holds 999+ open items; the 3 to see to first:",
+            header,
         )
         nothing_held = held_note.compose([], agent=False, lost=["MAIN-7", "MAIN-8"])
         self.assertEqual(
@@ -379,7 +380,7 @@ class PropertyTests(unittest.TestCase):
         self.assertEqual(RULE, lines[-1])
         header = re.fullmatch(
             r"Valkama now: this (session|agent) holds (\d+\+?) open items?"
-            r"(?:; the (\d) it wrote to last)?:",
+            r"(?:; the (\d) to see to first)?:",
             lines[0],
         )
         assert header is not None, lines[0]

@@ -29,6 +29,7 @@ import json
 import sqlite3
 from collections.abc import Callable
 
+from ..hooks import notify
 from ..projects import project_registry
 from . import (
     acknowledgements,
@@ -149,8 +150,11 @@ def held_for_note(
     - `last_write`: the id of the recipient's newest confirmed write call on the
       item, or null.
 
-    The items come by `last_write`, the newest first and those with none last,
-    each group in the order `held_by_session` gives. Read-only, like that read.
+    First come the items where the owner is part of the next step, with a question
+    open or answered since; then the others. Each group goes by `last_write`, the
+    oldest first and those with none before it: a holder of many items remembers the
+    ones it worked on last, and loses the ones it left. Read-only, like
+    `held_by_session`, whose order stands where these say nothing.
     """
 
     session = _required(session)
@@ -179,7 +183,12 @@ def held_for_note(
             }
         )
     # A stable sort: items with no write keep the order of `held_by_session`.
-    items.sort(key=lambda item: (item["last_write"] is None, -(item["last_write"] or 0)))
+    items.sort(
+        key=lambda item: (
+            not (item["pending_questions"] or item["new_answers"]),
+            item["last_write"] or 0,
+        )
+    )
     return items
 
 
@@ -370,11 +379,7 @@ def next_condition(steps: list[dict], suffix: str) -> dict | None:
     def ticked(step: dict) -> bool:
         return bool(step["done"]) and not step.get(FLAG)
 
-    own = (
-        step
-        for step in steps
-        if not step["done"] and str(step["claimed_by"] or "").endswith(suffix)
-    )
+    own = (step for step in steps if notify.holds_open_step([step], suffix))
     found = next(own, None) or next((step for step in steps if not ticked(step)), None)
     if found is None:
         return None

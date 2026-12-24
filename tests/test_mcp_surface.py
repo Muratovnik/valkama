@@ -1752,6 +1752,26 @@ class CallIdentityTests(McpSurfaceTestCase):
             (row["client"], row["client_version"], row["identity_state"]),
         )
 
+    def test_a_modern_request_names_its_client_itself(self) -> None:
+        named = {"io.modelcontextprotocol/clientInfo": {"name": "tidy-script", "version": "2"}}
+        for number, meta in enumerate((named, {}), start=1):
+            self.converse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": number,
+                    "method": "tools/call",
+                    "params": {
+                        "_meta": {**META, **meta},
+                        "name": "apply_work_item_changes",
+                        "arguments": {"id": self.reference, "comment": {"body": "Tidied"}},
+                    },
+                }
+            )
+        self.assertEqual(
+            [("tidy-script", "2"), (None, None)],
+            [(row["client"], row["client_version"]) for row in self.calls()],
+        )
+
 
 class ListPagingTests(McpSurfaceTestCase):
     """A space larger than one page, read through the JSON-RPC loop an agent talks to."""

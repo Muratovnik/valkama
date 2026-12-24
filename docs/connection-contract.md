@@ -1391,7 +1391,7 @@ nothing in it:
 | --- | --- |
 | `comments` | `count`, `threads` (the roots) and `chars`, the length of every body and report |
 | `events` | `count` and `chars`, the length of every `detail` |
-| `questions` | `count` and `open`, the questions to the owner, and `addressed_open`, the open requests asked of agent sessions; it stands while any of them is above 0 |
+| `questions` | `count`, the questions to the owner and the [lists](#a-list-on-a-comment); `open`, the questions that wait for an answer; `lists_open`, the open lists, which nobody waits for; and `addressed_open`, the open requests asked of agent sessions. It stands while any of them is above 0 |
 | `sections` | `count`, and only for a description longer than 2,000 characters; a shorter one is cheaper to read whole |
 | `claim` | `count`, 1 while somebody holds the item |
 | `commits` | `count`, the commits attached now |
@@ -4758,9 +4758,11 @@ handler sees it. No published input schema names it, and `tools/list` is the
 same with or without a hook. An `_identity` that does not match this shape is
 dropped: the call runs and is recorded as if it carried none.
 
-When the client opened with `initialize`, the `clientInfo` name and version it
-sent are recorded with each call; otherwise the client is named after the
-identity channel (`codex`, `claude`). Nothing else from `_meta` is stored.
+The name and version the client gives itself are recorded with each call: from the
+`clientInfo` of `initialize`, or from `io.modelcontextprotocol/clientInfo` in the
+`_meta` of a modern request, which a client may leave out. Without either the client
+is named after the identity channel (`codex`, `claude`), and a call that came through
+none has no name. The name proves nothing. Nothing else from `_meta` is stored.
 
 Every history event that the `events` part of `get_work_item` or the HTTP item
 read answers with carries its call's identity:
@@ -5709,7 +5711,11 @@ claim only what came later counts, and before any agent wrote, everything a
 person did since the item was made. The window keeps no state: an agent's write
 moves it by being written, a refused write is rolled back and moves nothing, and
 whichever agent writes next -- an orchestrator or its subagent -- is the one told,
-once. Valkama's own release of a lapsed claim and a write made outside any call
+once. A write that only files the item among others is not work on it: an edit of
+nothing but `labels`, `priority`, `projects`, `parent`, `kind` or `source`, a link, a
+`triage_seen` mark, or these together. Its answer carries `from_person` like any
+other, and it moves the window only for the session and agent that made it, so
+whoever takes the item next is still told. Valkama's own release of a lapsed claim and a write made outside any call
 are on neither side. An agent's write to another item -- the far end of a link, or
 a comment there that [mentions](#mentions) this one -- does not move this item's
 window. Order is the call rows' ids.
@@ -5861,7 +5867,8 @@ orchestrator, and the orchestrator being told does not tell its subagent.
 
 When the call proves no session, or there is no marks file for that session and
 agent, the item's window decides instead: the close is refused while the window
-is not empty, and any agent's write empties it. That covers a client without the
+is not empty, and any agent's write empties it, as [above](#what-a-person-did-reaches-the-agent),
+another agent's filing apart. That covers a client without the
 hook, notices switched off, and a marks file that does not read.
 
 The place is read when the close is judged. A hook of a parallel call of the same
@@ -6314,9 +6321,11 @@ changed: p10-steps +lock −glob; p12 later→accept; p15 comment: Frozen until 
 An agent reads a question three ways:
 
 - The `questions` part of `get_work_item`, which the card counts in its `parts`
-  as `count`, `open` and `addressed_open`:
-  `{"total": 6, "open": 2, "items": […], "truncated": true, "addressed_open": 0}`.
-  At most 5 items, the open ones first and then the newest closed. A request asked
+  as `count`, `open`, `lists_open` and `addressed_open`:
+  `{"total": 6, "open": 2, "lists_open": 1, "items": […], "truncated": true, "addressed_open": 0}`.
+  At most 5 items: the open questions first, then the open lists, then the newest
+  closed. A [list on a comment](#a-list-on-a-comment) is in `total` but never in `open`:
+  the owner is not told of it, so an item with `open` 0 waits for no answer. A request asked
   of an agent session is none of them and counts in none of the numbers but
   `addressed_open`, the open ones. The full record of the HTTP read has no such
   key; an HTTP read that names the part does.
@@ -6727,6 +6736,14 @@ once; while a request still waits, the session asked finds its item again in the
 line `Waiting for your answer: …` of its
 [resume note](hook-contract.md#the-resume-note) after a resume or a compaction,
 and none of its subagents does.
+
+### A text of several lines
+
+A description, a comment, a summary, a question or a note is kept as it was written, the
+indent of its first line included, because Markdown reads that indent: four columns make
+the line code, and in a text of several lines the others are nested by it. What Markdown
+gives no meaning is dropped: blank lines before the text, blank space after it, and an
+indent of less than four columns on a text of one line.
 
 ### Steps from a comment
 

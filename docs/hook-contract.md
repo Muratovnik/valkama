@@ -628,9 +628,11 @@ and its row records which way it went, as the
 - with no `_identity` either, the call is unconfirmed: `claude-no-pair` when
   the client sent `claudecode/toolUseId`, `mcp` when it did not.
 
-`valkama doctor` warns when an agent write of the last day found no confirmed
-session and names the way it went, so a client that stops sending the key, which
-Claude Code does not document, shows up there.
+`valkama doctor` warns when a write of the last day by Claude Code, by Codex or by a
+client that gave no name found no confirmed session, and names the client and the way
+it went, so a client that stops sending the key, which Claude Code does not document,
+shows up there. Writes of any other client, a script among them, are a line without a
+warning.
 
 An earlier release returned `updatedInput` with `_identity` added to every
 Valkama call. In Claude Code 2.1.322 in auto mode, a call that needs the
@@ -1555,7 +1557,7 @@ line saying that the note stands for that read.
 ### What the note says
 
 ```text
-Valkama now: this session holds 4 open items; the 3 it wrote to last:
+Valkama now: this session holds 4 open items; the 3 to see to first:
 - MAIN-12 «Widen the check», Dev. Next condition 2/5: «Add the probe for the second client». 1 new answer. Stage MAIN-3 of goal MAIN-1.
 - MAIN-14 «Retire the old reader», Dev, held by a condition. Next condition 1/4: «Measure the cold start» (to confirm). 1 to confirm.
 - MAIN-9 «Draft the release note», Blocked. All 3 conditions ticked. 1 open question. Goal MAIN-1.
@@ -1567,9 +1569,11 @@ Current: read an item only for what this note leaves out.
 
 The first line counts every item the recipient holds, as `this session` or, to
 a subagent, `this agent`. It names how many follow when the note shows fewer
-than that, and says `holds no open item.` when there is none. The items come in
-the order the recipient last wrote to them, the newest first; the items it never
-wrote to come after them. At most three are shown.
+than that, and says `holds no open item.` when there is none. The items with a
+question waiting for a person or answered since the recipient's newest write come
+first, then the others. In each group the item the recipient wrote to longest ago
+comes first, before it those it never wrote to: work left aside is what a
+compaction loses. At most three are shown.
 
 Each item's line says:
 
@@ -1749,9 +1753,24 @@ the sweep records that file instead. A source that cannot be read stays owed.
 The start-up of `serve` and the MCP server starts the sweep after the spool
 drain and the lease expiry, on its own connection in a background thread, when
 the archive directory exists or a copy is owed. Nothing waits for it: the
-server answers its first request while a large copy is still under way. A
-process that ends mid-copy leaves a `*.partial`, which a later sweep removes,
-and the copy stays owed.
+server answers its first request while a large copy is still under way. One
+process sweeps at a time, holding `<store>.transcript-sweep.lock`; the others
+wait. A pass that began after they asked and finished stands for theirs. When
+the one at work ends without finishing, the next in line sweeps. A process that
+ends mid-copy leaves a `*.partial`, which a later sweep removes, and the copy
+stays owed.
+
+### A subagent's transcript that grew after its copy
+
+Claude Code goes on writing a subagent's transcript after `subagent_stop`: the
+report on that hook, and everything a subagent woken again does if it sends no
+new stop. The sweep therefore compares the size of each subagent's newest copy
+with its transcript, while the client still has it. A transcript that is longer
+and has not been written for an hour (`SETTLED_SECONDS`) is copied again. The new
+copy is in place before one transaction records it and, when it begins with all of
+the short one, the purge of the short one with `reason` `replaced`; the short file
+is deleted last. A transcript the client rewrote keeps both copies. The hook takes
+no part in this, and a sweep with nothing to replace reads no transcript.
 
 ### Compression on disk
 
@@ -1797,7 +1816,8 @@ The sweep removes a copy by appending a `transcript_purged` row (with
 deleting the file. The sweep deletes only two other kinds of file, once they
 are more than ten minutes old: a copy whose newest row is its
 `transcript_purged` (a crash came between the row and the delete), and an
-abandoned `*.partial`. A copy that no row names at all is never deleted. A store
+abandoned `*.partial`. A copy that no row names is deleted only in the folder of
+a session whose copies a person asked to delete. Anywhere else it stays: a store
 restored from a snapshot older than its archive, or another store in the same
 directory, has no rows for files that may be the only copies left: the sweep
 records such a file when an owed end matches its name and content, and
@@ -1825,8 +1845,15 @@ The purge takes each current copy of those sessions the way retention does: a
 named session's folder that no row names is deleted too, with its own purge
 row. A copy still owed for such a session, or one its silence would owe later, is
 settled with a `transcript_archived` row without a file and with `reason`
-`on-request`, so no later sweep makes it. Items that refer to the session do not keep its copies:
+`on-request`. Items that refer to the session do not keep its copies:
 the command counts the distinct open ones and says so.
+
+The deletion holds from then on. A transcript only grows, so a later copy would
+hold the deleted content again: once a session has a row with `reason`
+`on-request`, neither the hook nor the sweep copies its transcript or any of its
+subagents', whatever ends or grows later, and a copy under way at that moment is
+deleted instead of recorded. A session given by name gets such a row even when
+there is nothing to delete yet.
 
 The output is counts only -- sessions, files, bytes, copies owed, open items --
 because another session's id or a transcript's path is itself personal data.
@@ -2340,8 +2367,12 @@ Under Installation → Store:
 - **Hook spool**: pending files, with the oldest event time. This is a warning
   while any file waits.
 - **Rejected hook events**: the number of `*.rejected` files, when there are any.
-- **Unconfirmed Planning writes** warns when an agent write in the last day
-  supplied no confirmed session. The finding gives the count and the latest time.
+- **Unconfirmed Planning writes** warns when a write in the last day by Claude Code,
+  by Codex or by a client that gave no name supplied no confirmed session. The finding
+  gives each client with its count, and the latest time.
+- **Planning writes of other clients** names every other client that wrote in the last
+  day, such as a script, with its count. It is no warning: such a client has no session
+  to confirm.
 - **Last hook event** gives each client's latest accepted event. A client with no
   accepted signal has unknown activity. A recorded input rejection names its cause.
 - **Transcript archive**: copies kept, their total size and what they take on the

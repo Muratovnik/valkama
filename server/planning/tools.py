@@ -809,7 +809,8 @@ TOOLS = [
         f" starting from the first. events: the newest {read_model.PART_EVENTS} history"
         " events, or the newest n, with events_total and events_truncated."
         " event_id reads a single history record on this item. questions: its"
-        " questions in compact form: total, open, at most"
+        " questions in compact form: total, open (waiting for the owner), lists_open (lists on"
+        " comments, which nobody waits for), at most"
         f" {requests.ITEM_QUESTIONS} items with the open ones first; requests asked of agent"
         " sessions stay out of them, and addressed_open counts the open ones; after a resume"
         " or a compaction, your session's Valkama note names the items with one asked of"
@@ -2100,7 +2101,9 @@ def _told(
             return answer
         told: dict[str, object] = {}
         events = (
-            person_events.since_last_agent_write(conn, own[1], own_call=own[0])
+            person_events.since_last_agent_write(
+                conn, own[1], own_call=own[0], asking=calls.caller()
+            )
             if own[1] is not None
             else []
         )

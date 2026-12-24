@@ -300,6 +300,7 @@ class ExportTests(CliTestCase):
             ".migration.lock",
             ".runner.lock",
             ".quota-poll.lock",
+            ".transcript-sweep.lock",
         ):
             target = child / ".." / (database.name + suffix)
             with self.subTest(suffix=suffix), self.assertRaisesRegex(SystemExit, "store"):

@@ -516,7 +516,9 @@ def _in_scope(
     found = []
     for row in rows:
         item = str(row[0])
-        holds = bool(row[9]) and (str(row[4]).endswith(suffix) or _holds_step(str(row[5]), suffix))
+        holds = bool(row[9]) and (
+            str(row[4]).endswith(suffix) or holds_open_step(loads(str(row[5])), suffix)
+        )
         signature = (int(row[6]), int(row[7] or 0), int(row[8] or 0), int(row[12] or 0))
         # A mute counts while its writer holds the item: let go, the row says nothing.
         listens = MUTED if row[11] and holds else ALL if holds or row[10] else ADDRESSED_ONLY
@@ -546,12 +548,18 @@ def _working(scoped: tuple) -> tuple:
     return (*scoped[:6], MUTED if scoped[8] else ALL, scoped[7], scoped[8], True)
 
 
-def _holds_step(checklist: str, suffix: str) -> bool:
-    steps = loads(checklist)
+def holds_open_step(steps: object, suffix: str) -> bool:
+    """Whether a step not yet done is held under a label ending in `suffix`.
+
+    The one rule of a hold by step, for the hook and for Planning (`subscriptions`,
+    `held`). It takes a checklist as the store gives it, which a hook does not check. A
+    ticked step may still carry a label, and that holds nothing.
+    """
+
     return isinstance(steps, list) and any(
         isinstance(step, dict)
-        and isinstance(step.get("claimed_by"), str)
-        and step["claimed_by"].endswith(suffix)
+        and not step.get("done")
+        and str(step.get("claimed_by") or "").endswith(suffix)
         for step in steps
     )
 

@@ -18,6 +18,7 @@ from collections.abc import Mapping
 
 from .codex_transcript import (
     read_transcript_record,
+    shown_record_types,
     subagent_transcript_path,
     transcript_filename,
     transcript_identity,
@@ -133,6 +134,7 @@ __all__ = [
     "capabilities",
     "read_stdout_event",
     "read_transcript_record",
+    "shown_record_types",
     "subagent_transcript_path",
     "transcript_filename",
     "transcript_identity",

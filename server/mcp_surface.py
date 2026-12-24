@@ -334,14 +334,13 @@ def _signed(name: str, arguments: dict) -> dict:
 
 
 class _Client(NamedTuple):
-    """What the handshake said about the client, when there was one."""
+    """What the client said it is, in the handshake or in a modern request's `_meta`."""
 
     name: str | None = None
     version: str | None = None
 
 
-def _client(params: dict) -> _Client:
-    info = params.get("clientInfo")
+def _client(info: object) -> _Client:
     if not isinstance(info, dict):
         return _Client()
     name, version = info.get("name"), info.get("version")
@@ -729,7 +728,7 @@ def _mcp_loop(
     # handshake version afterwards. The specification scopes that choice to the
     # stdio process, and one process only ever has one client.
     legacy_era: str | None = None
-    # Who the handshake said the client is; a modern client sends none.
+    # Who the client says it is: once in the handshake, or on each modern request.
     client = _Client()
     release_version = static_assets.release_version()
     # The tray module holds the mutex handles for as long as this session
@@ -796,7 +795,7 @@ def _mcp_loop(
             # Code does when told to negotiate the legacy revision.
             wanted = params.get("protocolVersion")
             legacy_era = wanted if wanted in LEGACY_PROTOCOLS else LEGACY_PROTOCOLS[0]
-            client = _client(params)
+            client = _client(params.get("clientInfo"))
             _write_message(
                 {
                     "jsonrpc": "2.0",
@@ -820,6 +819,9 @@ def _mcp_loop(
             if version != MODERN_PROTOCOL:
                 _write_message(mcp_wire.unsupported_version(msg_id, version, [MODERN_PROTOCOL]))
                 continue
+            client = (
+                _client(meta.get(mcp_wire.CLIENT_INFO_KEY)) if isinstance(meta, dict) else client
+            )
         if method == "tools/list":
             _write_message(
                 {

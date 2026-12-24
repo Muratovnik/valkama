@@ -22,7 +22,7 @@ import os
 import stat
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from typing import BinaryIO, Literal
 
@@ -123,18 +123,68 @@ def _lock_file(name: str, *, writable: bool) -> BinaryIO:
 
 
 @contextmanager
+def _lease(path: str, role: str) -> Iterator[BinaryIO | None]:
+    """The store's lock file for `role`, held for the block; None while another holds it."""
+
+    with _lock_file(os.path.realpath(path) + f".{role}.lock", writable=True) as handle:
+        if not try_lock(handle):
+            yield None
+            return
+        try:
+            yield handle
+        finally:
+            unlock(handle)
+
+
+@contextmanager
 def listener_lease(
     path: str, *, role: Literal["runner", "quota-poll"] = "runner"
 ) -> Iterator[bool]:
     """A listener can supervise a resource only while it owns that store's lease."""
 
-    with _lock_file(os.path.realpath(path) + f".{role}.lock", writable=True) as handle:
-        acquired = try_lock(handle)
-        try:
-            yield acquired
-        finally:
-            if acquired:
-                unlock(handle)
+    with _lease(path, role) as handle:
+        yield handle is not None
+
+
+#: Between two looks at whether the process doing a shared pass is done or gone.
+TURN_PAUSE_SECONDS = 5.0
+
+
+def take_turn(path: str, role: Literal["transcript-sweep"], work: Callable[[], bool]) -> bool:
+    """Run `work` once no other process is at it; whether this call ran it.
+
+    For a pass every process of the store asks for and one is enough for. A caller waits
+    out the one at work, however long that takes, because it may end without finishing:
+    the lock goes with its process, and the next in line does the work. A pass that both
+    began and finished after this call was made has seen all this caller wanted seen, so
+    then there is nothing left to do. `work` answers whether it finished; one that did
+    not, or that raised, stands for nobody else's.
+    """
+
+    asked = time.time()
+    while True:
+        with _lease(path, role) as handle:
+            if handle is not None:
+                began = time.time()
+                # A mark later than now was left by a clock since set back.
+                if asked < _last_turn(handle) <= began:
+                    return False
+                if work():
+                    handle.seek(1)
+                    handle.write(f"{began:.6f}\n".encode("ascii"))
+                    handle.truncate()
+                return True
+        time.sleep(TURN_PAUSE_SECONDS)
+
+
+def _last_turn(handle: BinaryIO) -> float:
+    """When the last finished pass began, after the byte the lock is on; 0 when unknown."""
+
+    handle.seek(1)
+    try:
+        return float(handle.read(32))
+    except ValueError:
+        return 0.0
 
 
 def _origin(handle: BinaryIO, scope: str) -> tuple[str, int] | None:

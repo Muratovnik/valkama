@@ -53,8 +53,13 @@ export const doctorArchiveMessages = {
     'planning-write-identity-fallback': {
       title: 'Planning changes — Unverified sessions',
       detail:
-        'In the last {hours} hours, {count} changes could not be traced to a verified session. The latest was at {at}.',
+        'In the last {hours} hours, {count} changes could not be traced to a verified session: {clients}. The latest was at {at}.',
       fix: 'Check the client connection and hook registration, then check the source of the next change.',
+    },
+    'planning-write-other-clients': {
+      title: 'Planning changes — Other clients',
+      detail:
+        'In the last {hours} hours, changes without a session came from clients other than Claude Code and Codex, such as scripts: {clients}. The latest was at {at}.',
     },
   },
   ru: {
@@ -110,8 +115,13 @@ export const doctorArchiveMessages = {
     'planning-write-identity-fallback': {
       title: 'Записи в планировании — Сессия не подтверждена',
       detail:
-        'За последние {hours} ч. не удалось подтвердить сессию автора для {count} записей. Последняя запись — {at}.',
+        'За последние {hours} ч. не удалось подтвердить сессию автора для {count} записей: {clients}. Последняя запись — {at}.',
       fix: 'Проверьте подключение клиента и регистрацию хуков. После следующего изменения проверьте его источник.',
+    },
+    'planning-write-other-clients': {
+      title: 'Записи в планировании — Другие клиенты',
+      detail:
+        'За последние {hours} ч. без сессии писали не Claude Code и не Codex, а другие клиенты, например скрипты: {clients}. Последняя запись — {at}.',
     },
   },
 }

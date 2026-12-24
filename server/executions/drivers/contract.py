@@ -199,6 +199,10 @@ class ExecutionDriver(Protocol):
         tools_only: bool = False,
     ) -> list[dict]: ...
 
+    def shown_record_types(self) -> frozenset[str]:
+        """The `type` of every record `read_transcript_record` can find something in."""
+        ...
+
 
 __all__ = [
     "ADDED_DIRS",

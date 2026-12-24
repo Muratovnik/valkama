@@ -212,7 +212,9 @@ item whose comment told this one), and `text`, whole up to 1500 characters. A
 longer one is cut there and says `cut: true`, and the `comments` part of
 `get_work_item` has the rest. It lists the newest 20, and
 `from_person_omitted` counts the earlier ones. Each event is told once, to
-whichever agent writes to the item next.
+whichever agent writes to the item next. A write that only files the item (labels,
+priority, projects, parent, kind, source, a link, `triage_seen`) is answered the same way
+but leaves the news standing for whoever works on the item: you need not copy it there.
 
 A claim of a task or of a step also answers with `waiting` when a person acted on
 a goal or stage over the task while no live session worked under it: one entry per
@@ -531,7 +533,8 @@ write; the answer adds `list_request_id`. It is a question of one `multi_choice`
 field, `items`, which the owner ticks with one button: its answer is
 `{"items": ["a"]}`, told to you and the holders as `question_answered`. Nobody
 waits for it: it raises no alert and is not among the questions waiting for the
-owner. Read it with the item's questions, where it carries `comment_id`.
+owner: the item counts it in `lists_open`, not in `open`. Read it with the item's
+questions, where it carries `comment_id`.
 
 ### Telling another item
 
@@ -616,7 +619,7 @@ is left out.
 | --- | --- | --- |
 | `comments` | `count`, `threads`, `chars` | `comments` as the table below says, `comments_total` (every row), `threads_total` (the roots) and `truncated` |
 | `events` | `count`, `chars` | `events`, the 10 newest oldest first, the newest `events: <n>` or the exact `event_id` on this item; `events_total` and `events_truncated` |
-| `questions` | `count`, `open` and `addressed_open`, the open requests asked of agent sessions | `questions` as [Requests](#requests) says |
+| `questions` | `count`; `open`, the questions the owner is asked and has not answered; `lists_open`, the open lists on comments, which the owner is not told of; `addressed_open`, the open requests asked of agent sessions | `questions` as [Requests](#requests) says |
 | `mentions` | `count` | `mentions`, the 50 newest texts on other items that named this one, oldest first, each with `in` (`comment`, `report`, `summary` or `description`), `from`, `quote`, `author`, `by_person` and `at`; `mentions_total` |
 | `claim` | `count`, 1 while it is held | `claim`, the lease: `holder`, `state`, `session_id`, `agent_id`, `source`, `acquired_at`, `last_seen` and `expires_at`, the time it lapses unless the session shows a sign of life; null while nobody holds it |
 | `description_versions` | `count` | Up to 20 previous descriptions, newest first, with the revision, who replaced the text and when. Restore by updating the description at the revision read with this part. |
@@ -988,8 +991,10 @@ when its deadline (`expires_at`) passes. A comment over an
 open question changes nothing about it.
 
 The `questions` part of `get_work_item` is
-`{"total": 6, "open": 2, "items": […], "truncated": true, "addressed_open": 0}`, at
-most 5 items, the open ones first and then the newest closed; a request asked of an
+`{"total": 6, "open": 2, "lists_open": 1, "items": […], "truncated": true, "addressed_open": 0}`,
+at most 5 items, the open questions first, then the open lists, then the newest closed.
+A list on a comment never counts in `open`: with `open` 0 the owner has been asked
+nothing, so ask when you need an answer. A request asked of an
 agent session stays out of them, and `addressed_open` counts the open ones. The card's
 `parts` counts them: read the part when you come back to an item that has open ones.
 `list_work_item_requests` takes `space`, `id` (one item), `status`,

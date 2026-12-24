@@ -316,11 +316,33 @@ class WaitsForNobodyTests(Harness):
             sorted([asked, listed]), sorted(self.hub(**self.scoped(reference=self.ref)))
         )
         questions = self.agent("get_work_item", id=self.ref, parts="questions")["questions"]
-        self.assertEqual(2, questions["open"], "on its item a pending list counts as open")
+        self.assertEqual(
+            (2, 1, 1, [asked, listed]),
+            (
+                questions["total"],
+                questions["open"],
+                questions["lists_open"],
+                [entry["id"] for entry in questions["items"]],
+            ),
+        )
         shown = {entry["id"]: entry for entry in questions["items"]}
         self.assertEqual(shown[listed]["comment_id"], self.request(listed)["comment_id"])
         self.assertNotIn("comment_id", shown[asked], "the compact form names it on a list only")
         self.assertIsNone(self.request(asked)["comment_id"], "a whole read says null")
+
+    def test_an_item_with_only_a_list_has_no_open_question(self) -> None:
+        listed = self.listed()["list_request_id"]
+        counted = {"count": 1, "open": 0, "lists_open": 1, "addressed_open": 0}
+        self.assertEqual(
+            counted, self.agent("get_work_item", id=self.ref)["parts"]["questions"], "the card"
+        )
+        part = self.agent("get_work_item", id=self.ref, parts="questions")["questions"]
+        self.assertEqual((0, 1), (part["open"], part["lists_open"]))
+        self.agent(
+            "answer_work_item_request", id=listed, answers={"items": ["a"]}, expected_revision=0
+        )
+        part = self.agent("get_work_item", id=self.ref, parts="questions")["questions"]
+        self.assertEqual((1, 0, 0), (part["total"], part["open"], part["lists_open"]))
 
     def test_no_open_row_is_a_list(self) -> None:
         identity = str(service.get_work_item(self.conn, self.ref)["work_item_id"])
