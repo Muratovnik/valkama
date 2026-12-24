@@ -117,7 +117,9 @@ describe('the outcome editor', () => {
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
     choose(wrapper, 'Task outcome', 'MAIN-7')
     choose(wrapper, 'Task outcome', 'MAIN-9')
-    await wrapper.get('textarea[aria-label="Task outcome"]').setValue('Handed MAIN-7 the parser, MAIN-9 and MAIN-10')
+    await wrapper
+      .get('textarea[aria-label="Task outcome"]')
+      .setValue('Handed MAIN-7 the parser, MAIN-9 and MAIN-10')
     vi.mocked(publishWorkItemReport).mockResolvedValueOnce(item)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
