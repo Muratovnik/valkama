@@ -10,7 +10,9 @@
  * goes to its parent and → opens it or goes to its first cell, at every one of
  * five levels, and folding the row focus is under takes focus to that row.
  * Folding the largest goal and twenty steps down run no task of 50 ms, and End
- * and Page Down run no more long tasks than in the flat list of the same space.
+ * and Page Down run no more long tasks than in the flat list of the same space and
+ * take no more frames to get there, by the processor time of the page's main thread
+ * (`keyCost.ts`); these run after the rest of the run, alone (`timedChecks.ts`).
  * A reader hears a tree grid whose rows say their level and whether they are
  * open; where a row stands among its siblings is read from its attributes, which
  * Chromium's accessibility tree does not report.
@@ -20,18 +22,19 @@
 import { expect } from '@playwright/test'
 
 import { boardRoute } from './boardPage.ts'
+import { keyCost, leastCost } from './keyCost.ts'
 import {
   CHAIN,
   columnsOf,
   CROWDED,
   DEEP,
   drawnOf,
+  endCost,
   focusedOf,
-  keyTasks,
   LARGEST,
   listOf,
-  longTasks,
   openTree,
+  pagesCost,
   reach,
   readerTree,
   rowOf,
@@ -39,7 +42,6 @@ import {
   scrollTo,
   tableOf,
   treeSpace,
-  watchLongTasks,
   WIDEST,
 } from './listTreePage.ts'
 import { identity, stillFrames } from './longSpace.ts'
@@ -166,46 +168,107 @@ test("End and Home reach the tree's ends, and ← and → go through all five le
   await expect(deepest).toHaveCount(0)
 })
 
-test('folding the largest goal and twenty steps down run no task of 50 ms', async ({ page }) => {
-  await openTree(page, treeSpace())
-  const focused = focusedOf(page)
-  await rowOf(page, LARGEST).focus()
-  await watchLongTasks(page)
+test(
+  'folding the largest goal and twenty steps down run no task of 50 ms',
+  { tag: '@timed' },
+  async ({ browser, page }) => {
+    await openTree(page, treeSpace())
+    const at = { browser, page }
+    const attribute = 'aria-expanded'
+    await rowOf(page, LARGEST).focus()
+    await stillFrames(page)
 
-  await page.keyboard.press('ArrowLeft')
-  await expect(focused).toHaveAttribute('aria-expanded', 'false')
-  await stillFrames(page)
-  expect(await longTasks(page), 'long tasks folding the largest goal').toEqual([])
-  await page.keyboard.press('ArrowRight')
-  await expect(focused).toHaveAttribute('aria-expanded', 'true')
-  await stillFrames(page)
-  expect(await longTasks(page), 'long tasks opening it again').toEqual([])
+    const folding = await keyCost(at, [{ key: 'ArrowLeft', attribute, to: 'false' }])
+    expect(folding.long, 'long tasks folding the largest goal').toEqual([])
+    const opening = await keyCost(at, [{ key: 'ArrowRight', attribute, to: 'true' }])
+    expect(opening.long, 'long tasks opening it again').toEqual([])
 
-  const from = Number(await focused.getAttribute('aria-rowindex'))
-  for (let step = 1; step <= 20; step += 1) {
-    await page.keyboard.press('ArrowDown')
-    await expect(focused).toHaveAttribute('aria-rowindex', String(from + step))
-  }
-  await stillFrames(page)
-  expect(await longTasks(page), 'long tasks over twenty steps down').toEqual([])
-})
+    const from = Number(await focusedOf(page).getAttribute('aria-rowindex'))
+    const steps = await keyCost(
+      at,
+      Array.from({ length: 20 }, (_, step) => ({
+        key: 'ArrowDown',
+        attribute: 'aria-rowindex',
+        to: String(from + step + 1),
+      })),
+    )
+    expect(steps.long, 'long tasks over twenty steps down').toEqual([])
+    await test.info().attach('key-costs', { body: JSON.stringify({ folding, opening, steps }) })
+  },
+)
 
-test('End and Page Down run no more long tasks in the tree than in the flat list', async ({
-  page,
-}) => {
-  // One space, grouped by goal and then flat, in the same run and the same page.
-  await openTree(page, treeSpace())
-  const tree = await keyTasks(page)
-  await page.goto(boardRoute({ view: 'list' }))
-  await expect(drawnOf(page).first()).toBeVisible()
-  await stillFrames(page)
-  const flat = await keyTasks(page)
-  const said = (key: 'end' | 'pageDown') =>
-    `${key}: tree [${tree[key].join(', ')}] ms, flat [${flat[key].join(', ')}] ms`
-  expect(tree.end.length, said('end')).toBeLessThanOrEqual(flat.end.length)
-  expect(tree.pageDown.length, said('pageDown')).toBeLessThanOrEqual(flat.pageDown.length)
-  await test.info().attach('long-tasks', { body: JSON.stringify({ flat, tree }) })
-})
+for (const [keys, costOf] of [
+  ['End', endCost],
+  ['Page Down', pagesCost],
+] as const)
+  test(
+    `${keys} runs no more long tasks in the tree than in the flat list, and gets there as soon`,
+    { tag: '@timed' },
+    async ({ browser, page }) => {
+      // Up to three openings of each view.
+      test.setTimeout(60_000)
+      await openTree(page, treeSpace())
+      // One space, grouped by goal and then flat, in the same run and the same page.
+      const read = (state: Record<string, unknown>) =>
+        leastCost(async () => {
+          await page.goto(boardRoute({ view: 'list', ...state }))
+          await expect(drawnOf(page).first()).toBeVisible()
+          await stillFrames(page)
+          return costOf({ browser, page })
+        })
+      const tree = await read({ group: 'goal', sort: 'updated', desc: true })
+      await expect(tableOf(page)).toHaveAttribute('role', 'treegrid')
+      const flat = await read({})
+      await expect(tableOf(page)).not.toHaveAttribute('role', 'treegrid')
+      await test.info().attach('key-costs', { body: JSON.stringify({ flat, tree }) })
+      const said = `tree [${tree.long.join(', ')}] ms, flat [${flat.long.join(', ')}] ms`
+      expect(tree.long.length, said).toBeLessThanOrEqual(flat.long.length)
+      expect(tree.frames, 'frames until the row has focus').toEqual(flat.frames)
+    },
+  )
+
+// The control of the checks above: work and a wait added to a key that costs some 10 ms.
+test(
+  'work and a wait added to a key are read as its cost',
+  { tag: '@timed' },
+  async ({ browser, page }) => {
+    await openTree(page, treeSpace())
+    await rowOf(page, LARGEST).focus()
+    await stillFrames(page)
+    const step = { key: 'ArrowDown', attribute: 'aria-rowindex' } as const
+    const plain = await keyCost({ browser, page }, [step])
+    expect(plain).toMatchObject({ frames: [1], long: [] })
+
+    await page.evaluate(() => {
+      document.addEventListener(
+        'keydown',
+        ({ timeStamp }) => {
+          // An event's own time: the page's clock is the suite's and stands still in a task.
+          while (new Event('now').timeStamp - timeStamp < 150);
+        },
+        { capture: true, once: true },
+      )
+    })
+    const worked = await keyCost({ browser, page }, [step])
+    expect(worked.long, 'the task of the added work').toHaveLength(1)
+
+    await listOf(page).evaluate((list) => {
+      list.addEventListener(
+        'keydown',
+        (event) => {
+          event.stopImmediatePropagation()
+          const { code, key } = event as KeyboardEvent
+          const again = new KeyboardEvent('keydown', { bubbles: true, code, key })
+          setTimeout(() => event.target?.dispatchEvent(again), 200)
+        },
+        { capture: true, once: true },
+      )
+    })
+    const waited = await keyCost({ browser, page }, [step])
+    expect(waited.long, 'no long task in a wait').toEqual([])
+    expect(waited.frames[0], 'the frames of the wait').toBeGreaterThan(1)
+  },
+)
 
 test('a reader hears a tree grid whose rows say their level, state and place', async ({ page }) => {
   await openTree(page, treeSpace())

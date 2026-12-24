@@ -82,6 +82,17 @@ MODULES = {
             def test_passes_then_the_process_fails(self):
                 atexit.register(leave, 4)
     """,
+    "test_hangs": """
+        import threading
+        import unittest
+
+        class Hangs(unittest.TestCase):
+            def test_before(self):
+                pass
+
+            def test_waits_for_what_never_comes(self):
+                threading.Event().wait(120)
+    """,
     "test_records_temp": """
         import json
         import os
@@ -134,7 +145,9 @@ class VerdictTests(unittest.TestCase):
         for name, source in MODULES.items():
             (package / f"{name}.py").write_text(textwrap.dedent(source), encoding="utf-8")
 
-    def run_modules(self, *names: str, jobs: int = 3) -> tuple[int, str]:
+    def run_modules(
+        self, *names: str, jobs: int = 3, test_seconds: float = parallel.TEST_SECONDS
+    ) -> tuple[int, str]:
         said: list[str] = []
         # The workers import `tests.parallel` from this checkout and the package from `root`.
         environment = {**os.environ, "PYTHONPATH": str(ROOT)}
@@ -144,6 +157,7 @@ class VerdictTests(unittest.TestCase):
             cwd=self.root,
             environment=environment,
             durations=None,
+            test_seconds=test_seconds,
             say=said.append,
         )
         return code, "\n".join(said)
@@ -176,6 +190,20 @@ class VerdictTests(unittest.TestCase):
         # 2 + 1 + 1 + 2; the crashed module's tests are not counted, since none reported.
         self.assertRegex(said, r"(?m)^Ran 6 tests in [0-9.]+s \(5 modules, 3 at a time\)$")
         self.assertRegex(said, r"(?m)^FAILED \(failures=1, errors=2, skipped=1\)$")
+
+    def test_a_hung_test_is_ended_and_named_with_its_stack_and_the_rest_still_run(self) -> None:
+        code, said = self.run_modules("test_hangs", "test_passes", test_seconds=5)
+
+        self.assertEqual(1, code)
+        self.assertRegex(
+            said,
+            r"before it reported its tests, \d+ s after it started"
+            r" test_waits_for_what_never_comes \(alpha_suite\.test_hangs\.Hangs",
+        )
+        self.assertRegex(said, r"Timeout \(0:00:05\)!")
+        self.assertRegex(said, r'File ".*test_hangs\.py", line \d+ in test_waits_for')
+        self.assertIn("alpha_suite.test_passes  ok", said)
+        self.assertRegex(said, r"(?m)^FAILED \(errors=1\)$")
 
     def test_a_worker_windows_never_started_is_named_so_and_not_as_a_crash(self) -> None:
         for code in (0xC0000142, 0xC0000142 - 2**32):

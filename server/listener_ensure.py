@@ -17,7 +17,10 @@ What the caller is told is one outcome:
   reused    the managed listener has the current runtime
   started   a server started here is ready (`start_detached`)
   serving   this process holds the port and serves next (`--serve`)
-  stale     a managed listener of another runtime; a restart is offered, not taken
+  stale     a managed listener that is not known to be current, with the `reasons`:
+            another runtime (front-end, server-code, identity), an answer that names
+            none (unreadable), or no answer at all (silent); a restart is offered,
+            not taken
   failed    with a `kind` the caller words: foreign, unverified, stop-failed,
             server-exited, timeout, launcher or runtime
 
@@ -40,8 +43,14 @@ from typing import NamedTuple
 
 from . import launcher, processes, static_assets
 
-#: How long one runtime probe may take; a second look after a silent listener gets twice.
+#: How long the first runtime probe may take, and any later one at least.
 HTTP_PROBE_SECONDS = 0.7
+#: How long a managed listener that says nothing is taken to be loading. One that
+#: holds the port on demand loads the whole server on its first connection: a second or
+#: two on an idle machine, over five on a busy one.
+LOADING_SECONDS = 20.0
+#: The same once a person asked for the restart: a last look, not another wait.
+RESTART_LOOK_SECONDS = 2.0
 #: How long a server this decision started has to answer with the current runtime.
 READY_TIMEOUT_SECONDS = 60.0
 #: Between two reads of a port that is changing hands.
@@ -119,8 +128,10 @@ def stale_reasons(expected: dict[str, object], actual: dict[str, object] | None)
     changed server code, and only one of those is usually theirs to expect.
     """
 
-    if actual is None or actual.get("interface_version") != static_assets.RUNTIME_INTERFACE_VERSION:
+    if actual is None:
         return ["unreadable"]
+    if actual.get("interface_version") != static_assets.RUNTIME_INTERFACE_VERSION:
+        return ["identity"]
     reasons = []
     if _half(expected, "static") != _half(actual, "static"):
         reasons.append("front-end")
@@ -164,7 +175,8 @@ def ensure(
 
     owner = read()
     report({"event": "probed", "owner": owner and owner.get("state")})
-    restarted = rechecked = respawned = False
+    restarted = respawned = False
+    silent_since: float | None = None
     while True:
         if owner is None:
             return _failed(port, "unverified", unverified[0])
@@ -186,12 +198,18 @@ def ensure(
         if state != "managed":
             return _failed(port, "unverified", unverified[0])
         if restart != "always" or restarted:
-            observed = effects.probe(HTTP_PROBE_SECONDS * (2 if rechecked else 1))
-            if (not observed.reachable or observed.incomplete) and not rechecked:
-                # A managed listener that does not answer yet has most likely just
-                # bound. Look once more before calling it stale.
-                rechecked = True
+            patience = LOADING_SECONDS if restart is None or restarted else RESTART_LOOK_SECONDS
+            asked = effects.clock()
+            left = 0.0 if silent_since is None else silent_since + patience - asked
+            observed = effects.probe(max(HTTP_PROBE_SECONDS, left))
+            silent = not observed.reachable or observed.incomplete
+            if silent and silent_since is None:
+                silent_since = asked
                 report({"event": "in-transition", "reason": "the managed listener did not answer"})
+            if silent_since is not None and silent and effects.clock() < silent_since + patience:
+                # A server of another runtime answers at once and says so. One that
+                # accepts the connection and says nothing is loading, and the probe
+                # waiting in its queue is answered the moment it serves.
                 effects.sleep(TRANSITION_WAIT_SECONDS)
                 owner = read()
                 continue
@@ -204,8 +222,10 @@ def ensure(
                     "outcome": "stale",
                     "port": port,
                     "owner": owner,
-                    "reasons": stale_reasons(expected, observed.payload),
-                    "detail": "the managed listener has a stale or unreadable runtime identity",
+                    "reasons": ["silent"] if silent else stale_reasons(expected, observed.payload),
+                    "detail": f"the managed listener holds the port and did not answer within {patience:g} s"
+                    if silent
+                    else "the managed listener has a stale or unreadable runtime identity",
                 }
         # The owner asked. An HTTP answer is never stop authority: the launcher
         # re-reads the listener's process identity under a held handle first.
@@ -224,7 +244,7 @@ def ensure(
         if "outcome" in released:
             return released
         owner = released
-        rechecked = False
+        silent_since = None
 
 
 def _released(

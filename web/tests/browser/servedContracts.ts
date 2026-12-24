@@ -156,6 +156,7 @@ const POST: Record<string, Check> = {
   '/api/alerts/test': parsed(alertTrialSchema, 'alerts.test'),
   '/api/images': parsed(keptSchema, 'images.upload'),
   '/api/prices/settings': parsed(modelPricesSchema, 'prices'),
+  '/api/prices/own': parsed(modelPricesSchema, 'prices'),
   '/api/prices/refresh': parsed(modelPricesSchema, 'prices'),
 }
 

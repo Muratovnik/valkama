@@ -24,7 +24,7 @@ import type { Locator, Page } from '@playwright/test'
 import { task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { pageAt, record } from './analyticsPage.ts'
-import { openDays, settledHint } from './dayHintPage.ts'
+import { openDays, pastTheDelay, settledHint } from './dayHintPage.ts'
 import { requestedShot } from './keptShots.ts'
 import { test } from './test.ts'
 
@@ -429,6 +429,23 @@ for (const lang of ['en', 'ru'] as const)
           expectInside([['the hint', hint]], window)
         })
   })
+
+// The way back, focused as the section opened, is scrolled out of sight by then.
+test('a window that changes its height leaves the read day and its hint in place', async ({
+  page,
+}) => {
+  await mondayHint(page, 320, 'cost', {
+    answer: LONGEST,
+    standing: { height: 900, plot: 'middle' },
+  })
+  const panel = page.locator('.analytics-panel')
+  const place = await panel.evaluate((box) => box.scrollTop)
+  expect(place, 'scrolled down to the plot').toBeGreaterThan(0)
+  await page.setViewportSize({ width: 320, height: 860 })
+  await pastTheDelay(page)
+  expect(await panel.evaluate((box) => box.scrollTop)).toBe(place)
+  await expect(page.locator('.tooltip-hint [data-row]'), 'its rows').toHaveCount(7)
+})
 
 // The same day under the agent time has no hour price: an hour of time per hour says nothing.
 // The tests above are its control, where the same locator finds the line.

@@ -416,7 +416,12 @@ export const en = {
       },
       'backups-available': {
         title: 'Backups — Available',
-        detail: '{count} snapshots are available.',
+        detail: '{count} snapshots are available. Read in full: {read_at}.',
+      },
+      'backups-reading': {
+        title: 'Backups — Checking the snapshot',
+        detail:
+          'Snapshots of this store: {count}. Valkama is reading them in full in the background. The next check shows the result.',
       },
       'hook-spool-pending': {
         title: 'Hook spool — Events waiting',

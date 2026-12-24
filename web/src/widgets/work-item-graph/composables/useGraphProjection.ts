@@ -47,6 +47,7 @@ import { createGraphLayoutRunner } from '@/widgets/work-item-graph/utils/graphLa
 import { layoutFrames } from '@/widgets/work-item-graph/utils/graphLayoutTree.ts'
 import type { FrameHeaders } from '@/widgets/work-item-graph/utils/graphLayoutTree.ts'
 
+import { openBlocks } from '@/entities/work-item/utils/waiting.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -414,9 +415,19 @@ export function useGraphProjection(
       : doneCount(source.value, scope.value)
   })
 
+  /** The blocks that hold now, read as the cards' own «waits for» reads them. */
+  const holding = computed(
+    () =>
+      new Set(
+        [...openBlocks(input().edges, frameItems.value)]
+          .filter(({ to }) => itemsById.value.get(to)?.open)
+          .map(({ from, to }) => `${from}>${to}`),
+      ),
+  )
+
   /**
-   * Focus keeps the complete transitive lineage, including every branch and
-   * cycle reachable through dependency/discovery edges. Unrelated work dims.
+   * Focus lights what the card in hand is linked to, what holds it up and what it holds
+   * up, however far (`neighborhood`). The rest of the field dims.
    *
    * A branch of the chain the card chose stays lit instead, with the links
    * inside it, until it is let go: the keyboard walking it keeps it lit. A
@@ -437,7 +448,11 @@ export function useGraphProjection(
       )
       return { ids: new Set(pinned), edges: new Set(edges.map((edge) => edge.id)) }
     }
-    return inHand.value === null ? null : neighborhood(placed.value.edges, inHand.value)
+    return inHand.value === null || !drawn.value
+      ? null
+      : neighborhood(drawn.value.edges, inHand.value, ({ from, to }) =>
+          holding.value.has(`${from}>${to}`),
+        )
   })
 
   const emptySpace = computed(

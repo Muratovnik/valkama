@@ -1,16 +1,35 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 
 import { showFocusedRow } from '@/shared/lib/moveFocus.ts'
 
 const room = ref<HTMLElement | null>(null)
 
-/** A focused row can switch between two scroll containers without a focus event. */
+/** What focus stands on in the room, its row where it has one. */
+const focused = shallowRef<HTMLElement | null>(null)
+/**
+ * The reader still has it in sight. An observer of sight reports after one of size in a frame, so
+ * a resize reads here how the row stood before it.
+ */
+let inSight = true
+useEventListener(room, 'focusin', ({ target }) => {
+  inSight = true
+  focused.value =
+    target instanceof HTMLElement ? (target.closest<HTMLElement>('tbody tr') ?? target) : null
+})
+useIntersectionObserver(focused, (entries) => {
+  inSight = entries.at(-1)?.isIntersecting ?? true
+})
+
+/**
+ * A focused row can switch between two scroll containers without a focus event. One the reader
+ * had scrolled away from stays there: brought back, it took the page from what they were reading.
+ */
 useResizeObserver(room, () => {
   const target = document.activeElement
-  if (!(target instanceof HTMLElement) || !room.value?.contains(target)) return
+  if (!(target instanceof HTMLElement) || !room.value?.contains(target) || !inSight) return
   requestAnimationFrame(() => {
     if (target === document.activeElement && room.value?.contains(target)) showFocusedRow(target)
   })

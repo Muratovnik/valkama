@@ -162,7 +162,7 @@ def start_detached_process(
 ) -> subprocess.Popen[bytes]:
     """`start_detached`, for a caller that watches whether the child is still alive."""
 
-    return subprocess.Popen(
+    return start_outside_job(
         argv,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -175,7 +175,28 @@ def start_detached_process(
     )
 
 
+def start_outside_job(
+    argv: list[str], *, creationflags: int, **options: Any
+) -> subprocess.Popen[bytes]:
+    """Start a process that does not end with the job this one runs in.
+
+    An agent client may hold its children in a Job Object that the system ends with
+    the client, and whatever those children start is in that job too, the desktop app
+    opened from the tray included. A job that does not allow breakaway refuses the
+    start; the process then starts inside it, as everything else there does. Outside
+    a job, and off Windows, this is `subprocess.Popen`.
+    """
+
+    if sys.platform == "win32":
+        with contextlib.suppress(PermissionError):
+            return subprocess.Popen(
+                argv, creationflags=creationflags | _CREATE_BREAKAWAY_FROM_JOB, **options
+            )
+    return subprocess.Popen(argv, creationflags=creationflags, **options)
+
+
 _CREATE_SUSPENDED = 0x00000004
+_CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 _PROCESS_TERMINATE = 0x0001
 _PROCESS_SET_QUOTA = 0x0100
 _PROCESS_SUSPEND_RESUME = 0x0800
@@ -723,5 +744,6 @@ __all__ = [
     "process_table",
     "run_text",
     "start_detached",
+    "start_outside_job",
     "stop_process_tree",
 ]

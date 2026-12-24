@@ -49,6 +49,7 @@ import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGra
 import { useGraphPanFocus } from '@/widgets/work-item-graph/composables/useGraphPanFocus.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
+import { useGraphWheelThrough } from '@/widgets/work-item-graph/composables/useGraphWheelThrough.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { FOUND_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type {
@@ -65,6 +66,8 @@ import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 
 const props = defineProps<{
   cameraMemory: GraphCameraMemory
@@ -102,6 +105,16 @@ const spaceShowDone = defineModel<boolean>('spaceShowDone', { default: false })
 
 const { t } = useI18n()
 
+/**
+ * How long the stream stays lost before the field takes its live marks off. A browser opens a
+ * dropped stream again after three seconds, so an ordinary break ends before the marks go.
+ */
+const LIVE_LOST_MS = 5000
+const liveWork = useLiveWorkStore()
+const { shown: liveLost } = useLoadingPresence(() => liveWork.stale, { delay: () => LIVE_LOST_MS })
+/** Work going on is said of this minute: with the stream lost the field knows of none. */
+const liveNow = computed(() => (liveLost.value ? undefined : props.live))
+
 const {
   applyFocus,
   drawn: drawnField,
@@ -128,7 +141,7 @@ const {
     edges: props.edges,
     filtered: Boolean(props.filter),
     scopeRootId: props.scopeRootId,
-    live: props.live,
+    live: liveNow.value,
     members: props.chain?.members,
     nodes: props.items,
     open: props.open,
@@ -301,6 +314,7 @@ useGraphPanFocus(canvas, flowId)
 useGraphLineJump({ field: canvas, flowId, placed, reveal })
 useGraphGroundTap(canvas)
 useGraphPanCapture(canvas)
+useGraphWheelThrough(canvas)
 
 const {
   focusNode,
@@ -528,6 +542,7 @@ function toggleFrame(frameId: string) {
         <GraphLayoutStatus
           :drawn="drawn"
           :failed="failed"
+          :live-lost="liveLost"
           :pending="pending"
           :unread="unread"
           @retry="retry"

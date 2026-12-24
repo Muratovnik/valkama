@@ -37,6 +37,7 @@ import { useI18n } from 'vue-i18n'
 import { useVueFlow } from '@vue-flow/core'
 import { useElementSize, useRafFn, useWindowSize } from '@vueuse/core'
 
+import { handWheel } from '@/widgets/work-item-graph/composables/useGraphWheelThrough.ts'
 import {
   EDGE_LABEL,
   edgeLabels,
@@ -79,7 +80,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { dimensions, viewport, vueFlowRef } = useVueFlow({ id: props.flowId })
+const { dimensions, viewport, vueFlowRef } = useVueFlow(props.flowId)
 const drawer = computed(overlayPagePointerSurface)
 const { width: drawerWidth } = useElementSize(drawer, undefined, { box: 'border-box' })
 const { width: windowWidth } = useWindowSize()
@@ -259,11 +260,7 @@ onScopeDispose(() => window.clearTimeout(settling))
 
 /** A wheel over a label is the field's: handed to the drawing Vue Flow zooms. */
 function onWheel(event: WheelEvent) {
-  if (pointerOnly.value) return
-  const drawing = vueFlowRef.value?.querySelector('.vue-flow__viewport')
-  if (!drawing) return
-  event.preventDefault()
-  drawing.dispatchEvent(new WheelEvent(event.type, event))
+  if (!pointerOnly.value) handWheel(vueFlowRef.value, event)
 }
 
 defineExpose({

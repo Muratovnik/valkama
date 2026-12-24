@@ -29,7 +29,7 @@ import threading
 import tomllib
 import unittest
 import urllib.parse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -37,6 +37,7 @@ import tests
 from server import processes, store
 from server.store_identity.refs import planning_space_entity
 from tests import (
+    commit_subjects,
     heavy_gate,
     heavy_gate_double,
     isolated,
@@ -412,6 +413,78 @@ class GateTests(Workspace):
         self.assertIn("exit=2  Scan completed successfully", said)
         [path] = (self.root / ".private/checks").glob("*.json")
         self.assertEqual([{"type": "Timeout"}], json.loads(path.read_bytes())["errors"])
+
+    def scans(self, *reports: Mapping[str, object]) -> tuple[int, str, int]:
+        """The step's verdict, its log and how often it ran, each scan ending as `reports` say."""
+
+        shutil.rmtree(self.out, ignore_errors=True)
+        given = self.root / "reports.json"
+        given.write_text(json.dumps(reports), encoding="utf-8")
+        count = self.root / "count"
+        count.write_text("", encoding="utf-8")
+        run = self.run_python(
+            "semgrep",
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            f"count = Path({str(count)!r})\n"
+            "at = len(count.read_text())\n"
+            "count.write_text('x' * (at + 1))\n"
+            f"said = json.loads(Path({str(given)!r}).read_text(encoding='utf-8'))[at]\n"
+            "report = Path(sys.argv[sys.argv.index('--json-output') + 1])\n"
+            "own = json.dumps(str(report.parent))[1:-1]\n"
+            "print('scan', at)\n"
+            "if not said: sys.exit(2)\n"
+            "for error in said['errors']:\n"
+            "    error['message'] = error.get('message', '').replace('OWN', own)\n"
+            "report.write_text(json.dumps(said), encoding='utf-8')\n"
+            "sys.exit(2 if said['errors'] else 1 if said['results'] else 0)",
+        )
+        with mock.patch.object(isolated.release, "ROOT", self.root):
+            code, _said = quietly(isolated.run_gates, [run], self.out, os.environ)
+        log = (self.out / isolated.LOGS / "semgrep.log").read_text(encoding="utf-8")
+        return code, log, len(count.read_text(encoding="utf-8"))
+
+    def test_a_scan_only_the_busy_machine_stopped_runs_once_more(self) -> None:
+        timeout = {"type": "Timeout", "message": "Timeout when running a-rule on server/app.py"}
+        held = {
+            "type": "Other syntax error",
+            "message": 'at line server/app.py:1: Sys_error("OWN/core-1.mvar-pattern:'
+            ' Permission denied")',
+        }
+        starved = {"errors": [timeout, held], "results": []}
+        clean: dict[str, object] = {"errors": [], "results": []}
+        found = {"errors": [], "results": [{"check_id": "a-rule"}]}
+
+        code, log, ran = self.scans(starved, clean)
+        self.assertEqual((0, 2), (code, ran), log)
+        self.assertRegex(log, r"(?s)scan 0.*Timeout: .*a-rule.*Permission denied.*scan 1")
+        # The second scan's outcome stands: what it finds, the same errors, or its death.
+        for second in (found, starved, {}):
+            with self.subTest(second=second):
+                code, log, ran = self.scans(starved, second, clean)
+                self.assertEqual((1, 2), (code, ran), log)
+
+    def test_a_scan_with_a_failure_of_its_own_is_not_repeated(self) -> None:
+        timeout = {"type": "Timeout", "message": "Timeout when running a-rule on server/app.py"}
+        syntax = {"type": "Syntax error", "message": "Syntax error at line server/app.py:3"}
+        foreign = {
+            "type": "Other syntax error",
+            "message": 'Sys_error("C:/work/server/app.py: Permission denied")',
+        }
+        clean: dict[str, object] = {"errors": [], "results": []}
+        for name, first in {
+            "a finding": {"errors": [], "results": [{"check_id": "a-rule"}]},
+            "a finding beside a timeout": {
+                "errors": [timeout],
+                "results": [{"check_id": "a-rule"}],
+            },
+            "a syntax error beside a timeout": {"errors": [timeout, syntax], "results": []},
+            "a source file it may not read": {"errors": [foreign], "results": []},
+            "no report": {},
+        }.items():
+            with self.subTest(name):
+                code, log, ran = self.scans(first, clean)
+                self.assertEqual((1, 1), (code, ran), log)
 
     def test_a_failed_step_decides_the_result_whatever_ran_after_it(self) -> None:
         runs = [
@@ -837,6 +910,7 @@ class GateTests(Workspace):
         defects: Sequence[str] = (),
         later: dict[str, object] | None = None,
         names: Sequence[str] = ("mark",),
+        history: bool = False,
     ) -> tuple[int, str, mock.MagicMock, Path]:
         """The command run on a tree in the state `tree` stands for, with steps that leave a mark.
 
@@ -847,7 +921,7 @@ class GateTests(Workspace):
 
         started = self.root / "started"
         mark = f"python -c \"open('{started.as_posix()}', 'a').write('ran ')\""
-        steps = tuple(isolated.Step(name, "python", mark) for name in names)
+        steps = tuple(isolated.Step(name, "python", mark, needs_history=history) for name in names)
         with (
             mock.patch.object(isolated.release, "STAGES", steps),
             mock.patch.object(isolated.release, "require_toolchain", return_value={}) as toolchain,
@@ -907,6 +981,24 @@ class GateTests(Workspace):
         self.assertTrue(started.exists(), said)
         record = json.loads((self.out / run_record.NAME).read_text(encoding="utf-8"))
         self.assertEqual(dirty, record["tree"])
+
+    def test_gates_refuse_a_head_main_cannot_move_onto_before_the_toolchain(self) -> None:
+        for off, expected in (("main is beside the line", 1), (None, 0)):
+            with (
+                self.subTest(off=off),
+                mock.patch.object(commit_subjects, "off_main_line", return_value=off),
+                mock.patch.object(
+                    commit_subjects, "hidden_from_changelog", return_value=["1234567 fix: x"]
+                ),
+            ):
+                code, said, toolchain, started = self.gates_on_tree(
+                    self.tree(), names=("mark",), history=True
+                )
+                self.assertEqual(expected, code, said)
+                self.assertEqual(bool(off), f"refused before the first step: {off}" in said)
+                self.assertEqual(not off, started.exists(), said)
+                self.assertEqual(not off, toolchain.called)
+                self.assertEqual(not off, "note: " in said and "1234567 fix: x" in said)
 
     def test_gates_refuse_a_worktree_defect_before_the_toolchain_dirty_allowed_or_not(
         self,
@@ -984,6 +1076,7 @@ class GateTests(Workspace):
                 self.assertEqual(clean, record["tree"])
                 self.assertEqual([0, None], [step["exit"] for step in record["steps"]])
                 self.assertEqual(1, record["result"])
+                self.assertIn(run_record.TREE_CHANGED, record["steps"][0])
 
     def test_gates_run_on_a_clean_tree_with_no_flag(self) -> None:
         clean = self.tree()

@@ -191,8 +191,8 @@ READING = 11
 
 # Segments can omit counts. A missing count contributes zero to the cost estimate.
 _PRICED = " + ".join(f"COALESCE({TOKEN_COLUMNS[kind]}, 0)" for kind in PRICED_KINDS)
-_UNPRICED = f"SELECT run_id, model, {_PRICED} AS spent FROM usage_segments WHERE estimated_api_cost_usd IS NULL"  # noqa: S608 - fixed token columns
-UNPRICED_BY_MODEL = f"SELECT model, COUNT(*), SUM(spent) FROM ({_UNPRICED}) WHERE spent > 0 GROUP BY model ORDER BY 3 DESC, model"  # noqa: S608 - fixed query
+_UNPRICED = f"SELECT run_id, model, {_PRICED} AS spent, started_at FROM usage_segments WHERE estimated_api_cost_usd IS NULL"  # noqa: S608 - fixed token columns
+UNPRICED_BY_MODEL = f"SELECT model, COUNT(*), SUM(spent), MIN(started_at) FROM ({_UNPRICED}) WHERE spent > 0 GROUP BY model ORDER BY 3 DESC, model"  # noqa: S608 - fixed query
 UNPRICED_RUNS = f"SELECT DISTINCT run_id, model FROM ({_UNPRICED}) WHERE spent > 0"  # noqa: S608 - fixed query
 
 
@@ -469,6 +469,20 @@ JOIN usage_runs AS run ON run.id = spent.run_id
 GROUP BY 1, 2 ORDER BY 3 DESC
 """  # noqa: S608 - fixed prompt columns
 
+#: What the records of the runs read lately said in a form this build does not know, by
+#: client (`record_shapes.Shapes.saved`). The word is looked for before the JSON is read:
+#: a run's state is long, and nearly every one holds none.
+SHAPES_BY_CLIENT = """
+SELECT client, json_extract(state, '$.shapes') FROM usage_runs
+WHERE read_at >= :since AND instr(state, '"shapes"') > 0
+    AND json_extract(state, '$.shapes.at') >= :since
+"""
+#: The client version the newest run of a client names.
+NEWEST_VERSION = """
+SELECT json_extract(state, '$.client_version') FROM usage_runs
+WHERE client = :client AND last_at IS NOT NULL ORDER BY last_at DESC LIMIT 1
+"""
+
 #: Schema 27's tables, in the order `CONTEXT_SCHEMA` declares them.
 CONTEXT_TABLES = ("usage_context_parts", "usage_skill_listing_shares", "usage_skill_windows")
 #: Schema 28's tables, in the order `TIMELINE_SCHEMA` declares them.
@@ -591,11 +605,13 @@ __all__ = [
     "CONTEXT_TABLES",
     "HOLD_SCHEMA",
     "HOLD_TABLES",
+    "NEWEST_VERSION",
     "PARTS_MISSING",
     "PARTS_UNEVEN",
     "READING",
     "SCHEMA",
     "SCHEMA_TABLES",
+    "SHAPES_BY_CLIENT",
     "TIMELINE_SCHEMA",
     "TIMELINE_TABLES",
     "UNATTRIBUTED_BY_CLIENT",

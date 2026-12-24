@@ -37,6 +37,7 @@ from . import (
     static_assets,
     store_lock,
     ui_state,
+    utc_time,
     watchers,
 )
 from .alerts import emit as alert_emit
@@ -81,7 +82,7 @@ from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
 from .store_identity import metadata as store_metadata
 from .store_identity.primitives import ContractError
-from .telemetry import price_updates
+from .telemetry import own_prices, price_updates
 
 CLIENT_DISCONNECT_ERRORS = (
     BrokenPipeError,
@@ -94,6 +95,10 @@ CLIENT_DISCONNECT_ERRORS = (
 #: How often a stream reads again with nothing written: what it says can change with
 #: time alone, as when a session or a subagent falls silent while nothing else happens.
 STREAM_REREAD_SECONDS = 60.0
+
+#: How old a report of analytics may be for a page that waited while another was given it, with
+#: nothing written since: its figures move with the clock by less than anybody reads in them.
+SHARED_SECONDS = 5.0
 
 #: Transcript writes do not change SQLite. Sample their times without rebuilding the board.
 AGENT_FILE_SECONDS = 10.0
@@ -285,6 +290,13 @@ _NOT_FOUND: _Answer = (
 )
 
 
+def _json_bytes(payload: Mapping[str, object]) -> bytes:
+    # An escaped lone surrogate can appear in a field a refusal quotes.
+    # Preserve its JSON escape without expanding ordinary Unicode text.
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return text.encode("utf-8", errors="backslashreplace")
+
+
 def _generic_failure(status: int = 400) -> _Answer:
     """The stable envelope a refusal gets when naming its reason would leak."""
 
@@ -340,6 +352,10 @@ class _Notify(NamedTuple):
     paths: frozenset[str] | None = None
     #: Publish once the response is written rather than before it.
     after_answer: bool = False
+
+
+class _UnsharedStoreError(Exception):
+    """The store did not open for a shared read; the request opens it for itself."""
 
 
 class _ReadAbandonedError(Exception):
@@ -412,6 +428,10 @@ class _Boundary(NamedTuple):
     #: Runs once the write is committed, with the call still bound.
     after_commit: Callable[[_Call], None] | None = None
     guard: Callable[[str], contextlib.AbstractContextManager[None]] | None = None
+    #: For a path whose answer the requests asking the same at once share, the `max_age` of
+    #: `Handler._run_together`; None for one each works out for itself. Only a `READ_ONLY`
+    #: row says so, and only of reads that nothing but the address decides.
+    shared: Callable[[str], float | None] | None = None
 
     def run(self, call: _Call) -> _Answer | None:
         """Finish the domain work before the transport writes any bytes."""
@@ -817,6 +837,7 @@ def _quota_settings_error(error: Exception) -> _Answer:
 _PRICES = "/api/prices"
 _PRICE_SETTINGS = "/api/prices/settings"
 _PRICE_REFRESH = "/api/prices/refresh"
+_OWN_PRICES = "/api/prices/own"
 
 
 def _prices_read(call: _Call) -> _Answer | None:
@@ -833,7 +854,16 @@ def _price_refresh(call: _Call) -> _Answer | None:
     return _prices_read(call)
 
 
+def _own_price_write(call: _Call) -> _Answer | None:
+    own_prices.change(db_path(), call.payload)
+    return _prices_read(call)
+
+
 def _prices_error(error: Exception) -> _Answer:
+    if isinstance(error, own_prices.RefusedError):
+        about = None if error.about is None else utc_time.prefix(error.about) + "Z"
+        refusal = {"field": error.field, "problem": error.problem, "about": about}
+        return 400, {"error": {"code": "own_price_refused", "message": str(error), **refusal}}
     if isinstance(error, price_updates.SettingsError):
         return 400, {"error": {"code": "invalid_request", "message": str(error)}}
     return _generic_failure(500)
@@ -959,6 +989,9 @@ _GET_BOUNDARIES: tuple[_Boundary, ...] = (
         handler=_planning_read,
         errors=_planning_read_error,
         commit=_Commit.READ_ONLY,
+        # 0: a read may name an attached store or ask Git, whose changes the primary store
+        # does not show.
+        shared=lambda _path: 0,
     ),
     _Boundary(
         exact=frozenset(memory_api.READ_PATHS),
@@ -977,6 +1010,8 @@ _GET_BOUNDARIES: tuple[_Boundary, ...] = (
         handler=_analytics_read,
         errors=analytics_api.error_response,
         commit=_Commit.READ_ONLY,
+        # The pauses share what they read themselves, and each ask has a time of its own.
+        shared=lambda path: None if path == analytics_api.PAUSES_PATH else SHARED_SECONDS,
     ),
     # The two rows below answer under `/api/platform/` and `/api/modules`.
     # Nothing else does: any other path there falls through to a plain 404.
@@ -1130,6 +1165,12 @@ _PUT_BOUNDARIES: tuple[_Boundary, ...] = (
         commit=_Commit.READ_ONLY,
     ),
     _Boundary(
+        exact=frozenset({_OWN_PRICES}),
+        handler=_own_price_write,
+        errors=_prices_error,
+        commit=_Commit.READ_ONLY,
+    ),
+    _Boundary(
         exact=frozenset({"/api/alerts/settings"}),
         handler=_alert_settings_write,
         errors=_alerts_error,
@@ -1254,11 +1295,7 @@ class Handler(BaseHTTPRequestHandler):
         *,
         headers: Mapping[str, str] | None = None,
     ) -> None:
-        # An escaped lone surrogate can appear in a field a refusal quotes.
-        # Preserve its JSON escape without expanding ordinary Unicode text.
-        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        body = text.encode("utf-8", errors="backslashreplace")
-        self._send(code, body, "application/json", headers=headers)
+        self._send(code, _json_bytes(payload), "application/json", headers=headers)
 
     def _refuse(self, error: http_security.RequestRefusedError) -> None:
         self._send_json(
@@ -1358,7 +1395,8 @@ class Handler(BaseHTTPRequestHandler):
         """
 
         conn = None
-        if boundary.commit is not _Commit.NO_STORE:
+        max_age = boundary.shared(path) if boundary.shared else None
+        if boundary.commit is not _Commit.NO_STORE and max_age is None:
             conn = self._open_store(read=boundary.commit is _Commit.READ_ONLY)
             if conn is None:
                 return
@@ -1379,7 +1417,17 @@ class Handler(BaseHTTPRequestHandler):
                 handoff=self.server.planning_handoff,
             )
             try:
-                answer = boundary.run(call)
+                try:
+                    answer = (
+                        boundary.run(call)
+                        if max_age is None
+                        else self._run_together(boundary, call, max_age)
+                    )
+                except _UnsharedStoreError:
+                    conn = self._open_store(read=True)
+                    if conn is None:
+                        return
+                    answer = boundary.run(call._replace(conn=conn))
             except _ReadAbandonedError:
                 self.close_connection = True
                 return
@@ -1413,6 +1461,38 @@ class Handler(BaseHTTPRequestHandler):
                 # Whatever a write that never reached `settle` noted goes with it.
                 planning_images.forget(conn)
                 conn.close()
+
+    def _run_together(self, boundary: _Boundary, call: _Call, max_age: float) -> _Answer:
+        """The answer of a read that several pages ask at once, worked out once for them.
+
+        A read is Python's work under one interpreter lock, so four pages opened together
+        used to wait for four computations of every answer. A request that comes while
+        another works out the same address waits for it, and one of those waiting then reads
+        again for all of them: at `max_age` 0 none gets an answer older than its question.
+        Above it, those waiting also take an answer that many seconds old while neither the
+        store nor the project registry has changed since. The answer is shared as bytes,
+        since writing out a large one is work as well.
+        """
+
+        def connect_shared() -> sqlite3.Connection:
+            try:
+                return connect_for_read(across_threads=True)
+            except Exception as error:
+                raise _UnsharedStoreError from error
+
+        def compute(shared: sqlite3.Connection, _last: _Raw | None) -> _Raw:
+            answer = boundary.run(call._replace(conn=shared)) or _NOT_FOUND
+            if isinstance(answer, _Raw):
+                return answer
+            return _Raw(answer[0], _json_bytes(answer[1]), "application/json")
+
+        key = ("request", db_path(), call.path, call.query)
+        shared: contextlib.AbstractContextManager[SharedRead[_Raw]] = (
+            self.server.shared_reads.follow(key, connect_shared)
+        )
+        registry = project_registry.read_registry()
+        with shared as read:
+            return read.read(compute, max_age=max_age, beside=registry).value
 
     def _read_json(self, max_bytes: int | None = None) -> dict:
         return http_security.read_json_object(
@@ -1558,7 +1638,7 @@ class Handler(BaseHTTPRequestHandler):
             self._lead_to(text, _QUESTIONS_ROUTE, query)
             return
         try:
-            conn = connect()
+            conn = connect_for_read()
             try:
                 location = planning_interactions.work_item_location(
                     PlanningRouting(conn, db_path()), text
@@ -1659,7 +1739,8 @@ class Handler(BaseHTTPRequestHandler):
             # so asking the port would be the server checking itself and
             # reporting a match it cannot fail. `valkama doctor` runs it from
             # outside, where the answer means something.
-            body = json.dumps(doctor.diagnose(probe=False), ensure_ascii=False)
+            # Nor does it wait for a recovery point of a gigabyte to be read whole.
+            body = json.dumps(doctor.diagnose(probe=False, wait=False), ensure_ascii=False)
             self._send(200, body.encode("utf-8"), "application/json")
         elif url.path == "/api/scopes":
             self._send_federated()
@@ -1709,7 +1790,7 @@ class Handler(BaseHTTPRequestHandler):
             )
 
     def _send_federated(self, query: str | None = None) -> None:
-        primary = self._open_store()
+        primary = self._open_store(read=True)
         if primary is None:
             return
         with contextlib.closing(primary):
@@ -1725,7 +1806,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(200, answer)
 
     def _send_reference(self, parameters: Mapping[str, list[str]]) -> None:
-        conn = self._open_store()
+        conn = self._open_store(read=True)
         if conn is None:
             return
         with contextlib.closing(conn):
@@ -1764,7 +1845,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, str(error).encode("utf-8"), "text/plain")
 
     def _send_session(self, session_id: str) -> None:
-        session_store = self._open_store()
+        session_store = self._open_store(read=True)
         if session_store is None:
             return
         try:
@@ -1868,7 +1949,7 @@ class Handler(BaseHTTPRequestHandler):
         except http_security.RequestRefusedError as error:
             self._send_json(error.status, {"error": {"code": error.code}}, headers=_IMAGE_HEADERS)
             return
-        conn = self._open_store()
+        conn = self._open_store(read=True)
         if conn is None:
             return
         try:
@@ -1934,7 +2015,7 @@ class Handler(BaseHTTPRequestHandler):
         except http_security.RequestRefusedError as error:
             self._refuse(error)
             return
-        conn = self._open_store()
+        conn = self._open_store(read=True)
         if conn is None:
             return
         try:
@@ -1965,7 +2046,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Last-Event-ID") is not None:
             since = None
         with contextlib.ExitStack() as cleanup:
-            conn = self._open_store()
+            conn = self._open_store(read=True)
             if conn is None:
                 return
             cleanup.callback(conn.close)

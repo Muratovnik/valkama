@@ -32,9 +32,8 @@ import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 
 /**
- * The tiles' reads asked at once. The service adds up one usage report at a time, so more of them
- * would land no sooner, and each would hold one of the browser's six connections meanwhile. Two,
- * not one: a report that finds the next already waiting leaves it the rows it read.
+ * The tiles' reads asked at once. Each holds one of the browser's six connections, which the
+ * page's own report, its board and its streams need meanwhile.
  */
 const AT_ONCE = 2
 

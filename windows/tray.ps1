@@ -93,6 +93,8 @@ $LogPath = Join-Path $logDirectory "valkama-tray.log"
 $script:Busy = $false
 $script:LastClickAt = [DateTime]::MinValue
 $script:Notify = $null
+# What this process ends with; Stop-Tray says what each code means.
+$script:ExitCode = 1
 # A click this soon after the last one handled is the same click: a double
 # click, or one that queued while a dialog was up. The app focuses its window
 # on a second start anyway, so swallowing it loses nothing.
@@ -449,9 +451,9 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
                 return Open-ReadyWindow "started the server and opened Valkama in a browser" $trace
             }
             "stale" {
-                # A managed listener that never answered is most likely one that is
-                # starting or stopping: a moment settles it, a restart does not.
-                if (-not $Restart -and (@($answer.reasons) -join ",") -ceq "unreadable") {
+                # A managed listener that said nothing, or not which runtime it has, is
+                # most likely starting or stopping: a moment settles it, a restart does not.
+                if (-not $Restart -and (@($answer.reasons) -join ",") -cin "silent", "unreadable") {
                     return New-TrayResult "starting" $words.Transition $trace
                 }
                 $message = Get-StaleMessage $answer.reasons $words
@@ -663,6 +665,13 @@ function Invoke-MenuRestart {
     Start-TrayWork "Invoke-RestartWork" "Complete-Restart" $null
 }
 
+function Stop-Tray([ValidateSet('Hidden', 'SessionOver')][string]$Why) {
+    # The session reads the exit code (HIDDEN_EXIT in server/ops/tray.py): these
+    # two endings are meant, and after any other it starts the icon again.
+    $script:ExitCode = if ($Why -eq 'Hidden') { 20 } else { 0 }
+    [System.Windows.Forms.Application]::Exit()
+}
+
 function New-TrayIcon([string]$Path) {
     # The one-argument constructor takes the frame for the system's large icon
     # size (32px at 100%), and the shell then shrinks it into the small tray
@@ -686,7 +695,7 @@ function Update-TrayMenu($Menu) {
 function Initialize-TrayMenu($Menu) {
     $Menu.Items.Add('Open', $null, { Invoke-Open }).Name = 'Open'
     $Menu.Items.Add('Restart', $null, { Invoke-MenuRestart }).Name = 'Restart'
-    $Menu.Items.Add('Hide', $null, { [System.Windows.Forms.Application]::Exit() }).Name = 'Hide'
+    $Menu.Items.Add('Hide', $null, { Stop-Tray Hidden }).Name = 'Hide'
     Update-TrayMenu $Menu
     $Menu.add_Opening({ Update-TrayMenu $this })
 }
@@ -711,7 +720,7 @@ $timer.add_Tick({
         }
         catch {
             Write-TrayLog "session mutex gone"
-            [System.Windows.Forms.Application]::Exit()
+            Stop-Tray SessionOver
         }
     })
 $timer.Start()
@@ -724,5 +733,6 @@ finally {
     $timer.Stop()
     $script:Notify.Visible = $false
     $script:Notify.Dispose()
-    Write-TrayLog "icon down"
+    Write-TrayLog "icon down, code $script:ExitCode"
 }
+exit $script:ExitCode

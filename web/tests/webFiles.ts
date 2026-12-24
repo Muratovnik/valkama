@@ -30,12 +30,22 @@ const web = fileURLToPath(new URL('..', import.meta.url))
 const SCRIPT = /\.(?:[cm]?[jt]s|vue)$/
 const STYLED = /\.(?:css|vue)$/
 
+/**
+ * The environment for Git's own calls. To a hook in a linked worktree Git names its directory
+ * alone, and then takes the folder a call starts in for the root of the tree.
+ */
+const environment: NodeJS.ProcessEnv =
+  process.env.GIT_DIR && !process.env.GIT_WORK_TREE
+    ? { ...process.env, GIT_DIR: resolve(process.env.GIT_DIR), GIT_WORK_TREE: resolve(web, '..') }
+    : process.env
+
 /** What Git answers from `web/`; a refusal of Git's is thrown. */
 function git(...args: string[]): string {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- the caller's own Git, as every developer script here
   const { error, status, stderr, stdout } = spawnSync('git', args, {
     cwd: web,
     encoding: 'utf8',
+    env: environment,
     maxBuffer: 256 * 1024 * 1024,
   })
   if (error) throw error

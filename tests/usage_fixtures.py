@@ -521,15 +521,16 @@ class CodexRun:
             },
         )
 
-    def token_count(self, at: float, cumulative: dict, last: dict | None = None) -> None:
-        self._row(
-            at,
-            "event_msg",
-            {
-                "type": "token_count",
-                "info": {"total_token_usage": cumulative, "last_token_usage": last},
-            },
-        )
+    def token_count(
+        self, at: float, cumulative: dict, last: dict | None = None, limits: dict | None = None
+    ) -> None:
+        payload: dict[str, object] = {
+            "type": "token_count",
+            "info": {"total_token_usage": cumulative, "last_token_usage": last},
+        }
+        if limits is not None:
+            payload["rate_limits"] = limits
+        self._row(at, "event_msg", payload)
 
 
 class Case(unittest.TestCase):

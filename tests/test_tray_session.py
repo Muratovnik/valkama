@@ -9,6 +9,7 @@ that release keeps running its old script until the client restarts.
 from __future__ import annotations
 
 import os
+import queue
 import sys
 import tempfile
 import threading
@@ -22,11 +23,23 @@ from server.ops import tray
 
 
 class FakeTray:
-    def __init__(self, *, exited: bool = False) -> None:
-        self.exited = exited
+    """A tray process that runs until the test ends it with an exit code."""
+
+    def __init__(self) -> None:
+        self.code: int | None = None
+        self.ended = threading.Event()
+
+    def end(self, code: int) -> None:
+        self.code = code
+        self.ended.set()
 
     def poll(self) -> int | None:
-        return 0 if self.exited else None
+        return self.code
+
+    def wait(self) -> int:
+        self.ended.wait()
+        assert self.code is not None
+        return self.code
 
 
 class TrayLaunchTests(unittest.TestCase):
@@ -53,6 +66,7 @@ class TrayFollowTests(unittest.TestCase):
         self.new = self.release(directory.name, "new")
         self.events: list[tuple[str, str]] = []
         self.tray = FakeTray()
+        self.started: queue.Queue[FakeTray] = queue.Queue()
         self.handles = iter(range(1, 100))
         for name, value in (("_SLOT", None), ("_ICON", None), ("_ROOT", None)):
             patch = mock.patch.object(tray, name, value)
@@ -62,6 +76,7 @@ class TrayFollowTests(unittest.TestCase):
             ("_spawn", self.spawn),
             ("_new_session_mutex", self.new_session),
             ("_close_mutex", self.close),
+            ("RESTART_DELAYS", (0.0, 0.0, 0.0)),
         ):
             patch = mock.patch.object(tray, name, replacement)
             patch.start()
@@ -79,7 +94,9 @@ class TrayFollowTests(unittest.TestCase):
         self.assertEqual(os.path.dirname(script), os.path.dirname(icon))
         self.events.append(("spawn", os.path.relpath(script, os.path.dirname(self.old))))
         self.spawned_mutex = session_mutex
-        return FakeTray()
+        started = FakeTray()
+        self.started.put(started)
+        return started
 
     def new_session(self) -> tuple[object, str]:
         handle = next(self.handles)
@@ -89,7 +106,7 @@ class TrayFollowTests(unittest.TestCase):
         self.events.append(("close", str(handle)))
 
     def icon_up(self) -> None:
-        tray._ICON = tray._Icon("old-handle", self.tray)  # type: ignore[arg-type]
+        tray._ICON = tray._Icon("old-handle", "old-name", self.tray)  # type: ignore[arg-type]
         tray._SLOT = "shared-handle"
 
     def test_the_icon_moves_to_the_new_release_and_the_old_one_is_told_to_go(self) -> None:
@@ -122,13 +139,65 @@ class TrayFollowTests(unittest.TestCase):
         self.assertEqual("old-handle", tray._ICON.session)
 
     def test_an_icon_the_operator_hid_stays_hidden(self) -> None:
-        self.tray.exited = True
+        # 0 is how a release older than the hidden code ends on the same choice.
+        for code in (tray.HIDDEN_EXIT, 0):
+            with self.subTest(code=code):
+                self.tray.end(code)
+                self.icon_up()
+
+                tray.follow(self.new)
+
+                self.assertEqual([], self.events)
+                self.assertEqual("old-handle", tray._ICON.session)
+
+    def test_an_icon_that_failed_comes_back_from_the_new_release(self) -> None:
+        self.tray.end(1)
         self.icon_up()
 
         tray.follow(self.new)
 
-        self.assertEqual([], self.events)
-        self.assertEqual("old-handle", tray._ICON.session)
+        self.assertIn(("spawn", os.path.join("new", "windows", "tray.ps1")), self.events)
+        self.assertEqual("handle-1", tray._ICON.session)
+
+    def shown(self) -> FakeTray:
+        """The icon of a session that has just claimed the slot."""
+        tray._ROOT = self.old
+        tray._show("shared-handle", "handle", "name")
+        return self.started.get(timeout=10)
+
+    def test_a_tray_that_died_is_started_again_a_bounded_number_of_times(self) -> None:
+        icon = self.shown()
+        for _ in tray.RESTART_DELAYS:
+            icon.end(1)  # what Task Manager leaves, and a script that threw
+            icon = self.started.get(timeout=10)
+            self.assertEqual("name", self.spawned_mutex, "it watches the same session")
+        icon.end(1)
+
+        with self.assertRaises(queue.Empty):
+            self.started.get(timeout=0.5)
+
+    def test_an_icon_that_worked_for_long_is_not_near_its_last_restart(self) -> None:
+        with mock.patch.object(tray, "STEADY_SECONDS", 0.0):
+            icon = self.shown()
+            for _ in range(len(tray.RESTART_DELAYS) + 2):
+                icon.end(1)
+                icon = self.started.get(timeout=10)
+            icon.end(0)
+
+    def test_an_icon_that_ended_as_meant_is_not_started_again(self) -> None:
+        for code in (tray.HIDDEN_EXIT, 0):
+            with self.subTest(code=code):
+                self.shown().end(code)
+                with self.assertRaises(queue.Empty):
+                    self.started.get(timeout=0.5)
+
+    def test_a_restart_that_lost_to_a_switch_leaves_one_icon(self) -> None:
+        with mock.patch.object(tray, "RESTART_DELAYS", (0.3,)):
+            self.shown().end(1)
+            tray.follow(self.new)
+            self.started.get(timeout=10)
+            with self.assertRaises(queue.Empty):
+                self.started.get(timeout=1)
 
     def test_a_session_without_the_icon_starts_nothing(self) -> None:
         tray.follow(self.new)

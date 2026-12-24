@@ -1,6 +1,7 @@
 """Run test modules in several processes at once, with one verdict for all of them.
 
-    python tests/parallel.py [--jobs N] [--coverage] [MODULE ...]
+    python tests/parallel.py [--jobs N] [--coverage] [--shard I/N | MODULE ...]
+    python tests/parallel.py --join DIR
 
 With no MODULE it runs the whole suite: every module `unittest discover -s . -p
 "test_*.py"` finds, found the way discovery walks the `tests` package. Each
@@ -19,6 +20,17 @@ error of its module, and so does one whose exit code disagrees with its report;
 nothing is lost because a module took its process down. One Windows ended before
 Python ran is said not to have started, with the code. A module named twice
 runs once.
+
+A test that runs past `--test-seconds` ends its module's process, which prints the
+stack of every thread first, and the verdict names the test. The limit is for one that
+hangs, waiting for a child or a lock, far above the time of any that works: without it
+the run is ended from outside, with no verdict and no name.
+
+`--shard I/N` runs one part of the whole suite of N, for the hosted run, whose machines
+are too small for all of it in one job (`tests/shards.py`). A part that passed leaves a
+receipt of its modules beside the coverage data. `--join DIR` reads the parts under
+DIR, each a receipt with its data, refuses them unless they are together the whole
+suite, and combines their data into the file `coverage report` reads.
 
 The whole suite is refused before anything starts, and before the heavy-process
 gate is asked for a lease, when the interpreter's SQLite is older than the one the
@@ -55,6 +67,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import faulthandler
 import json
 import locale
 import os
@@ -66,14 +79,15 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING, TextIO, override
 
 if TYPE_CHECKING or __package__:
     from server import processes
-    from tests import launch_codes, temporary_roots
+    from tests import launch_codes, shards, temporary_roots
 else:
     # Run as a script, for the reason above; its directory is first on the path then.
     import launch_codes
+    import shards
     import temporary_roots
 
     # `temporary_roots` put the repository root on the path.
@@ -102,6 +116,12 @@ DURATIONS = ROOT / ".cache" / "test-durations.json"
 POLL_SECONDS = 0.05
 #: The lines of a crashed module's output the verdict quotes.
 TAIL_LINES = 40
+#: The longest one test may run, or what stands between two, before it counts as hung:
+#: several times the slowest there is, on a loaded machine too.
+TEST_SECONDS = 600
+#: Where the run under coverage leaves its data, `data_file` of `pyproject.toml`, and
+#: a shard its receipt.
+COVERAGE_DATA = ROOT / ".cache" / "coverage" / "data"
 
 
 def default_jobs(cpus: int | None = None) -> int:
@@ -189,12 +209,49 @@ def write_durations(path: Path, seconds: Mapping[str, float]) -> None:
 # --- a worker: one module in this process --------------------------------------
 
 
-def work(module: str, report: Path, stream: TextIO) -> int:
+def _begun(report: Path) -> Path:
+    """The file a worker names each test in as it starts it, read when no report follows."""
+
+    return report.with_name(f"{report.name}.begun")
+
+
+def _limit(seconds: float) -> None:
+    # A thread of the interpreter's own, not Python's: it fires while every Python
+    # thread waits, and no test that counts threads sees it.
+    faulthandler.dump_traceback_later(seconds, exit=True, file=sys.__stderr__ or sys.stderr)
+
+
+def _limited_result(report: Path, seconds: float) -> type[unittest.TextTestResult]:
+    """unittest's own result, which names each test as it starts and limits its time."""
+
+    class Limited(unittest.TextTestResult):
+        @override
+        def startTest(self, test: unittest.TestCase) -> None:
+            _begun(report).write_text(str(test), encoding="utf-8")
+            _limit(seconds)
+            super().startTest(test)
+
+        @override
+        def stopTest(self, test: unittest.TestCase) -> None:
+            super().stopTest(test)
+            # What follows, a class's or the module's own clean-up, has the same limit.
+            _limit(seconds)
+
+    return Limited
+
+
+def work(module: str, report: Path, stream: TextIO, test_seconds: float = TEST_SECONDS) -> int:
     """Run `module` here with unittest's own runner, write its report, and exit as unittest would."""
 
     started = time.monotonic()
-    suite = unittest.defaultTestLoader.loadTestsFromName(module)
-    result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
+    _limit(test_seconds)
+    try:
+        suite = unittest.defaultTestLoader.loadTestsFromName(module)
+        result = unittest.TextTestRunner(
+            stream=stream, verbosity=1, resultclass=_limited_result(report, test_seconds)
+        ).run(suite)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
     record = {
         "module": module,
         "ran": result.testsRun,
@@ -239,6 +296,17 @@ def _tail(text: str) -> str:
     return "\n".join(text.splitlines()[-TAIL_LINES:])
 
 
+def _last_begun(report: Path) -> str:
+    """Which test a worker that left no report was at, and since when."""
+
+    begun = _begun(report)
+    try:
+        test, since = begun.read_text(encoding="utf-8"), time.time() - begun.stat().st_mtime
+    except OSError:
+        return "and had started none of them"
+    return f"{since:.0f} s after it started {test}, the last it started"
+
+
 def outcome(module: str, code: int, seconds: float, report: Path, output: str) -> Outcome:
     """The module's result from its report; a missing one, or a disagreeing exit code, is an error."""
 
@@ -254,7 +322,8 @@ def outcome(module: str, code: int, seconds: float, report: Path, output: str) -
         found.errors.append(
             (
                 f"{module} (its process)",
-                f"the process ended with exit code {code} before it reported its tests;"
+                f"the process ended with exit code {code} before it reported its tests,"
+                f" {_last_begun(report)};"
                 f" the last of its output:\n{_tail(output)}",
             )
         )
@@ -277,14 +346,17 @@ def outcome(module: str, code: int, seconds: float, report: Path, output: str) -
     return found
 
 
-def worker_command(module: str, report: Path, *, coverage: bool) -> list[str]:
+def worker_command(
+    module: str, report: Path, *, coverage: bool, test_seconds: float = TEST_SECONDS
+) -> list[str]:
     flags = ["-X", "utf8"] if sys.flags.utf8_mode else []
     measured = ["-m", "coverage", "run", "--parallel-mode"] if coverage else []
     return [
         sys.executable,
         *flags,
         *measured,
-        *("-m", "tests.parallel", "--worker", str(report), module),
+        *("-m", "tests.parallel", "--test-seconds", f"{test_seconds:g}"),
+        *("--worker", str(report), module),
     ]
 
 
@@ -356,6 +428,7 @@ def run_modules(
     cwd: Path = ROOT,
     environment: Mapping[str, str] | None = None,
     coverage: bool = False,
+    test_seconds: float = TEST_SECONDS,
     say: Callable[[str], None],
 ) -> list[Outcome]:
     """Run each module in its own process, `jobs` at a time, in the order given.
@@ -378,7 +451,9 @@ def run_modules(
                 log = scratch / f"{module}.log"
                 with log.open("wb") as written:
                     process = processes.TreeProcess(
-                        worker_command(module, report, coverage=coverage),
+                        worker_command(
+                            module, report, coverage=coverage, test_seconds=test_seconds
+                        ),
                         cwd=cwd,
                         env=started_with,
                         stdin=subprocess.DEVNULL,
@@ -488,10 +563,18 @@ def run(
     cwd: Path = ROOT,
     environment: Mapping[str, str] | None = None,
     durations: Path | None = DURATIONS,
+    test_seconds: float = TEST_SECONDS,
+    shard: shards.Shard | None = None,
     say: Callable[[str], None],
 ) -> int:
-    """Run `modules`, the longest first, and say the verdict; its exit code is the run's."""
+    """Run `modules`, the longest first, and say the verdict; its exit code is the run's.
 
+    Of a `shard` that passed it leaves the receipt, in the place of an earlier one.
+    """
+
+    receipt = cwd / COVERAGE_DATA.relative_to(ROOT).with_name(shards.RECEIPT)
+    if shard is not None:
+        receipt.unlink(missing_ok=True)
     seconds = read_durations(durations) if durations is not None else {}
     chosen = ordered(modules, seconds, cwd)
     jobs = max(1, min(jobs, len(chosen) or 1))
@@ -506,6 +589,7 @@ def run(
             cwd=cwd,
             environment=environment,
             coverage=coverage,
+            test_seconds=test_seconds,
             say=say,
         )
         elapsed = time.monotonic() - started
@@ -516,7 +600,28 @@ def run(
         write_durations(durations, {done.module: round(done.seconds, 2) for done in outcomes})
     code, text = verdict(outcomes, elapsed, jobs, left)
     say(text)
+    if shard is not None and code == 0:
+        ran = {done.module: round(done.seconds, 2) for done in outcomes}
+        shards.write_receipt(receipt, shards.Receipt(shard, ran))
     return code
+
+
+def join(directory: Path, suite: Sequence[str], *, cwd: Path = ROOT) -> int:
+    """Combine the data of the shards under `directory` when together they ran `suite`."""
+
+    receipts = shards.read_receipts(directory)
+    said = shards.complaints(list(receipts.values()), suite)
+    data = [path.with_name(COVERAGE_DATA.name) for path in receipts]
+    said += [f"{path} is missing beside its receipt" for path in data if not path.is_file()]
+    if said:
+        _say("\n".join([f"Refused, {directory} does not hold the whole suite:", *said]))
+        return 1
+    for receipt in receipts.values():
+        spent = sum(receipt.seconds.values())
+        shard = f"shard {receipt.shard.part}/{receipt.shard.parts}"
+        _say(f"{shard}: {len(receipt.seconds)} modules, {spent:.0f} s of them")
+    _say(f"Together they ran the whole suite, {len(suite)} modules.")
+    return _coverage("combine", "--keep", "--quiet", *map(str, data), cwd=cwd)
 
 
 def _coverage(*arguments: str, cwd: Path) -> int:
@@ -563,6 +668,13 @@ def suite_sqlite_refusal() -> str | None:
     )
 
 
+def _shard(text: str) -> shards.Shard:
+    try:
+        return shards.parse(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
 def _say(line: str) -> None:
     sys.stdout.write(f"{line}\n")
     sys.stdout.flush()
@@ -579,6 +691,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--jobs", type=int, default=default_jobs(), help="processes at once (default %(default)s)"
     )
     parser.add_argument("--coverage", action="store_true", help="measure every process")
+    parser.add_argument(
+        "--test-seconds",
+        type=float,
+        default=TEST_SECONDS,
+        metavar="S",
+        help="how long one test may run (default %(default)s)",
+    )
+    parser.add_argument("--shard", type=_shard, metavar="I/N", help="part I of the suite in N")
+    parser.add_argument(
+        "--join", type=Path, metavar="DIR", help="combine the parts that ran, one directory each"
+    )
+    parser.add_argument(
+        "--reweigh", type=Path, metavar="DIR", help="write the shards' weights from those parts"
+    )
     parser.add_argument("--worker", type=Path, metavar="REPORT", help=argparse.SUPPRESS)
     parser.add_argument(GATED, action="store_true", help=argparse.SUPPRESS)
     arguments = list(sys.argv[1:] if argv is None else argv)
@@ -586,22 +712,47 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.worker is not None:
         if len(options.modules) != 1:
             parser.error("a worker runs one module")
-        return work(options.modules[0], options.worker, sys.stderr)
+        code = work(options.modules[0], options.worker, sys.stderr, options.test_seconds)
+        # What is left is the process's own end, which can hang on a thread or a hook.
+        _limit(options.test_seconds)
+        return code
+    if options.join is not None:
+        return join(options.join, whole_suite())
+    if options.reweigh is not None:
+        weights = shards.reweigh(shards.read_receipts(options.reweigh).values())
+        _say(f"{shards.WEIGHTS}: {len(weights)} modules")
+        return 0
     if options.jobs < 1:
         parser.error("--jobs is a whole number from 1")
+    if options.test_seconds <= 0:
+        parser.error("--test-seconds is more than 0")
+    if options.shard is not None and options.modules:
+        parser.error("--shard divides the whole suite and takes no module")
     if not options.modules:
         refusal = suite_sqlite_refusal()
         if refusal is not None:
             _say(refusal)
             return 2
     modules = list(dict.fromkeys(options.modules)) or whole_suite()
+    if options.shard is not None:
+        index, count = options.shard
+        modules = shards.split(modules, count, shards.read_weights())[index - 1]
+        if not modules:
+            parser.error(f"--shard {index}/{count} holds no module")
     jobs = min(options.jobs, len(modules))
     if not options.gated and HELD_VARIABLE not in os.environ:
         return subprocess.run(gate_command(arguments, len(modules), jobs), check=False).returncode
     jobs = min(granted_jobs(jobs), len(modules))
     if options.coverage:
         _coverage("erase", cwd=ROOT)
-    code = run(modules, jobs, coverage=options.coverage, say=_say)
+    code = run(
+        modules,
+        jobs,
+        coverage=options.coverage,
+        test_seconds=options.test_seconds,
+        shard=options.shard,
+        say=_say,
+    )
     if options.coverage:
         combined = _coverage("combine", "--quiet", cwd=ROOT)
         if combined != 0:

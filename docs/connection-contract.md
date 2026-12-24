@@ -3578,10 +3578,10 @@ A sample is one reading of one window of one account. It holds:
 | Field | What it holds |
 | --- | --- |
 | `at` | when the source read it, UTC to the millisecond: `2030-03-04T09:00:00.000Z` |
-| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file |
+| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file, the limits Codex writes into its rollouts among it |
 | `organization` | the organization's id, for `poll` and `import` |
 | `session_id` | the session the reading came through, for `statusline` and `mod`. Its organization is not written: it is read when the sample is read, from the session's usage rows at `at` |
-| `account_uuid` | the account's UUID, where the source gave it: the poll, and imported history that carries it. `null` otherwise, and always for `statusline` and `mod`, whose readings name no account; such a sample's account is read from its seat |
+| `account_uuid` | the account's UUID, where the source gave it: the poll, imported history that carries it, and a rollout, whose account is its own organization. `null` otherwise, and always for `statusline` and `mod`, whose readings name no account; such a sample's account is read from its seat |
 | `seat` | `week:` and the week's reset to the nearest ten minutes, `week:2030-03-08T09:00Z`; `null` when the reading showed no week, or imported history named none. It tells the seats of one organization apart within one week. A sample without a seat belongs to no seat's series, and a forecast does not read it |
 | `kind` | the window: `five_hour`, `week`, `week_model` (the week of one model), `extra_usage` (usage credits past the plan's limits) or `spend_limit` (a gateway's spend limit) |
 | `model` | the model of a `week_model` window as the source names it; `null` for every other kind |
@@ -3596,6 +3596,14 @@ Every source names its windows its own way, and each name is one kind here:
 | `statusline` | `rate_limits.five_hour`, `rate_limits.seven_day`, `rate_limits.spend_limit` | `five_hour`, `week`, `spend_limit` |
 | `mod` | `five_hour`, `seven_day` | `five_hour`, `week` |
 | `poll` | `limits[].kind` `session`, `weekly_all`, `weekly_scoped` (its model apart); the older buckets `five_hour`, `seven_day`; `spend` | `five_hour`, `week`, `week_model`; `five_hour`, `week`; `extra_usage` |
+| a Codex rollout, kept as `import` | `rate_limits.primary` and `rate_limits.secondary` of a `token_count`, told by `window_minutes`: 300, 10080 | `five_hour`, `week` |
+
+A Codex rollout names its account's limits with every answer, so the usage reader keeps them
+as it reads the rollout, with nothing to set up. The organization and the account's UUID of
+such a sample are both the account that created the thread, and that is what tells it from
+other imported history. A limit of one model's own (`limit_id` other than `codex`), a window
+of another length and the history a fork copied are passed over. The first start of a
+version that reads them reads the Codex runs of the last 15 days again.
 
 Every source writes through one function, `server.quota.samples.record`, with a reading:
 its source, its time, its windows, its seat, its organization or its session, and the
@@ -3791,7 +3799,7 @@ A window that is a share of a limit, `five_hour`, `week` or `week_model`, holds:
 | --- | --- |
 | `kind`, `model` | the window, as a sample names it |
 | `state` | `fresh` while its latest sample is at most `fresh_for_seconds` old, `silent` once it is older. Samples are kept only when a value changed, so a silent window has not moved since; it does not say the source stopped. A fresh `0.0` is a value, not a missing one |
-| `latest` | the window's latest sample: `at`, `source` (`statusline`, `mod`, `poll` or `import`) and `used_percent`, the share of the window it said was spent |
+| `latest` | the window's latest sample: `at`, `source` (`statusline`, `mod`, `poll`, `import` or `rollout`, a Codex rollout) and `used_percent`, the share of the window it said was spent |
 | `resets_at` | when the window resets, as its latest sample said; `null` when the window has not started |
 | `started_at` | its reset less its length, five hours or seven days; `null` without a reset |
 | `even_percent` | how much of the window steady use from its start would have spent by `now`: the pace tick. `null` without a reset or once the reset has passed |
@@ -3959,6 +3967,7 @@ list.
 | --- | --- |
 | `GET /api/prices` | the switch, the last look at the list and the prices of the models used in the last 30 days |
 | `PUT /api/prices/settings` | `{"auto": true}` or `{"auto": false}` turns the updates that run by themselves on or off; any other payload is refused with `400` |
+| `PUT /api/prices/own` | adds, replaces or takes away one price the owner set: `{"price": {…}, "replaces": null}` adds, a `replaces` of `{"model": …, "since": …}` puts `price` in place of that one, and with `price` `null` takes it away |
 | `POST /api/prices/refresh` | reads the list now and answers once that is done. A list that could not be read is a `200` whose `failure` says why |
 
 Each answers with the read's shape. The read answers under the `Host` rule alone; the writes
@@ -3968,8 +3977,18 @@ take the browser's credential, as the quota settings do.
 {"auto": false, "checked_at": "2030-03-05T12:00:00Z", "failure": null,
  "models": [
    {"model": "gpt-example-5", "source": "litellm", "since": "2030-03-05T12:00:00Z",
-    "prices": {"input": 1.5, "cached_read": 0.15, "output": 12.0},
-    "before": {"input": 1.75, "cached_read": 0.175, "output": 14.0}, "published": true}]}
+    "prices": {"input": 1.5, "cached_read": 0.15, "cache_write_5m": null,
+               "cache_write_1h": null, "output": 12.0},
+    "long": null,
+    "before": {"input": 1.75, "cached_read": 0.175, "cache_write_5m": null,
+               "cache_write_1h": null, "output": 14.0}, "published": true}],
+ "unnamed": false,
+ "own": [
+   {"model": "claude-example-5", "since": "2030-03-01T00:00:00Z", "until": null,
+    "prices": {"input": 2.0, "cached_read": 0.1, "cache_write_5m": 2.5,
+               "cache_write_1h": 4.0, "output": 10.0},
+    "long": null, "state": "in_force", "instead": null, "recounting": false, "kept": 0}],
+ "own_readable": true, "known": ["claude-example-5", "gpt-example-5"]}
 ```
 
 | Field | Meaning |
@@ -3978,10 +3997,15 @@ take the browser's credential, as the quota settings do.
 | `checked_at` | when the list was last read, `null` until it was |
 | `failure` | the look after that one which failed: `at` and `reason`; `null` after a look that did not |
 | `models` | by name, each under the id it is listed under, without a date or a context suffix |
-| `prices` | USD per million tokens for a prompt of the ordinary length, `null` for a model without a price |
-| `source` | `release` for the build's table, `litellm` for a price taken from the list, `null` without one |
+| `prices` | USD per million tokens for a prompt of the ordinary length, `null` for a model without a price; a kind of token with no known price is `null` |
+| `long` | what a request pays for all of it once its prompt is over `above` tokens: `above` and `prices`; `null` for a model of one price |
+| `source` | `own` for a price the owner set, `release` for the build's table, `litellm` for a price taken from the list, `null` without one |
 | `since`, `before` | for a known price the list changed: from when the new one applies, and what it was; `null` otherwise |
 | `published` | `false` for a model whose vendor gives no public price |
+| `unnamed` | whether requests of the last 30 days spent tokens and name no model, so that no price can be theirs |
+| `own` | the prices the owner set. `state` is `in_force`, `replaced` while a later one of theirs stands over it, `planned` or `ended`; `instead` the `source` and `prices` that would apply now without it; `recounting` whether requests it reaches wait to be recounted; `kept` how many runs keep their former cost, since their transcripts are gone |
+| `own_readable` | `false` while the file of those prices cannot be read: none applies, and a change is refused |
+| `known` | every model the records or the price table name, for a field to offer |
 
 - **The request.** One `GET` of a fixed address on `raw.githubusercontent.com` over HTTPS.
   It carries no query and nothing about this installation, and no redirect is followed.
@@ -3990,12 +4014,28 @@ take the browser's credential, as the quota settings do.
   noticed, since the list has no dates, and its earlier requests keep their cost. A model, or
   a kind of token, the list does not name keeps what it has. A later release's own price
   replaces a fetched one from the release's date.
+- **The owner's own price.** `price` is `model`, `since`, `until`, `prices` and `long`, all
+  present, the times with their offset from UTC. It applies to the requests made from `since`
+  up to `until`, or on with `until` `null`, instead of the price of the list and of the
+  release, which are still followed under it. The multipliers of a request's speed and region
+  apply over it as over theirs. `cache_write_5m` and `cache_write_1h` may be `null`: a request
+  with such tokens then has no cost. A price with no end gives way to a later one of the same
+  model while that lasts; two that start together, or one that starts before the end of
+  another, are refused. A refusal is a `400` whose `error` has the code `own_price_refused`,
+  the `field` (`model`, `since`, `until`, `prices.input`, `long.above`, …), the `problem`
+  (`missing`, `invalid`, `negative`, `before_start`, `overlap`, `gone`, …) and, for an
+  overlap, the start of the other price as `about`.
+- **A change of an own price** reaches the requests already recorded in its time and no
+  others. The background reader reads their runs again, each request priced by what was in
+  force when it was made. A run whose transcript is gone keeps the cost it has.
 - **The costs already recorded.** The background reader prices the runs of a model that had
   no price once more, a few at a time, so their cost appears after the answer.
 - **The pace.** With the switch on, the list is read once a day, at once when a model without
   a price comes into use, and an hour after a failure. Only the listener does it.
 - **What is kept.** The switch, the fetched prices and the last look stand in
   `<store>.prices.json` beside the store. Without the file the build's table prices alone.
+  The owner's own prices stand in `<store>.own-prices.json`. A file there that cannot be read
+  is left as it is.
 
 `valkama doctor` reports a model that spent tokens and has no price, in the table or in that
 file, under `usage-prices`.

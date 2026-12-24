@@ -55,7 +55,7 @@ release, code reaches the store only when someone runs `launcher install`. That
 is the one step that publishes the checkout's newer commits to clients, and the
 step at which a raised store schema reaches them. It migrates no store: a release
 refuses a store at any schema but its own, and a store Valkama 2.9 left takes
-`valkama migrate work-model` once, with every session stopped.
+`valkama migrate work-model` once, with its servers stopped.
 
 A release is staged and renamed into place whole, with a record of every file's
 hash. Installing a commit that already has a release reuses it after checking
@@ -89,7 +89,7 @@ server between two requests, starts the newly pinned release, and tells a client
 that can hear it that the tool list changed. So `launcher install` reaches
 running sessions at once, and after an install that raises the store schema each
 session that switches refuses the store until it is migrated. For a store Valkama
-2.9 left, stop every session, run `valkama migrate work-model`, and start them
+2.9 left, run `valkama migrate work-model` with its servers stopped, and start them
 again.
 
 A release that does not start leaves the session on the release it had, and
@@ -266,9 +266,13 @@ the tray and `listener status` or `stop` it is an ordinary managed listener;
   an error and reports any hooks already removed. It does not reconnect Git to
   the changed script.
 
-The log records how long each load took, as `serving after N s`. The desktop app
-gives a managed listener about 2.5 seconds to answer. If the first load takes longer
-it reports the server as out of date and offers a restart. That restart looks again
+The log records how long each load took, as `serving after N s`. `launcher install`
+writes the release's bytecode, so the first load does not compile the server. A
+managed listener that accepts connections and has not answered yet is taken to be
+loading, and the desktop app and the tray wait up to 20 seconds for it. A server is
+reported as out of date only when it answers with another runtime identity. If
+nothing answers in that time, the app says so and offers to try again or to restart
+the server. That restart looks again
 first and keeps the listener if the load has finished by then. If it has to stop the
 listener, the app runs a server of its own, and links stop working once the app
 closes, until the next login or `autostart enable`.

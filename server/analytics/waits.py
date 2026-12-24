@@ -26,7 +26,7 @@ from ..telemetry.usage_states import (
     TOOL,
 )
 from ..telemetry.usage_store import READING
-from . import timeline, usage
+from . import timeline, usage, workers
 from .timeline_intervals import Interval, StateSpan
 
 #: The one task and the one session a wait stood in, the waits for a person first.
@@ -88,7 +88,7 @@ def query(
 
 
 def read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
-    pool = timeline.store_path(conn)
+    pool = workers.store_path(conn)
     with read_snapshot(conn):
         return _read(conn, request, pool)
 

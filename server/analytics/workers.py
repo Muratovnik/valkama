@@ -1,4 +1,4 @@
-"""One read of the store cut into pieces that several processes read at once.
+"""Reads of the store in several processes at once: one cut into pieces, or several whole.
 
 A long period holds over a million stored states and calls, and turning them into spans is
 Python's work: one thread takes tens of seconds over it and shares its processor time with every
@@ -24,8 +24,23 @@ from ..sqlite_uri import file_uri
 
 #: The pool's processes, at most; as many as `pauses.POOL_WORKERS`.
 MOST = 8
+#: How often a read that may be left asks whether its caller still waits.
+_LOOK_SECONDS = 0.25
 #: How long an idle pool stays for the next read, which then need not start it again.
 KEEP_SECONDS = 60.0
+
+
+def store_path(conn: sqlite3.Connection) -> str | None:
+    """The file another process reads the same store from, or None where there is none.
+
+    A transaction open already may hold writes that only this connection sees.
+    """
+
+    if conn.in_transaction:
+        return None
+    # A connection that writes also lists its temporary database, which no read here uses.
+    names = {str(name): str(path) for _, name, path in conn.execute("PRAGMA database_list")}
+    return names["main"] or None
 
 
 def _in_store[Piece, Part](
@@ -53,10 +68,13 @@ class Workers:
         path: str,
         task: Callable[[sqlite3.Connection, Piece], Part],
         pieces: Sequence[Piece],
+        *,
+        checkpoint: Callable[[], None] | None = None,
     ) -> list[Part] | None:
         """`task` over each piece of the store at `path`, in the order given.
 
-        None where no pool can run or its processes died, and the caller reads here instead.
+        `checkpoint` raises once nobody waits for the answer: the pieces not started are then
+        called off. None where no pool can run or its processes died, and the caller reads here instead.
         `task` and the pieces are pickled, so `task` is a function a module names.
         """
 
@@ -66,6 +84,10 @@ class Workers:
         jobs: list[futures.Future[Part]] = []
         try:
             jobs.extend(pool.submit(_in_store, path, task, piece) for piece in pieces)
+            if checkpoint is not None:
+                checkpoint()
+                while futures.wait(jobs, timeout=_LOOK_SECONDS).not_done:
+                    checkpoint()
             return [job.result() for job in jobs]
         except futures.process.BrokenProcessPool, futures.CancelledError:
             self._drop(pool)

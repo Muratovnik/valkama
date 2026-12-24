@@ -68,8 +68,13 @@ const MESSAGES = {
     staleFrontEnd: 'A newer front end has been built since it started.',
     staleServerCode: 'Its server code has changed since it started.',
     staleIdentity: 'Its runtime identity no longer matches the managed launcher.',
-    staleUnreadable: 'It does not report a readable runtime identity.',
     staleRemedy: 'Restart it to open the current version. Agent sessions are not affected.',
+    silentTitle: 'The Valkama server is not answering',
+    silentDetail: 'It holds port {port} but has not answered yet. It may still be loading.',
+    unreadableTitle: 'The Valkama server did not report its version',
+    unreadableDetail: 'It answered on port {port} with an error or without a version.',
+    unknownRemedy:
+      'Try again in a moment. If that does not help, restart the server. Agent sessions are not affected.',
     restart: 'Restart the server',
     failedTitle: 'Valkama could not start',
     foreignRemedy:
@@ -93,8 +98,13 @@ const MESSAGES = {
     staleFrontEnd: 'После его запуска собран новый интерфейс.',
     staleServerCode: 'После его запуска изменился код сервера.',
     staleIdentity: 'Его версия больше не совпадает с управляемым лаунчером.',
-    staleUnreadable: 'Он не сообщает свою версию.',
     staleRemedy: 'Перезапустите его, чтобы открыть текущую версию. Сессии агентов это не затронет.',
+    silentTitle: 'Сервер Valkama не отвечает',
+    silentDetail: 'Он занимает порт {port}, но пока не ответил. Возможно, он ещё загружается.',
+    unreadableTitle: 'Сервер Valkama не сообщил свою версию',
+    unreadableDetail: 'На порту {port} он ответил ошибкой или не назвал версию.',
+    unknownRemedy:
+      'Повторите через несколько секунд. Если не поможет, перезапустите сервер. Сессии агентов это не затронет.',
     restart: 'Перезапустить сервер',
     failedTitle: 'Valkama не запустилась',
     foreignRemedy:
@@ -115,8 +125,10 @@ const STALE_REASONS = {
   'front-end': 'staleFrontEnd',
   'server-code': 'staleServerCode',
   'identity': 'staleIdentity',
-  'unreadable': 'staleUnreadable',
 }
+
+/** Reasons that leave the server's version unknown, so nothing says it is out of date. */
+const UNKNOWN_REASONS = new Set(['silent', 'unreadable'])
 
 const FAILURE_REMEDIES = {
   'foreign': 'foreignRemedy',
@@ -152,7 +164,8 @@ function startupAction(url) {
  * What the page says and offers for one state.
  *
  * `starting` and `restarting` are progress; `stale` offers the restart, which
- * only a managed listener ever reaches; `failed` names its remedy by `kind`
+ * only a managed listener ever reaches, and first another try when the server has not
+ * said which version it is; `failed` names its remedy by `kind`
  * and always offers to try again.
  */
 function startupView(state) {
@@ -169,6 +182,21 @@ function startupView(state) {
       lines: [text[`${state.phase}Detail`]],
       detail: '',
       actions: [],
+    }
+  }
+  const unknown = (state.reasons || []).find((reason) => UNKNOWN_REASONS.has(reason))
+  if (state.phase === 'stale' && unknown) {
+    return {
+      locale,
+      tone: 'warning',
+      busy: false,
+      title: text[`${unknown}Title`],
+      lines: [fill(text[`${unknown}Detail`]), text.unknownRemedy],
+      detail: state.detail || '',
+      actions: [
+        { action: 'retry', label: text.retry, primary: true },
+        { action: 'restart', label: text.restart, primary: false },
+      ],
     }
   }
   if (state.phase === 'stale') {

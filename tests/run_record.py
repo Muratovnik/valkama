@@ -1,6 +1,6 @@
 """The record a run of checks leaves, and the check of one against a tree.
 
-    python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty] -- COMMAND ...
+    python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty | --snapshot] -- COMMAND ...
     python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--handoff BASE] [--specs-out FILE]
     python tests/run_record.py cases OLD NEW
     python tests/run_record.py on-base DIR STEP --base BASE
@@ -174,6 +174,11 @@ def refused_before_start(code: int, log: bytes) -> str | None:
     None for every other step, a run whose tests ran and failed among them.
     """
 
+    # Imported here: `main` keeps the environment as it was before the `tests` package moved it.
+    from tests import launch_codes
+
+    if (why := launch_codes.not_started(code)) is not None:
+        return f"Windows ended its process, or one it started, before the program ran: {why}"
     if code in _INTERRUPTED:
         return _cancelled_wait(log)
     if code == 75 and (busy := _earlier_lock_busy(log)):
@@ -325,6 +330,13 @@ def _changes(top: Path) -> tuple[str | None, dict[str, str]]:
     return (digest.hexdigest() if differing else None), differing
 
 
+def _repository(root: Path) -> str:
+    """The Git directory all working copies of `root`'s repository share."""
+
+    found = _git_bytes(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return git_worktrees.canonical(os.fsdecode(found.rstrip(b"\r\n")))
+
+
 def tree_state(root: Path) -> dict[str, object]:
     """Which working tree `root` is, its commit, and whether and how its files differ from it."""
 
@@ -337,6 +349,7 @@ def tree_state(root: Path) -> dict[str, object]:
     changes, paths = _changes(Path(found["repository"]))
     state: dict[str, object] = {
         "worktree": found["repository"],
+        "repository": _repository(root),
         "head": found["head"],
         "branch": found["branch"],
         "dirty": changes is not None,
@@ -457,8 +470,15 @@ def step(
 
 
 def write(
-    out: Path, record: Mapping[str, object], steps: Sequence[Mapping[str, object]], result: int
+    out: Path,
+    record: Mapping[str, object],
+    steps: Sequence[Mapping[str, object]],
+    result: int,
+    changed: list[str] | None = None,
 ) -> Path:
+    """Write the record. `changed` says how the tree of the last step differs from the start,
+    when the caller looked; the worktree the record names may be another and gone by now."""
+
     path = out / NAME
     finished = {
         **record,
@@ -469,10 +489,38 @@ def write(
     tree = record.get("tree")
     if isinstance(tree, Mapping) and tree.get("head"):
         # A step that rewrites tracked files, as `web-build` does `web/dist`, leaves a tree
-        # no check accepts this record for, and this is what then says why.
-        finished["changed_by_run"] = differences(tree, tree_state(Path(str(tree["worktree"]))))
+        # no check accepts this record for, and this is what then says why. The steps
+        # before it, which `TREE_CHANGED` marks none of, ran on the tree the record names.
+        if changed is None:
+            changed = differences(tree, tree_state(Path(str(tree["worktree"]))))
+        finished["changed_by_run"] = changed
     path.write_text(json.dumps(finished, indent=2) + "\n", encoding="utf-8", newline="\n")
     return path
+
+
+#: The key of a step by whose end the tree was no longer the one its record names, with how
+#: it differed. What the step read may be of either, so neither its pass nor its failure is
+#: evidence: `check` takes it as one that never ran, which a later run of it has to answer.
+TREE_CHANGED = "tree_changed"
+
+
+def unsettled(record: Mapping[str, object]) -> bool:
+    """Whether a run changed the tree and its record does not say by which step.
+
+    So does a record made before that was kept, and nothing in it can be told apart.
+    """
+
+    steps = record.get("steps")
+    return bool(record.get("changed_by_run")) and not any(
+        isinstance(entry, Mapping) and entry.get(TREE_CHANGED)
+        for entry in (steps if isinstance(steps, list) else ())
+    )
+
+
+def settled(steps: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+    """The steps as evidence: one that ran while the tree changed has no exit code."""
+
+    return [{**entry, "exit": None} if entry.get(TREE_CHANGED) else entry for entry in steps]
 
 
 def differences(recorded: Mapping[str, object], current: Mapping[str, object]) -> list[str]:
@@ -496,13 +544,30 @@ def differences(recorded: Mapping[str, object], current: Mapping[str, object]) -
     return found
 
 
+def same_commit(recorded: Mapping[str, object], current: Mapping[str, object]) -> bool:
+    """Whether both are clean at one commit of one repository, in whichever working copy.
+
+    A record that does not name its repository is not known to be of this one.
+    """
+
+    return bool(
+        recorded.get("head")
+        and recorded.get("head") == current["head"]
+        and recorded.get("dirty") is False
+        and current["dirty"] is False
+        and recorded.get("repository")
+        and recorded["repository"] == current.get("repository")
+    )
+
+
 #: What `check` exits with: the record is of this tree and its run passed, it is of this
 #: tree and its run failed, or it is not a record of this tree as it is now. 2 is left to
 #: argparse, which exits with it on a command line it cannot read.
 PASSED, FAILED, REFUSED = 0, 1, 3
 RUN_HELP = f"""Run COMMAND as a step of the record in DIR and exit with its exit code.
 
-The step joins the record in DIR while this checkout is as that record says, and
+The step joins the record in DIR while this checkout is as that record says, or is
+another clean copy of its commit, as each snapshot is, and
 a new record replaces it otherwise, so the checks one state of the tree needs,
 run one after another or at the same time, make one record.
 
@@ -514,7 +579,9 @@ npm run lint:dup in web, without repeating Vitest.
 A tree with uncommitted changes, untracked files among them, is refused before
 the command starts, naming the files, with exit code {REFUSED}: its record would
 hold only while the tree has those same changes. --allow-dirty runs it all the
-same. A web build that would change the tracked web/dist is refused with that
+same. --snapshot runs the command in a disposable worktree of HEAD, so you can go on
+editing and committing here while it runs; it takes some eight seconds more, and a file
+of the ignored tmp/ that the command reads is then named by its whole path. A web build that would change the tracked web/dist is refused with that
 code too, --allow-dirty or not. A worktree that breaks a rule of parallel work, a copy of npm modules where
 a link to the main checkout's was due or a commit that carries web/dist under a
 subject not starting build(web), is refused before the command starts with exit
@@ -536,7 +603,7 @@ CHECK_CODES = f"""exit codes:
   {REFUSED}  refused: not a readable record of this format, not of this tree as it is now,
       or with no step of a name --require gives, or of a worktree that breaks a rule
       of parallel work, each defect named; of a chain, also a record at a commit
-      HEAD does not descend from, or a step a change since its record touched that no
+      this repository does not hold, or a step a change since its record touched that no
       record has untouched, or incomplete evidence for --handoff BASE"""
 #: The first line of a `--specs-out` file that asks for no spec, and the one that asks for the
 #: whole suite; any other file names specs. The browser runner skips a line starting with `#`.
@@ -568,19 +635,29 @@ def read(path: Path) -> tuple[dict | None, str]:
     return record, ""
 
 
+def worktree_of(record: Mapping[str, object], entry: Mapping[str, object]) -> str:
+    """The worktree a step ran in: the record's, or its own when it joined from another copy."""
+
+    tree = record.get("tree")
+    recorded = tree.get("worktree", "") if isinstance(tree, Mapping) else ""
+    return str(entry.get("worktree") or recorded)
+
+
 def _describing(
-    path: Path, tree: Path, state: Mapping[str, object] | None = None
+    path: Path, tree: Path, state: Mapping[str, object] | None = None, *, copies: bool = False
 ) -> tuple[dict | None, str]:
     """The record at `path` when it describes `tree` as it is now, or None and why it does not.
 
-    `state` is `tree` as `tree_state` read it, when that is the state to compare with.
+    `state` is `tree` as `tree_state` read it, when that is the state to compare with. With
+    `copies` a record of another clean copy of the commit, such as a snapshot, describes it too.
     """
 
     record, why = read(path)
     if record is None:
         return None, why
-    found = differences(record["tree"], tree_state(tree) if state is None else state)
-    if found:
+    current = tree_state(tree) if state is None else state
+    found = differences(record["tree"], current)
+    if found and not (copies and same_commit(record["tree"], current)):
         changed = record.get("changed_by_run")
         left = (
             f"; the run it records changed the tree itself: {'; '.join(changed)}" if changed else ""
@@ -615,6 +692,16 @@ def check_records(
     if found := worktree.defects(tree):
         return REFUSED, "refused: " + "; ".join(found)
     single = len(paths) == 1 and handoff is None
+    if single:
+        path = paths[0] / NAME if paths[0].is_dir() else paths[0]
+        record, _why = read(path)
+        current = tree_state(tree)
+        # Of another copy of this commit, only the chain says which steps speak for it.
+        single = record is None or not (
+            same_commit(record["tree"], current)
+            if differences(record["tree"], current)
+            else any(entry.get(TREE_CHANGED) or "worktree" in entry for entry in record["steps"])
+        )
     if single and specs_out is None:
         return check(paths[0], tree, required)
     # Imported here: the chain reads the import graph, which a single record never needs.
@@ -644,7 +731,7 @@ def failed_specs(path: Path, name: str, tree: Path, out: Path | None = None) -> 
 
     if path.is_dir():
         path /= NAME
-    record, why = _describing(path, tree)
+    record, why = _describing(path, tree, copies=True)
     if record is not None:
         specs, why = record_chain.failed_browser_specs(path, record, name)
         if specs:
@@ -740,6 +827,10 @@ def _at(program: str, cwd: Path) -> str:
     return program
 
 
+def _found(program: str, search: str | None) -> bool:
+    return bool(shutil.which(program, path=search) or shutil.which(program))
+
+
 def _resolved(command: Sequence[str], cwd: Path) -> list[str]:
     """`command` with its program found, as `gates` finds it: `python` is this interpreter."""
 
@@ -821,6 +912,7 @@ def _verify_copy(root: Path, package: Path, *, installs: bool) -> None:
 
 def _recorded_check(
     root: Path,
+    tree: Mapping[str, object],
     environment: Mapping[str, str],
     running: Path,
     pending: list[dict[str, object]],
@@ -843,11 +935,14 @@ def _recorded_check(
             logical = root / cwd.name
         started = now("microseconds")
         with unit_environment.observe(argv, cwd, env) as evidence:
-            code = isolated._run_step(isolated.Run(name, list(argv), cwd), log, env)
+            runs = isolated.run_scan if name == "semgrep" else isolated._run_step
+            code = runs(isolated.Run(name, list(argv), cwd), log, env)
         # The unique destination of a temporary diagnostic is not a scan input.
         inputs = argv[:-2] if name == "semgrep" and argv[-2] == "--json-output" else argv
         entry = step(name, inputs, logical, log, code)
         entry.update(evidence, started=started, finished=now("microseconds"), release_stage=name)
+        if changed := differences(tree, tree_state(root)):
+            entry[TREE_CHANGED] = changed
         if logical != cwd:
             entry["executed_cwd"] = str(cwd)
             entry["npm_runtime"] = runtime
@@ -948,8 +1043,14 @@ def run(
             f"note: {unread}, so its result will count only for this exact tree, and for no"
             " test module or check --handoff asks for"
         )
+    # A step that never starts tells nothing of the tree, and a record would keep it failed.
+    search = next((value for key, value in environment.items() if key.upper() == "PATH"), None)
+    if (
+        missing := next((p for p in (argv[0], started_as) if not _found(p, search)), None)
+    ) is not None:
+        _say(f"refused before the first step: there is no program {missing} on PATH")
+        return REFUSED
     started = now("microseconds")
-    home = unit_environment.environment_home(started_as)
     given = {**environment, RECORD_VARIABLE: str(out)}
     pending: list[dict[str, object]] = []
     evidence: dict[str, object] = {}
@@ -961,7 +1062,7 @@ def run(
         and argv[2] == "check"
         and (cwd / argv[1]).resolve() == root / "windows/release.py"
     ):
-        code = _recorded_check(root, given, running, pending, status)
+        code = _recorded_check(root, tree, given, running, pending, status)
     else:
         with unit_environment.observe(argv, cwd, given) as evidence:
             code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
@@ -969,8 +1070,6 @@ def run(
         running.unlink()
     else:
         entry = step(words, argv, cwd, running, code)
-        if home is not None:
-            entry["environment_home"] = home
         entry.update(evidence, started=started, finished=now("microseconds"))
         if lists:
             entry["lists"] = dict(lists)
@@ -1099,8 +1198,11 @@ def _add_steps(
     """
 
     path = out / NAME
-    record, why = _describing(path, root, tree)
+    record, why = _describing(path, root, tree, copies=True)
     steps: list[Mapping[str, object]] = []
+    if (changed := differences(tree, tree_state(root))) and pending:
+        # A stage before the last had its own look at the tree as it ended.
+        pending[-1].setdefault(TREE_CHANGED, changed)
     if record is None:
         if path.is_file():
             _say(f"a new record replaces {why}")
@@ -1108,6 +1210,9 @@ def _add_steps(
         record = begin(root, tools, tree, started)
     else:
         steps = list(record["steps"])
+        if record["tree"]["worktree"] != tree["worktree"]:
+            for entry in pending:
+                entry["worktree"] = tree["worktree"]
     for entry in pending:
         label = _step_name(str(entry["name"]), {str(old["name"]) for old in steps})
         running = out / "logs" / str(entry["log"])
@@ -1117,8 +1222,14 @@ def _add_steps(
         if "tests" not in entry and (counted := tests_said(log)) is not None:
             entry["tests"] = counted
         steps.append(entry)
-    result = 0 if all(entry["exit"] == 0 for entry in steps) else 1
-    return label, write(out, record, steps, result)
+    if TREE_CHANGED in pending[-1]:
+        _say(
+            f"the tree changed while {label} ran, so its result may belong to either and counts"
+            f" for neither: {'; '.join(changed) or 'it is as it was again'}. Run it again, with"
+            " --snapshot to go on working here meanwhile"
+        )
+    result = 0 if all(entry["exit"] == 0 for entry in settled(steps)) else 1
+    return label, write(out, record, steps, result, changed)
 
 
 def spec_arguments(argv: Sequence[str]) -> Iterator[tuple[int, int, str]]:
@@ -1168,7 +1279,12 @@ def _waited(value: str) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     # Read before anything imports the `tests` package, which changes it for the suite.
-    environment = dict(os.environ)
+    # A step writes to a log, so the client's own colour switches are not for it.
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name.upper() not in release.CLIENT_VARIABLES
+    }
     parser = argparse.ArgumentParser(
         description="Run a check under a record, or check a record against a tree."
     )
@@ -1188,7 +1304,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=Path.cwd(),
         help="where COMMAND runs and a relative path of its program starts; by default here",
     )
-    running.add_argument(
+    place = running.add_mutually_exclusive_group()
+    place.add_argument(
+        "--snapshot",
+        action="store_true",
+        help="run in a disposable worktree of HEAD, so edits and commits here cannot spoil the run",
+    )
+    place.add_argument(
         "--allow-dirty",
         action="store_true",
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
@@ -1312,6 +1434,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not command:
             parser.error("name the command to run after --")
         out = options.out.resolve()
+        if options.snapshot:
+            from tests import snapshot
+
+            given = ["run"]
+            for flag, value in (("--name", options.name), ("--watch", options.watch)):
+                given += [flag, value] if value is not None else []
+            return snapshot.run(
+                ROOT,
+                "tests/run_record.py",
+                given,
+                out,
+                environment,
+                cwd=options.cwd.resolve(),
+                command=command,
+            )
         status = None
         if options.watch is not None:
             from tests.run_record_wait import RunStatus

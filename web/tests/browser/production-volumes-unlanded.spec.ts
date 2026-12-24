@@ -1,5 +1,5 @@
 /**
- * «Closed, code not merged» on the Volumes page, at 1440, 1024 and 390px in both
+ * «Closed, code not merged» on the Volumes page, at 1440, 1280, 1024 and 390px in both
  * languages: the number opens the closed cards whose code is not on the main branch, each with its
  * missing commits and the branches they are on, those closed earlier folded under the recent ones,
  * and a card's number opens the card as it does elsewhere. The open cards whose code is merged
@@ -22,6 +22,7 @@ import {
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { serveTask, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
+import { brokenWords } from './brokenWords.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -106,7 +107,7 @@ const pastFrame = (page: Page) =>
   })
 
 for (const lang of ['en', 'ru'] as const)
-  for (const width of [1440, 1024, 390])
+  for (const width of [1440, 1280, 1024, 390])
     test.describe(`Closed, code not merged, ${lang} at ${width}px`, () => {
       test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
       const words = WORDS[lang]
@@ -125,6 +126,7 @@ for (const lang of ['en', 'ru'] as const)
         expect(parts).toHaveLength(27)
         expect(parts.filter((part) => part.short > 0.5)).toEqual([])
         await expect(number.locator('[data-part="under"]')).toHaveText(words.open)
+        expect(await brokenWords(page, '[data-number] [data-part]')).toEqual([])
         await page.screenshot({ path: info.outputPath('numbers.png'), animations: 'disabled' })
 
         await number.focus()

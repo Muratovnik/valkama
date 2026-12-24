@@ -12,10 +12,13 @@ import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutS
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
-function strip(unread: string[], state: { failed?: boolean; locale?: 'en' | 'ru' } = {}) {
-  const { failed = false, locale = 'ru' } = state
+function strip(
+  unread: string[],
+  state: { failed?: boolean; liveLost?: boolean; locale?: 'en' | 'ru' } = {},
+) {
+  const { failed = false, liveLost = false, locale = 'ru' } = state
   return mount(GraphLayoutStatus, {
-    props: { drawn: true, failed, pending: false, unread },
+    props: { drawn: true, failed, liveLost, pending: false, unread },
     global: { plugins: [createI18n({ legacy: false, locale, messages, pluralRules })] },
   })
 }
@@ -35,6 +38,13 @@ describe('the strip under a graph whose links with a space were not read', () =>
     const wrapper = strip([])
     expect(wrapper.get('[role="status"]').text()).toBe('')
     expect(wrapper.find('[data-unread-links]').exists()).toBe(false)
+  })
+
+  it('says first why no work is marked when the news of it stopped too', () => {
+    const wrapper = strip(['GAMMA'], { liveLost: true })
+    expect(wrapper.get('[role="status"]').text()).toBe(
+      'Нет свежих данных · Связи с GAMMA не прочитаны',
+    )
   })
 
   it('gives way to a layout that failed, which is the news with a way to try again', () => {

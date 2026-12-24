@@ -18,6 +18,9 @@
  * layout that lands just after it does not flash it. A failure is news either way
  * and is said at once.
  *
+ * With no news of the live work the field draws none, and the line says why in the words
+ * the rail's list says it.
+ *
  * The status line stands, empty, whenever nothing failed, and the word is written
  * into it when it is said: a status region drawn together with its words is not
  * reliably announced.
@@ -38,6 +41,8 @@ const props = defineProps<{
   drawn: boolean
   failed: boolean
   pending: boolean
+  /** The live work on the field is out of date, so none is drawn. */
+  liveLost?: boolean
   /** The spaces whose links the read could not read, by key; `''` for one nothing names. */
   unread?: readonly string[]
 }>()
@@ -49,6 +54,12 @@ const unreadWords = computed(() =>
     .map((key) => (key ? t('graph.frame.unread', { key }) : t('graph.frame.unreadUnnamed')))
     .join(' · '),
 )
+/** What stands while no layout is said: why no work is marked first, then the links left out. */
+const aside = computed(() =>
+  [props.liveLost ? t('liveWork.stale') : '', unreadWords.value].filter(Boolean).join(' · '),
+)
+/** An attribute that is absent, rather than empty, while every link was read. */
+const unreadMark = computed(() => (unreadWords.value ? '' : undefined))
 
 /**
  * How long a layout over an existing drawing runs before the strip says so.
@@ -94,11 +105,11 @@ const { shown: noticed } = useLoadingPresence(() => props.pending, {
       >{{ t('graph.layoutLoading') }}</span
     >
     <span
-      v-else-if="unreadWords"
-      v-tooltip.clipped="unreadWords"
+      v-else-if="aside"
+      v-tooltip.clipped="aside"
       class="graph-layout-status-text one-line"
-      data-unread-links
-      >{{ unreadWords }}</span
+      :data-unread-links="unreadMark"
+      >{{ aside }}</span
     >
   </p>
 </template>

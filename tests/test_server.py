@@ -526,7 +526,9 @@ class SearchAndRefTests(unittest.TestCase):
             handler._send = mock.Mock()
             with (
                 self.subTest(path=path),
-                mock.patch.object(http_surface, "connect", wraps=store.connect) as primary,
+                mock.patch.object(
+                    http_surface, "connect_for_read", wraps=store.connect_for_read
+                ) as primary,
                 mock.patch.object(federation, "connect", wraps=store.connect) as opened,
             ):
                 handler.do_GET()

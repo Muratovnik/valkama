@@ -47,7 +47,7 @@ const {
 const { readPreferences, rememberPreferences } = require('./preferences')
 const { openSessionRequest } = require('./session_opener')
 const { createStartupLog } = require('./startup_log')
-const { resolveLocale, startupAction, startupPageUrl } = require('./startup_page')
+const { resolveLocale, startupAction, startupPageUrl, startupView } = require('./startup_page')
 const { guardWindow } = require('./window_policy')
 
 const PORT = configuredPort(process.env)
@@ -299,7 +299,7 @@ async function showStartupPage(state) {
   activeLoad = null
   showingValkama = false
   pageListens = false
-  offeredActions = state.phase === 'stale' ? ['restart'] : state.phase === 'failed' ? ['retry'] : []
+  offeredActions = startupView(state).actions.map((item) => item.action)
   offeredOwner = state.owner ?? null
   const shown = Date.now()
   const pageUrl = startupPageUrl({
@@ -511,7 +511,8 @@ function createWindow() {
     const action = startupAction(url)
     if (!action || !offeredActions.includes(action)) return
     log('remedy-chosen', { action })
-    void startValkama({ allowRestart: action === 'restart', expectedOwner: offeredOwner })
+    const allowRestart = action === 'restart'
+    void startValkama({ allowRestart, expectedOwner: allowRestart ? offeredOwner : null })
   })
   mainWindow.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) pageListens = false

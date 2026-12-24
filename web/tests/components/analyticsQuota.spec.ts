@@ -286,8 +286,8 @@ describe('the quota panel', () => {
     ])
     const work = accountNamed(page, 'Work')
     expect(work.findAll('.quota-window').map((one) => one.get('h4').text())).toEqual([
-      'Weekly quota',
-      'Weekly quota, model-a',
+      'All models',
+      'model-a',
     ])
     expect(work.text()).toContain('Plan: Max')
     // No hint says the whole id: the account's menu, named for it, copies it.
@@ -373,7 +373,7 @@ describe('the quota panel', () => {
     )
     // An organization no source read says so, and a week alone says it has no five hours.
     expect(accountNamed(five, UNREAD_NAME).get('[data-state="no-source"]').text()).toBe(
-      'No quota data in the past 7 days.',
+      'No quota data in the past 7 days. The status line, the mod and the poll read Claude accounts; the Codex log gives Codex accounts.',
     )
     // Every account has the same menu, with the plan and shared status where known.
     const heads = five.findAll('[data-account-head]')

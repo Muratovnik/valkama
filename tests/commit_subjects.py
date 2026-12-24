@@ -114,6 +114,68 @@ def nonconforming(root: Path) -> tuple[int, list[str]]:
     ]
 
 
+#: What a user of the release has: a change of one of these may be a line of the changelog.
+PRODUCT = ("server", "web/src", "desktop", "windows", "valkama.py")
+_FOR_USERS = re.compile(r"(?:feat|fix|perf)(?:\([^)]*\))?!?: ")
+
+
+def off_main_line(root: Path) -> str | None:
+    """Why `main` must not be moved onto `HEAD`, or None when it may or `HEAD` is no candidate.
+
+    The changelog is drafted from the commits on `main`'s first-parent line. An integration
+    branch that merged `main` into itself has its own commits on that line and `main` beside
+    it, so moving `main` there drops the lines `main` had and adds one for each small commit.
+    """
+
+    old = _git(root, "rev-parse", "--verify", "--quiet", "refs/heads/main^{commit}")
+    if old.returncode != 0 or not old.stdout.strip():
+        return None
+    main = old.stdout.strip()
+    if _git(root, "merge-base", "--is-ancestor", main, "HEAD").returncode != 0:
+        return None
+    line = _git(root, "log", "--first-parent", "--format=%H %h %s", f"{main}..HEAD")
+    parents = _git(root, "rev-list", "--first-parent", "HEAD")
+    if line.returncode != 0 or parents.returncode != 0:
+        raise RuntimeError(f"git log failed in {root}: {line.stderr or parents.stderr}".strip())
+    if main in parents.stdout.split():
+        return None
+    # The merge that brought `main` in beside the line: the oldest that reaches it.
+    merges = [
+        said
+        for commit, _, said in (entry.partition(" ") for entry in line.stdout.splitlines())
+        if _git(root, "merge-base", "--is-ancestor", main, commit).returncode == 0
+    ]
+    return (
+        f"main ({main[:9]}) is not on the first-parent line of HEAD: {merges[-1]} took it in from"
+        " the side, and with main moved here the changelog would lose main's own lines and take"
+        " this branch's commits one by one. Build the head from main instead:"
+        " git switch -c <integration> main, then git merge --no-ff <branch> under a subject that"
+        " is its changelog line; the records of this head still count where the trees agree"
+    )
+
+
+def hidden_from_changelog(root: Path) -> list[str]:
+    """Each change of the product that a `chore` merge since `main` keeps out of the changelog."""
+
+    merges = _git(
+        root, "log", "--first-parent", "--merges", "--format=%h %s", "refs/heads/main..HEAD"
+    )
+    found = []
+    for entry in merges.stdout.splitlines() if merges.returncode == 0 else ():
+        merge, _, subject = entry.partition(" ")
+        if not subject.startswith("chore"):
+            continue
+        inside = _git(
+            root, "log", "--no-merges", "--format=%h %s", f"{merge}^1..{merge}^2", "--", *PRODUCT
+        )
+        found += [
+            f"{commit} under {entry}"
+            for commit in inside.stdout.splitlines()
+            if _FOR_USERS.match(commit.partition(" ")[2])
+        ]
+    return found
+
+
 def check(root: Path) -> int:
     """Say what was read and what does not match; 0 only when every subject was read and matches."""
 

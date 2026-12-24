@@ -31,7 +31,7 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib import error
 
@@ -39,6 +39,7 @@ from .. import (
     launcher,
     runner,
     sessions,
+    snapshot_readings,
     static_assets,
     store,
     store_backups,
@@ -61,6 +62,7 @@ from ..quota import settings as quota_settings
 from ..store_identity import metadata as store_metadata
 from ..telemetry import (
     price_updates,
+    record_shapes,
     usage_prices,
     usage_reread,
     usage_store,
@@ -174,8 +176,13 @@ LEVELS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 )
 
 
-def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
-    """Run every check and summarise. Nothing here writes anything."""
+def diagnose(*, port: int = 8642, probe: bool = True, wait: bool = True) -> dict:
+    """Run every check and summarise.
+
+    Nothing here writes anything but one derived note of the listener's: without `wait` a
+    thread reads the recovery point whole and keeps when it did (`snapshot_readings`), and
+    the report says what the latest reading found.
+    """
 
     # Each group is guarded, because a diagnostic that dies on the problem it
     # exists to name is worse than no diagnostic: a malformed configuration
@@ -183,7 +190,7 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
     # it — leaving a traceback where a sentence and a fix belonged.
     groups = {
         "configuration": _guarded("configuration", "Configuration file", _configuration_checks),
-        "store": _guarded("store", "Store", _store_checks),
+        "store": _guarded("store", "Store", lambda: _store_checks(wait=wait)),
         "runtime": _guarded("runtime", "Runtime", lambda: _runtime_checks(port, probe=probe)),
         "skills": _guarded("skills", "Valkama skill", _skill_checks),
         "commits": _guarded("commits", "Git commit hook", _commit_checks),
@@ -340,7 +347,7 @@ def _configuration_checks() -> list[dict]:
     ]
 
 
-def _store_checks() -> list[dict]:
+def _store_checks(*, wait: bool = True) -> list[dict]:
     path = store.db_path()
     if not os.path.exists(path):
         return [
@@ -410,7 +417,7 @@ def _store_checks() -> list[dict]:
                 presentation_code="store-schema-migration",
                 parameters={"stored": stored, "command": command},
             ),
-            _backup_check(path),
+            _backup_check(path, wait=wait),
         ]
     checks = []
     if stored > store.STORE_SCHEMA_VERSION:
@@ -437,10 +444,11 @@ def _store_checks() -> list[dict]:
                 parameters={"stored": stored},
             )
         )
-    checks.append(_backup_check(path))
+    checks.append(_backup_check(path, wait=wait))
     checks.append(_open_execution_check())
     checks.extend(_spool_checks(path))
     checks.extend(_execution_event_checks(path))
+    checks.extend(_shape_checks(path))
     checks.append(_transcript_check(path))
     checks.append(_unpriced_usage_check(path))
     checks.append(_usage_copies_check(path))
@@ -637,6 +645,100 @@ def _execution_event_checks(path: str) -> list[dict]:
             )
         )
     return checks
+
+
+#: How many names of one sort a line about a client's changed format shows.
+_SHAPES_SHOWN = 8
+
+
+def _shape_checks(path: str) -> list[dict]:
+    """What the clients' hooks and journals of the last `EVENT_WINDOW_DAYS` days said in a
+    form this build does not know, by client and version; nothing when all was known.
+
+    A field the reader needs and did not find is a warning: what it held is not counted.
+    A kind of record or a field a client added may mean nothing, and nobody here can tell.
+    """
+
+    since = utc.milliseconds((utc.now() - timedelta(days=EVENT_WINDOW_DAYS)).replace(microsecond=0))
+    checks: list[dict] = []
+    records: dict[str, dict[tuple[str, str], set[str]]] = {}
+    versions: dict[str, str] = {}
+    hooks = {
+        client: found
+        for client in ("claude", "codex")
+        if (found := input_diagnostics.recent_shapes(path, client, EVENT_WINDOW_DAYS))
+    }
+    try:
+        with store.read_only(path) as conn:
+            for client, saved in conn.execute(usage_store.SHAPES_BY_CLIENT, {"since": since}):
+                run = json.loads(saved)
+                for differing in record_shapes.unknown(str(client), run):
+                    names = records.setdefault(str(client), {}).setdefault(differing, set())
+                    names.add(str(run.get("version") or ""))
+            for client in hooks:
+                row = conn.execute(usage_store.NEWEST_VERSION, {"client": client}).fetchone()
+                versions[client] = str(row[0] or "") if row else ""
+    except (sqlite3.Error, ValueError) as failure:
+        return [
+            _check(
+                "client-shapes",
+                "Client record formats",
+                "unknown",
+                f"what the runs say of their records could not be read: {failure}",
+                "Open the store once with the current build.",
+                presentation_code="client-shapes-unreadable",
+            )
+        ]
+    for client, met in sorted(records.items()):
+        for sort in (record_shapes.MISSING, record_shapes.NEW):
+            named = sorted(name for kind, name in met if kind == sort)
+            seen = {version for name in named for version in met[sort, name]}
+            if named:
+                checks.append(_record_shape(client, sort == record_shapes.MISSING, named, seen))
+    for client, fields in sorted(hooks.items()):
+        for sort in (record_shapes.MISSING, record_shapes.NEW):
+            named = [f"{event}: {name}" for event, kind, name in fields if kind == sort]
+            if named:
+                lost = sort == record_shapes.MISSING
+                checks.append(_hook_shape(client, lost, named, versions[client]))
+    return checks
+
+
+def _shown(names: list[str]) -> str:
+    more = len(names) - _SHAPES_SHOWN
+    return ", ".join(names[:_SHAPES_SHOWN]) + (f" (+{more})" if more > 0 else "")
+
+
+def _record_shape(client: str, lost: bool, names: list[str], versions: set[str]) -> dict:
+    title = skills.CLIENT_TITLES.get(client, client)
+    version = ", ".join(sorted(filter(None, versions))) or "—"
+    sort = "lacks" if lost else "holds what this build does not know"
+    return _check(
+        f"record-shape-{client}-{'missing' if lost else 'new'}",
+        f"{title} journal format",
+        "warn" if lost else "unknown",
+        f"the journal of {title} {version} {sort}: {_shown(names)}",
+        "Update Valkama. If it is current, report the names above with the client version;"
+        " no transcript text is needed. Usage of these records may be missing.",
+        presentation_code="record-shape-missing" if lost else "record-shape-new",
+        parameters={"client": title, "version": version, "names": _shown(names)},
+    )
+
+
+def _hook_shape(client: str, lost: bool, names: list[str], version: str) -> dict:
+    title = skills.CLIENT_TITLES.get(client, client)
+    sort = "lack" if lost else "hold what this build does not know"
+    return _check(
+        f"hook-shape-{client}-{'missing' if lost else 'new'}",
+        f"{title} hook input",
+        "warn" if lost else "unknown",
+        f"hook inputs of {title} {sort}: {_shown(names)}; its newest journal names version"
+        f" {version or '—'}",
+        "Compare the fields with docs/hook-contract.md and update Valkama. If it is current,"
+        " report the names above with the client version.",
+        presentation_code="hook-shape-missing" if lost else "hook-shape-new",
+        parameters={"client": title, "version": version or "—", "names": _shown(names)},
+    )
 
 
 def _writer(source: str, client: str | None) -> tuple[str, str]:
@@ -894,7 +996,12 @@ def _unpriced_usage_check(path: str) -> dict:
             presentation_code="usage-prices-unreadable",
         )
     price_updates.load(path)
-    found = [row for row in found if not (row[0] and usage_prices.priced(row[0]))]
+    # At the first of its unpriced requests: a price set by hand may start after them.
+    found = [
+        row
+        for row in found
+        if not (row[0] and usage_prices.priced(row[0], utc.parse(row[3]).timestamp()))
+    ]
     if not found:
         return _check(
             "usage-prices",
@@ -931,7 +1038,7 @@ def _unpriced_usage_check(path: str) -> dict:
         "Open Settings, Model prices, and press Update, or switch on automatic updates there."
         " A model LiteLLM's public list names gets its price, and the background reader reads"
         " the runs holding such rows again once, which prices them too. A model it does not"
-        " name waits for a Valkama release.",
+        " name can be given a price of your own there.",
         presentation_code="usage-prices-missing",
         parameters={"models": listed, "count": len(missing)},
     )
@@ -940,7 +1047,7 @@ def _unpriced_usage_check(path: str) -> dict:
 def _spent_by_model(rows: Sequence[Sequence[object]]) -> str:
     return "; ".join(
         f"{model or 'no model recorded'}: {segments} segment(s), {tokens} token(s)"
-        for model, segments, tokens in rows
+        for model, segments, tokens, _first in rows
     )
 
 
@@ -1215,37 +1322,31 @@ def _migration_label(conn: sqlite3.Connection) -> str | None:
     return None
 
 
-#: The snapshots this process read whole and found sound: size, time of change and when it
-#: read them. Nothing writes to a finished snapshot, and reading one takes seconds for each
-#: gigabyte, so the listener reads an unchanged file once a day and not for every report.
-_sound_snapshots: dict[str, tuple[int, int, float]] = {}
-_SOUND_SECONDS = 24 * 60 * 60
+def _verify_migration_copy(
+    path: str, label: str, owner: tuple[str, str], *, wait: bool
+) -> snapshot_readings.Reading | None:
+    """Raise when the snapshot is not this store's or is damaged; when it was last read whole.
 
+    Without `wait` it is never read whole here: a reading that is due goes to a thread, and
+    None says that this snapshot has not been read yet.
+    """
 
-def _read_snapshot_whole(path: str, conn: sqlite3.Connection) -> None:
-    """Raise when a page or a row of the snapshot is damaged; a refusal is never remembered."""
-
-    found = os.stat(path)
-    size, changed, read_at = _sound_snapshots.get(path, (-1, -1, 0.0))
-    now = time.monotonic()
-    if (size, changed) == (found.st_size, found.st_mtime_ns) and now - read_at < _SOUND_SECONDS:
-        return
-    store_backups.integrity_check(conn, source="snapshot")
-    if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
-        raise RuntimeError("snapshot has invalid foreign keys")
-    _sound_snapshots[path] = (found.st_size, found.st_mtime_ns, now)
-
-
-def _verify_migration_copy(path: str, label: str, owner: tuple[str, str]) -> None:
     with store.read_only(path, immutable=True) as conn:
         if store_backups.owner_identity(conn) != owner or _migration_label(conn) != label:
             raise RuntimeError("snapshot does not match the store or migration")
-        _read_snapshot_whole(path, conn)
         conn.execute("SELECT work_item_id, title FROM work_items LIMIT 0")
     store_backups.verify_pictures(path)
+    last = snapshot_readings.last(path)
+    if last is None or last.due():
+        if wait:
+            return snapshot_readings.read(path)
+        snapshot_readings.read_in_background(path)
+        if snapshot_readings.refused(path):
+            raise RuntimeError("the snapshot is damaged")
+    return last
 
 
-def _backup_check(path: str) -> dict:
+def _backup_check(path: str, *, wait: bool = True) -> dict:
     location = store.backup_location(path)
     prefix = f"{location.prefix}-"
     try:
@@ -1259,7 +1360,7 @@ def _backup_check(path: str) -> dict:
             entries = os.scandir(location.directory)
         except FileNotFoundError:
             entries = None
-        copies = 0
+        readings: list[snapshot_readings.Reading | None] = []
         refused = False
         if entries is not None:
             with entries:
@@ -1276,11 +1377,9 @@ def _backup_check(path: str) -> dict:
                         refused = True
                         continue
                     try:
-                        _verify_migration_copy(entry.path, label, owner)
+                        readings.append(_verify_migration_copy(entry.path, label, owner, wait=wait))
                     except OSError, RuntimeError, ValueError, sqlite3.Error:
                         refused = True
-                    else:
-                        copies += 1
     except OSError as failure:
         return _check(
             "store-backups",
@@ -1290,14 +1389,26 @@ def _backup_check(path: str) -> dict:
             "Check that the backups directory is accessible.",
             presentation_code="backups-unreadable",
         )
-    if copies:
+    whole = [reading.read_at for reading in readings if reading is not None]
+    if whole:
+        read_at = utc.auto(datetime.fromtimestamp(min(whole), UTC).replace(microsecond=0))
         return _check(
             "store-backups",
             "Recovery point",
             "ok",
-            f"{copies} snapshot(s) in {location.directory}",
+            f"{len(whole)} snapshot(s) in {location.directory}, read whole at {read_at}",
             presentation_code="backups-available",
-            parameters={"count": copies, "path": location.directory},
+            parameters={"count": len(whole), "path": location.directory, "read_at": read_at},
+        )
+    if readings:
+        return _check(
+            "store-backups",
+            "Recovery point",
+            "ok",
+            f"{len(readings)} snapshot(s) in {location.directory} belong to this store; they are"
+            " being read whole now, and the next report says whether they are sound",
+            presentation_code="backups-reading",
+            parameters={"count": len(readings), "path": location.directory},
         )
     if refused:
         return _check(

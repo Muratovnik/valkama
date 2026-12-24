@@ -1,4 +1,6 @@
-"""Evidence that two unittest commands used the same linked development environment.
+"""What a step ran in, kept with it: its development environment and the owner's policy.
+
+For two unittest commands, evidence that they used the same linked environment.
 
 A venv's python may itself be a link to the system interpreter. Take the
 environment from the launcher path *before* following that last link. Only
@@ -19,6 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from server import git_worktrees
+from tests import commit_steps
 from tests.step_command import unwrapped
 from windows import release
 
@@ -35,7 +38,7 @@ def _file(path: Path) -> str:
 
 
 def _link(program: Path) -> str:
-    """The alias belongs to this step only. Detect replacement even if the target was restored."""
+    """The alias a step went through. Another one after it, to any target, voids the evidence."""
 
     link = program.parent.parent.lstat()
     return _digest(
@@ -163,7 +166,15 @@ def observe(
     """Bind the evidence to this step, even when it joins a much older record."""
 
     evidence: dict[str, object] = {}
+    policy = commit_steps.policy(argv, cwd, environment)
     argv = unwrapped(argv).argv
+    if argv and (home := environment_home(argv[0])) is not None:
+        evidence["environment_home"] = home
+    if policy is not None:
+        yield evidence
+        if policy == commit_steps.policy(argv, cwd, environment):
+            evidence["owner_policy"] = policy
+        return
     if not argv or not any(
         Path(word).name in {"unittest", "parallel.py", "affected.py"} for word in argv[1:]
     ):
@@ -171,7 +182,7 @@ def observe(
         return
     if not os.path.dirname(argv[0]):
         # In a gate, the inner command may still require a PATH search.
-        yield {"unit_environment": None}
+        yield {**evidence, "unit_environment": None}
         return
     evidence["unit_mode"] = mode(environment)
     program = cwd / argv[0]
@@ -182,7 +193,7 @@ def observe(
     # Only the normal project invocation has an import path we can account
     # for. A different site policy or external search path is not evidence.
     if any(environment.get(key) for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONUSERBASE")):
-        yield {"unit_environment": None}
+        yield {**evidence, "unit_environment": None}
         return
     before = _snapshot(program)
     yield evidence
@@ -190,10 +201,34 @@ def observe(
     evidence["unit_environment"] = before if before and before == _snapshot(program) else None
 
 
+def _stands(program: str, entry: Mapping[str, object], target: str) -> bool:
+    """Whether the environment a step ran in is there as it was, by the digest of its place.
+
+    Looked for where the step reached it, where that led, and in the environment of this
+    process, which a worktree shares. The digest names the place, so none can stand in.
+    """
+
+    places = [Path(program), Path(sys.executable)]
+    if isinstance(home := entry.get("environment_home"), str):
+        places.append(release.environment_interpreter(Path(home)).executable)
+    for place in places:
+        try:
+            if _target(place, _runtime_files(place)) == target:
+                return True
+        except OSError, ValueError:
+            continue
+    return False
+
+
 def program_key(
     program: str | None, entry: Mapping[str, object], options: Sequence[str]
 ) -> str | None:
-    """Only matching, still-live observations can cross interpreter paths."""
+    """Only matching observations of an environment that still stands cross interpreter paths.
+
+    The path a step started its interpreter by may be gone with its worktree or lead
+    elsewhere since, which says nothing of the step: `observe` found the alias unchanged
+    from its start to its end. What must stand is the environment, wherever it is reached.
+    """
 
     if program is None:
         return None
@@ -204,13 +239,6 @@ def program_key(
         return None
     if not all(isinstance(value, str) and len(value) == 64 for value in proof.values()):
         return None
-    try:
-        if (
-            not os.path.isabs(program)
-            or _link(Path(program)) != proof["link"]
-            or _target(Path(program), _runtime_files(Path(program))) != proof["target"]
-        ):
-            return None
-    except OSError, ValueError:
+    if not os.path.isabs(program) or not _stands(program, entry, proof["target"]):
         return None
     return "venv:" + _digest([proof["target"], proof["runtime"], proof["packages"], options])

@@ -25,7 +25,7 @@ const WORK_FILLS: InjectionKey<Readonly<Ref<boolean>>> = Symbol('graph-work-fill
  * the flow `flowId`, to every card under this component.
  */
 export function provideGraphLiveScale(flowId: string) {
-  const { viewport } = useVueFlow({ id: flowId })
+  const { viewport } = useVueFlow(flowId)
   provide(
     LIVE_SCALE,
     computed(() => liveMarkScaleAt(viewport.value.zoom)),

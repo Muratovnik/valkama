@@ -17,19 +17,21 @@ let directory = ''
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'vk-web-format-'))
-  git(['init', '--quiet', '--bare', directory], '', process.env)
+  git(['init', '--quiet', directory], '', process.env)
 })
 afterEach(() => rmSync(directory, { recursive: true, force: true }))
 
-/** The environment Git gives a hook: its index is named from the root, where the hook starts. */
-const environment = () => ({
+/**
+ * The environment Git gives a hook in a linked worktree: its directory with no word of the tree,
+ * and its index named from the root, where the hook starts.
+ */
+const environment = (): NodeJS.ProcessEnv => ({
   ...process.env,
-  GIT_DIR: directory,
-  GIT_WORK_TREE: root,
-  GIT_INDEX_FILE: relative(root, join(directory, 'index')),
+  GIT_DIR: join(directory, '.git'),
+  GIT_INDEX_FILE: relative(root, join(directory, '.git', 'index')),
 })
 
-function git(args: string[], input: string, env: NodeJS.ProcessEnv = environment()): string {
+function git(args: string[], input: string, env = environment()): string {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- the Git the hook itself runs
   const run = spawnSync('git', args, { cwd: root, encoding: 'utf8', env, input })
   expect(run.stderr).toBe('')

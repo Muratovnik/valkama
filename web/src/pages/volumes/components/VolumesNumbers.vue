@@ -439,6 +439,7 @@ function press(number: VolumesNumber) {
 .volumes-number-under {
   grid-row: 3;
   color: var(--color-text-tertiary);
+  overflow-wrap: normal;
 
   &:empty {
     display: none;

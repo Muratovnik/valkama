@@ -385,6 +385,27 @@ def pin_release(
     return target
 
 
+def _compile_release(release: Path, python: Path) -> None:
+    """Write the release's bytecode now, while nobody waits for it.
+
+    Every release is a new directory, so without this its first load compiled the
+    whole server while a window waited for the answer: most of that load's time, and
+    several seconds on a busy machine. The release's own interpreter does it, since
+    another version's bytecode would not be read. A failure costs only that time.
+    """
+
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(
+            [str(python), "-I", "-m", "compileall", "-q", str(release / "server")],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=60,
+            creationflags=processes.NO_WINDOW,
+        )
+
+
 def pinned_source_reader() -> Callable[[], str | None] | None:
     """How a process the shim started notices that the shim has moved on.
 
@@ -835,7 +856,7 @@ def listener_status(
 
 
 @contextlib.contextmanager
-def _windows_process_handle(pid: int) -> Iterator[int]:
+def windows_process_handle(pid: int) -> Iterator[int]:
     """Hold the Windows process object so its PID cannot be substituted."""
 
     winapi = importlib.import_module("_winapi")
@@ -852,7 +873,7 @@ def _windows_process_handle(pid: int) -> Iterator[int]:
         winapi.CloseHandle(handle)
 
 
-def _terminate_windows_process_handle(handle: int) -> None:
+def terminate_windows_process_handle(handle: int) -> None:
     winapi = importlib.import_module("_winapi")
     winapi.TerminateProcess(handle, 1)
 
@@ -937,7 +958,7 @@ def stop_listener(
     manager = (
         process_guard(pid)
         if process_guard is not None
-        else _windows_process_handle(pid)
+        else windows_process_handle(pid)
         if stopper is None
         else contextlib.nullcontext(pid)
     )
@@ -969,7 +990,7 @@ def stop_listener(
                     "listener process identity changed before stop",
                     pid=confirmed.get("pid"),
                 )
-            terminate = stopper or _terminate_windows_process_handle
+            terminate = stopper or terminate_windows_process_handle
             terminate(handle)
     except ProcessLookupError:
         return {"state": "free", "port": port, "pid": None, "detail": "listener exited"}
@@ -1435,7 +1456,9 @@ def _prepare_pin(
     if not interpreter.is_file():
         raise LauncherError(f"Python interpreter is missing: {interpreter}")
     release_root = Path(releases).expanduser().resolve() if releases else default_releases(platform)
-    source = pin_release(origin, commit, release_root, archive) / "valkama.py"
+    release = pin_release(origin, commit, release_root, archive)
+    _compile_release(release, interpreter)
+    source = release / "valkama.py"
 
     shim = _shim_bytes(source)
     command, command_mode = _command_bytes(platform, interpreter)

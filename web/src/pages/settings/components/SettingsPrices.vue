@@ -4,24 +4,28 @@
  * kept up to date: by a press, or by itself once the owner switches it on. Until one of the two
  * Valkama asks nobody, and the switch says whom it will ask and what the change of a price does.
  *
- * The models stand in groups by where their price is from, those without one first: they are
- * what an update is for. A price that changed says since when and what it was.
+ * A price of the owner's own is added here, or from the row of a model without one, and changed
+ * from its own row (`PriceTable`); `OwnPriceDialog` asks for it. While the requests it reaches are
+ * being recounted, the tab is read again every few seconds, so it says when that is done.
  */
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeMount, useTemplateRef } from 'vue'
+import { computed, onBeforeMount, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useIntervalFn } from '@vueuse/core'
+
+import OwnPriceDialog from '@/pages/settings/components/OwnPriceDialog.vue'
+import PriceTable from '@/pages/settings/components/PriceTable.vue'
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 import { useFieldArrival } from '@/pages/settings/utils/fieldArrival.ts'
 
 import { uiError, uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
-import type { ModelPrice } from '@/shared/api/pricesApi.ts'
+import type { OwnPrice, OwnPriceWrite } from '@/shared/api/pricesApi.ts'
 import type { FailureMessage } from '@/shared/api/typedFailure.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useModelPricesStore } from '@/shared/stores/modelPricesStore.ts'
-import ChartTable from '@/shared/ui/ChartTable.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
@@ -30,12 +34,7 @@ import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{ focused?: boolean }>()
 const emit = defineEmits<{ diagnostics: [] }>()
 
-/** A model's name takes what the three figures leave; under the least width the table scrolls. */
-const LAYOUT = { columns: ['auto', '4.5rem', '4.5rem', '4.5rem'], least: '19rem' }
-const GROUPS = ['missing', 'litellm', 'release'] as const
-const FIGURES = ['input', 'cachedRead', 'output'] as const
-
-const { t, d, n } = useI18n()
+const { t } = useI18n()
 
 const moment = useMoment()
 const sheet = useTemplateRef<InstanceType<typeof SettingsGroup>>('sheet')
@@ -82,36 +81,20 @@ const outcome = computed(() => {
   return said.join(' ') || t('settings.prices.update.none')
 })
 
-const figures = (prices: NonNullable<ModelPrice['prices']>) => ({
-  input: n(prices.input, 'rate'),
-  cachedRead: n(prices.cached_read, 'rate'),
-  output: n(prices.output, 'rate'),
-})
-
-function detailOf(one: ModelPrice) {
-  if (!one.prices) {
-    if (!one.published) return t('settings.prices.unpublished')
-    return t(shown.value?.checked_at ? 'settings.prices.unlisted' : 'settings.prices.notFetched')
-  }
-  return one.since && one.before
-    ? t('settings.prices.since', { day: d(one.since, 'longDate'), ...figures(one.before) })
-    : ''
-}
-
-const groups = computed(() =>
-  GROUPS.map((group) => ({
-    group,
-    rows: (shown.value?.models ?? [])
-      .filter((one) => (one.source ?? 'missing') === group)
-      .map((one) => ({
-        model: one.model,
-        detail: detailOf(one),
-        cells: one.prices ? Object.entries(figures(one.prices)) : [],
-        // With no figures the name's cell takes their columns, and its words their room.
-        span: one.prices ? 1 : 1 + FIGURES.length,
-      })),
-  })).filter(({ rows }) => rows.length),
+/** What the dialog is open for: a price to change, or a new one, for a model or for any. */
+const asked = ref<{ editing: OwnPrice | null; model: string } | null>(null)
+const add = (model = '') => (asked.value = { editing: null, model })
+const edit = (editing: OwnPrice) => (asked.value = { editing, model: editing.model })
+const save = (price: OwnPriceWrite | null, replaces: OwnPrice | null) =>
+  store.changeOwn(price, replaces && { model: replaces.model, since: replaces.since })
+const ownFailure = computed(() =>
+  shown.value?.own_readable === false ? t('settings.prices.own.unreadable') : '',
 )
+
+const RECOUNT_MS = 5000
+useIntervalFn(() => {
+  if (shown.value?.own.some((own) => own.recounting)) void store.load()
+}, RECOUNT_MS)
 
 // The press Diagnostics sends a reader for, or the Retry a failed read offers in its place.
 useFieldArrival(
@@ -191,80 +174,36 @@ onBeforeMount(store.load)
           >{{ outcome }}</span
         >
       </SettingsRow>
-      <div class="settings-prices-panel">
-        <ChartTable
-          :label="t('settings.prices.table.label')"
-          :empty="!groups.length"
-          :words="{ empty: t('settings.prices.table.none') }"
-          :layout="LAYOUT"
+      <SettingsRow
+        :label="t('settings.prices.own.label')"
+        :hint="t('settings.prices.own.hint')"
+        :failure="ownFailure"
+      >
+        <VButton
+          class="settings-prices-press settings-prices-add"
+          :disabled="!shown.own_readable"
+          @click="add()"
+          >{{ t('settings.prices.own.add') }}</VButton
         >
-          <thead>
-            <tr>
-              <th
-                scope="col"
-                class="chart-cell chart-heading"
-              >
-                {{ t('settings.prices.table.model') }}
-              </th>
-              <th
-                v-for="kind in FIGURES"
-                :key="kind"
-                scope="col"
-                class="chart-cell chart-heading"
-                data-numeric="true"
-              >
-                {{ t(`settings.prices.table.${kind}`) }}
-              </th>
-            </tr>
-          </thead>
-          <tbody
-            v-for="{ group, rows } in groups"
-            :key="group"
-            :data-price-source="group"
-          >
-            <tr>
-              <th
-                scope="rowgroup"
-                class="chart-cell settings-prices-source"
-                :colspan="1 + FIGURES.length"
-              >
-                {{ t(`settings.prices.group.${group}`) }}
-              </th>
-            </tr>
-            <tr
-              v-for="row in rows"
-              :key="row.model"
-              :data-model="row.model"
-            >
-              <th
-                scope="row"
-                class="chart-cell chart-name"
-                :colspan="row.span"
-              >
-                {{ row.model }}
-                <span
-                  v-if="row.detail"
-                  class="chart-detail"
-                  >{{ row.detail }}</span
-                >
-              </th>
-              <td
-                v-for="[kind, price] in row.cells"
-                :key="kind"
-                class="chart-cell"
-                data-numeric="true"
-              >
-                {{ price }}
-              </td>
-            </tr>
-          </tbody>
-        </ChartTable>
+      </SettingsRow>
+      <div class="settings-prices-panel">
+        <PriceTable
+          :prices="shown"
+          @add="add"
+          @edit="edit"
+        />
       </div>
+      <OwnPriceDialog
+        v-if="asked"
+        :editing="asked.editing"
+        :model="asked.model"
+        :prices="shown"
+        :save="save"
+        @close="asked = null"
+      />
     </template>
   </SettingsGroup>
 </template>
-
-<style scoped src="@/shared/ui/chartTable.css"></style>
 
 <style scoped>
 /* The rows' own inset; the sheet is the ground the table's held cells are laid on. */
@@ -272,6 +211,9 @@ onBeforeMount(store.load)
   --color-chart-table-ground: var(--color-surface);
 
   padding: var(--space-4);
+
+  /* The names the table keeps beside its prices stay under the page's own tabs. */
+  isolation: isolate;
 }
 
 /* Only as wide as what it says: a press beside a switch or a button's words is not on it. */
@@ -286,12 +228,5 @@ onBeforeMount(store.load)
   &:empty {
     display: none;
   }
-}
-
-/* Where the prices under it are from: set over its rows, apart from the group before. */
-.settings-prices-source {
-  padding-block-start: var(--space-4);
-  color: var(--color-text-tertiary);
-  font: var(--font-name);
 }
 </style>

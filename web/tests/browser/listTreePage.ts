@@ -1,7 +1,7 @@
 /**
  * The list grouped by goal, on a space as large as a long-lived one, and what
  * its specs read of it: the rows the table holds, where the columns stand, the
- * row focus is on and the long tasks the page ran.
+ * row focus is on and what its keys cost.
  *
  * The space has as many cards as a space kept for a year: some two hundred
  * goals, three in four cards done, the largest goal holding 69, one with more
@@ -11,10 +11,11 @@
  * and the largest one were changed last, so the list's order puts them first.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
+import { keyCost } from './keyCost.ts'
 import { serveSpace, stillFrames } from './longSpace.ts'
 export { CHAIN, CROWDED, DEEP, LARGEST, treeSpace, WIDEST } from './served/listTree.ts'
 
@@ -65,23 +66,6 @@ export async function reach(page: Page, reference: string) {
   await row.scrollIntoViewIfNeeded()
 }
 
-/** Keep every long task the page runs from here on. */
-export const watchLongTasks = (page: Page) =>
-  page.evaluate(() => {
-    const seen: number[] = []
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) seen.push(entry.duration)
-    }).observe({ type: 'longtask', buffered: false })
-    Object.assign(window, { longTasksSeen: seen })
-  })
-
-/** The long tasks seen since `watchLongTasks`, in milliseconds, and forget them. */
-export const longTasks = (page: Page) =>
-  page.evaluate(() => {
-    const seen = (window as unknown as { longTasksSeen: number[] }).longTasksSeen
-    return seen.splice(0).map((ms) => Math.round(ms))
-  })
-
 /**
  * How long the list scrolls, how many rows it shows (said where it draws a
  * window, its head's row not counted) and the height of its shortest drawn row.
@@ -94,37 +78,27 @@ export const scrollOf = (page: Page) =>
     return { length: element.scrollHeight, row: Math.min(...heights), shown: Number(said) - 1 }
   })
 
-/**
- * The long tasks, in milliseconds, of End from the list's first row, and of five
- * Page Downs from there once Home has come back. The Tab stop is the first row
- * in a tree and the first reference in a flat list, so focus starts on it.
- */
-export async function keyTasks(page: Page) {
-  const focused = page.locator('.work-item-list tbody tr.list-row:focus-within')
-  const rowAt = async () => (await focused.getAttribute('aria-rowindex')) ?? ''
-  await watchLongTasks(page)
+/** Focus on the list's Tab stop: the first row in a tree, the first reference in a flat list. */
+async function focusFirst(page: Page) {
   await page.locator('.work-item-list tbody [tabindex="0"]').first().focus()
   await stillFrames(page)
-  await longTasks(page)
+}
 
-  const last = await tableOf(page).getAttribute('aria-rowcount')
-  await page.keyboard.press('End')
-  await expect(focused).toHaveAttribute('aria-rowindex', last ?? '')
-  await stillFrames(page)
-  const end = await longTasks(page)
+/** What End costs from the list's first row (`keyCost.ts`). */
+export async function endCost(at: { browser: Browser; page: Page }) {
+  await focusFirst(at.page)
+  const to = (await tableOf(at.page).getAttribute('aria-rowcount')) ?? ''
+  return keyCost(at, [{ key: 'End', attribute: 'aria-rowindex', to }])
+}
 
-  await page.keyboard.press('Home')
-  await expect(focused).toHaveAttribute('aria-rowindex', '2')
-  await stillFrames(page)
-  await longTasks(page)
-  for (let step = 0; step < 5; step += 1) {
-    const from = await rowAt()
-    await page.keyboard.press('PageDown')
-    await expect(focused).not.toHaveAttribute('aria-rowindex', from)
-  }
-  await stillFrames(page)
-  const pageDown = await longTasks(page)
-  return { end, pageDown }
+/** What five Page Downs cost from the list's first row. */
+export async function pagesCost(at: { browser: Browser; page: Page }) {
+  await focusFirst(at.page)
+  const step = { key: 'PageDown', attribute: 'aria-rowindex' } as const
+  return keyCost(
+    at,
+    Array.from({ length: 5 }, () => step),
+  )
 }
 
 interface TreeNode {

@@ -564,19 +564,75 @@ class PlacementTests(ChainCase):
         again = self.record("again", [TYPOS, SUBJECTS, audit, docs, report])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
 
-    def test_a_record_at_a_commit_head_does_not_descend_from_is_refused(self) -> None:
+    def test_a_record_of_an_integration_made_anew_over_a_moved_main_is_judged_by_content(
+        self,
+    ) -> None:
+        # `other` is the first integration of a branch; `main` moves, and the branch's change
+        # goes onto it again, so that HEAD does not descend from what the run was made at.
+        self.git("-C", str(self.other), "checkout", "-q", "-b", "first")
+        (self.other / "server" / "app.py").write_text("print('branch')\n", encoding="utf-8")
+        self.git("-C", str(self.other), "commit", "-qam", "fix: say branch")
+        first = self.record("first", [TYPOS, SUBJECTS, AUDIT, UNIT, MYPY, LINT], tree=self.other)
+        self.write("web/src/App.vue", "<template>main moved</template>\n")
+        self.commit("fix(web): move main")
+        self.git("cherry-pick", "first")
+        small = self.record("small", [TYPOS, SUBJECTS, AUDIT])
+
+        code, said = self.judged(small, first)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("step npm-run-lint reads web/src/App.vue", said)
+        for name in ("unit", "mypy", "typos", "audit"):
+            self.assertNotIn(f"step {name} ", said)
+        code, said = self.judged(self.record("lint", [TYPOS, SUBJECTS, AUDIT, LINT]), first)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertRegex(said, r"first.*: unit exit=0, mypy exit=0")
+
+        # The control: `main` touched the file the branch changed, and what came of the two
+        # was run by neither.
+        self.write("server/app.py", "print('branch and main')\n")
+        self.commit("fix: say both")
+        code, said = self.judged(self.record("both", [TYPOS, SUBJECTS, AUDIT, LINT]), first)
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn("ran tests.test_app", said)
+        self.assertIn("step mypy reads server/app.py", said)
+
+    def test_a_run_that_saw_the_tree_change_keeps_the_steps_before_the_change(self) -> None:
+        path = self.record("cut", [LINT, MYPY, TYPECHECK])
+        record = json.loads(path.read_bytes())
+        record["changed_by_run"] = ["it was made at another commit"]
+        path.write_text(json.dumps(record), encoding="utf-8")
         self.write("docs/guides/use.md", "how to use it\n")
         self.commit("docs: say how to use it")
         small = self.record("small", [TYPOS, SUBJECTS])
-        (self.other / "web" / "src" / "App.vue").write_text("<template>x</template>\n")
-        self.git("-C", str(self.other), "commit", "-qam", "fix(web): say x")
-        aside = self.record("aside", [LINT], tree=self.other)
+        with self.subTest("a record that does not say by which step"):
+            code, said = self.judged(small, path)
+            self.assertEqual(run_record.REFUSED, code, said)
+            self.assertIn("the run it records changed the tree itself", said)
 
-        code, said = self.judged(small, aside)
+        record["steps"][1][run_record.TREE_CHANGED] = record["changed_by_run"]
+        record["steps"][2]["exit"] = None
+        path.write_text(json.dumps(record), encoding="utf-8")
+        code, said = self.judged(small, path)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertIn("npm-run-lint exit=0", said)
+        self.assertRegex(said, r"(?m)^failed: mypy, npm-run-typecheck$")
 
-        self.assertEqual(run_record.REFUSED, code, said)
-        self.assertIn(f"{aside} was made at {self.head(self.other)} in ", said)
-        self.assertIn(f"which is not a commit this tree's HEAD {self.head()} descends from", said)
+        again = self.record("again", [TYPOS, SUBJECTS, MYPY, TYPECHECK])
+        code, said = self.judged(again, path)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("npm-run-lint exit=0", said)
+
+    def test_a_record_at_a_commit_the_repository_does_not_hold_is_refused(self) -> None:
+        small = self.record("small", [TYPOS, SUBJECTS])
+        foreign = self.record("foreign", [LINT])
+        record = json.loads(foreign.read_bytes())
+        for head in ("f" * 40, "main", "--help"):
+            with self.subTest(head):
+                record["tree"]["head"] = head
+                foreign.write_text(json.dumps(record), encoding="utf-8")
+                code, said = self.judged(small, foreign)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("is not a commit this repository holds", said)
 
     def test_a_record_of_another_worktree_at_an_ancestor_counts(self) -> None:
         self.specs(["production-one.spec.ts", "production-two.spec.ts"], tree=self.other)

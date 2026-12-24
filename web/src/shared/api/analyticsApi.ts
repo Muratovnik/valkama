@@ -282,8 +282,8 @@ async function readAnalytics(
   })
 }
 
-// The service computes usage reports one at a time. A daily series can span the entire
-// history, and its last tile waits for the selected report and the other tiles.
+// A daily series can span the entire history, and where the service cannot start processes of
+// its own for the reports, the last tile waits for the selected report and the other tiles.
 const DAILY_USAGE_TIMEOUT_MS = 60_000
 
 type ReadInit = Pick<RequestInit, 'priority' | 'signal'>
@@ -306,8 +306,11 @@ export async function fetchUsage(query: UsageQuery, init?: ReadInit): Promise<Us
   return validateUsageAnswer(await readUsagePayload(usageParameters(query), init))
 }
 
-/** Who read a quota window: the status line, the mod, the poll of the usage endpoint, an import. */
-const QUOTA_SOURCES = ['statusline', 'mod', 'poll', 'import'] as const
+/**
+ * Who read a quota window: the status line, the mod, the poll of the usage endpoint, an import or
+ * Codex's own log.
+ */
+const QUOTA_SOURCES = ['statusline', 'mod', 'poll', 'import', 'rollout'] as const
 
 /** The windows that are a share of a limit, in the answer's order. */
 const SHARE_KINDS = ['five_hour', 'week', 'week_model'] as const

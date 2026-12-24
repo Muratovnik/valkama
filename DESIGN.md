@@ -3214,9 +3214,15 @@ card gives back to the field, to the header that opened it, goes there too, and 
 branch that reaches the field only after focus has takes focus with it, unless the
 operator has moved focus since. The field is one Tab stop: the arrows
 walk to the nearest node their way, Home and End to the first and last as the
-field is read, and the camera follows. The node the keyboard stands on lights its
-lineage and the rest of the field recedes, and labels at the field's edge show where its
-lines run out of sight (below); a pointer over a node lights nothing and
+field is read, and the camera follows. The card in hand — the one the keyboard stands on,
+else the one open in the side panel — lights what it is linked to, and through the blocks that
+hold now all that holds it up and all it holds up, however far, so it answers what the task
+waits for and what waits for it. The rest of the field recedes. Blocks are followed up from
+the card and down from it, never back: the other work a blocker holds is not the card's. A
+finished blocker holds nothing, so it lights only beside the card itself. A discovery or a
+relation says where work came from and lights its own end alone: followed on, those links join
+nearly all of a space, and a card in hand once lit 480 of 487 lines. Labels at the field's edge
+show where the card's lines run out of sight (below); a pointer over a node lights nothing and
 dims nothing — the node takes its hover ground and every other node and line stays as
 it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
@@ -3618,7 +3624,11 @@ Elsewhere the working sign turns, as on a tile and in the rail, where it stands 
 frame of the stream changes a line's look or a sign at once, with nothing easing in or out:
 a background refresh is never animated. The layout and the camera do not move for live
 work: it is laid on the placed field by id and takes no part in what decides the layout,
-and a refresh never moves the camera. Under a preference for reduced motion no dot moves:
+and a refresh never moves the camera. Work going on is a claim about this minute, so a field
+whose stream has been lost for 5s takes every live mark off and says «Нет свежих данных» in
+its status line, as the rail's list does; states, titles and links stay, and the marks come
+back with the stream. A browser opens a dropped stream again after 3s, so an ordinary break
+takes nothing off. Under a preference for reduced motion no dot moves:
 each stands in the middle of its cell, so the line still says that work goes on along it. That preference is the one way to still the dots: the field offers no switch
 of its own for them.
 
@@ -3642,8 +3652,8 @@ its way. Which stand is worked out as if no card were in hand, over the whole fi
 lines' order, so a pan never changes it. A line drawn to or from the chosen card, the one in
 hand, keeps every chevron, and another line's chevron gives way to them whatever the order,
 and no other changes: a card taken in hand gives no chevron back to the lines beyond those
-beside its own. The rest of the chain it lights keeps to both rules, since a lineage can light
-nearly the whole field and fill every bundle with chevrons again. The key names
+beside its own. The rest of what it lights keeps to both rules, since a long chain of blocks can run
+through many bundles and would fill each with chevrons again. The key names
 both marks, each with a sample. The dots identify a link to an active item.
 The chevron gives the direction of the relationship and follows the
 lines while lines are drawn. Out past the eighth the field draws neither, and the key names neither.
@@ -5315,6 +5325,10 @@ is disabled and reads «Already in filter», and where no filter can take it the
 «Copy ID» copies the account's whole id with the copy's usual note. No hint says that id.
 «Rename» stays in the menu whether or not a name has been saved. Its field
 takes the place of the heading and shrinks to fit beside the menu.
+The section's name stands once, over its accounts. A window among several of one account is headed
+by what tells it from them, «All models» or the model of a model's week; an account's only window
+of the section is headed by its lead, the share and its state. The windows take a column each, as
+many as there are windows and no more, so two fill the width a third would leave empty.
 What stands now leads with one line, the share as the window's figure and its state beside it,
 «41% used · up to date», «13% used · reading 5 h ago», over its bar, its share solid and its forecast a
 hatched tail; then, right under that tail, its forecast in the text's ink after «Forecast ·», the
@@ -5396,7 +5410,10 @@ window's reset, under the moments they stand at; it marks now while the window r
 «now» and at its forecast past its readings, and a frame dragged along it narrows that line alone,
 «Whole span» taking it back. Its words for a screen reader end with the windows before it, «Before
 it: Oct 10, 14:30 – Oct 17, 14:30, 27%; …», and its table holds their readings and a row for each
-reset between them. An account no source read says so and draws no window; a silent window is as solid as a fresh one, says how old its
+reset between them. An account no source read says so, names the sources there
+are for Claude and for Codex, and draws no window. The status line, the mod and the poll read
+Claude accounts; a Codex account is read from Codex's own log, needs nothing set up, and stands as
+«Codex · 1a2b3c4d» until it is named; a silent window is as solid as a fresh one, says how old its
 latest reading is and, in its bar's hint, since when it has not changed; a fresh 0 % draws an
 empty track and says «0% used · up to date». A window of money past a limit is a line of its name and
 its state, its age and its source in the line's hint as a window of a share keeps them in its
@@ -5826,14 +5843,25 @@ with the id in the hint.
 Model prices says what a million tokens of each model used in the last 30 days costs, and
 where that price is from. Its models stand in groups by source, those without a price first,
 as they are what an update is for: «Без цены, в стоимость не входят» («No price, left out of the
-cost»), «Из списка LiteLLM» («From the LiteLLM list») and «Из выпуска Valkama» («From the
-Valkama release»). A price an update changed says under its model since when it applies and what
+cost»), «Ваши цены, действуют вместо цен ниже» («Your own, over the ones below»), «Из списка LiteLLM»
+(«From the LiteLLM list») and «Из выпуска Valkama» («From the Valkama release»). A price an update changed says under its model since when it applies and what
 it was. Above the table, the switch for updates that run by themselves names whom Valkama asks,
 that nothing about the reader is sent and that earlier requests keep their cost, before it is
 turned on; turned on, it updates at once. «Обновить» («Update») stands beside the time of the
 last update and says under itself which models it added and changed, or that none did. An update
 that failed says when and why, and the prices stay as they were. On a phone the table scrolls
 inside its own frame, the model's name staying beside its prices.
+
+A price of the reader's own has a list and a dialog of its own on the tab. It is for one model
+from a first day to an optional last one, both included, stands over the list's and the release's
+on those days, and may give other prices to a long request. The dialog names the price that
+applies now, asks for the kinds of token a cost cannot do without, and says before it is saved
+what follows: a first day in the past recounts the requests made since, one ahead leaves earlier
+requests as they are. Two prices of one model never claim the same day: the later start takes
+over from a price with no end, and any other overlap is refused beside its field. The list says
+whether a price is ahead, in force, given way to a later one or over, what the model would cost
+without it, that its requests are being recounted, and how many runs keep their former cost
+because their transcripts are gone.
 
 Participation, the tab before Diagnostics, says at which points an agent's
 decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and

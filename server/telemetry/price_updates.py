@@ -11,6 +11,8 @@ Settings, by itself. Without one of the two nothing here goes to the network.
   noticed, and what the model cost before stays with it, so earlier requests keep their
   cost. The list has no dates, so that moment is the best one there is.
 - A model or a kind of token the list does not name changes nothing.
+- A price a person set (`own_prices`) stands over both, and the list is still followed under
+  it: that is what applies outside its time and once it is taken away.
 
 What was fetched and the switch stand in one file beside the store, as the state of the
 quota poll does, and not in the store itself: a table there is a new schema, which every
@@ -30,9 +32,9 @@ from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from .. import atomic_files, utc_time
-from . import price_list, usage_prices
-from .usage_prices import PRICED_KINDS, Listing, Period, Rates
-from .usage_store import UNPRICED_RUNS
+from . import own_prices, price_list, usage_prices
+from .usage_prices import PRICED_KINDS, Listing, Own, Period, Rates
+from .usage_store import READING, UNPRICED_RUNS
 
 #: How long the list is taken to stay as it was read.
 FRESH_SECONDS = 24 * 3600.0
@@ -115,10 +117,10 @@ def _write(store_path: str, state: State) -> State:
 
 
 def load(store_path: str) -> State:
-    """Price with what was fetched for this store from now on."""
+    """Price with what was fetched for this store, and the prices set by hand, from now on."""
 
     state = read(store_path)
-    usage_prices.use(state.periods)
+    usage_prices.use(state.periods, own_prices.read(store_path).prices)
     return state
 
 
@@ -134,7 +136,10 @@ def switch(store_path: str, payload: object) -> State:
 
 
 def unpriced(conn: sqlite3.Connection) -> tuple[str, ...]:
-    """The models that spent tokens and have no price, by the id a list would give them."""
+    """The models that spent tokens and no source prices, by the id a list would give them.
+
+    One priced by hand alone is among them while a request of its is left without a cost.
+    """
 
     models = {str(model) for _run, model in conn.execute(UNPRICED_RUNS) if model}
     return tuple(
@@ -142,13 +147,22 @@ def unpriced(conn: sqlite3.Connection) -> tuple[str, ...]:
             {
                 usage_prices.listed_name(model)
                 for model in models - usage_prices.UNLISTED
-                if not usage_prices.priced(model)
+                if usage_prices.listed_at(model) is None
             }
         )
     )
 
 
-def due(state: State, wanted: Iterable[str], now: float) -> bool:
+def wanted(conn: sqlite3.Connection, store_path: str) -> tuple[str, ...]:
+    """The models to look for: those without a cost, and those priced by hand alone, whose
+    price in the list a person can then weigh against their own."""
+
+    own = {one.model for one in own_prices.read(store_path).prices}
+    alone = {model for model in own if usage_prices.listed_at(model) is None}
+    return tuple(sorted({*unpriced(conn), *(alone - usage_prices.UNLISTED)}))
+
+
+def due(state: State, sought: Iterable[str], now: float) -> bool:
     """Whether updates that run by themselves ask for the list now.
 
     Once a day; at once when a model without a price came into use since the last look;
@@ -161,7 +175,7 @@ def due(state: State, wanted: Iterable[str], now: float) -> bool:
         return now - state.failed_at >= RETRY_SECONDS
     if state.checked_at is None or now - state.checked_at >= FRESH_SECONDS:
         return True
-    return not set(wanted) <= set(state.looked_for)
+    return not set(sought) <= set(state.looked_for)
 
 
 def refresh(
@@ -186,25 +200,25 @@ def refresh(
     with _LOCK:
         state = load(store_path)
         at = time.time() if now is None else now
-        wanted = unpriced(conn)
+        sought = wanted(conn, store_path)
         if document is None or failure is not None:
-            failed = replace(state, failed_at=at, failure=failure, looked_for=wanted)
+            failed = replace(state, failed_at=at, failure=failure, looked_for=sought)
             return _write(store_path, failed)
-        periods = (*state.periods, *_changes(document, wanted, state.periods, at))
-        usage_prices.use(periods)
-        return _write(store_path, State(state.auto, at, None, None, wanted, periods))
+        periods = (*state.periods, *_changes(document, sought, state.periods, at))
+        usage_prices.use(periods, own_prices.read(store_path).prices)
+        return _write(store_path, State(state.auto, at, None, None, sought, periods))
 
 
 def _changes(
-    document: Mapping[str, object], wanted: Iterable[str], held: Iterable[Period], at: float
+    document: Mapping[str, object], sought: Iterable[str], held: Iterable[Period], at: float
 ) -> Iterator[Period]:
-    for name in wanted:
+    for name in sought:
         quote = price_list.quote(document, name)
         if quote is not None:
             yield Period(name, _merged(None, quote))
     for name in sorted({*usage_prices.listings(), *(period.model for period in held)}):
         quote = price_list.quote(document, name)
-        before = usage_prices.listing_at(name, at)
+        before = usage_prices.listed_at(name, at)
         if quote is None or before is None:
             continue
         after = _merged(before, quote)
@@ -236,15 +250,17 @@ def _rates(held: Rates | None, listed: Mapping[str, float | None]) -> Rates:
 
 
 def view(conn: sqlite3.Connection, store_path: str, *, now: float | None = None) -> dict:
-    """What Settings shows: the switch, the last look and the prices of the models in use."""
+    """What Settings shows: the switch, the last look, the prices of the models in use and
+    the prices a person set."""
 
-    state = load(store_path)
+    state, own = load(store_path), own_prices.read(store_path)
     at = time.time() if now is None else now
-    used = {
+    recent = (utc_time.prefix(at - SHOWN_SECONDS),)
+    used = {usage_prices.listed_name(str(model)) for (model,) in conn.execute(_USED, recent)}
+    ever = {
         usage_prices.listed_name(str(model))
         for (model,) in conn.execute(
-            "SELECT DISTINCT model FROM usage_segments WHERE started_at >= ? AND model IS NOT NULL",
-            (utc_time.prefix(at - SHOWN_SECONDS),),
+            "SELECT DISTINCT model FROM usage_segments WHERE model IS NOT NULL AND model != ''"
         )
     }
     failure = None
@@ -255,36 +271,130 @@ def view(conn: sqlite3.Connection, store_path: str, *, now: float | None = None)
         "checked_at": _moment(state.checked_at),
         "failure": failure,
         "models": [_shown(name, state.periods, at) for name in sorted(used)],
+        "unnamed": conn.execute(_UNNAMED, recent).fetchone() is not None,
+        "own": [_own(conn, one, own, state.periods, at) for one in own.prices],
+        "own_readable": own.readable,
+        "known": sorted({*ever, *usage_prices.listings()}),
     }
+
+
+_USED = (
+    "SELECT DISTINCT model FROM usage_segments"
+    " WHERE started_at >= ? AND model IS NOT NULL AND model != ''"
+)
+#: Tokens the client named no model for: nothing says whose price they would take.
+_UNNAMED = (
+    "SELECT 1 FROM usage_segments WHERE started_at >= ? AND COALESCE(model, '') = ''"
+    " AND COALESCE(input_tokens, 0) + COALESCE(cached_read_tokens, 0)"
+    " + COALESCE(output_tokens, 0) > 0 LIMIT 1"
+)
 
 
 def _moment(at: float | None) -> str | None:
     return None if at is None else utc_time.prefix(at) + "Z"
 
 
+def _listed(
+    name: str, periods: tuple[Period, ...], at: float
+) -> tuple[Listing | None, str | None, Period | None]:
+    """A model's price without the person's own, whose it is, and the update that gave it."""
+
+    listing = usage_prices.listed_at(name, at)
+    if listing is None:
+        return None, None, None
+    if listing != usage_prices.listings().get(name):
+        for period in reversed(periods):
+            if period.model == name and period.listing == listing:
+                return listing, "litellm", period
+    return listing, "release", None
+
+
 def _shown(name: str, periods: tuple[Period, ...], at: float) -> dict:
-    listing = usage_prices.listing_at(name, at)
-    source, fetched = None, None
-    if listing is not None:
-        source = "release"
-        if listing != usage_prices.listings().get(name):
-            fetched = next(
-                (p for p in reversed(periods) if p.model == name and p.listing == listing), None
-            )
-    if fetched is not None:
-        source = "litellm"
+    own = usage_prices.own_at(name, at)
+    listing, source, fetched = (
+        (own.listing, "own", None) if own is not None else _listed(name, periods, at)
+    )
     return {
         "model": name,
-        "prices": _prices(listing),
+        **_prices(listing),
         "source": source,
         "since": _moment(fetched.since) if fetched else None,
-        "before": _prices(fetched.before) if fetched else None,
+        "before": _prices(fetched.before)["prices"] if fetched else None,
         "published": name not in usage_prices.UNLISTED,
     }
 
 
-def _prices(listing: Listing | None) -> dict | None:
+def _own(
+    conn: sqlite3.Connection,
+    one: Own,
+    state: own_prices.State,
+    periods: tuple[Period, ...],
+    at: float,
+) -> dict:
+    """A price a person set, whether it is in force, and what would apply in its place."""
+
+    standing = "in_force" if usage_prices.own_at(one.model, at) == one else "replaced"
+    if at < one.since:
+        standing = "planned"
+    elif one.until is not None and one.until <= at:
+        standing = "ended"
+    listing, source, _fetched = _listed(one.model, periods, at)
+    waits = any(span.model == one.model for span in state.pending) or any(
+        True for _run in runs_priced_by(conn, one.model, one.since, one.until, waiting=True)
+    )
+    return {
+        "model": one.model,
+        **_prices(one.listing),
+        "since": _moment(one.since),
+        "until": _moment(one.until),
+        "state": standing,
+        "instead": {"source": source, "prices": _prices(listing)["prices"]} if listing else None,
+        "recounting": waits,
+        "kept": dict(state.kept).get(own_prices.key(one.model, one.since), 0),
+    }
+
+
+def runs_priced_by(
+    conn: sqlite3.Connection,
+    model: str,
+    since: float,
+    until: float | None,
+    *,
+    waiting: bool = False,
+) -> Iterator[int]:
+    """The runs with tokens a model spent in a time, or those of them still to be read again."""
+
+    names = [
+        str(name)
+        for (name,) in conn.execute(
+            "SELECT DISTINCT model FROM usage_segments WHERE model IS NOT NULL"
+        )
+        if usage_prices.listed_name(str(name)) == model
+    ]
+    query = (
+        "SELECT DISTINCT part.run_id FROM usage_segments AS part"
+        " JOIN usage_runs AS run ON run.id = part.run_id"
+        " WHERE part.model = ? AND part.ended_at >= ? AND part.started_at < ?"
+        " AND part.output_tokens IS NOT NULL"
+    )
+    if waiting:
+        query += (
+            f" AND run.reading < {READING}"
+            f" AND (run.refused_reading IS NULL OR run.refused_reading < {READING})"
+        )
+    end = "9999" if until is None else utc_time.prefix(until)
+    for name in names:
+        for (run_id,) in conn.execute(query, (name, utc_time.prefix(since), end)):
+            yield int(run_id)
+
+
+def _prices(listing: Listing | None) -> dict:
+    """The prices of a prompt of the ordinary length, and of a long one where it pays others."""
+
     if listing is None:
-        return None
-    rates = listing.rates
-    return {"input": rates.input, "cached_read": rates.cached_read, "output": rates.output}
+        return {"prices": None, "long": None}
+    long = listing.long
+    return {
+        "prices": asdict(listing.rates),
+        "long": {"above": listing.long_prompt, "prices": asdict(long)} if long else None,
+    }

@@ -100,8 +100,10 @@ const { draft, entries, failure, note, noteFailed } = actions
 const renaming = computed(() => draft.value !== null)
 const menuLabel = computed(() => t('analytics.quota.actions.menu', { account: name.value }))
 const windows = computed(() => sectionWindows(props.account, props.section))
-// The credits line spans every track, keeping even unused auto-fit columns open.
+/** Whether the account has one window of the section, which its own lead then heads. */
+const alone = computed(() => windows.value.length === 1)
 const columns = computed(() => (windows.value.length > 1 ? 'fit' : 'one'))
+const columnStyle = computed(() => ({ '--quota-account-windows': windows.value.length }))
 /**
  * The windows of money, as the windows of a share say themselves: its name and state on the line
  * and how old its reading is and who read it in its hint, all of it in words in a table.
@@ -132,7 +134,7 @@ const rows = computed<WindowRow[]>(() =>
     if (uncollected(window, props.poll, props.now))
       return {
         key: windowKey(window),
-        label: words.windowName(window),
+        label: words.windowLabel(window),
         valueText: words.uncollectedWords(window).lead,
         evenText: '—',
         noteText: '—',
@@ -141,7 +143,7 @@ const rows = computed<WindowRow[]>(() =>
     const ended = words.ended(window, props.now, props.today)
     return {
       key: windowKey(window),
-      label: words.windowName(window),
+      label: words.windowLabel(window),
       valueText: ended?.lead ?? words.share(window.latest.used_percent),
       valueDetail: ended?.before,
       evenText: ended || window.even_percent === null ? '—' : words.share(window.even_percent),
@@ -171,6 +173,7 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
     column-min="24rem"
     :columns="columns"
     :data-account="name"
+    :style="columnStyle"
     apart
     surface
   >
@@ -265,6 +268,7 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
         class="quota-account-window"
         :account="account"
         :window="window"
+        :alone="alone"
         :today="today"
         :now="now"
         :poll="poll"
@@ -360,8 +364,27 @@ const lineOf = (window: QuotaShareWindow) => props.lines?.get(lineKey(props.acco
   grid-column: 1 / -1;
 }
 
-/* Reserve a place for the menu even when an address occupies two lines. */
+/* A column a window at most, each as wide as `column-min` at least. What spans the whole width
+   keeps every column open, so `auto-fit` alone left a third one empty beside two windows. The
+   pixel keeps a rounded share of the width from costing a column. Its width is a container's, so
+   the name reserves a place for the menu even when an address occupies two lines. */
 .quota-account {
+  --quota-account-windows: 1;
+  --level-fit-columns: repeat(
+    auto-fit,
+    minmax(
+      min(
+        100%,
+        max(
+          24rem,
+          (100% - (var(--quota-account-windows) - 1) * var(--space-8)) /
+            var(--quota-account-windows) - 1px
+        )
+      ),
+      1fr
+    )
+  );
+
   container-type: inline-size;
 }
 

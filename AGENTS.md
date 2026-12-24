@@ -87,7 +87,8 @@ point, `store_lock` serializes the processes doing any of it, `store_rename` car
 store off the former product name, and `store_steps` runs a migration as named
 steps and postconditions in one transaction and reports each with its time. Those
 five take what they need as arguments, because a second answer to "where is the store" is the failure the
-one configuration resolution exists to end.
+one configuration resolution exists to end. `snapshot_readings` reads a recovery point
+whole for the doctor and keeps when it did.
 
 `planning/` owns spaces, workflows, items and links. Keep the dependency one
 way. `planning/service.py` writes, and `planning/read_model.py` shapes the
@@ -129,7 +130,7 @@ session that has a stdio front switches to the new release within seconds.
 No session migrates the store as it opens it: a build refuses a store at any
 schema but its own. Installing a commit that raises the store schema therefore
 stops every session at its next open of the store, and a store Valkama 2.9 left
-needs `valkama migrate work-model` once, run with every session stopped; it takes
+needs `valkama migrate work-model` once, run with its servers stopped (`--stop-servers`); it takes
 the verified recovery point `pre3.0` first. A store Valkama 3.0 left needs
 `valkama migrate 3.1` the same way, after the recovery point `pre3.1`. Stores at
 schema 30, 33 or 34 need `valkama migrate 3.2` after `pre3.2`. A raise after 3.1.0

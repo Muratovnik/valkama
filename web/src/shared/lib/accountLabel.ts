@@ -6,7 +6,8 @@
  * the start of its UUID, when its week resets in the reader's own time, or that the account is not
  * known. An account with no name of its own is told apart by when its week resets wherever that is
  * known, after the start of its UUID too, «1a2b3c4d · weekly reset Thu 12:00»: eight hex digits alone
- * name no account a person recognizes. Work of no organization is no account, and an id that is no
+ * name no account a person recognizes. A Codex account is its own organization and its week resets at
+ * another time each week, so it is «Codex · 1a2b3c4d» or its organization's name. Work of no organization is no account, and an id that is no
  * account's is said by its start.
  */
 import { readAccountId, weeklyId } from '@/shared/api/accountIds.ts'
@@ -145,6 +146,7 @@ export function accountLabel(
   if (own) return own
   if (read.kind === 'weekly')
     return words.weekly(organization, resetWords(read.weeklyReset, words.locale, weekEndsAt))
+  if (read.uuid === read.organization) return named ?? `Codex · ${organization}`
   const uuid = named ? `${named} · ${idStart(read.uuid)}` : idStart(read.uuid)
   return weeklyReset ? words.weekly(uuid, resetWords(weeklyReset, words.locale, weekEndsAt)) : uuid
 }
