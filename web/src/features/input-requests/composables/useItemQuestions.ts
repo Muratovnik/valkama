@@ -37,6 +37,7 @@ export function useItemQuestions(target: () => PlanningTarget | undefined, strea
   /**
    * For an exact notification, a read started before the click may miss the new
    * question or still list one that has since closed. Supersede it before revealing.
+   * Null where the read failed, which says nothing of the question.
    */
   async function readNow(id?: string) {
     if (id !== undefined && loading.value) readAgain()
@@ -44,7 +45,7 @@ export function useItemQuestions(target: () => PlanningTarget | undefined, strea
     await until(
       () => !loading.value && (target() === undefined || result.value !== null || failed.value),
     ).toBe(true)
-    if (failed.value) return false
+    if (failed.value) return null
     return id === undefined
       ? waiting.value
       : entries.value.some(

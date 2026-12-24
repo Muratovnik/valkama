@@ -1,5 +1,7 @@
 import { shallowRef } from 'vue'
 
+import { until } from '@vueuse/core'
+
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /** A live host lease; its focus target belongs to the surface it covered. */
@@ -144,6 +146,23 @@ export function ownsOverlay(lease: OverlayOwnership | null): boolean {
 
 /** The surface on top now, or null with none open: it changes whenever one opens or closes. */
 export const overlayTop = () => owners.value.at(-1)?.id ?? null
+
+/** How long a surface asked to close may take to leave before it counts as staying. */
+const LEAVES_WITHIN_MS = 1000
+
+/**
+ * Closes what stands over `element`, the top first, as Escape would close each. A surface that
+ * stays, as one asking about a draft does, ends it: the reader answers that first.
+ */
+export async function closeOver(element: Element) {
+  for (let top = owners.value.at(-1); top; top = owners.value.at(-1)) {
+    if (top.surface()?.contains(element)) return
+    const { id } = top
+    top.dismiss(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await until(owners).toMatch((left) => left.at(-1)?.id !== id, { timeout: LEAVES_WITHIN_MS })
+    if (owners.value.at(-1)?.id === id) return
+  }
+}
 
 /** Only the top, opted-in drawer lets pointer input reach registered page controls. */
 export const overlayAllowsPagePointer = () => owners.value.at(-1)?.allowPagePointer === true
