@@ -228,6 +228,12 @@ input:is([type='checkbox'], [type='radio']) {
    which no component's scope reaches. A forced palette has a pair of its own for each.
    They are marks of the screen: a printed list carries none, as it carries no find bar. */
 @media screen {
+  /* The passage a link led to (`placeMark.ts`). */
+  ::highlight(text-place) {
+    color: var(--color-text);
+    background-color: var(--color-find-match);
+  }
+
   ::highlight(list-find) {
     color: var(--color-text);
     background-color: var(--color-find-match);
@@ -240,6 +246,11 @@ input:is([type='checkbox'], [type='radio']) {
 }
 
 @media screen and (forced-colors: active) {
+  ::highlight(text-place) {
+    color: MarkText;
+    background-color: Mark;
+  }
+
   ::highlight(list-find) {
     color: MarkText;
     background-color: Mark;

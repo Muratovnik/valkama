@@ -202,6 +202,12 @@ class SectionTests(PlanSectionHarness):
             "<!-- kb:before -->\n\n## Stage three\n\nStage three text.", answer["markdown"]
         )
 
+    def test_a_link_to_a_passage_reads_the_section_it_stands_in(self) -> None:
+        # As a person's remark on a plan carries it, `:~:text=` after the anchor.
+        answer = self.read("docs/plan.md#kb:one.a:~:text=Step-," + "A%20text" * 80)
+        self.assertEqual("kb:one.a", answer["anchor"])
+        self.assertEqual(self.read("docs/plan.md#kb:one.a")["markdown"], answer["markdown"])
+
     def test_an_item_is_read_through_its_source(self) -> None:
         item = service.create_work_item(
             self.conn, space="MAIN", title="Stage two", source="docs/plan.md#kb:two"

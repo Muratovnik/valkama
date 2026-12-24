@@ -168,6 +168,22 @@ describe('MarkdownEditor', () => {
     expect(document.activeElement).toBe(field.element)
   })
 
+  it('takes no row of the query before while the next one is still being asked', async () => {
+    const { wrapper, text } = mountEditor()
+    await type(wrapper, '@ren')
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(2)
+    await type(wrapper, '@pars')
+    await flushPromises()
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(0)
+    await wrapper.get('textarea').trigger('keydown', { key: 'Tab' })
+    expect(text.value).toBe('@pars')
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(2)
+  })
+
   it('takes a row on Tab and by pointer, keeping the text around the query', async () => {
     const { wrapper, text } = mountEditor()
     await type(wrapper, '@ren')

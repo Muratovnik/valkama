@@ -9,7 +9,7 @@
  * one level deep, so whichever entry was pressed, the field is the one under the last reply
  * and the parent is the thread's root.
  */
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCommentMove from '@/widgets/work-item-inspector/components/InspectorCommentMove.vue'
@@ -31,6 +31,7 @@ import { unconfirmedRecipients } from '@/entities/work-item/utils/noticeRecipien
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { itemTextKey, placeFor } from '@/shared/lib/sentPlace.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import EntryHead from '@/shared/ui/EntryHead.vue'
@@ -98,6 +99,20 @@ const text = computed({
   get: () => drafts.value[props.threadKey] ?? '',
   set: (value) => setReply(props.threadKey, value),
 })
+
+const placeOf = (reply: ThreadComment) => props.item && itemTextKey(props.item.reference, reply.id)
+/** A link to a passage of a reply held back brings the replies out. */
+watch(
+  () =>
+    props.replies.some((reply) => {
+      const place = placeOf(reply)
+      return place !== undefined && placeFor(place) !== null
+    }),
+  (sent) => {
+    if (sent) showingAll.value = true
+  },
+  { immediate: true },
+)
 
 async function toggleAll() {
   showingAll.value = !showingAll.value
@@ -189,6 +204,7 @@ function unconfirmedOf(reply: ThreadComment) {
           class="reply-text"
           :text="reply.body"
           :lines="6"
+          :place="placeOf(reply)"
         />
         <InspectorCommentMove
           v-for="move in reply.moves"

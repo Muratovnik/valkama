@@ -142,13 +142,20 @@ function bring(index: number, scroller: HTMLElement): HTMLElement | null {
 /** Which block holds an element, for a place to hand over; -1 for none. */
 const indexOf = (element: Element) => boxes().findIndex((box) => box.contains(element))
 
-defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, topIndex })
+defineExpose({
+  root,
+  box: (index: number) => boxes()[index] ?? null,
+  bring,
+  indexOf,
+  topIndex,
+})
 </script>
 
 <template>
   <div
     ref="root"
     class="document-text"
+    data-text-place="document"
     :class="{ centred }"
   >
     <p

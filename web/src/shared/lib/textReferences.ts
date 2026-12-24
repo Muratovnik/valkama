@@ -11,6 +11,7 @@ import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute, workItemLinkText } from '@/shared/api/platformRoute.ts'
+import { splitPlace } from '@/shared/lib/textPlace.ts'
 
 type IdentifierKind = 'commit' | 'memory' | 'session' | 'work-item'
 
@@ -243,8 +244,12 @@ export function documentParts(reference: DocumentReference): DocumentParts {
   }
 }
 
-/** Where a suffix leads, or null for none. A range written backwards reads forwards. */
-export function suffixTarget(suffix: string): SuffixTarget | null {
+/**
+ * Where a suffix leads, or null for none. A range written backwards reads forwards. A passage
+ * named under the anchor (`splitPlace`) is for whoever draws the text to find.
+ */
+export function suffixTarget(written: string): SuffixTarget | null {
+  const suffix = splitPlace(written).anchor
   if (suffix.startsWith('#')) {
     const lines = /^#L(\d+)(?:-L(\d+))?$/u.exec(suffix)
     return lines
