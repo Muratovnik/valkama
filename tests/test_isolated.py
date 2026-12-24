@@ -873,7 +873,11 @@ class GateTests(Workspace):
 
     def test_a_wrong_interpreter_is_refused_and_counted_as_nothing_having_run(self) -> None:
         refusal = isolated.release.ToolchainError("this interpreter lacks ruff")
-        with mock.patch.object(isolated.release, "require_toolchain", side_effect=refusal):
+        with (
+            mock.patch.object(isolated.release, "require_toolchain", side_effect=refusal),
+            # Where this checkout's branch stands beside `main` is not what is asked here.
+            mock.patch.object(commit_subjects, "off_main_line", return_value=None),
+        ):
             code, said = quietly(isolated.main, ["gates", "--out", str(self.out), "--allow-dirty"])
 
         self.assertEqual(1, code)
@@ -1116,6 +1120,7 @@ class HeavyGateTests(Workspace):
         tools = {name: (name,) for name in ("typos", "vulture", "mypy", "lint-imports", "semgrep")}
         with (
             mock.patch.object(isolated.release, "require_toolchain", return_value=tools),
+            mock.patch.object(commit_subjects, "off_main_line", return_value=None),
             mock.patch.object(isolated, "run_gates", return_value=0) as run_gates,
         ):
             selection = (
