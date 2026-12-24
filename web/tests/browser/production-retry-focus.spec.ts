@@ -25,7 +25,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
 import { frames } from './frames.ts'
-import { REASON } from './heldWrite.ts'
+import { failRead } from './heldWrite.ts'
 import { requestedShot } from './keptShots.ts'
 import { globalScope, spaceScope } from './planningFixtures.ts'
 import { serveSections } from './returnPage.ts'
@@ -61,10 +61,7 @@ async function openRefused(page: Page, module: ModuleId, state: State) {
   let refused = true
   await page.route(
     (url) => url.pathname.startsWith('/api/') && !FRAME.test(url.pathname),
-    (route) =>
-      refused && route.request().method() === 'GET'
-        ? route.fulfill({ status: 500, body: REASON })
-        : route.fallback(),
+    (route) => (refused && route.request().method() === 'GET' ? failRead(route) : route.fallback()),
   )
   await page.goto(
     serializePlatformRoute({
