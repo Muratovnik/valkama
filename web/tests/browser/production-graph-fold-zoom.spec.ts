@@ -10,6 +10,7 @@ import { chainResponse } from '../fixtures/chain.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute, smallChain } from './chainFixtures.ts'
 import { settledCamera, settledZoom } from './graphFieldCamera.ts'
+import { expectFolded } from './graphFrames.ts'
 import { workItem } from './planningFixtures.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -118,7 +119,7 @@ test('a folded chain root fits its 320px field at the reading zoom', async ({ pa
   await pressRootFold(page, 'Collapse')
 
   const root = page.locator(`.graph-frame[data-frame="${workItem.work_item_id}"]`)
-  await expect(root).toHaveClass(/folded/u)
+  await expectFolded(root)
   const clearances = await root.evaluate((node) => {
     const header = node.getBoundingClientRect()
     const field = node.closest('.graph-flow')?.getBoundingClientRect()

@@ -20,6 +20,7 @@ import {
   settledZoom,
   zoomNow,
 } from './graphFieldCamera.ts'
+import { framesThat } from './graphFrames.ts'
 import { test } from './test.ts'
 
 const referenceOf = (id: string) => {
@@ -94,7 +95,7 @@ async function farField(page: Page, width = 1500, height = 900) {
   expect(await settledZoom(page)).toBeLessThan(0.25)
 }
 
-const openGround = (page: Page) => page.locator('.graph-frame.far:not(.folded):not(.nested)')
+const openGround = (page: Page) => page.locator(`${framesThat('open')}.far:not(.nested)`)
 
 /** An open frame with a goal whose ground stands in sight, and where. */
 async function groundInSight(frames: Locator) {
@@ -122,10 +123,10 @@ test('a press on a frame inside a frame opens that frame’s goal, and its paren
   page,
 }) => {
   await farField(page)
-  const inner = page.locator('.graph-frame.far.nested:not(.folded)').first()
+  const inner = page.locator(`${framesThat('open')}.far.nested`).first()
   await nearerOn(page, inner, 0.15)
   expect(await zoomNow(page)).toBeLessThan(0.25)
-  const nested = await groundInSight(page.locator('.graph-frame.far.nested:not(.folded)'))
+  const nested = await groundInSight(page.locator(`${framesThat('open')}.far.nested`))
   const parentId = await nested.frame.evaluate((element) => {
     const inner = element.getBoundingClientRect()
     const held = [...document.querySelectorAll<HTMLElement>('.graph-frame:not(.nested)')].find(
@@ -239,7 +240,7 @@ test('nearer in the ground is field again: the pointer grabs, and a press opens 
 
 test('the keyboard’s stops are the same: the ground takes no Tab and no walk', async ({ page }) => {
   await farField(page)
-  const ground = page.locator('.graph-frame.far:not(.folded)').first()
+  const ground = page.locator(`${framesThat('open')}.far`).first()
   await expect(ground).not.toHaveAttribute('tabindex')
   await expect(ground).not.toHaveAttribute('data-walk-target')
   await expect(ground).not.toHaveAttribute('role')

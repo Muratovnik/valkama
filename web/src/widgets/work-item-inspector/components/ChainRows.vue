@@ -201,6 +201,7 @@ defineExpose({ reveal })
             tabindex="-1"
           >
             <FacetMarks
+              class="tree-marks"
               surface="list"
               :item="row.item"
               :facets="facetsOf(row.id)"
@@ -310,6 +311,14 @@ defineExpose({ reveal })
   flex: none;
   color: var(--color-text-muted);
   font: var(--font-detail);
+}
+
+/* The run of marks asks for its whole width: a mark that may end in «…» asked the table for less,
+   and the number a row waits for was cut beside an empty stretch of the title's column. */
+@container chain-tree (width >= 480px) {
+  .tree-marks {
+    inline-size: max-content;
+  }
 }
 
 /* A phone's row has no room for the state and the day beside a title: they left it two or three

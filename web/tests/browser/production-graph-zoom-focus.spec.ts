@@ -14,6 +14,7 @@ import type { Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
 import { frames } from './frames.ts'
+import { framesThat } from './graphFrames.ts'
 import { broadRead } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -76,7 +77,7 @@ for (const width of [1500, 700])
     test(`focus on a header's fold moves to its goal's button when a ${how} zoom hides the fold at ${width}px`, async ({
       page,
     }) => {
-      const fold = page.locator('.graph-frame:not(.folded) [data-walk-target$=":fold"]').first()
+      const fold = page.locator(`${framesThat('open')} [data-walk-target$=":fold"]`).first()
       // Where the zoom alone puts the camera: the fold was focused, which may
       // bring it into sight, and focus left the field before the zoom.
       await openBroadSpace(page, width)

@@ -21,6 +21,7 @@ const ROOT = workItemRef.reference
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
 
 const DONE = { key: 'done', name: 'Done', category: 'completed', is_terminal: true } as const
+const READY = { key: 'ready', name: 'Ready', category: 'ready', is_terminal: false } as const
 const DEV = { key: 'dev', name: 'Development', category: 'active', is_terminal: false } as const
 
 function member(number: number, parent: string, overrides: Record<string, unknown> = {}) {
@@ -164,6 +165,47 @@ for (const [width, height] of [
         .locator('tbody tr')
         .first(),
     ).toBeInViewport()
+  })
+}
+
+for (const width of [1280, 390]) {
+  test(`a waiting row says in whole what it waits for at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await installBackend(page, { card: asGoal })
+    const blocked = member(1507, ROOT, { state: READY })
+    const tree = contents()
+    await serveBoth(page, {
+      ...tree,
+      root: { ...tree.root, totals: { chain: 17, tree: 7 } },
+      total: 7,
+      open: 5,
+      by_category: { ...tree.by_category, ready: 1 },
+      members: [...tree.members, blocked],
+      edges: [
+        {
+          from: id(265),
+          to: blocked.work_item_id,
+          kind: 'blocks',
+          reference: 'MAIN-1265',
+          state_name: 'Development',
+          state_category: 'active',
+          is_terminal: false,
+          state_unavailable: null,
+        },
+      ],
+    })
+    await page.goto(
+      serializePlatformRoute({
+        module_id: 'planning',
+        scope: spaceScope,
+        entity: planningWorkItemEntity(workItemRef),
+      }),
+    )
+    await showChain(page)
+    const waits = page.locator('.drawer tr[data-reference="MAIN-1507"] .tree-state .facet-word')
+    await expect(waits).toContainText('MAIN-1265')
+    // The number is the answer, so no width of the column cuts it.
+    expect(await waits.evaluate((word) => word.scrollWidth - word.clientWidth)).toBe(0)
   })
 }
 

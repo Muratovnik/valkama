@@ -10,6 +10,7 @@ import type { Locator, Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { graphRoute, routeState, serve, smallChain } from './chainFixtures.ts'
 import { camera, fitWhole, openBroadField, zoomOutUnder } from './graphFieldCamera.ts'
+import { expectFolded, framesThat } from './graphFrames.ts'
 import { test } from './test.ts'
 
 /** Found on the way and filed under nothing, both open. */
@@ -137,7 +138,7 @@ test('a goal has a menu by its header, and far out by its ground, which folds it
 }) => {
   await openBroadField(page, 1280)
   const open = page
-    .locator('.graph-frame:not(.folded)')
+    .locator(framesThat('open'))
     .filter({ has: page.locator('button.graph-frame-open') })
     .first()
   const id = await open.getAttribute('data-frame')
@@ -154,7 +155,7 @@ test('a goal has a menu by its header, and far out by its ground, which folds it
   // A corner of the ground, clear of its header and of the cards on it.
   await page.mouse.click(box.x + box.width - 2, box.y + box.height - 2, { button: 'right' })
   await page.getByRole('menuitem', { name: 'Fold', exact: true }).click()
-  await expect(far).toHaveClass(/folded/u)
+  await expectFolded(far)
 })
 
 test('a chain chosen in the menu narrows the field with the card in focus, and Back leaves it', async ({

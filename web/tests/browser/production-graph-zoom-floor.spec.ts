@@ -20,6 +20,7 @@ import {
   zoomNow,
   zoomOutButton,
 } from './graphFieldCamera.ts'
+import { expectFolded, expectOpen, framesThat } from './graphFrames.ts'
 import { boxOf } from './hintFramesPage.ts'
 import { blockLiveSpace, finishedFrameRead } from './served/graphs.ts'
 import { test } from './test.ts'
@@ -268,13 +269,13 @@ test('a named card on the broad overview lights its true links and leaves a neig
   // Both blocked tasks stand in the same folded frame. It has one incoming
   // line until the reader opens the frame to see the individual links.
   const folded = page.locator('.graph-frame[data-frame="none"]')
-  await expect(folded).toHaveClass(/folded/u)
+  await expectFolded(folded)
   await source.focus()
   await expect(
     page.locator(`.vue-flow__edges [data-id="${linked.work_item_id}>none"]`),
   ).toHaveClass(/lit/u)
   await pressFold(page, 'none')
-  await expect(folded).not.toHaveClass(/folded/u)
+  await expectOpen(folded)
   await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy', 'true')
   await wholeZoom(page)
   const destinations = read.links.filter(
@@ -302,7 +303,7 @@ test('a named card on the broad overview lights its true links and leaves a neig
 test('the whole graph fits across rows of finished frames at 1440px', async ({ page }) => {
   await openBroadField(page, 1440, 900, finishedFrameRead())
   await showAll(page)
-  const finished = page.locator('.graph-frame.folded')
+  const finished = page.locator(framesThat('folded'))
   await expect(finished).toHaveCount(111)
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
 
@@ -337,18 +338,18 @@ test('the limit follows a fold: it moves with the drawing, and comes back when t
 }) => {
   await openBroadField(page, 1500)
   const before = await wholeZoom(page)
-  const folded = page.locator('.graph-frame.folded.holding').first()
+  const folded = page.locator(framesThat('holding')).first()
   const id = (await folded.getAttribute('data-frame')) ?? ''
   const frame = page.locator(`.graph-frame[data-frame="${id}"]`)
   await pressFold(page, id)
-  await expect(frame).not.toHaveClass(/folded/u)
+  await expectOpen(frame)
   await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy', 'true')
   // The layout rewraps round an opened frame, so the field can fit nearer as well as further.
   await expect.poll(() => wholeZoom(page)).not.toBe(before)
   await expect(zoomOutButton(page)).toBeDisabled()
 
   await pressFold(page, id)
-  await expect(frame).toHaveClass(/folded/u)
+  await expectFolded(frame)
   await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy', 'true')
   await expect.poll(() => wholeZoom(page)).toBe(before)
   await expect(zoomOutButton(page)).toBeDisabled()

@@ -9,6 +9,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { framesThat } from './graphFrames.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
@@ -25,7 +26,7 @@ async function settled(page: Page) {
 
 /** The long title's header: whether its title is cut, and whether any count is. */
 async function longHeader(page: Page) {
-  return page.locator('.graph-frame:not(.folded)').evaluate((frame) => {
+  return page.locator(framesThat('open')).evaluate((frame) => {
     const title = frame.querySelector<HTMLElement>('.graph-frame-title')
     const head = frame.querySelector<HTMLElement>('.graph-frame-head')?.getBoundingClientRect()
     const counts = [...frame.querySelectorAll<HTMLElement>('.graph-frame-count')]
@@ -63,9 +64,7 @@ for (const [width, lang] of [
     expect(header.counts).toBeGreaterThan(0)
     // Its counts other than the work going on, which a zoomed-out header gives up (below).
     await expect(
-      page
-        .locator('.graph-frame:not(.folded) .graph-frame-count:not(.graph-frame-working)')
-        .first(),
+      page.locator(`${framesThat('open')} .graph-frame-count:not(.graph-frame-working)`).first(),
     ).toBeVisible()
     // Every frame draws its edge, open or folded.
     await expect(page.locator('.graph-frame .frame-progress')).toHaveCount(3)
@@ -102,7 +101,7 @@ test('the lines run over the frames and under the cards', async ({ page }) => {
 test('folding a frame turns its chevron and says it can be expanded', async ({ page }) => {
   await page.goto(surface('en'))
   await settled(page)
-  const fold = page.locator('.graph-frame:not(.folded) .graph-frame-fold')
+  const fold = page.locator(`${framesThat('open')} .graph-frame-fold`)
   await expect(fold).toHaveAttribute('aria-expanded', 'true')
   const target = await fold.getAttribute('data-walk-target')
   await fold.click()
@@ -119,7 +118,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.goto(surface('en'))
     await settled(page)
     const paint = await page
-      .locator('.graph-frame.folded')
+      .locator(framesThat('folded'))
       .first()
       .evaluate((frame) => {
         const edge = frame.querySelector<HTMLElement>('.frame-progress')
@@ -146,7 +145,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test('zoomed out, a header is its reference over a thicker edge', async ({ page }) => {
   await page.goto(surface('ru', 'out'))
   await settled(page)
-  const open = page.locator('.graph-frame:not(.folded)')
+  const open = page.locator(framesThat('open'))
   await expect(open.locator('.graph-frame-reference')).toBeVisible()
   await expect(open.locator('.graph-frame-title')).toBeHidden()
   // The counts give way to the reference; work going on now is still said.

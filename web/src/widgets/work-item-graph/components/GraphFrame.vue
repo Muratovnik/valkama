@@ -19,6 +19,10 @@
  * The work under no goal is a frame too, with no goal to open. A frame inside
  * a frame is a well cut into it, a step below. Zoomed out past reading, the
  * header keeps the goal's reference and its edge, grown with the field.
+ *
+ * `data-fold` says what is seen of the work under it, at every zoom, the overview included, where
+ * no chevron says it: `open`, its work drawn under the header; `folded`, the header alone, with
+ * its work a press away; `bare`, the header alone, with nothing to unfold.
  */
 import { computed } from 'vue'
 
@@ -65,6 +69,11 @@ const emit = defineEmits<{
 const goal = computed(() => (frame.id === NO_PARENT_FRAME ? null : frame.goal))
 /** A frame inside a frame is a well cut into the one it stands in. */
 const nested = computed(() => frame.parentId !== null)
+/** What a reader sees of its work: the `data-fold` the script's head documents. */
+const fold = computed(() => {
+  if (!frame.folded) return 'open'
+  return frame.foldable ? 'folded' : 'bare'
+})
 /** Far out, the ground of an open frame opens its goal. A folded frame is all header. */
 const groundOpens = computed(() => far && !frame.folded && Boolean(goal.value))
 
@@ -88,6 +97,7 @@ function onGround() {
       overview,
     }"
     :data-frame="frame.id"
+    :data-fold="fold"
     @click.self="onGround"
   >
     <Handle
