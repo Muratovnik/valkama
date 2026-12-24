@@ -9,7 +9,7 @@ import { serveUsage } from '../fixtures/analytics.ts'
 import { stubAccountNames } from '../support/accountNames.ts'
 import { analyticsI18n, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { A, B, FORMER, quota, STRETCHES, TODAY } from '../support/seenAccounts.ts'
-import { accountField, clearOf, mountAccounts, retryOf, valueOf } from './settingsAccountsHost.ts'
+import { accountField, clearName, mountAccounts, retryOf, valueOf } from './settingsAccountsHost.ts'
 
 function mountQuotaAccount() {
   const account = quota().quota.accounts.find((row) => row.account === B)
@@ -118,7 +118,7 @@ describe('account name recovery in Settings', () => {
     names.stored[FORMER] = 'Desk'
     const wrapper = await mountAccounts()
     names.hold()
-    await clearOf(wrapper, FORMER).trigger('click')
+    await clearName(wrapper, FORMER)
     await accountField(wrapper, FORMER).setValue('New')
     names.release()
     await flushPromises()
@@ -141,7 +141,7 @@ describe('account name recovery in Settings', () => {
       expect(names.stored).toEqual({ [A]: 'Desk' })
       expect(names.reads()).toBe(reads + 1)
       expect(wrapper.text().includes('Retry')).toBe(loss === 'unread')
-      await clearOf(wrapper, A).trigger('click')
+      await clearName(wrapper, A)
       await flushPromises()
       expect(names.writes.map((write) => write.names)).toEqual([{ [A]: 'Desk' }, { [A]: '' }])
       expect(names.stored).toEqual({})
@@ -170,7 +170,7 @@ describe('account name recovery in Settings', () => {
     await accountField(wrapper, A).trigger('focusout')
     await flushPromises()
     expect(retryOf(wrapper).exists()).toBe(true)
-    await clearOf(wrapper, A).trigger('click')
+    await clearName(wrapper, A)
     await flushPromises()
     expect(names.reads()).toBe(1)
     expect(names.writes).toEqual([])

@@ -18,8 +18,11 @@ const radio = (wrapper: VueWrapper, key: string, name: string) => {
   if (found === undefined) throw new Error(`${key} has no «${name}»`)
   return found
 }
-const ownSwitch = (wrapper: VueWrapper, key: string) =>
-  row(wrapper, key).get('[role="switch"][aria-label^="Own value"]')
+/** Whether the row says the value is the space's own. */
+const owned = (wrapper: VueWrapper, key: string) =>
+  row(wrapper, key).find('[data-part="own-mark"]').exists()
+const giveBack = (wrapper: VueWrapper, key: string) =>
+  row(wrapper, key).get('button[aria-label^="Use shared"]')
 const apply = (wrapper: VueWrapper) =>
   row(wrapper, 'set').get('button[aria-describedby]').trigger('click')
 
@@ -31,27 +34,22 @@ describe('the Participation tab', () => {
   it('distinguishes attached settings from the same key in the writable store', async () => {
     const { wrapper, writes, launches } = mountTab({})
     await flushPromises()
-    expect(ownSwitch(wrapper, 'goal_close').attributes('aria-checked')).toBe('false')
+    expect(owned(wrapper, 'goal_close')).toBe(false)
     expect(checked(wrapper, 'launch')).toEqual(['From the space'])
 
-    const shared = wrapper.get('[role="radiogroup"][aria-label="Scope"] [role="radio"]')
-    await shared.trigger('click')
-    await flushPromises()
-    expect(shared.attributes('aria-checked')).toBe('true')
     const days = () => row(wrapper, 'lease_quiet_days').get('input')
     await days().setValue('17')
     expect((days().element as HTMLInputElement).value).toBe('17')
 
     await wrapper.setProps({ space: ATTACHED })
     await flushPromises()
-    expect(ownSwitch(wrapper, 'goal_close').attributes('aria-checked')).toBe('true')
+    expect(owned(wrapper, 'goal_close')).toBe(true)
     expect(checked(wrapper, 'goal_close')).toEqual(['Person'])
-    expect(row(wrapper, 'lease_quiet_days').find('input').exists()).toBe(false)
-    expect(row(wrapper, 'lease_quiet_days').text()).toContain('silent 3 days')
+    expect((days().element as HTMLInputElement).value).toBe('3')
     expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
     expect(wrapper.get('[role="status"]').text()).toContain('read-only')
 
-    await ownSwitch(wrapper, 'goal_close').trigger('click')
+    await giveBack(wrapper, 'goal_close').trigger('click')
     await radio(wrapper, 'launch', 'From the space').trigger('click')
     expect(writes).toEqual([])
     expect(launches).toEqual([])
@@ -60,9 +58,9 @@ describe('the Participation tab', () => {
   it('keeps a late write and its failure with the original store', async () => {
     const { wrapper, held, writes } = mountTab({}, SPACE, { hold: true })
     await flushPromises()
-    await ownSwitch(wrapper, 'finding').trigger('click')
+    await radio(wrapper, 'finding', 'Agent').trigger('click')
     await flushPromises()
-    expect(writes).toEqual([{ space: SPACE, key: 'finding', value: 'human' }])
+    expect(writes).toEqual([{ space: SPACE, key: 'finding', value: 'agent' }])
     expect(held).toHaveLength(1)
 
     await wrapper.setProps({ space: ATTACHED })
@@ -71,7 +69,7 @@ describe('the Participation tab', () => {
     await flushPromises()
     expect(wrapper.text()).not.toContain('The first store is busy.')
     expect(checked(wrapper, 'goal_close')).toEqual(['Person'])
-    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('false')
+    expect(owned(wrapper, 'finding')).toBe(false)
     await wrapper.setProps({ space: SPACE })
     await flushPromises()
     expect(wrapper.text()).toContain('The first store is busy.')
@@ -98,9 +96,7 @@ describe('the Participation tab', () => {
     const { wrapper } = mountTab({}, null)
     await flushPromises()
 
-    expect(wrapper.findAll('[role="radiogroup"][aria-label="Scope"] [role="radio"]')).toHaveLength(
-      1,
-    )
+    expect(wrapper.get('[data-part="scope-note"]').text()).toContain('shared by all spaces')
     expect(checked(wrapper, 'set')).toEqual(['Default'])
     expect(checked(wrapper, 'finding')).toEqual(['Person'])
     expect(checked(wrapper, 'task_in_goal')).toEqual(['Agent'])
@@ -119,12 +115,12 @@ describe('the Participation tab', () => {
     expect(summary.text()).toContain('including matches: 11')
     expect(summary.text()).toContain('Apply to space MAIN')
     expect(writes).toEqual([])
-    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('false')
+    expect(owned(wrapper, 'finding')).toBe(false)
     await apply(wrapper)
     await flushPromises()
     expect(writes).toEqual([{ space: SPACE, set: 'default' }])
-    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('true')
-    expect(ownSwitch(wrapper, 'queue').attributes('aria-checked')).toBe('true')
+    expect(owned(wrapper, 'finding')).toBe(true)
+    expect(owned(wrapper, 'queue')).toBe(true)
     double.write({ space: null, key: 'queue', value: 'off' })
     const saved = double.read('MAIN')
     expect(saved.values.find((row) => row.key === 'queue')).toMatchObject({
@@ -183,16 +179,15 @@ describe('the Participation tab', () => {
     ])
   })
 
-  it('says a set no row group matches as a custom set, with no set chosen', async () => {
+  it('with rows that match no set chooses none and says the nearest and where it differs', async () => {
     const { wrapper } = mountTab({ own: { '': { finding: 'agent' } } }, null)
     await flushPromises()
 
     expect(checked(wrapper, 'set')).toEqual([])
-    expect(row(wrapper, 'set').text()).toContain('Custom set: differs in 1 row')
-    expect(row(wrapper, 'set').text()).toContain('Closest set: Default')
+    expect(row(wrapper, 'set').text()).toContain('Differs from “Default” in 1 row.')
     expect(wrapper.findAll('[data-preset-difference]')).toHaveLength(1)
     expect(row(wrapper, 'finding').get('[data-preset-difference]').text()).toBe(
-      'In the closest set: Person',
+      'In “Default”: Person',
     )
     await radio(wrapper, 'finding', 'Person').trigger('click')
     await flushPromises()
@@ -200,16 +195,48 @@ describe('the Participation tab', () => {
     expect(wrapper.findAll('[data-preset-difference]')).toHaveLength(0)
   })
 
+  it('says what the two deciders mean once, over the rows and not under each of them', async () => {
+    const { wrapper } = mountTab({}, null)
+    await flushPromises()
+    expect(wrapper.findAll('[data-part="deciders-note"]')).toHaveLength(1)
+    for (const key of POINTS)
+      expect(row(wrapper, key).find('.settings-row-hint').exists()).toBe(false)
+  })
+
+  it('shows what the triage reminder waits for only while it is on', async () => {
+    const { wrapper } = mountTab({}, null)
+    await flushPromises()
+    const conditions = () =>
+      ['triage_age_days', 'triage_count'].map((key) =>
+        wrapper.find(`[data-participation-row="${key}"]`).exists(),
+      )
+    expect(conditions()).toEqual([true, true])
+    await row(wrapper, 'triage_reminder').get('[role="switch"]').trigger('click')
+    await flushPromises()
+    expect(conditions()).toEqual([false, false])
+  })
+
+  it('says what a set changes only once another is picked', async () => {
+    const { wrapper } = mountTab({}, null)
+    await flushPromises()
+    const applying = () => row(wrapper, 'set').text().includes('Apply to shared values')
+    expect(applying()).toBe(false)
+    await radio(wrapper, 'set', 'Minimal').trigger('click')
+    expect(applying()).toBe(true)
+    await radio(wrapper, 'set', 'Default').trigger('click')
+    expect(applying()).toBe(false)
+  })
+
   it('in a space says of each row whether it inherits the shared value or holds its own', async () => {
     const { wrapper } = mountTab({ own: { MAIN: { goal_close: 'human' } } })
     await flushPromises()
 
-    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('false')
-    expect(row(wrapper, 'finding').text()).toContain('Shared: Person')
-    expect(row(wrapper, 'finding').find('[role="radiogroup"]').exists()).toBe(false)
+    expect(wrapper.get('[data-part="scope-note"]').text()).toContain('values of space MAIN')
+    expect(owned(wrapper, 'finding')).toBe(false)
+    expect(checked(wrapper, 'finding')).toEqual(['Person'])
 
-    expect(ownSwitch(wrapper, 'goal_close').attributes('aria-checked')).toBe('true')
-    expect(row(wrapper, 'goal_close').text()).toContain('Shared: Agent')
+    expect(wrapper.findAll('[data-part="own-mark"]')).toHaveLength(1)
+    expect(giveBack(wrapper, 'goal_close').text()).toBe('Use shared: Agent')
     expect(checked(wrapper, 'goal_close')).toEqual(['Person'])
     expect(row(wrapper, 'goal_close').get('.settings-row-label').text()).toBe('Closing a goal own')
   })
@@ -218,19 +245,16 @@ describe('the Participation tab', () => {
     const { double, wrapper, writes } = mountTab({})
     await flushPromises()
 
-    await ownSwitch(wrapper, 'finding').trigger('click')
-    await flushPromises()
-    expect(checked(wrapper, 'finding')).toEqual(['Person'])
     await radio(wrapper, 'finding', 'Agent').trigger('click')
     await flushPromises()
     expect(checked(wrapper, 'finding')).toEqual(['Agent'])
-    expect(row(wrapper, 'finding').text()).toContain('The agent decides')
+    expect(owned(wrapper, 'finding')).toBe(true)
 
-    await ownSwitch(wrapper, 'finding').trigger('click')
+    await giveBack(wrapper, 'finding').trigger('click')
     await flushPromises()
-    expect(row(wrapper, 'finding').text()).toContain('Shared: Person')
+    expect(checked(wrapper, 'finding')).toEqual(['Person'])
+    expect(owned(wrapper, 'finding')).toBe(false)
     expect(writes).toEqual([
-      { space: SPACE, key: 'finding', value: 'human' },
       { space: SPACE, key: 'finding', value: 'agent' },
       { space: SPACE, key: 'finding', value: null },
     ])
@@ -238,20 +262,26 @@ describe('the Participation tab', () => {
   })
 
   it('checks a lost answer without treating the same inherited value as an override', async () => {
-    const { wrapper, held, writes, double } = mountTab({}, SPACE, { hold: true })
+    const { wrapper, held, writes, double } = mountTab(
+      { own: { MAIN: { finding: 'agent' } } },
+      SPACE,
+      { hold: true },
+    )
     await flushPromises()
-    await ownSwitch(wrapper, 'finding').trigger('click')
+    await radio(wrapper, 'finding', 'Person').trigger('click')
     await flushPromises()
+    // Lost, and the store gave the row back meanwhile: the same word, but inherited.
+    double.write({ space: 'MAIN', key: 'finding', value: null })
     held[0].release({ body: {}, status: 200 })
     await flushPromises()
-    expect(ownSwitch(wrapper, 'finding').attributes('aria-checked')).toBe('false')
+    expect(owned(wrapper, 'finding')).toBe(false)
     expect(row(wrapper, 'finding').get('[role="alert"]').text()).toContain('Not saved')
-    await ownSwitch(wrapper, 'finding').trigger('click')
+    await radio(wrapper, 'finding', 'Agent').trigger('click')
     await flushPromises()
-    double.write({ space: 'MAIN', key: 'finding', value: 'human' })
+    double.write({ space: 'MAIN', key: 'finding', value: 'agent' })
     held[1].release({ body: {}, status: 200 })
     await flushPromises()
-    expect(checked(wrapper, 'finding')).toEqual(['Person'])
+    expect(checked(wrapper, 'finding')).toEqual(['Agent'])
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(writes).toHaveLength(2)
   })
@@ -334,12 +364,12 @@ describe('the Participation tab', () => {
   })
 
   it.each([
-    ['en', 'keydown', 'Enter a whole number from 1 to 60.', 'silent 5 days'],
-    ['en', 'focusout', 'Enter a whole number from 1 to 60.', 'silent 5 days'],
-    ['ru', 'focusout', 'Введите целое число от 1 до 60.', 'молчит 5 дней'],
+    ['en', 'keydown', 'Enter a whole number from 1 to 60.', 'day'],
+    ['en', 'focusout', 'Enter a whole number from 1 to 60.', 'day'],
+    ['ru', 'focusout', 'Введите целое число от 1 до 60.', 'день'],
   ] as const)(
     'keeps an invalid number and its limits in %s on %s',
-    async (locale, event, range, hint) => {
+    async (locale, event, range, unit) => {
       const { wrapper, writes } = mountTab({}, null, { locale })
       await flushPromises()
 
@@ -352,12 +382,12 @@ describe('the Participation tab', () => {
       expect(field.attributes('aria-invalid')).toBe('true')
       expect(row(wrapper, 'lease_quiet_days').get('[role="alert"]').text()).toBe(range)
 
-      await field.setValue('5')
+      await field.setValue('1')
       await field.trigger('focusout')
       await flushPromises()
-      expect(writes).toEqual([{ space: null, key: 'lease_quiet_days', value: 5 }])
+      expect(writes).toEqual([{ space: null, key: 'lease_quiet_days', value: 1 }])
       expect(field.attributes('aria-invalid')).toBeUndefined()
-      expect(row(wrapper, 'lease_quiet_days').text()).toContain(hint)
+      expect(row(wrapper, 'lease_quiet_days').get('[data-part="unit"]').text()).toBe(unit)
     },
   )
 })
@@ -402,7 +432,7 @@ describe('the launch place', () => {
     await flushPromises()
     expect(document.activeElement).toBe(row(wrapper, 'launch').get('button').element)
     await row(wrapper, 'launch').get('button').trigger('click')
-    const elsewhere = ownSwitch(wrapper, 'finding').element as HTMLElement
+    const elsewhere = radio(wrapper, 'finding', 'Person').element as HTMLElement
     elsewhere.focus()
     await flushPromises()
     expect(document.activeElement).toBe(elsewhere)
@@ -435,14 +465,14 @@ describe('the launch place', () => {
     expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
 
     refusing.now = true
-    await ownSwitch(wrapper, 'decision').trigger('click')
+    await radio(wrapper, 'decision', 'Agent').trigger('click')
     await radio(wrapper, 'launch', 'From the space').trigger('click')
     await flushPromises()
     expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
     expect(row(wrapper, 'launch').get('[role="alert"]').text()).toContain('launch_place must be')
     // The participation write beside it held.
-    expect(ownSwitch(wrapper, 'decision').attributes('aria-checked')).toBe('true')
-    expect(checked(wrapper, 'decision')).toEqual(['Person'])
+    expect(owned(wrapper, 'decision')).toBe(true)
+    expect(checked(wrapper, 'decision')).toEqual(['Agent'])
     expect(row(wrapper, 'decision').find('[role="alert"]').exists()).toBe(false)
   })
 })

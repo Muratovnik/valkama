@@ -221,23 +221,25 @@ describe('label rules', () => {
     await flushPromises()
 
     const flow = () => wrapper.get('[data-participation-label="flow"]')
-    expect(flow().text()).toContain('Shared: Ready at once')
-    // A space gives a rule back through «Own value»; «Remove rule» is the shared scope's.
+    const ready = () =>
+      flow().get('[role="switch"][aria-label^="Ready at once"]').attributes('aria-checked')
+    expect(ready()).toBe('true')
+    // «Remove rule» is the shared scope's: a space gives a rule back.
     expect(flow().find('button[aria-label^="Remove the rule"]').exists()).toBe(false)
-    await flow().get('[role="switch"][aria-label^="Own value"]').trigger('click')
-    await flushPromises()
+    expect(flow().find('button[aria-label^="Use shared"]').exists()).toBe(false)
     await flow().get('[role="switch"][aria-label^="Ready at once"]').trigger('click')
     await flushPromises()
-    await flow().get('[role="switch"][aria-label^="Own value"]').trigger('click')
+    expect(ready()).toBe('false')
+    expect(flow().get('button[aria-label^="Use shared"]').text()).toBe('Use shared: Ready at once')
+    await flow().get('button[aria-label^="Use shared"]').trigger('click')
     await flushPromises()
 
     // Owning the answer leaves the description to the shared rule: it is written null.
     expect(writes).toEqual([
-      { space: SPACE, label: 'flow', ready: true, description: null },
       { space: SPACE, label: 'flow', ready: false, description: null },
       { space: SPACE, label: 'flow', ready: null, description: null },
     ])
-    expect(flow().text()).toContain('Shared: Ready at once')
+    expect(ready()).toBe('true')
   })
 
   it('in a space changes «ready» alone and leaves the description inherited', async () => {

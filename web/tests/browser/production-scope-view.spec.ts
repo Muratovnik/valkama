@@ -187,8 +187,13 @@ test('a card closed before the move stays closed', async ({ page }) => {
 })
 
 for (const { locale, tab, shared, space } of [
-  { locale: 'en', tab: 'Participation', shared: 'Shared values', space: 'Space' },
-  { locale: 'ru', tab: 'Участие', shared: 'Общие значения', space: 'Пространство' },
+  {
+    locale: 'en',
+    tab: 'Participation',
+    shared: 'shared by all spaces',
+    space: 'values of space',
+  },
+  { locale: 'ru', tab: 'Участие', shared: 'общие значения всех', space: 'значения пространства' },
 ]) {
   for (const width of [390, 1280]) {
     test(`Participation follows the chosen space in ${locale} at ${width}px`, async ({ page }) => {
@@ -206,18 +211,14 @@ for (const { locale, tab, shared, space } of [
       await page.goto(serializePlatformRoute({ module_id: 'settings', scope: globalScope }))
       const participation = page.getByRole('tab', { name: tab, exact: true })
       await participation.click()
-      const sharedValues = page.getByRole('radio', { name: shared, exact: true })
-      await expect(sharedValues).toBeChecked()
+      const whose = page.locator('[data-part="scope-note"]')
+      await expect(whose).toContainText(shared)
       await chooseScope(page, spaceRef.space_key)
-      await expect(
-        page.getByRole('radio', { name: `${space} ${spaceRef.space_key}` }),
-      ).toBeChecked()
-      await sharedValues.click()
-      await expect(sharedValues).toBeChecked()
+      await expect(whose).toContainText(`${space} ${spaceRef.space_key}`)
 
       await chooseScope(page, SECOND_TITLE)
       await expect(participation).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByRole('radio', { name: `${space} ${SECOND_KEY}` })).toBeChecked()
+      await expect(whose).toContainText(`${space} ${SECOND_KEY}`)
       await expect(
         visibleWorkspace(page).locator('[data-participation-row="launch"]'),
       ).toBeVisible()

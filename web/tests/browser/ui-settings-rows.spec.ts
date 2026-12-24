@@ -1,7 +1,7 @@
 /**
- * The scoped settings row and the scope above it, as Settings lays them out: nothing runs out
- * of its row at the widths the app supports, the choices start where the column starts, and
- * the keyboard switches an own value on and moves its choice without leaving the row.
+ * The scoped settings row, as Settings lays it out: nothing runs out of its row at the widths
+ * the app supports, the choices start where the column starts, and the keyboard gives a row a
+ * value of its own and gives it back without leaving the row.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -45,7 +45,7 @@ for (const width of [1280, 1024, 769, 768, 760, 390]) {
 
 test('a choice is as wide as its segments, not as the column', async ({ page }) => {
   await open(page, 1280)
-  for (const name of ['scope-space', 'shared']) {
+  for (const name of ['shared', 'own']) {
     const row = page.locator(`[data-row="${name}"]`)
     const column = await row.locator('.settings-row-control').boundingBox()
     const group = row.getByRole('radiogroup')
@@ -59,34 +59,32 @@ test('a choice is as wide as its segments, not as the column', async ({ page }) 
   }
 })
 
-test('the keyboard switches an own value on and moves its choice, named by the row', async ({
+test('the keyboard gives a row a value of its own and gives it back, named by the row', async ({
   page,
 }) => {
   await open(page, 1280)
   const row = page.locator('[data-row="inheriting"]')
-  const own = row.getByRole('switch')
-  await expect(row).toContainText('Общее: Человек')
-  await expect(row.getByRole('radiogroup')).toHaveCount(0)
-
-  await own.focus()
-  await page.keyboard.press('Space')
-  await expect(own).toHaveAttribute('aria-checked', 'true')
   const human = row.getByRole('radio', { name: 'Человек' })
-  await expect(human).toHaveAttribute('aria-checked', 'true')
-  await page.keyboard.press('Tab')
-  await expect(human).toBeFocused()
+  const mark = row.locator('[data-part="own-mark"]')
+  await expect(human).toBeChecked()
+  await expect(mark).toHaveCount(0)
 
+  await human.focus()
   await page.keyboard.press('ArrowLeft')
   const agent = row.getByRole('radio', { name: 'Агент' })
-  await expect(agent).toHaveAttribute('aria-checked', 'true')
+  await expect(agent).toBeChecked()
   await expect(agent).toBeFocused()
+  await expect(mark).toHaveText('своё')
   const choice = row.getByRole('radiogroup')
   await expect(choice).toHaveAccessibleName(/^Цель, которую агент предложил сам/)
   await expect(choice).toHaveAccessibleDescription('Решает агент и пишет, почему.')
 
-  await own.focus()
-  await page.keyboard.press('Space')
-  await expect(own).toHaveAttribute('aria-checked', 'false')
-  await expect(row.getByRole('radiogroup')).toHaveCount(0)
-  await expect(own).toBeFocused()
+  await page.keyboard.press('Tab')
+  const back = row.getByRole('button', { name: /^Вернуть общее: Человек/u })
+  await expect(back).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(mark).toHaveCount(0)
+  await expect(back).toHaveCount(0)
+  await expect(human).toBeChecked()
+  await expect(human).toBeFocused()
 })
