@@ -228,6 +228,12 @@
     box-shadow: none;
   }
 
+  /* Across the whole window a drawer keeps the inset a dialog keeps there, so its foot holds its
+     actions in one row: at the wide one «Apply» stood under the other two alone. */
+  .overlay-surface-drawer:not(.is-start) {
+    --space-dialog-inset: var(--space-4);
+  }
+
   .overlay-dialog {
     --radius-dialog: 0;
     --space-dialog-gutter: 0px;

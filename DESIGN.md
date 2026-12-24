@@ -2681,8 +2681,9 @@ are drawn with their glyph in its colour and their word in the chip's own ink: e
 five colours and one of them bold read as a warning. Every facet has its place from the start:
 while the space is still read, the states every workflow begins with stand for its own and a facet
 filled from the work waits folded, so nothing moves under a press as the work arrives. «Reset filters» stands at the
-foot's start, apart from «Cancel» and «Apply», and changes the draft alone. No line in the panel
-explains how filters work: a control that needs one is redrawn instead.
+foot's start, apart from «Cancel» and «Apply» but in one row with them, on a phone too, and changes
+the draft alone. No line in the panel explains how filters work: a control that needs one is
+redrawn instead.
 The button that opens the panel is one everywhere: the funnel, «Filters» where the bar has room for
 the word, the number of filters on, and a cross beside it that takes them all out and leaves the
 text. Nothing else on the page repeats the filters in force.
