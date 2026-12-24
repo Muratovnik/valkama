@@ -5284,16 +5284,18 @@ these that holds:
 | `question` | the owner's answer to an open question on it |
 | `blocked` | the open tasks its `waits_for` names |
 | `unmerged` | the merge of its commits that the main branch lacks; `commits`, present only here, counts them |
-| `merged` | its close: every commit that could be compared is on the main branch |
+| `merged` | its close: every commit is on the main branch, beside those that change nothing |
 | `not_started` | its holder, which took it and shows no sign of work since |
 | `idle` | nobody: the last sign is `last_work_at` |
 
 What is on a main branch is decided as
 [the read of closed work](#closed-work-not-on-the-main-branch-and-open-work-that-is)
 decides it. No read here waits for Git: the listener asks every ten minutes and keeps the
-answers beside the store, and a commit it has not asked about gives no reason. Neither
-does one that cannot be compared, for a repository with no main branch or a commit gone
-from this machine; a task that has one is never `merged`.
+answers beside the store. A commit it has not asked about is unknown, and so is one it
+could never compare: its repository, its main branch or the commit itself is not on this
+machine. An unknown commit gives no reason, and a task that has one is never `merged` and
+never returned. One that was compared before keeps that answer when it no longer can be. A
+commit that changes nothing itself, a merge for one, counts for nothing.
 
 A hold no client proved, the browser's own and a launch's among them, shows no work, so it
 is not judged: `{"working": true, "last_work_at": null, "taken_at": null, "waits": null}`.
@@ -5309,14 +5311,18 @@ a list with no `space`.
 
 **The return.** The [sweep](#the-planning-sweep) and `claim_ready_work_item` release every
 hold on a task that waits as `merged`, `not_started` or `idle` once 24 hours passed since
-the last sign of work or the last taking. The day starts again when a wait ends: a
-question on the task is settled, a blocker closes or its link goes, the task moves, or
-its commits are first seen on the main branch. The release is written as any expiry, with
+the last sign of work or the last taking. They are hours in which a Valkama server was
+seen running on this machine, so one that was off or asleep returns nothing for that time,
+and a store with no such record returns nothing at all. The day starts again when a wait
+ends: a question on the task is settled or lapses, a blocker closes or its link goes, the
+task moves, its commits are first seen on the main branch, or another item is merged into
+it. The release is written as any expiry, with
 the reason `claim-idle`, and the holder hears of it at its next tool call. It leaves alone
 
 - a hold whose session is not live, which lapses by its own term, and one not judged;
 - every task of a session one of whose running subagents stands on no known task;
-- a task with a commit Git has not been asked about.
+- a task with an unknown commit, or with a hold or an ended question whose time is not
+  known.
 
 ### Work an earlier holder left
 

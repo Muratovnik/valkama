@@ -13,7 +13,9 @@ commit is given as the listener keeps it; `test_unlanded` asks a real repository
 from __future__ import annotations
 
 import contextlib
+import json
 import os
+import sqlite3
 import tempfile
 import uuid
 from collections.abc import Callable, Iterator
@@ -27,6 +29,7 @@ from server.planning.stream import PlanningStream
 from server.projects import project_registry
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
+from server.telemetry import liveness
 from tests.registry_fixtures import project_entry
 from tests.test_planning_live_work import NOW, SPACE, LiveWorkCase, confirmed
 
@@ -50,6 +53,19 @@ class TaskWorkCase(LiveWorkCase):
         self.conn.execute("DROP TRIGGER execution_events_append_only_update")
         self.session = self.opened()
         self.commits = 0
+        self.ran((-48, 400))
+
+    def ran(self, *spans: tuple[float, float]) -> None:
+        """The machine was seen running in these hours after the start, and in no others."""
+
+        path = liveness.path_for(os.environ["VALKAMA_DB"])
+        liveness.tick(os.environ["VALKAMA_DB"], NOW.timestamp())
+        with contextlib.closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("DELETE FROM liveness")
+            conn.executemany(
+                "INSERT INTO liveness(started_at, last_at) VALUES (?, ?)",
+                [(stamp(start)[:19] + "Z", stamp(end)[:19] + "Z") for start, end in spans],
+            )
 
     def opened(self) -> str:
         """A session a person started and gave a prompt, two minutes before the clock starts."""
@@ -67,6 +83,7 @@ class TaskWorkCase(LiveWorkCase):
             ("execution_events", "received_at", "id"),
             ("work_item_events", "created_at", "id"),
             ("work_item_commits", "created_at", "rowid"),
+            ("work_item_links", "created_at", "id"),
         )
         before = [
             self.conn.execute(f"SELECT COALESCE(MAX({key}), 0) FROM {table}").fetchone()[0]
@@ -160,7 +177,7 @@ class TaskWorkCase(LiveWorkCase):
 
 MISSING = {"state": landings.MISSING, "main": "main", "branches": ["feat-x"], "branches_total": 1}
 LANDED = {"state": landings.LANDED}
-NONE = {"state": landings.NONE}
+NO_CHANGE = {"state": landings.NO_CHANGE}
 
 
 class OwnersCasesTests(TaskWorkCase):
@@ -342,13 +359,17 @@ class OwnersCasesTests(TaskWorkCase):
             ],
         )
 
-    def test_a_repository_with_no_main_branch_gives_no_reason(self) -> None:
-        task = self.item()
-        self.take(0, task)
-        self.committed(1, task, NONE)
-        self.ends(1)
-        self.assertEqual(["idle"], self.waits(2, task))
-        self.assertEqual(1, self.sweep(25.1))
+    def test_a_commit_that_changes_nothing_counts_for_nothing(self) -> None:
+        for others, reason in (([], "idle"), ([LANDED], "merged")):
+            with self.subTest(reason):
+                self.session = self.opened()
+                task = self.item()
+                self.take(0, task)
+                for landing in (*others, NO_CHANGE):
+                    self.committed(1, task, landing)
+                self.ends(1)
+                self.assertEqual([reason], self.waits(2, task))
+                self.assertEqual(1, self.sweep(25.1))
 
 
 class ReasonTests(TaskWorkCase):
@@ -375,13 +396,20 @@ class ReasonTests(TaskWorkCase):
             [reason for (reason,) in said],
         )
 
-    def test_a_commit_git_was_not_asked_about_is_no_reason_and_keeps_the_task(self) -> None:
-        for name, others in {"alone": [], "beside one that is merged": [LANDED]}.items():
+    def test_a_commit_git_said_nothing_of_is_no_reason_and_keeps_the_task(self) -> None:
+        # What an earlier build kept of a commit it could not compare says nothing either.
+        cases: dict[str, tuple[dict | None, list[dict]]] = {
+            "alone": (None, []),
+            "beside one that is merged": (None, [LANDED]),
+            "kept by an earlier build": ({"state": "none"}, []),
+            "kept beside one that is merged": ({"state": "none"}, [LANDED]),
+        }
+        for name, (unknown, others) in cases.items():
             with self.subTest(name):
                 self.session = self.opened()
                 task = self.item()
                 self.take(0, task)
-                self.committed(1, task, None)
+                self.committed(1, task, unknown)
                 for landing in others:
                     self.committed(1, task, landing)
                 self.ends(1)
@@ -505,6 +533,107 @@ class RequeueTests(TaskWorkCase):
                 self.assertEqual(1, self.sweep(64.5))
                 self.assertEqual("", self.claim_of(task))
 
+    def test_the_day_is_counted_in_hours_the_machine_ran(self) -> None:
+        cases: dict[str, tuple[tuple[tuple[float, float], ...], float, int]] = {
+            "off for a weekend": (((-48, 2), (65, 66)), 66, 0),
+            "off for a night, a minute short of a day": (((0, 12), (22, 40)), 34.9, 0),
+            "off for a night, a day in all": (((0, 12), (22, 40)), 35.1, 1),
+            "seen for less than a day": (((60, 70),), 70, 0),
+            "never seen": ((), 70, 0),
+        }
+        for name, (spans, hour, returned) in cases.items():
+            with self.subTest(name):
+                self.session = self.opened()
+                task = self.item()
+                self.take(0, task)
+                self.ends(1)
+                self.ran(*spans)
+                self.assertEqual(returned, self.sweep(hour))
+                with self.at(hour), calls.bind(confirmed(self.session), "claim"):
+                    service.claim_work_item(self.conn, task, release=True, force=True)
+
+    def test_a_store_with_no_record_of_its_own_running_returns_nothing(self) -> None:
+        self.take(0, self.item())
+        self.ends(0)
+        path = os.environ["VALKAMA_DB"]
+        kept = f"{path}.kept"
+        self.assertTrue(liveness.copy_for(path, kept))
+        os.replace(liveness.path_for(kept), liveness.path_for(path))
+        self.assertEqual(0, self.sweep(30), "the record came with a copy of another store")
+        with open(liveness.path_for(path), "wb") as handle:
+            handle.write(b"no database at all, " * 100)
+        self.assertEqual(0, self.sweep(30), "a record that cannot be read")
+        os.remove(liveness.path_for(path))
+        self.assertEqual(0, self.sweep(30), "no record")
+        self.ran((0, 40))
+        self.assertEqual(1, self.sweep(30))
+
+    def test_a_question_that_lapsed_gives_a_day_from_its_deadline(self) -> None:
+        task = self.item()
+        self.take(0, task)
+        self.ends(1)
+        requests.create(
+            self.conn,
+            task,
+            kind="question",
+            prompt="Which?",
+            fields=[FIELD],
+            expires_at=stamp(48)[:19] + "Z",
+        )
+        self.hook(self.session, "user-prompt-submit", stamp(47))
+        self.hook(self.session, "stop", stamp(47))
+        self.take(0, task)
+        self.assertEqual(["question"], self.waits(47.9, task))
+        self.assertEqual(0, self.sweep(48 + MINUTE))
+        self.assertEqual(0, self.sweep(71.9))
+        self.assertEqual(1, self.sweep(72.1))
+
+    def test_a_step_that_came_with_a_merge_has_a_day_from_the_merge(self) -> None:
+        survivor, folded = self.item(), self.item(["one"])
+        self.take(0, survivor)
+        self.ends(0)
+        with self.at(29):
+            self.hold_step(folded, self.opened())
+        with self.at(30), calls.bind(confirmed(self.opened()), "merge_work_items"):
+            service.merge_work_items(self.conn, survivor, [folded], force=True)
+        self.assertEqual(0, self.sweep(31))
+        self.assertEqual(0, self.sweep(53.9))
+        self.assertEqual(1, self.sweep(54.1))
+
+    def test_a_hold_whose_beginning_nothing_says_has_not_run_out(self) -> None:
+        task = self.item(["one"])
+        self.take(0, task)
+        self.ends(0)
+        steps = service.get_work_item(self.conn, task)["checklist"]
+        steps[0]["claimed_by"] = holder(self.opened())
+        self.conn.execute(
+            "UPDATE work_items SET checklist = ? WHERE work_item_id = ?",
+            (json.dumps(steps), self.identity(task)),
+        )
+        self.assertEqual(0, self.sweep(30))
+
+    def test_a_commit_first_seen_merged_gives_a_day_to_close_the_task(self) -> None:
+        task = self.item()
+        self.take(0, task)
+        commit = self.committed(1, task, None)
+        self.ends(1)
+        # As an earlier build kept it: merged, with no word of when that was seen.
+        landings.landed_known.keep(
+            landings.landed_known.path_for(os.environ["VALKAMA_DB"]),
+            landings._PLACE,
+            [("landing", landings.key(commit), b'{"state": "landed", "at": null}')],
+        )
+        self.assertEqual(["merged"], self.waits(30, task))
+        self.assertEqual(0, self.sweep(30), "nobody knows since when it could be closed")
+        self.said(30, commit, LANDED)
+        self.assertEqual(
+            {"state": "landed", "at": None, "seen": "2030-01-02T18:00:00Z"},
+            landings.known(self.conn)[landings.key(commit)],
+        )
+        self.said(40, commit, LANDED)
+        self.assertEqual(0, self.sweep(53.9))
+        self.assertEqual(1, self.sweep(54.1))
+
     def test_a_subagent_on_no_known_task_keeps_every_task_of_its_session(self) -> None:
         tasks = [self.item(), self.item()]
         self.take(0, *tasks)
@@ -568,6 +697,22 @@ class NextHolderTests(TaskWorkCase):
             answer = service.claim_work_item(self.conn, task)
         self.assertNotIn("previous_claim", answer)
         self.assertEqual([False, False], self.marks(task))
+
+    def test_a_holder_that_claims_again_is_not_told_of_its_own_commits(self) -> None:
+        task, by_step = self.item(), self.item(["one"])
+        self.take(0, task)
+        with self.at(0):
+            self.hold_step(by_step, self.session)
+        for reference in (task, by_step):
+            self.committed(0, reference, MISSING)
+        with self.at(0.1), calls.bind(confirmed(self.session), "claim_work_item"):
+            step = service.get_work_item(self.conn, by_step)["checklist"][0]["id"]
+            answers = [
+                service.claim_work_item(self.conn, task),
+                service.claim_checklist_item(self.conn, by_step, step),
+            ]
+        for answer in answers:
+            self.assertNotIn("previous_claim", answer)
 
     def test_another_session_is_told_whose_it_was_and_confirms_the_ticks(self) -> None:
         ways: dict[str, Callable[[str, str], dict]] = {
@@ -680,6 +825,6 @@ class ReadTests(TaskWorkCase):
             read.assert_not_called()
         self.said(2, commit, LANDED)
         self.assertEqual(
-            {"state": "landed", "at": "2030-01-01T14:00:00Z"},
+            {"state": "landed", "at": "2030-01-01T14:00:00Z", "seen": "2030-01-01T14:00:00Z"},
             landings.known(self.conn)[landings.key(commit)],
         )

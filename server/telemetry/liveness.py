@@ -232,6 +232,33 @@ def intervals(store_path: str) -> list[tuple[float, float]]:
         conn.close()
 
 
+def observed_since(store_path: str, now: float, seconds: float) -> float | None:
+    """The moment from which this machine was seen running for `seconds` in all up to `now`.
+
+    None while it is not known to have run that long: with no ticks, with fewer, with only
+    those a copy of a store was given (`copy_for`), with a file that cannot be read, or for a
+    store in memory.
+    """
+
+    path = path_for(store_path)
+    if not store_path or not os.path.isfile(path):
+        return None
+    try:
+        with contextlib.closing(
+            sqlite3.connect(file_uri(path, "ro"), uri=True, timeout=1.0)
+        ) as conn:
+            if _brought(conn):
+                return None
+            for row in conn.execute("SELECT started_at, last_at FROM liveness ORDER BY id DESC"):
+                started, last = _moment(row[0]), min(_moment(row[1]), now)
+                if last - started >= seconds:
+                    return last - seconds
+                seconds -= max(last - started, 0.0)
+    except sqlite3.Error, ValueError:
+        return None
+    return None
+
+
 class Coverage:
     """What the intervals say about one stretch of time."""
 

@@ -46,7 +46,9 @@ Executions already did the right thing for a launch: claim, then move a
    (`requeued`). An item whose checklist still has a claimed step stays active:
    that step's holder is still its executor. An active state therefore says that a
    task is taken, not that somebody is at it this minute: every record of one says
-   that beside the state, and what the task waits for (ADR 0010, decision 3).
+   that beside the state, and what the task waits for (ADR 0010, decision 3). The day
+   after which a task nobody works on is released there is counted in hours this machine
+   was seen running, so a computer that was off over a weekend gives nothing away.
 
 3. **A state may be named by its category** when exactly one state of the
    workflow has it, and a key wins over a category. A name the workflow does

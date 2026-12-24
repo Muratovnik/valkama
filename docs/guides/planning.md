@@ -225,10 +225,10 @@ A claim says who answers for a task, and a coordinator may hold as many as it ha
 Whether anybody works on each is read from the agents running and from the writes,
 commits and turns behind it. A task nobody has worked on for half an hour says what it
 waits for: your answer, another task, a merge, its close, its holder, or nothing. In the
-last three cases it goes back to the queue after a day without work, and the session
-hears of it and can take it back with one claim. A task whose commits are not on the main
-branch stays with its holder, and once a claim on it ends the card names those commits,
-their branches and who held it. The rules are in
+last three cases it goes back to the queue after a day without work, counted while the
+computer runs, and the session hears of it and can take it back with one claim. A task
+whose commits are not on the main branch stays with its holder, and once a claim on it ends
+the card names those commits, their branches and who held it. The rules are in
 [Who works on a task](../connection-contract.md#who-works-on-a-task).
 
 ## Discussion and outcomes

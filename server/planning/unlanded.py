@@ -124,10 +124,9 @@ def read(
     )
     if keep_open:
         said = (((row["project_id"], str(row["hash"])), _answer(answers, row)) for row in under_way)
-        # A repository Git could not read this time says nothing new of its commits.
         landings.keep(
             conn,
-            ((commit, _landing(one)) for commit, one in said if one.reason != UNREADABLE),
+            ((commit, kept) for commit, one in said if (kept := _landing(one)) is not None),
             utc.seconds(moment),
         )
     names = {str(entry["project_id"]): str(entry["display_name"]) for entry in listing["projects"]}
@@ -177,11 +176,14 @@ def ahead(conn: sqlite3.Connection) -> None:
     read(conn, limit=0, keep_open=True)
 
 
-def _landing(answer: _Answer) -> landings.Landing:
-    """An answer as the reads of open work take it."""
+def _landing(answer: _Answer) -> landings.Landing | None:
+    """An answer as the reads of open work take it; None for one that could not be compared,
+    which says nothing new of the commit."""
 
+    if answer.reason == NO_CHANGE:
+        return {"state": landings.NO_CHANGE}
     if answer.reason is not None:
-        return {"state": landings.NONE}
+        return None
     if answer.branches is None:
         return {"state": landings.LANDED}
     return {
@@ -359,7 +361,8 @@ def _asked(
     """What a repository says of each commit, by its project and its hash, or why none does.
 
     A commit moved here from a store that kept no repository beside it names none. Its hash
-    does: it is asked of every registered repository, and the one that holds it answers.
+    does: it is asked of every registered repository, and the one that holds it answers. While
+    one of them cannot be read, a hash no other holds may be there.
     `beside` is the file the answers are kept in for the next process (`landed.compare`).
     """
 
@@ -380,11 +383,13 @@ def _asked(
             return None
 
     answers: dict[tuple[str | None, str], _Answer] = {}
+    unread = False
     with ThreadPoolExecutor(_AT_ONCE) as readers:
         found_in = zip(asked, readers.map(compared, asked), strict=True)
         for project, found in found_in:
             own = hashes.get(project, set())
             if found is None:
+                unread = True
                 answers.update(
                     ((project, recorded), _Answer(project, UNREADABLE)) for recorded in own
                 )
@@ -396,6 +401,9 @@ def _asked(
                 ((None, recorded), _said(project, found, recorded))
                 for recorded in homeless - found.gone
             )
+    if unread:
+        for recorded in homeless:
+            answers.setdefault((None, recorded), _Answer("", UNREADABLE))
     return answers
 
 
