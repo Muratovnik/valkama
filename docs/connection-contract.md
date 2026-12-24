@@ -1026,7 +1026,8 @@ only `registry_owner` writes, here as for `valkama projects`:
 `space` is `null` or absent for a creation. `projects` is the whole set the space is
 to hold, exactly one of them its default when there is any; a project in
 `new_projects` is registered first, from an existing folder, and is one of them.
-`key` is optional on a creation, which then derives it from the name, and on an
+`key` is optional on a creation, which then derives it from the name (a Russian name by
+the Latin letters it sounds by), and on an
 edit changes the key only while the space has issued no number. `{"space": …,
 "remove": true}` removes a space that holds no work item; its projects stay
 registered, with no space.
@@ -1099,7 +1100,7 @@ tried, so a missing folder refuses the whole save. The answer is `operation`
 lists it with its `space_ref` (both `null` once removed), and `registry`, whose `status` is `written`, `unchanged` or `refused`.
 
 A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
-`key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
+`key_invalid`, `key_underivable` (a name with no Latin or Russian letter), `key_issued`,
 `space_not_empty`, `space_missing`, `space_changed`, `not_main_store` (an attached store is
 read-only), `invalid_request`, and `registry` with the registry's own `reason`:
 `busy` while another command writes it, `key_bound`, `registry_incomplete`, `root_missing`, `root_taken`,
