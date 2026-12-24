@@ -106,6 +106,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'commit-files.json': validateCommitFiles,
   'commit-patch.json': validateCommitPatch,
   'commit-attached.json': validateAttachedCommit,
+  'created-from-text.json': (value) => validateWorkItemRecord(value),
   'decisions.json': validateDecisionsPage,
   'comment-reply.json': validateCommentWritten,
   'description-told.json': (value) => validateWorkItemRecord(value),
