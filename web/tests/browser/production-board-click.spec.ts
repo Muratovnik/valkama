@@ -16,7 +16,7 @@ import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { centre, MOVE_CONFLICT, openBoard, serve } from './boardPage.ts'
+import { centre, openBoard, serve } from './boardPage.ts'
 import { frames } from './frames.ts'
 import { test } from './test.ts'
 
@@ -183,7 +183,7 @@ for (const shape of [
       const where = whereOf(page)
       await ENDINGS['in another column, read by the board'](page, where)
       await expect.poll(() => writes.length).toBe(1)
-      await expect(page.locator('.notice')).toContainText(MOVE_CONFLICT)
+      await expect(page.locator('.notice')).toContainText('The service refused this action')
       await expect(page.locator('.drawer')).toHaveCount(0)
       await clickOnce(page, next)
       await expectCard(page, next)

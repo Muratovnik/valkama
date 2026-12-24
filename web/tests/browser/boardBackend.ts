@@ -35,9 +35,6 @@ interface Write {
   path: string
 }
 
-/** What the board says of a move refused because the task had changed, as `serve` refuses one. */
-export const MOVE_CONFLICT = 'The work changed before the move reached it.'
-
 /**
  * A server for one space that answers reads from its list and applies the
  * transitions it is sent, refusing a move while `refuse` is set.
@@ -70,7 +67,7 @@ export async function serve(page: Page, refuse: { message: string | null } = { m
       return route.fulfill({
         status: 409,
         contentType: 'application/json',
-        body: JSON.stringify({ error: { code: 'revision_conflict', message: refuse.message } }),
+        body: JSON.stringify({ error: { code: 'conflict', message: refuse.message } }),
       })
     const at = space.findIndex((item) => item.reference === body.id)
     const [item] = space.splice(at, 1)

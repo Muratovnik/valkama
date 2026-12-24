@@ -7,7 +7,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-export { MOVE_CONFLICT, serve } from './boardBackend.ts'
+export { serve } from './boardBackend.ts'
 import { requireBackend } from './browserDoubles.ts'
 import { spaceScope } from './planningFixtures.ts'
 
