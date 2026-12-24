@@ -14,6 +14,7 @@ import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useIns
 
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import { itemTextKey } from '@/shared/lib/sentPlace.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
@@ -132,7 +133,7 @@ function closeEditor() {
   cancelFailed.value = false
   void nextTick(() => {
     const button = opener.value?.$el as HTMLElement | undefined
-    if (document.activeElement === document.body) button?.focus({ preventScroll: true })
+    if (focusOnNothing()) button?.focus({ preventScroll: true })
   })
 }
 function save() {

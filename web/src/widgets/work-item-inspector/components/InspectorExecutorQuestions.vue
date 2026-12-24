@@ -15,6 +15,7 @@ import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import RichText from '@/shared/ui/RichText.vue'
@@ -142,7 +143,7 @@ function closeDraft() {
   sendError.value = ''
   void nextTick(() => {
     const button = ask.value?.$el as HTMLElement | undefined
-    if (button && document.activeElement === document.body) placeFocus(button)
+    if (button && focusOnNothing()) placeFocus(button)
   })
 }
 

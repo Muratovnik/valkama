@@ -40,6 +40,7 @@ import { useEventListener } from '@vueuse/core'
 
 import { uiError, uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import { useContentReplaced } from '@/shared/ui/useOverlayFocus.ts'
@@ -227,8 +228,7 @@ export function lazyView<C extends Component>(
         frameHeldFocus = el instanceof Node && el.contains(document.activeElement)
       }
       const viewArrived = () => {
-        const lost = document.activeElement === null || document.activeElement === document.body
-        if (frameHeldFocus && lost) contentReplaced()
+        if (frameHeldFocus && focusOnNothing()) contentReplaced()
         frameHeldFocus = false
       }
 

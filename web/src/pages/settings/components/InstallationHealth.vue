@@ -28,6 +28,7 @@ import type {
 } from '@/shared/api/doctorApi.ts'
 import { uiDegraded, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
@@ -163,7 +164,7 @@ onMounted(async () => {
   await load()
   await nextTick()
   if (!props.returning || !present) return
-  if (document.activeElement !== document.body && document.activeElement !== priorFocus) return
+  if (!focusOnNothing() && document.activeElement !== priorFocus) return
   const field = root.value?.querySelector<HTMLButtonElement>('.doctor-open-field')
   placeFocus(field ?? root.value?.querySelector<HTMLButtonElement>('.health-head button'))
 })

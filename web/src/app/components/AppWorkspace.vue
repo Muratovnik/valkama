@@ -58,6 +58,8 @@ const props = defineProps<{
   activeGroup: string
   layout: WorkspaceLayout
   tabs: readonly T[]
+  /** Goes up as Back or Forward reaches a step of the history (`useWorkspaceHistory`). */
+  returns?: number
   prepareCompact: (focused: () => string | undefined) => Promise<void>
 }>()
 const emit = defineEmits<{

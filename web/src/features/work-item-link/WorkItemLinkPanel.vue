@@ -16,6 +16,7 @@ import type { WorkItemLinkAnswer } from '@/features/work-item-link/workItemLink.
 
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { uiLoading, uiUnavailable } from '@/shared/api/platformUiState.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { textPreview } from '@/shared/lib/textPreview.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -67,7 +68,7 @@ const retryButton = ref<InstanceType<typeof VButton> | null>(null)
 async function retry() {
   await read()
   await nextTick()
-  if (document.activeElement !== document.body) return
+  if (!focusOnNothing()) return
   const button = retryButton.value?.$el as HTMLElement | undefined
   placeFocus(button ?? region.value)
 }

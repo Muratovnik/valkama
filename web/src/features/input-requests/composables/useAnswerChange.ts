@@ -6,6 +6,7 @@ import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /**
@@ -55,7 +56,7 @@ export function useAnswerChange(host: {
   async function keep() {
     asking.value = false
     await nextTick()
-    if (document.activeElement === document.body) host.focusCancel()
+    if (focusOnNothing()) host.focusCancel()
   }
   return { asking, cancel, end, keep, start }
 }

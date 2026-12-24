@@ -108,9 +108,10 @@ for (const width of [1440, 1024] as const)
         const onward = await onwardFrom(page, retry)
         await retry.focus()
         await page.keyboard.press('Enter')
-        // The failure and its Retry give way to the wait for as long as the read waits.
+        // The failure and its Retry give way to the wait for as long as the read waits, and the
+        // focus waits in the card around them, where the second press starts nothing.
         await expect(failure).toBeHidden()
-        await onThePage(page)
+        await expect(drawer.locator(':focus')).toHaveCount(1)
         await page.keyboard.press('Enter')
         expect(sent).toHaveLength(1)
 
@@ -197,10 +198,10 @@ for (const width of [390, 320] as const)
         // The panel's last control: a Tab from it leaves the panel, so the press is made here alone.
         await refresh.focus()
         await page.keyboard.press('Enter')
-        // Disabled under focus, which fell to the page: focus leaving the panel closes it.
+        // Disabled under focus, which left the panel and closed it: the focus waits in the bar.
         await expect(refresh).toHaveCount(0)
         await expect(rail).toBeDisabled()
-        await onThePage(page)
+        await expect(page.locator('.app-shell :focus')).toHaveCount(1)
         await page.keyboard.press('Enter')
         expect(sent).toHaveLength(1)
 

@@ -16,10 +16,19 @@ import { router } from '@/app/router.ts'
 
 import { limitsPageAddress } from '@/shared/api/limitsPage.ts'
 import { i18n } from '@/shared/i18n/index'
+import { keepFocus } from '@/shared/lib/focusKept.ts'
 import { quietFocusAfterPress } from '@/shared/lib/pressFocus.ts'
+import { overlaySurface } from '@/shared/ui/overlayStack.ts'
 import '@/app/styles/index.css'
 
 quietFocusAfterPress()
+/** The view on show: the surface on top, else the active tab's panel, else the whole workspace. */
+keepFocus(
+  () =>
+    overlaySurface() ??
+    document.querySelector<HTMLElement>('[data-workspace-panel][data-workspace-active="true"]') ??
+    document.querySelector<HTMLElement>('#main-content'),
+)
 document.documentElement.lang = i18n.global.locale.value
 
 /** The limits page stands alone, with none of the workspace's shell or its streams around it. */

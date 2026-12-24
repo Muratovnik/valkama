@@ -16,7 +16,7 @@
  * the top, closed cards too, since a commit belongs to whichever card it was made for. «Attach»
  * writes the module's action, the person's attach (`attachCommit`): the commit leaves the list, it
  * is said aloud, and the page reads its numbers again; the focus its row held goes to the list
- * itself (`data-focus-return-section`), which has no title of its own. The page keeps the selection and
+ * itself, which has no title of its own (`keepFocus`). The page keeps the selection and
  * the pending write across a collapse and a period change (`useVolumesCommits`). A refusal keeps the
  * row and its line, with the server's reason under the field, and the control it was sent from
  * takes back the focus its wait took (`useFocusThroughWait`): the line is disabled while the
@@ -120,7 +120,6 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
     class="volumes-commits"
     :aria-label="t('volumes.commits.label')"
     :data-fit="fit"
-    data-focus-return-section
   >
     <p
       role="status"

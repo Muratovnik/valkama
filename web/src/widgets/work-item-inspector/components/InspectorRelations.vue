@@ -181,7 +181,6 @@ async function remove(link: Link) {
   <div
     ref="root"
     class="relations"
-    data-focus-return-section
   >
     <slot name="place" />
     <slot v-if="container" />

@@ -1,8 +1,9 @@
 import { basename } from 'node:path'
 
-import { test as base } from '@playwright/test'
+import { test as base, expect } from '@playwright/test'
 
 import { usesSystemClipboard } from './clipboardSpecs.ts'
+import { watchFocusIn } from './focusKept.ts'
 import { keepTestOutput, shotRunVariable } from './keptShots.ts'
 import { keepClipboardInPage, refuseClipboardGrant } from './pageClipboard.ts'
 import { timedProject, timedTag } from './timedChecks.ts'
@@ -19,7 +20,8 @@ interface RendererExit {
  * in any project but the one that runs it alone (`timedChecks.ts`), and, in a spec off the
  * clipboard list (`clipboardSpecs.ts`), with the page's clipboard (`pageClipboard.ts`) in every
  * context the test opens, before its first page: the test's `context` and any it makes itself
- * through `browser.newContext` or `browser.newPage`.
+ * through `browser.newContext` or `browser.newPage`. A test of the built app fails when the
+ * keyboard's place was lost in it, whatever it was about (`focusKept.ts`).
  *
  * Playwright reports every such death as "Page crashed" or "Target crashed", and
  * the trace it keeps says no more. A killed renderer and one with an access
@@ -29,6 +31,7 @@ interface RendererExit {
  */
 export const test = base.extend<{
   clipboardKept: undefined
+  focusLosses: string[] | null
   keptOutput: undefined
   rendererExits: RendererExit[]
   timedAlone: undefined
@@ -81,9 +84,23 @@ export const test = base.extend<{
     },
     { auto: true },
   ],
+  // Null where the page is a part's and not the app's: the app holds the rule for all its parts.
+  // Asked after the test, so its own failure is told first.
+  focusLosses: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright reads a fixture's needs from this pattern, and this one needs none
+    async ({}, use, testInfo) => {
+      const losses = testInfo.project.name.startsWith('production') ? [] : null
+      await use(losses)
+      expect
+        .soft(losses ?? [], 'what held the focus went, and the focus stood on the page')
+        .toEqual([])
+    },
+    { auto: true },
+  ],
   // Playwright's `page` opens in this context, so the page's first document meets the page's
   // clipboard. A grant the configuration or `test.use` asks for fails before the context opens.
-  context: async ({ context, permissions }, use, testInfo) => {
+  context: async ({ context, focusLosses, permissions }, use, testInfo) => {
+    if (focusLosses) await watchFocusIn(context, focusLosses)
     if (!usesSystemClipboard(testInfo.file)) {
       const spec = basename(testInfo.file)
       refuseClipboardGrant(spec, permissions)
@@ -91,20 +108,18 @@ export const test = base.extend<{
     }
     await use(context)
   },
-  // A context the test opens itself gets the page's clipboard as it opens, as Playwright's own
-  // does here, since Playwright opens that one the same way.
+  // A context the test opens itself gets the watch and the page's clipboard as it opens, as
+  // Playwright's own does here, since Playwright opens that one the same way.
   clipboardKept: [
-    async ({ browser }, use, testInfo) => {
-      if (usesSystemClipboard(testInfo.file)) {
-        await use(undefined)
-        return
-      }
+    async ({ browser, focusLosses }, use, testInfo) => {
       const spec = basename(testInfo.file)
+      const system = usesSystemClipboard(testInfo.file)
       const open = browser.newContext.bind(browser)
       browser.newContext = async (options) => {
-        refuseClipboardGrant(spec, options?.permissions)
+        if (!system) refuseClipboardGrant(spec, options?.permissions)
         const context = await open(options)
-        await keepClipboardInPage(context, spec)
+        if (focusLosses) await watchFocusIn(context, focusLosses)
+        if (!system) await keepClipboardInPage(context, spec)
         return context
       }
       try {

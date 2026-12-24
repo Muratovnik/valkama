@@ -251,6 +251,7 @@ const {
   reorder,
   rescope,
   resume,
+  returns,
   select,
   tabs,
   turnCard,
@@ -579,6 +580,7 @@ const { resumeScope } = usePlatformEntryRestore({
           :active="active"
           :layout="layout"
           :active-group="activeGroup"
+          :returns="returns"
           :prepare-compact="(focused) => alignWorkspace(() => keepFocusedTab(focused()))"
           @select="select"
           @close="close"
