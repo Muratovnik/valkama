@@ -1778,7 +1778,13 @@ goes on afterwards, its next end or silence owes a new one.
 `transcripts.sweep(conn)`, run from a long-lived process, makes every owed copy
 whatever its size. A source that no longer exists ends the debt with a
 `transcript_archived` row whose `archive_path` is empty and whose `reason` is
-`source-missing`. If the copy for that end is already in place because the
+`source-missing`. There is one such row per loss: a later end of the same
+transcript adds none while there is still no file, and once the file is there the
+copy is owed again, also for a row written earlier. A Codex rollout that Codex
+compressed to `<name>.zst` is found beside its reported path, and its copy holds
+the decompressed bytes; a damaged one stays owed. A subagent that no event gave a
+type or a `subagent_start` is the client's internal run, which writes no
+transcript: its stop owes a copy only while such a file is there. If the copy for that end is already in place because the
 hook renamed it but could not append the row, and its content matches its name,
 the sweep records that file instead. A source that cannot be read stays owed.
 The start-up of `serve` and the MCP server starts the sweep after the spool

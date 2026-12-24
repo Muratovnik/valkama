@@ -23,6 +23,7 @@ import threading
 import time
 import unittest
 from collections.abc import Callable
+from compression import zstd
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -388,6 +389,70 @@ class HookArchiveTests(ArchiveCase):
         )
         self.assertEqual([], transcripts.pending(self.conn))
 
+    def test_a_rollout_compressed_before_its_copy_is_archived_decompressed(self) -> None:
+        data = synthetic(200)
+        source = self.transcript(f"rollout-2026-01-01T10-00-00-{SESSION}.jsonl", data)
+        with mock.patch.object(transcripts, "HOOK_MAX_BYTES", 1):
+            self.deliver("session-end", transcript_path=source)
+        with open(source + ".zst", "wb") as out:
+            out.write(zstd.compress(data))
+        os.remove(source)
+
+        self.assertEqual(transcripts.SweepResult(archived=1), self.sweep())
+        (row,) = self.rows()
+        self.assertEqual((source, sha(data)), (row["transcript_path"], row["archive_sha256"]))
+        self.assertEqual(data, self.read_copy(row["archive_path"]))
+        self.assertEqual([], transcripts.pending(self.conn))
+
+    def test_a_loss_is_said_once_and_a_file_that_is_there_again_is_copied(self) -> None:
+        source = os.path.join(self.client, f"rollout-2026-01-01T10-00-00-{SESSION}.jsonl")
+        self.deliver("session-end", transcript_path=source)
+        self.assertEqual(1, self.sweep().missing)
+        self.deliver("session-end", transcript_path=source)
+        self.assertEqual([], transcripts.pending(self.conn))
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+        self.assertEqual(1, len(self.rows()))
+
+        data = synthetic(3)
+        with open(source + ".zst", "wb") as out:
+            out.write(zstd.compress(data))
+        self.assertEqual(transcripts.SweepResult(archived=1), self.sweep())
+        self.assertEqual(data, self.read_copy(self.rows()[-1]["archive_path"]))
+        self.assertEqual(transcripts.SweepResult(), self.sweep())
+
+        os.remove(source + ".zst")
+        self.deliver("session-end", transcript_path=source)
+        self.assertEqual(1, self.sweep().missing)
+        self.assertEqual(3, len(self.rows()))
+
+    def test_a_damaged_compressed_rollout_stays_owed(self) -> None:
+        source = os.path.join(self.client, f"rollout-2026-01-01T10-00-00-{SESSION}.jsonl")
+        with open(source + ".zst", "wb") as out:
+            out.write(zstd.compress(synthetic(50))[:-4])
+        self.deliver("session-end", transcript_path=source)
+        self.assertEqual(transcripts.SweepResult(unreadable=1), self.sweep())
+        self.assertEqual(1, len(transcripts.pending(self.conn)))
+        self.assertEqual([], self.files())
+
+    def test_only_a_subagent_with_a_type_or_a_start_can_lose_its_transcript(self) -> None:
+        def stop(agent: str, **fields: str) -> None:
+            path = os.path.join(self.client, f"agent-{agent}.jsonl")
+            self.deliver("subagent-stop", agent_id=agent, agent_transcript_path=path, **fields)
+
+        stop("internal")
+        stop("typed", agent_type="worker")
+        self.deliver("subagent-start", agent_id="started")
+        stop("started")
+        self.assertEqual(
+            ["typed", "started"], [owed.agent_id for owed in transcripts.pending(self.conn)]
+        )
+        self.assertEqual(2, self.sweep().missing)
+        self.assertEqual(["typed", "started"], [row["agent_id"] for row in self.rows()])
+
+        # An internal run that did leave a file is copied like any other.
+        self.transcript("agent-internal.jsonl", synthetic(2))
+        self.assertEqual(transcripts.SweepResult(archived=1), self.sweep())
+
     def test_an_unreadable_source_stays_owed(self) -> None:
         source = self.transcript("session.jsonl", synthetic(3))
         with mock.patch("builtins.open", side_effect=PermissionError("held")):
@@ -621,6 +686,14 @@ class OutgrownCopyTests(OutgrownCopyCase):
         self.assertEqual((self.short, transcripts.REPLACED), (gone["archive_path"], gone["reason"]))
         self.assertEqual(transcripts.SweepResult(), self.sweep())
         self.assertEqual(2, len(self.rows()))
+
+    def test_a_transcript_compressed_after_it_grew_still_replaces_the_short_copy(self) -> None:
+        with open(self.source + ".zst", "wb") as out:
+            out.write(zstd.compress(self.whole))
+        os.remove(self.source)
+        self.age(self.source + ".zst", transcripts.SETTLED_SECONDS + 60)
+        self.assertEqual(transcripts.SweepResult(replaced=1), self.sweep())
+        self.assertEqual([self.whole], self.copies())
 
     def test_a_transcript_written_a_moment_ago_is_left_to_settle(self) -> None:
         self.write(self.whole, settled=False)
