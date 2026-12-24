@@ -715,6 +715,51 @@ class Release32MigrationTests(unittest.TestCase):
                 [tuple(row) for row in rows],
             )
 
+    def test_an_event_a_second_after_its_mark_is_kept_when_one_call_wrote_both(self) -> None:
+        # The former writer stamped the mark in Python and SQLite stamped the event
+        # after it, so a second boundary between them leaves this pair.
+        path = self.discussion_store()
+        mark = "2030-03-04T10:01:00.999999Z"
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            conn.execute("UPDATE work_item_comments SET resolved_at=? WHERE id=11", (mark,))
+            conn.execute(
+                "UPDATE work_item_events SET created_at='2030-03-04T10:01:01Z' WHERE detail='11'"
+            )
+            conn.commit()
+        foreign = path + "-foreign"
+        shutil.copyfile(path, foreign)
+        report = store.migrate_release_3_2(path)
+        self.assertEqual(2, report["steps"][-1]["result"]["marks"])
+        with store.read_only(path) as conn:
+            self.assertEqual(
+                [("Lee", mark, 8)],
+                [
+                    tuple(row)
+                    for row in conn.execute(
+                        "SELECT author,created_at,call_id FROM work_item_events"
+                        " WHERE detail='11: Final: keep'"
+                    )
+                ],
+            )
+        # The same pair a microsecond apart, of two calls and of none.
+        for marked, logged in ((8, 7), (None, None)):
+            with self.subTest(marked=marked, logged=logged):
+                candidate = f"{foreign}-{logged}"
+                shutil.copyfile(foreign, candidate)
+                with contextlib.closing(sqlite3.connect(candidate)) as conn:
+                    conn.execute(
+                        "UPDATE work_item_comments SET resolved_call_id=? WHERE id=11", (marked,)
+                    )
+                    conn.execute(
+                        "UPDATE work_item_events SET call_id=? WHERE detail='11'", (logged,)
+                    )
+                    conn.commit()
+                with self.assertRaisesRegex(
+                    store_steps.RunFailedError,
+                    r"comment 11 contradicts discussion event \d+: .*time",
+                ):
+                    store.migrate_release_3_2(candidate)
+
     def test_schema_34_conflicts_roll_back_without_reassigning_decisions(self) -> None:
         path = self.discussion_store()
         for change in (
@@ -724,7 +769,11 @@ class Release32MigrationTests(unittest.TestCase):
             "detail='11: Final: keep '",
             "detail='11: Final:' || char(10) || 'keep'",
             "call_id=7",
-            "created_at='2030-03-04T10:01:01Z'",
+            "created_at='2030-03-04T10:01:01Z', call_id=7",
+            "created_at='2030-03-04T10:01:01Z', call_id=NULL",
+            "created_at='2030-03-04T10:01:01Z', author='Rae'",
+            "created_at='2030-03-04T10:01:01.000001Z'",
+            "created_at='2030-03-04T10:00:59Z'",
             "created_at='2030-03-04T10:01:00.000123Z'",
             "action='comment_reopened'",
             "detail='14'",
@@ -745,6 +794,7 @@ class Release32MigrationTests(unittest.TestCase):
                 with self.assertRaises(store_steps.RunFailedError) as failed:
                     store.migrate_release_3_2(candidate)
                 self.assertEqual(["discussion-history"], failed.exception.report["failed"])
+                self.assertIn("nothing changed", failed.exception.report["steps"][-1]["error"])
                 with store.read_only(candidate) as conn:
                     self.assertEqual(before, store.store_backups.logical_identity(conn))
 

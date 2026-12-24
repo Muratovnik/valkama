@@ -8,6 +8,14 @@ from .. import store_shape, store_steps, utc
 from ..schema_script import execute_script
 from . import event_detail, store, words
 
+#: What the person who ran the migration does next. The report is all they see.
+_WHAT_TO_DO = (
+    "The store was left at its earlier schema with nothing changed. Keep using the build that"
+    " wrote it, and do not edit the history to make it fit. Look at the comment and the event"
+    " in a copy, or report the problem with this message: see 'When discussion history does"
+    " not match' in docs/guides/store-upgrades.md"
+)
+
 
 def _needed(conn: sqlite3.Connection, _context: store_steps.Context) -> bool:
     columns = store_shape.thread_columns(conn)
@@ -54,6 +62,44 @@ def _active(events: list[tuple]) -> dict[int, int]:
     return current
 
 
+def _conflicts(mark: tuple, event: tuple) -> list[str]:
+    """What keeps the mark and the last decision event of its thread from being one write.
+
+    The mark used Python's microsecond clock and, after it in the same transaction,
+    SQLite stamped the event with its own whole second, so the event may name a later
+    second. Each write call has one row of its own and commits once: a shared call id
+    proves one transaction whatever the second. A write outside a call left none, and
+    there only the same second is accepted. Nearness in time never decides.
+    """
+
+    item, decision, by, at, call = mark
+    _, _, owner, detail, author, created, source = event
+    named = event_detail.event_parts(detail)[1]
+    found = [
+        name
+        for name, differs in (
+            ("card", owner != item),
+            ("author", author != by),
+            ("call", source != call),
+            ("decision text", named not in ("", decision)),
+        )
+        if differs
+    ]
+    instant = utc.parse(at)
+    second = utc.seconds(instant)
+    later = call is not None and source == call and _whole_second(created) and created > second
+    if at not in (second, utc.microseconds(instant)) or not (created in (at, second) or later):
+        found.append("time")
+    return found
+
+
+def _whole_second(text: str) -> bool:
+    try:
+        return utc.seconds(utc.parse_seconds(text)) == text
+    except ValueError:
+        return False
+
+
 def _preserve(conn: sqlite3.Connection, events: list[tuple]) -> dict[str, int]:
     current = _active(events)
     changes = []
@@ -68,21 +114,16 @@ def _preserve(conn: sqlite3.Connection, events: list[tuple]) -> dict[str, int]:
         position = current.pop(root, None)
         if position is None or not at or not by or reply is not None or question is not None:
             raise store_steps.UnmetError(f"unmatched discussion mark on comment {root}")
-        event, action, owner, detail, author, created, source = events[position]
-        # The comment used the microsecond clock. SQLite recorded only the whole
-        # second of the event. Never use proximity to choose between two decisions.
+        event, action, owner, detail, author, _, source = events[position]
         _decision(decision, root)
         try:
-            instant = utc.parse(at)
+            conflicts = _conflicts((item, decision, by, at, call), events[position])
         except ValueError as exc:
             raise store_steps.UnmetError(f"invalid time on comment {root}") from exc
-        if (
-            (owner, author, source) != (item, by, call)
-            or at not in (utc.seconds(instant), utc.microseconds(instant))
-            or created not in (at, utc.seconds(instant))
-            or event_detail.event_parts(detail)[1] not in ("", decision)
-        ):
-            raise store_steps.UnmetError(f"comment {root} contradicts discussion event {event}")
+        if conflicts:
+            raise store_steps.UnmetError(
+                f"comment {root} contradicts discussion event {event}: {', '.join(conflicts)}"
+            )
         if decision and not event_detail.event_parts(detail)[1]:
             detail = f"{root}: {decision}"
             filled += 1
@@ -98,7 +139,10 @@ def _preserve(conn: sqlite3.Connection, events: list[tuple]) -> dict[str, int]:
 
 def _retire(conn: sqlite3.Connection, _context: store_steps.Context) -> dict[str, int]:
     events = _events(conn)
-    counts = _preserve(conn, events)
+    try:
+        counts = _preserve(conn, events)
+    except store_steps.UnmetError as error:
+        raise store_steps.UnmetError(f"{error}. {_WHAT_TO_DO}") from error
     conn.execute(
         "UPDATE work_item_search_rows SET stale=1 WHERE work_item_id IN"
         " (SELECT work_item_id FROM work_item_comments WHERE resolution != '')"

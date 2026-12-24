@@ -66,17 +66,28 @@ replays changes by event id, preserving previous decisions and withdrawals.
 For each current mark it verifies the root, item, author, call, time and text.
 It restores a missing decision from the matching mark. The event time must
 match the mark exactly or equal its UTC time with fractional seconds dropped.
-In the latter case the event inherits the mark's full precision. The report
-counts `events`, `marks` and `decisions_filled`. After the upgrade, search the
-card's History for a decision.
+Earlier builds stamped the mark first and the event a moment later, so a mark at
+`12:00:00.999999Z` can stand beside an event at `12:00:01Z`. A later whole
+second is accepted only when both records name the same write call, which proves
+that one transaction wrote them. The event inherits the mark's full precision.
+The report counts `events`, `marks` and `decisions_filled`. After the upgrade,
+search the card's History for a decision.
 
-Any mismatch stops the migration and rolls back the transaction. In earlier
-builds, Python recorded the mark's time and SQLite separately recorded the
-event's time. The second could change between those writes. A mark at
-`12:00:00.999999Z` and an event at `12:00:01Z`
-therefore stop the upgrade even if the other fields agree. Keep the original
-store and snapshot. Use the comment and event IDs in the error to investigate
-on a copy. Do not select the nearest event or edit the history to make it fit.
+#### When discussion history does not match
+
+Any other mismatch stops the migration and rolls back the transaction, so the
+store stays at its earlier schema. The error in the report names the comment, the
+event and what differs: the card, author, call, time or decision text. Nearness
+in time never decides.
+
+1. Go on working with the build that created the store. Keep the store and the
+   `pre3.2` snapshot.
+2. Make a copy with `valkama migrate 3.2 --dry-run --into DIRECTORY` and look at
+   the two records there with any SQLite viewer: the comment in
+   `work_item_comments` (`resolved_at`, `resolved_by`, `resolution`,
+   `resolved_call_id`) and the event in `work_item_events`.
+3. Report the problem with the error text. Leave out the decision text if it is
+   private. Do not select the nearest event or edit the history to make it fit.
 
 To go back, [restore the `pre3.2` snapshot](#restoring-a-snapshot)
 and pin the build that created the original store with
