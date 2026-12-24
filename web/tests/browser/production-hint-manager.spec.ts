@@ -6,7 +6,8 @@
  * with no frame between neighbours without a hint. A hint the pointer raised can be entered and
  * stays; off it, it goes a moment later. Escape closes the hint and nothing else: over a hint in
  * the item drawer it once closed the drawer as well. A press closes it, and resting on what was
- * pressed brings none back while another part or another element asks again. A scroll closes it,
+ * pressed brings none back while another part or another element asks again, once the pointer
+ * moves: what the page puts under it in answer to a press shows none. A scroll closes it,
  * and the end of the scroll asks again for what the resting pointer is on. Focus a key brings
  * shows the hint at once, focus a press brings shows none, and a finger shows none.
  */
@@ -222,6 +223,29 @@ test('a press closes the hint; another part of the day and another day ask again
   await page.mouse.move(next.x, next.y, { steps: 4 })
   const elsewhere = await settledHint(page)
   expect(elsewhere.text, 'another day').not.toBe(before.text)
+})
+
+test('what a press puts under the resting pointer shows no hint until the pointer moves', async ({
+  page,
+}) => {
+  const { number, quiet } = await drawerAt(page)
+  const at = middleOf(await boxOf(number))
+  // The page answers the press by drawing something else there, as opening a question does.
+  await number.evaluate(
+    (node, shift) => {
+      const move = () => (node.style.translate = `${shift.x}px ${shift.y}px`)
+      document.addEventListener('click', move, { once: true })
+    },
+    { x: quiet.x - at.x, y: quiet.y - at.y },
+  )
+  await page.mouse.click(quiet.x, quiet.y)
+  await expect
+    .poll(() => number.evaluate((node) => node.matches(':hover')), 'under the pointer')
+    .toBe(true)
+  await pastTheDelay(page)
+  await expect(hint(page)).toHaveCount(0)
+  await page.mouse.move(quiet.x + 2, quiet.y)
+  await expect(hint(page)).toHaveCount(1)
 })
 
 test('a scroll closes the hint, and its end asks again for what the resting pointer is on', async ({

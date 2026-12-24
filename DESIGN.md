@@ -1456,7 +1456,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   in, a cut text's whole words as well; at once it is already there, with no animation, as
   the reference's card is, and under a preference for reduced motion nothing fades. Enter,
   Space and Escape bring none: the focus the page moves in answer, into what they opened or back from what they
-  closed, is the page's, and its hint would hold up the next Escape. It goes with a press,
+  closed, is the page's, and its hint would hold up the next Escape. It goes with a press, and
+  what the page then puts under the pointer brings none until the pointer moves or the wheel
+  turns: a question opened from a list had its cut title laid over it at once. It goes with
   a scroll, whose end asks again for what the pointer rests on, and the pointer leaving: a
   hint the pointer raised can be entered and stays while the pointer is on it, going a
   moment after the pointer leaves both. A chart's step keeps its hint, with the new figures,
