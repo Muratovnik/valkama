@@ -11,10 +11,7 @@ export const alertMessages = {
       retryLanguage: 'Try the app’s language again',
       enabled: 'Show Valkama notifications',
       enabledHint:
-        'Applies to this Valkama installation. Turning notifications off keeps your event choices.',
-      // What the switch does not show: where a notification reaches, and what a click on it does.
-      enabledDetail:
-        'Windows can show notifications for the selected events even when Valkama is closed. Clicking a work item notification opens its card.',
+        'They come even when the Valkama window is closed. Clicking one about a task opens its card. Turning them off keeps your event choices.',
       on: 'On',
       off: 'Off',
       events: 'Events',
@@ -108,9 +105,7 @@ export const alertMessages = {
       retryLanguage: 'Сменить ещё раз',
       enabled: 'Показывать оповещения Valkama',
       enabledHint:
-        'Для этой установки Valkama. При выключении оповещений список событий сохранится.',
-      enabledDetail:
-        'Windows может показывать оповещения о выбранных событиях даже при закрытом окне Valkama. Клик по оповещению о задаче открывает её карточку.',
+        'Приходят и при закрытом окне Valkama. Клик по оповещению о задаче открывает её карточку. При выключении выбор событий сохранится.',
       on: 'Включено',
       off: 'Выключено',
       events: 'События',

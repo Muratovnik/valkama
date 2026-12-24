@@ -6018,7 +6018,9 @@ client is unknown or unavailable. A fixed client or a custom command explains wh
 it changes beside that family. The list omits unsupported and uninstalled clients.
 A chosen client that becomes unavailable stays visible with the consequence beside it.
 The Windows notifications switch covers every selected event, including launch
-failures and quota warnings. Turning it off keeps the selected events. The tab also
+failures and quota warnings. Turning it off keeps the selected events. Its row says that a
+notification comes with the window closed too and what a click on it does: a hint of the switch
+lay over the row's own name. The tab also
 shows how much text a notification reveals, readiness and a trial that sends a real
 notification. The quota switch names Anthropic as the recipient, the Claude Code
 sign-in it uses and the usual request intervals before the reader turns it on.

@@ -99,10 +99,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'the whole account of the rows, work on no value by name among them, and the column and way they are sorted, where the line says only how many values spent in the period and before it; while its own words are cut, they come first, whole',
   ],
   [
-    `pages/settings/components/SettingsAlerts.vue <ToggleSwitch> v-tooltip.detail="t('alerts.enabledDetail')"`,
-    'that a notification comes with the window closed too, and that a click on it opens the card; it stood as a paragraph over the group',
-  ],
-  [
     `pages/settings/components/SettingsKindColors.vue <input> v-tooltip.detail="t('settings.kindColors.kept')"`,
     'where a chosen colour is kept, which the swatch does not say; it stood as a paragraph over the group',
   ],
