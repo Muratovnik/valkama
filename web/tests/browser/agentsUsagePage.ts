@@ -9,8 +9,9 @@ import type { ItemUsage, SessionUsage } from '@/shared/api/planningUsageApi.ts'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
+import { agentsUsageExample, SECOND_SESSION } from '../fixtures/agentsUsageExample.ts'
 import { PARENT_SESSION, sessionUsage, usageAnswer } from '../fixtures/usage.ts'
+import { namedSession } from '../support/sessionNames.ts'
 import { installBackend } from './backend.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 
@@ -57,6 +58,12 @@ export function usageWithExcluded(excluded: typeof LEFT_OUT) {
   return { item, session: { ...session, excluded, runs: [{ ...main, excluded }, ...subagents] } }
 }
 
+/** What the sessions of the example go by, in its order. */
+export const PARENTS = [
+  namedSession(PARENT_SESSION, { title: 'Export session' }),
+  namedSession(SECOND_SESSION, { title: 'Checks session' }),
+]
+
 /** The one agent the record names, the same run the read counts first. */
 const named = {
   agent_id: 'agent00000000000',
@@ -77,7 +84,10 @@ export async function serve(
   session: SessionUsage | SessionUsage[] = sessionUsage(),
   endedAt = named.ended_at,
 ) {
-  await installBackend(page, { agents: () => [{ ...named, ended_at: endedAt }] })
+  await installBackend(page, {
+    agents: () => [{ ...named, ended_at: endedAt }],
+    sessionNames: PARENTS,
+  })
   await page.route('**/api/planning/work-item/usage?*', (route) =>
     item
       ? route.fulfill({ contentType: 'application/json', body: JSON.stringify(usageAnswer(item)) })

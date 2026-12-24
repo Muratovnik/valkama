@@ -145,8 +145,8 @@ for (const locale of ['en', 'ru'] as const) {
     await expect(inboxTab(section, 'answer')).toHaveText(/ 2$/u)
     await expect(line).toHaveCSS('clip-path', 'inset(50%)')
     const gap = await below()
-    // Nothing stands between the tabs and the first question, seen or not.
-    expect(gap).toBeLessThanOrEqual(16)
+    // Nothing stands between the tabs and the first question but the inset of the list's ground.
+    expect(gap).toBeLessThanOrEqual(20)
     requests.settle(id(1), { status: 'answered', answers: { f0: 'move' }, answered_by: 'user' })
     await page.clock.runFor(POLL)
     await expect(status).toHaveText(locale === 'ru' ? 'Ждут ответа: 1' : 'Waiting for an answer: 1')
@@ -158,7 +158,7 @@ for (const locale of ['en', 'ru'] as const) {
   })
 
   for (const width of [1280, 390] as const) {
-    test(`the count and both steps stand on one line and keep their place as a number grows, ${locale} at ${width}`, async ({
+    test(`the count and both steps stand on one line, and the steps keep their place as a number grows, ${locale} at ${width}`, async ({
       page,
     }) => {
       const { group, count, place, up, down, words, requests } = await openList(
@@ -174,12 +174,11 @@ for (const locale of ['en', 'ru'] as const) {
       // One line: the words on one, and the three on the axis of that line.
       expect(await lines(place)).toBe(1)
       expect(spread(await middles([count, up, down]))).toBeLessThan(1)
-      const where = async () => ({
-        group: await box(group),
-        up: await box(up),
-        down: await box(down),
-        count: await box(count),
-      })
+      // The count grows away from the steps, which stay under the pointer that walks them.
+      const where = async () => {
+        const [whole, first, second] = [await box(group), await box(up), await box(down)]
+        return { up: first, down: second, end: whole.x + whole.width }
+      }
       const before = await where()
       // N gains a digit.
       await down.press('End')

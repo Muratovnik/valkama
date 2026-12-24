@@ -25,7 +25,7 @@ const ROOT = { id: workItem.work_item_id, reference: workItemRef.reference, titl
 const LONG_HOLDER =
   'release-coordinator-operator-with-an-unusually-long-name (session 0195f3a2-7c1e-7d4b-9a10-5c2e8f1b6d3a)'
 /** The holder as the row names it: the whole name, and the first 13 characters of the session. */
-const LONG_HOLDER_WHOLE = 'release-coordinator-operator-with-an-unusually-long-name · 0195f3a2-7c1e'
+const LONG_HOLDER_WHOLE = 'release-coordinator-operator-with-an-unusually-long-name'
 
 const members = [
   mapMember('MAIN-998', 'active', workItemRef.reference, {

@@ -4,7 +4,7 @@ import { shot } from './boardPage.ts'
 import { conversations, openFirstConversation } from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
 import { inSightClear } from './heldWrite.ts'
-import { openCard } from './openSessionPage.ts'
+import { nameIn, openCard } from './openSessionPage.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
@@ -133,7 +133,7 @@ test('a tab resumes its branch and an explicit holder link restores parent messa
   const panel = await openFirstConversation(page, setup)
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
   const card = tabs.getByRole('tab', { name: /MAIN-264/u })
-  const reader = tabs.getByRole('tab', { name: /6f1c2a8e/u })
+  const reader = tabs.getByRole('tab', { name: /Review notes/u })
   const feed = panel.getByRole('region', { name: setup.feed, exact: true })
   await feed.getByRole('button', { name: setup.child }).click()
   await expect(feed).toContainText('Fictional child response')
@@ -141,7 +141,7 @@ test('a tab resumes its branch and an explicit holder link restores parent messa
   await reader.click()
   await expect(feed).toContainText('Fictional child response')
   await card.click()
-  await page.locator('.card-holder').getByRole('button', { name: setup.read }).click()
+  await nameIn(page.locator('.drawer .card-holder')).click()
   await expect(feed).toContainText('Which check failed?')
   await expect(feed).not.toContainText('Fictional child response')
   await expect(reader).toHaveAttribute('aria-selected', 'true')

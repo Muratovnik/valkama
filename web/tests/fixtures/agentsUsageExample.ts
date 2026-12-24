@@ -32,7 +32,7 @@ function sumSpend(...parts: readonly Spend[]): Spend {
   }
 }
 
-const SECOND_SESSION = '8a546cc1-1000-4000-8000-000000000022'
+export const SECOND_SESSION = '8a546cc1-1000-4000-8000-000000000022'
 const at = (seconds: number) => new Date(Date.UTC(2026, 7, 13, 8, 0, seconds)).toISOString()
 const forModel = (model: string, agent: AgentSpend) => ({
   ...sumSpend(agent),

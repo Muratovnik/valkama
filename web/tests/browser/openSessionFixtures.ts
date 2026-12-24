@@ -2,28 +2,15 @@
  * A card with every kind of holder a click can or cannot reach, and the plan the server
  * would answer for each: the record's words are the same ones its real read carries.
  */
-import type { Locator } from '@playwright/test'
-
 import { namedSession } from '../support/sessionNames.ts'
 import { identity } from './planningFixtures.ts'
-
-/**
- * What a session button says beside its name, in order: whose session it is, by its client's
- * sign as a tile draws the executor, that the session runs and that a setting chose the place,
- * each a glyph named for a reader rather than words on the line. The place is in the button's
- * name and hint.
- */
-export const markNames = (button: Locator) =>
-  button
-    .locator('.open-action-mark')
-    .evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label') ?? ''))
 
 const session = (end: number) => `6f1c2a8e-0000-4000-8000-${String(end).padStart(12, '0')}`
 
 export const IN_VSCODE = session(1)
 export const IN_DESKTOP = session(2)
 export const IN_TERMINAL = session(3)
-const LOST = session(4)
+export const LOST = session(4)
 const NO_WINDOW = session(5)
 const FIRST_OPEN = session(6)
 const NO_FOLDER = session(7)
@@ -31,6 +18,23 @@ export const CRASHED = session(8)
 
 /** What the server calls that session, for the browser backend's `sessionNames`. */
 export const reviewNotes = namedSession(IN_VSCODE, { title: 'Review notes' })
+
+/** A title too long for a phone's line. */
+export const longTitle = namedSession(IN_VSCODE, {
+  title: 'Review notes of a-module-with-a-name-long-enough-to-run-out-of-a-phone, then file them',
+})
+
+/** The names of every session the cards below hold; `first` is the one the holder goes by. */
+export const heldSessions = (first = reviewNotes) => [
+  first,
+  namedSession(IN_DESKTOP, { title: 'First draft' }),
+  namedSession(IN_TERMINAL, { title: 'Terminal run' }),
+  namedSession(LOST, { title: 'Lost work' }),
+  namedSession(NO_WINDOW, { title: 'Night attempt' }),
+  namedSession(FIRST_OPEN, { title: 'Codex pass', client: 'codex' }),
+  namedSession(NO_FOLDER, { title: 'Moved folder' }),
+  namedSession(CRASHED, { title: 'Long silence' }),
+]
 
 /** A session the dialog's route names, which the browser backend knows and no item holds. */
 export const UNLINKED_SESSION = '99999999-8888-4777-8666-555555555555'

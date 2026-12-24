@@ -16,6 +16,7 @@ import type { Locator } from '@playwright/test'
 
 import { EVERY, openGroups, refuse, REFUSED, WAITING, WORDS } from './questionGroupsPage.ts'
 import { test } from './test.ts'
+import { putOffPress } from './untilChoice.ts'
 
 const CASES = [
   { width: 1280, locale: 'en' },
@@ -104,7 +105,7 @@ for (const { width, locale } of CASES) {
     await show('By a day')
     await byDay.answer(words.later).click()
     await byDay.one.getByLabel(words.day).fill('2099-03-01')
-    await byDay.answer(words.putOff).click()
+    await putOffPress(byDay.one).click()
 
     const byCard = group('By a card')
     await show('By a card')
@@ -113,7 +114,7 @@ for (const { width, locale } of CASES) {
     await combo.click()
     await combo.pressSequentially('tray')
     await page.getByRole('option').first().click()
-    await byCard.answer(words.putOff).click()
+    await putOffPress(byCard.one).click()
 
     await expect
       .poll(() => requests.writes.map((write) => write.body.answers))
@@ -135,7 +136,7 @@ for (const { width, locale } of CASES) {
     // The refusal's list stands over the answers, what closes and what waits on it, focus on what
     // it says, and the asking again.
     await expect(listed.locator('[data-cancel-part="closes"]')).toContainText(
-      'MAIN-314 Accepted work under the goal · codex · 71aa0000',
+      'MAIN-314 Accepted work under the goal · codex',
     )
     await expect(listed.locator('[data-cancel-part="waiting"]')).toContainText('MAIN-315')
     await expect(listed.getByRole('alert')).toBeFocused()
@@ -186,11 +187,15 @@ for (const locale of ['en', 'ru'] as const) {
     await expect(listed.getByRole('alert')).toBeFocused()
     const asked = one.getByRole('alert').filter({ hasText: words.impact(1) })
     await expect(asked).toBeVisible()
-    // The record scrolled the list to bring its answers into view, so there is room back up.
-    const scroller = page.locator('.request-reader')
-    expect(await scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    // The answers stand at the foot of the section, so what is over them has room to scroll.
+    const reader = page.locator('.request-reader')
+    expect(
+      await reader.evaluate(({ clientHeight, scrollHeight, scrollTop }) => {
+        return scrollHeight - clientHeight - scrollTop
+      }),
+    ).toBeGreaterThan(60)
 
-    await page.mouse.wheel(0, -60)
+    await page.mouse.wheel(0, 60)
     await expect(asked).toHaveCount(0)
     expect(requests.writes).toHaveLength(0)
   })

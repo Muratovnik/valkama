@@ -119,7 +119,7 @@ export function previewSurface() {
 
 /**
  * The agent's claim and title of `agent`, after a word of `letters` letters: across a run of
- * them, a holder's session start and each reference in a title meet the end of a line at every
+ * them, an identifier in a holder's name and each reference in a title meet the end of a line at every
  * point of their width, whatever the font's measures, so one of them is where a line would cut
  * it if a line could.
  */
@@ -129,7 +129,7 @@ const shifted = (letters: number): WorkItemPreviewSubject => {
     reference: `MAIN-${1500 + letters}`,
     item: boardItem(1500 + letters, 'dev', {
       title: `${word} продолжение MAIN-1201, затем MAIN-1202`,
-      claim_ref: `${word} claude agent a1b2c3d4e5f60718a (session 7c0ffee1-3e5a-4a1b-9c2d-0123456789ab)`,
+      claim_ref: `${word} claude a1b2c3d4e5f60718a of the nightly index rebuild (session 7c0ffee1-3e5a-4a1b-9c2d-0123456789ab)`,
       claim_state: 'live',
       checklist: steps(2, 3),
       updated_at: at(11, 18, 21, 45),

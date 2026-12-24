@@ -121,14 +121,15 @@ async function expectName(page: Page, name: string | RegExp, tabbed = false) {
 const id = (tail: number) => `00000000-0000-4000-8000-${String(tail).padStart(12, '0')}`
 
 for (const viewport of [
-  { width: 1440, height: 900 },
-  { width: 390, height: 844 },
+  { width: 1440, height: 900, listed: 1 },
+  // A phone shows the question alone, its list a press away.
+  { width: 390, height: 844, listed: 0 },
 ])
   test.describe(`at ${viewport.width}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.setViewportSize(viewport)
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
     })
 
     test('the board and the list', async ({ page }, info) => {
@@ -173,7 +174,7 @@ for (const viewport of [
       await page.keyboard.press('Escape')
       const section = await firstOnShow(await openRequests(page))
       await expect(section.locator('.request-title')).toBeVisible()
-      await expectScale(page, info, 'the questions', 1)
+      await expectScale(page, info, 'the questions', viewport.listed)
       await expectName(page, /^Как/u)
     })
 

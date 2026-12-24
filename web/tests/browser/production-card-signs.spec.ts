@@ -1,13 +1,11 @@
 /**
- * The signs of the card's facts that name another thing by what it is, measured in the built
- * app: the parent by its own kind, and the holder's session by its client, each at the size it
- * is drawn at and on the middle of its words' capitals (`production-card-alignment.spec.ts`
- * holds the rest of the head).
+ * The sign of the card's fact that names another item by what it is, measured in the built app:
+ * the parent by its own kind, at the size it is drawn at and on the middle of its words' capitals
+ * (`production-card-alignment.spec.ts` holds the rest of the head).
  */
 import { expect } from '@playwright/test'
 
 import { alignmentGaps, measure, openCard } from './cardHeadPage.ts'
-import { openCard as openSessionCard } from './openSessionPage.ts'
 import { test } from './test.ts'
 
 /**
@@ -62,74 +60,4 @@ for (const locale of ['ru', 'en'] as const) {
       })
     }
   }
-}
-
-/**
- * The executor in the holder's row is drawn by its client's sign, as a tile draws it, at the
- * size it is drawn at and on the middle of the name's capitals; the place its session opens in
- * is in what a press does, the button's name and hint. VS Code's mark stood there, a second
- * sign for the executor a tile draws as Claude.
- */
-for (const locale of ['ru', 'en'] as const) {
-  for (const width of [1280, 390]) {
-    test(`the holder's sign is its client's, ${locale} at ${width}px`, async ({ page }) => {
-      const drawer = await openCard(page, locale, width, { held: true })
-      const button = drawer.locator('.card-holder-value button.open-action')
-      await expect(button.locator('[data-mark="client"]')).toHaveAttribute(
-        'aria-label',
-        'Claude Code',
-      )
-      await expect(button.locator('[data-mark="place"]')).toHaveCount(0)
-      await expect(button).toHaveAttribute('aria-label', /VS Code/u)
-      const glyph = button.locator('[data-mark="client"] svg')
-      await expect(glyph).toHaveClass(/lucide-asterisk/u)
-      const size = await glyph.evaluate((element) => {
-        const { width: across, height } = element.getBoundingClientRect()
-        return { across, height, declared: Number(element.getAttribute('width')) }
-      })
-      expect(size.declared).toBe(14)
-      expect(size.across, 'the sign is as wide as it is drawn').toBeCloseTo(size.declared, 1)
-      expect(size.height, 'the sign is as tall as it is drawn').toBeCloseTo(size.declared, 1)
-      const line = await measure(page, {
-        root: '.drawer .card-holder-value',
-        texts: { name: '.open-action-name' },
-        marks: { sign: '[data-mark="client"] svg' },
-      })
-      console.info(`holder ${locale} ${width}px`, JSON.stringify(line))
-      for (const { gap, label, room } of alignmentGaps(line, [['sign', 'name']]))
-        expect(gap, label).toBeLessThanOrEqual(room)
-    })
-  }
-}
-
-// A full action can take two lines. Its marks belong on the first, not on a line of their own.
-for (const [locale, agents, action, name] of [
-  ['ru', 'Агенты 3', 'Открыть родительскую сессию', 'Открыть родительскую сессию в VS Code'],
-  ['en', 'Agents 3', 'Open the parent session', 'Open the parent session in VS Code'],
-] as const) {
-  test(`the parent session’s signs stay with the action in ${locale}`, async ({ page }) => {
-    await openSessionCard(page, { locale, width: 320 })
-    await page.getByRole('tab', { name: agents, exact: true }).click()
-    const command = page.getByRole('button', { name, exact: true })
-    await expect(command).toHaveText(action)
-    const button = `button[aria-label="${name}"]`
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 844 })
-      await expect(command).toBeVisible()
-      const line = await measure(page, {
-        root: 'body',
-        texts: { label: button },
-        marks: {
-          client: `${button} [data-mark="client"] svg`,
-          state: `${button} [data-mark="live"] svg`,
-        },
-      })
-      expect(line.texts.label?.text).toBe(action)
-      for (const { gap, label, room } of alignmentGaps(line, [
-        ['client', 'label'],
-        ['state', 'label'],
-      ]))
-        expect(gap, `${width} px: ${label}`).toBeLessThanOrEqual(room)
-    }
-  })
 }

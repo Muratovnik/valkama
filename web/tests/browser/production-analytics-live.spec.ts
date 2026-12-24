@@ -191,7 +191,7 @@ test('the minutes after the newest record say they have no data yet, and the min
   // What a minute's figures are is the section's to say, in its «ⓘ», and no line of the chart's.
   const estimate =
     'Figures per minute are an estimate: each stretch of work is shared out among the minutes it spans by its time in each.'
-  const about = analytics.locator('.analytics-panel .level-about-press')
+  const about = analytics.locator('.analytics-panel .level-about .info-tip-trigger')
   await about.click()
   await expect(page.locator('.info-tip-panel')).toContainText(estimate)
   await about.click()

@@ -1,6 +1,4 @@
 /** A task, two parent sessions and a child run have four distinct destinations. */
-import assert from 'node:assert/strict'
-
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
@@ -8,10 +6,10 @@ import { readAddress } from '@/shared/api/analyticsAddress.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { agentsUsageExample } from '../fixtures/agentsUsageExample.ts'
-import { CARD, narrowUsageRows, openCardAnalytics, serve } from './agentsUsagePage.ts'
+import { CARD, narrowUsageRows, openCardAnalytics, PARENTS, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { brokenWords } from './brokenWords.ts'
-import { hint } from './hintFramesPage.ts'
+import { nameIn } from './openSessionPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -53,9 +51,9 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
   await expect(conversation).toContainText(
     agent ? 'Fictional child response' : 'Fictional message 12',
   )
-  // A split can place the session date under the pointer. Its hint owns Escape.
+  // The name's card owns Escape while it shows.
   await page.mouse.move(0, 0)
-  await expect(hint(page)).toBeHidden()
+  await expect(page.locator('.reference-preview')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(conversation).toHaveCount(0)
   await expect(opener).toBeVisible()
@@ -97,7 +95,6 @@ for (const locale of ['ru', 'en'] as const) {
     const named = section.locator('.agent').filter({ hasText: 'Build the export' })
     await expect(named).toHaveCount(1)
     await wrapBoundary(page, named.locator('.agent-spent'), 559)
-    await wrapBoundary(page, named.locator('.agent-source'), 559)
     await wrapBoundary(page, named.locator('.agent-times'), 720)
   })
 
@@ -141,10 +138,10 @@ for (const locale of ['ru', 'en'] as const) {
         const note = group.locator('.mcp-usage-note')
         await expect(note).toContainText(ru ? 'Вся сессия' : 'Whole session')
         await expect(note).toContainText(String(writes[index]))
-        const short = session.session_id.slice(0, 13)
-        await expect(group.locator('.agent-group-id')).toHaveText(short)
+        const title = PARENTS[index].title ?? ''
+        await expect(nameIn(group.locator('.agent-group-head'))).toHaveText(title)
         const link = note.getByRole('link')
-        await expect(link).toHaveAccessibleName(new RegExp(short, 'u'))
+        await expect(link).toHaveAccessibleName(new RegExp(title, 'u'))
         const own = await address(link)
         expect(own.by).toBe('mcp_activity')
         expect(own.filters.executor).toEqual([session.session_id])
@@ -170,7 +167,7 @@ for (const locale of ['ru', 'en'] as const) {
             return element.getBoundingClientRect()
           }
           return {
-            start: box('.agent-group-id').left,
+            start: box('.agent-group-head .session-link').left,
             beforeAgents: box('.agent-list').top - box('.mcp-usage-note').bottom,
             beforeTotals: box('.session-usage').top - box('.agent-group-head').bottom,
             bottom: box('.agent-list').bottom,
@@ -206,23 +203,6 @@ for (const locale of ['ru', 'en'] as const) {
       await expectNoSilentClipping(page, 'groups with a measured run and activity links')
       const first = groups.first()
       await first.evaluate((group) => group.scrollIntoView({ block: 'center' }))
-      const trigger = first.locator('.agent-group-id')
-      await trigger.hover()
-      await expect(hint(page)).toContainText(sessions[0].session_id)
-      const cover = await hint(page).boundingBox()
-      const totals = await first.locator('.session-usage').boundingBox()
-      assert.ok(cover && totals, 'Expected the hint and session figures')
-      expect
-        .soft(
-          cover.y + cover.height <= totals.y ||
-            cover.x + cover.width <= totals.x ||
-            cover.x >= totals.x + totals.width,
-          'the session action leaves the figures readable',
-        )
-        .toBe(true)
-      await page.screenshot(shot(info, `agent-hint-${locale}-${width}.png`))
-      await page.mouse.move(0, 0)
-      await expect(hint(page)).toBeHidden()
       const spacing = await first.locator('.session-usage-row').evaluateAll((rows) => {
         const [whole, background] = rows
         const label = whole?.querySelector('.session-usage-label')
@@ -240,14 +220,14 @@ for (const locale of ['ru', 'en'] as const) {
       for (const [index, session] of sessions.entries()) {
         await read(
           page,
-          groups.nth(index).locator('button.agent-group-id'),
+          nameIn(groups.nth(index).locator('.agent-group-head')),
           session.session_id,
           null,
         )
       }
       await read(
         page,
-        named.locator('.agent-name button'),
+        nameIn(named.locator('.agent-name')),
         sessions[0].session_id,
         'agent00000000000',
       )

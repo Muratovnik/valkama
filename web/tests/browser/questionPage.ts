@@ -11,13 +11,9 @@ import { installQuestions, send } from './questionBackend.ts'
 export { asked, QUESTION_ID } from './questionBackend.ts'
 import { installStreamDouble } from './streamDouble.ts'
 
-/** After choosing an option, pass both alternatives to sending without activating either. */
+/** After choosing an option, pass the way not to answer to sending without activating it. */
 export async function tabToSend(card: Locator) {
   const page = card.page()
-  await page.keyboard.press('Tab')
-  await expect(
-    card.getByRole('button', { name: 'Clear selection and write my own answer', exact: true }),
-  ).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(card.getByRole('button', { name: "Don't answer", exact: true })).toBeFocused()
   await page.keyboard.press('Tab')

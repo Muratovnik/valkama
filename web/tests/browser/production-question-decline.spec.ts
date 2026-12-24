@@ -167,12 +167,12 @@ test('spaces in the comment are nothing written, and words are', async ({ page }
       fields: [{ ...choices(2), required: false }],
     }),
   ])
-  await card.getByRole('button', { name: /^Comment: /u }).click()
+  await card.getByRole('button', { name: /^Comment or an answer of your own: /u }).click()
   await page.keyboard.insertText('   ')
   await send(card).click()
   await settledWrites(page)
   expect(writesTo(requests)).toEqual([])
-  await card.getByRole('textbox', { name: /^Comment: /u }).fill('A word')
+  await card.getByRole('textbox', { name: /^Comment or an answer of your own: /u }).fill('A word')
   await send(card).click()
   await expect(card.locator('.request-reply')).toContainText('A word')
   expect(writesTo(requests)).toEqual([UPPER])

@@ -1,8 +1,7 @@
 /**
  * The sessions that follow an item without holding it, in the built application's card: one
  * row under the holder's, named in the column and the quiet ink of the head's other names, each
- * session printed as the card prints a holder, from the label the server gives it, which is the
- * text a claim of that session records. The names start on the column the head's other values
+ * session by the name its conversation goes by, as the card prints a holder. The names start on the column the head's other values
  * start on, a name moves to the next line whole rather than breaking inside itself, one wider
  * than the line wraps between its words and is read whole, and nothing draws a plate or an edge
  * around the words. A card nobody follows, or only its holder, has no such row.
@@ -12,7 +11,9 @@ import type { Locator, Page } from '@playwright/test'
 
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
 
+import { namedSession } from '../support/sessionNames.ts'
 import { installBackend } from './backend.ts'
 import { frames } from './frames.ts'
 import { IN_VSCODE, openPlanFor, shortHolderCard } from './openSessionFixtures.ts'
@@ -51,14 +52,29 @@ const CLAUDE = Array.from({ length: 2 }, (_, index) => {
   const agent = `a7f3c19e0b2d4e5${index}`
   return follower(session, `claude agent ${agent} (session ${session})`, 'claude-code', agent)
 })
-/** A Codex subagent, whose agent id is a whole UUID: wider than a phone's line on its own. */
+/** A Codex subagent, whose agent id is a whole UUID. */
 const CODEX_ID = '019a3c2e-6c8e-7d22-8f1a-3b5c7d9e2f4a'
 const CODEX_AGENT = follower(ONE, `codex agent ${CODEX_ID} (session ${ONE})`, 'codex', CODEX_ID)
+
+/** What each conversation goes by; the one of `SHORT` is not known, so its record's words stand. */
+const NAMES = [
+  namedSession(ONE, { title: 'Index rebuild', client: 'codex' }),
+  ...CLAUDE.map(({ session }, index) =>
+    namedSession(session, {
+      title: `Checks of the export of cards into a table, part ${index + 1}`,
+    }),
+  ),
+]
+const LONG_TITLE = 'Index rebuild after the move of every card into the new store, with its checks'
 
 async function openCard(
   page: Page,
   locale: 'en' | 'ru',
-  { width, waiting = true }: { width: number; waiting?: boolean },
+  {
+    width,
+    sessionNames = NAMES,
+    waiting = true,
+  }: { width: number; sessionNames?: readonly NamedSession[]; waiting?: boolean },
   followers: object[],
 ) {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -71,6 +87,7 @@ async function openCard(
       subscribers: followers,
     }),
     openPlan: openPlanFor,
+    sessionNames,
   })
   await page.goto(CARD)
   const drawer = page.locator('.drawer')
@@ -141,10 +158,9 @@ for (const locale of ['ru', 'en'] as const)
         const label = drawer.locator('.card-subscribers .card-row-label')
         await expect(label).toHaveText(LABEL[locale])
         const names = line.locator('.card-subscriber')
-        // The holder's own spelling: the client, then the start of the session.
-        await expect(names).toHaveText(['codex · 019a3c2e-5b7d'])
-        // Its hint is what the line does not say, the session's whole id, never the name again.
-        await expect(names.first()).toHaveAttribute('data-tooltip', ONE)
+        // The conversation's title, as the holder over it goes by its own.
+        await expect(names).toHaveText(['Index rebuild'])
+        await expect(names.getByRole('button', { name: 'Index rebuild' })).toBeVisible()
 
         const block = await box(drawer.locator('.card-facts-block'))
         const [holderWords] = await drawnLines(drawer.locator('.card-holder-label'))
@@ -195,24 +211,21 @@ for (const locale of ['ru', 'en'] as const)
 /**
  * The handshake names the client as it likes; the server labels a session by the channel that
  * proved it, and shortens an id a label cannot carry. The card reads the server's label, so the
- * holder following its own item, under a client name of its own, is still the holder.
+ * holder following its own item, under a client name of its own, is still the holder, and a
+ * subagent is told as one of its conversation.
  */
-test('a subscriber is named by its label, and the holder among them by it too', async ({
+test('a subscriber goes by its conversation, and the holder among them is told by its label', async ({
   page,
 }) => {
-  const digest = 'codex agent 3f2a9c4e1b7d6a05 (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
-  const drawer = await openCard(page, 'en', { width: 1280 }, [
+  const night = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e'
+  const sessionNames = [...NAMES, namedSession(night, { title: 'Night checks' })]
+  const drawer = await openCard(page, 'en', { width: 1280, sessionNames }, [
     follower(IN_VSCODE, `claude (session ${IN_VSCODE})`, 'gemini-cli'),
     follower(ONE, ONE_LABEL, 'gemini-cli'),
-    follower('0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e', digest, 'codex', 'a'.repeat(60)),
+    follower(night, `codex agent 3f2a9c4e1b7d6a05 (session ${night})`, 'codex', 'a'.repeat(60)),
   ])
   const names = drawer.locator('.card-subscribers .card-subscriber')
-  await expect(names).toHaveText([
-    'codex · 019a3c2e-5b7d,',
-    'codex agent 3f2a9c4e1b7d6a05 · 0f1e2d3c-4b5a',
-  ])
-  await expect(names.first()).toHaveAttribute('data-tooltip', ONE)
-  await expect(names.last()).toHaveAttribute('data-tooltip', '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e')
+  await expect(names).toHaveText(['Index rebuild,', 'Subagent · Night checks'])
   await expect(drawer.locator('.card-subscribers')).not.toContainText('gemini')
 })
 
@@ -247,8 +260,8 @@ const nameLayout = (name: Locator) =>
       previous = at
     }
     const drawn = chars.filter((char) => !char.blank)
-    // The monospaced link and the name share a baseline, but their glyph
-    // boxes may start a pixel apart. Count line changes as for word breaks.
+    // The link and what follows it share a baseline, but their glyph boxes may start a pixel
+    // apart. Count line changes as for word breaks.
     const tops: number[] = []
     for (const char of drawn) {
       const lastTop = tops.at(-1)
@@ -319,10 +332,14 @@ async function namesOf(line: Locator) {
 }
 
 /**
- * The short ID leaves room to start the next name even on a phone. A full agent
- * ID keeps the following names from all fitting the first line on a desktop.
+ * The first name is short, so the next has room to start beside it even on a phone. The long
+ * titles after it keep the names from all fitting the first line on a desktop.
  */
 const MIXED = [SHORT, CODEX_AGENT, ...CLAUDE, follower(ONE, ONE_LABEL)]
+const MIXED_NAMES = [
+  ...NAMES.slice(1),
+  namedSession(ONE, { title: 'Index rebuild after the move of cards', client: 'codex' }),
+]
 
 for (const locale of ['ru', 'en'] as const)
   for (const width of [320, 390, 760, 1280]) {
@@ -331,7 +348,7 @@ for (const locale of ['ru', 'en'] as const)
     test(`${at}: a name that fits a line moves to it whole, a wider one wraps at its words`, async ({
       page,
     }) => {
-      const drawer = await openCard(page, locale, { width }, MIXED)
+      const drawer = await openCard(page, locale, { width, sessionNames: MIXED_NAMES }, MIXED)
       const line = drawer.locator('.card-subscriber-list')
       await expect(line.locator('.card-subscriber')).toHaveCount(5)
       const names = await namesOf(line)
@@ -352,20 +369,18 @@ for (const width of [390, 320])
   test(`at ${width} a name wider than the line wraps between its words and reads whole`, async ({
     page,
   }) => {
-    const drawer = await openCard(page, 'ru', { width }, [CODEX_AGENT, SHORT])
+    const sessionNames = [namedSession(ONE, { title: LONG_TITLE, client: 'codex' })]
+    const drawer = await openCard(page, 'ru', { width, sessionNames }, [CODEX_AGENT, SHORT])
     const long = drawer.locator('.card-subscriber').first()
-    await expect(long).toHaveText(`codex agent ${CODEX_ID} · 019a3c2e-5b7d,`)
+    await expect(long).toHaveText(`Субагент · ${LONG_TITLE},`)
     const drawn = await nameLayout(long)
     const room = await box(drawer.locator('.card-subscriber-list'))
     expect(drawn.oneLine).toBeGreaterThan(room.width)
     expect(drawn.lines).toBeGreaterThan(1)
-    // Between its words, unless a word is itself wider than the values' column, as a whole
-    // UUID is on a phone: that one alone breaks inside itself rather than run out of the row.
-    expect(drawn.widestWord > room.width || drawn.breaksAtSpaces).toBe(true)
+    expect(drawn.widestWord).toBeLessThan(room.width)
+    expect(drawn.breaksAtSpaces, 'broken only between its words').toBe(true)
     expect(drawn.cut).toBe(false)
     await expect(long).not.toHaveCSS('text-overflow', 'ellipsis')
-    // The session's whole id is its hint, as the holder's is; the name is on the lines.
-    await expect(long).toHaveAttribute('data-tooltip', ONE)
     const short = await nameLayout(drawer.locator('.card-subscriber').last())
     expect(short.oneLine).toBeLessThanOrEqual(room.width)
     expect(short.lines).toBe(1)

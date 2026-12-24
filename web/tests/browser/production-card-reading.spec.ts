@@ -11,6 +11,7 @@ import type { Locator } from '@playwright/test'
 import { box, openCard } from './cardHeadPage.ts'
 import { IN_VSCODE } from './openSessionFixtures.ts'
 import { test } from './test.ts'
+import { drawnLines } from './textLines.ts'
 
 const WORDS =
   'Разбор держит отступы, списки и сноски одного текста в том порядке, как их написали. '
@@ -114,19 +115,16 @@ for (const [width, inset] of [
   })
 
 for (const width of [1600, 1440])
-  test(`the holder's name and session stand whole on one line at ${width}px`, async ({ page }) => {
+  test(`the holder's name stands whole on one line at ${width}px`, async ({ page }) => {
     const drawer = await openCard(page, 'ru', width, {
       held: `claude agent a28448b71e9c4d203 (session ${IN_VSCODE})`,
       unblocked: true,
     })
-    const holder = drawer.locator('.card-holder-value')
-    const name = holder.locator('.open-action-name')
-    await expect(name).toHaveText('claude agent a28448b71e9c4d203')
-    expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
-    // The card's width leaves the session's own start room after the name.
-    const [words, id] = await Promise.all([box(name), box(holder.locator('.holder-id'))])
-    expect(id.x).toBeGreaterThan(words.right)
-    expect(id.y).toBeLessThan(words.bottom)
+    const name = drawer.locator('.card-holder-name')
+    // By the conversation's title, and never by the id the record was signed with.
+    await expect(name).toHaveText('Review notes')
+    expect(await drawnLines(name)).toHaveLength(1)
+    expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThan(1)
   })
 
 /** A session at work under the goal, as the card's read lists it. */

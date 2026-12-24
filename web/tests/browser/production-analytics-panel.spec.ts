@@ -459,11 +459,11 @@ test('the tokens by kind are a panel whose counted kinds add up to the «Tokens�
   // The two kinds apart are named briefly; why they stand apart is the section's caveat, which
   // the «ⓘ» of its heading says, and no line beside the figure says again.
   await expect(panel).not.toContainText(/cache reads stand apart/u)
-  await panel.locator('.level-about-press').click()
+  await panel.locator('.level-about .info-tip-trigger').click()
   const about = page.locator('.info-tip-panel')
   await expect(about).toContainText(/cache reads stand apart/u)
   await expect(about).toContainText(/reasoning is part of output/u)
-  await panel.locator('.level-about-press').click()
+  await panel.locator('.level-about .info-tip-trigger').click()
 
   // A ring of the counted kinds, named by its legend; beside it, no part of it, the two the
   // figure leaves out.

@@ -414,7 +414,7 @@ for (const width of [1280, 1024, 720] as const)
 const SPLIT = {
   'ru-RU': {
     more: 'Ещё',
-    entry: 'Отделить часть…',
+    entry: 'Отделить часть',
     dialog: 'Отделить часть',
     name: 'Название',
     create: 'Создать',

@@ -322,12 +322,11 @@ test('a goal counts all agents and separates direct shares from tree shares', as
   await expect(rows.nth(0)).toContainText('Build the export')
   await expect(rows.nth(0)).toContainText('≈\u{A0}8\u{A0}h\u{A0}20\u{A0}min')
   await expect(rows.nth(1)).toContainText('Main agent')
-  // The children's runs have no row on the goal, so no short id stands in for them.
-  await expect(section).not.toContainText('a3a79fc9')
-  await expect(section).not.toContainText('a58241d0')
+  // The children's runs have no row on the goal, and nothing stands in for them.
+  await expect(section.locator('.tree-agent')).toHaveCount(0)
   await section.getByRole('button', { name: 'Agent shares including subtasks' }).click()
-  await expect(section.getByText('a3a79fc9', { exact: false })).toBeVisible()
-  await expect(section.getByText('a58241d0', { exact: false })).toBeVisible()
+  // Every run of the tree, the goal's own two and the children's two.
+  await expect(section.locator('.tree-agent')).toHaveCount(4)
   // The summary keeps the whole of the goal, the children's time included.
   await section
     .getByRole('button', { name: /^(?:Usage breakdown|How usage is calculated)$/u })

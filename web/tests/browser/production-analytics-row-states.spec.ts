@@ -177,7 +177,7 @@ for (const [language, locale] of [
       }
     })
 
-    test('the chosen entry is told from a hovered one by its ground and name weight without a mark, and the ring moves nothing', async ({
+    test('the chosen entry is told from a hovered one by its ground alone, with no mark and no heavier name, and the ring moves nothing', async ({
       page,
     }, info) => {
       await open(page)
@@ -211,9 +211,7 @@ for (const [language, locale] of [
         expect(one.hovered, `${one.section}: hovered mark`).toBe(false)
         expect(one.chosen, `${one.section}: selected mark`).toBe(false)
         expect(one.chosenHoverMark, `${one.section}: selected hover mark`).toBe(false)
-        expect(one.chosenWeight, `${one.section}: selected name weight`).toBeGreaterThan(
-          one.hoveredWeight,
-        )
+        expect(one.chosenWeight, `${one.section}: selected name weight`).toBe(one.hoveredWeight)
         expect(one.chosenHovered, `${one.section}: chosen, the pointer changes its ground`).toBe(
           true,
         )

@@ -1,6 +1,6 @@
 /**
  * «Needs my answer» as a section of the workspace, in the built app: the list and the question on
- * show side by side with what its task has come to, an address that returns to the same question,
+ * show side by side, alone, an address that returns to the same question,
  * a draft that outlives every way of leaving it, and the narrow form, where the two stand in turn.
  */
 import { expect } from '@playwright/test'
@@ -24,7 +24,6 @@ import { requestedShot } from './keptShots.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { installQuestions, question, routeField, send } from './questionBackend.ts'
-import { ofPurpose } from './questionKindsPage.ts'
 import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 
@@ -83,7 +82,7 @@ const boxOf = async (part: Locator) => {
 }
 
 for (const locale of ['en', 'ru'] as const) {
-  test(`the list, the question, its task and its document stand side by side, in ${locale}`, async ({
+  test(`the list, the question and its document stand side by side, in ${locale}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -92,15 +91,13 @@ for (const locale of ['en', 'ru'] as const) {
     const section = await openRequests(page)
     const list = section.locator('.request-index').first()
     const card = section.locator('.request-card')
-    const context = section.locator('.item-context')
     await expect(shownIn(section)).toContainText('docs/plan.md')
-    await expect(context).toContainText(SUMMARY)
-    await expect(context).toContainText('Frontend contract')
+    // What its task has come to is on the task's card, a press on its number away.
+    await expect(section.getByText(SUMMARY)).toHaveCount(0)
 
-    const [rows, asked, task] = await Promise.all([list, card, context].map((part) => boxOf(part)))
+    const [rows, asked] = await Promise.all([list, card].map((part) => boxOf(part)))
     expect(asked.y).toBeLessThanOrEqual(200)
     expect(rows.right).toBeLessThanOrEqual(asked.x)
-    expect(asked.right).toBeLessThanOrEqual(task.x)
     expect(await sideways(section)).toBe(0)
     await expectNoSilentClipping(page, `The section in ${locale}`)
     await requestedShot(page, `requests-section-1440-${locale}`)
@@ -237,28 +234,6 @@ test('Back after an answer goes past the question it answered', async ({ page })
   await expect(shownIn(section)).toContainText('docs/plan.md')
   await page.goForward()
   await expect(shownIn(section)).toHaveText('Who reads the report?')
-})
-
-test('the acceptance of a task says its outcome once after a question about it', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  const requests = await serve(page)
-  requests.entries.push(ofPurpose('review'))
-  await page.goto(ADDRESS)
-  const section = await firstOnShow(requestsSection(page))
-  const beside = section.locator('[data-context-part]')
-  await expect(beside).toHaveCount(2)
-  await inboxTab(section, 'accept').click()
-  const subject = section.locator('[data-kind-subject="review"]')
-  await expect(subject).toBeVisible()
-  // One step of the history puts the one straight in the place of the other.
-  await page.goBack()
-  await expect(beside).toHaveCount(2)
-  await page.goForward()
-  await expect(subject).toContainText(SUMMARY)
-  await expect(section.getByText(SUMMARY).filter({ visible: true })).toHaveCount(1)
-  await expect(beside).toHaveCount(0)
 })
 
 test('a draft outlives another question, another tab, a closed tab and a refresh', async ({

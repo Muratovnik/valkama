@@ -7,9 +7,8 @@
  *
  * Analytics at 1440: the task section's ranked chart and the day chart's legend each hold one
  * stop, the arrows move focus from row to row and from entry to entry, and the bar's freshness is a stop whose focus shows when the data was read. The card's agents at
- * 1440: their names, dates and ids are one stop, walked with the arrows, and Tab passes the list
- * once. A long discussion: the session each comment's author wrote from is one stop for the whole
- * list, walked with the arrows, while Tab still stops at each comment's Reply. The quota's panel:
+ * 1440: their dates are one stop, walked with the arrows, and Tab passes the list once. A long
+ * discussion: Tab stops at each comment's Reply, and at no author nothing opens. The quota's panel:
  * the bars of every account's windows are one stop, its controls each one as before.
  */
 import { expect } from '@playwright/test'
@@ -224,10 +223,8 @@ const SESSIONS = Array.from(
   { length: 12 },
   (_, index) => `5e5510${String(index).padStart(2, '0')}-0a0b-4c0d-8e0f-000000000000`,
 )
-/** The texts that hint those sessions whole. */
-const SESSION_TEXTS = SESSIONS.map((session) => `[data-tooltip="${session}"]`).join(', ')
 
-test('a long discussion is one stop for its sessions, walked with the arrows, and Tab stops at every Reply', async ({
+test('Tab stops at every Reply of a long discussion, and at none of the authors it cannot open', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -240,41 +237,21 @@ test('a long discussion is one stop for its sessions, walked with the arrows, an
     ),
   )
   await page.reload()
-  const sessions = drawer.locator(SESSION_TEXTS)
-  await expect(sessions).toHaveCount(SESSIONS.length)
   const replies = drawer.getByRole('button', { name: 'Reply', exact: true })
   await expect(replies).toHaveCount(SESSIONS.length)
 
-  // Tab from the comment field through every thread: the sessions take one stop, the first in
-  // reading order, and each comment's Reply is still a stop of its own.
   const landed = await tabPast(page, comment, drawer.locator('[data-thread]'))
-  const first = await sessions.first().getAttribute('data-tooltip')
-  expect(
-    landed.filter(({ hint }) => SESSIONS.includes(hint)).map(({ hint }) => hint),
-    'the sessions Tab stopped at',
-  ).toEqual([first])
   expect(
     landed.filter(({ name }) => name === 'Reply'),
     'a stop for every Reply',
   ).toHaveLength(SESSIONS.length)
-
-  await comment.focus()
-  await tabInto(page, drawer, SESSION_TEXTS)
-  await expect(sessions.first()).toBeFocused()
-  await expect(hint(page)).toContainText(first ?? '')
-  await expect(sessions.and(page.locator('[tabindex="0"]'))).toHaveCount(1)
-  await page.keyboard.press('ArrowDown')
-  await expect(sessions.nth(1)).toBeFocused()
-  await expect(
-    sessions.and(page.locator('[tabindex="0"]')),
-    'the stop follows the walk',
-  ).toHaveCount(1)
-  await page.keyboard.press('End')
-  await expect(sessions.last()).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await expect(sessions.last(), 'held at the last session').toBeFocused()
-  await page.keyboard.press('Home')
-  await expect(sessions.first()).toBeFocused()
+  await expect(drawer.locator('.meta-who').filter({ hasText: 'worker' })).toHaveCount(
+    SESSIONS.length,
+  )
+  expect(
+    landed.filter(({ name }) => name.includes('worker')),
+    'no stop for an author',
+  ).toEqual([])
 })
 
 test("the bars of the quota's windows are one stop, walked with the arrows, and Tab stops at every account's menu", async ({

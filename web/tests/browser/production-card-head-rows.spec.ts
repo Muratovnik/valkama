@@ -15,12 +15,21 @@ import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { bottomOf, box } from './cardHeadPage.ts'
 import { tokenInk } from './contrast.ts'
-import { finishedCard, heldCard, openPlanFor, shortHolderCard } from './openSessionFixtures.ts'
+import {
+  finishedCard,
+  heldCard,
+  heldSessions,
+  longTitle,
+  openPlanFor,
+  shortHolderCard,
+} from './openSessionFixtures.ts'
+import { nameIn } from './openSessionPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { heldBy } from './served/cards.ts'
 import { test } from './test.ts'
+import { drawnLines } from './textLines.ts'
 import { visibleCard } from './workspacePage.ts'
 import { placeCardRight } from './workspacePlacement.ts'
 
@@ -46,6 +55,8 @@ interface Opened {
   closed?: boolean
   goal?: boolean
   locale?: 'en' | 'ru'
+  /** The holder's conversation goes by a title longer than a phone's line. */
+  longName?: boolean
   longRead?: boolean
   width?: number
   card?: (read: Record<string, unknown>) => object
@@ -69,7 +80,7 @@ const ownCard = (read: Record<string, unknown>) => ({
 })
 
 async function openHead(page: Page, opened: Opened = {}) {
-  const { asking, card, closed, goal, locale = 'ru', longRead, width = WIDE } = opened
+  const { asking, card, closed, goal, locale = 'ru', longName, longRead, width = WIDE } = opened
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 900 })
   await installBackend(page, {
@@ -82,6 +93,7 @@ async function openHead(page: Page, opened: Opened = {}) {
     closedWith: closed ? 'It is done.' : undefined,
     longRead,
     openPlan: openPlanFor,
+    sessionNames: heldSessions(longName ? longTitle : undefined),
     ...(goal ? { space: inGoal } : {}),
   })
   if (asking) await installQuestions(page, [asked()])
@@ -246,7 +258,8 @@ test('the session link stands on the holder’s row without a takeover beside it
 
   // The name in the quiet ink, the holder's words on its line in the value's.
   await expect(holder.label).toHaveClass(/card-holder-label/u)
-  const name = holder.value.locator('.open-action-name')
+  const name = nameIn(holder.value)
+  await expect(name).toHaveText('Review notes')
   const labelWords = await wordsOf(holder.label)
   const nameWords = await wordsOf(name)
   expect(Math.abs(nameWords.middle - labelWords.middle)).toBeLessThanOrEqual(1.5)
@@ -254,11 +267,9 @@ test('the session link stands on the holder’s row without a takeover beside it
   expect(await inkOf(holder.label)).not.toBe(await inkOf(name))
 
   // A link and no plate: nothing under its words until the pointer is.
-  const link = holder.value.locator('button.open-action')
-  await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  // The whole holder is what a screen reader hears; the hover says only what a press does.
-  await expect(link).toHaveAttribute('aria-description', /claude \(session /u)
-  await expect(link).not.toHaveAttribute('data-tooltip', /claude/u)
+  await expect(name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // Its id and its client are on its card, and nothing beside the name says them.
+  await expect(holder.value).not.toContainText(/6f1c2a8e|claude/iu)
   // The label is on the screen, so nothing hidden says it again.
   const head = drawer.locator('.card-facts-block')
   await expect(head.locator('.visually-hidden').getByText('Ответственный')).toHaveCount(0)
@@ -330,7 +341,7 @@ for (const locale of ['ru', 'en'] as const) {
     await expect(label).toHaveText(locale === 'ru' ? 'Ранее отвечал' : 'Previously responsible')
     await expect(label).toHaveCSS('font-size', '13px')
     const value = drawer.locator('.card-holder-value')
-    await expect(value.locator('button.open-action')).toBeVisible()
+    await expect(nameIn(value)).toBeVisible()
     // Said once, with no colon left over from the sentence it was.
     await expect(value).not.toContainText(':')
     await expect(label).not.toContainText(':')
@@ -402,21 +413,14 @@ for (const width of [WIDE, PHONE]) {
   })
 }
 
-test('on a phone a long holder gives way with an ellipsis and stays whole in its tooltip', async ({
+test('on a phone a long holder takes the lines its title needs and stays whole', async ({
   page,
 }) => {
-  const drawer = await openHead(page, { card: heldCard, width: PHONE })
-  const holder = drawer.locator('.card-holder-value')
-  const name = holder.locator('.open-action-name')
-  await expect(name).toHaveCSS('text-overflow', 'ellipsis')
-  const cut = await name.evaluate((node) => node.scrollWidth > node.clientWidth)
-  expect(cut, 'a name wider than the line is cut').toBe(true)
-  await expect(holder.locator('button.open-action')).toHaveAttribute(
-    'aria-description',
-    /a-coordinator-with-a-name-long-enough-to-run-out/u,
-  )
-  const block = await box(drawer.locator('.card-facts-block'))
-  const link = await box(holder.locator('button.open-action'))
+  const drawer = await openHead(page, { card: heldCard, longName: true, width: PHONE })
+  const holder = nameIn(drawer.locator('.card-holder-value'))
+  await expect(holder).toHaveText(longTitle.title ?? '')
+  expect(await drawnLines(holder)).not.toHaveLength(1)
+  const [block, link] = await Promise.all([box(drawer.locator('.card-facts-block')), box(holder)])
   expect(link.right).toBeLessThanOrEqual(block.right)
   await expectNoSilentClipping(page, 'a long holder on a phone')
 })

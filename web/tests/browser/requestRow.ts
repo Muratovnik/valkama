@@ -13,6 +13,19 @@ import { frames } from './frames.ts'
 /** The gap a row keeps between its controls. */
 const GAP = 8
 
+/** The answers of a question of a kind, in order, without the sign before them. */
+export const answersOf = (record: Locator) =>
+  record.locator('[data-request-answers] .request-box').getByRole('button')
+
+/** What the sign before those answers says comes of the first of them, once pressed. */
+export async function expectFirstEffect(record: Locator, words: RegExp) {
+  const sign = record.locator('[data-request-effects] .info-tip-trigger')
+  await sign.click()
+  await expect(record.page().locator('.request-effect').first()).toHaveText(words)
+  await sign.click()
+  await expect(record.page().locator('.request-effect')).toHaveCount(0)
+}
+
 type Edge = { bottom: number; left: number; right: number; top: number }
 
 /**

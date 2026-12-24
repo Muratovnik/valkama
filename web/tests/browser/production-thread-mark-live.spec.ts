@@ -24,10 +24,11 @@ type Locale = keyof typeof WORDS
 
 const ASKER = 'codex (session 019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e)'
 const OTHER = 'claude (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
-const AGENT = 'claude agent a7f3c19e0b2d4e50 (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
-// With the labelled actions, this name and session leave room for the date alone.
+const AGENT =
+  'release-coordinator-of-the-nightly-index-rebuild (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
+// With the labelled actions, this name leaves room for the date alone.
 // AGENT pushes the date down, where the mark fits beside it again.
-const REVIEWER = 'review-agent (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
+const REVIEWER = 'review-agent-of-the-nightly-run (session 0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e)'
 const SHORT = 'codex'
 const LONG_AT = '2026-08-13T09:31:00Z'
 const SHORT_AT = '2026-08-13T09:38:00Z'

@@ -279,7 +279,7 @@ test('an answer from another window folds it and keeps the note without pretendi
   page,
 }) => {
   const { drawer, card, requests, stream } = await openQuestion(page, [asked()])
-  await card.getByRole('button', { name: /^Comment: /u }).click()
+  await card.getByRole('button', { name: /^Comment or an answer of your own: /u }).click()
   await page.keyboard.insertText('What I was writing')
   requests.settle(QUESTION_ID, {
     status: 'answered',
@@ -410,7 +410,7 @@ test('a question long unanswered at phone width is not clipped, open or folded',
       ],
     }),
   ])
-  await card.getByRole('button', { name: /^Comment: /u }).click()
+  await card.getByRole('button', { name: /^Comment or an answer of your own: /u }).click()
   await expectNoSilentClipping(page, 'Question open at 390px')
   await card.getByRole('radio').first().check()
   await send(card).click()

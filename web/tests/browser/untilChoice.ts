@@ -15,6 +15,10 @@ export const UNTIL_WORDS = {
 type Words = (typeof UNTIL_WORDS)[keyof typeof UNTIL_WORDS]
 type Box = { bottom: number; left: number; right: number; top: number }
 
+/** The press that puts a question off, under the open choice of a day. */
+export const putOffPress = (record: Locator) =>
+  record.locator('.request-later-press').getByRole('button')
+
 /** The gap between the rows of the fields. */
 const ROW_GAP = 8
 

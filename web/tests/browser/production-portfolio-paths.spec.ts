@@ -18,8 +18,8 @@ import {
   showList,
   showQuestion,
 } from './inboxPage.ts'
-import { IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
-import { openedLinks } from './openSessionPage.ts'
+import { heldSessions, IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
+import { openedLinks, restOn } from './openSessionPage.ts'
 import {
   globalScope,
   planningReadyFor,
@@ -181,7 +181,7 @@ async function waitingLast(page: Page) {
 test('retry saves the opened turn without reopening it or answering a question', async ({
   page,
 }) => {
-  await installBackend(page, { openPlan: openPlanFor })
+  await installBackend(page, { openPlan: openPlanFor, sessionNames: heldSessions() })
   const requests = await installQuestions(page, [asked({ fields: [routeField] })])
   const turn = {
     session: IN_DESKTOP,
@@ -190,7 +190,7 @@ test('retry saves the opened turn without reopening it or answering a question',
     reference: 'MAIN-264',
     task: 'Sample task',
     folder: 'sample',
-    message: null,
+    title: 'Sample session',
   }
   const receipts: unknown[] = []
   await page.route('**/api/planning/turn-results**', (route) => {
@@ -202,8 +202,8 @@ test('retry saves the opened turn without reopening it or answering a question',
     }
     const row =
       receipts.length < 2
-        ? { event_id: 31, title: 'First turn' }
-        : { event_id: 32, title: 'Following turn' }
+        ? { event_id: 31, message: 'First turn' }
+        : { event_id: 32, message: 'Following turn' }
     return route.fulfill({ json: { items: [{ ...turn, ...row }], has_more: false } })
   })
   await page.goto(portfolio)
@@ -212,7 +212,9 @@ test('retry saves the opened turn without reopening it or answering a question',
   await expect(inboxTab(hub, 'news')).toHaveText('New 1')
   await inboxTab(hub, 'news').click()
   const first = hub.getByRole('listitem').filter({ hasText: 'First turn' })
-  await first.getByRole('button', { name: /^Open /u }).press('Enter')
+  const session = await restOn(first, IN_DESKTOP)
+  await session.locator('button.open-action').click()
+  await expect.poll(() => openedLinks(page)).toHaveLength(1)
   await first.getByRole('button', { name: 'Mark as read' }).click()
   await expect(hub.getByText(/The read mark could not be saved/u)).toBeVisible()
   await hub.getByRole('button', { name: 'Retry' }).click()

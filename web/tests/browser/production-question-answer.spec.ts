@@ -17,6 +17,8 @@ import { test } from './test.ts'
 
 const OWN = 'Your own option'
 const COMMENT = 'Comment: Route'
+/** The same press while nothing is chosen, when its words are the answer. */
+const OWN_ANSWER = 'Comment or an answer of your own: Route'
 const yesNo: InputRequestField = {
   id: 'go',
   label: 'Go ahead',
@@ -82,15 +84,13 @@ test('the comment with nothing chosen goes as your own option, by the keyboard a
   page,
 }) => {
   const { card, requests } = await openQuestion(page, [asked()])
-  const toggle = card.getByRole('button', { name: COMMENT, exact: true })
+  const toggle = card.getByRole('button', { name: OWN_ANSWER })
   await toggle.focus()
   await page.keyboard.press('Enter')
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const text = card.getByRole('textbox', { name: COMMENT, exact: true })
-  await expect(text).toBeFocused()
-  await expect(text).toHaveAttribute(
-    'placeholder',
-    'With nothing chosen, these words are your answer',
+  await expect(card.getByRole('textbox', { name: OWN_ANSWER, exact: true })).toBeFocused()
+  await expect(card.locator('.answer-role').getByRole('status')).toHaveText(
+    'Nothing is chosen, so this will be your answer.',
   )
   await page.keyboard.type('In a week')
   await page.keyboard.press('Control+Enter')
@@ -281,9 +281,9 @@ test('the way into a change, by the keyboard: the same form, and Save off until 
   // beside the choice.
   await expect(card.getByRole('radio', { name: 'Yes', exact: true })).not.toBeChecked()
   await expect(card.getByRole('radio', { name: 'No', exact: true })).not.toBeChecked()
-  await expect(card.getByRole('textbox', { name: 'Comment: Go ahead', exact: true })).toHaveValue(
-    'Only after acceptance',
-  )
+  await expect(
+    card.getByRole('textbox', { name: 'Comment or an answer of your own: Go ahead', exact: true }),
+  ).toHaveValue('Only after acceptance')
   await expect(card.getByRole('textbox', { name: COMMENT, exact: true })).toHaveValue(
     'Threads serve the digest too.',
   )

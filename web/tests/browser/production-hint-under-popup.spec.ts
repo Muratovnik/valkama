@@ -132,7 +132,7 @@ for (const width of [1440, 360]) {
     test('a help pinned open by a press silences the hints outside it', async ({ page }) => {
       await serveAnalytics(page)
       const analytics = await openReport(page, width)
-      const about = analytics.locator('.analytics-panel .level-about-press').first()
+      const about = analytics.locator('.analytics-panel .level-about .info-tip-trigger').first()
       await about.click()
       const panel = page.locator('.info-tip-panel')
       expect(await hintsAround(page, panel, () => about.click())).toEqual(SILENCED)

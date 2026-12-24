@@ -179,7 +179,7 @@ test('a press repeated on the same control works as it always did', async ({ pag
   await expect(chevron).toHaveAttribute('aria-expanded', 'true')
   await press(page, atChevron, 2)
   await expect(chevron).toHaveAttribute('aria-expanded', 'false')
-  const own = card.getByRole('button', { name: /^Comment: /u })
+  const own = card.getByRole('button', { name: /^Comment or an answer of your own: /u })
   await press(page, await centre(own))
   await expect(card.getByRole('textbox')).toBeFocused()
   // Its field opens under the options, and the press on the field's label stays where it was.
