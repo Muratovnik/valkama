@@ -4,21 +4,25 @@ A script outlives the session that set it and runs with the owner's rights, with
 of the client in between. So nothing here runs one: `server.watch_runner`, a process of
 its own, does, and only a text this module says is approved (`approved`).
 
-- **The text** (`Text`) is the arguments, the first as the program's absolute path, the
-  folder it runs in, and the content of what the arguments name in the project: a named
-  file fixes the whole folder it stands in, since an interpreter loads its neighbours
-  too, and a named folder fixes itself. Its hash is what the owner approves. `fix` reads
-  it from the disk, when the watch is set and again before every run, and refuses what it
-  cannot fix: a link on the way, a file outside the project, a folder too large to show.
+- **The text** (`Text`) is the arguments, the first as the program's own absolute path, the
+  digest of the program's file, the folder it runs in, and the content of every file in that
+  folder and beside each file an argument names: an interpreter loads the neighbours of a
+  script, and the folder a program runs in offers it modules, settings and programs. Its hash
+  is what the owner approves. `fix` reads it from the disk, when the watch is set and again
+  before every run, and refuses what the owner could not read whole in the question.
+- **What runs.** An interpreter it knows (`_INTERPRETERS`) is given a file of the project
+  first, never code or a module's name in an argument; a program known to start others or to
+  read a project's settings (`_LAUNCHERS`) is refused. Neither list can be whole, so about a
+  program on neither the question says that nobody can tell which files it runs.
 - **The word.** The server writes the question from the text (`ask`), with every character
   that does not print, reorders the line or hides in it shown by its code (`visible`). It is
   recognized by the row that names it, never by anything a caller can write in a question of
   its own (`asked_by`). An approval counts only with the call that gave it, and only when
   that call came from the interface (`approved`): the row's state alone runs nothing. The
-  answer is checked against the disk once more, so the files the owner read are the ones
-  approved.
+  files are shown from the text itself, never from the disk, and the answer is checked
+  against the disk once more, so the files the owner read are the ones approved.
 - **The runs.** One row per watch says how often its script runs, when next and how it last
-  went; `watch_runner` says when the runner last passed (`runner`).
+  went; one text starts at most once in `EVERY[0]` minutes, however many watches wait on it; `watch_runner` says when the runner last passed (`runner`).
 
 It sits below the service, as `watches` does, and imports neither.
 """
@@ -28,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -35,7 +40,7 @@ import sys
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from .. import utc
 from ..canonical_json import canonical_json
@@ -53,14 +58,16 @@ MOST_ARGUMENTS = 32
 ARGUMENT_LIMIT = 1000
 ARGUMENTS_LIMIT = 2000
 FOLDER_LIMIT = 500
-#: The most files, and bytes in them, the arguments may fix: the question names each.
+#: The most files, and bytes in them, read for one text: the question shows each whole.
 MOST_FILES = 40
-MOST_BYTES = 1_048_576
+MOST_BYTES = 32_768
 #: How often a script runs, in minutes, and how long one run may take, in seconds.
 EVERY = (5, 1440, 10)
 TIMEOUT = (1, 120, 60)
 #: How much of a run's output is kept, in characters: its end.
 OUTPUT_LIMIT = 4096
+#: The fewest signs of a hash that name an approved script, as its toast gives them.
+HASH_START = 12
 #: Errors in a row that end the watch.
 MOST_ERRORS = 3
 #: How long the runner may be silent, with a script to run, before it reads as stopped.
@@ -86,6 +93,118 @@ _QUESTION_FIELDS = (
 #: Programs whose arguments Windows reads by the rules of `cmd`, not as a list.
 _SHELL_SUFFIXES = (".bat", ".cmd")
 _SHELLS = ("cmd", "cmd.exe")
+#: Programs that run the file named first, by their names without a version.
+_POWERSHELLS = frozenset({"pwsh", "powershell"})
+_PYTHONS = frozenset({"python", "pythonw", "pypy"})
+_INTERPRETERS = (
+    _POWERSHELLS
+    | _PYTHONS
+    | frozenset(
+        [
+            "bash",
+            "dash",
+            "fish",
+            "julia",
+            "ksh",
+            "lua",
+            "luajit",
+            "node",
+            "nodejs",
+            "perl",
+            "php",
+            "rscript",
+            "ruby",
+            "rubyw",
+            "sh",
+            "tclsh",
+            "zsh",
+        ]
+    )
+)
+#: Programs that start others by what a project's or a folder's settings say, or by a name.
+#: `bun` and `deno` take settings from the folders above the script, `py` picks the Python.
+_LAUNCHERS = frozenset(
+    [
+        "ant",
+        "bazel",
+        "bun",
+        "bundle",
+        "bundler",
+        "bunx",
+        "busybox",
+        "cargo",
+        "cmake",
+        "composer",
+        "conda",
+        "conhost",
+        "corepack",
+        "cscript",
+        "ctest",
+        "deno",
+        "docker",
+        "doas",
+        "dotnet",
+        "env",
+        "forfiles",
+        "gem",
+        "git",
+        "gmake",
+        "go",
+        "gradle",
+        "gradlew",
+        "grunt",
+        "gulp",
+        "hatch",
+        "hg",
+        "just",
+        "make",
+        "mamba",
+        "mingw32-make",
+        "mshta",
+        "msbuild",
+        "mvn",
+        "nice",
+        "ninja",
+        "nmake",
+        "nohup",
+        "nox",
+        "npm",
+        "npx",
+        "pdm",
+        "pip",
+        "pipx",
+        "pnpm",
+        "pnpx",
+        "podman",
+        "poetry",
+        "py",
+        "pymanager",
+        "pytest",
+        "pyw",
+        "rake",
+        "regsvr32",
+        "rundll32",
+        "rustup",
+        "start",
+        "sudo",
+        "task",
+        "timeout",
+        "tox",
+        "tsx",
+        "uv",
+        "uvw",
+        "uvx",
+        "wscript",
+        "wsl",
+        "xargs",
+        "yarn",
+        "yarnpkg",
+    ]
+)
+#: What may stand before a path inside an argument.
+_BETWEEN = frozenset(" \t=@:,;\"'()|&<>")
+_COMPILED = (".pyc", ".pyo")
+_CACHE = "__pycache__"
 #: Characters that take room and show nothing, though Unicode counts them as printable.
 _BLANK = frozenset("\u115f\u1160\u2800\u3164\uffa0")
 #: What a line of the question shows before it goes on in the next one.
@@ -102,16 +221,29 @@ def _refused(message: str) -> model.PlanningError:
 @dataclass(frozen=True)
 class Text:
     """What the owner approves: the arguments, the folder and the files fixed with them,
-    each by its path from the folder and the digest of its content."""
+    each by its path from the folder and its content; `program` is the digest of the file
+    the first argument names."""
 
     argv: tuple[str, ...]
     cwd: str
+    program: str = ""
     files: tuple[tuple[str, str], ...] = ()
 
     def json(self) -> str:
         return canonical_json(
-            {"argv": list(self.argv), "cwd": self.cwd, "files": [list(one) for one in self.files]}
+            {
+                "argv": list(self.argv),
+                "cwd": self.cwd,
+                "program": self.program,
+                "files": [list(one) for one in self.files],
+            }
         )
+
+    @property
+    def known(self) -> bool:
+        """Whether the program is one whose first file is all it is told to run."""
+
+        return _name(self.argv[0]) in _INTERPRETERS
 
     @property
     def hash(self) -> str:
@@ -123,7 +255,8 @@ class Text:
         return cls(
             tuple(str(one) for one in found["argv"]),
             str(found["cwd"]),
-            tuple((str(path), str(digest)) for path, digest in found["files"]),
+            str(found["program"]),
+            tuple((str(path), str(content)) for path, content in found["files"]),
         )
 
 
@@ -186,24 +319,95 @@ def fix(argv: Sequence[str], cwd: str, roots: Iterable[str]) -> Text:
     folder = _real(cwd, "cwd")
     if not os.path.isdir(folder):
         raise _refused("cwd is not a folder")
-    root = next((found for found in map(os.path.realpath, roots) if holds(found, folder)), None)
+    places = [os.path.realpath(root) for root in roots]
+    root = next((found for found in places if holds(found, folder)), None)
     if root is None:
         raise _refused("cwd lies in no registered project this item changes")
-    program = _program(argv[0], folder)
-    named = [_real(program, "the program")] if holds(root, program) else []
-    for argument in argv[1:]:
-        # `--config=check.toml` names a file as `check.toml` does.
-        for value in {argument, argument.partition("=")[2]}:
-            found = _named(value, folder)
-            if found is None:
+    program = _program(argv[0], folder, places)
+    kind = _name(program)
+    given = list(argv[1:])
+    named = []
+    if kind in _INTERPRETERS:
+        at = _script_at(kind, given)
+        script = _script(given[at] if at < len(given) else "", folder, root)
+        given[at] = script
+        named.append(script)
+    named += [
+        found
+        for argument in given
+        for value in _candidates(argument)
+        if (found := _named(value, folder, root)) is not None
+    ]
+    with open(program, "rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    files = _files(named, folder, python=kind in _PYTHONS)
+    return Text((program, *given), folder, digest, files)
+
+
+def _name(program: str) -> str:
+    """A program's name with no version or suffix: `python` for `python3.15t.exe`."""
+
+    name = os.path.basename(program).lower().removesuffix(".exe").removesuffix("_d")
+    return re.sub(r"[-_.]?\d[\d.]*[a-z]?(?:-(?:32|64))?$", "", name) or name
+
+
+def _script_at(kind: str, given: Sequence[str]) -> int:
+    """Where among the arguments the interpreter's script stands: first, except that a
+    PowerShell reads its own profile and takes a bare name as a command."""
+
+    if kind not in _POWERSHELLS:
+        return 0
+    if [one.lower() for one in given[:2]] == ["-noprofile", "-file"]:
+        return 2
+    raise _refused(
+        "an interpreter is given a file of the project first: a PowerShell as"
+        " -NoProfile -File script.ps1"
+    )
+
+
+def _script(value: str, folder: str, root: str) -> str:
+    """The script of an interpreter by its absolute path, which no interpreter can take for
+    an option, code or the name of a module."""
+
+    found = None if value.startswith("-") else _named(value, folder, root)
+    if found is None or not os.path.isfile(found):
+        raise _refused(
+            "an interpreter is given a file of the project first, by its whole name: no option"
+            " and no code before it, so -m and -c are refused"
+        )
+    return found
+
+
+def _candidates(argument: str) -> Iterable[str]:
+    """What of an argument may be a path: the whole, what stands after a joined short option
+    and after each `_BETWEEN`, each to the argument's end and to the next of them. The colon
+    of a drive and of a web address divides nothing."""
+
+    starts = [0, 2] if argument.startswith("-") else [0]
+    ends = []
+    last = 0
+    for at, one in enumerate(argument):
+        if one not in _BETWEEN:
+            continue
+        rest = argument[at + 1 :]
+        if one == ":":
+            scheme = argument[last:at]
+            drive = len(scheme) == 1 and scheme.isalpha() and rest.startswith(("/", "\\"))
+            web = rest.startswith("//") and len(scheme) > 1 and scheme.lower() != "file"
+            if drive or web:
                 continue
-            if not holds(root, found):
-                raise _refused(
-                    f"the argument {visible(value)} names a file outside the project, which no"
-                    " approval can fix: keep it in the project"
-                )
-            named.append(found)
-    return Text((program, *argv[1:]), folder, _files(named, folder))
+        ends.append(at)
+        starts.append(at + 1)
+        last = at + 1
+    return {
+        value
+        for start in starts
+        for value in (
+            argument[start:],
+            argument[start : next((end for end in ends if end >= start), len(argument))],
+        )
+        if value
+    }
 
 
 def _real(path: str, what: str) -> str:
@@ -225,12 +429,12 @@ def _real(path: str, what: str) -> str:
     return real
 
 
-def _program(name: str, folder: str) -> str:
+def _program(name: str, folder: str, places: Iterable[str]) -> str:
     """The program by its absolute path, so a later PATH cannot name another.
 
     A bare name is looked up on PATH alone: Windows would take one from the current
-    folder first. What stands on PATH is the owner's installation, shown by its path and
-    not read, unless it lies in the project, where `fix` fixes it as any file.
+    folder first. Links and short names are followed to the program's own file, so the
+    approval names the file that runs, and one in the project is refused: no owner can read it.
     """
 
     if name.startswith(("\\\\", "//")):
@@ -256,52 +460,96 @@ def _program(name: str, folder: str) -> str:
             f"{visible(base)} runs through the Windows shell, which reads the arguments by"
             " rules of its own: name the program itself"
         )
-    home = os.path.dirname(found)
+    try:
+        real = os.path.realpath(found, strict=True)
+    except OSError as error:
+        raise _refused(f"the program cannot be read: {visible(found)}") from error
+    if real.startswith(("\\\\", "//")):
+        raise _refused("the program is on a network or device path")
+    if {_name(found), _name(real)} & _LAUNCHERS:
+        raise _refused(
+            f"{visible(base)} starts other programs or reads settings of the project, which no"
+            " approval fixes: name an interpreter, and the script as its first argument"
+        )
+    homes = {os.path.dirname(one) for one in (found, real)}
     if any(
-        os.path.exists(os.path.join(one, "pyvenv.cfg")) for one in (home, os.path.dirname(home))
+        os.path.exists(os.path.join(one, "pyvenv.cfg"))
+        for home in homes
+        for one in (home, os.path.dirname(home))
     ):
         raise _refused(
             "the program belongs to a virtual environment, whose packages no approval fixes:"
             " name the interpreter it was made from"
         )
-    return found
+    if any(holds(place, real) for place in places):
+        raise _refused(
+            "the program lies in the project, where nobody can read what it does: name an"
+            " interpreter, and the script as its first argument"
+        )
+    return real
 
 
-def _named(value: str, folder: str) -> str | None:
-    """The file or folder an argument names from `folder`; None when it names none."""
+def _named(value: str, folder: str, root: str) -> str | None:
+    """The file or folder a value names from `folder`; None when it names none, a refusal
+    when it stands outside the project."""
 
     if not value:
         return None
     if value.startswith(("\\\\", "//")):
         raise _refused(f"the argument {visible(value)} is a network or device path")
     path = os.path.normpath(os.path.join(folder, value))
-    return _real(path, f"the argument {visible(value)}") if os.path.lexists(path) else None
+    if not os.path.lexists(path):
+        return None
+    found = _real(path, f"the argument {visible(value)}")
+    if not holds(root, found):
+        raise _refused(
+            f"the argument {visible(value)} names a file outside the project, which no"
+            " approval can fix: keep it in the project"
+        )
+    if _CACHE in os.path.relpath(found, root).split(os.sep):
+        raise _refused(f"the argument {visible(value)} names Python's compiled files")
+    return found
 
 
-def _files(named: Iterable[str], folder: str) -> tuple[tuple[str, str], ...]:
-    """The content of every file the named ones may load: all in the folder of each file,
-    and all in each named folder, by digest, in the order of their paths."""
+def _files(named: Iterable[str], folder: str, *, python: bool) -> tuple[tuple[str, str], ...]:
+    """The content of every file the program may load: all in the folder it runs in, in the
+    folder of each file named and in each folder named, in the order of their paths. For a
+    Python, `__pycache__` is passed over: the runner points Python away from it."""
 
     found: dict[str, str] = {}
     size = 0
-    folders = {one if os.path.isdir(one) else os.path.dirname(one) for one in named}
-    for path in _walk(folders):
+    folders = {folder, *(one if os.path.isdir(one) else os.path.dirname(one) for one in named)}
+    for path in _walk(folders, python=python):
+        name = os.path.relpath(path, folder).replace(os.sep, "/")
         with open(path, "rb") as source:
             content = source.read(MOST_BYTES - size + 1)
         size += len(content)
-        found[os.path.relpath(path, folder).replace(os.sep, "/")] = hashlib.sha256(
-            content
-        ).hexdigest()
-        if size > MOST_BYTES or len(found) > MOST_FILES:
+        if size > MOST_BYTES or len(found) >= MOST_FILES:
             raise _refused(
-                f"the approval fixes the whole folder a named file stands in, at most"
-                f" {MOST_FILES} files and {MOST_BYTES // 1024} KB: give the script and what it"
-                " loads a folder of their own"
+                "the approval fixes the whole folder the script runs in and each one a named"
+                f" file stands in, at most {MOST_FILES} files and {MOST_BYTES // 1024} KB,"
+                " which the owner is to read in the question: give the script and what it loads"
+                " a folder of their own, and run it there"
             )
+        if name.lower().endswith(_COMPILED):
+            raise _refused(f"{visible(name)} is compiled code, which nobody can read: remove it")
+        try:
+            found[name] = content.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise _refused(_unreadable(name)) from error
+        if "\x00" in found[name]:
+            raise _refused(_unreadable(name))
     return tuple(sorted(found.items()))
 
 
-def _walk(folders: set[str]) -> Iterable[str]:
+def _unreadable(name: str) -> str:
+    return (
+        f"{visible(name)} is no UTF-8 text, so the owner cannot read it: move it out of the"
+        " folder or save it as UTF-8"
+    )
+
+
+def _walk(folders: set[str], *, python: bool) -> Iterable[str]:
     left = sorted(folders)
     seen: set[str] = set()
     while left:
@@ -317,7 +565,8 @@ def _walk(folders: set[str]) -> Iterable[str]:
                         " cannot be fixed"
                     )
                 if entry.is_dir(follow_symlinks=False):
-                    left.append(entry.path)
+                    if not (python and entry.name == _CACHE):
+                        left.append(entry.path)
                 elif stat.S_ISREG(entry.stat(follow_symlinks=False).st_mode):
                     yield entry.path
                 else:
@@ -330,13 +579,16 @@ def _walk(folders: set[str]) -> Iterable[str]:
 def visible(text: str, *, lines: bool = False) -> str:
     """`text` with everything a reader would miss or misread shown by its code: what does
     not print, reorders the line, joins the character before it, takes no room, or is a
-    space at an end or after another. `lines` keeps line ends, tabs and spaces, for the
-    content of a file and a script's output."""
+    space at an end or after another, or a letter that stands in a Latin word and is not Latin.
+    `lines` keeps line ends, tabs, spaces and all letters, for the content of a file and a
+    script's output."""
 
     shown = []
+    foreign = frozenset[int]() if lines else _foreign(text)
     for at, one in enumerate(text):
         plain = (
-            one.isprintable()
+            at not in foreign
+            and one.isprintable()
             and one not in _BLANK
             and one != "\u27e8"
             and unicodedata.category(one) not in ("Mn", "Me")
@@ -344,6 +596,22 @@ def visible(text: str, *, lines: bool = False) -> str:
         ) or (lines and one in "\n\t")
         shown.append(one if plain else f"\u27e8U+{ord(one):04X}\u27e9")
     return "".join(shown)
+
+
+def _foreign(text: str) -> frozenset[int]:
+    """Where a word mixes alphabets, its letters that are not Latin: a Cyrillic letter in the
+    name of a program or a file looks like the Latin one it stands for."""
+
+    found: set[int] = set()
+    for word in re.finditer(r"[^\W\d_]+", text):
+        others = {
+            word.start() + at
+            for at, one in enumerate(word.group())
+            if not unicodedata.name(one, "").startswith("LATIN ")
+        }
+        if len(others) < len(word.group()):
+            found |= others
+    return frozenset(found)
 
 
 def _lines(label: str, value: str) -> list[str]:
@@ -361,14 +629,15 @@ def _cut(value: str, onward: str) -> list[str]:
 
 def shown(text: Text) -> str:
     """The whole text as the question shows it: a block no argument can close, one argument
-    to a line, then the folder and each file fixed."""
+    to a line, then the digest of the program, the folder and each file fixed."""
 
     said = []
     for at, argument in enumerate(text.argv):
         said += _lines(f"argv[{at}]", visible(argument) or "\u27e8empty\u27e9")
+    said += _lines("program", f"sha256 {text.program[:16]}")
     said += _lines("cwd", visible(text.cwd))
-    for path, digest in text.files:
-        said += _lines("file", f"{visible(path)}  sha256 {digest[:16]}")
+    for path, _content in text.files:
+        said += _lines("file", visible(path))
     body = "\n".join(said)
     fence = "```"
     while fence in body:
@@ -376,20 +645,13 @@ def shown(text: Text) -> str:
     return f"{fence}text\n{body}\n{fence}"
 
 
-def contents(text: Text) -> str | None:
-    """The content of every file fixed, each in a block under its path, as the digests of
-    the text name it; None when a file is no plain text. A file changed since is refused."""
+def contents(text: Text) -> str:
+    """The content of every file fixed, each whole in a block under its path, from the text
+    and never from the disk, which may hold something else by the time the owner reads."""
 
     said = []
-    for path, digest in text.files:
-        with open(os.path.join(text.cwd, path), "rb") as source:
-            content = source.read(MOST_BYTES + 1)
-        if hashlib.sha256(content).hexdigest() != digest:
-            raise _refused(f"{visible(path)} changed while the question was written: try again")
-        try:
-            written = content.decode("utf-8").replace("\r\n", "\n")
-        except UnicodeDecodeError:
-            return None
+    for path, content in text.files:
+        written = content.replace("\r\n", "\n")
         body = "\n".join(
             part
             for line in visible(written, lines=True).split("\n")
@@ -424,57 +686,47 @@ def _question(
         "refused": " You refused this same text before.",
         "revoked": " You took back your approval of this same text before.",
     }.get(before, "")
+    held = contents(text)
     fixed = (
-        f"The approval fixes the arguments, the folder and the {len(text.files)} file(s) named."
-        if text.files
-        else "The approval fixes the arguments and the folder; the arguments name no file of"
-        " the project."
+        "The approval fixes the program's own file, the arguments and the content of the"
+        f" {len(text.files)} file(s) below: all in the folder it runs in and beside each file"
+        " named."
+        if held
+        else "The approval fixes the program's own file and the arguments; the folder it runs in"
+        " is empty."
     )
-    said = _composed(reference, run, until, again, block, fixed, text, before, contents(text))
-    if len(said.text) > QUESTION_LIMIT:
-        # The files are then the owner's to open; the answer checks them against the disk.
-        said = _composed(reference, run, until, again, block, fixed, text, before, None)
-    if len(said.text) > QUESTION_LIMIT:
-        raise _refused(
-            "the question would be too long to show the whole script: make the arguments and"
-            " the names of its files shorter"
-        )
-    return said
-
-
-def _composed(
-    reference: str,
-    run: sqlite3.Row,
-    until: str,
-    again: str,
-    block: str,
-    fixed: str,
-    text: Text,
-    before: str,
-    held: str | None,
-) -> composed.Text:
-    if held:
-        files = f"\n\nThe files as they are now:\n\n{held}"
-    elif text.files:
-        files = "\n\nThe files are too long to show here: read them before you approve."
-    else:
-        files = ""
-    return composed.question(
+    unknown = (
+        ""
+        if text.known
+        else " Valkama does not know this program and cannot tell which files it runs: approve"
+        " it only if you do."
+    )
+    said = composed.question(
         "script_asked",
-        f"An agent asks to run a script for a watch on {reference}: with your rights, every"
+        f"An agent asks to run a script for a watch on {reference}: with your rights, now every"
         f" {run[0]} min, for up to {run[1]} s, until it exits 0 or until {deferral.said(until)}."
-        f" Approve this exact text?{again}\n\n{block}\n\n{fixed} Whatever else the program"
-        " loads or runs is not fixed. Any watch with this same text may run it; any other"
-        f" text is a new question.{files}",
+        f" Approve this exact text?{again}\n\n{block}\n\nThe approval stands until you take it"
+        " back: any later watch may run this same text, with another interval, time limit and end"
+        f" date, at most once in {EVERY[0]} min.\n\n{fixed} What the program loads from other"
+        " places, and the programs it starts, are not fixed. Any other text is a new"
+        f" question.{unknown}" + (f"\n\nThe files:\n\n{held}" if held else ""),
         reference=reference,
         every=run[0],
         timeout=run[1],
         until=until,
         shown=block,
+        known=text.known,
         files=len(text.files),
         contents=held or None,
         before=before or None,
     )
+    if len(said.text) > QUESTION_LIMIT:
+        raise _refused(
+            "the owner must read the whole script in the question, which takes"
+            f" {len(said.text)} characters of at most {QUESTION_LIMIT}: make the script, what"
+            " stands beside it and the arguments shorter"
+        )
+    return said
 
 
 def ensure(conn: sqlite3.Connection, text: Text) -> str:
@@ -579,6 +831,33 @@ def approved(conn: sqlite3.Connection, script_hash: str) -> Text | None:
     return text if text.hash == script_hash else None
 
 
+def approved_by(conn: sqlite3.Connection, call_id: int) -> list[tuple[str, str, str]]:
+    """What a call approved: each script's hash, its line and the item it was asked about on."""
+
+    return [
+        (str(row[0]), command(Text.of_json(str(row[1]))), deferral.reference(conn, str(row[2])))
+        for row in conn.execute(
+            "SELECT s.script_hash, s.text_json, r.work_item_id FROM watch_scripts s"
+            " JOIN work_item_requests r ON r.request_id = s.request_id"
+            " WHERE s.decided_call = ? AND s.state = 'approved'",
+            (call_id,),
+        )
+    ]
+
+
+def approved_hash(conn: sqlite3.Connection, start: str) -> str | None:
+    """The one approved script whose hash begins with `start`, of `HASH_START` signs or more."""
+
+    if len(start) < HASH_START:
+        return None
+    found = [
+        one
+        for (one,) in conn.execute("SELECT script_hash FROM watch_scripts WHERE state = 'approved'")
+        if one.startswith(start)
+    ]
+    return str(found[0]) if len(found) == 1 else None
+
+
 def waiting_on(conn: sqlite3.Connection, script_hash: str) -> list[str]:
     """The waiting watches of a script, by id, oldest first."""
 
@@ -681,17 +960,27 @@ _LIVE = (
     " JOIN workflow_states t ON t.state_id = i.state_id AND NOT t.is_terminal"
     " WHERE w.state = 'waiting' AND s.state = 'approved' AND w.expires_at > ?"
 )
+#: One text starts at most once in the shortest interval a watch may ask for, so setting
+#: watches anew, or many of them, runs it no more often. A run learns its item's number, so
+#: no watch takes the result of another's.
+_RESTED = "(s.started_at IS NULL OR s.started_at <= ?)"
+
+
+def _rested(now: datetime) -> str:
+    return deferral.stamp(now - timedelta(minutes=EVERY[0]))
 
 
 def due(conn: sqlite3.Connection) -> list[str]:
     """The watches whose approved script is to run now, the longest due first."""
 
-    now = _now()
+    now = leases.utc_now()
+    stamp = deferral.stamp(now)
     return [
         str(row[0])
         for row in conn.execute(
-            f"SELECT w.watch_id {_LIVE} AND n.next_at <= ? ORDER BY n.next_at, w.rowid",
-            (now, now),
+            f"SELECT w.watch_id {_LIVE} AND n.next_at <= ? AND {_RESTED}"
+            " ORDER BY n.next_at, w.rowid",
+            (stamp, stamp, _rested(now)),
         )
     ]
 
@@ -713,16 +1002,21 @@ def start(conn: sqlite3.Connection, watch_id: str) -> Job | None:
     text = runnable(conn, watch_id)
     now = leases.utc_now()
     run = conn.execute(
-        "SELECT n.every_minutes, n.timeout_seconds, w.work_item_id FROM watch_script_runs n"
-        " JOIN work_item_watches w ON w.watch_id = n.watch_id"
-        " WHERE n.watch_id = ? AND n.next_at <= ?",
-        (watch_id, deferral.stamp(now)),
+        "SELECT n.every_minutes, n.timeout_seconds, w.work_item_id, w.script_hash"  # noqa: S608 - constant text
+        " FROM watch_script_runs n JOIN work_item_watches w ON w.watch_id = n.watch_id"
+        " JOIN watch_scripts s ON s.script_hash = w.script_hash"
+        " WHERE n.watch_id = ? AND n.next_at <= ? AND " + _RESTED,
+        (watch_id, deferral.stamp(now), _rested(now)),
     ).fetchone()
     if text is None or run is None:
         return None
     conn.execute(
         "UPDATE watch_script_runs SET next_at = ? WHERE watch_id = ?",
         (deferral.stamp(now + timedelta(minutes=int(run[0]))), watch_id),
+    )
+    conn.execute(
+        "UPDATE watch_scripts SET started_at = ? WHERE script_hash = ?",
+        (deferral.stamp(now), str(run[3])),
     )
     item = str(run[2])
     return Job(watch_id, item, deferral.reference(conn, item), text, int(run[1]))

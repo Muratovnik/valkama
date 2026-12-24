@@ -31,6 +31,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -88,18 +89,17 @@ _PASSED = frozenset(
 
 
 def environment(
-    reference: str, *, fixed: bool, given: Mapping[str, str] | None = None
+    reference: str, *, cache: str, given: Mapping[str, str] | None = None
 ) -> dict[str, str]:
-    """The environment of one run. Python writes no compiled files, which would change the
-    folder the approval fixes, and with no file fixed (`fixed` false) it takes no module
-    from the folder it runs in, which nobody approved."""
+    """The environment of one run. Python writes no compiled files and looks for them in
+    `cache`, an empty folder, not beside the script: one planted there would run in place of
+    the module the owner read."""
 
     source = os.environ if given is None else given
     passed = {name: value for name, value in source.items() if name.upper() in _PASSED}
     passed[ITEM_VARIABLE] = reference
     passed["PYTHONDONTWRITEBYTECODE"] = "1"
-    if not fixed:
-        passed["PYTHONSAFEPATH"] = "1"
+    passed["PYTHONPYCACHEPREFIX"] = cache
     return passed
 
 
@@ -207,13 +207,16 @@ def _run(conn: sqlite3.Connection, watch_id: str) -> bool:
             with _write(conn):
                 service.script_changed(conn, watch_id, now)
             return False
-        run = execute(
-            job.text.argv,
-            job.text.cwd,
-            environment(job.reference, fixed=bool(job.text.files)),
-            job.timeout_seconds,
-            lambda: watch_scripts.runnable(conn, watch_id) == job.text,
-        )
+        with tempfile.TemporaryDirectory(
+            prefix="valkama-watch-", ignore_cleanup_errors=True
+        ) as cache:
+            run = execute(
+                job.text.argv,
+                job.text.cwd,
+                environment(job.reference, cache=cache),
+                job.timeout_seconds,
+                lambda: watch_scripts.runnable(conn, watch_id) == job.text,
+            )
     if run is None:
         return False
     with _write(conn):

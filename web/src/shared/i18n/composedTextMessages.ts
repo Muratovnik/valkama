@@ -69,16 +69,19 @@ export const composedTextMessages = {
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
       script_asked: {
-        ask: 'An agent asks to run a script for a watch on this: with your rights, every {every} min, for up to {timeout} s, until it exits 0 or until {until}. Approve this exact text?',
+        ask: 'An agent asks to run a script for a watch on this: with your rights, now every {every} min, for up to {timeout} s, until it exits 0 or until {until}. Approve this exact text?',
         refused: 'You refused this same text before.',
         revoked: 'You took back your approval of this same text before.',
         fixed:
-          'The approval fixes the arguments, the folder and the {n} file named. | The approval fixes the arguments, the folder and the {n} files named.',
+          'The approval fixes the program’s own file, the arguments and the content of the {n} file below: all in the folder it runs in and beside each file named. | The approval fixes the program’s own file, the arguments and the content of the {n} files below: all in the folder it runs in and beside each file named.',
         noFiles:
-          'The approval fixes the arguments and the folder; the arguments name no file of the project.',
-        rest: 'Whatever else the program loads or runs is not fixed. Any watch with this same text may run it; any other text is a new question.',
-        contents: 'The files as they are now:',
-        tooLong: 'The files are too long to show here: read them before you approve.',
+          'The approval fixes the program’s own file and the arguments; the folder it runs in is empty.',
+        rest: 'What the program loads from other places, and the programs it starts, are not fixed. Any other text is a new question.',
+        stands:
+          'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.',
+        unknown:
+          'Valkama does not know this program and cannot tell which files it runs: approve it only if you do.',
+        contents: 'The files:',
       },
       start_on_word: 'Accepted, to start on your word.',
     },
@@ -231,15 +234,18 @@ export const composedTextMessages = {
       group_asked: 'Группа находок ({n})',
       watch_fired: 'Сработал наблюдатель на этой карточке: {condition}. Что делать дальше?',
       script_asked: {
-        ask: 'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, раз в {every} мин, каждый раз не дольше {timeout} с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
+        ask: 'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, сейчас раз в {every} мин, каждый раз не дольше {timeout} с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
         refused: 'Этот же текст вы уже отклоняли.',
         revoked: 'Одобрение этого же текста вы уже отзывали.',
         fixed:
-          'Одобрение закрепляет аргументы, папку и {n} названный файл. | Одобрение закрепляет аргументы, папку и {n} названных файла. | Одобрение закрепляет аргументы, папку и {n} названных файлов.',
-        noFiles: 'Одобрение закрепляет аргументы и папку; файлов проекта аргументы не называют.',
-        rest: 'Всё остальное, что программа загрузит или запустит, не закреплено. Запускать этот же текст сможет любой наблюдатель, а о любом другом тексте вас спросят снова.',
-        contents: 'Содержимое файлов сейчас:',
-        tooLong: 'Файлы слишком длинные, здесь они не показаны: прочтите их до одобрения.',
+          'Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файла ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами.',
+        noFiles: 'Одобрение закрепляет файл самой программы и аргументы; папка запуска пуста.',
+        rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. О любом другом тексте вас спросят снова.',
+        stands:
+          'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.',
+        unknown:
+          'Valkama не знает эту программу и не может сказать, какие файлы она исполнит: одобряйте, только если знаете сами.',
+        contents: 'Файлы:',
       },
       start_on_word: 'Работа принята, начать её нужно по вашему слову.',
     },

@@ -1574,11 +1574,11 @@ TOOLS = [
                         "items": _text(watch_scripts.ARGUMENT_LIMIT),
                         "minItems": 1,
                         "maxItems": watch_scripts.MOST_ARGUMENTS,
-                        "description": "The program and its arguments, no shell.",
+                        "description": "An interpreter and a script file, no shell.",
                     },
                     "cwd": {
                         **_text(watch_scripts.FOLDER_LIMIT),
-                        "description": "An absolute folder in a project of this item.",
+                        "description": "The script's own small folder, absolute, in a project.",
                     },
                     "every_minutes": _span(watch_scripts.EVERY),
                     "timeout_seconds": _span(watch_scripts.TIMEOUT),

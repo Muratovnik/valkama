@@ -89,7 +89,7 @@ class Scripts(Watches):
         )
 
     def set(self, reference: str | None = None, **entry: object) -> dict:
-        given = {"argv": [PYTHON, "checks/check.py"], "cwd": str(self.one), **entry}
+        given = {"argv": [PYTHON, "check.py"], "cwd": str(self.folder), **entry}
         return self.put({"on": "script", **given}, AS_B, reference)
 
     def question(self, watch: dict | None = None) -> dict:
@@ -137,6 +137,13 @@ class Scripts(Watches):
         found = service.get_work_item(self.conn, self.alpha)["watches"]
         return next(one for one in found if one["watch_id"] == watch["watch_id"])
 
+    def refusal(self, **entry: object) -> str:
+        before = self.asked()
+        _status, code, message = self.refused(lambda: self.set(None, **entry))
+        self.assertEqual("invalid_request", code)
+        self.assertEqual(before, self.asked())
+        return message
+
     def asked(self) -> int:
         return int(
             self.conn.execute(
@@ -165,9 +172,9 @@ class ApprovalTests(Scripts):
         self.answer()
         self.set(every_minutes=30)
         self.assertEqual(1, self.asked())
-        self.set(argv=[PYTHON, "checks/check.py", "--deep"])
+        self.set(argv=[PYTHON, "check.py", "--deep"])
         self.assertEqual(2, self.asked())
-        self.assertEqual(2, self.runs(), "the two of the approved text")
+        self.assertEqual(1, self.runs(), "one start for the two of the approved text")
 
     def test_no_agent_can_answer_withdraw_or_decline_the_question(self) -> None:
         self.set()
@@ -239,7 +246,7 @@ class ApprovalTests(Scripts):
     def test_a_text_changed_under_its_approved_hash_does_not_run(self) -> None:
         self.set()
         self.answer()
-        other = watch_scripts.Text((PYTHON, "-c", "print(1)"), str(self.one)).json()
+        other = watch_scripts.Text((PYTHON, "-c", "print(1)"), str(self.folder)).json()
         self.conn.execute("UPDATE watch_scripts SET text_json = ?", (other,))
         self.conn.commit()
         self.assertEqual(0, self.runs())
@@ -261,7 +268,7 @@ class ApprovalTests(Scripts):
     def test_taking_the_approval_back_stops_every_watch_of_the_text(self) -> None:
         self.script("1")
         first, second = self.set(), self.set()
-        other = self.set(argv=[PYTHON, "checks/check.py", "other"])
+        other = self.set(argv=[PYTHON, "check.py", "other"])
         self.answer(question=self.question(first))
         self.person(REVOKE, id=self.alpha, watch_id=first["watch_id"])
         self.assertEqual({first["watch_id"], second["watch_id"]}, self.ended_ids())
@@ -361,7 +368,7 @@ class ChangedAfterApprovalTests(Scripts):
         self.assertEqual(0, self.runs())
 
     def test_a_file_changed_while_the_owner_read_is_not_approved(self) -> None:
-        self.set(argv=[PYTHON, "checks/check.py", "again"])
+        self.set(argv=[PYTHON, "check.py", "again"])
         asked = self.question()
         self.script("0")
         answered = self.answer(question=asked)
@@ -372,13 +379,6 @@ class ChangedAfterApprovalTests(Scripts):
 
 
 class RefusedWhenSetTests(Scripts):
-    def refusal(self, **entry: object) -> str:
-        before = self.asked()
-        _status, code, message = self.refused(lambda: self.set(None, **entry))
-        self.assertEqual("invalid_request", code)
-        self.assertEqual(before, self.asked())
-        return message
-
     def test_a_folder_outside_the_items_projects(self) -> None:
         for cwd in (self.two, self.base):
             with self.subTest(cwd=cwd.name):
@@ -389,15 +389,18 @@ class RefusedWhenSetTests(Scripts):
     def test_a_folder_reached_through_a_link(self) -> None:
         linked(self.two, self.one / "away")
         self.assertIn("goes through a link", self.refusal(cwd=str(self.one / "away")))
-        self.assertIn("goes through a link", self.refusal(argv=[PYTHON, "away"]))
+        self.assertIn("goes through a link", self.refusal(argv=[PYTHON, "check.py", "../away"]))
         linked(self.two, self.folder / "away")
         self.assertIn("is a link", self.refusal())
 
     def test_a_file_no_approval_can_fix(self) -> None:
         (self.two / "evil.py").write_text("", encoding="utf-8")
-        for argument in ("../two/evil.py", str(self.two / "evil.py"), "--config=../two/evil.py"):
+        away = os.path.relpath(self.two / "evil.py", self.folder)
+        for argument in (away, str(self.two / "evil.py"), f"--config={away}"):
             with self.subTest(argument=argument):
-                self.assertIn("outside the project", self.refusal(argv=[PYTHON, argument]))
+                self.assertIn(
+                    "outside the project", self.refusal(argv=[PYTHON, "check.py", argument])
+                )
         for at in range(watch_scripts.MOST_FILES):
             (self.folder / f"more-{at}.py").write_text("", encoding="utf-8")
         self.assertIn("a folder of their own", self.refusal())
@@ -407,9 +410,9 @@ class RefusedWhenSetTests(Scripts):
         (self.folder / "tool.exe").write_bytes(b"")
         os.chmod(self.folder / "tool.exe", 0o700)
         os.chmod(self.folder / "run.cmd", 0o700)
-        self.assertIn("Windows shell", self.refusal(argv=["checks/run.cmd"]))
+        self.assertIn("Windows shell", self.refusal(argv=["../checks/run.cmd"]))
         (self.one / "pyvenv.cfg").write_text("", encoding="utf-8")
-        self.assertIn("virtual environment", self.refusal(argv=["checks/tool.exe"]))
+        self.assertIn("virtual environment", self.refusal(argv=["../checks/tool.exe"]))
         self.assertIn("no program", self.refusal(argv=["no-such-program"]))
 
     def test_limits(self) -> None:
@@ -427,10 +430,233 @@ class RefusedWhenSetTests(Scripts):
             self.assertIn("no program", self.refusal(argv=["planted"]))
 
 
+class BypassTests(Scripts):
+    """Ways round the approval: code the owner never saw, run under a hash they approved."""
+
+    def program(self, name: str = "tool", where: Path | None = None) -> Path:
+        """A file that passes for a program and is never run."""
+
+        found = (where or self.two) / (f"{name}.exe" if sys.platform == "win32" else name)
+        found.write_bytes(b"MZ one")
+        found.chmod(0o700)
+        return found
+
+    def test_a_program_replaced_after_the_approval_does_not_run(self) -> None:
+        program = self.program()
+        self.set(argv=[str(program)])
+        self.answer()
+        program.write_bytes(b"MZ two")
+        with mock.patch.object(watch_runner, "execute", return_value=None) as execute:
+            self.runs()
+        execute.assert_not_called()
+        self.assertEqual(2, self.asked())
+
+    def test_a_program_reached_through_a_link_is_fixed_where_it_stands(self) -> None:
+        inside = self.folder / "bin"
+        inside.mkdir()
+        self.program(where=inside)
+        linked(inside, self.two / "bin")
+        reached = self.program_name(self.two / "bin")
+        self.assertIn("in the project", self.refusal(argv=[str(reached)]))
+        linked(self.base, self.two / "all")
+        program = self.program()
+        found = watch_scripts.fix(
+            [str(self.two / "all" / "two" / program.name)], str(self.empty()), [str(self.one)]
+        )
+        self.assertEqual(str(program), found.argv[0])
+
+    @staticmethod
+    def program_name(folder: Path) -> Path:
+        return folder / ("tool.exe" if sys.platform == "win32" else "tool")
+
+    def empty(self) -> Path:
+        folder = self.one / "empty"
+        folder.mkdir(exist_ok=True)
+        return folder
+
+    def test_an_interpreter_runs_a_file_of_the_project_and_nothing_before_it(self) -> None:
+        (self.folder / "data.txt").write_text("", encoding="utf-8")
+        (self.folder / "-c").write_text("", encoding="utf-8")
+        for argument in (
+            ["-m", "check"],
+            ["-m", "check", "data.txt"],
+            ["-c", "exec(open('check.py').read())"],
+            ["-c", "check.py"],
+            ["-X", "utf8", "check.py"],
+            ["-"],
+            ["check"],
+            ["."],
+            [],
+        ):
+            with self.subTest(argument=argument):
+                self.assertIn("a file of the project first", self.refusal(argv=[PYTHON, *argument]))
+
+    def test_what_each_known_interpreter_may_be_given(self) -> None:
+        for name in ("a.js", "a.sh", "a.ps1"):
+            (self.folder / name).write_text("", encoding="utf-8")
+        for name, given in (
+            ("node", ["a"]),
+            ("node18", ["-r./a.js", "a.js"]),
+            ("bash", ["-c", "./a.sh"]),
+            ("python3.15", ["-m", "a"]),
+            ("pwsh", ["a.ps1"]),
+            ("powershell", ["-File", "a.ps1"]),
+            ("pwsh", ["-NoProfile", "-Command", "a.ps1"]),
+        ):
+            with self.subTest(name=name, given=given):
+                program = self.program(name)
+                self.assertIn(
+                    "a file of the project first", self.refusal(argv=[str(program), *given])
+                )
+        for name, given, at in (
+            ("node", ["a.js", "--flag"], 1),
+            ("bash", ["a.sh"], 1),
+            ("pwsh", ["-NoProfile", "-File", "a.ps1"], 3),
+        ):
+            with self.subTest(name=name, given=given):
+                text = watch_scripts.fix(
+                    [str(self.program(name)), *given], str(self.folder), [str(self.one)]
+                )
+                self.assertEqual(str(self.folder / given[at - 1]), text.argv[at])
+                self.assertTrue(text.known)
+
+    def test_a_program_that_starts_others_or_reads_a_projects_settings(self) -> None:
+        for name in ("npm", "npx", "uv", "make", "cargo", "dotnet", "bun", "deno", "py", "env"):
+            with self.subTest(name=name):
+                program = self.program(name)
+                self.assertIn(
+                    "starts other programs", self.refusal(argv=[str(program), "check.py"])
+                )
+
+    def test_a_program_valkama_does_not_know_is_told_to_the_owner(self) -> None:
+        self.set(argv=[str(self.program())])
+        self.assertIn("cannot tell which files it runs", self.question()["prompt"])
+        self.set()
+        self.assertNotIn("cannot tell", self.question()["prompt"])
+
+    def test_a_path_is_found_however_an_argument_carries_it(self) -> None:
+        (self.two / "x.js").write_text("", encoding="utf-8")
+        away, near = str(self.two / "x.js"), self.one / "lib"
+        near.mkdir()
+        (near / "x.js").write_text("near", encoding="utf-8")
+        program = str(self.program())
+        for before in ("", "-r", "@", "--a=", "--a=b=", "/p:", "-I@", "a,", "file:"):
+            with self.subTest(before=before):
+                self.assertIn(
+                    "outside the project", self.refusal(argv=[program, f"{before}{away}"])
+                )
+                text = watch_scripts.fix(
+                    [program, f"{before}../lib/x.js"], str(self.folder), [str(self.one)]
+                )
+                self.assertIn(("../lib/x.js", "near"), text.files)
+        text = watch_scripts.fix(
+            [program, "https://example.org/x.js"], str(self.folder), [str(self.one)]
+        )
+        self.assertEqual(["check.py"], [path for path, _content in text.files])
+
+    def test_the_folder_it_runs_in_is_fixed_whatever_the_arguments_name(self) -> None:
+        other = self.empty()
+        self.script("1")
+        self.set(argv=[PYTHON, "../checks/check.py"], cwd=str(other))
+        self.answer()
+        self.assertEqual(1, self.runs())
+        (other / "json.py").write_text("planted = 1", encoding="utf-8")
+        self.later(minutes=30)
+        self.assertEqual(1, self.runs())
+        self.assertIn("planted = 1", self.question()["prompt"])
+
+    def test_the_owner_reads_every_file_or_is_not_asked(self) -> None:
+        helper = self.folder / "helper.py"
+        helper.write_text("x = 1\n" * 3000, encoding="utf-8")
+        self.assertIn("must read the whole script", self.refusal())
+        helper.write_bytes("# \u043f\u0440\u0438\u0432\u0435\u0442".encode("cp1251"))
+        self.assertIn("helper.py is no UTF-8 text", self.refusal())
+        helper.write_bytes(b"x\x00y")
+        self.assertIn("helper.py is no UTF-8 text", self.refusal())
+        os.replace(helper, self.folder / "helper.pyc")
+        (self.folder / "helper.pyc").write_text("", encoding="utf-8")
+        self.assertIn("helper.pyc is compiled", self.refusal())
+
+    def test_the_question_is_written_from_what_was_read_when_the_watch_was_set(self) -> None:
+        text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
+        self.script("7")
+        self.assertIn("sys.exit(0)", watch_scripts.contents(text))
+        self.assertNotIn("sys.exit(7)", watch_scripts.contents(text))
+
+    def test_a_planted_compiled_module_does_not_run_in_place_of_the_one_read(self) -> None:
+        helper = self.folder / "helper.py"
+        helper.write_text("CODE = 0\n", encoding="utf-8")
+        self.script("helper.CODE", before="import helper")
+        # What the same Python would load instead: its size and time match the file read.
+        written = helper.stat()
+        helper.write_text("CODE = 7\n", encoding="utf-8")
+        os.utime(helper, ns=(written.st_atime_ns, written.st_mtime_ns))
+        subprocess.run(
+            [PYTHON, "-m", "py_compile", str(helper)],
+            check=True,
+            env={**os.environ, "PYTHONPYCACHEPREFIX": "", "PYTHONDONTWRITEBYTECODE": ""},
+        )
+        self.assertTrue(list((self.folder / "__pycache__").iterdir()))
+        helper.write_text("CODE = 0\n", encoding="utf-8")
+        os.utime(helper, ns=(written.st_atime_ns, written.st_mtime_ns))
+        watch = self.set()
+        self.assertIn("CODE = 0", self.question()["prompt"])
+        self.answer()
+        self.assertEqual(1, self.runs())
+        self.assertEqual(
+            [("watch_fired", f"{watch['watch_id']} the script exited 0")], self.ended()
+        )
+
+    def test_compiled_files_are_passed_over_for_python_alone(self) -> None:
+        cache = self.folder / "__pycache__"
+        cache.mkdir()
+        (cache / "a.js").write_text("", encoding="utf-8")
+        (self.folder / "a.js").write_text("", encoding="utf-8")
+        text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
+        self.assertEqual(["a.js", "check.py"], [path for path, _content in text.files])
+        text = watch_scripts.fix(
+            [str(self.program("node")), "a.js"], str(self.folder), [str(self.one)]
+        )
+        self.assertIn("__pycache__/a.js", [path for path, _content in text.files])
+        self.assertIn("compiled files", self.refusal(argv=[PYTHON, "__pycache__/a.js"]))
+
+    def test_a_script_runs_once_in_five_minutes_however_many_watches_wait(self) -> None:
+        self.script("1")
+        first = self.set()
+        self.answer()
+        self.assertEqual(1, self.runs())
+        for _ in range(3):
+            self.person(CANCEL, id=self.alpha, watch_id=first["watch_id"])
+            first = self.set()
+            self.later(minutes=1)
+            self.assertEqual(1, self.runs())
+        self.set()
+        self.later(minutes=2)
+        self.assertEqual(2, self.runs(), "one of the two that wait")
+        self.later(minutes=4)
+        self.assertEqual(2, self.runs())
+        self.later(minutes=1)
+        self.assertEqual(3, self.runs())
+
+    def test_the_question_says_how_long_and_how_widely_an_approval_stands(self) -> None:
+        self.set()
+        prompt = self.question()["prompt"]
+        self.assertIn("until you take it back", prompt)
+        self.assertIn("another interval, time limit and end date", prompt)
+
+    def test_a_letter_of_another_alphabet_in_a_word_is_shown_by_its_code(self) -> None:
+        for given, shown in (
+            ("ch\u0435ck.py", "ch\u27e8U+0435\u27e9ck.py"),
+            ("\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430/check.py",) * 2,
+        ):
+            with self.subTest(given=given):
+                self.assertEqual(shown, watch_scripts.visible(given))
+
+
 class QuestionTests(Scripts):
     def test_the_question_shows_every_argument_the_folder_and_the_limits(self) -> None:
         self.set(
-            argv=[PYTHON, "checks/check.py", "--name", "two words"],
+            argv=[PYTHON, "check.py", "--name", "two words"],
             every_minutes=15,
             timeout_seconds=90,
         )
@@ -439,7 +665,7 @@ class QuestionTests(Scripts):
         program = watch_scripts.visible(PYTHON)
         for line in (
             f"argv[0]  {program}",
-            "argv[1]  checks/check.py",
+            f"argv[1]  {watch_scripts.visible(str(self.folder / 'check.py'))}",
             "argv[2]  --name",
             "argv[3]  two words",
         ):
@@ -463,12 +689,12 @@ class QuestionTests(Scripts):
                 self.assertEqual(shown, watch_scripts.visible(given))
 
     def test_no_argument_closes_the_block_or_leaves_the_window(self) -> None:
-        self.set(argv=[PYTHON, "```", "x" * 300])
+        self.set(argv=[PYTHON, "check.py", "```", "x" * 300])
         prompt = self.question()["prompt"]
         block = prompt[prompt.index("````text") :]
         self.assertIn("\n````\n", block)
         self.assertLessEqual(max(map(len, block.split("\n````\n")[0].splitlines())), 100)
-        self.assertEqual(300, block.split("argv[2]")[1].split("cwd")[0].count("x"))
+        self.assertEqual(300, block.split("argv[3]")[1].split("program")[0].count("x"))
 
     def test_an_open_question_goes_with_the_last_watch_that_waits_on_it(self) -> None:
         first, second = self.set(), self.set()
@@ -573,7 +799,7 @@ class RunTests(Scripts):
         run = watch_runner.execute(
             [PYTHON, "-c", "import time; time.sleep(60)"],
             str(self.one),
-            watch_runner.environment("MAIN-1", fixed=True),
+            watch_runner.environment("MAIN-1", cache=str(self.base)),
             60,
             lambda: next(allowed),
         )
@@ -591,8 +817,14 @@ class RunTests(Scripts):
             "PYTHONPATH": "s",
         }
         self.assertEqual(
-            {"PATH": "p", "Path": "q", "WATCH_ITEM": "MAIN-7", "PYTHONDONTWRITEBYTECODE": "1"},
-            watch_runner.environment("MAIN-7", fixed=True, given=given),
+            {
+                "PATH": "p",
+                "Path": "q",
+                "WATCH_ITEM": "MAIN-7",
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PYTHONPYCACHEPREFIX": "empty",
+            },
+            watch_runner.environment("MAIN-7", cache="empty", given=given),
         )
         with mock.patch.dict(os.environ, {"SOME_TOKEN": "hidden", "VALKAMA_X": "hidden"}):
             watch = self.approved("1", before="print(sorted(os.environ), os.environ['WATCH_ITEM'])")

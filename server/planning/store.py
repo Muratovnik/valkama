@@ -244,7 +244,8 @@ WATCH_INDEXES = (
 WATCH_SCRIPT_STATES = ("asked", "approved", "refused", "revoked")
 _WATCH_SCRIPT_STATE_SQL = ",".join(f"'{value}'" for value in WATCH_SCRIPT_STATES)
 #: The scripts watches wait on (`planning.watch_scripts`), one row per exact text by its
-#: hash, with the owner's word on it: the question that asks and the call that decided. A
+#: hash, with the owner's word on it, the question that asks and the call that decided, and when it
+#: last started, whichever watch it ran for. A
 #: run needs `decided_call` to be a person's. `watch_script_runs` holds, per watch, how
 #: often its script runs and how it last went; `watch_runner`, one row, when the process
 #: that runs them last passed (`server.watch_runner`).
@@ -256,7 +257,8 @@ WATCH_SCRIPTS = (
     request_id TEXT,
     decided_call INTEGER REFERENCES execution_events(id),
     decided_at TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    started_at TEXT
 )""",
     "CREATE INDEX IF NOT EXISTS watch_scripts_request ON watch_scripts(request_id)",
     """CREATE TABLE IF NOT EXISTS watch_script_runs(

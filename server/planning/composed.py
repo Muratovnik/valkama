@@ -64,8 +64,9 @@ from dataclasses import dataclass
 #:   its condition as `WATCHES` composes it, `{key, values}`.
 #: - `script_asked`: a watch on `reference` waits on a script, run `every` minutes for up to
 #:   `timeout` seconds until `until`; `shown` is the block with its whole text, and
-#:   `contents` the blocks of the `files` it fixes, null when they do not fit; `before` says
-#:   the owner `refused` or `revoked` this text earlier, else null.
+#:   `contents` the blocks of the `files` it fixes, null when there are none; `known` says
+#:   whether Valkama can tell which file the program runs; `before` says the owner `refused`
+#:   or `revoked` this text earlier, else null.
 QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "task_filed": ("reference", "goal", "title"),
     "task_moved_in": ("reference", "goal", "title"),
@@ -96,6 +97,7 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
         "timeout",
         "until",
         "shown",
+        "known",
         "files",
         "contents",
         "before",

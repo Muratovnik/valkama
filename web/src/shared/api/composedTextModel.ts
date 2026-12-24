@@ -167,6 +167,8 @@ export const promptMessageSchema = z.discriminatedUnion('key', [
     until: boundedText(ISO, 96),
     /** The whole text as the server shows it, a block of markdown: never shortened or reworded. */
     shown: written(8000),
+    /** Whether the server can tell which file the program runs. */
+    known: z.boolean(),
     files: positiveInt(true).max(40),
     contents: written(8000).nullable(),
     before: z.enum(['refused', 'revoked']).nullable(),

@@ -174,17 +174,17 @@ function scriptAsked(
   moment: MomentWords,
   values: Extract<PromptMessage, { key: 'script_asked' }>['values'],
 ): string {
-  const { before, contents, every, files, shown, timeout, until } = values
+  const { before, contents, every, files, known, shown, timeout, until } = values
   const S = `${Q}.script_asked`
   const ask = say(`${S}.ask`, { every, timeout, until: moment(until) })
   const fixed = files > 0 ? say(`${S}.fixed`, { n: files }, files) : say(`${S}.noFiles`)
   const parts = [
     [ask, before && say(`${S}.${before}`)].filter(Boolean).join(' '),
     shown,
-    [fixed, say(`${S}.rest`)].join(' '),
+    say(`${S}.stands`),
+    [fixed, say(`${S}.rest`), !known && say(`${S}.unknown`)].filter(Boolean).join(' '),
   ]
   if (contents !== null) parts.push(say(`${S}.contents`), contents)
-  else if (files > 0) parts.push(say(`${S}.tooLong`))
   return parts.join('\n\n')
 }
 

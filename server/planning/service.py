@@ -3002,8 +3002,9 @@ def script_answered(
 
 def revoke_script(conn: sqlite3.Connection, script_hash: str) -> list[str]:
     """Take back the approval of a script: nothing runs it again, and every watch that waits
-    on it ends, its setter told; the ids of those."""
+    on it ends, its setter told; the ids of those. The start of its hash names it too."""
 
+    script_hash = watch_scripts.approved_hash(conn, script_hash) or script_hash
     if watch_scripts.approved(conn, script_hash) is None:
         raise watches.WatchRefusedError(
             "script_not_approved", 409, "no approval of that script stands"

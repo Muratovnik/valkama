@@ -14,7 +14,7 @@
     "reference": "MAIN-45",
     "title": "Scripted card",
     "kind": "question",
-    "prompt": "An agent asks to run a script for a watch on MAIN-45: with your rights, every 10 min, for up to 60 s, until it exits 0 or until 2026-01-02T03:04:05Z. Approve this exact text?\n\n```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\ncwd      C:\\fixture\n```\n\nThe approval fixes the arguments and the folder; the arguments name no file of the project. Whatever else the program loads or runs is not fixed. Any watch with this same text may run it; any other text is a new question.",
+    "prompt": "An agent asks to run a script for a watch on MAIN-45: with your rights, now every 10 min, for up to 60 s, until it exits 0 or until 2026-01-02T03:04:05Z. Approve this exact text?\n\n```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\nprogram  sha256 \ncwd      C:\\fixture\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.\n\nThe approval fixes the program's own file and the arguments; the folder it runs in is empty. What the program loads from other places, and the programs it starts, are not fixed. Any other text is a new question. Valkama does not know this program and cannot tell which files it runs: approve it only if you do.",
     "prompt_message": {
       "key": "script_asked",
       "values": {
@@ -22,8 +22,9 @@
         "contents": null,
         "every": 10,
         "files": 0,
+        "known": false,
         "reference": "MAIN-45",
-        "shown": "```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\ncwd      C:\\fixture\n```",
+        "shown": "```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\nprogram  sha256 \ncwd      C:\\fixture\n```",
         "timeout": 60,
         "until": "2026-01-02T03:04:05Z"
       }

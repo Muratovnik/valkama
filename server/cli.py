@@ -1530,7 +1530,7 @@ def _maintenance_parser(commands: argparse._SubParsersAction) -> None:
     runner_sub = runner_cmd.add_subparsers(dest="runner_action")
     runner_sub.add_parser("scripts", help="the scripts the owner's approval stands on")
     revoke_cmd = runner_sub.add_parser("revoke", help="take back the approval of a script")
-    revoke_cmd.add_argument("hash", help="its hash, as `scripts` prints it")
+    revoke_cmd.add_argument("hash", help="its hash, as `scripts` prints it, or its first 12 signs")
     transcripts_cmd = commands.add_parser("transcripts", help="act on the transcript archive")
     transcripts_sub = transcripts_cmd.add_subparsers(dest="transcripts_command", required=True)
     purge_cmd = transcripts_sub.add_parser(
