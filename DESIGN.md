@@ -2459,8 +2459,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   or a block of code wider than that grows by the same on both sides, as far as the 56rem
   column the page used to be and never past the window; a pane or a drawer keeps the text at
   its start. The head names the project and
-  the path, which copies itself, and offers Back to the document before, a refresh, the file
-  in the owner's editor and, outside `/doc`, another window, which closes the document here.
+  the path, which copies itself, and offers Back to the document before, a refresh, a remark
+  on the section in view, the file in the owner's editor and, outside `/doc`, another window, which closes the document here.
   The editor opens at the line a link named while its block is in view, else at the first
   line of the top block in view, and also takes a file too large or not text for the viewer;
   a refused plan copies the path and the shell's notice says why. The actions are one group,
