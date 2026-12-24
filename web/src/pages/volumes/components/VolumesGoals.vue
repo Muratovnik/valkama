@@ -380,7 +380,41 @@ defineExpose({ show })
   height: var(--space-1);
   margin-block-start: var(--space-1);
   margin-inline-start: auto;
-  accent-color: var(--color-accent);
+  background: var(--color-rule-strong);
+  overflow: hidden;
+  border-radius: 999px;
+  appearance: none;
+
+  /* Drawn here, in quiet ink: its length says the share. Once the app's reset gives the element
+     a border of its own, the browser leaves its own bar and draws a green of no palette. */
+  &::-webkit-progress-bar {
+    background: var(--color-rule-strong);
+  }
+
+  &::-webkit-progress-value {
+    background: var(--color-text-muted);
+  }
+
+  &::-moz-progress-bar {
+    background: var(--color-text-muted);
+  }
+
+  @media (forced-colors: active) {
+    background: GrayText;
+    forced-color-adjust: none;
+
+    &::-webkit-progress-bar {
+      background: GrayText;
+    }
+
+    &::-webkit-progress-value {
+      background: CanvasText;
+    }
+
+    &::-moz-progress-bar {
+      background: CanvasText;
+    }
+  }
 }
 
 .volumes-goal {
