@@ -16,6 +16,7 @@ import { messages, pluralRules } from '@/shared/i18n/index.ts'
 const NAMES = {
   ready: null,
   active: null,
+  waiting: null,
   triage: null,
   deferred: null,
   review: null,
