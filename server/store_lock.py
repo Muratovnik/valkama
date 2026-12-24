@@ -18,7 +18,10 @@ on the other platform, so each is imported at the point it is used.
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import os
+import re
 import stat
 import sys
 import time
@@ -26,7 +29,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from typing import BinaryIO, Literal
 
-from . import git_worktrees
+from . import git_worktrees, utc
 
 
 def try_lock(handle: BinaryIO) -> bool:
@@ -262,6 +265,69 @@ def wait_for_lock(handle: BinaryIO, deadline: float) -> bool:
     return True
 
 
+#: The release a process runs, as its directory is called: an installed one is named by
+#: its commit, a checkout by whatever its owner called it.
+_RELEASE = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def _holder_file(path: str) -> str:
+    return path + ".migration.holder"
+
+
+@contextmanager
+def _named_holder(path: str) -> Iterator[None]:
+    """Say beside the migration lock which process holds it, for as long as it does.
+
+    In a file of its own: what follows the lock file's first byte is the store's origin,
+    written once. This file is locked while the record is true, so the one a killed
+    process left never speaks for a later holder, and it goes with the lock. Whatever
+    keeps it from being written or removed keeps nobody from the migration lock.
+    """
+
+    handle = None
+    try:
+        with suppress(OSError):
+            handle = _lock_file(_holder_file(path), writable=True)
+            if try_lock(handle):
+                record = {
+                    "pid": os.getpid(),
+                    "release": _RELEASE[:12] if _COMMIT.fullmatch(_RELEASE) else _RELEASE,
+                    "since": utc.seconds(utc.now()),
+                }
+                handle.seek(1)
+                handle.write(json.dumps(record).encode("ascii"))
+                handle.truncate()
+        yield
+    finally:
+        if handle is not None:
+            with suppress(OSError):
+                handle.close()
+            with suppress(OSError):
+                os.unlink(_holder_file(path))
+
+
+def _holder(path: str) -> str:
+    """Who holds the migration lock, for the message of a process that gave up on it."""
+
+    unknown = "; which process holds it is not known"
+    try:
+        with _lock_file(_holder_file(path), writable=False) as handle:
+            if try_lock(handle):
+                unlock(handle)
+                return unknown
+            handle.seek(1)
+            record = json.loads(handle.read(1024))
+        pid, release, since = int(record["pid"]), str(record["release"]), str(record["since"])
+        held = max(utc.now() - utc.parse_seconds(since), dt.timedelta())
+    except OSError, ValueError, TypeError, KeyError:
+        return unknown
+    return (
+        f"; process {pid} of release {release} has held it since {since}"
+        f" ({held.total_seconds():.0f} s)"
+    )
+
+
 @contextmanager
 def migration_lock(path: str, *, timeout: float = BRING_UP_WAIT_SECONDS) -> Iterator[BinaryIO]:
     """Serialize store open/migration writers without touching SQLite first."""
@@ -270,9 +336,10 @@ def migration_lock(path: str, *, timeout: float = BRING_UP_WAIT_SECONDS) -> Iter
     handle = _migration_file(path, writable=True)
     try:
         if not wait_for_lock(handle, deadline):
-            raise LockTimeoutError("timed out waiting for the store migration lock")
+            raise LockTimeoutError(f"timed out waiting for the store migration lock{_holder(path)}")
         try:
-            yield handle
+            with _named_holder(path):
+                yield handle
         finally:
             unlock(handle)
     finally:
