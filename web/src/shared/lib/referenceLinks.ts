@@ -48,6 +48,8 @@ export interface ReferenceLink {
   href?: string
   /** The part of the written run the control covers, when that is not all of it. */
   label?: string
+  /** What a person knows it by, read in place of its id where the text gives it no words. */
+  name?: string
   /** Hover text of its own: where there is one, the link has no native `title`. */
   preview?: ReferencePreview
   open: () => void

@@ -85,15 +85,19 @@ const hoverTitle = (reference: TextReference) =>
   previewFor(reference) ? undefined : titleFor(reference)
 const describedAs = (reference: TextReference) =>
   previewFor(reference) ? titleFor(reference) : undefined
-/** An id shown as itself; a caption is words, whatever it stands for. */
-const isId = ({ caption, code, reference }: ReferenceNode) =>
-  !caption &&
-  (reference.kind === 'document'
+/** The name it is known by here; an id written as code is meant as the id. */
+const knownAs = ({ code, reference }: ReferenceNode) =>
+  code ? undefined : resolve(reference)?.name
+/** An id shown as itself; a caption is words, whatever it stands for, and so is a name. */
+const isId = (node: ReferenceNode) => !node.caption && !knownAs(node) && isIdentifier(node)
+const isIdentifier = ({ code, reference }: ReferenceNode) =>
+  reference.kind === 'document'
     ? code
-    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item')
+    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item'
 const isPath = ({ reference }: ReferenceNode) => reference.kind === 'document'
 /** What a control shows without a caption: the part of the run it covers. */
-const labelOf = (reference: TextReference) => resolve(reference)?.label ?? reference.value
+const labelOf = (node: ReferenceNode) =>
+  knownAs(node) ?? resolve(node.reference)?.label ?? node.reference.value
 /** What follows a control as prose; a caption stands for the whole run. */
 const afterOf = ({ caption, reference }: ReferenceNode) =>
   caption ? '' : (resolve(reference)?.after ?? '')
@@ -229,7 +233,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
             :nodes="node.caption" /><ReferenceWords
             v-else
             :path="isPath(node)"
-            :text="labelOf(node.reference)" /></span></a
+            :text="labelOf(node)" /></span></a
       >{{ afterOf(node) }}</template
     ><code
       v-else-if="node.code"
