@@ -78,6 +78,8 @@ export const LINE_BUDGET = new Map([
   ['shared/ui/ChartLegend.vue', 1],
   ['shared/ui/TooltipHost.vue', 1], // Overlay edge of the window's one hint.
   ['shared/ui/WholeText.vue', 2], // Two sides of the hint's tip pointing at its table row.
+  ['widgets/work-item-graph/components/GraphLinkStrip.vue', 1], // Overlay edge of the bar over the field.
+  ['widgets/work-item-graph/components/GraphMenuSign.vue', 1], // Overlay edge of the sign over a card's corner.
   ['shared/ui/VMenu.vue', 1], // Overlay edge of a menu floating over what it acts on.
   // Markdown in free text: a quote's edge (the step quote's own), a thematic
   // break and a table's row dividers, which is what a reader expects of each;

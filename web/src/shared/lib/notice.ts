@@ -5,4 +5,10 @@
  */
 export type NoticeKind = 'done' | 'refused'
 
-export type SayNotice = (message: string, kind: NoticeKind) => void
+/** What a person can do about a notice, offered beside its words: it stays until they answer. */
+export interface NoticeAction {
+  label: string
+  run: () => void
+}
+
+export type SayNotice = (message: string, kind: NoticeKind, action?: NoticeAction) => void

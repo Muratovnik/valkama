@@ -141,7 +141,7 @@ function onGround() {
   }
 
   &.ground-opens {
-    cursor: pointer;
+    cursor: var(--graph-press-cursor, pointer);
 
     &:hover {
       background: var(--color-surface-hover);

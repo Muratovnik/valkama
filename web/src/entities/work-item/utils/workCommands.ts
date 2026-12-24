@@ -28,6 +28,7 @@ export const WORK_COMMANDS = {
     label: 'workCommands.horizontal',
     keys: [NAVIGATION_KEYS.left, NAVIGATION_KEYS.right],
   },
+  menu: { label: 'workCommands.menu', keys: ['Shift+F10'] },
   page: { label: 'workCommands.page', keys: [NAVIGATION_KEYS.pageUp, NAVIGATION_KEYS.pageDown] },
   previous: { label: 'workCommands.previous', keys: [NAVIGATION_KEYS.previous] },
   next: { label: 'workCommands.next', keys: [NAVIGATION_KEYS.next] },

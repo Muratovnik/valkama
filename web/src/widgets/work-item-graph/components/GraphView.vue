@@ -22,6 +22,7 @@ import { computed, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import GraphBar from '@/widgets/work-item-graph/components/GraphBar.vue'
+import GraphCardMenu from '@/widgets/work-item-graph/components/GraphCardMenu.vue'
 import GraphControls from '@/widgets/work-item-graph/components/GraphControls.vue'
 import GraphEdge from '@/widgets/work-item-graph/components/GraphEdge.vue'
 import GraphEdgeLabels from '@/widgets/work-item-graph/components/GraphEdgeLabels.vue'
@@ -31,8 +32,11 @@ import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import GraphFrameHeads from '@/widgets/work-item-graph/components/GraphFrameHeads.vue'
 import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutStatus.vue'
 import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
+import GraphLinkStrip from '@/widgets/work-item-graph/components/GraphLinkStrip.vue'
 import GraphLiveFlow from '@/widgets/work-item-graph/components/GraphLiveFlow.vue'
+import GraphMenuSign from '@/widgets/work-item-graph/components/GraphMenuSign.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
+import { useGraphActions } from '@/widgets/work-item-graph/composables/useGraphActions.ts'
 import { useGraphCamera } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import { provideGraphCameraRest } from '@/widgets/work-item-graph/composables/useGraphCameraRest.ts'
@@ -43,6 +47,7 @@ import { useGraphKey } from '@/widgets/work-item-graph/composables/useGraphKey.t
 import { useGraphKeyboard } from '@/widgets/work-item-graph/composables/useGraphKeyboard.ts'
 import { provideGraphLineCrowd } from '@/widgets/work-item-graph/composables/useGraphLineCrowd.ts'
 import { useGraphLineJump } from '@/widgets/work-item-graph/composables/useGraphLineJump.ts'
+import type { LinkAsk } from '@/widgets/work-item-graph/composables/useGraphLinkPick.ts'
 import { provideGraphLiveScale } from '@/widgets/work-item-graph/composables/useGraphLiveScale.ts'
 import { useGraphNodeMarks } from '@/widgets/work-item-graph/composables/useGraphNodeMarks.ts'
 import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGraphPanCapture.ts'
@@ -50,6 +55,7 @@ import { useGraphPanFocus } from '@/widgets/work-item-graph/composables/useGraph
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import { useGraphWheelThrough } from '@/widgets/work-item-graph/composables/useGraphWheelThrough.ts'
+import type { ChainFromCard } from '@/widgets/work-item-graph/utils/chainHolders.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { FOUND_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type {
@@ -66,6 +72,7 @@ import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 
 const props = defineProps<{
   cameraMemory: GraphCameraMemory
@@ -76,6 +83,8 @@ const props = defineProps<{
   scopeRootId: string | null
   space: string
   version: number
+  /** The card a menu here asked for this chain from: the camera and the focus come to it. */
+  askedFrom?: string | null
   /**
    * The branch of the chain the card chose: the goal it was filed under (`''`
    * for none), its members, and that goal's own id when the chain holds it.
@@ -94,11 +103,24 @@ const props = defineProps<{
   /** The news of that work stopped, so none is marked, and the status line says why. */
   liveLost?: boolean
   selectedId?: string | null
+  /** The space's own links, when `edges` are a chain's. */
+  spaceEdges?: PlanningEdge[]
   /** The whole space, when `items` is what a filter let through: frames count their goal's work. */
   spaceItems?: WorkItemBrief[]
+  /** The space as an address names it, which a copied link carries. */
+  spaceRef?: PlanningSpaceRef
+  writable?: boolean
 }>()
 
-const emit = defineEmits<{ 'exit-branch': []; 'exit-chain': []; 'open': [reference: string] }>()
+const emit = defineEmits<{
+  /** A chain a card is in, chosen in the card's menu. */
+  'chain': [chain: ChainFromCard]
+  'exit-branch': []
+  'exit-chain': []
+  /** The other end of a link is to be found by its title instead of on the field. */
+  'link-find': [ask: LinkAsk]
+  'open': [reference: string]
+}>()
 /** Whether a chain's closed members are drawn; the host keeps it in the address. */
 const showClosed = defineModel<boolean>('showClosed', { default: false })
 const spaceShowDone = defineModel<boolean>('spaceShowDone', { default: false })
@@ -252,7 +274,7 @@ const {
   memory: props.cameraMemory,
   placed,
   rootId: () => chainRootId.value,
-  selectedId: () => props.selectedId ?? null,
+  selectedId: () => props.selectedId ?? props.askedFrom ?? null,
   scopes: [
     () => props.space,
     () => props.scopeKind,
@@ -300,6 +322,32 @@ const {
 const canvas = useTemplateRef<HTMLElement>('canvas')
 // First: a press that stayed one moves the focus before a line or a frame's ground takes it.
 useGraphPanFocus(canvas, flowId)
+// Before the rest: the click a held finger ends in is not a press on what lies under it.
+const {
+  ask,
+  chainFrom,
+  chooses,
+  closeMenu,
+  leaveLink,
+  menu,
+  menuOn,
+  openMenu,
+  refuses,
+  sign,
+  startLink,
+} = useGraphActions({
+  canvas,
+  cards: cardById,
+  frames: frameById,
+  overview,
+  placed,
+  briefOf: (id) => briefById.value.get(id),
+  focus: applyFocus,
+  links: () => props.spaceEdges ?? props.edges,
+  root: () => props.scopeRootId,
+  spaceItems: () => props.spaceItems ?? props.items,
+  writable: () => props.writable === true,
+})
 // Before the ground's tap: a press that finds a line is the line's, not the ground's under it.
 useGraphLineJump({ field: canvas, flowId, placed, reveal })
 useGraphGroundTap(canvas)
@@ -344,6 +392,7 @@ function changeShownWork(show: boolean) {
 function onNodeClick(id: string) {
   // Mouse and keyboard activation both arrive once through Vue Flow. A frame's
   // header holds its own two buttons, so a press on a frame opens nothing here.
+  if (cardById.value.has(id) && chooses(id)) return
   const reference = cardById.value.has(id) ? referenceById.value.get(id) : undefined
   if (reference) emit('open', reference)
 }
@@ -356,7 +405,7 @@ const edgeLabels = useTemplateRef<InstanceType<typeof GraphEdgeLabels>>('edgeLab
 
 /** The card lost focus; one that gave it to the labels of its own lines stays in hand there. */
 function onNodeBlur(id: string, to: EventTarget | null) {
-  if (edgeLabels.value?.keeps(to)) return
+  if (edgeLabels.value?.keeps(to) || menuOn(id)) return
   applyFocus({ type: 'blur', id })
 }
 
@@ -395,6 +444,37 @@ function onFrameFocus(target: string) {
   keyboardFocus(target)
 }
 
+/** While a link is asked for, only what cannot be its other end steps back, not what the card in
+    hand has no line to. */
+const recessed = (node: PlacedNode) => (ask.value ? refuses(node.work_item_id) : isRecessed(node))
+
+/** A goal's button: its card, or the other end of the link being asked for. */
+function openFrame(frame: PlacedFrame, reference: string) {
+  if (!chooses(frame.id)) emit('open', reference)
+}
+
+function showChain(root: string) {
+  const chain = chainFrom(root)
+  if (chain) emit('chain', chain)
+}
+
+function findOtherEnd() {
+  if (!ask.value) return
+  emit('link-find', ask.value)
+  leaveLink()
+}
+
+const linkTarget = computed(() =>
+  props.spaceRef && menu.value
+    ? {
+        space_ref: props.spaceRef,
+        reference: menu.value.item.reference,
+        writable: props.writable === true,
+      }
+    : null,
+)
+const hintId = useId()
+
 /** Fold or open a frame with its header held where it was pressed. */
 function toggleFrame(frameId: string) {
   holdFrame(frameId)
@@ -408,7 +488,14 @@ function toggleFrame(frameId: string) {
     class="graph"
     :aria-label="t('graph.title')"
     :aria-busy="busyMark"
+    :aria-describedby="hintId"
   >
+    <p
+      :id="hintId"
+      class="visually-hidden"
+    >
+      {{ t('graph.menuHint') }}
+    </p>
     <GraphBar
       :show-done="showDone"
       :chain="chainChip"
@@ -448,7 +535,7 @@ function toggleFrame(frameId: string) {
       v-show="!emptyKind"
       ref="canvas"
       class="graph-canvas"
-      :class="[{ settled: fitted }]"
+      :class="[{ settled: fitted, linking: ask }]"
       @keydown="onKeydown"
       @pointerover="rememberGraphTarget"
       @focusin="rememberGraphTarget"
@@ -484,7 +571,7 @@ function toggleFrame(frameId: string) {
             :working="workingIn(frame)"
             @focus="onFrameFocus"
             @toggle="toggleFrame"
-            @open="(reference) => emit('open', reference)"
+            @open="(reference) => openFrame(frame, reference)"
           />
         </template>
         <template #card="{ data }">
@@ -493,7 +580,7 @@ function toggleFrame(frameId: string) {
             :key="node.work_item_id"
             :node="node"
             :ready="isReady(node)"
-            :recessed="isRecessed(node)"
+            :recessed="recessed(node)"
             :marked="inBranch(node)"
             :framed="isFramed(node)"
             :chain-group="nodeChainGroup(node)"
@@ -509,8 +596,21 @@ function toggleFrame(frameId: string) {
         </template>
         <template #pane>
           <GraphLiveFlow :lines="liveLines" />
+          <GraphMenuSign
+            v-if="sign"
+            :box="sign.box"
+            :expanded="sign.expanded"
+            :flow-id="flowId"
+            :reference="sign.reference"
+            @open="(element) => sign && openMenu(sign.target, element)"
+          />
         </template>
         <template #overlay>
+          <GraphLinkStrip
+            :ask="ask"
+            @find="findOtherEnd"
+            @leave="leaveLink"
+          />
           <GraphEdgeLabels
             ref="edgeLabels"
             :flow-id="flowId"
@@ -545,6 +645,21 @@ function toggleFrame(frameId: string) {
         @measured="measure"
       />
     </div>
+    <GraphCardMenu
+      v-if="menu"
+      :key="menu.item.work_item_id"
+      :at="menu.at"
+      :chains="menu.chains"
+      :folded="menu.folded"
+      :item="menu.item"
+      :target="linkTarget"
+      :writable="menu.writable"
+      @chain="showChain"
+      @close="closeMenu"
+      @fold="toggleFrame(menu.item.work_item_id)"
+      @link="startLink"
+      @open="emit('open', menu.item.reference)"
+    />
   </section>
 </template>
 
@@ -571,5 +686,10 @@ function toggleFrame(frameId: string) {
   background: var(--color-surface-recess);
   overflow: hidden;
   border-radius: var(--radius-card);
+
+  /* A press here chooses the other end of a link instead of opening it. */
+  &.linking {
+    --graph-press-cursor: crosshair;
+  }
 }
 </style>

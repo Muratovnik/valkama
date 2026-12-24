@@ -251,3 +251,37 @@ describe('«Show on graph»', () => {
     run.wrapper.unmount()
   })
 })
+
+describe('a chain asked for from a card on the graph', () => {
+  it('names the chain, what the card stands under in it and its closed work, and keeps the card', async () => {
+    const { state, view, written } = surface({ view: 'graph', chain: 'MAIN-7', closed: true })
+    fetchChain.mockResolvedValue(emptyChain())
+    expect(view().askedFrom.value).toBeNull()
+    view().enter({ root: 'MAIN-3', branch: 'MAIN-5', card: 'card-id', closed: false })
+    expect(written.at(-1)).toEqual({
+      view: 'graph',
+      chain: 'MAIN-3',
+      chain_scope: 'chain',
+      branch: 'MAIN-5',
+    })
+    // Until the address names it, the card is no answer to where the chain that is named came from.
+    expect(view().askedFrom.value).toBeNull()
+    state.value = written.at(-1) ?? {}
+    await nextTick()
+    expect(view().askedFrom.value).toBe('card-id')
+    state.value = { view: 'graph' }
+    await nextTick()
+    expect(view().askedFrom.value).toBeNull()
+  })
+
+  it('draws the closed work for a closed card, and frames no branch on its own chain', () => {
+    const { view, written } = surface({ view: 'graph' })
+    view().enter({ root: 'MAIN-3', branch: null, card: 'card-id', closed: true })
+    expect(written.at(-1)).toEqual({
+      view: 'graph',
+      chain: 'MAIN-3',
+      chain_scope: 'chain',
+      closed: true,
+    })
+  })
+})

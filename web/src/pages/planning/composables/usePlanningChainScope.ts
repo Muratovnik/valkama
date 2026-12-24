@@ -13,8 +13,8 @@ type RouteState = Record<string, string | number | boolean>
 
 /**
  * The route keys that belong to a chain: its root's reference, how far it
- * reaches, whether its closed members are drawn, and the branch of it an earlier
- * release's card chose, which a kept link still names. Leaving the chain or naming
+ * reaches, whether its closed members are drawn, and the branch of it that a
+ * card's menu on the graph frames. Leaving the chain or naming
  * another drops all four.
  */
 const CHAIN_KEYS = new Set(['chain', 'chain_scope', 'closed', 'branch'])

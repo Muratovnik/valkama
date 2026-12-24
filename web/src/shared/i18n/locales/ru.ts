@@ -23,6 +23,7 @@ import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
+import { graphMenuMessages } from '@/shared/i18n/graphMenuMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
@@ -123,6 +124,7 @@ export const ru = {
     close: 'Закрыть справку по клавишам',
     empty: 'Подходящих команд нет.',
     horizontal: 'Перейти влево или вправо',
+    menu: 'Открыть действия карточки в фокусе',
     page: 'Перейти на страницу строк',
     scope: {
       kanban: 'Когда плитка в фокусе, ↑ и ↓ перемещают по колонке, а ← и → — между колонками.',
@@ -238,6 +240,7 @@ export const ru = {
       quiet: 'молчит больше суток',
     },
     ...graphZoomMessages.ru,
+    ...graphMenuMessages.ru,
     key: 'Обозначения на графе',
     chainChip: '{scope} · {reference} · {count}',
     returnView: 'Вернуться · {view}',

@@ -217,8 +217,8 @@ const cardTarget = (node: PlacedNode): WalkTarget => ({
 })
 
 /**
- * What the operator asked to see, as a target: the first work of the branch the card
- * chose, or the header of the frame folded over it, then the open card's item, then a
+ * What the operator asked to see, as a target: the open card's item where the branch the card
+ * chose holds it, else that branch's first work, or the header of the frame folded over it, then the open card's item, then a
  * chain's root — each its card, or its frame's header where the field draws it as a
  * frame, as a chain drawn in frames draws its root. Focus takes it when the field
  * arrives where it was asked to (`graphAnchor` reads where the camera stands instead,
@@ -231,7 +231,8 @@ export function graphChosen(
 ): WalkTarget | undefined {
   const holder = branchHolder(graph, options)
   if (holder) return headerTarget(holder, overview)
-  const [head] = branchWork(graph, options)
+  const work = branchWork(graph, options)
+  const head = work.find((node) => node.work_item_id === options.selectedId) ?? work[0]
   if (head) return cardTarget(head)
   for (const id of [options.selectedId, options.rootId]) {
     const card = graph.nodes.find((node) => node.work_item_id === id)
