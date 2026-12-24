@@ -83,9 +83,13 @@ it('shows the retained work, replacement next step and trimmed reason before can
       next: 'Дальнейших действий нет. Работа отменена.',
       why: 'Дубль',
     }
-    expect(wrapper.text()).toContain('Сделано (сохранится) · Запуск')
-    expect(wrapper.text()).toContain(summary.next)
-    expect(wrapper.text()).toContain('Причина · Дубль')
+    const report = wrapper.get('.closing-fields')
+    const words = report.findAll('dd').map((part) => part.text())
+    expect(report.findAll('dt').map((label, index) => [label.text(), words[index]])).toEqual([
+      ['Сделано (сохранится)', summary.done],
+      ['Что дальше', summary.next],
+      ['Причина', summary.why],
+    ])
     await wrapper.get('button[type=submit]').trigger('click')
     await flushPromises()
     expect(cancelWorkItem).toHaveBeenCalledWith(

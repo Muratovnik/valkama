@@ -14,7 +14,7 @@ import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
-import { emptyChain, largeGoalChain } from '../fixtures/chain.ts'
+import { emptyChain } from '../fixtures/chain.ts'
 import { workItemFixture } from '../fixtures/workItem.ts'
 
 type Link = WorkItem['links'][number]
@@ -114,78 +114,25 @@ describe('relation rows', () => {
   })
 })
 
-describe('relationship map', () => {
-  it('starts a large tree folded and respects an explicit choice on return', async () => {
-    const links = Array.from({ length: 20 }, (_, i) => link(`MAIN-${30 + i}`, {}))
-    const wrapper = mountRelations(links)
-    const heading = wrapper.get('h3 button')
-    expect(heading.text()).toBe('Relationship map · 20')
-    expect(heading.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.find('.map-roots').exists()).toBe(false)
-    await heading.trigger('click')
-    const updates = wrapper.emitted<[Record<string, boolean>]>('update:opened') ?? []
-    expect(updates[0][0]).toMatchObject({ map: true })
-    const restored = mountRelations(links, updates[0][0])
-    expect(restored.get('.map-roots').findAll('[data-open-reference]')).toHaveLength(6)
+const toGraph = (wrapper: ReturnType<typeof mountRelations>) =>
+  wrapper.findAll('button').find((button) => button.text() === 'Show on graph')
+
+describe('the way from the links to the graph', () => {
+  const grown = { ...emptyChain(), total: 3 } as WorkItemChain
+
+  it('stands over a task’s links while its work led somewhere, and hands over the chain', async () => {
+    const wrapper = mountRelations([link('MAIN-12', {})], {}, grown)
+    await toGraph(wrapper)?.trigger('click')
+    expect(wrapper.emitted('graph')).toEqual([[grown]])
+    const alone = mountRelations([link('MAIN-12', {})], {}, emptyChain() as WorkItemChain)
+    expect(toGraph(alone)).toBeUndefined()
   })
 
-  it('connects the goal, its branch and an external blocker without unrolling a cycle', async () => {
-    const [stage, child, found] = largeGoalChain().members
-    stage.parent_reference = 'QA-320'
-    child.parent_reference = stage.reference
-    found.parent_reference = null
-    const remote = link('WEST-18', {})
-    const chain = {
-      ...emptyChain(),
-      total: 3,
-      closed: 3,
-      members: [child, stage, found],
-      edges: [
-        { from: found.work_item_id, to: child.work_item_id, kind: 'discovered-from' },
-        { from: child.work_item_id, to: found.work_item_id, kind: 'blocks' },
-        { from: remote.work_item_id, to: child.work_item_id, kind: 'blocks', reference: 'WEST-18' },
-        { from: remote.work_item_id, to: child.work_item_id, kind: 'blocks', reference: 'WEST-18' },
-      ],
-    } satisfies WorkItemChain
-    const wrapper = mountRelations(
-      [
-        link('EAST-18', {
-          kind: 'relates-to',
-          work_item_id: '00000000-0000-4000-8000-000000000918',
-        }),
-      ],
-      {},
-      chain,
-    )
-    const map = wrapper.get('ul[aria-label="Relationship map"]')
-    const branch = map.get('ul[aria-label="QA-320 · Contains"]')
-    const contents = branch.get('ul[aria-label="MAIN-1000 · Contains"]')
-    const discoveries = contents.get('ul[aria-label="MAIN-1001 · Led to"]')
-    expect(discoveries.get('ul[aria-label="MAIN-1002 · Depends on"]').text()).toContain('MAIN-1001')
-    expect(branch.findAll('[data-open-reference="MAIN-1000"]')).toHaveLength(1)
-    const blocked = contents.get('ul[aria-label="MAIN-1001 · Depends on"]')
-    expect(blocked.findAll('[data-open-reference="WEST-18"]')).toHaveLength(1)
-    expect(map.get('ul[aria-label="QA-320 · Relates to"]').text()).toContain('EAST-18')
-    expect(map.text()).toContain('Chain item 1001')
-    await blocked.get('[data-open-reference="WEST-18"]').trigger('click')
-    expect(wrapper.emitted('open')).toEqual([['WEST-18']])
-  })
-
-  it('keeps long branches visible and restores the expanded branch with every distinct endpoint', async () => {
-    const links = Array.from({ length: 9 }, (_, i) => link(`MAIN-${30 + i}`, {}))
-    const wrapper = mountRelations(links)
-    expect(wrapper.get('h3 button').text()).toBe('Relationship map · 9')
-    const branch = () => wrapper.get('ul[aria-label="QA-320 · Depends on"]')
-    expect(branch().findAll('[data-open-reference]')).toHaveLength(6)
-    const more = wrapper.get('button[aria-expanded="false"]')
-    expect(more.text()).toBe('Show all · 9')
-    await more.trigger('click')
-    const updates = wrapper.emitted<[Record<string, boolean>]>('update:opened') ?? []
-    expect(updates).toHaveLength(1)
-    await wrapper.setProps({ opened: updates[0][0] })
-    expect(branch().findAll('[data-open-reference]')).toHaveLength(9)
-    await branch().get('[data-open-reference="MAIN-38"]').trigger('click')
-    expect(wrapper.emitted('open')).toEqual([['MAIN-38']])
+  it('is left to the contents of a goal, which stand with it in the same tab', async () => {
+    const wrapper = mountRelations([link('MAIN-12', {})], {}, grown)
+    expect(toGraph(wrapper)).toBeDefined()
+    await wrapper.setProps({ item: { ...wrapper.props('item'), kind: 'goal' } })
+    expect(toGraph(wrapper)).toBeUndefined()
   })
 })
 
@@ -236,6 +183,10 @@ describe('relation groups', () => {
     // Open, the rows say their states, and the heading says only how many there are.
     expect(blockers.text()).toBe('Depends on 6')
     expect(wrapper.emitted('update:opened')).toEqual([[{ 'blocks-incoming': true }]])
+    // Every row is there at once, and each opens the work it names.
+    expect(wrapper.findAll('.link-row')).toHaveLength(8)
+    await wrapper.get('[data-open-reference="MAIN-26"]').trigger('click')
+    expect(wrapper.emitted('open')).toEqual([['MAIN-26']])
   })
 
   it('stands each group as the host says the reader left it', () => {

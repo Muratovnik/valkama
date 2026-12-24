@@ -142,12 +142,8 @@ const surfaces: Surface[] = [
       mount(InspectorChain, {
         props: {
           chain: null,
-          open: true,
-          container_state: null,
-          acceptance: null,
-          started_at: null,
-          waits_for: [],
           failed: false,
+          linked: null,
           loading: true,
           readable: true,
           scope: 'chain',

@@ -37,17 +37,12 @@ function chainWith(open: number, changes: DayChanges, scope: 'chain' | 'tree' = 
   return { ...chainOf(ROOT, members, { scope, recent }), series }
 }
 
-/** The verdict on the first screen and the pace behind the action, as rendered. */
-async function rendered(chain: unknown, locale: 'en' | 'ru') {
-  const wrapper = mount(InspectorChain, {
+const shown = (chain: unknown, locale: 'en' | 'ru') =>
+  mount(InspectorChain, {
     props: {
       chain: chain as WorkItemChain,
-      open: true,
-      container_state: null,
-      acceptance: null,
-      started_at: null,
-      waits_for: [],
       failed: false,
+      linked: null,
       loading: false,
       readable: true,
       scope: 'chain',
@@ -55,14 +50,19 @@ async function rendered(chain: unknown, locale: 'en' | 'ru') {
     },
     global: { plugins: [createAppI18n(locale)] },
   })
+
+/** The verdict after the work and the pace behind the action, as rendered; null where absent. */
+async function rendered(chain: unknown, locale: 'en' | 'ru') {
+  const wrapper = shown(chain, locale)
   const line = wrapper.find('.chain-forecast')
   const toggle = wrapper.find('.chain-details-toggle')
   if (toggle.exists()) {
     await toggle.trigger('click')
     await flushPromises()
   }
+  const pace = wrapper.find('.chain-pace')
   const said = {
-    pace: wrapper.get('.chain-pace').text(),
+    pace: pace.exists() ? pace.text() : null,
     verdict: line.exists() ? line.text() : null,
   }
   wrapper.unmount()
@@ -73,7 +73,7 @@ async function rendered(chain: unknown, locale: 'en' | 'ru') {
 async function read(chain: unknown, locale: 'en' | 'ru') {
   const { pace, verdict: said } = await rendered(chain, locale)
   return {
-    pace: pace.replaceAll('\u{A0}', ' '),
+    pace: pace?.replaceAll('\u{A0}', ' ') ?? null,
     verdict: said === null ? null : said.replaceAll('\u{A0}', ' '),
   }
 }
@@ -85,6 +85,8 @@ async function verdict(chain: unknown, locale: 'en' | 'ru') {
 }
 
 const BEFORE: DayChanges = { 40: [200, 100] }
+/** Two days of history, both long before the window: enough to chart, nothing in the last week. */
+const QUIET: DayChanges = { 41: [150, 60], 40: [50, 40] }
 const everyDay = (created: number, closed: number): DayChanges =>
   Object.fromEntries(Array.from({ length: 7 }, (_, ago) => [ago, [created, closed]]))
 
@@ -145,7 +147,7 @@ describe('the forecast of a chain', () => {
   })
 
   it('holds no verdict when nothing moved, and says so only behind the action', async () => {
-    const quiet = chainWith(20, BEFORE)
+    const quiet = chainWith(20, QUIET)
     expect(await read(quiet, 'en')).toEqual({
       pace: 'Nothing added or done in the last 7 days',
       verdict: null,
@@ -168,16 +170,17 @@ describe('the forecast of a chain', () => {
       pace: 'Первые 3 дня: +40 добавлено, −10 выполнено. Для прогноза нужно 7 дней истории',
       verdict: null,
     })
-    // A chain of one day, today: no history to chart, so nothing to fold, and the
-    // pace stands as its one line.
-    expect(await read(chainWith(16, { 0: [20, 4] }), 'en')).toEqual({
-      pace: 'First day: +20 added, −4 done. A forecast needs 7 days of history',
-      verdict: null,
-    })
-    expect(await read(chainWith(16, { 0: [20, 4] }), 'ru')).toEqual({
-      pace: 'Первый день: +20 добавлено, −4 выполнено. Для прогноза нужно 7 дней истории',
-      verdict: null,
-    })
+  })
+
+  it('says nothing of the pace of a chain of one day, which has no history to chart', () => {
+    const wrapper = shown(chainWith(16, { 0: [20, 4] }), 'en')
+    expect(wrapper.find('.chain-body').exists()).toBe(true)
+    expect(wrapper.find('.chain-history').exists()).toBe(false)
+    wrapper.unmount()
+    // The same part stands over a chain with two days behind it.
+    const older = shown(chainWith(30, { 2: [40, 5], 0: [0, 5] }), 'en')
+    expect(older.find('.chain-history').exists()).toBe(true)
+    older.unmount()
   })
 
   it('says a goal’s count in the chain’s words, because it is the same measure', async () => {
@@ -190,7 +193,7 @@ describe('the forecast of a chain', () => {
     expect(await read(chainWith(81, days, 'tree'), 'ru')).toEqual(
       await read(chainWith(81, days), 'ru'),
     )
-    expect(await read(chainWith(20, BEFORE, 'tree'), 'ru')).toEqual({
+    expect(await read(chainWith(20, QUIET, 'tree'), 'ru')).toEqual({
       pace: 'За 7 дней ничего не добавлено и не выполнено',
       verdict: null,
     })

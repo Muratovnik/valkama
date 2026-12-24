@@ -111,7 +111,10 @@ function block(token: Token): RichBlock[] {
       ]
     }
     case 'heading': {
-      return [{ kind: 'heading', children: inlines((token as Tokens.Heading).tokens) }]
+      // The level each heading is drawn by: one under its rank in the source, the last two alike.
+      const { depth, tokens } = token as Tokens.Heading
+      const level = Math.min(depth + 1, 6) as Extract<RichBlock, { kind: 'heading' }>['level']
+      return [{ kind: 'heading', children: inlines(tokens), level }]
     }
     case 'code': {
       return [{ kind: 'code', text: (token as Tokens.Code).text }]

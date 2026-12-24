@@ -66,7 +66,7 @@ describe('the page behind a work item address that led nowhere', () => {
     })
     await button(wrapper, 'Go to a task').trigger('click')
     expect(wrapper.emitted('find')).toHaveLength(1)
-    await button(wrapper, 'Go to Spaces').trigger('click')
+    await button(wrapper, 'Go to the home page').trigger('click')
     expect(wrapper.emitted('home')).toHaveLength(1)
   })
 

@@ -92,7 +92,8 @@ it('blocks a group confirmation while its editor can still change the outgoing t
   await flushPromises()
   expect(list.find('.request-recommended-confirm').exists()).toBe(false)
   await reviewRecommendations(list)
-  expect(list.get('.request-recommended-list').text()).toContain('After ![image](attachment)')
+  // The preview draws the Markdown the answer will be read as; the write carries its source.
+  expect(list.get('.request-recommended-list').text()).toContain('Reason: After image')
   vi.mocked(answerInputRequest).mockImplementation(pendingAnswer)
   await list.get('.request-recommended-confirm').trigger('click')
   expect(vi.mocked(answerInputRequest).mock.calls[0]?.[1]).toEqual({

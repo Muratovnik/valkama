@@ -106,22 +106,28 @@ afterEach(() => {
 })
 
 describe('the commits in «Связи»', () => {
-  it('names each by its repository and hash, its project, and marks one attached by hand', () => {
+  it('reads each by its subject, finds it by repository and hash, and marks one attached by hand', () => {
     mounted = card(record())
     const rows = mounted.findAll('[data-commit]')
     expect(rows).toHaveLength(2)
     expect(rows.map((row) => row.get('.commit-name').text())).toEqual([
+      'build(web): rebuild the bundled UI',
+      'docs: record the decision',
+    ])
+    expect(rows.map((row) => row.get('.commit-hash').text())).toEqual([
       'alpha · a3cc0de4',
       'beta · 39014906',
     ])
-    expect(rows[0].text()).toContain('build(web): rebuild the bundled UI')
-    expect(rows[0].get('.commit-project').text()).toBe('Alpha')
-    expect(rows[1].get('.commit-project').text()).toBe('Beta')
     // The server attaching a commit is the norm and says nothing; a hand's attaching is marked.
-    expect(rows[0].find('.commit-manual').exists()).toBe(false)
-    expect(rows[1].get('.commit-manual').text()).toBe('attached by hand')
+    expect(rows[0].text()).not.toContain('attached by hand')
+    expect(rows[1].get('.commit-meta').text()).toContain('attached by hand')
     // The heading counts them with the other evidence.
     expect(mounted.get('.evidence').text()).toContain('2')
+  })
+
+  it('says the pair that finds a commit as its name where it has no subject', () => {
+    mounted = card(record([commit({ subject: '' })]))
+    expect(mounted.get('.commit-name').text()).toBe('alpha · a3cc0de4')
   })
 
   it('opens one from its row through /api/commit, with its repository and its hash', async () => {

@@ -103,10 +103,10 @@ describe('markdown constructs', () => {
     })
   })
 
-  it('keeps a heading as emphasised text with no level, under the section that owns the outline', () => {
+  it('keeps each heading’s rank, one under what the source wrote, for the way it is drawn', () => {
     expect(parseRichText('# Big\n###### Small')).toEqual([
-      { kind: 'heading', children: [{ kind: 'text', text: 'Big' }] },
-      { kind: 'heading', children: [{ kind: 'text', text: 'Small' }] },
+      { kind: 'heading', children: [{ kind: 'text', text: 'Big' }], level: 2 },
+      { kind: 'heading', children: [{ kind: 'text', text: 'Small' }], level: 6 },
     ])
   })
 
