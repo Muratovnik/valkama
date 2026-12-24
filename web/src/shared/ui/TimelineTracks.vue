@@ -89,7 +89,11 @@ const props = withDefaults(
   { counted: null, loading: false, strip: () => [] },
 )
 
-const emit = defineEmits<{ open: [reference: string] }>()
+const emit = defineEmits<{
+  /** The part on show changed; null while the whole is. */
+  look: [part: Span | null]
+  open: [reference: string]
+}>()
 const { shown: waitSeen } = useLoadingPresence(() => props.loading)
 
 const { d, n, t } = useI18n()
@@ -215,6 +219,9 @@ function endPan(event: PointerEvent) {
 }
 
 const shown = computed(() => shownSpan(view.value, field.value))
+watch([whole, () => shown.value.start, () => shown.value.end], ([all, start, end]) =>
+  emit('look', all ? null : { start, end }),
+)
 const closest = computed(() => view.value.perMs >= MOST_PER_MS)
 const atStart = computed(() => view.value.offset <= 0)
 const atEnd = computed(() => shown.value.end >= props.scope.end)
@@ -232,6 +239,8 @@ const shownWords = computed(() =>
    them it writes is the axis's to place (`TimelineAxis`). */
 /** A scope of one day names its moments by the clock; one of several names each day's first. */
 const days = computed(() => !oneDay(props.scope.start, props.scope.end))
+/** A day by its date at midnight, where the hour says nothing, and with its hour later in it. */
+const dayName = (at: number) => d(at, new Date(at).setHours(0, 0, 0, 0) === at ? 'monthDay' : 'day')
 const ticks = computed(() => {
   if (props.loading) return []
   let day = ''
@@ -239,7 +248,7 @@ const ticks = computed(() => {
     const date = new Date(tick.at).toDateString()
     const first = days.value && date !== day
     day = date
-    return { at: tick.at, day: first, text: first ? d(tick.at, 'day') : clock(tick.at), x: tick.x }
+    return { at: tick.at, day: first, text: first ? dayName(tick.at) : clock(tick.at), x: tick.x }
   })
 })
 const foldMarks = computed(() =>
@@ -384,12 +393,13 @@ function keepLane(id: string, lane: unknown) {
   else lanes.delete(id)
 }
 
-/* The legend: each look the tracks draw, its swatch in the look's shape, whole, low or an outline,
-   the hatch while a stretch runs, the underline of a card that may still move. */
+/* The legend, over the rows it reads: each look the tracks draw, its swatch in the look's shape,
+   whole, low or an outline, the hatch while a stretch runs, the underline of a card that may
+   still move. While the first read waits the legend of every look, unseen, holds its lines. */
 const segments = computed(() => props.tracks.flatMap((track) => track.segments))
 const legend = computed<PeriodSeries[]>(() => {
   const drawnLooks = new Set([...marks.value.values()].flat().map((mark) => mark.look))
-  return LOOKS.filter((look) => drawnLooks.has(look)).map((look) => ({
+  return LOOKS.filter((look) => props.loading || drawnLooks.has(look)).map((look) => ({
     key: look,
     label: t(`analytics.timeline.looks.${look}`),
     ...paintOf(look),
@@ -543,6 +553,13 @@ const { height: headHeight } = useElementSize(head)
           @dblclick="chosen = null"
         />
       </div>
+      <ChartLegend
+        class="timeline-legend"
+        :class="{ 'timeline-legend-held': loading }"
+        :series="legend"
+        :hatch="hatchName"
+        :underline="underlineName"
+      />
       <div
         v-if="loading"
         class="timeline-rows timeline-rows-loading"
@@ -631,13 +648,6 @@ const { height: headHeight } = useElementSize(head)
           </tr>
         </tbody>
       </table>
-      <ChartLegend
-        v-if="!loading"
-        class="timeline-legend"
-        :series="legend"
-        :hatch="hatchName"
-        :underline="underlineName"
-      />
     </div>
   </figure>
 </template>

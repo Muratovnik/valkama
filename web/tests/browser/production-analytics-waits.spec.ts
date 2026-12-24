@@ -64,7 +64,7 @@ const scopeWords = {
     unavailable: 'The timeline could not load',
     request: 'This timeline request was rejected. Check the period and what is chosen.',
     scope: 'This choice could not be opened. Choose another conversation, task or goal.',
-    retry: 'Try again',
+    retry: 'Retry',
     states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
@@ -336,14 +336,15 @@ for (const [width, choosePeriod] of [
     })
     await expect(concurrentCall).toBeVisible()
     await expect(concurrentCall).not.toHaveAttribute('data-selected', '')
-    await expect(
-      page.getByText('1 call left out of this read. Zoom shows only loaded calls.'),
-    ).toBeVisible()
     await expect(page.getByText('1 run awaiting processing')).toBeVisible()
     await expect(page.locator('[data-note="recording-limits"]')).toHaveText(
       'Codex does not record hook durations, permission waits, and background work for the timeline.',
     )
-    await expect(page.getByText('Agent time without timeline measurements: 2 s')).toBeVisible()
+    // What the read left out is the section's own detail.
+    await page.getByRole('button', { name: 'About this section', exact: true }).click()
+    await expect(page.getByRole('tooltip')).toContainText(
+      'Agent time without timeline measurements: 2 min',
+    )
     await expect
       .poll(() => opens.filter((kind) => kind === 'waits_open' || kind === 'timeline_open'))
       .toEqual(['waits_open', 'timeline_open'])

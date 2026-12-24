@@ -27,8 +27,8 @@ import ChartTable from '@/shared/ui/ChartTable.vue'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RankedBars from '@/shared/ui/RankedBars.vue'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
-import VButton from '@/shared/ui/VButton.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
@@ -210,18 +210,11 @@ const exampleLink = (example: WaitExample) => ({
         :title="t('analytics.timeline.noPeriod')"
         compact
       />
-      <div
+      <ResultNotice
         v-if="failed"
-        role="status"
+        @retry="reload++"
+        >{{ t('analytics.waits.failed') }}</ResultNotice
       >
-        {{ t('analytics.waits.failed') }}
-        <VButton
-          variant="text"
-          size="compact"
-          @click="reload++"
-          >{{ t('analytics.timeline.retry') }}</VButton
-        >
-      </div>
       <PanelLevel
         level="group"
         :title="ranking"

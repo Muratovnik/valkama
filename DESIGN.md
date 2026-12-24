@@ -2078,7 +2078,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   quarter toward the ground, the background's blue being too near the sixth hue solid. Every
   filled look stands at 3:1 or more on the ground, as a chart's mark does, so a wait is quiet by
   its height, not by a faint colour. Within a height a look is told apart by its colour, its
-  hint and the legend, which names each look the lanes draw beside a swatch in its tone and its
+  hint and the legend, which stands over the rows, since a long tree puts anything under it out of
+  sight, and keeps its line while the first read is on. It names each look the lanes draw beside a swatch in its tone and its
   shape — whole, the lower half, an outline: every wait for a person is one look, and every wait
   for another agent, a subagent or the main session, is another, the hint saying which. A pixel of
   a track's lane that a state thinner than a pixel stands in shows one look: the one that took the
@@ -2093,8 +2094,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
   stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
   words only where it keeps a space from every other and stands inside the axis: a fold's length
-  first, then each day's first moment, then the other moments, and a fold with no room for its
-  length its bare «⋯». The overview above the axis compares activity with the
+  first, then each day's first moment, midnight by its date alone, then the other moments, and a fold with no room for its
+  length its bare «⋯». A track's width is spent on the time work was done: a fold takes one mark
+  of it, so a quiet night does not leave the hours around it in coarse blocks. A part zoomed
+  into is read again in its own detail once the zoom has stood still for a moment, and the
+  marks already drawn stay until it arrives; when that read fails a line over the tracks says so,
+  with «Retry». The overview above the axis compares activity with the
   busiest interval. Drag to select a range in the full overview, or Shift-drag
   to select a new range at any zoom. Drag either edge to resize it. Drag the
   frame or the time ruler to pan, or double-click the overview to reset. While

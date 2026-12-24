@@ -31,7 +31,6 @@ export const analyticsTimelineMessages = {
     selectionRejected:
       'This choice could not be opened. Choose another conversation, task or goal.',
     requestRejected: 'This timeline request was rejected. Check the period and what is chosen.',
-    retry: 'Try again',
     unavailable: '{count} run unavailable | {count} runs unavailable',
     selectedCall: 'Selected call: {tool}',
     selectedCallUnavailable: 'The selected call is unavailable in this read.',
@@ -42,9 +41,12 @@ export const analyticsTimelineMessages = {
       permission_waits: 'permission waits',
       background_work: 'background work',
     },
-    omittedCalls:
-      '{count} call left out of this read. Zoom shows only loaded calls. | {count} calls left out of this read. Zoom shows only loaded calls.',
-    unreadTime: 'Agent time without timeline measurements: {seconds} s',
+    folds:
+      'Stretches of over half an hour with no work are folded into a mark ⋯ with their length.',
+    detail:
+      'The whole span shows the state that took most of each stretch and its longest calls. Zoom in to see the rest.',
+    detailFailed: 'This part could not be read in detail.',
+    unreadTime: 'Agent time without timeline measurements: {time}',
     gestures:
       'Drag across the overview to zoom in. Drag its edges to change the interval or drag the ruler to move it. Double-click to reset. With the overview focused, W and S zoom, A and D pan.',
     partial: 'Partial data',
@@ -79,7 +81,7 @@ export const analyticsTimelineMessages = {
       gap: 'Not observed',
     },
     running: 'in progress',
-    provisional: 'card may still move',
+    provisional: 'Card may still change',
     span: '{start}–{end}',
     spanDays: '{start} – {end}',
     untilNow: '{start} – now',
@@ -96,8 +98,8 @@ export const analyticsTimelineMessages = {
       hook: 'Hook {event}',
     },
     fold: {
-      mark: '⋯ {span} ⋯',
-      hint: 'No track worked for {span}',
+      mark: '⋯ {span}',
+      hint: 'No track worked for {span}, so the scale is folded here',
     },
     zoom: {
       in: 'Zoom in',
@@ -149,7 +151,6 @@ export const analyticsTimelineMessages = {
     readFailed: 'Хронология не загрузилась',
     selectionRejected: 'Не удалось открыть выбранное. Выберите другую беседу, задачу или цель.',
     requestRejected: 'Запрос хронологии отклонён. Проверьте период и выбранное.',
-    retry: 'Повторить',
     unavailable:
       '{count} прогон недоступен | {count} прогона недоступны | {count} прогонов недоступно',
     selectedCall: 'Выбранный вызов: {tool}',
@@ -162,9 +163,11 @@ export const analyticsTimelineMessages = {
       permission_waits: 'ожидание разрешений',
       background_work: 'фоновая работа',
     },
-    omittedCalls:
-      'В этот отчёт не попал {count} вызов. При приближении видны только загруженные вызовы. | В этот отчёт не попали {count} вызова. При приближении видны только загруженные вызовы. | В этот отчёт не попали {count} вызовов. При приближении видны только загруженные вызовы.',
-    unreadTime: 'Время агентов, которого нет в хронологии: {seconds} с',
+    folds: 'Промежутки без работы дольше получаса свёрнуты в отметку ⋯ с их длиной.',
+    detail:
+      'На всей хронологии видно преобладающее состояние каждого отрезка и самые долгие вызовы. Приблизьте, чтобы увидеть остальное.',
+    detailFailed: 'Не удалось подробно прочитать этот отрезок.',
+    unreadTime: 'Время агентов, которого нет в хронологии: {time}',
     gestures:
       'Выделите интервал на обзоре. Потяните за края рамки, чтобы изменить интервал, или сдвиньте дорожки за линейку времени. Двойной щелчок вернёт весь период. В фокусе обзора W и S меняют масштаб, A и D сдвигают интервал.',
     partial: 'Неполные данные',
@@ -199,7 +202,7 @@ export const analyticsTimelineMessages = {
       gap: 'Без наблюдения',
     },
     running: 'идёт',
-    provisional: 'карточка может смениться',
+    provisional: 'Карточка ещё может смениться',
     span: '{start}–{end}',
     spanDays: '{start} – {end}',
     untilNow: '{start} – сейчас',
@@ -216,8 +219,8 @@ export const analyticsTimelineMessages = {
       hook: 'Хук {event}',
     },
     fold: {
-      mark: '⋯ {span} ⋯',
-      hint: 'Ни одна дорожка не работала {span}',
+      mark: '⋯ {span}',
+      hint: 'Ни одна дорожка не работала {span}, шкала здесь свёрнута',
     },
     zoom: {
       in: 'Увеличить',
