@@ -363,9 +363,16 @@ describe('WorkItemInspector resource state', () => {
 
 describe('inspector relations hierarchy', () => {
   it('names related work and evidence independently and opens the related-task picker', async () => {
+    const noted = {
+      kind: 'url' as const,
+      value: 'https://example.com/check',
+      label: 'The check',
+      author: 'codex',
+      at: '2026-01-02T10:00:00Z',
+    }
     const wrapper = mount(InspectorRelations, {
       props: {
-        item: record('Связанная работа', 1),
+        item: { ...record('Связанная работа', 1), refs: [noted] },
         reread: () => Promise.resolve(),
         writable: true,
       },
@@ -376,7 +383,7 @@ describe('inspector relations hierarchy', () => {
     })
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual([
       'Связанная работа',
-      'Свидетельства',
+      'Свидетельства 1',
     ])
     expect(wrapper.find('form').exists()).toBe(false)
     await wrapper.get('.section-header-actions button').trigger('click')
