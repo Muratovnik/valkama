@@ -228,9 +228,9 @@ test('a choice wrapped on a phone stands on one line again once the window is wi
   await page.route('**/api/analytics/pauses?*', (route) =>
     route.fulfill({ json: pausesAnswer(PAUSES) }),
   )
-  // At 125% zoom the wait labels wrap. The view icons fit a phone.
+  // At 125% zoom no two wait labels fit a line. The view icons fit a phone.
   for (const [section, width, expectedLines] of [
-    ['pauses', 320 / 1.25, 2],
+    ['pauses', 320 / 1.25, 3],
     ['token_kind', 320, 1],
   ] as const) {
     await page.setViewportSize({ width: 320, height: 900 })

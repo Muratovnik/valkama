@@ -238,6 +238,7 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
     class="segmented"
     :role="groupRole"
     :class="[`size-${size}`, { wrap, columns: columned }]"
+    :data-wrapped="columned ? '' : undefined"
     :style="columnsStyle"
     :aria-label="label"
   >

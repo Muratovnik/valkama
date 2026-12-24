@@ -320,6 +320,13 @@ const levelStyle = computed(() => ({
   min-width: 0;
 }
 
+/* A row that has wrapped keeps the line of its own. Its columns are narrower than its one line, so
+   without this they fitted beside the heading again, took the room left there for all they had and
+   stood the three waits one under the next, 156px wide in a row of 358. */
+.level-actions:has([data-wrapped]) {
+  flex-basis: 100%;
+}
+
 /* A row of one line: the heading takes what its controls leave it and is cut short there, by the
    shared rule of a line that ends in an ellipsis (`.one-line`); the controls keep their width. */
 .level-head-line {

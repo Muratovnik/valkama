@@ -2213,7 +2213,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   sharing its own room, the set broke a phone's two lines 17px apart and stood
   three over one at 430px. Held to columns that fill every line, the five
   periods of Analytics would have had none but one, five lines tall in a bar that
-  stays on the screen.
+  stays on the screen. In a section's heading row a wrapped choice keeps a line of its
+  own (`data-wrapped`): its columns are narrower than its one line, so it fitted beside
+  the heading again, took the room left there for all it had and stood three waits one
+  under the next.
 - **Menus:** `VMenu` owns a menu behind a button — a card's «…», a view's settings — as
   the WAI-ARIA APG menu button. The trigger is a ghost `VButton`, its sign alone with the
   menu's name as its hint, or its sign and words; Enter, Space and ArrowDown open it on its
@@ -5005,7 +5008,7 @@ before until its answer comes, as a new view does elsewhere. A refresh that fail
 and says so over them; a read of another space, project or period that fails shows none of the
 tables before, which would
 stand under the new scope's name. Its heading is its name on the rail and stands, with the choice of what
-the pause waited on — the machine, a person or a keep-warm wake, the machine first — from the
+the pause waited on — the machine, a person or the cache being warmed, the machine first — from the
 first moment of the read. A first read can outlast the browser's wait, so the server answers how
 many runs it has parsed and the page asks again, saying how far it got in the wait's one panel,
 on a line the panel holds from the wait's first moment (`PlatformStatePanel`'s `waitDetail`): a
@@ -5193,14 +5196,16 @@ a list of free text sets it apart after its values instead, with its bar on thei
 keeps one colour on the whole page: in its tile, its bar, its small chart and its share of
 a day. That colour is its place in the period's ranking without the page's filters, so a
 filter that takes values away repaints none of those it leaves; another measure ranks again
-and may. Ranked over what the filter left, every survivor moved up a hue. The day chart is a
+and may. The values past the hues fold in the day chart into one rest, which says how many it
+holds; a rest of one says that value's name in the same neutral, since «1 more» hides what it
+could as well say. Ranked over what the filter left, every survivor moved up a hue. The day chart is a
 part of the section of its own, under the ranked chart and the small charts and 24px under the
 lower of them, as the table stands under it, whichever view either shows. The section runs in the panel's one scroll: the cells and the charts at their own height,
 and the table under them, held to about the window's height so it and its heading line stand
 in the window together — a table taller than that by less than a row stands at its own height
 instead of scrolling by the sliver — scrolling inside its frame with its heading row and total row at the
-frame's edges, so what focus brings into view stands clear of them. A «To the table» link over
-the charts brings the table into view with the focus on it. The table sorts by any column and downloads what it shows. A line under its heading row counts the
+frame's edges, so what focus brings into view stands clear of them. «To the table» at the
+end of the section's heading row brings the table into view with the focus on it. The table sorts by any column and downloads what it shows. A line under its heading row counts the
 values of the period that have a figure in the measure, as their tile does, and says apart
 those that spent in the period only in another measure — the adviser has tokens and no agent
 time — and those that spent only before it. The line is a row of its own, kept while it has
@@ -5267,6 +5272,8 @@ not reach it, that the period reaches only the lines, that it is the whole accou
 space and project are chosen, and that its shares do not add up, the section's «ⓘ» says once. With the
 period set to «4 weeks» the owner asked why the charts still showed one week: the lines stood on
 no period, each its current window alone.
+The accounts with a window in the section stand first, those with none after them, each in the
+answer's order: an account that only said it had none stood over the figures.
 Each tile names the tightest window of its kind across accounts — of those whose reset is still
 ahead, the one nearest its limit by its forecast: first one that runs out before its reset, the
 earliest run-out first; then the one whose forecast ends highest at the reset; then the one most
