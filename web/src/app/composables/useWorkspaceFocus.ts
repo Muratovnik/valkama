@@ -10,11 +10,14 @@ import { overlayTop } from '@/shared/ui/overlayStack.ts'
 
 type Tab = { key: string; kind: string; openings?: number }
 type Return = { fold: HTMLElement | null; trigger: HTMLElement }
+/** What opened a tab from outside the workspace, and the tab that was on show then. */
+type Way = { back: Return; over: string }
 type Input = {
   compact: Readonly<Ref<boolean>>
   headers: Readonly<Ref<HTMLElement[]>>
   otherSelections: Readonly<Ref<string[]>>
-  props: { active: string; tabs: readonly Tab[] }
+  /** `returns` goes up as Back or Forward reaches a step of the history. */
+  props: { active: string; tabs: readonly Tab[]; returns?: number }
   selected: Readonly<Ref<Tab | undefined>>
   workspace: Readonly<Ref<HTMLElement | null>>
   focusSelected: () => void
@@ -66,6 +69,10 @@ function leftVisiblePanel(previous: string[], current: string[], closed: boolean
     (closed && previous.some((key) => !current.includes(key)))
   )
 }
+
+/** A step inside one tab changes what the tab holds, which moves its own focus. */
+const inOneTab = (stepped: boolean, key: string, previous: string, closed: boolean) =>
+  stepped && key === previous && !closed
 
 function lostFocus({ inside, focused }: Start, closedFromStrip: boolean) {
   return (
@@ -119,13 +126,34 @@ export function useWorkspaceFocus({
       outside.set(key, opener(focused))
     else if (origin && origin.dataset.key !== key) outside.delete(key)
   }
+  // Opening a section from the rail is a step of the history. Back over that step undoes the
+  // press, so the keyboard goes on from the row pressed, unless the reader put it elsewhere.
+  const ways = new Map<string, Way>()
+  /** Notes the way to a tab that opens, and says where a step back over that way leads. */
+  function follow(key: string, previous: string, { inside, focused }: Start, stepped: boolean) {
+    if (key === previous) return undefined
+    if (stepped) {
+      const way = ways.get(previous)
+      return way?.over === key && (inside || focusOnNothing()) ? way.back : undefined
+    }
+    if (!inside && focused instanceof HTMLElement && focused !== document.body)
+      ways.set(key, { back: opener(focused), over: previous })
+    else ways.delete(key)
+    return undefined
+  }
   function forgetClosed(previous: string) {
     const source = outside.get(previous)
     for (const id of outside.keys()) {
       if (!props.tabs.some((item) => item.key === id)) outside.delete(id)
     }
+    ways.delete(previous)
     return source
   }
+  const cameFrom = (
+    [key, previous]: [string, string],
+    start: Start,
+    { closed, stepped }: { closed: boolean; stepped: boolean },
+  ) => (closed ? forgetClosed(previous) : follow(key, previous, start, stepped))
   function restore(panel: Element, from: Start, pointer: boolean, closed: boolean) {
     if (from.inStrip && !closed && !pointer) return false
     if (from.origin || pointer || focusOnNothing()) restorePaneFocus(panel)
@@ -146,14 +174,20 @@ export function useWorkspaceFocus({
       compact,
       () => props.tabs.length,
       () => selected.value?.openings,
+      () => props.returns,
     ],
-    async ([key, beside, , count, now], [previous, wasBeside, , before, earlier]) => {
+    async (
+      [key, beside, , count, now, returns],
+      [previous, wasBeside, , before, earlier, returned],
+    ) => {
+      const stepped = returns !== returned
+      const closed = count < before
+      if (inOneTab(stepped, key, previous, closed)) return
       const start = beforeRender(workspace.value)
       const pointer = start.inStrip && pointerTab === key
       pointerTab = undefined
-      const closed = count < before
-      const destination = closed ? forgetClosed(previous) : undefined
       if (closed) returnToStrip = start.inStrip
+      const destination = cameFrom([key, previous], start, { closed, stepped })
       if (!count) return
       const strip = returnToStrip
       returnToStrip = false

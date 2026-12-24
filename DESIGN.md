@@ -1204,6 +1204,8 @@ answer» is such a section and has no scope bar: its own menu and chip narrow it
 Choosing a tab, opening one and closing the one on show are steps of the browser's history.
 Back returns to the section, its tab, its filter and its place, from another section and
 from a conversation alike, and opens a tab closed since again. Forward does the same.
+Back over the opening of a tab gives the focus back to the row of the rail that opened it, unless
+the reader has put it elsewhere outside the workspace.
 Give the active tab the ground of its panel. When several groups are visible,
 mark the selected tab of the current group with an accent along its top edge.
 Keep keyboard focus on the same strip after a local reorder, even when another

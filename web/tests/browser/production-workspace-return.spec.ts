@@ -12,7 +12,8 @@ import type { ModuleId, PlatformRendererModuleId } from '@/shared/api/platformMo
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
-import { showQuestion } from './inboxPage.ts'
+import { requestsRow, requestsSection, showQuestion } from './inboxPage.ts'
+import { requestedShot } from './keptShots.ts'
 import type { LiveStreams } from './liveWorkPage.ts'
 import { globalScope } from './planningFixtures.ts'
 import {
@@ -267,4 +268,46 @@ test('each window keeps its own tabs', async ({ page, context }) => {
   await page.reload()
   await expect(openTabs(page)).toHaveCount(2)
   await expect(openTabs(page).last()).toHaveAccessibleName('Settings')
+})
+
+/**
+ * A section opened from the rail with a key, then Back: the step undone, the keyboard goes on
+ * from the row that opened it, which Back left behind with the section's tab.
+ */
+const LEFT_FROM = {
+  'from the row itself': async () => {},
+  'from the tab strip': (page: Page) =>
+    openTabs(page).and(page.locator('[aria-selected="true"]')).focus(),
+  'from inside the section': (page: Page) =>
+    requestsSection(page).getByRole('tab', { selected: true }).focus(),
+}
+
+for (const [where, move] of Object.entries(LEFT_FROM))
+  test(`Back ${where} gives the focus to the row that opened the section`, async ({ page }) => {
+    await serveSections(page)
+    await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
+    await expect(visibleWorkspace(page)).toBeVisible()
+    const row = requestsRow(page)
+    await row.focus()
+    await page.keyboard.press('Enter')
+    await expect(requestsSection(page)).toBeVisible()
+    await move(page)
+    await page.goBack()
+    await expect(requestsSection(page)).toBeHidden()
+    await requestedShot(page, `back-${where.replaceAll(' ', '-')}`)
+    await expect(row).toBeFocused()
+    expect(await row.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  })
+
+test('Back leaves the focus where the reader put it outside the workspace', async ({ page }) => {
+  await serveSections(page)
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
+  await requestsRow(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(requestsSection(page)).toBeVisible()
+  const elsewhere = destination(page, 'volumes')
+  await elsewhere.focus()
+  await page.goBack()
+  await expect(requestsSection(page)).toBeHidden()
+  await expect(elsewhere).toBeFocused()
 })

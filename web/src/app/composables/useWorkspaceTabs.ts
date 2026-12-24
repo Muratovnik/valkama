@@ -450,6 +450,7 @@ export function useWorkspaceTabs({
     reorder,
     rescope,
     resume,
+    returns: computed(() => history?.returns.value ?? 0),
     select,
     tabs,
     turnCard,
