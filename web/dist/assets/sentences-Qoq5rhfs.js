@@ -1,0 +1,1 @@
+var e=/[.!?…]["'»”’)\]]*$/u,t=/[.!?…:]["'»”’)\]]*$/u;function n(t){return e.test(t.trimEnd())}function r(e,{closed:t=!1}={}){return e.map(e=>e?.trim()??``).filter(Boolean).map((e,r,i)=>(t||r<i.length-1)&&!n(e)?`${e}.`:e).join(` `)}function i(e){let n=e.trimEnd();return t.test(n)?`${n} `:`${n}: `}function a(e,t){return`${i(e)}${t}`}export{r as i,i as n,a as r,n as t};

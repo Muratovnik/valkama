@@ -1,1 +1,0 @@
-var e=`whole-word`,t=e=>e.split(/(\s+)/u).filter(e=>e!==``);function n(n,r){n.replaceChildren(...t(r).map(t=>/^\s+$/u.test(t)?t:function(t){let n=document.createElement(`span`);return n.className=e,n.textContent=t,n}(t)))}var r={beforeMount:(e,{value:t})=>n(e,t),updated:(e,{value:t,oldValue:r})=>{t!==r&&n(e,t)}};export{r as n,e as t};
