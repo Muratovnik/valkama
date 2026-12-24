@@ -116,7 +116,7 @@ describe('the forecast of a chain', () => {
     // 6 to 26 days (see the arithmetic's own test): one to four weeks.
     const bursts = chainWith(90, { ...BEFORE, 6: [0, 30], 3: [0, 30], 0: [0, 3] })
     expect(await verdict(bursts, 'en')).toMatch(/closes in 1–4 weeks \(Nov 6\s–\s26\)$/u)
-    expect(await verdict(bursts, 'ru')).toMatch(/закроется за 1–4 недели \(6–26 нояб\.\)$/u)
+    expect(await verdict(bursts, 'ru')).toMatch(/закроется за 1–4 недели \(6–\u{2060}26 нояб\.\)$/u)
   })
 
   it('says the open part grows, and what would turn it, when more is added than done', async () => {

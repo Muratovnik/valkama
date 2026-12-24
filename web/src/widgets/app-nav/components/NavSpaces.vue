@@ -183,7 +183,7 @@ function press(event: MouseEvent, route: PlatformRoute) {
   border-radius: var(--radius-control);
 
   &:focus-visible {
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--size-focus-ring));
   }
 
   .touch & {

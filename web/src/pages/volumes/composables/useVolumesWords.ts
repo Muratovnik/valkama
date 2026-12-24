@@ -25,6 +25,7 @@ import type { Volumes, VolumesGoal } from '@/shared/api/volumesReadApi.ts'
 import { dayFrom } from '@/shared/lib/periodDays.ts'
 import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
+import { heldRange } from '@/shared/lib/unbroken.ts'
 
 type ProjectGroup = Volumes['outside']['by_project'][number]['project']
 
@@ -74,11 +75,12 @@ export function useVolumesWords() {
     const last = new Date(dayFrom(period.to.slice(0, 10)).getTime() - 1)
     const now = new Date().getFullYear()
     const thisYear = from.getFullYear() === now && last.getFullYear() === now
-    return new Intl.DateTimeFormat(locale.value, {
+    const range = new Intl.DateTimeFormat(locale.value, {
       day: 'numeric',
       month: 'short',
       year: thisYear ? undefined : 'numeric',
     }).formatRange(from, last)
+    return heldRange(range)
   }
 
   /** How long ago a moment was, in its largest unit: «74 d», «5 h», «12 min». */

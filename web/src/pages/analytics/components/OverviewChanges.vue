@@ -335,14 +335,14 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
 }
 
 .overview-changes-head {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
   margin: 0;
 }
 
+/* The whole follows the heading's words in their line and goes to the next one whole: squeezed
+   beside them on a phone, its sign stood over its hours and minutes. */
 .overview-changes-whole {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .overview-changes-unread {

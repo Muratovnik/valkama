@@ -135,7 +135,7 @@ const describedBy = computed(() => (props.folded ? descriptionId : undefined))
 
   &:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--size-focus-ring));
   }
 
   /* Folded, it fills what is left of what it sized, as a tab of its own tone. A forced

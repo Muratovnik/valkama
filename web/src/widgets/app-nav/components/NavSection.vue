@@ -190,7 +190,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value ?? field.value?.cont
   }
 
   &:focus-visible {
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--size-focus-ring));
   }
 }
 

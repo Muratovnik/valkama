@@ -443,7 +443,9 @@ and only fades the end of a strip that scrolls on past it.
   go on a hit area rather than on the drawing: under a finger or on a phone-wide
   screen an icon button or a toggle shown as its glyph alone (`VButton`, `ToggleChip`)
   answers a press across the target around what it draws, and its row keeps its height;
-  a line of inline icons too close together to reach grows each icon's box instead.
+  a line of inline icons too close together to reach grows each icon's box instead, and a
+  segment that shows a sign alone widens its box to the target, so a chart's views do not
+  share a strip.
   Neighbours need room for both targets. Use `reach-compact-row` to space
   compact icons. Two 36px icons 4px apart otherwise
   share a 4px strip where a tap intended for History opens Edit. For icons
@@ -2703,8 +2705,9 @@ are drawn with their glyph in its colour and their word in the chip's own ink: e
 five colours and one of them bold read as a warning. Every facet has its place from the start:
 while the space is still read, the states every workflow begins with stand for its own and a facet
 filled from the work waits folded, so nothing moves under a press as the work arrives. «Reset filters» stands at the
-foot's start, apart from «Cancel» and «Apply», and changes the draft alone. No line in the panel
-explains how filters work: a control that needs one is redrawn instead.
+foot's start, apart from «Cancel» and «Apply» but in one row with them, on a phone too, and changes
+the draft alone. No line in the panel explains how filters work: a control that needs one is
+redrawn instead.
 The button that opens the panel is one everywhere: the funnel, «Filters» where the bar has room for
 the word, the number of filters on, and a cross beside it that takes them all out and leaves the
 text. Nothing else on the page repeats the filters in force.
@@ -3243,7 +3246,8 @@ that — a phone held on its side — scrolls the graph's view instead, so the s
 reached whole, never covered or cut. There the floor gives way to the view's own height:
 the field stays a finger's target shorter than the view, so wherever the view is scrolled
 the bar and the strips beside the field show that target between them, the larger at
-least half of it. A finger on the field moves the camera, not the view; on the bar or a
+least half of it. The view's own scrollbar then takes its room from the page's inset, so the
+bar and the field still end on the edge of the workspace's head. A finger on the field moves the camera, not the view; on the bar or a
 strip it scrolls the view. A view under one target tall leaves the field no floor. In a
 phone-wide workspace the count and its «i» take a line of their own under the filter or the chip,
 and the camera controls
@@ -5051,7 +5055,10 @@ says the second of all time. Under one name, «Work», a card's 7 h 38 min besid
 Analytics gave the same task read as two answers to one question.
 
 In the Analytics tab the breakdown groups roles, organizations, quota and context. A role with
-no launch class needs no qualifier unless several rows share its name. The organization strip
+no launch class needs no qualifier unless several rows share its name. The organizations' figures
+stand in the roles' columns, and a refresh that failed is said inside the summary it is about. A
+session's «No task» row is always there and says «none» where all of its work is on items,
+so nothing under it moves when the read answers. The organization strip
 keeps every boundary. Where two numbers would overlap, the history under the strip still lists
 each change and its time. The quota hint explains the estimate. Any unattributed share stays
 visible. Context bars share one scale, with percentages and costs available as text.
@@ -6103,7 +6110,9 @@ the next question, why a send failed — when a key, and not a press, was the la
 before the move (`moveFocus`), so a keyboard user still sees where focus went. After a
 press of a mouse, pen or finger the interface moves focus just the same, for a screen
 reader and the next Tab, and draws no ring: the last press or key decides, and a pointer
-passing over the page does not. A landing at the end of a round trip yields to the person: if
+passing over the page does not. Its distance from the control is a token, as its width is
+(`check:ui-system` refuses a literal), and a page that scrolls keeps the ring's room at its edges
+(`--size-focus-margin`), so the control Tab brings into sight shows its ring whole. A landing at the end of a round trip yields to the person: if
 they moved focus themselves after the action began, into a field to type or to another control,
 focus stays where they put it. A control that any wait disables, for a write or for a read, in a
 dialog as in a card, a page's form or the rail, takes the focus back once the wait ends, brought

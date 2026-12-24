@@ -11,6 +11,10 @@
  * unknown in the list, never hatched, since a hatch says a figure not final yet; it is never a
  * change. An organization's id is printed by its start, as an
  * agent's is, and whole in its hint.
+ *
+ * It stands on the summary's grid (`AgentsUsageSummary`), as the lists beside it do: where the
+ * drawer has room, an organization's figures stand in the columns of a role's, and otherwise on
+ * the edge a role's start at.
  */
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -171,21 +175,24 @@ const percent = (part: number) => `${part * 100}%`
         :key="row.key"
         class="account-row usage-row"
       >
-        <span
-          aria-hidden="true"
-          class="account-swatch series-fill"
-          :data-slot="row.slot"
-        />
-        <span
-          v-tooltip.detail="row.full"
-          class="account-name"
-          :class="{ 'account-id': !row.unknown }"
-          >{{ row.name }}</span
-        >
-        <span class="account-share">{{ row.share }}</span>
+        <span class="account-who">
+          <span
+            aria-hidden="true"
+            class="account-swatch series-fill"
+            :data-slot="row.slot"
+          />
+          <span
+            v-tooltip.detail="row.full"
+            class="account-name"
+            :class="{ 'account-id': !row.unknown }"
+            >{{ row.name }}</span
+          >
+          <span class="account-share">{{ row.share }}</span>
+        </span>
         <UsageFacts
           class="account-facts"
           :facts="row.facts"
+          columns
         />
       </li>
     </ul>
@@ -230,8 +237,13 @@ const percent = (part: number) => `${part * 100}%`
 <style scoped>
 .usage-accounts {
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: subgrid;
+  row-gap: var(--space-3);
   min-width: 0;
+
+  > * {
+    grid-column: 1 / -1;
+  }
 }
 
 /* The changes' numbers over the strip, at the share of its length where each happened. */
@@ -270,8 +282,7 @@ const percent = (part: number) => `${part * 100}%`
 }
 
 .account-list {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  column-gap: var(--space-2);
+  grid-template-columns: subgrid;
   padding: 0;
   margin: 0;
   color: var(--color-text);
@@ -280,7 +291,16 @@ const percent = (part: number) => `${part * 100}%`
   list-style: none;
 }
 
+.account-who {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
 .account-swatch {
+  flex: none;
   align-self: center;
   inline-size: var(--space-3);
   block-size: var(--space-3);
@@ -293,13 +313,19 @@ const percent = (part: number) => `${part * 100}%`
 }
 
 .account-share {
-  text-align: end;
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
 .account-facts {
-  grid-column: 2 / -1;
-  color: var(--color-text-muted);
+  grid-column: 1 / -1;
+}
+
+@container drawer (width >= 560px) {
+  .account-who {
+    grid-column: 1;
+  }
 }
 
 .account-changes {
