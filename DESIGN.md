@@ -2237,8 +2237,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   the pointer anywhere on the row, with the keyboard anywhere in it, while a popup it
   opened is open and while a press on it is carried out, and Tab reaches it from either
   side. A press with the pointer does not leave it up. Where nothing can hover it stands.
-  It serves a checklist step's discussion, a rail row's actions and a lane heading's card and
-  chain. A rail row's group is `reveal-over` as well: it lies over the end of the line under the
+  It serves a checklist step's discussion, a link's remove, a rail row's actions and a lane
+  heading's card and chain. A rail row's group is `reveal-over` as well: it lies over the end of the line under the
   title instead of keeping a place beside it, so the row's words have the whole width. `check:ui-system` refuses a
   copy of the rule elsewhere.
 - **Segmented choice:** `SegmentedControl` owns "pick one of a few visible
