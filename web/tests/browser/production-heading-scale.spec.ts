@@ -207,7 +207,7 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
   ])
 
   await tab('Память').click()
-  await expect(drawer.locator('.memory h3')).toHaveText(/Вложения из раздела «Связи»\s*1$/u)
+  await expect(drawer.locator('.memory h3')).toHaveText(/^Записи памяти\s*1$/u)
   await expectScale(page, "the card's memory", [
     cardName,
     ['the memory', '.drawer .memory h3', 'section'],
