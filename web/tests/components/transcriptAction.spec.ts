@@ -26,7 +26,7 @@ function shortcut(locale: 'ru' | 'en', props: InstanceType<typeof TranscriptActi
 }
 
 it.each([
-  ['en', 'Read transcript for Review the menu'],
+  ['en', 'Read the conversation, Review the menu'],
   ['ru', 'Читать беседу, Review the menu'],
 ] as const)('names whose conversation the glyph opens, in %s', async (locale, name) => {
   const wrapper = shortcut(locale, {
