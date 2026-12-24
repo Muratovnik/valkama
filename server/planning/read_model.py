@@ -591,7 +591,7 @@ def comment_record(row: sqlite3.Row) -> dict:
     record = {
         "id": row["id"],
         "kind": "report" if row["report"] else "comment",
-        "report": model.summary(row["report"], required=False),
+        "report": model.stored_summary(row["report"]),
         "checklist_item_id": row["checklist_item_id"],
         "checklist_item_text": row["checklist_item_text"],
         "author": row["author"],
@@ -745,7 +745,7 @@ def _mention_quote(body: str, report: str) -> str:
 
     said = body
     if report:
-        stored = model.summary(report, required=False)
+        stored = model.stored_summary(report)
         said = str(stored["done"]) if stored else ""
     return _cut_quote(said)
 
@@ -958,7 +958,7 @@ def present(
     if not _INTERMEDIATE.get():
         _put_verification(conn, row, steps, record)
     record["description"] = row["description"]
-    record["summary"] = model.summary(row["summary"], required=False)
+    record["summary"] = model.stored_summary(row["summary"])
     record["summary_comment_id"] = row["summary_comment_id"]
     record["links"] = links(conn, identity)
     record["refs"] = refs(conn, identity)
@@ -1373,7 +1373,7 @@ def card(
         "parent": parent_reference(conn, row["parent_id"]),
         "description": row["description"],
         "checklist": [card_step(step) for step in record["checklist"]],
-        "summary": model.summary(row["summary"], required=False),
+        "summary": model.stored_summary(row["summary"]),
     }
     put_off = _put_off(conn, str(row["work_item_id"]), state)
     if "deferred" in put_off:

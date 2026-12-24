@@ -57,6 +57,7 @@ import type { FacetId } from '@/entities/work-item/utils/facets.ts'
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -74,8 +75,10 @@ const props = withDefaults(
     parent?: Pick<WorkItem, 'kind' | 'reference'> | null
     /** The space is still being read, so the workflow and the parent are still to come. */
     spaceReading?: boolean
+    /** Where the item lies, for reading what a note on lines points at. */
+    target?: PlanningTarget
   }>(),
-  { actionPinned: false, asking: false, parent: null, spaceReading: false },
+  { actionPinned: false, asking: false, parent: null, spaceReading: false, target: undefined },
 )
 
 const emit = defineEmits<{
@@ -196,6 +199,7 @@ defineExpose({ actionCell, requestMove })
           :busy="busy"
           :item="item"
           :space-reading="spaceReading"
+          :target="target"
           :workflow="workflow"
           :writable="writable"
           @fact="(change) => emit('fact', change)"

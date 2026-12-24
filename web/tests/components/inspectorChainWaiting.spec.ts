@@ -14,11 +14,6 @@ import { showChain, workItemFixture } from '../fixtures/workItem.ts'
 import { json, mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { withSecurityBootstrap } from '../support/request.ts'
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
@@ -61,10 +56,10 @@ describe('the chain section of a card, blocked from outside the chain', () => {
     await showChain(wrapper)
 
     const section = wrapper.find('section.chain')
-    const marks = section.findAll('.chain-row-waiting').map((mark) => mark.text())
+    const marks = section.findAll('[data-facet="readiness"]').map((mark) => mark.text())
     expect(marks).toEqual(['Waiting on OTH-7'])
     const row = section.find(`[data-reference="${waiting.reference}"]`)
-    expect(row.find('.chain-row-waiting').exists()).toBe(true)
+    expect(row.find('[data-facet="readiness"]').exists()).toBe(true)
     expect(section.find(`[data-reference="${unblocked.reference}"]`).text()).not.toContain(
       'Waiting',
     )

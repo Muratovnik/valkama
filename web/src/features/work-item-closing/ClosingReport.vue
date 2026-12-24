@@ -16,10 +16,9 @@ const doneLabel = computed(() =>
   ),
 )
 const fields = computed(() => {
-  const { done = '', next = '', why = '' } = props.summary ?? {}
+  const { done = '', why = '' } = props.summary ?? {}
   return [
     { label: doneLabel.value, words: done },
-    { label: t('workItem.closeActions.report.next'), words: next },
     { label: t('workItem.closeActions.report.why'), words: why },
   ].filter((field) => field.words)
 })

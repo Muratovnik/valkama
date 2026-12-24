@@ -29,6 +29,7 @@ import { opensInPlace } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { inlineWords } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
+import { sendToPlace } from '@/shared/lib/sentPlace.ts'
 import type { TextReference } from '@/shared/lib/textReferences.ts'
 import { vReferencePreview } from '@/shared/ui/referencePreviewAnchors.ts'
 import RichImage from '@/shared/ui/RichImage.vue'
@@ -84,15 +85,19 @@ const hoverTitle = (reference: TextReference) =>
   previewFor(reference) ? undefined : titleFor(reference)
 const describedAs = (reference: TextReference) =>
   previewFor(reference) ? titleFor(reference) : undefined
-/** An id shown as itself; a caption is words, whatever it stands for. */
-const isId = ({ caption, code, reference }: ReferenceNode) =>
-  !caption &&
-  (reference.kind === 'document'
+/** The name it is known by here; an id written as code is meant as the id. */
+const knownAs = ({ code, reference }: ReferenceNode) =>
+  code ? undefined : resolve(reference)?.name
+/** An id shown as itself; a caption is words, whatever it stands for, and so is a name. */
+const isId = (node: ReferenceNode) => !node.caption && !knownAs(node) && isIdentifier(node)
+const isIdentifier = ({ code, reference }: ReferenceNode) =>
+  reference.kind === 'document'
     ? code
-    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item')
+    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item'
 const isPath = ({ reference }: ReferenceNode) => reference.kind === 'document'
 /** What a control shows without a caption: the part of the run it covers. */
-const labelOf = (reference: TextReference) => resolve(reference)?.label ?? reference.value
+const labelOf = (node: ReferenceNode) =>
+  knownAs(node) ?? resolve(node.reference)?.label ?? node.reference.value
 /** What follows a control as prose; a caption stands for the whole run. */
 const afterOf = ({ caption, reference }: ReferenceNode) =>
   caption ? '' : (resolve(reference)?.after ?? '')
@@ -132,12 +137,19 @@ const faceOf = (node: ReferenceNode, opens = false) => {
 /** Absent rather than false: a control that is not waiting makes no claim about it. */
 const busyOf = (reference: TextReference) => resolve(reference)?.busy || undefined
 
+/** Opens it, leaving for the card the passage of its text the address names. */
+function openLink(reference: TextReference) {
+  if (reference.kind === 'work-item' && reference.written)
+    sendToPlace(reference.value, reference.written)
+  resolve(reference)?.open()
+}
+
 /** A link opens in place on a plain press and leaves the rest to the browser (`linkPress`). */
 function press(event: MouseEvent, reference: TextReference) {
   const link = resolve(reference)
   if (!link || (link.href ? !opensInPlace(event) : event.button !== 0)) return
   event.preventDefault()
-  link.open()
+  openLink(reference)
 }
 /** A button acts on Enter as it goes down and on Space as it comes up; a link has its own Enter. */
 function pressKey(event: KeyboardEvent, reference: TextReference) {
@@ -145,12 +157,12 @@ function pressKey(event: KeyboardEvent, reference: TextReference) {
   if (event.key === ' ') event.preventDefault()
   if (event.key !== 'Enter') return
   event.preventDefault()
-  if (!event.repeat) resolve(reference)?.open()
+  if (!event.repeat) openLink(reference)
 }
 function releaseKey(event: KeyboardEvent, reference: TextReference) {
   if (hrefOf(reference) || event.key !== ' ') return
   event.preventDefault()
-  resolve(reference)?.open()
+  openLink(reference)
 }
 const documentTarget = (ref: TextReference) => (ref.kind === 'document' ? ref.value : undefined)
 const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.value : undefined)
@@ -221,7 +233,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
             :nodes="node.caption" /><ReferenceWords
             v-else
             :path="isPath(node)"
-            :text="labelOf(node.reference)" /></span></a
+            :text="labelOf(node)" /></span></a
       >{{ afterOf(node) }}</template
     ><code
       v-else-if="node.code"

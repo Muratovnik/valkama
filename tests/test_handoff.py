@@ -221,7 +221,7 @@ class HandoffTests(chain.ChainCase):
             self.assertEqual(3, result, said)
             self.assertIn("step mypy reads server/app.py", said)
 
-    def handoff(self, base: str, *records: Path) -> tuple[int, str]:
+    def handoff(self, base: str, *records: Path, specs_out: Path | None = None) -> tuple[int, str]:
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             code = run_record.main(
@@ -234,6 +234,7 @@ class HandoffTests(chain.ChainCase):
                     "typos",
                     "--handoff",
                     base,
+                    *([] if specs_out is None else ["--specs-out", str(specs_out)]),
                 ]
             )
         return code, output.getvalue()
@@ -289,6 +290,48 @@ class HandoffTests(chain.ChainCase):
             ],
         )
         code, said = self.handoff(base, small, partial, complete)
+        self.assertEqual(0, code, said)
+
+    def test_a_change_of_the_shared_styles_asks_for_every_spec(self) -> None:
+        for name in ("production-copy", "server-one"):
+            self.write(f"web/tests/browser/{name}.spec.ts", f"test('{name}')\n")
+        self.write(
+            record_chain.CLIPBOARD_SPECS, "export const all = [\n  'production-copy.spec.ts',\n]\n"
+        )
+        self.write("web/src/app/styles/tokens.css", ":root {}\n")
+        self.commit("test(web): the styles and two specs of their own")
+
+        def related(path: str) -> chain.Step:
+            words = ["npx", "vitest", "related", "--run", path.removeprefix("web/")]
+            return ("related", words, "web", 0, "")
+
+        def rest(path: str) -> list[chain.Step]:
+            web = [chain.LINT, chain.TYPECHECK, chain.UI_SYSTEM, chain.LINT_DEAD, related(path)]
+            return [chain.TYPOS, chain.SUBJECTS, chain.MYPY, chain.UNIT, *web]
+
+        base = self.change("web/src/app/styles/tokens.css")
+        self.change("docs/rules.md")
+        none = self.record("none", rest("web/src/app/styles/tokens.css"))
+        code, said = self.handoff(base, none)
+        self.assertEqual(3, code, said)
+        self.assertIn("missing the whole browser suite, which web/src/app/styles/tokens.css", said)
+        self.assertIn("no record passed 2 of its specs", said)
+        self.specs(["production-one.spec.ts"])
+        listed = self.repo / "tmp" / "missing.txt"
+        one = self.record("one", [chain.BROWSER])
+        code, said = self.handoff(base, none, one, specs_out=listed)
+        self.assertEqual(3, code, said)
+        self.assertEqual("production-two.spec.ts\n", listed.read_text(encoding="utf-8"))
+        self.specs(["production-two.spec.ts"])
+        two = self.record("two", [chain.BROWSER])
+        code, said = self.handoff(base, none, one, two)
+        self.assertEqual(0, code, said)
+        code, said = self.handoff(base, none, self.record("whole", [chain.WHOLE]))
+        self.assertEqual(0, code, said)
+        # A component reaches the specs that show it, which the worker picks.
+        base = self.change("web/src/App.vue")
+        self.change("docs/rules.md")
+        code, said = self.handoff(base, self.record("component", rest("web/src/App.vue")))
         self.assertEqual(0, code, said)
 
     def test_the_web_scripts_alone_ask_for_the_tests_that_read_them(self) -> None:

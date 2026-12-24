@@ -1,32 +1,21 @@
-# Launching agents from a card
+# Launching agents over HTTP
 
-A work item can start the agent that works on it. Each launch is one execution:
-an attempt with a delivery contract and a typed outcome, recorded on the item
-together with the session it ran in.
+`POST /api/execution/launch` on the local listener starts an agent that works
+on a work item. Each launch is one execution: an attempt with a delivery
+contract and a typed outcome, recorded on the item together with the session it
+ran in. The interface has no launch form: from a card, prepare the text to hand
+over and open the session in its client.
 
-## Turn on the Execution tab
-
-The Execution tab is off by default. Turn it on under Settings → General →
-Interface on each device you use. The change takes effect at once. With the tab
-off, a card does not offer launching and does not read attempts.
-
-Open the Execution tab on a task, bug or improvement. Goals and stages hold
-work and cannot run an agent themselves. The launch dialog starts a new
-attempt in a new client session. If a client is unavailable, the dialog
-shows why and disables **Start** for it. Valkama checks for the client again
+A task, bug or improvement can be launched. Goals and stages hold work and
+cannot run an agent themselves. Valkama checks for the client
 before claiming the task or recording an attempt. The working copy and a Git
 worktree require a local executable, including when you set its path explicitly.
-For WSL the dialog checks the host launcher separately. A path inside the
-distribution is resolved at launch.
+A path inside a WSL distribution is resolved at launch.
 
-The form keeps long values available for correction. The repository path
-can have up to 512 characters, the branch and model names up to 120 each
-and the WSL distribution up to 64. Switching environments keeps the branch
-and distribution drafts in the form. It sends only the one in use. Paste
-multiple lines into **Task**. The single-line fields keep their previous
-values and explain how to correct a multiline paste.
+The repository path can have up to 512 characters, the branch and model names up
+to 120 each and the WSL distribution up to 64.
 
-The dialog suggests the directory a launch runs in by the space's launch place,
+The capabilities read suggests the directory a launch runs in by the space's launch place,
 `space` by default. With `space` it is the space's root, the root of its default
 project. With `item_project` it is the root of the card's project when the card
 names exactly one, even a project of another space; with none or several it is
@@ -41,7 +30,7 @@ The capabilities read names the suggested directory as `repository`, with
 `project_roots` with the same meaning: `mapped` (the root is registered and its directory is there),
 `missing` (its directory is not there), `unregistered` (the card's project is
 no longer in the registry) and `unavailable` (the registry could not be read,
-one that does not parse included). Two cases only the launch root has:
+one that does not parse included, or is missing beside its inventory). Two cases only the launch root has:
 `unbound`, the card's space binds no project, and `no_item`, the read names no
 card or one that does not exist. With `missing` the suggested directory is the
 registered root that is not there; with every other word but `mapped` it is
@@ -69,7 +58,7 @@ change made only beside the working directory is evidence too.
 
 ## The delivery contract and the outcome
 
-The launch dialog records a delivery contract, not just a command: an
+A launch records a delivery contract, not just a command: an
 `expected_effect` (`change_required`, `no_change_acceptable` or
 `read_only_finding`), an optional review mode, and an interface version.
 
@@ -89,7 +78,7 @@ the session does not start another Valkama attempt.
 
 The HTTP route `POST /api/execution/launch` also accepts `"resume": true`.
 That starts a new attempt in the session of the most recent launch for this
-item and client. The launch dialog does not send this option. An attached
+item and client. An attached
 session alone cannot be used for this kind of resume.
 
 Valkama needs the exact session ID the launch recorded, a UUID assigned to

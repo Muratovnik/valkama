@@ -159,13 +159,26 @@ describe("a frame's header", () => {
       'Развернуть цель MAIN-12 «Frames on the graph» · 13 открытых внутри',
     )
     expect(fold.attributes('aria-expanded')).toBe('false')
-    expect(wrapper.get('.graph-frame').classes()).toContain('folded')
+    expect(wrapper.get('.graph-frame').attributes('data-fold')).toBe('folded')
     expect(countsOf(wrapper)).toEqual([
       'Задачи: 8 из 21 выполнено',
       '2 в работе',
       '1 заблокирована',
     ])
     expect(wrapper.findAll('.frame-progress-part')).toHaveLength(4)
+  })
+
+  it.each([
+    { fold: 'open', state: {}, expanded: 'true' },
+    { fold: 'folded', state: { folded: true }, expanded: 'false' },
+    { fold: 'bare', state: { folded: true, foldable: false }, expanded: undefined },
+  ])('says its work is $fold, near and in the overview', async ({ fold, state, expanded }) => {
+    const wrapper = header({ frame: frame(state) })
+    const chevron = wrapper.find('.graph-frame-fold[aria-expanded]')
+    expect(chevron.exists() ? chevron.attributes('aria-expanded') : undefined).toBe(expanded)
+    expect(wrapper.get('.graph-frame').attributes('data-fold')).toBe(fold)
+    await wrapper.setProps({ far: true, overview: true })
+    expect(wrapper.get('.graph-frame').attributes('data-fold')).toBe(fold)
   })
 
   it('over the work under no goal, folds and opens nothing', async () => {

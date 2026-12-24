@@ -23,9 +23,11 @@ import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
+import { graphMenuMessages } from '@/shared/i18n/graphMenuMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
+import { limitsMessages } from '@/shared/i18n/limitsMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
@@ -41,6 +43,7 @@ import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
+import { textPlaceMessages } from '@/shared/i18n/textPlaceMessages.ts'
 import { timeMessages } from '@/shared/i18n/timeMessages.ts'
 import { transcriptMessages } from '@/shared/i18n/transcriptMessages.ts'
 import { treeRowMessages } from '@/shared/i18n/treeRowMessages.ts'
@@ -122,6 +125,7 @@ export const en = {
     close: 'Close shortcut guide',
     empty: 'No matching commands.',
     horizontal: 'Move focus left or right',
+    menu: 'Open the actions of the card in focus',
     page: 'Move focus by a page of rows',
     scope: {
       kanban: 'On a focused tile, ↑ and ↓ move within its column. ← and → cross columns.',
@@ -136,9 +140,11 @@ export const en = {
   doctorView: doctorViewMessages.en,
   transcript: transcriptMessages.en,
   open: openMessages.en.open,
+  limits: limitsMessages.en,
   time: timeMessages.en.time,
   tree: treeRowMessages.en.tree,
   checklistComment: checklistCommentMessages.en.checklistComment,
+  textPlace: textPlaceMessages.en.textPlace,
   threads: discussionThreadMessages.en.threads,
   mentions: mentionMessages.en.mentions,
   commentSteps: commentStepsMessages.en.commentSteps,
@@ -219,7 +225,7 @@ export const en = {
     emptyOpen: 'No open work to draw.',
     showDone: 'Show done · {count}',
     edgeBlocks: 'blocks',
-    edgeDiscovered: 'context',
+    edgeDiscovered: 'discovery or relation',
     legendAhead: 'Ahead',
     edgeLive: 'work going on',
     // The dots that run along a line work goes on along, and the chevrons along every line, as the key names them.
@@ -236,6 +242,7 @@ export const en = {
       quiet: 'silent for over a day',
     },
     ...graphZoomMessages.en,
+    ...graphMenuMessages.en,
     key: 'Marks on the graph',
     chainChip: '{scope} · {reference} · {count}',
     returnView: 'Back to {view}',
@@ -267,60 +274,6 @@ export const en = {
       waiting: 'waiting',
       quiet: 'silent since {since}',
     },
-  },
-  launch: {
-    checkHistory: 'Check history',
-    discardDraft: 'Discard this draft',
-    checkFailed: 'The result is unknown. Could not read the attempt history. Check again.',
-    title: 'Start an attempt',
-    subtitle: 'This starts a new session. To continue an earlier session, open it in the client.',
-    client: 'Client',
-    clientUnavailable: '{client} — unavailable',
-    clientDefault: "the client's default",
-    roleLabel: 'Role',
-    role: {
-      executor: 'Executor',
-      orchestrator: 'Orchestrator',
-    },
-    environmentLabel: 'Where it runs',
-    environment: {
-      workdir: 'Working copy',
-      worktree: 'Git worktree',
-      wsl: 'WSL',
-    },
-    model: 'Model',
-    invalidModel: 'Remove the leading dash or spaces around the model name.',
-    unsupportedCharacter: 'Replace the unsupported character at position {position}.',
-    singleLine: 'Value unchanged. Enter a single line or clear the field.',
-    effort: 'Effort',
-    effectLabel: 'Expected effect',
-    effect: {
-      change_required: 'A change is required',
-      no_change_acceptable: 'No change is acceptable',
-      read_only_finding: 'A read-only finding',
-    },
-    reviewLabel: 'Review mode',
-    review: {
-      none: 'Not a review',
-      decision_review: 'Decision review',
-      acceptance_review: 'Acceptance review',
-      adversarial_review: 'Adversarial review',
-    },
-    branch: 'Branch',
-    branchHint: 'left empty, the worktree takes one named for the item',
-    distro: 'Distribution',
-    distroHint: 'left empty, the default distribution is used',
-    repo: 'Repository',
-    repoHint: 'the directory the session runs in',
-    prompt: 'Task',
-    promptHint: 'What this attempt is for. The result contract is appended.',
-    verdicts: 'This review must return one of: {verdicts}',
-    advisoryExecutor:
-      '{client} has no switch that removes delegation, so the executor role is advisory here.',
-    advisoryIdentity: 'This client mints its own session id, so it is known once the run begins.',
-    advisoryWsl: 'WSL is available. The client path inside the distribution is checked at launch.',
-    advisoryTelemetry: '{client} configures telemetry in its own config file, not from a launch.',
-    start: 'Start',
   },
   health: {
     heading: 'Installation health',
@@ -567,39 +520,6 @@ export const en = {
     },
   },
   memory: memoryMessages.en,
-  execution: {
-    heading: 'Executions',
-    launch: 'Start an attempt',
-    stop: 'Stop',
-    none: 'Nothing has been run for this item yet.',
-    changed: 'Changed',
-    evidence: '{files} files · +{insertions} −{deletions} · {commits} commits',
-    evidenceUnknown: 'not observed',
-    exitCode: 'Exit code',
-    structured: 'Result',
-    unstructured: 'no structured delivery was returned',
-    unresolved: 'Unresolved: {detail}',
-    status: {
-      starting: 'Starting',
-      running: 'Running',
-      complete: 'Complete',
-      partial: 'Partial',
-      refused: 'Refused',
-      failed: 'Failed',
-      cancelled: 'Cancelled',
-      attached: 'Attached',
-    },
-    relation: {
-      launched: 'launched session',
-      resumed: 'resumed session',
-      attached: 'attached session',
-    },
-    launchFailed: 'The launch was refused: {message}',
-    stopUnconfirmed:
-      'The stop is not confirmed: the launch is still being watched, and you can stop it again.',
-    stopRefused: 'The stop was refused: {message}',
-    historyStale: 'Could not refresh attempts. Showing the last known history.',
-  },
   settings: settingsMessages.en.settings,
   session: {
     open: 'Open session',
@@ -646,7 +566,8 @@ export const en = {
     comment: 'Comment',
     closing: {
       title: 'Outcome before closing',
-      why: 'Moving this task to “{state}” needs its outcome: what was done and what comes next.',
+      why: 'Moving this task to “{state}” needs its outcome.',
+      placeholder: 'What came of it',
       send: 'Save and close',
       save: 'Save outcome',
       back: 'Back to comment',
@@ -866,7 +787,6 @@ export const en = {
     noActivity: 'No activity has been recorded.',
     noteSend: 'Add note',
     section: {
-      execution: 'Execution',
       memory: 'Memory',
     },
     list: {

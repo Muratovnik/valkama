@@ -68,11 +68,13 @@ class Tree:
         client: str | None = "claude",
     ) -> None:
         self.rows += 1
+        # Every agent has a type: a client's internal run has none, and the earlier
+        # query did not tell the two apart.
         self.conn.execute(
             "INSERT INTO execution_events"
             " (event_uid, kind, identity_state, identity_source, client, session_id,"
-            "  agent_id, transcript_path)"
-            " VALUES (?, ?, 'confirmed', 'test', ?, ?, ?, ?)",
+            "  agent_id, agent_type, transcript_path)"
+            " VALUES (?, ?, 'confirmed', 'test', ?, ?, ?, 'worker', ?)",
             (f"uid-{self.rows}", kind, client, session, agent, path),
         )
 

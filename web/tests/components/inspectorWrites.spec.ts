@@ -30,11 +30,6 @@ vi.mock('@/shared/api/planningChainApi.ts', async () => {
   return noChainModule()
 })
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
@@ -215,15 +210,14 @@ describe('inspector writes and their refusals', () => {
     expect(wrapper.find('.refusal').exists()).toBe(false)
     expect(wrapper.text()).toContain('Moving this task to “Done” needs its outcome')
     expect(wrapper.find('textarea[aria-label="Comment"]').exists()).toBe(false)
-    await wrapper.get('textarea[aria-label="What was done"]').setValue('Shipped')
-    await wrapper.get('textarea[aria-label="What comes next"]').setValue('Watch it')
+    await wrapper.get('textarea[aria-label="Task outcome"]').setValue('Shipped')
     await getButton(wrapper, 'Save and close').trigger('click')
     await wrapper.get('.closing-form').trigger('submit')
     await flushPromises()
     expect(writes.at(-2)).toMatchObject({
       path: '/api/planning/work-item/report',
       body: {
-        report: { done: 'Shipped', next: 'Watch it' },
+        report: { done: 'Shipped' },
         make_current: true,
         expected_revision: 4,
       },
@@ -264,8 +258,7 @@ describe('inspector writes and their refusals', () => {
     await confirmCompletion(wrapper)
     await getButton(wrapper, 'Write the outcome').trigger('click')
     await flushPromises()
-    await wrapper.get('textarea[aria-label="What was done"]').setValue('Shipped')
-    await wrapper.get('textarea[aria-label="What comes next"]').setValue('Watch it')
+    await wrapper.get('textarea[aria-label="Task outcome"]').setValue('Shipped')
     await wrapper.get('.closing-form').trigger('submit')
     await flushPromises()
     expect(wrapper.find('.closing-form').exists()).toBe(false)

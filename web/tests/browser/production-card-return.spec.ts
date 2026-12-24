@@ -141,7 +141,6 @@ const watchPaint = (page: Page) =>
       if (!tabId) throw new Error('Expected the parent card to have a workspace tab')
       const tab = `#${CSS.escape(tabId)}`
       const frames: {
-        guessed: boolean
         shown: boolean
         top: number
       }[] = []
@@ -154,7 +153,6 @@ const watchPaint = (page: Page) =>
         const body = source.querySelector('.drawer-frame-body')
         const tabs = source.querySelector('.drawer-frame-tabs')
         frames.push({
-          guessed: source.querySelector('.branch-map-canvas.guessed') !== null,
           shown:
             selected &&
             tabs?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === true,
@@ -245,9 +243,8 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   await withDiscoveries(page)
   const drawer = visibleCard(page)
   const body = drawer.locator('.drawer-frame-body')
-  await expect(drawer.locator('.branch-map-canvas')).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')
-  const first = drawer.locator('.chain-row').first()
+  const first = drawer.locator('section.chain tbody tr[data-reference]').nth(20)
   await first.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   const reference = (await first.getAttribute('data-reference')) ?? ''
   const place = await placeOf(body)
@@ -259,14 +256,11 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   await expect(first).toBeHidden()
   const paint = await watchPaint(page)
   await page.keyboard.press('Escape')
-  const row = drawer.locator(`.chain-row[data-reference="${reference}"]`)
+  const row = drawer.locator(`section.chain tr[data-reference="${reference}"]`)
   await expect(row).toBeFocused()
   await afterPaint(drawer)
   const frames = await paint.evaluate((running) => running.stop())
   const tops = new Set(frames.filter(({ shown }) => shown).map(({ top }) => Math.round(top)))
   expect([...tops]).toEqual([Math.round(place)])
-  // The map stood at its own width from its first frame: a first layout at a guessed width
-  // has another height, and a place restored to that layout lands off by the difference.
-  expect(frames.filter(({ guessed }) => guessed)).toHaveLength(0)
   expect(await topOf(row)).toBeCloseTo(rowAt, 0)
 })

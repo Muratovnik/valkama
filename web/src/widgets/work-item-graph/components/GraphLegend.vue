@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The key to the field, behind the bar's «i»: which place in the chain each marker colour is,
- * which line is a block and which only context, and what each session's sign means.
+ * which line is a block and which is a discovery or a relation, and what each session's sign means.
  *
  * It names only what the field draws now, each beside the mark as the field draws it: the same
  * dot, line, chevron or glyph at the same size, held still. A line live work runs along is named
@@ -51,7 +51,7 @@ const fills = useGraphWorkFills()
 /** The camera stands so far out that the field draws no dot and no chevron. */
 const { far } = useGraphCameraRest()
 
-/** Done leads, as on the card's map: what is finished, then what is under way, then ahead. */
+/** Done leads: what is finished, then what is under way, then ahead. */
 const entries = computed(() => [
   ...props.groups.filter((group) => group === 'done'),
   ...props.groups.filter((group) => group !== 'done'),

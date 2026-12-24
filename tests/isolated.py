@@ -4,7 +4,7 @@
     python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE] | --no-registry]
         [--build] [--dist DIR_OR_REVISION] [-- COMMAND ...]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
-    python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--copy PATH ...]
+    python tests/isolated.py profile --out DIR --store-copy [SOURCE] [--usage] [--copy PATH ...]
     python tests/isolated.py stop --out DIR
 
 A development tool and not part of the product: `valkama` has no such command,
@@ -102,10 +102,9 @@ it cleans up when the server dies with nobody watching. Its ready record
 in `serve.json` includes the UTC time when the copy finished (`store_copied_at`).
 
 Without a copy the profile gets an empty project registry, by the product's own
-`projects upgrade`, and with `--seed` the project of the sample space in it. Without a
-registry the board said the project list could not be read, `/open/<number>` answered
-503, and a caller who then ran `projects add` by hand wrote into the real one.
-`--no-registry` leaves it out, to look at that refusal.
+`projects upgrade`, and with `--seed` the project of the sample space in it. A caller who
+ran `projects add` by hand wrote into the real one.
+`--no-registry` leaves it out, as an installation before its first project has it.
 
 A build serves a store only at its own schema, so a copy of a store Valkama 2.9
 left is first carried there by the transition's own commands, `projects upgrade`,
@@ -116,7 +115,11 @@ copy was refused with "run `valkama migrate work-model` once".
 `profile` makes the same home with no server, for a rehearsal run by hand: the
 store copy, the project registry, what a rehearsal reads of the installed Host
 Runtime (`~/.agent-host-runtime`: `HOST_RUNTIME_READ`), a copy of the global Git
-configuration and each `--copy PATH` of the caller's home. The rest of that
+configuration and each `--copy PATH` of the caller's home. `--usage` brings the store's
+liveness file too, without which `usage rebuild` refuses. The transcripts are read where
+the store's rows name them; those the store alone still has, in its archive, are brought
+by `--copy .valkama/transcripts` when a check needs them, since they are large and hold
+what was said in the caller's sessions. The rest of that
 directory is the machine's own sessions' state, and a lease another session holds
 locked there failed the copy. A copied record of the status line Host Runtime's
 installer replaced names the profile's settings file, not the caller's: with the
@@ -163,6 +166,7 @@ sys.path.insert(0, str(ROOT))
 from server import git_worktrees, processes, store
 from server.ops import configuration
 from server.projects import project_registry, registry_owner
+from server.telemetry import liveness
 from windows import release
 
 if TYPE_CHECKING or __package__:
@@ -1755,7 +1759,7 @@ def _size(directory: Path) -> int:
 
 
 def build_profile(
-    out: Path, source: Path, copies: Sequence[str], registry: Sequence[Path]
+    out: Path, source: Path, copies: Sequence[str], registry: Sequence[Path], *, usage: bool
 ) -> tuple[list[Path], list[tuple[Path, Path, Path]], int]:
     """Fill the new directory `out`: the links under the copied paths left out, the
     status line records pointed at the profile's settings, and the port.
@@ -1778,6 +1782,8 @@ def build_profile(
         _say(f"there is no {runtime} to copy")
     _make_home(home)
     copy_home_store(source, home, registry)
+    if usage and not liveness.copy_for(str(source), str(store_path(home))):
+        raise ValueError(f"{source} has no liveness file to bring")
     _copy_git_config(home / ".gitconfig")
     left_out: list[Path] = []
     for relative, path in named.items():
@@ -1788,7 +1794,14 @@ def build_profile(
     return left_out, moved, port
 
 
-def profile(out: Path, source: Path, copies: Sequence[str], registry: Sequence[Path]) -> int:
+def profile(
+    out: Path,
+    source: Path,
+    copies: Sequence[str],
+    registry: Sequence[Path],
+    *,
+    usage: bool = False,
+) -> int:
     """Make a profile in the new directory `out`, or make nothing and say why."""
 
     started = time.monotonic()
@@ -1798,7 +1811,7 @@ def profile(out: Path, source: Path, copies: Sequence[str], registry: Sequence[P
         _say(f"{out} already exists; a profile is made only in a new directory")
         return 1
     try:
-        left_out, moved, port = build_profile(out, source, copies, registry)
+        left_out, moved, port = build_profile(out, source, copies, registry, usage=usage)
     except (OSError, sqlite3.Error, RuntimeError, ValueError) as error:
         removed = remove_tree(out)
         _say(f"profile failed: {error}" + ("" if removed else f"; {out} is still on disk"))
@@ -1908,6 +1921,11 @@ def _parser() -> argparse.ArgumentParser:
         help="copy SOURCE into the profile, by default the store this user runs on; it is only read",
     )
     profile_command.add_argument(
+        "--usage",
+        action="store_true",
+        help="also bring when the machine was seen running, which reading usage again needs",
+    )
+    profile_command.add_argument(
         "--copy",
         action="append",
         default=[],
@@ -1965,7 +1983,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     source = None if copy is None else Path(copy or store.db_path())
     if options.command == "profile":
         assert source is not None
-        return profile(out, source, options.copy, registry_files())
+        return profile(out, source, options.copy, registry_files(), usage=options.usage)
     out.mkdir(parents=True, exist_ok=True)
     if options.command == "gates" and options.snapshot:
         environment = dict(os.environ)  # before the `tests` package moves it

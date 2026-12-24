@@ -48,6 +48,8 @@ RELEASE_SCHEMA_VERSION = 1
 LAUNCHER_ENV = "VALKAMA_LAUNCHER_DIR"
 #: The command-line word that makes a `serve` an on-demand listener (`on_demand.py`).
 ON_DEMAND_FLAG = "--on-demand"
+#: The word beside it that loads the server at once, so usage and quota are collected all day.
+COLLECT_FLAG = "--collect"
 #: The interpreter beside `python.exe` that opens no console window.
 WINDOWED_PYTHON = "pythonw.exe"
 #: The name autostart keeps its command under, in the current user's Run key.
@@ -1071,14 +1073,17 @@ def _spawn_detached(arguments: list[str], directory: Path) -> int:
     return processes.start_detached(arguments, cwd=directory)
 
 
-def _on_demand_arguments(current: dict[str, object], port: int) -> list[str]:
+def _on_demand_arguments(
+    current: dict[str, object], port: int, *, collect: bool = False
+) -> list[str]:
     python = current.get("python")
     if not isinstance(python, str) or not ntpath.isabs(python):
         raise LauncherError("managed launcher manifest has no absolute Python identity")
     windowed = ntpath.join(ntpath.dirname(python), WINDOWED_PYTHON)
     if not Path(windowed).is_file():
         raise LauncherError(f"{WINDOWED_PYTHON} is missing beside {python}")
-    return [windowed, str(current["shim"]), "serve", ON_DEMAND_FLAG, "--port", str(port)]
+    mode = [ON_DEMAND_FLAG, *([COLLECT_FLAG] if collect else [])]
+    return [windowed, str(current["shim"]), "serve", *mode, "--port", str(port)]
 
 
 def start_on_demand_listener(
@@ -1088,11 +1093,29 @@ def start_on_demand_listener(
     platform_name: str | None = None,
     effects: ListenerEffects | None = None,
 ) -> int:
-    """Start the listener that holds `port` through the managed shim; its process id."""
+    """Start the listener that holds `port` through the managed shim; its process id.
 
-    current = _managed_status(directory, platform_name or os.name)
+    It collects when the autostart entry for the same port says so: a listener that
+    replaces another between two logins must not fall back to waiting for a connection.
+    """
+
+    platform = platform_name or os.name
+    current = _managed_status(directory, platform)
+    autostart = autostart_status(directory, platform_name=platform)
+    collect = autostart["collect"] is True and autostart["port"] == port
     spawn = (effects or ListenerEffects()).spawner or _spawn_detached
-    return spawn(_on_demand_arguments(current, port), Path(str(current["directory"])))
+    return spawn(
+        _on_demand_arguments(current, port, collect=collect), Path(str(current["directory"]))
+    )
+
+
+def _value_collects(command: str) -> bool:
+    """Whether an autostart command loads the server at once."""
+
+    try:
+        return COLLECT_FLAG in shlex.split(command, posix=False)[2:]
+    except ValueError:
+        return False
 
 
 def _value_port(command: str) -> int | None:
@@ -1123,11 +1146,17 @@ def autostart_status(
 
     `enabled` is the exact command this launcher would write, `stale` a command of
     this launcher that differs from it, `foreign` a value under this name that
-    names another command, which is not this launcher's to change.
+    names another command, which is not this launcher's to change. `collect` says
+    whether this launcher's command loads the server at login.
     """
 
     platform = platform_name or os.name
-    base: dict[str, object] = {"value": AUTOSTART_VALUE, "command": None, "port": None}
+    base: dict[str, object] = {
+        "value": AUTOSTART_VALUE,
+        "command": None,
+        "port": None,
+        "collect": False,
+    }
     if platform != "nt":
         return {**base, "state": "unsupported"}
     root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
@@ -1137,11 +1166,14 @@ def autostart_status(
     base = {**base, "command": command, "port": _value_port(command)}
     if not _command_line_names_shim(command, _paths(root, platform)["shim"]):
         return {**base, "state": "foreign"}
+    base["collect"] = collect = _value_collects(command)
     current = status(root, platform_name=platform)
     if current["state"] != "installed" or not isinstance(base["port"], int):
         return {**base, "state": "stale"}
     try:
-        expected = subprocess.list2cmdline(_on_demand_arguments(current, base["port"]))
+        expected = subprocess.list2cmdline(
+            _on_demand_arguments(current, base["port"], collect=collect)
+        )
     except LauncherError:
         return {**base, "state": "stale"}
     return {**base, "state": "enabled" if command == expected else "stale"}
@@ -1160,10 +1192,15 @@ def enable_autostart(
     *,
     port: int | None = None,
     force: bool = False,
+    collect: bool | None = None,
     platform_name: str | None = None,
     effects: ListenerEffects | None = None,
 ) -> dict[str, object]:
-    """Start the listener at every login, and now, so a link works before the next one."""
+    """Start the listener at every login, and now, so a link works before the next one.
+
+    With `collect` the listener loads the server at login instead of on the first
+    connection; None leaves that as the entry has it.
+    """
 
     platform = platform_name or os.name
     if platform != "nt":
@@ -1174,8 +1211,12 @@ def enable_autostart(
     root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
     with _changing_launcher(root, platform):
         current = _managed_status(root, platform)
-        _refuse_foreign_autostart(autostart_status(root, platform_name=platform), force)
-        AUTOSTART_STORE.write(subprocess.list2cmdline(_on_demand_arguments(current, chosen)))
+        found = autostart_status(root, platform_name=platform)
+        _refuse_foreign_autostart(found, force)
+        loads = found["collect"] is True if collect is None else collect
+        AUTOSTART_STORE.write(
+            subprocess.list2cmdline(_on_demand_arguments(current, chosen, collect=loads))
+        )
         used = effects or ListenerEffects()
         reading = listener_status(
             root, port=chosen, platform_name=platform, process_reader=used.process_reader
@@ -1530,7 +1571,11 @@ def _settle_on_demand(
         if enabled and autostart is not None:
             # Nothing about replacing this launcher grants ownership of a new Run command.
             command = subprocess.list2cmdline(
-                _on_demand_arguments(status(root, platform_name=platform), port)
+                _on_demand_arguments(
+                    status(root, platform_name=platform),
+                    port,
+                    collect=autostart["collect"] is True,
+                )
             )
             if AUTOSTART_STORE.read() == autostart["command"]:
                 AUTOSTART_STORE.write(command)

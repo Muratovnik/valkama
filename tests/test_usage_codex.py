@@ -11,7 +11,7 @@ from server.planning import calls
 from server.telemetry import usage_collect
 from server.telemetry.usage_steps import PEER, PROMPT, Step, codex_step
 from server.telemetry.usage_targets import CLAUDE, CODEX, Finder, Target
-from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
+from tests.usage_fixtures import HOUR, Case, CodexRun, made, stamp
 
 #: Ids of version 7, which begin with their time: a thread, a turn it ran, two threads forked
 #: from it later and the turn each fork started after that.
@@ -180,6 +180,41 @@ class CodexTests(CodexCase):
         run.token_count(15, {"input_tokens": 940}, {"input_tokens": 40})
         self.read()
         self.assertEqual(40, self.tokens("input_tokens", FORK))
+
+    def test_a_rollout_rewritten_under_one_time_keeps_the_time_its_turns_ran(self) -> None:
+        run = self.rollout()
+        # Two turns of 20 and 5 minutes, ten minutes apart, every record under one time.
+        # The first is longer than a silence may be, before the first tick and after it.
+        for start, ran in ((1, 1200.0), (1801, 300.0)):
+            run.started(1, turn=made(start))
+            run.settings(1)
+            run.call(1, f"c{start}")
+            run.output(1, f"c{start}")
+            run.usage_record(1, input_tokens=100, cached=0, output=10)
+            run.complete(1, ran=ran)
+        # The thread is taken up again, and Codex appends with true stamps.
+        run.started(3000, turn=made(3000))
+        run.usage_record(3010, input_tokens=100, cached=0, output=10)
+        run.complete(3040, ran=40)
+        self.ticks((1500, 2 * HOUR))
+        self.read()
+        self.assertEqual(1200 + 300 + 40, self.seconds())
+        self.assertEqual(600 + 899, self.run_row()["human_seconds"])
+        self.assertEqual(30, self.tokens("output_tokens"))
+        told = sum(row["seconds"] for row in self.segments() if row["quality"] == "estimated")
+        self.assertEqual(1500, told)
+
+    def test_a_turn_with_true_stamps_keeps_them(self) -> None:
+        run = self.rollout()
+        self.ticks((0, 2 * HOUR))
+        # The turn waited for a person, which its duration does not say.
+        run.started(1.2, turn=made(1))
+        run.call(11, "q1", name="request_user_input")
+        run.output(611, "q1")
+        run.complete(621.4, ran=620.6)
+        self.read()
+        self.assertAlmostEqual(9.8 + 10.4, self.seconds(), places=2)
+        self.assertAlmostEqual(600, self.run_row()["human_seconds"], places=2)
 
     def test_a_rollout_with_records_ignores_its_token_counts(self) -> None:
         run = self.rollout()

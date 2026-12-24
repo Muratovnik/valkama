@@ -28,6 +28,8 @@ _SCHEMA = (
     "count INTEGER NOT NULL CHECK(typeof(count)='integer' AND count > 0)"
     ") WITHOUT ROWID"
 )
+#: How long one count waits for another process's: a tool's reply waits with it.
+WAIT_SECONDS = 0.25
 
 
 def scope(conn: sqlite3.Connection) -> str:
@@ -69,7 +71,7 @@ def record(database: str, key: str, minute: int) -> None:
         os.close(descriptor)
     _regular(path)
     with contextlib.closing(
-        sqlite3.connect(file_uri(path, "rw"), uri=True, timeout=0.25, isolation_level=None)
+        sqlite3.connect(file_uri(path, "rw"), uri=True, timeout=WAIT_SECONDS, isolation_level=None)
     ) as conn:
         with immediate_write(conn):
             _check_schema(conn, create=True)

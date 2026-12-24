@@ -34,6 +34,7 @@ import InspectorOutcomeForm from '@/widgets/work-item-inspector/components/Inspe
 import InspectorThread from '@/widgets/work-item-inspector/components/InspectorThread.vue'
 import { anchorState } from '@/widgets/work-item-inspector/utils/checklistAnchor.ts'
 import { threadGroups } from '@/widgets/work-item-inspector/utils/threadRows.ts'
+import { useCardDraft } from '@/widgets/work-item-inspector/utils/useCardDraft.ts'
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
 import type { StateMove } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
@@ -50,12 +51,15 @@ import {
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { itemPlaceLink } from '@/shared/lib/sentPlace.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
+import { quoted as quotedText } from '@/shared/lib/textPlace.ts'
 import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
+import type { SelectedText } from '@/shared/ui/SelectionActions.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -88,11 +92,19 @@ const note = ref('')
 const previewing = ref(false)
 const anchor = ref<{ id: string; text: string } | null>(null)
 const composer = ref<HTMLFormElement | null>(null)
+const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 /** The move waiting on an outcome, while the outcome form stands in the composer's place. */
 const closing = ref<StateMove | null>(null)
 /** The move an unsent outcome was written for, once the form has made way for the comment. */
 const held = ref<StateMove | null>(null)
-const outcome = useOutcomeDraft()
+const itemId = () => props.item.work_item_id
+const outcome = useOutcomeDraft(itemId, {
+  move: () => closing.value ?? held.value,
+  held(move) {
+    closing.value = null
+    held.value = move
+  },
+})
 /**
  * The form's move, while it still waits on an outcome. This reads the item as it stands
  * and not the way the form came to be open: a report made the outcome here, or an agent
@@ -128,7 +140,22 @@ const finishingComment = ref(false)
 watch(showingComment, (visible) => {
   finishingComment.value = !visible && uploading.value
 })
-useDraftSource('comment', () => uploading.value || Boolean(note.value.trim()))
+useDraftSource('comment', () => uploading.value)
+useCardDraft('comment', itemId, {
+  dirty: () => Boolean(note.value.trim()),
+  fields: () => ({
+    text: note.value,
+    ...(anchor.value ? { step: anchor.value.id, stepText: anchor.value.text } : {}),
+    // Sent with no answer yet: what comes back is checked before anything is sent again.
+    ...(comment.token('') ? { intent: comment.token('') } : {}),
+  }),
+  restore(kept) {
+    note.value = kept.text ?? ''
+    previewing.value = false
+    anchor.value = kept.step ? { id: kept.step, text: kept.stepText ?? '' } : null
+    if (kept.text && kept.intent) comment.restore('', kept.intent)
+  },
+})
 useDraftSource('outcome', () => outcomeUploading.value)
 
 async function revealComposer(identity: string) {
@@ -176,17 +203,6 @@ const anchorLabel = computed(() =>
 )
 const anchorHint = computed(() =>
   anchorStanding.value === 'current' ? '' : t(`checklistComment.${anchorStanding.value}Hint`),
-)
-watch(
-  () => props.item.work_item_id,
-  () => {
-    note.value = ''
-    previewing.value = false
-    anchor.value = null
-    closing.value = null
-    held.value = null
-    outcome.clear()
-  },
 )
 const { pending, error, submit, clearError } = useInspectorMutation(
   () => props.item.work_item_id,
@@ -285,10 +301,29 @@ function select(commentId: number) {
     ({ revision }) => reportSelected(move && { ...move, expected_revision: revision }),
   )
 }
+/**
+ * A passage selected in the card, quoted with the link to it: one of a comment into the reply to
+ * that comment, one of the description into the next comment.
+ */
+async function quote({ key, place, text }: SelectedText) {
+  const words = quotedText(text, itemPlaceLink(key, place, '', t))
+  const comment = /#comment-(\d+)$/u.exec(key)
+  if (comment) {
+    thread.value?.quoteReply(Number(comment[1]), words)
+    return
+  }
+  if (!props.writable || pending.value || recovering.value) return
+  stepAside()
+  previewing.value = false
+  const written = note.value.trimEnd()
+  note.value = written ? `${written}\n\n${words}` : words
+  await nextTick()
+  editor.value?.takeFocus()
+}
 function revealQuestion(id?: string) {
   thread.value?.revealQuestion(id)
 }
-defineExpose({ askOutcome, discussStep, revealQuestion })
+defineExpose({ askOutcome, discussStep, quote, revealQuestion })
 </script>
 
 <template>
@@ -302,8 +337,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       v-if="closing || held"
       v-show="showingOutcome"
       ref="outcomeForm"
-      v-model:done="outcome.text.done"
-      v-model:next="outcome.text.next"
+      v-model="outcome.text.value"
       :closing="waitingMove?.name ?? null"
       :error="error"
       :pending="pending"
@@ -364,6 +398,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
         </p>
       </div>
       <MarkdownEditor
+        ref="editor"
         v-model="note"
         v-model:preview="previewing"
         :label="t('workItem.comment')"

@@ -1232,25 +1232,28 @@ def _add_steps(
     return label, write(out, record, steps, result, changed)
 
 
-def spec_arguments(argv: Sequence[str]) -> Iterator[tuple[int, int, str]]:
-    """The argument range and path for either spelling the browser runner accepts."""
+def spec_arguments(argv: Sequence[str], option: str = "--specs") -> Iterator[tuple[int, int, str]]:
+    """The argument range and path for either spelling the browser runner accepts, or for
+    those of `test:unit:files` when `option` is `--files`."""
 
     for index, word in enumerate(argv):
-        if word.startswith("--specs="):
-            yield index, index + 1, word.removeprefix("--specs=")
-        elif word == "--specs":
+        if word.startswith(f"{option}="):
+            yield index, index + 1, word.removeprefix(f"{option}=")
+        elif word == option:
             yield index, index + 2, argv[index + 1] if index + 1 < len(argv) else ""
 
 
 def named_lists(argv: Sequence[str], cwd: Path) -> dict[str, list[str] | None]:
-    """The lines of each list file named by --specs, None for one it cannot read.
+    """The lines of each list file named by --specs, or by --files of `test:unit:files`, None
+    for one it cannot read.
 
     The file is the run's selection and lives outside the tree, so the record keeps
     what it said: two runs of the same words over other lists are not the same step.
     """
 
     found: dict[str, list[str] | None] = {}
-    for _, _, name in spec_arguments(argv):
+    options = ("--specs", "--files") if "test:unit:files" in argv else ("--specs",)
+    for _, _, name in (given for option in options for given in spec_arguments(argv, option)):
         try:
             text = (cwd / name).read_text(encoding="utf-8")
         except OSError, ValueError:

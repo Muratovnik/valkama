@@ -9,6 +9,17 @@ contextBridge.exposeInMainWorld('valkamaDesktop', {
   listSessionOpeners() {
     return ipcRenderer.invoke('valkama:list-session-openers')
   },
+  // The icon by the clock: its switches as they stand, and after a change.
+  iconSwitches() {
+    return ipcRenderer.invoke('valkama:icon-switches')
+  },
+  changeIconSwitches(asked) {
+    return ipcRenderer.invoke('valkama:change-icon-switches', asked)
+  },
+  // How tall the limits page needs its window to be (`limits_windows.js`).
+  limitsHeight(height) {
+    ipcRenderer.send('valkama:limits-height', height)
+  },
   // Only the route reaches the page, never the event, which carries the IPC sender.
   onOpenRoute(listener) {
     if (typeof listener !== 'function') return

@@ -1,6 +1,6 @@
 /**
- * The words of a card's chain: its scopes, its figures, its groups, its branch map and its
- * pace, and the contents of a goal or a stage read as a tree.
+ * The words of a card's chain: its scopes, its figures, its groups and its pace, the contents
+ * of a goal or a stage read as a tree, and an item's place in the plan.
  */
 export const workItemChainMessages = {
   en: {
@@ -44,10 +44,21 @@ export const workItemChainMessages = {
         byProject: 'By project',
         noProject: 'no project',
         table: 'Contents of {reference}',
+        tableFound: 'Work of {reference} with discoveries',
         work: 'Work',
         state: 'State',
+        closed: 'Closed',
+        showEarlier: 'Show finished earlier · {count}',
+        hideEarlier: 'Hide finished earlier',
       },
-      part: '{group} {count}',
+      // A finding, as the graph's key and its band of found work call it.
+      found: 'discovery',
+      // Where an item stands: the goal and stages over it and the work beside it.
+      place: {
+        title: 'Place in the plan',
+        table: 'Place of {reference} in the plan',
+        loadFailed: 'The work beside it could not be read.',
+      },
       group: {
         active: 'In progress',
         review: 'Review',
@@ -81,19 +92,6 @@ export const workItemChainMessages = {
         day: '{count}\u{A0}day | {count}\u{A0}days',
         week: '{count}\u{A0}week | {count}\u{A0}weeks',
         month: '{count}\u{A0}month | {count}\u{A0}months',
-      },
-      noParent: 'no parent',
-      map: {
-        summary: 'Branch map: {lanes} lanes, {total} items; {parts}.',
-        lane: 'Lane {name}: {total} items; {parts}',
-        hint: 'Left and Right move between tasks, Page Up and Page Down jump between stretches of one state, Home and End go to the ends, Enter opens the task.',
-        task: '{reference} · {title} · {state}',
-        position: '{position} of {total}',
-        filterLane: 'Show only lane {name}',
-        filter: 'Lane {name}',
-        clearFilter: 'Lane {name}: show every lane',
-        openParent: 'Open {reference}',
-        countDone: '{done} of {total} done',
       },
       seriesTotal: 'Scope {count}',
       seriesClosed: 'Done {count}',
@@ -141,10 +139,19 @@ export const workItemChainMessages = {
         byProject: 'По проектам',
         noProject: 'без проекта',
         table: 'Состав {reference}',
+        tableFound: 'Работа {reference} с находками',
         work: 'Работа',
         state: 'Состояние',
+        closed: 'Закрыта',
+        showEarlier: 'Показать выполненное раньше · {count}',
+        hideEarlier: 'Скрыть выполненное раньше',
       },
-      part: '{group} {count}',
+      found: 'находка',
+      place: {
+        title: 'Место в плане',
+        table: 'Место {reference} в плане',
+        loadFailed: 'Не удалось прочитать соседние задачи.',
+      },
       group: {
         active: 'В работе',
         review: 'Проверка',
@@ -177,19 +184,6 @@ export const workItemChainMessages = {
         day: '{count}\u{A0}день | {count}\u{A0}дня | {count}\u{A0}дней',
         week: '{count}\u{A0}неделю | {count}\u{A0}недели | {count}\u{A0}недель',
         month: '{count}\u{A0}месяц | {count}\u{A0}месяца | {count}\u{A0}месяцев',
-      },
-      noParent: 'без родителя',
-      map: {
-        summary: 'Карта цепочки: веток — {lanes}, задач — {total}; {parts}.',
-        lane: 'Ветка {name}: задач — {total}; {parts}',
-        hint: 'Стрелки влево и вправо — по задачам, Page Up и Page Down — по участкам одного состояния, Home и End — к краям, Enter — открыть задачу.',
-        task: '{reference} · {title} · {state}',
-        position: '{position} из {total}',
-        filterLane: 'Показать только ветку {name}',
-        filter: 'Ветка {name}',
-        clearFilter: 'Ветка {name}: показать все ветки',
-        openParent: 'Открыть {reference}',
-        countDone: 'выполнено {done} из {total}',
       },
       seriesTotal: 'Объём {count}',
       seriesClosed: 'Выполнено {count}',

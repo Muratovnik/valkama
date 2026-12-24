@@ -9,8 +9,8 @@
  * filter shows it from the start, and so does an address opened anew, which may ask for a place of
  * its own. A path the new page does not have is simply not restored.
  *
- * A conversation read back from its end is counted from the end, since that is where it opens
- * and earlier messages arrive above it.
+ * A conversation is counted from its end, since earlier messages arrive above the place. The end
+ * itself is kept too: a conversation opened anew may stand at the start of its last answer.
  */
 import { nextTick, onScopeDispose, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -65,7 +65,7 @@ function placesIn(panel: Element): Place[] {
   return [panel, ...panel.querySelectorAll('*')].flatMap((node) => {
     const fromEnd = node.closest('[data-conversation-feed]') !== null
     const top = fromEnd ? endOf(node) - node.scrollTop : node.scrollTop
-    const moved = node.scrollLeft > 0 || (node.scrollTop > 0 && top > 0)
+    const moved = node.scrollLeft > 0 || node.scrollTop > 0
     return moved ? [{ path: pathTo(panel, node), left: node.scrollLeft, top, fromEnd }] : []
   })
 }

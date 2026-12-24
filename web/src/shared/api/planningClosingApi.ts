@@ -37,10 +37,9 @@ export async function deferWorkItem(input: {
   await writeAcknowledged('/api/planning/work-item/defer', { ...input })
 }
 
-/** What a closing write leaves as the item's report: what was done, why, and what comes next. */
+/** What a person's closing write leaves as the item's report: what was done, and why. */
 export interface ClosingSummary {
   done: string
-  next: string
   why?: string
 }
 

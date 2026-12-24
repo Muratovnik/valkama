@@ -19,7 +19,7 @@ def _page(rows: list[dict]) -> dict:
 
 
 def _report(row: sqlite3.Row) -> dict | None:
-    report = model.summary(row["summary"], required=False)
+    report = model.stored_summary(row["summary"])
     if not report:
         return None
     return {
@@ -60,7 +60,7 @@ def _blockers(conn: sqlite3.Connection, item: sqlite3.Row) -> dict:
 
 
 def _note(row: sqlite3.Row) -> dict:
-    report = model.summary(row["report"], required=False)
+    report = model.stored_summary(row["report"])
     return {
         "comment_id": row["id"],
         "author": row["author"],

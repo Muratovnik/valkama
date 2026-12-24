@@ -27,7 +27,6 @@ it('keeps every tab where it was drawn when agents and usage are read later', as
           hasUsage: () => usage.value,
           projectId: () => 'sample',
           scrollToStart: () => {},
-          writable: () => true,
         })
         return { sections }
       },

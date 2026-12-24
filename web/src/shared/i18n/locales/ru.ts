@@ -23,9 +23,11 @@ import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
+import { graphMenuMessages } from '@/shared/i18n/graphMenuMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
+import { limitsMessages } from '@/shared/i18n/limitsMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
@@ -41,6 +43,7 @@ import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
+import { textPlaceMessages } from '@/shared/i18n/textPlaceMessages.ts'
 import { timeMessages } from '@/shared/i18n/timeMessages.ts'
 import { transcriptMessages } from '@/shared/i18n/transcriptMessages.ts'
 import { treeRowMessages } from '@/shared/i18n/treeRowMessages.ts'
@@ -122,6 +125,7 @@ export const ru = {
     close: 'Закрыть справку по клавишам',
     empty: 'Подходящих команд нет.',
     horizontal: 'Перейти влево или вправо',
+    menu: 'Открыть действия карточки в фокусе',
     page: 'Перейти на страницу строк',
     scope: {
       kanban: 'Когда плитка в фокусе, ↑ и ↓ перемещают по колонке, а ← и → — между колонками.',
@@ -136,9 +140,11 @@ export const ru = {
   doctorView: doctorViewMessages.ru,
   transcript: transcriptMessages.ru,
   open: openMessages.ru.open,
+  limits: limitsMessages.ru,
   time: timeMessages.ru.time,
   tree: treeRowMessages.ru.tree,
   checklistComment: checklistCommentMessages.ru.checklistComment,
+  textPlace: textPlaceMessages.ru.textPlace,
   threads: discussionThreadMessages.ru.threads,
   mentions: mentionMessages.ru.mentions,
   commentSteps: commentStepsMessages.ru.commentSteps,
@@ -219,7 +225,7 @@ export const ru = {
     emptyOpen: 'Открытой работы нет — рисовать нечего.',
     showDone: 'Показать готовые · {count}',
     edgeBlocks: 'блокирует',
-    edgeDiscovered: 'контекст',
+    edgeDiscovered: 'находка или связь',
     legendAhead: 'Впереди',
     edgeLive: 'работа идёт',
     // The dots that run along a line work goes on along, and the chevrons along every line, as the key names them.
@@ -236,6 +242,7 @@ export const ru = {
       quiet: 'молчит больше суток',
     },
     ...graphZoomMessages.ru,
+    ...graphMenuMessages.ru,
     key: 'Обозначения на графе',
     chainChip: '{scope} · {reference} · {count}',
     returnView: 'Вернуться · {view}',
@@ -267,60 +274,6 @@ export const ru = {
       waiting: 'ждёт',
       quiet: 'молчит с {since}',
     },
-  },
-  launch: {
-    checkHistory: 'Проверить историю',
-    discardDraft: 'Удалить черновик',
-    checkFailed: 'Результат неизвестен. Не удалось прочитать историю запусков. Проверьте ещё раз.',
-    title: 'Запустить попытку',
-    subtitle: 'Начнётся новая сессия. Чтобы продолжить прежнюю, откройте её в клиенте.',
-    client: 'Клиент',
-    clientUnavailable: '{client} — недоступен',
-    clientDefault: 'по умолчанию у клиента',
-    roleLabel: 'Роль',
-    role: {
-      executor: 'Исполнитель',
-      orchestrator: 'Оркестратор',
-    },
-    environmentLabel: 'Где выполняется',
-    environment: {
-      workdir: 'Рабочая копия',
-      worktree: 'Worktree Git',
-      wsl: 'WSL',
-    },
-    model: 'Модель',
-    invalidModel: 'Уберите начальный дефис или пробелы по краям имени модели.',
-    unsupportedCharacter: 'Замените недопустимый символ в позиции {position}.',
-    singleLine: 'Значение не изменилось. Введите одну строку или очистите поле.',
-    effort: 'Усилие',
-    effectLabel: 'Ожидаемый эффект',
-    effect: {
-      change_required: 'Изменение обязательно',
-      no_change_acceptable: 'Отсутствие изменений допустимо',
-      read_only_finding: 'Только вывод без изменений',
-    },
-    reviewLabel: 'Режим ревью',
-    review: {
-      none: 'Не ревью',
-      decision_review: 'Ревью решения',
-      acceptance_review: 'Приёмочное ревью',
-      adversarial_review: 'Состязательное ревью',
-    },
-    branch: 'Ветка',
-    branchHint: 'если пусто, worktree получит ветку по имени элемента',
-    distro: 'Дистрибутив',
-    distroHint: 'если пусто, используется дистрибутив по умолчанию',
-    repo: 'Репозиторий',
-    repoHint: 'каталог, в котором пойдёт сессия',
-    prompt: 'Задача',
-    promptHint: 'Зачем эта попытка. Контракт результата добавляется автоматически.',
-    verdicts: 'Ревью обязано вернуть один из вердиктов: {verdicts}',
-    advisoryExecutor:
-      'У {client} нет ключа, отключающего делегирование, поэтому роль исполнителя здесь рекомендательная.',
-    advisoryIdentity: 'Клиент сам создаёт идентификатор сессии — он станет известен после старта.',
-    advisoryWsl: 'WSL доступна. Путь к клиенту внутри дистрибутива проверяется при запуске.',
-    advisoryTelemetry: '{client} настраивает телеметрию своим конфигом, а не запуском.',
-    start: 'Запустить',
   },
   health: {
     heading: 'Диагностика установки',
@@ -568,39 +521,6 @@ export const ru = {
     },
   },
   memory: memoryMessages.ru,
-  execution: {
-    heading: 'Выполнения',
-    launch: 'Запустить попытку',
-    stop: 'Остановить',
-    none: 'По этому элементу ещё ничего не запускалось.',
-    changed: 'Изменено',
-    evidence: 'файлов: {files} · +{insertions} −{deletions} · коммитов: {commits}',
-    evidenceUnknown: 'не наблюдалось',
-    exitCode: 'Код выхода',
-    structured: 'Результат',
-    unstructured: 'структурированный результат не вернулся',
-    unresolved: 'Осталось нерешённым: {detail}',
-    status: {
-      starting: 'Запускается',
-      running: 'Выполняется',
-      complete: 'Завершено',
-      partial: 'Частично',
-      refused: 'Отказ',
-      failed: 'Сбой',
-      cancelled: 'Отменено',
-      attached: 'Присоединено',
-    },
-    relation: {
-      launched: 'запущенная сессия',
-      resumed: 'продолженная сессия',
-      attached: 'присоединённая сессия',
-    },
-    launchFailed: 'Запуск отклонён: {message}',
-    stopUnconfirmed:
-      'Остановка не подтверждена: за запуском продолжают следить, его можно остановить ещё раз.',
-    stopRefused: 'Остановка отклонена: {message}',
-    historyStale: 'Не удалось обновить попытки. Показана последняя известная история.',
-  },
   settings: settingsMessages.ru.settings,
   session: {
     open: 'Открыть сессию',
@@ -647,7 +567,8 @@ export const ru = {
     comment: 'Комментарий',
     closing: {
       title: 'Итог перед закрытием',
-      why: 'Чтобы перенести задачу в «{state}», нужен её итог: что сделано и что дальше.',
+      why: 'Чтобы перенести задачу в «{state}», нужен её итог.',
+      placeholder: 'Что получилось',
       send: 'Сохранить и закрыть',
       save: 'Сохранить итог',
       back: 'К комментарию',
@@ -868,7 +789,6 @@ export const ru = {
     noActivity: 'История пуста.',
     noteSend: 'Добавить',
     section: {
-      execution: 'Исполнение',
       memory: 'Память',
     },
     list: {

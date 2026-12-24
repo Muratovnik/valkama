@@ -713,22 +713,36 @@ def _goal_volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]])
 
 #: The most sessions one read names. A card or a table asks for all of its own at once.
 _NAMED_SESSIONS = 200
+#: The most a search answers with, as many as the list it fills shows.
+_FOUND_SESSIONS = 8
+_SESSION_QUERY = 200
 
 
 def _session_names(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     """What a person knows each of the sessions named by, once for every screen that draws one.
 
-    A session with no row is left out rather than refused: a text can name any id.
+    A session with no row is left out rather than refused: a text can name any id. With `q`
+    they are looked for instead, for a person who knows the name and not the id.
     """
 
     asked = dict.fromkeys(parameters.get("session_id", []))
+    query = _first(parameters, "q")
+    if query is not None:
+        if asked:
+            raise PlanningHttpError(400, "invalid_request", "pass session_id or q, not both")
+        text = model.text_field(query, "q", limit=_SESSION_QUERY)
+        return _sessions_answer(live_sessions.found(conn, text, _FOUND_SESSIONS))
     if not asked:
-        raise PlanningHttpError(400, "invalid_request", "session_id is required")
+        raise PlanningHttpError(400, "invalid_request", "session_id or q is required")
     if len(asked) > _NAMED_SESSIONS:
         raise PlanningHttpError(
             400, "invalid_request", f"at most {_NAMED_SESSIONS} sessions can be named at once"
         )
     names = live_sessions.names(conn, asked)
+    return _sessions_answer({session: names[session] for session in asked if session in names})
+
+
+def _sessions_answer(names: Mapping[str, live_sessions.Name]) -> dict:
     return {
         "interface_version": PLANNING_API_INTERFACE,
         "sessions": [
@@ -739,8 +753,7 @@ def _session_names(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]
                 "client": name.client,
                 "started_at": name.started_at,
             }
-            for session in asked
-            if (name := names.get(session)) is not None
+            for session, name in names.items()
         ],
     }
 
@@ -1087,7 +1100,7 @@ def _transition(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict
     state, reason = _text(payload, "state"), str(payload.get("reason") or "")
     before = commits.before_transition(conn, reference)
     with atomic_write(conn):
-        requests.returned_by_move(conn, reference, state, reason, author)
+        reason = requests.returned_by_move(conn, reference, state, reason, author)
         answer = service.transition_work_item(
             conn,
             reference,

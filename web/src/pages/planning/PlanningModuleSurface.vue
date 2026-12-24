@@ -28,9 +28,7 @@
  * which the workspace owns and writes back within the manifest's bound. A saved
  * view is that state under a name, kept for the space it was saved in.
  *
- * So the bar over the views stands while a space is read, first or after a switch,
- * and only the stage under it waits. It used to give way to a page that said
- * «Loading», which took the view away for as long as the read ran.
+ * So the bar over the views stands while a space is read, and only the stage waits.
  */
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -248,9 +246,11 @@ const primaryStore = computed(
 )
 
 const {
+  askedFrom: chainAskedFrom,
   branch: chainBranch,
   chain: chainScope,
   closed: chainClosed,
+  enter: enterChain,
   exitBranch,
   failure: chainFailure,
   narrow,
@@ -560,6 +560,7 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
       :state-bytes="stateBytes"
       :view-place="viewPlace"
       :chain="chainScope"
+      :chain-asked-from="chainAskedFrom"
       :chain-branch="chainBranch"
       :chain-pending="chainPending"
       :chain-closed="chainClosed"
@@ -568,6 +569,7 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
       :grouping="grouping"
       :confirmed-board-moves="confirmedBoardMoves"
       :selected-id="shownCardId"
+      :space-ref="boundSpace"
       :stale="stale"
       :version="version"
       :view="view"
@@ -585,6 +587,7 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
       @open="(reference) => openItem(reference)"
       @place="placeItem"
       @show-chain="(reference) => narrow({ reference, scope: 'chain' })"
+      @graph-chain="enterChain"
       @state="(state) => emit('state', state)"
       @view="setView"
     />

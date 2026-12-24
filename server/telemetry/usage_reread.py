@@ -27,7 +27,8 @@ as soon as one after a backlog does.
 - At its first pass a reader also makes stale the runs whose timeline calls a question to
   the person a permission, as a reader before `usage_timeline` told them apart wrote it
   (`mark_questions`), and the Codex runs that may count the requests of the thread theirs
-  was forked from, as a reader before `usage_steps.COPY` did (`mark_copies`), and the Codex
+  was forked from, as a reader before `usage_steps.COPY` did (`mark_copies`), those
+  with turns under one time (`mark_rewritten`), and the Codex
   runs of the last `LIMITS_DAYS` read before their account's quota was (`mark_limits`). `READING`
   stays: every other run's rows are right, and raising it would read the whole history
   again and hide the timeline of each run whose transcript is gone.
@@ -74,7 +75,7 @@ from . import (
 )
 from .usage_collect import PASS_SECONDS, Collector, Rereading
 from .usage_states import CALL, HUMAN_PERMISSION
-from .usage_steps import COPY, COPY_SECONDS
+from .usage_steps import COPY, COPY_SECONDS, TURN
 from .usage_store import READING, UNPRICED_RUNS
 from .usage_targets import CODEX, Target
 
@@ -184,6 +185,30 @@ def mark_copies(conn: sqlite3.Connection) -> int:
     """
 
     return _mark(conn, _EARLY_TOKENS)
+
+
+#: The Codex runs with more output in one row than its time could hold, whose memo does not
+#: say what turn it was at: Codex rewrote their rollouts under one time, and a reader before
+#: `usage_steps.TURN` believed the stamps. A run of a model that fast is read again too,
+#: once, to the same rows.
+_FLAT_SECONDS = 2.0
+_FLAT_TOKENS = 500
+_FLAT_TURNS = f"""
+SELECT DISTINCT run.id, run.path, run.read_offset FROM usage_runs AS run
+JOIN usage_segments AS part ON part.run_id = run.id
+WHERE run.client = '{CODEX}' AND run.reading >= ? AND run.status = 'reading'
+AND part.seconds < {_FLAT_SECONDS} AND part.output_tokens >= {_FLAT_TOKENS}
+AND json_type(run.state, '$.codex.{TURN}') IS NULL"""  # noqa: S608 - fixed words
+
+
+def mark_rewritten(conn: sqlite3.Connection) -> int:
+    """Make stale every Codex run whose rollout may hold turns stamped with one time.
+
+    Only a run whose transcript still holds what was read, as `mark_questions`. How many
+    runs it marked.
+    """
+
+    return _mark(conn, _FLAT_TURNS)
 
 
 #: How far back a run is read again for the quota it names: this week's window and the one
@@ -330,6 +355,7 @@ class Reader:
         if not self._corrected and os.path.isfile(liveness.path_for(self.store_path)):
             mark_questions(self.conn)
             mark_copies(self.conn)
+            mark_rewritten(self.conn)
             if self._keeps_limits:
                 mark_limits(self.conn)
             self._corrected = True

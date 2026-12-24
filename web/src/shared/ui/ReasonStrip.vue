@@ -5,7 +5,8 @@
  * Escape there, or the way back, answers no.
  *
  * The way on sends nothing without a reason: it says `missing` under the strip and puts the
- * caret back in the field, and the words go once one is typed. What the host's write said when
+ * caret back in the field, and the words go once one is typed. Where what stands in the slot
+ * already says why (`said`), the field may stay empty. What the host's write said when
  * it failed stands there too (`failure`); the host keeps the reason as it was.
  */
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
@@ -27,29 +28,36 @@ const props = withDefaults(
     busy?: boolean
     /** Why the host's write did not go through; empty while nothing failed. */
     failure?: string
+    /** The slot holds a reason of its own, so the field may stay empty. */
+    said?: boolean
     tone?: 'danger' | 'primary'
   }>(),
-  { busy: false, failure: '', tone: 'primary' },
+  { busy: false, failure: '', said: false, tone: 'primary' },
 )
 const emit = defineEmits<{ cancel: []; confirm: [reason: string] }>()
 
 const reason = defineModel<string>({ default: '' })
 /** A missing reason is said once the press asked for it, and only while it is still missing. */
 const asked = ref(false)
-const error = computed(() => (asked.value && !reason.value.trim() ? props.missing : props.failure))
+const lacking = computed(() => !props.said && !reason.value.trim())
+const error = computed(() => (asked.value && lacking.value ? props.missing : props.failure))
 const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field')
 
-onMounted(() => placeFocus(field.value?.control()))
+onMounted(() => takeFocus())
+
+const takeFocus = () => placeFocus(field.value?.control())
 
 function confirm() {
   if (props.busy) return
-  if (!reason.value.trim() || overLimit(reason.value, TEXT_LIMITS.reason)) {
+  if (lacking.value || overLimit(reason.value, TEXT_LIMITS.reason)) {
     asked.value = true
-    placeFocus(field.value?.control())
+    takeFocus()
     return
   }
   emit('confirm', reason.value.trim())
 }
+
+defineExpose({ takeFocus })
 </script>
 
 <template>

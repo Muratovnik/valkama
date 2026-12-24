@@ -286,7 +286,7 @@ function onOpenBlur() {
 /* Its ring stands clear of its words, in the header's padding: on its edge it lay on the
    first letters and on the counts' last line. */
 .graph-frame-open[data-walk-target] {
-  cursor: pointer;
+  cursor: var(--graph-press-cursor, pointer);
 
   &:hover {
     background: var(--color-surface-hover);

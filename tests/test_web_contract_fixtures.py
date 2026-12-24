@@ -1112,7 +1112,8 @@ class _Scenario:
 
         An accepted open goal and the stages filed under it stand in no state and derive one
         from the work under them; a goal and a stage not yet accepted stand in triage. The
-        board reads the whole space, the chain the goal's tree, and the finder the search.
+        board reads the whole space, the chain the goal's tree and the place of a stage in it, and
+        the finder the search.
         """
 
         conn = store.connect()
@@ -1158,6 +1159,10 @@ class _Scenario:
             "requests-triage-due": due,
             "planning-chain-tree": self.http(
                 f"/api/planning/work-item/chain?{urlencode({'id': goal, 'scope': 'tree'})}"
+            ),
+            # A stage's own chain says what stands over it.
+            "planning-chain-place": self.http(
+                f"/api/planning/work-item/chain?{urlencode({'id': nested, 'scope': 'chain'})}"
             ),
             "planning-search": found,
         }

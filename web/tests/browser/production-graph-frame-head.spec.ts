@@ -11,6 +11,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
+import { expectFolded, expectOpen } from './graphFrames.ts'
 import {
   AMONG_MANY,
   CROWDED,
@@ -101,12 +102,13 @@ for (const width of [1500, 390]) {
   test(`folding a goal moves nothing in its header at ${width}px`, async ({ page }) => {
     await openField(page, width)
     const frame = frameOf(page, OPEN)
-    await expect(frame).not.toHaveClass(/folded/u)
+    await expectOpen(frame)
     const open = await headerPlaces(frame)
     await toggleAndSettle(page, OPEN)
-    await expect(frame).toHaveClass(/folded/u)
+    await expectFolded(frame)
     expectSamePlaces(open, await headerPlaces(frame), LIVE_PARTS)
     await toggleAndSettle(page, OPEN)
+    await expect(frame.locator('.graph-frame-fold')).toHaveAttribute('aria-expanded', 'true')
     expectSamePlaces(open, await headerPlaces(frame), LIVE_PARTS)
   })
 
@@ -172,8 +174,8 @@ test('a stored «open» leaves a frame with nothing to draw looking like any oth
   )
   await page.reload()
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-  await expect(frameOf(page, EMPTY)).toHaveClass(/folded/u)
-  await expect(frameOf(page, FINISHED)).toHaveClass(/folded/u)
+  await expectFolded(frameOf(page, EMPTY))
+  await expectFolded(frameOf(page, FINISHED))
   await expect(foldOf(page, EMPTY)).toHaveCount(0)
   await expect(foldOf(page, FINISHED)).toHaveCount(0)
   expect(await heightOf(frameOf(page, EMPTY))).toBe(height)
@@ -245,7 +247,7 @@ test('a header with every group in its counts stays whole and clear of its edge'
 }) => {
   await openField(page)
   const frame = frameOf(page, CROWDED)
-  await expect(frame).toHaveClass(/folded/u)
+  await expectFolded(frame)
   const shape = await frame.evaluate((element) => {
     const box = (selector: string) =>
       element.querySelector(selector)?.getBoundingClientRect() as DOMRect
@@ -345,8 +347,8 @@ test('zoomed out, a header is its reference and edge, in one place folded and op
   // Far out a count takes a reference's place, so the places are read a step nearer.
   await nearerThanFar(page)
   await expect(frameOf(page, OPEN)).toHaveClass(/overview/u)
-  await expect(frameOf(page, OPEN)).not.toHaveClass(/folded/u)
-  await expect(frameOf(page, CROWDED)).toHaveClass(/folded/u)
+  await expectOpen(frameOf(page, OPEN))
+  await expectFolded(frameOf(page, CROWDED))
   expectSamePlaces(
     await headerPlaces(frameOf(page, OPEN)),
     await headerPlaces(frameOf(page, CROWDED)),
@@ -397,7 +399,7 @@ test('a folded goal counts what it will reveal and keeps the whole goal progress
   await search.fill('MAIN-225')
   await expect(page.locator('.graph-frame')).toHaveCount(1)
   await toggleAndSettle(page, CROWDED)
-  await expect(frame).toHaveClass(/folded/u)
+  await expectFolded(frame)
   await expect(frame.locator('.graph-frame-inside')).toHaveText('1 открытая внутри')
   await expect(foldOf(page, CROWDED)).toHaveAccessibleName(/ · 1 открытая внутри$/u)
   await expect(frame.locator('.graph-frame-matches')).toHaveText('По фильтру: 1')
@@ -405,7 +407,7 @@ test('a folded goal counts what it will reveal and keeps the whole goal progress
     'Задачи: 120 из 186 выполнено',
   )
   await toggleAndSettle(page, CROWDED)
-  await expect(frame).not.toHaveClass(/folded/u)
+  await expectOpen(frame)
   await expect(page.locator('.graph-flow .flow-node-card')).toHaveCount(1)
 })
 

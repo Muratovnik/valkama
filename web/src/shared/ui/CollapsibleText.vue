@@ -18,24 +18,34 @@
  * held list used to end through the middle of one, half of it showing above the
  * toggle.
  *
+ * `place` names the text (`itemTextKey`), so that a passage of it can be selected and linked to:
+ * a followed link then finds its passage here, opens the text round it, brings it into view and
+ * marks it, or says that the text has changed since (`textPlace.ts`).
+ *
  * The host sets the type on this component's root, the way it would on the
  * paragraph this replaces.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
 
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { placeFor, takePlace } from '@/shared/lib/sentPlace.ts'
+import { findPlace } from '@/shared/lib/textPlace.ts'
+import { markPlace, showPlace, unmarkPlace } from '@/shared/ui/placeMark.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
     lines?: number
+    /** Which text of a work item it is, for links to a passage of it. */
+    place?: string
     resetKey?: string | number
     text?: string
   }>(),
-  { text: '', lines: 8, resetKey: undefined },
+  { text: '', lines: 8, place: undefined, resetKey: undefined },
 )
 
 const { t } = useI18n()
@@ -113,6 +123,40 @@ function reveal(event: FocusEvent) {
 function scrollIntoSight(link: Element) {
   link.scrollIntoView({ block: 'nearest' })
 }
+/** What became of the passage a link was made to, said while it is not as it was. */
+const placeNote = ref('')
+let marked: Range | null = null
+async function goToPlace() {
+  const sent = props.place ? placeFor(props.place) : null
+  if (!sent) return
+  takePlace(sent)
+  expanded.value = true
+  await nextTick()
+  const element = body.value
+  if (!element) return
+  const found = sent.place ? findPlace(element, sent.place) : null
+  placeNote.value = found && found.status !== 'found' ? t(`textPlace.${found.status}`) : ''
+  moveFocus(element, { preventScroll: true })
+  if (!found?.range) {
+    element.scrollIntoView({ block: 'nearest' })
+    return
+  }
+  marked = found.range
+  markPlace(marked)
+  showPlace(marked)
+}
+onMounted(goToPlace)
+watch(() => props.place && placeFor(props.place), goToPlace, { flush: 'post' })
+watch(
+  () => props.text,
+  () => {
+    placeNote.value = ''
+    unmarkPlace(marked)
+  },
+)
+onBeforeUnmount(() => unmarkPlace(marked))
+const placeStop = computed(() => (props.place ? -1 : undefined))
+
 const toggleLabel = computed(() =>
   t(expanded.value ? 'platform.actions.collapse' : 'platform.actions.expand'),
 )
@@ -123,11 +167,20 @@ const toggleLabel = computed(() =>
     class="collapsible"
     :style="linesStyle"
   >
+    <p
+      v-if="placeNote"
+      class="collapsible-note"
+      role="status"
+    >
+      {{ placeNote }}
+    </p>
     <div
       ref="body"
       class="collapsible-text"
       :class="{ clamped: !expanded }"
       :style="cutStyle"
+      :tabindex="placeStop"
+      :data-text-place="place"
       @focusin="reveal"
     >
       <slot>
@@ -157,6 +210,12 @@ const toggleLabel = computed(() =>
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.collapsible-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .collapsible-text {

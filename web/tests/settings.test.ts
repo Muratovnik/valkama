@@ -100,7 +100,6 @@ test('settings stored with the notify fields of older builds read cleanly and lo
     'agentProgress',
     'droppedViews',
     'editor',
-    'executionTab',
     'kindColors',
     'sessions',
     'stateNames',
@@ -147,14 +146,8 @@ test('custom commands use one bounded inline validation contract', () => {
   assert.equal(validateCustomCommand('codex resume {session}'), null)
 })
 
-test('the card offers Execution only once the owner turned it on', () => {
-  assert.equal(DEFAULT_SETTINGS.executionTab, false)
-  // What every build before this setting stored, in either of its shapes.
-  assert.equal(mergeSettings({ editor: 'cursor', sessions: {} }).executionTab, false)
-  assert.equal(mergeSettings({ openers: { claude: { kind: 'cursor' } } }).executionTab, false)
-  assert.equal(mergeSettings({ editor: 'cursor', executionTab: true }).executionTab, true)
-  // Only a stored `true` turns it on: a value this build did not write says nothing.
-  for (const odd of ['true', 1, {}, null]) {
-    assert.equal(mergeSettings({ executionTab: odd }).executionTab, false)
-  }
+test('a stored switch of the removed Execution tab is dropped and the rest is kept', () => {
+  const merged = mergeSettings({ editor: 'cursor', executionTab: true })
+  assert.equal('executionTab' in merged, false)
+  assert.equal(merged.editor, 'cursor')
 })

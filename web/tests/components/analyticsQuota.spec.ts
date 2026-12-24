@@ -30,6 +30,7 @@ import type { TimedStretch } from '../fixtures/analytics.ts'
 import {
   NIGHT,
   NIGHT_NAME,
+  nightAtZero,
   quotaAnswer,
   quotaAt,
   SEATED_NAME,
@@ -140,7 +141,7 @@ describe('the quota tiles', () => {
       const night = quota.accounts
         .slice(1, 2)
         .map((account) => ({ ...account, windows: account.windows.slice(0, 1) }))
-      return quotaAnswer({ ...quota, accounts: night })
+      return quotaAnswer(nightAtZero({ ...quota, accounts: night }))
     })
     const zero = await mountAnalytics()
     expect(says(zero, 'quota_five_hour')).toEqual({
@@ -340,31 +341,29 @@ describe('the quota panel', () => {
       state: 'silent',
       lead: '13% used · reading 5 h ago',
       filled: true,
-      tail: 0,
+      tail: 1,
     })
     expect(silent.latest).toMatch(/^No change since \d{2}:\d{2}, 5 h ago, from the poll$/u)
-    // A week forecasts a range, said as one after «Forecast ·»; one too new for a
-    // forecast says so, quieter, and draws no tail.
+    // A week forecasts a range, said as one after «Forecast ·».
     expect(fresh.forecast).toBe('Forecast · By the reset: 57% to 61%')
     expect(fresh.reset).toMatch(/^Resets .+, in 3 d$/u)
-    expect(silent.forecast).toBe('Too few readings for a forecast')
-    const quiet = (window: string, key: string) =>
+    expect(silent.forecast).toBe('Forecast · By the reset: 22%')
+    const quiet = (key: string) =>
       accountNamed(week, 'Work')
-        .get(`.quota-window[data-window="${window}"] [data-fact="${key}"]`)
+        .get(`.quota-window[data-window="week"] [data-fact="${key}"]`)
         .classes('quota-window-quiet')
-    expect([quiet('week', 'forecast'), quiet('week', 'reset')]).toEqual([false, true])
-    expect(quiet('week_model', 'forecast')).toBe(true)
+    expect([quiet('forecast'), quiet('reset')]).toEqual([false, true])
     week.unmount()
 
-    stubAnalyticsReads(usage, quotaOf([0, 1, 2, 3]))
+    stubAnalyticsReads(usage, () => quotaAnswer(nightAtZero(quotaAt(NOW))))
     const five = await mountAnalytics({ routeState: { by: 'quota_five_hour' } })
     const zero = windowOf(accountNamed(five, NIGHT_NAME), 'five_hour')
-    // Lasting to the reset at 35 %: a tail from the track's start.
-    expect(zero).toMatchObject({ lead: '0% used · up to date', filled: false, tail: 1 })
+    // Nothing spent of it: no fill, and nothing ahead of it either.
+    expect(zero).toMatchObject({ lead: '0% used · up to date', filled: false, tail: 0 })
     expect(zero.latest).toBe('Read 3 min ago from the status line')
     // The five hours forecast a point: it lasts with the share spent by the reset, or runs out at
     // a time, drawn to the track's end.
-    expect(zero.forecast).toBe('Forecast · By the reset: 35%')
+    expect(zero.forecast).toBe('Forecast · By the reset: 0%')
     expect(windowOf(accountNamed(five, 'Work'), 'five_hour')).toMatchObject({
       forecast: expect.stringMatching(/^Forecast · Limit runs out at \d{2}:\d{2}$/u),
       tail: 1,

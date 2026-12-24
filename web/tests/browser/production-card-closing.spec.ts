@@ -115,7 +115,7 @@ for (const width of [1280, 390]) {
     await expect.poll(() => sent.length).toBe(1)
     expect(sent[0]).toMatchObject({
       ...confirmed,
-      summary: { next: 'Nothing: it was cancelled.', why: 'Duplicate of MAIN-265' },
+      summary: { why: 'Duplicate of MAIN-265' },
       transition: { state: 'dropped', reason: 'Duplicate of MAIN-265' },
     })
     await expect(strip).toHaveCount(0)
@@ -344,7 +344,6 @@ for (const width of [1280, 620, 390]) {
         })),
         summary: {
           done: 'Confirmed by the owner: all work under it is closed.',
-          next: 'Nothing: the work under it is closed.',
         },
         transition: { state: 'done' },
       },

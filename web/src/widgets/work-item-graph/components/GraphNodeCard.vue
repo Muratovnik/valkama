@@ -315,7 +315,7 @@ const liveStyle = computed(() =>
   transition:
     background-color var(--duration-quick) var(--ease-out),
     opacity var(--duration-quick) var(--ease-out);
-  cursor: pointer;
+  cursor: var(--graph-press-cursor, pointer);
 
   &.framed {
     background: var(--color-surface-sheet);
@@ -486,7 +486,7 @@ const liveStyle = computed(() =>
 
 /* The overview: a card too small to read becomes a block of its state's colour
    — the key's dot, grown to the card — with its reference on it. This is a
-   chain view's colour by progress, as on the card's branch map, at a zoom where
+   chain view's colour by progress, at a zoom where
    nothing else on the card survives. Finished work keeps its colour, quieter,
    as the ground the open work stands on; the root is framed in the text colour,
    so it is found without its word. */

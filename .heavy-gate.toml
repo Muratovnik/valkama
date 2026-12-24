@@ -100,7 +100,7 @@ commands = ["node web/tests/unitRun.ts"]
 except = ["-t", "--testNamePattern"]
 self_gated = true
 level = "integration"
-handoff = "python tests/run_record.py run --out DIR --cwd web -- npm run test:unit:files -- FILE ..."
+handoff = "python tests/run_record.py run --out DIR --cwd web -- npm run test:unit:files -- FILE ... (a long list: --files=LIST)"
 workers = { min = 2, want = 8, max = 16 }
 seed = { cores = 7.4 }
 

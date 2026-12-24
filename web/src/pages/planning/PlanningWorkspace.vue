@@ -17,7 +17,7 @@
  * on any of them reaches it as one token, the bar edits it, and the address
  * keeps it so a reload and Back come back to the same narrowing.
  */
-import { computed, onBeforeUnmount, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useEventListener } from '@vueuse/core'
@@ -31,12 +31,15 @@ import { usePlanningFilter } from '@/pages/planning/composables/usePlanningFilte
 import { usePlanningReturn } from '@/pages/planning/composables/usePlanningReturn.ts'
 import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
+import PlanningLinkFinder from '@/pages/planning/PlanningLinkFinder.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
 import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
 import { WAIT_OF_VIEW } from '@/pages/planning/utils/viewWaits.ts'
 
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
+import type { LinkAsk } from '@/widgets/work-item-graph/composables/useGraphLinkPick.ts'
+import type { ChainFromCard } from '@/widgets/work-item-graph/utils/chainHolders.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
@@ -50,6 +53,7 @@ import { EMPTY_WORK_FILTER, filterTokens } from '@/entities/work-item/utils/work
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import { termOf } from '@/shared/lib/textFold.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
@@ -75,6 +79,8 @@ const props = defineProps<{
   accessPending?: boolean
   /** The chain the views are narrowed to, when the owner asked to see one. */
   chain?: WorkItemChain | null
+  /** The card on the graph the chain was asked for from. */
+  chainAskedFrom?: string | null
   /** The branch of the chain the graph is framed on: a goal's reference, `''` for no goal. */
   chainBranch?: string | null
   /** The graph draws the chain's closed members too; the route keeps it. */
@@ -97,6 +103,8 @@ const props = defineProps<{
   /** The space is being read: the bar stands, and the stage says so in place of a view. */
   reading?: boolean
   selectedId?: string | null
+  /** The space as an address names it. */
+  spaceRef?: PlanningSpaceRef
 }>()
 
 const emit = defineEmits<{
@@ -108,6 +116,7 @@ const emit = defineEmits<{
   /** The whole space in place of the one project, under the filter in force. */
   'exit-project': []
   'find': [text: string]
+  'graph-chain': [chain: ChainFromCard]
   'group': [grouping: ViewGrouping]
   'open': [reference: string]
   'place': [move: BoardMove]
@@ -269,6 +278,9 @@ const graphBranch = computed(() => {
       : chain.members.find((member) => branch !== '' && member.reference === branch)?.work_item_id
   return { reference: branch, members, head: head ?? null }
 })
+
+/** A link started on the graph whose other end is looked for by its title. */
+const linkAsk = shallowRef<LinkAsk | null>(null)
 
 /** What the items are narrowed by: the graph frames a new narrowing afresh, and only then. */
 const graphFilter = computed(() => {
@@ -494,6 +506,14 @@ defineExpose({
       :view="stageView"
       @close="keyHelp = false"
     />
+    <PlanningLinkFinder
+      v-if="linkAsk && spaceRef"
+      :ask="linkAsk"
+      :space="spaceRef"
+      :writable="writable"
+      @close="linkAsk = null"
+      @open="(reference) => emit('open', reference)"
+    />
     <PlanningChainFailure
       v-if="chainFailure"
       :failure="chainFailure"
@@ -606,6 +626,10 @@ defineExpose({
           :live-lost="liveLost"
           :selected-id="selectedId"
           :edges="graphEdges"
+          :space-edges="model.links"
+          :space-ref="spaceRef"
+          :writable="writable"
+          :asked-from="chainAskedFrom"
           :ends="graphEnds"
           :scope-root-id="chain?.root.work_item_id ?? null"
           :chain="graphChain"
@@ -617,6 +641,8 @@ defineExpose({
           :version="version"
           @exit-chain="emit('exit-chain')"
           @exit-branch="emit('exit-branch')"
+          @chain="(asked) => emit('graph-chain', asked)"
+          @link-find="(ask) => (linkAsk = ask)"
           @open="(reference) => emit('open', reference)"
           @update:show-closed="(closed) => emit('chain-closed', closed)"
         />

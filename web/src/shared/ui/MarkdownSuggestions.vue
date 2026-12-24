@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The list an `@` in an editor offers, grouped by what each row stands for — tasks,
- * then files — under the group's name, in the order the host gave them. The groups
+ * conversations, then files — under the group's name, in the order the host gave them. The groups
  * are the listbox's groups (WAI-ARIA APG, grouped options), so a reader hears which
  * one a row is in; the keys walk the rows straight through, across the groups.
  *

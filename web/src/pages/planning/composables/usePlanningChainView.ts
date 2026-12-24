@@ -8,11 +8,12 @@
  * reload, a link and Back land on what the operator saw.
  */
 
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
   branchOf,
+  chainOnGraph,
   chainTarget,
   closedOf,
   usePlanningChainScope,
@@ -24,6 +25,8 @@ import type {
   ChainFailure,
   ChainRefusal,
 } from '@/pages/planning/composables/usePlanningChainScope.ts'
+
+import type { ChainFromCard } from '@/widgets/work-item-graph/utils/chainHolders.ts'
 
 import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
 
@@ -121,19 +124,25 @@ export function usePlanningChainView(options: ChainViewOptions) {
    */
   const shown = ref(0)
 
-  /**
-   * The card asked to see its chain: the graph, scoped to exactly that chain and
-   * framed on the branch the card chose on its map, if any, with the card closed.
-   */
-  function show(chain: WorkItemChain, branch: string | null = null) {
+  /** The card asked to see its chain: the graph, scoped to exactly that chain, the card closed. */
+  function show(chain: WorkItemChain) {
     scope.enter(chain)
     closeOnArrival = chain.root.reference
     shown.value += 1
-    const named = withChain(options.state(), {
-      reference: chain.root.reference,
-      scope: chain.scope,
-    })
-    options.write({ ...withBranch(named, branch), view: 'graph' })
+    options.write(chainOnGraph(options.state(), chain))
+  }
+
+  /**
+   * The graph's own menu asked for a chain a card is in: the field narrows to it, framed on
+   * what stands beside the card there, and focus comes to the card. The address keeps the
+   * chain and the frame; which card asked is this visit's, until another chain is named.
+   */
+  const asked = shallowRef<{ card: string; root: string } | null>(null)
+  function enter({ branch, card, closed, root }: ChainFromCard) {
+    asked.value = { card, root }
+    shown.value += 1
+    const named = withChain(options.state(), { reference: root, scope: 'chain' })
+    options.write(withClosed(withBranch(named, branch), closed))
   }
 
   // A branch the address names that no branch could be: said once, and dropped.
@@ -153,6 +162,13 @@ export function usePlanningChainView(options: ChainViewOptions) {
     failure,
     retry: scope.retry,
     show,
+    enter,
+    /** The card a chain was asked for from, by its id, while that chain is the one named. */
+    askedFrom: computed(() => {
+      const target = chainTarget(options.state())
+      const from = asked.value
+      return from && target.status === 'chain' && target.reference === from.root ? from.card : null
+    }),
     /** Narrow the views to a chain, or widen them back to the whole space. */
     narrow: (chain: { reference: string; scope: ChainScope } | null) =>
       options.write(withChain(options.state(), chain)),

@@ -14,6 +14,7 @@ import { validateMcpActivity } from '@/shared/api/analyticsMcpApi.ts'
 import { validatePausesAnswer } from '@/shared/api/analyticsPausesApi.ts'
 import { validateTimelineAnswer } from '@/shared/api/analyticsTimelineApi.ts'
 import { validateWaitsAnswer } from '@/shared/api/analyticsWaitsApi.ts'
+import { collectingSchema } from '@/shared/api/backgroundApi.ts'
 import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import {
@@ -22,7 +23,6 @@ import {
   validateRefusal,
   validateResolved,
 } from '@/shared/api/documentApi.ts'
-import { validateHistory } from '@/shared/api/executionModel.ts'
 import { cancelListSchema, readCancelList } from '@/shared/api/inputRequestAction.ts'
 import {
   validateInputRequestDetail,
@@ -108,7 +108,6 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'documents-resolve-unbound.json': validateResolved,
   'documents-resolve.json': validateResolved,
   'documents-search.json': validateFound,
-  'execution-history.json': validateHistory,
   'goal-volumes.json': validateGoalVolumesAnswer,
   'live-frame.json': validateLiveFrame,
   'modules.json': (value) => validateModulesPayload(value),
@@ -126,6 +125,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'participation-shared.json': validateParticipation,
   'participation-space.json': validateParticipation,
   'participation-written.json': validateParticipation,
+  'planning-chain-place.json': (value) => validateWorkItemChain(value),
   'planning-chain-tree.json': (value) => validateWorkItemChain(value),
   'planning-portfolio.json': (value) => validatePlatformPlanningPayload(value),
   'planning-read-model.json': (value) => validateReadModel(value),
@@ -133,6 +133,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'platform-context.json': (value) => validatePlatformContextPayload(value),
   'prices.json': (value) => modelPricesSchema.parse(value),
   'quota-account-names.json': (value) => namesSchema.parse(value),
+  'quota-collecting.json': (value) => collectingSchema.parse(value),
   'quota-settings.json': (value) => quotaSettingsSchema.parse(value),
   'refusal-apply-step.json': (value) => readRefusal(value) ?? unread(value),
   'refusal-cancel-list.json': (value) => readCancelList(value) ?? unread(value),

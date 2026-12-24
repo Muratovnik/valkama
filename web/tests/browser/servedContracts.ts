@@ -8,6 +8,9 @@
  * broken record fails in seconds and by name. Each entry calls the function the
  * page's own read calls, or parses with the schema that read parses with.
  *
+ * `requireServed` holds to the same table what a spec hands the Analytics double
+ * (`analyticsPage.ts`) itself.
+ *
  * An answer the page does not read strictly has no entry: a refusal (the page reads
  * it with `readRefusal`), the echo of what the page itself wrote, and the routes the
  * page reads without a contract (`/api/ref`, `/api/session`).
@@ -26,11 +29,7 @@ import { parseContract } from '@/shared/api/contract.ts'
 import type { z } from '@/shared/api/contract.ts'
 import { validateDoctorReport } from '@/shared/api/doctorApi.ts'
 import { validateDocument, validateFound, validateResolved } from '@/shared/api/documentApi.ts'
-import {
-  validateAttached,
-  validateCapabilities,
-  validateHistory,
-} from '@/shared/api/executionModel.ts'
+import { validateAttached } from '@/shared/api/executionModel.ts'
 import { keptSchema } from '@/shared/api/imageApi.ts'
 import {
   validateInputRequestDetail,
@@ -123,8 +122,6 @@ const GET: Record<string, Check> = {
   '/api/analytics/quota': (body) => validateQuotaAnswer(body),
   '/api/analytics/timeline': (body) => validateTimelineAnswer(body),
   '/api/analytics/waits': (body) => validateWaitsAnswer(body),
-  '/api/execution/capabilities': (body) => validateCapabilities(body),
-  '/api/execution/history': (body) => validateHistory(body),
   '/api/doctor': (body) => validateDoctorReport(body),
   '/api/open-plan': (body) => validateOpenPlan(body),
   '/api/open-places': (body) => validateOpenPlaces(body),
@@ -186,12 +183,22 @@ export function checkServed({ name, method = 'GET', url, body, sent }: Served): 
   }
 }
 
+/**
+ * Refuses answers a double is about to serve where the page would, by the record and the rule it
+ * breaks: a spec that hands its own records to a double, rather than to a module under `served/`,
+ * then fails at once instead of waiting for an element that never comes.
+ */
+export function requireServed(served: readonly Served[]) {
+  const failures = served.map((entry) => checkServed(entry)).filter((failure) => failure !== null)
+  if (failures.length > 0)
+    throw new Error(`the page refuses what is served:\n${failures.join('\n')}`)
+}
+
 function recordAt(body: unknown, message: string): string {
-  const [, key = '', index = ''] =
-    /\.(work_items|items|members|executions)\[(\d+)\]/u.exec(message) ?? []
+  const [, key = '', index = ''] = /\.(work_items|items|members)\[(\d+)\]/u.exec(message) ?? []
   const list = (body as Record<string, unknown> | null)?.[key]
   const record = Array.isArray(list) ? (list[Number(index)] as Record<string, unknown>) : null
   const item = record?.item as Record<string, unknown> | undefined
-  const label = record?.reference ?? item?.reference ?? record?.work_item_id ?? record?.execution_id
+  const label = record?.reference ?? item?.reference ?? record?.work_item_id
   return typeof label === 'string' ? `(record ${label}) ` : ''
 }

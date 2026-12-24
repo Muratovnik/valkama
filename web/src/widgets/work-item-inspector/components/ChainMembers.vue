@@ -13,13 +13,10 @@
  * list grows below where the reader was; «Show fewer», at the end of the list,
  * closes it again and returns focus to itself. The toggle stays mounted through
  * both, which is what kept focus from falling to the page when it vanished.
- *
- * On a goal a row says under its title that member's share of the goal's work.
  */
 import { computed, nextTick, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import ChainMemberUsage from '@/widgets/work-item-inspector/components/ChainMemberUsage.vue'
 import { rowStateName } from '@/widgets/work-item-inspector/utils/chainSummary.ts'
 import type { ChainGroups, GroupLabels } from '@/widgets/work-item-inspector/utils/chainSummary.ts'
 import type { MembersView } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
@@ -271,10 +268,6 @@ defineExpose({ restoreView, reveal, view })
                 class="chain-row-detail one-line"
                 >{{ stateWord(group, member) }}</span
               >
-              <ChainMemberUsage
-                class="chain-row-usage"
-                :member="member.work_item_id"
-              />
             </button>
           </li>
         </ul>

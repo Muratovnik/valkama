@@ -57,6 +57,7 @@ const order: readonly WorkCommandId[] = [
   'first',
   'last',
   'open',
+  'menu',
   'create',
   'find',
   'findInList',
@@ -108,6 +109,7 @@ const commands = computed(() =>
     if (id === 'create' && !props.writable) return false
     if (!props.view && id !== 'find') return false
     if (LIST_ONLY.has(id) && props.view !== 'list') return false
+    if (id === 'menu' && props.view !== 'graph') return false
     if (id === 'horizontal' && props.view === 'list') return false
     return found(id)
   }),

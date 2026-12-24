@@ -348,7 +348,7 @@ def review(conn: sqlite3.Connection, row: sqlite3.Row, steps: list[dict]) -> dic
             changed, partial = _commit_paths(root, commits, deadline)
             paths.update(changed)
             incomplete |= partial
-    summary = model.summary(row["summary"], required=False) or {}
+    summary = model.stored_summary(row["summary"]) or {}
     text = summary.get("done", "")
     return {
         "runs": runs,

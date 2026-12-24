@@ -29,7 +29,7 @@ from server.telemetry import (
     usage_timeline,
 )
 from server.telemetry.usage_store import READING
-from tests.usage_fixtures import HOUR, ORG_A, Case, ClaudeRun, CodexRun, advised, stamp, usage
+from tests.usage_fixtures import HOUR, ORG_A, Case, ClaudeRun, CodexRun, advised, made, stamp, usage
 
 #: A pass's budget: at one second per run it starts three.
 BUDGET = 2.5
@@ -916,6 +916,34 @@ class CopiedHistoryTests(RereadCase):
             with self.subTest(run=name):
                 self.assertEqual(tokens, self.tokens("input_tokens", name))
                 self.assertEqual(READING, self.run_row(name)["reading"])
+
+
+class RewrittenRolloutTests(RereadCase):
+    """A Codex run whose rollout was rewritten under one time is read again, and no other."""
+
+    def turn(self, name: str, ended: float) -> None:
+        path = self.root / "codex" / "2030/03/04" / f"rollout-{name}.jsonl"
+        run = CodexRun(path, name)
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES (?, 'codex', ?, 'active', ?, ?)",
+            (name, str(path), stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+        run.started(1, turn=made(1))
+        run.usage_record(ended, input_tokens=100, cached=0, output=900)
+        run.complete(ended, ran=300)
+
+    def test_the_time_of_a_flat_turn_comes_back_once(self) -> None:
+        self.turn("flat", 1)
+        self.turn("true", 301)
+        with mock.patch.object(usage_steps, "_codex_time", lambda at, *_rest: at):
+            self.read()
+        self.assertEqual(0, self.seconds("flat"))
+        for _ in range(2):
+            drain(usage_reread.Reader(self.reader, self.store_path))
+        self.assertEqual([self.run_row("flat")["id"]], self.attempts)
+        self.assertEqual((300, 300), (self.seconds("flat"), self.seconds("true")))
 
 
 #: A model the price table did not list when its tokens were read.

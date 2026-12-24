@@ -982,7 +982,7 @@ it. Refused with `invalid_request` and the code `[project]`, before anything is
 written:
 
 - a project the registry does not record: `project X is not registered:
-  registered projects are …`;
+  registered projects are …`, or `none` before the first one is registered;
 - any project while the registry cannot be read: `the project registry cannot be
   read, so projects cannot be named now`. A write that names no projects passes;
 - projects on a goal or stage: `a goal or stage names no projects: the tasks
@@ -2210,6 +2210,7 @@ The app accepts these addresses from a page or any other caller.
 | `valkama://open/<REFERENCE>?reveal=question&request_id=<uuid>` | a notification opens the card at the question it names |
 | `valkama://open/<REFERENCE>?reveal=question` | an older link opens the card at the newest pending question |
 | `valkama://open/questions` | opens the panel of open questions |
+| `valkama://open/quota_five_hour`, `valkama://open/quota_week` | a quota notification opens Analytics at the section of the window it warns about |
 
 Anything else is refused: another host, an extra path, any other query, a fragment, a percent
 escape, a lower-case reference, or a command line holding a second address. The process
@@ -2334,7 +2335,7 @@ answers with `interface_version` and `chain`:
 
 | Field | What it holds |
 | --- | --- |
-| `root` | `work_item_id`, `reference`, `title`, `kind`, `has_children`, true when any item names the root as its parent, and `totals`, how many members each scope holds (`chain`, `tree`) whichever scope was asked; everything under the root is always a member of its chain, so equal totals mean the two scopes answer the same members |
+| `root` | `work_item_id`, `reference`, `title`, `kind`, `has_children`, true when any item names the root as its parent, and `totals`, how many members each scope holds (`chain`, `tree`) whichever scope was asked; everything under the root is always a member of its chain, so equal totals mean the two scopes answer the same members; and `above`, the goal and stages the root stands under, the goal first, each with `work_item_id`, `reference`, `title`, `kind`, `state`, `open` and `container_state` |
 | `scope` | `chain` or `tree` |
 | `total`, `closed`, `open`, `workable` | how many members there are, how many are closed, how many are open, and how many are `workable` |
 | `by_category` | members per workflow category, for the categories that have any; an accepted open goal or stage has no category and is counted only in `by_container_state` |
@@ -2384,8 +2385,9 @@ An item that comes from a plan carries `source` as `path#kb:<id>`, pointing at a
 `<!-- kb:<id> -->` comment in a Markdown file. The MCP tool `get_plan_section`
 reads the section that comment marks in one call. It takes `id`, an item whose
 `source` is read, or `space` and `source`, held to the length of an item's
-`source`; naming both or neither is `invalid_request`. It only reads: no file is
-written.
+`source`; naming both or neither is `invalid_request`. A `source` copied from a
+person's remark on a passage, `docs/plan.md#kb:<id>:~:text=…`, reads the section the
+passage stands in. It only reads: no file is written.
 
 The path is resolved as the document viewer resolves it, through
 `GET /api/documents/resolve` from the root of the project the registry binds to
@@ -3819,6 +3821,35 @@ percentages, of one organization or of two. A reading whose organization is not 
 yet, because the session's transcript has not been read that far, or that names neither
 an account's UUID nor a seat, belongs to no account and is not in the answer.
 
+### The quota at a glance
+
+`GET /api/analytics/quota/glance` answers, under the same `interface_version`, what a tray
+icon has room to say. It takes `utc_offset` alone and reads the answer above, so it never
+says another figure than the page does.
+
+```json
+{"interface_version": "valkama-analytics-api",
+ "quota_glance": {
+   "now": "2030-03-06T13:00:00.000+03:00", "fresh_for_seconds": 900,
+   "tightest": {"account": "org-a/acct-a", "label": "Work", "kind": "five_hour",
+                "model": null, "used_percent": 50.0, "state": "fresh",
+                "verdict": "runs_out", "resets_at": "2030-03-06T16:00:00.000+03:00"},
+   "accounts": [{"account": "org-a/acct-a", "label": "Work",
+                 "windows": [{"kind": "five_hour", "…": "as above"},
+                             {"kind": "week", "…": "as above"}]}]}}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `tightest` | the window nearest its limit across accounts, five hours and weeks together, by the rule of the page's tiles; `null` where no window stands |
+| `accounts` | each account with a window that stands, the one of `tightest` first. A window whose reset has passed, and one only the poll reads while the poll is off, are left out |
+| `label` | the account's name, else its login address where the answer above holds one, else its organization's name or the start of its id |
+| `verdict` | whether what is left lasts to the reset: `lasts`, `may_run_out` where only the faster of a week's paces spends it, `runs_out`, `spent`, or `unknown` with no forecast |
+
+The page at `/limits` shows the whole of the answer above in a window of its own, and at
+`/limits?mini` without forecasts: the desktop app opens the first at its icon and keeps the
+second over other windows. Neither is a module's address, and a browser opens both.
+
 ### One past quota window
 
 `GET /api/analytics/quota/window` answers, under the same `interface_version`, one past
@@ -3906,6 +3937,23 @@ them once the write succeeded. A write that failed leaves them for the next open
 A quota alert names the account by the name the owner gave it, else by its organization's,
 before the share spent, and says no name where there is neither, nor where the owner chose
 notifications whose text reveals nothing of the work.
+
+### Collecting all day
+
+Readings, the poll and the quota alerts live in the listener. One that login started holds
+the port and loads the server on the first connection, so until then nothing is read. With
+collecting on, the autostart entry carries `--collect` and the server loads at login:
+`valkama launcher autostart enable --collect`, or the switch in Settings. The entry is the
+only record of it. `--no-collect` and the switch's off state return the entry to loading on
+the first connection, and `valkama launcher autostart disable` takes it out.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/quota/collecting` | `{"available": true, "on": false, "autostart": "enabled"}`: `autostart` is the entry's state as `launcher autostart status` names it, or `unmanaged` for a listener the managed launcher did not start |
+| `PUT /api/quota/collecting` | takes `{"on": true}` or `{"on": false}`; a listener that is not `available` refuses with 400, and an entry that cannot be written with 409 |
+
+A listener loaded this way also keeps the desktop app's
+[icon by the clock](guides/desktop-and-tray.md#the-apps-own-icon) up.
 
 ### The poll of the usage endpoint
 
@@ -4209,7 +4257,16 @@ sessions at once, and it is where a page learns what to call a conversation it d
 of `sessions` has `session_id`, `title` (`null` where the client gave it none), `folder`, the last
 part of the folder it works in and never a path, `client` (`claude`, `codex` or `other`) and
 `started_at`. The entries follow the order asked. A session the store has no record of is left
-out. A read with no `session_id`, or with more than 200, is refused with `invalid_request`.
+out. A read with neither `session_id` nor `q`, with both, or with more than 200 sessions is
+refused with `invalid_request`.
+
+`GET /api/planning/sessions?q=<text>` finds up to 8 of them for a person who knows the name and
+not the id, in entries of the same shape. Every word typed has to be found, by its start, in the
+title or the folder of one of the 300 sessions heard from last; four or more characters that
+start an id find that session however old it is. The ones whose title holds every word come
+first, then those known by their folder, and those with no title last, the freshest first among
+equals. Subagents are not found. A search reads the same names from the same files and keeps
+nothing.
 
 **Order.** Spaces by key. In a space, a row that is another row's parent is a
 group: the groups come first, by the place of their state in its workflow and
@@ -4529,7 +4586,9 @@ Each path in the last column is under `POST /api/planning/work-item`.
 A summary or a report is `done` and `next`, with `why` only when the choice is not
 obvious and `friction`, what hindered the work itself: `none` or a line per
 hindrance. Each is text of at most 4000 characters, kept apart in every read, so a
-closing summary's friction stands on its own line instead of ending its `done`. The
+closing summary's friction stands on its own line instead of ending its `done`. A
+person closes work with one text: a write of the interface may leave `next` out, and
+every read then answers it empty. An agent's summary without it is refused. The
 same four keys go to `POST /api/planning/work-item/summary` and
 `POST /api/planning/work-item/report`.
 

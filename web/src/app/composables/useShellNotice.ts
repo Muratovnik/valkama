@@ -11,23 +11,18 @@
 
 import { shallowRef } from 'vue'
 
-import type { NoticeKind } from '@/shared/lib/notice.ts'
-
-export interface ShellNoticeAction {
-  label: string
-  run: () => void
-}
+import type { NoticeAction, NoticeKind } from '@/shared/lib/notice.ts'
 
 export interface ShellNotice {
   kind: NoticeKind
   message: string
-  action?: ShellNoticeAction
+  action?: NoticeAction
 }
 
 export function useShellNotice() {
   const current = shallowRef<ShellNotice | null>(null)
 
-  function say(message: string, kind: NoticeKind, action?: ShellNoticeAction) {
+  function say(message: string, kind: NoticeKind, action?: NoticeAction) {
     current.value = { kind, message, ...(action ? { action } : {}) }
   }
 

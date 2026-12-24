@@ -14,11 +14,6 @@ import { boardWorkflow } from '../fixtures/board.ts'
 import { deferred, workItemFixture } from '../fixtures/workItem.ts'
 import { mountInspector, serveWrites, useInspectorHarness } from '../support/inspectorHarness.ts'
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),

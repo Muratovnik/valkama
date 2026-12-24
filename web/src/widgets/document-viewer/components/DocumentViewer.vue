@@ -8,12 +8,13 @@
  * text says, a path copied or why not, sounds in this viewer's own status line and not
  * in the corner of the window behind it.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useTitle } from '@vueuse/core'
 
 import DocumentEditorButton from '@/widgets/document-viewer/components/DocumentEditorButton.vue'
+import DocumentRemark from '@/widgets/document-viewer/components/DocumentRemark.vue'
 import DocumentText from '@/widgets/document-viewer/components/DocumentText.vue'
 import DocumentWindowButton from '@/widgets/document-viewer/components/DocumentWindowButton.vue'
 import type {
@@ -34,9 +35,11 @@ import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { toClipboard } from '@/shared/lib/copyNote.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { blockAtLine } from '@/shared/lib/richText.ts'
+import { findPlace, splitPlace } from '@/shared/lib/textPlace.ts'
 import { suffixTarget } from '@/shared/lib/textReferences.ts'
 import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
 import { pageWasTouched } from '@/shared/ui/overlayStack.ts'
+import { markPlace, showPlace, unmarkPlace } from '@/shared/ui/placeMark.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -153,11 +156,40 @@ function anchorProblem(repeated: boolean, suffix: string) {
   return t('documentLinks.viewer.anchorMissing', { anchor: suffix })
 }
 
+/** The passage a link names, as the text drawn holds it: its block, and whether it is the same. */
+const passage = ref<{ block: number; status: 'changed' | 'found' | 'missing' | null }>({
+  block: -1,
+  status: null,
+})
+let passageRange: Range | null = null
+const passageWords = computed(() => {
+  const { status } = passage.value
+  return status === 'changed' || status === 'missing' ? t(`textPlace.${status}`) : ''
+})
+/** Looked for each time a text is drawn, since what it says may be another now. */
+function seekPassage() {
+  const named = splitPlace(place.value?.suffix ?? '').place
+  const drawn = text.value?.root
+  unmarkPlace(passageRange)
+  const found = named && drawn ? findPlace(drawn, named) : null
+  passageRange = found?.range ?? null
+  const element = passageRange?.startContainer.parentElement
+  passage.value = {
+    block: element ? (text.value?.indexOf(element) ?? -1) : -1,
+    status: found?.status ?? null,
+  }
+  if (passageRange) markPlace(passageRange)
+}
+onBeforeUnmount(() => unmarkPlace(passageRange))
+
 const destination = computed(() => {
   const shown = parsed.value
-  const suffix = place.value?.suffix ?? ''
+  const suffix = splitPlace(place.value?.suffix ?? '').anchor
   const target = suffixTarget(suffix)
   const marks = new Set<number>()
+  // A passage found is where the reader was sent, whatever became of the anchor over it.
+  if (passage.value.block !== -1)
+    return { marks: marks.add(passage.value.block), problem: passageWords.value }
   let problem = ''
   if (shown && target?.kind === 'anchor') {
     const match = matchAnchor(shown, target.id)
@@ -171,7 +203,7 @@ const destination = computed(() => {
       for (let at = shown.blocks.indexOf(first); at <= end; at++) marks.add(at)
     } else problem = t('documentLinks.viewer.lineMissing', { anchor: suffix })
   }
-  return { marks, problem }
+  return { marks, problem: [problem, passageWords.value].filter(Boolean).join(' · ') }
 })
 const marked = computed(() => destination.value.marks)
 
@@ -190,6 +222,9 @@ function land(box: HTMLElement | null) {
 
 watch(placement, async (aim) => {
   said.value = ''
+  await nextTick()
+  if (placement.value !== aim) return
+  seekPassage()
   const first = marked.value.values().next().value ?? -1
   await nextTick()
   if (placement.value !== aim) return
@@ -197,6 +232,7 @@ watch(placement, async (aim) => {
     const body = scroller.value
     const box = first === -1 || !body ? null : (text.value?.bring(first, body) ?? null)
     if (!box) body?.scrollTo({ top: 0 })
+    else if (passageRange) showPlace(passageRange, body)
     focusRight.take(() => land(box))
   } else {
     scroller.value?.scrollTo({ top: aim.top })
@@ -238,6 +274,14 @@ useFocusKeeper(root, () => {
   if (failure.value && refusal.value) refusal.value.focus({ preventScroll: true })
   else header.value?.focusTitle()
 })
+
+/** The block an element stands in, or with none the one a link sent the reader to or being read. */
+function blockAt(element: Element | null) {
+  if (element) return text.value?.indexOf(element) ?? -1
+  const sent = marked.value.values().next().value
+  if (sent !== undefined) return sent
+  return scroller.value && text.value ? text.value.topIndex(scroller.value) : -1
+}
 
 /** A link leaves a document over the card for what it opens; beside, both stand. */
 function leaveForLink() {
@@ -311,6 +355,13 @@ async function copyPath() {
         >
           <VIcon name="refresh" />
         </VButton>
+        <DocumentRemark
+          v-if="shownFile"
+          :block-at="blockAt"
+          :body="scroller"
+          :view="view"
+          @sent="say"
+        />
         <DocumentEditorButton
           :view="view"
           :line="lineAt"

@@ -15,8 +15,9 @@ running. When the store is busy, missing or at another schema version, the
 event goes to a spool beside the store and lands later. The command exits 0 —
 only `claude watch` exits 2, which is how it wakes its session — and a lifecycle
 event prints nothing of its own, so it never blocks a client session. The one
-exception is `session-start` after a resume or a compaction: it prints a short
-note of the work the session holds
+exception is `session-start`: after a resume or a compaction it prints a short
+note of the work the session holds, and at any start the step
+[overdue](../hook-contract.md#what-is-overdue) longest in the folder's space
 ([details](../hook-contract.md#the-resume-note)).
 
 ```

@@ -77,7 +77,8 @@ answer questions about the store and know nothing about who asked: `store`,
 `projects/`, `alerts/`, `ops/` and `telemetry/` subpackages. The four
 surfaces own no domain rule: `mcp_surface`, `mcp_front`, `http_surface` and
 `cli`. `on_demand` holds the port before `http_surface` is loaded, and imports
-only the standard library until a connection needs the server.
+only the standard library until a connection needs the server, or until the port is
+its own under `--collect`, which loads the server at login.
 
 `store` keeps what only it can own — the schema, the ratchet, the store's own
 path, and the order a store is brought up in, read top to bottom in `connect()`.
@@ -349,8 +350,11 @@ explicitly authorizes that hook mutation and its rollback:
   records as a chain, the newest made at the tree as it is now, and names each
   step of an earlier one a change since touched, with the path; that step goes
   into the new record. The worker does not run the whole browser suite or the
-  history audit. The targeted tests, `python tests/affected.py BASE..HEAD`,
-  leave the test modules that take over a minute, which `SLOW` in that script
+  history audit, with one exception: a change of `web/index.html`,
+  `web/src/app/styles/`, `web/src/shared/lib/shellLayout.ts` or
+  `desktop/startup_page.js` reaches nearly every spec, so `check --handoff`
+  asks for all of them, run from the list `--specs-out` writes. The targeted
+  tests, `python tests/affected.py BASE..HEAD`, leave the test modules that take over a minute, which `SLOW` in that script
   declares with the reason for each, to `integration` unless the range edits
   one; the run names each it left out, and `--with-slow` runs them too. A
   record without them stands for none of them, so at `integration` the chain
@@ -390,8 +394,9 @@ explicitly authorizes that hook mutation and its rollback:
   (`.venv`, `.venv-semgrep`) whose requirements file matches byte for byte.
   Before changing pins, remove only that link and build a private environment.
   Remove the worktree with `python tests/worktree.py remove`, which takes
-  the links out first and moves the records made at main's
-  head into the main checkout's `tmp/records/`. It refuses while `tmp/` holds
+  the links out first and moves the records a chain for main's head can rest on,
+  those of the merged branch's earlier commits among them, into the main checkout's
+  `tmp/records/`, where each stays 14 days. It refuses while `tmp/` holds
   other files: open tasks may name them by the path inside the worktree. Move
   what is needed, then add `--discard-tmp`. `npm ci` runs only in a package
   with no link: through one it empties the modules of every checkout sharing

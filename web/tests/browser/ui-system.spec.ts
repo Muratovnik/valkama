@@ -1,14 +1,12 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 
-import { enableExecutionTab } from './executionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { uiSystemCard, uiSystemHistory } from './served/uiSystem.ts'
+import { uiSystemCard } from './served/uiSystem.ts'
 import { test } from './test.ts'
 import { heightOfLines } from './textLines.ts'
 
 test.beforeEach(async ({ page }) => {
-  await enableExecutionTab(page)
   await page.route('**/api/agent-sessions/**', async (route) =>
     route.fulfill({
       status: 200,
@@ -22,16 +20,6 @@ test.beforeEach(async ({ page }) => {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(uiSystemCard()),
-    }),
-  )
-  // The execution half of the same inspector. Left unanswered it reached the
-  // dev proxy and the section rendered its failure, which is not the surface
-  // the clipping and contrast checks below are meant to measure.
-  await page.route('**/api/execution/history?*', async (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(uiSystemHistory()),
     }),
   )
 })

@@ -1,17 +1,16 @@
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 
-/** Which of a chain's member groups are opened past their first rows, and whether Done is unfolded. */
+/** Which member groups are opened past their first rows, and whether the finished work is unfolded. */
 export interface MembersView {
   doneOpen: boolean
   expanded: ChainGroup[]
 }
 
-/** How a card's chain section was being read: its scope, the lane chosen on the map, its open groups. */
+/** How a card's chain section was being read: its scope, its pace, its open groups. */
 export interface ChainView extends MembersView {
   /** The pace and the chart are open. */
   details: boolean
-  lane: string | null
   scope: ChainScope
 }
 

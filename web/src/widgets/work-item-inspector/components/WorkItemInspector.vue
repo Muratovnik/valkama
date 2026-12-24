@@ -7,7 +7,6 @@ import InspectorActivity from '@/widgets/work-item-inspector/components/Inspecto
 import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorAgents.vue'
 import InspectorChain from '@/widgets/work-item-inspector/components/InspectorChain.vue'
 import InspectorControls from '@/widgets/work-item-inspector/components/InspectorControls.vue'
-import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
 import InspectorExecutorQuestions from '@/widgets/work-item-inspector/components/InspectorExecutorQuestions.vue'
 import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
 import InspectorGoalAnswer from '@/widgets/work-item-inspector/components/InspectorGoalAnswer.vue'
@@ -16,6 +15,7 @@ import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorM
 import InspectorNeighbours from '@/widgets/work-item-inspector/components/InspectorNeighbours.vue'
 import InspectorNotices from '@/widgets/work-item-inspector/components/InspectorNotices.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
+import InspectorPlace from '@/widgets/work-item-inspector/components/InspectorPlace.vue'
 import InspectorReadRecovery from '@/widgets/work-item-inspector/components/InspectorReadRecovery.vue'
 import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
@@ -30,7 +30,6 @@ import { inspectorTarget } from '@/widgets/work-item-inspector/utils/inspectorTa
 import { provideDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
 import { provideDraftGuard } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import { useFailureText } from '@/widgets/work-item-inspector/utils/useFailureText.ts'
-import { useInspectorExecution } from '@/widgets/work-item-inspector/utils/useInspectorExecution.ts'
 import { useInspectorRecord } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { useInspectorReturn } from '@/widgets/work-item-inspector/utils/useInspectorReturn.ts'
 import { useInspectorSections } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
@@ -41,8 +40,6 @@ import { useTakeoverQuestion } from '@/widgets/work-item-inspector/utils/useTake
 import { useTriageFlow } from '@/widgets/work-item-inspector/utils/useTriageFlow.ts'
 import { useWorkItemChain } from '@/widgets/work-item-inspector/utils/useWorkItemChain.ts'
 import { watchInspectorRefresh } from '@/widgets/work-item-inspector/utils/watchInspectorRefresh.ts'
-
-import LaunchDialog from '@/features/work-item-launch/LaunchDialog.vue'
 
 import WorkBrief from '@/entities/work-item/components/WorkBrief.vue'
 import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
@@ -161,7 +158,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'back': []
-  'chain': [chain: WorkItemChain, branch: string | null]
+  'chain': [chain: WorkItemChain]
   'changed': []
   'close': []
   /** A label pressed on the card, for the Work filter. */
@@ -240,9 +237,9 @@ watch(pending, (waiting) => {
 
 // The chain is keyed by the item's own id, which only the loaded record carries,
 // and re-read whenever the inspector itself refreshes: once per open, once per
-// refresh, never twice for one answer. Like executions, the chain endpoint reads
+// refresh, never twice for one answer. The chain endpoint reads
 // the primary store only, so an attached store's item asks it nothing. It is read
-// before Relations opens, so its map and list share the same scope.
+// before Relations opens.
 const chain = useWorkItemChain(item, props)
 const hasChain = computed(
   () => item.value && (WORK_ITEM_TREE.isContainer(item.value) || chain.grown.value),
@@ -256,18 +253,13 @@ const linked = computed(() => {
 })
 const activityQuery = ref('')
 const activityFilters = ref<Record<string, string>>({})
-const executionQuery = ref('')
-const executionFilters = ref<Record<string, string>>({})
 
 watch([() => props.projectId, () => props.resourceRef.resource_id, () => props.reference], () => {
   activityQuery.value = ''
   activityFilters.value = {}
-  executionQuery.value = ''
-  executionFilters.value = {}
 })
 
-const { offersExecution, section, sections, shownSection, tabs } = useInspectorSections({
-  writable: () => props.writable,
+const { section, sections, shownSection, tabs } = useInspectorSections({
   scrollToStart: () => frame.value?.scrollToContent(),
   projectId: () => props.projectId,
   agents: () => (pending.value ? null : agentCount(item.value?.agents ?? [], labelScope.value)),
@@ -281,6 +273,23 @@ provideInspectorHistory(
     activityFilters.value = {}
     section.value = 'activity'
     return tabs.tab('activity')
+  },
+)
+
+// Where the item stands is read once Relations is opened, and kept from then on.
+watch(
+  section,
+  (shown) => {
+    if (shown === 'relations') chain.placed.value = true
+  },
+  { immediate: true },
+)
+/** Every neighbour of the item is listed, and not only the nearest. */
+const neighboursShown = ref(false)
+watch(
+  () => props.reference,
+  () => {
+    neighboursShown.value = false
   },
 )
 
@@ -356,19 +365,6 @@ watch(
   },
   { flush: 'post' },
 )
-
-// Read for an item the read found, again on every refresh, while the card offers it.
-const launchable = computed(() =>
-  Boolean(offersExecution.value && item.value && !WORK_ITEM_TREE.isContainer(item.value)),
-)
-const { running, openLaunch, submitLaunch, submitStop } = useInspectorExecution({
-  busy,
-  launchable: () => launchable.value,
-  changed: reloaded,
-  offered: () => offersExecution.value,
-  readFor: () => (item.value ? `${item.value.work_item_id}:${props.refreshToken}` : ''),
-  reference: () => props.reference,
-})
 
 watchInspectorRefresh(props, busy, {
   ready: () => (state.value.status === 'ready' ? item.value : null),
@@ -625,6 +621,7 @@ defineExpose({ close, openFrom, dirty })
         :busy="busy"
         :writable="writable"
         :parent="parent"
+        :target="target"
         :space-reading="spaceReading"
         :asking="questionWaits"
         @question="revealQuestion"
@@ -787,9 +784,19 @@ defineExpose({ close, openFrom, dirty })
                 :item="payload"
                 :reread="reloaded"
                 :writable="writable && !busy"
-                @graph="(shown) => emit('chain', shown, null)"
+                @graph="(shown) => emit('chain', shown)"
                 @open="openFrom"
               >
+                <template #place>
+                  <InspectorPlace
+                    v-if="chain.lastRoot.value"
+                    v-model:all-shown="neighboursShown"
+                    :beside="chain.beside"
+                    :root="chain.lastRoot.value"
+                    :space="chain.space.value"
+                    @open="openFrom"
+                  />
+                </template>
                 <InspectorChain
                   v-if="hasChain"
                   ref="chainSection"
@@ -803,7 +810,7 @@ defineExpose({ close, openFrom, dirty })
                   :space="chain.space.value"
                   @scope="chain.setScope"
                   @retry="chain.load"
-                  @graph="(shown, branch) => emit('chain', shown, branch)"
+                  @graph="(shown) => emit('chain', shown)"
                   @open="openFrom"
                 />
               </InspectorRelations>
@@ -813,25 +820,6 @@ defineExpose({ close, openFrom, dirty })
               :analytics="analyticsOpen"
               :agents="payload.agents ?? []"
               @click="rememberAnalytics"
-            />
-            <InspectorExecution
-              v-else-if="section === 'execution'"
-              v-model:query="executionQuery"
-              v-model:selected="executionFilters"
-              :busy="busy"
-              :error="running.error.value"
-              :executions="running.executions.value"
-              :history-stale="running.historyStale.value"
-              :history-only="!launchable"
-              :identity="`${projectId}:${resourceRef.resource_id}:${reference}`"
-              :loading="running.loading.value"
-              :stop-notice="running.stopNotice.value"
-              :stop-unknown="running.stopUnknown.value"
-              :checking="running.checking.value"
-              :writable="writable"
-              @launch="openLaunch"
-              @check="running.checkHistory"
-              @stop="submitStop"
             />
             <InspectorActivity
               v-else-if="section === 'activity'"
@@ -849,24 +837,6 @@ defineExpose({ close, openFrom, dirty })
     </InspectorReferenceScope>
   </DrawerFrame>
 
-  <LaunchDialog
-    v-if="launchable"
-    :key="running.launchDraft.value"
-    :history-checked="running.historyChecked.value"
-    :history-failed="running.historyStale.value || Boolean(running.error.value)"
-    :open="running.launchOpen.value"
-    :busy="busy"
-    :error="running.launchError.value"
-    :writing="running.launchWriting.value"
-    :write-unconfirmed="running.launchUnknown.value"
-    :capabilities="running.capabilities.value"
-    :reference="reference"
-    :repo="running.capabilities.value?.repository ?? ''"
-    :title="title"
-    @acknowledge-write="running.checkLaunch"
-    @close="running.launchOpen.value = false"
-    @submit="submitLaunch"
-  />
   <InspectorActionDialogs :target="target" />
 </template>
 

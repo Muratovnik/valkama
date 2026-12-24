@@ -94,6 +94,47 @@ for (const [width, height, locale] of [
       expect(await fits(page)).toBe(true)
     })
 
+    test('what is not closed stands over the answers of its review, and each leads to its place', async ({
+      page,
+    }) => {
+      const open = {
+        ...step(2, 'A failed export keeps the previous file'),
+        done: false,
+        done_by: '',
+      }
+      const { drawer } = await openQuestion(
+        page,
+        [review(), ofPurpose(null, { prompt: 'Which format comes first?', prompt_message: null })],
+        serves(page, { checklist: [step(1, 'Every field has a name'), open], summary }),
+      )
+      const lead = drawer.locator('[data-review-lead]')
+      const rows = lead.locator('[data-review-unfinished] [data-unfinished]')
+      await expect(rows).toHaveCount(2)
+      // On a phone the answers stick to the window's foot, over what is under it.
+      await rows.last().scrollIntoViewIfNeeded()
+      const heights = await rows.evaluateAll((all) =>
+        all.map((row) => row.getBoundingClientRect().height),
+      )
+      // A phone's row is a finger's target.
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(width > 390 ? 20 : 44)
+      await page.screenshot({
+        path: test.info().outputPath(`review-unfinished-${width}-${locale}.png`),
+      })
+
+      await rows.first().press('Enter')
+      await expect(drawer.getByText(open.text, { exact: true }).last()).toBeInViewport()
+      await expect(drawer.locator('label.step-text:focus')).toHaveText(open.text)
+      await rows.last().press('Enter')
+      const question = drawer.locator('.request-card').filter({
+        hasText: 'Which format comes first?',
+        hasNot: page.locator('[data-review-unfinished]'),
+      })
+      await expect(question).toHaveCount(1)
+      await expect(question).toBeInViewport()
+      await expect(question.locator(':focus')).toHaveCount(1)
+      expect(await fits(page)).toBe(true)
+    })
+
     test('the conditions of a task with no outcome start on the first screen, with no file count', async ({
       page,
     }) => {

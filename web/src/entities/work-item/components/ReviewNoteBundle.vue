@@ -129,18 +129,21 @@ const expanded = (index: number) => opened.value === index
       >
         {{ t('reviewLines.historical') }}
       </p>
-      <VButton
-        size="compact"
-        :aria-expanded="expanded(index)"
-        @click="show(row, index)"
-        >{{ t('reviewLines.open') }}</VButton
-      >
-      <VButton
-        v-if="draft"
-        size="compact"
-        @click="emit('remove', index)"
-        >{{ t('reviewLines.remove') }}</VButton
-      >
+      <div class="presses">
+        <VButton
+          size="compact"
+          :aria-expanded="expanded(index)"
+          @click="show(row, index)"
+          >{{ t('reviewLines.open') }}</VButton
+        >
+        <VButton
+          v-if="draft"
+          size="compact"
+          data-note-off
+          @click="emit('remove', index)"
+          >{{ t('reviewLines.remove') }}</VButton
+        >
+      </div>
       <template v-if="opened === index">
         <WaitPlace
           :waiting="loading"
@@ -170,6 +173,13 @@ const expanded = (index: number) => opened.value === index
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.presses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .message {

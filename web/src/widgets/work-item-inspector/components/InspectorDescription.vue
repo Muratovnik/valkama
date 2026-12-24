@@ -15,6 +15,7 @@ import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useIns
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
+import { itemTextKey } from '@/shared/lib/sentPlace.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -277,6 +278,7 @@ const draftTitle = computed(() =>
       class="description-copy"
       :text="item.description"
       :lines="HELD_LINES"
+      :place="itemTextKey(item.reference)"
     />
     <DataEmptyState
       v-else

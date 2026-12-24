@@ -9,22 +9,24 @@ import type { Locator, Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
+import { threeAgents } from './openSessionFixtures.ts'
 import { spaceScope } from './planningFixtures.ts'
+
+/** Every section a card can have: a card with agents has their two beside the four each has. */
+export const SECTIONS = 6
 
 export async function openCard(page: Page, width: number, locale: 'en' | 'ru' = 'ru') {
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await enableExecutionTab(page)
   await page.setViewportSize({ width, height: 700 })
-  await installBackend(page, { longRead: true })
+  await installBackend(page, { agents: threeAgents, longRead: true })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope }))
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
   const drawer = page.locator('.drawer')
   await expect(drawer).toHaveCSS('transform', 'none')
   const strip = drawer.locator('[data-choice-strip]')
-  await expect(strip.getByRole('tab')).toHaveCount(5)
+  await expect(strip.getByRole('tab')).toHaveCount(SECTIONS)
   return strip
 }
 

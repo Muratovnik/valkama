@@ -32,6 +32,7 @@ import { unconfirmedRecipients } from '@/entities/work-item/utils/noticeRecipien
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
+import { itemTextKey } from '@/shared/lib/sentPlace.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import EntryAction from '@/shared/ui/EntryAction.vue'
@@ -68,6 +69,7 @@ useFocusThroughWait(
 const formOpen = computed(() => isOpen(key.value))
 const entryId = computed(() => entryAnchor(root.value.id))
 const replyId = computed(() => replyAnchor(key.value))
+const place = computed(() => itemTextKey(props.item.reference, root.value.id))
 const parent = computed(() => ({ reply_to: root.value.id }))
 
 const isOutcome = computed(() => root.value.id === props.item.summary_comment_id)
@@ -153,6 +155,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
         class="thread-text"
         :reset-key="root.id"
         :lines="10"
+        :place="place"
       >
         <WorkReport :report="root.report" />
       </CollapsibleText>
@@ -171,6 +174,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
       v-if="root.kind === 'comment'"
       class="thread-text"
       :text="root.body"
+      :place="place"
     />
     <InspectorCommentMove
       v-for="move in root.moves"

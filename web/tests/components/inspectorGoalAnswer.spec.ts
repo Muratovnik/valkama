@@ -15,11 +15,6 @@ import { chooseScope, deferred, showTab, workItemFixture } from '../fixtures/wor
 import { json, mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
@@ -261,14 +256,15 @@ describe('what a goal answers under its title', () => {
     const wrapper = await open()
     await showTab(wrapper, 'Relations')
     await chooseScope(wrapper, 'With discoveries')
-    expect(wrapper.find('section.chain .branch-map').exists()).toBe(true)
+    const scope = () => wrapper.get('section.chain .chain-scope [aria-checked="true"]').text()
+    expect(scope()).toBe('With discoveries')
     expect(said(wrapper)[0]).toBe('1 of 2 open')
 
     await showTab(wrapper, 'Overview')
     await line(wrapper).get('[data-part="left"] button').trigger('click')
     await flushPromises()
     expect(wrapper.get('.inspector-tabs [aria-selected="true"]').text()).toBe('Relations')
-    expect(wrapper.get('section.chain').find('.branch-map').exists()).toBe(false)
+    expect(scope()).toBe('Contents')
     expect(wrapper.get('section.chain [role="treegrid"]').text()).toContain('Step 1')
   })
 

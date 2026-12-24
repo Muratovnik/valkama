@@ -18,7 +18,7 @@ export const richTextMessages = {
       tooLong: 'Shorten the text to {limit} characters.',
       tools: 'Formatting',
       tool: {
-        mention: 'Mention a task or a file',
+        mention: 'Mention a task, a conversation or a file',
         bold: 'Bold',
         italic: 'Italic',
         code: 'Code',
@@ -26,10 +26,11 @@ export const richTextMessages = {
         list: 'Bulleted list',
       },
       suggestions: 'Mentions',
-      kinds: { task: 'Tasks', file: 'Files' },
+      kinds: { task: 'Tasks', session: 'Conversations', file: 'Files' },
       found: 'Nothing found | One match found | {count} matches found',
       noSuggestions: 'Nothing matches “{query}”.',
-      queryPrompt: "Type a task's number or a word from its title, or a file's name.",
+      queryPrompt:
+        "Type a task's number, or a word from the name of a task, a conversation or a file.",
     },
     textFrames: {
       table: 'Table: {columns}',
@@ -65,7 +66,7 @@ export const richTextMessages = {
       tooLong: 'Сократите текст до {limit} символов.',
       tools: 'Форматирование',
       tool: {
-        mention: 'Упомянуть задачу или файл',
+        mention: 'Упомянуть задачу, переписку или файл',
         bold: 'Жирный',
         italic: 'Курсив',
         code: 'Код',
@@ -73,10 +74,10 @@ export const richTextMessages = {
         list: 'Маркированный список',
       },
       suggestions: 'Упоминания',
-      kinds: { task: 'Задачи', file: 'Файлы' },
+      kinds: { task: 'Задачи', session: 'Переписки', file: 'Файлы' },
       found: 'Найден {count} вариант | Найдено {count} варианта | Найдено {count} вариантов',
       noSuggestions: 'По «{query}» ничего не найдено.',
-      queryPrompt: 'Введите номер или слово из названия задачи либо имя файла.',
+      queryPrompt: 'Введите номер задачи или слово из названия задачи, переписки либо файла.',
     },
     textFrames: {
       table: 'Таблица: {columns}',

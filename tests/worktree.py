@@ -40,8 +40,12 @@ never passes `--force`. Git deletes the ignored `tmp/` without a word, and a tas
 or a document may name a file there by its path inside the worktree, so `remove`
 also refuses while `tmp/` holds anything but run records, and names each entry.
 `--discard-tmp` says that nothing there is needed. After those refusals it moves
-the run records made on the main checkout's HEAD into the main checkout's
-`tmp/records/`, so a later chain check can use them.
+the run records the main checkout's HEAD can still be judged by into the main
+checkout's `tmp/records/`, so a later chain check can use them: a chain rests on
+the records of the branch's earlier commits as much as on those of its last one.
+Each stays there `KEPT_DAYS` days, until the day in its `kept-until.txt`, and a
+later `remove` deletes it then: write another day there to keep one longer. A
+record without that file is never deleted.
 
 `defects` says how a worktree breaks the rules of parallel work: a copy of
 modules where a link was due, and a worker's commit that carries `web/dist`.
@@ -55,8 +59,10 @@ Git run from this tool must see the caller's.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
+import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -75,6 +81,11 @@ else:
     import isolated
 
 WORKER_WORKTREE_MARKER = "heavy-gate-worker"
+
+#: How long a kept record stays, and the file that says until when. `main` moves by tens of
+#: commits a day, so in two weeks a change has touched what almost every step of one read.
+KEPT_DAYS = 14
+KEPT_UNTIL = "kept-until.txt"
 
 
 class RefusalError(Exception):
@@ -379,14 +390,63 @@ def own_files(worktree: Path) -> list[tuple[str, int]]:
     return [(name, size) for name, size in sizes if size]
 
 
-def _is_clean_record_at(record_file: Path, commit: str) -> bool:
-    """Whether `record_file` is a run record of a clean tree at `commit`; unreadable is no."""
+def _clean_record(record_file: Path) -> tuple[str, dict] | None:
+    """The commit and the content of a run record of a clean tree; `None` for any other file."""
 
     try:
-        tree = json.loads(record_file.read_bytes())["tree"]
-        return tree["head"] == commit and not tree.get("dirty")
+        record = json.loads(record_file.read_bytes())
+        head = record["tree"]["head"]
+        clean = not record["tree"].get("dirty")
     except OSError, ValueError, KeyError, TypeError, AttributeError:
+        return None
+    return (head, record) if clean and isinstance(head, str) else None
+
+
+def _in_history(main: Path, commit: str, head: str) -> bool:
+    try:
+        safe = git_worktrees.safe_ref(commit)
+    except git_worktrees.PathSafetyError:
         return False
+    found = git_worktrees.git_text(str(main), "merge-base", "--is-ancestor", safe, head)
+    return found.returncode == 0
+
+
+def _passed_and_all(record: dict) -> tuple[set[str], set[str]]:
+    """The steps of a record that passed, and all of them, each by its words, place and lists."""
+
+    steps = [step for step in record.get("steps") or [] if isinstance(step, dict)]
+    named = [
+        (json.dumps([step.get(key) for key in ("argv", "cwd", "lists")]), step) for step in steps
+    ]
+    return {name for name, step in named if step.get("exit") == 0}, {name for name, _ in named}
+
+
+def _worth_keeping(main: Path, records: Path, head: str) -> list[Path]:
+    """The directories of the clean records under `records` a chain for `head` can rest on.
+
+    Every record made at `head`, and of those made at commits `head` descends from, which a merge
+    leaves the branch's own to be, each that holds a step no later kept one passed: an attempt
+    repeated since adds nothing to a chain.
+    """
+
+    found = []
+    known: dict[str, bool] = {}
+    for record_file in sorted([*records.glob("*/record.json"), *records.glob("*/*/record.json")]):
+        if _through_link(record_file.parent, records) or not (clean := _clean_record(record_file)):
+            continue
+        commit, record = clean
+        if commit not in known:
+            known[commit] = _in_history(main, commit, head)
+        if known[commit]:
+            found.append((commit == head, str(record.get("finished", "")), record_file, record))
+    kept = []
+    passed: set[str] = set()
+    for at_head, _, record_file, record in sorted(found, key=lambda one: one[:3], reverse=True):
+        passes, steps = _passed_and_all(record)
+        if at_head or steps - passed:
+            kept.append(record_file.parent)
+            passed |= passes
+    return sorted(kept)
 
 
 def _free_name(directory: Path, name: str) -> Path:
@@ -401,26 +461,22 @@ def _free_name(directory: Path, name: str) -> Path:
 
 
 def keep_records(main: Path, worktree: Path) -> list[str]:
-    """Move the clean run records of the main checkout's HEAD out of `worktree`; one line each.
+    """Move the run records of `worktree` a chain for main's HEAD can rest on; one line each.
 
     A record is `tmp/<name>/record.json` or `tmp/<name>/<name>/record.json` in `worktree`.
     Its whole directory moves, logs included, into the main checkout's `tmp/records/`, so
-    a chain check can use it after `git worktree remove` deletes the ignored `tmp/`. A
-    record whose tree is dirty or at another commit stays. A link on the way is not
+    a chain check can use it after `git worktree remove` deletes the ignored `tmp/`, and
+    says there until when it stays. A record whose tree is dirty, at a commit outside
+    main's history or repeated since (`_worth_keeping`) stays. A link on the way is not
     followed. A move that fails refuses, and names the records already moved.
     """
 
     head = git_worktrees.git_text(str(main), "rev-parse", "HEAD")
     if head.returncode:
         raise RefusalError(f"could not read the HEAD of {main}: {head.stderr.strip()}")
-    commit = head.stdout.strip()
-    records = worktree / "tmp"
-    candidates = sorted([*records.glob("*/record.json"), *records.glob("*/*/record.json")])
+    until = dt.datetime.now(dt.UTC).date() + dt.timedelta(days=KEPT_DAYS)
     said: list[str] = []
-    for record_file in candidates:
-        directory = record_file.parent
-        if _through_link(directory, records) or not _is_clean_record_at(record_file, commit):
-            continue
+    for directory in _worth_keeping(main, worktree / "tmp", head.stdout.strip()):
         destination_root = main / "tmp" / "records"
         destination_root.mkdir(parents=True, exist_ok=True)
         destination = _free_name(destination_root, directory.name)
@@ -431,7 +487,38 @@ def keep_records(main: Path, worktree: Path) -> list[str]:
             raise RefusalError(
                 f"could not move {directory} to {destination}: {error}; already moved: {moved}"
             ) from error
+        (destination / KEPT_UNTIL).write_text(f"{until}\n", encoding="utf-8")
         said.append(f"kept {directory.relative_to(worktree).as_posix()} as {destination}")
+    return said
+
+
+def drop_old_records(main: Path) -> list[str]:
+    """Delete the records of the main checkout's `tmp/records/` kept until a day now past.
+
+    Only a record `keep_records` moved says until when. One whose day cannot be read, or that
+    is a link, stays, and so does what could not be deleted, which is named.
+    """
+
+    today = dt.datetime.now(dt.UTC).date()
+    said = []
+    for mark in sorted((main / "tmp" / "records").glob(f"*/{KEPT_UNTIL}")):
+        directory = mark.parent
+        try:
+            until = dt.date.fromisoformat(mark.read_text(encoding="utf-8").strip())
+        except OSError, ValueError:
+            continue
+        if (
+            until >= today
+            or not (directory / "record.json").is_file()
+            or _through_link(directory, main / "tmp")
+        ):
+            continue
+        try:
+            shutil.rmtree(directory)
+        except OSError as error:
+            said.append(f"could not delete {directory}, kept until {until}: {error}")
+        else:
+            said.append(f"deleted {directory}, kept until {until}")
     return said
 
 
@@ -460,7 +547,7 @@ def remove(main: Path, worktree: Path, *, discard_tmp: bool = False) -> list[str
             " worktree names them without its path. Move what is still needed, then repeat"
             " with --discard-tmp"
         )
-    said = keep_records(main, worktree)
+    said = [*keep_records(main, worktree), *drop_old_records(main)]
     links = {name: worktree / name for name in release.environment_requirements()}
     links.update({name: worktree / name / "node_modules" for name in release.NPM_PACKAGES})
     for name, directory in links.items():

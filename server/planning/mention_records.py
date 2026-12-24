@@ -60,7 +60,7 @@ def description_of(work_item_id: str) -> str:
 def summary_text(stored: object) -> str:
     """Every field of a stored summary, as the text a new one replaces; none is empty text."""
 
-    found = model.summary(stored, required=False)
+    found = model.stored_summary(stored)
     return "\n\n".join(str(value) for value in found.values()) if found else ""
 
 

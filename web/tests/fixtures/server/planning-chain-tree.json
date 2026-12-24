@@ -10,7 +10,8 @@
       "totals": {
         "chain": 5,
         "tree": 5
-      }
+      },
+      "above": []
     },
     "scope": "tree",
     "total": 5,

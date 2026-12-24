@@ -51,7 +51,7 @@ describe('the key to the marks along the lines', () => {
     const wrapper = key({ moving: true })
     expect(lines(wrapper)).toEqual([
       ['solid', 'блокирует'],
-      ['dashed', 'контекст'],
+      ['dashed', 'находка или связь'],
       ['chevron', 'направление связи'],
       ['live', 'работа идёт'],
       ['flow', 'по связи идёт работа'],

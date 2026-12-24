@@ -103,6 +103,11 @@ republishes the current inventory, and `projects rollback` restores the exact
 inventory and projection bytes saved before the preceding change. It never
 crosses a change of format.
 
+Before the first project is registered neither file exists, and Valkama reads
+that as no projects yet. Adding a project on the board or with `projects add`
+creates both. If only the projection is missing, the project list is reported
+as unavailable until `projects apply` publishes it again.
+
 A registry an earlier release wrote (inventory format 1, projection schema v3)
 is carried across once with `projects upgrade`. It keeps, in
 `projects.json.valkama.upgrade`, the exact former bytes of three files with

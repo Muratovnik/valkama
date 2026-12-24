@@ -169,22 +169,21 @@ describe('checklist-linked comments', () => {
       global: global(),
     })
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
-    await wrapper.get('textarea[aria-label="What was done"]').setValue('Report delivery')
-    await wrapper.get('textarea[aria-label="What comes next"]').setValue('Report next')
+    await wrapper.get('textarea[aria-label="Task outcome"]').setValue('Report delivery')
     await wrapper.vm.discussStep(stepA)
     expect(wrapper.get('.step-context').text()).toContain('First step')
-    expect(wrapper.get('textarea[aria-label="What was done"]').isVisible()).toBe(false)
+    expect(wrapper.get('textarea[aria-label="Task outcome"]').isVisible()).toBe(false)
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
-    expect(wrapper.get('textarea[aria-label="What was done"]').isVisible()).toBe(true)
+    expect(wrapper.get('textarea[aria-label="Task outcome"]').isVisible()).toBe(true)
     expect(
-      (wrapper.get('textarea[aria-label="What was done"]').element as HTMLTextAreaElement).value,
+      (wrapper.get('textarea[aria-label="Task outcome"]').element as HTMLTextAreaElement).value,
     ).toBe('Report delivery')
     vi.mocked(publishWorkItemReport).mockResolvedValueOnce(item)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(publishWorkItemReport).toHaveBeenCalledExactlyOnceWith({
       id: item.work_item_id,
-      report: { done: 'Report delivery', next: 'Report next' },
+      report: { done: 'Report delivery' },
       make_current: true,
       expected_revision: item.revision,
     })

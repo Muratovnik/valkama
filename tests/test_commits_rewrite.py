@@ -419,6 +419,42 @@ class MergeTests(RewriteCase):
         self.assertEqual(f"Valkama attached your commit {self.short(merge)} to {t1}.", line)
         self.assertEqual([merge], [row[1] for row in self.rows()])
 
+    def test_no_question_is_asked_of_a_commit_with_nothing_written_for_it(self) -> None:
+        """Two tasks fit: a merge Git made alone and a build's commit are left without a word,
+        and a merge with a conflict resolved by hand is asked about."""
+
+        for title in ("First", "Second"):
+            self.claim(self.task(title, PROJECT))
+        repository = self.place.repository
+        (repository / ".gitattributes").write_text("dist/** linguist-generated\n", encoding="utf-8")
+        (repository / "dist").mkdir()
+        (repository / "dist" / "app.js").write_text("1", encoding="utf-8")
+        self.git("add", ".", session=False)
+        self.git("commit", "-qm", "chore: start", session=False)
+        self.branch("clean", "clean-one")
+        self.branch("clash", "same")
+        self.git("merge", "--no-ff", "--no-edit", "-q", "clean")
+        self.assertEqual("", self.taken())
+        (repository / "dist" / "app.js").write_text("2", encoding="utf-8")
+        self.git("commit", "-qam", "build: again")
+        self.assertEqual("", self.taken())
+        self.assertEqual(2, len(self.waiting()), "recorded all the same")
+        (repository / "same.txt").write_text("ours", encoding="utf-8")
+        self.git("add", ".", session=False)
+        self.git("commit", "-qm", "chore: ours", session=False)
+        with self.assertRaises(AssertionError):
+            self.git("merge", "-q", "clash")
+        (repository / "same.txt").write_text("both", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-qm", "chore: merge clash")
+        line = self.taken()
+        self.assertIn(f"Your commit {self.short(self.place.head())} fits", line)
+        (repository / "dist" / "app.js").write_text("3", encoding="utf-8")
+        (repository / "same.txt").write_text("more", encoding="utf-8")
+        self.git("commit", "-qam", "feat: with a build in it")
+        line = self.taken()
+        self.assertIn(f"Your commit {self.short(self.place.head())} fits", line)
+
     def test_a_fast_forward_to_an_unknown_merge_records_nothing(self) -> None:
         start = self.place.head()
         # `theirs`: a merge M whose first parent is main, by another committer.

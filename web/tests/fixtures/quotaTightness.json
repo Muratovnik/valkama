@@ -1,0 +1,117 @@
+{
+  "about": "Windows from the tightest to the loosest, each tighter than the next: the rule of the page's tiles and of the icon by the clock. tests/test_analytics_quota_glance.py and web/tests/quotaGlance.test.ts both read it.",
+  "now": "2030-03-06T10:00:00.000+00:00",
+  "resets_at": {
+    "five_hour": "2030-03-06T13:00:00.000+00:00",
+    "week": "2030-03-08T10:00:00.000+00:00"
+  },
+  "windows": [
+    {
+      "kind": "week",
+      "used_percent": 100,
+      "state": "fresh",
+      "forecast": {
+        "low_percent": 100,
+        "high_percent": 100
+      }
+    },
+    {
+      "kind": "five_hour",
+      "used_percent": 40,
+      "state": "fresh",
+      "forecast": {
+        "outcome": "runs_out",
+        "runs_out_at": "2030-03-06T11:00:00.000+00:00",
+        "at_reset_percent": null,
+        "basis": "window"
+      }
+    },
+    {
+      "kind": "five_hour",
+      "used_percent": 70,
+      "state": "fresh",
+      "forecast": {
+        "outcome": "runs_out",
+        "runs_out_at": "2030-03-06T12:00:00.000+00:00",
+        "at_reset_percent": null,
+        "basis": "window"
+      }
+    },
+    {
+      "kind": "week",
+      "used_percent": 80,
+      "state": "fresh",
+      "forecast": {
+        "low_percent": 120,
+        "high_percent": 160
+      }
+    },
+    {
+      "kind": "week",
+      "used_percent": 50,
+      "state": "fresh",
+      "forecast": {
+        "low_percent": 110,
+        "high_percent": 160
+      }
+    },
+    {
+      "kind": "week",
+      "used_percent": 30,
+      "state": "fresh",
+      "forecast": {
+        "low_percent": 60,
+        "high_percent": 130
+      }
+    },
+    {
+      "kind": "five_hour",
+      "used_percent": 90,
+      "state": "fresh",
+      "forecast": {
+        "outcome": "lasts",
+        "runs_out_at": null,
+        "at_reset_percent": 95,
+        "basis": "window"
+      }
+    },
+    {
+      "kind": "five_hour",
+      "used_percent": 92,
+      "state": "fresh",
+      "forecast": {
+        "outcome": "lasts",
+        "runs_out_at": null,
+        "at_reset_percent": 93,
+        "basis": "window"
+      }
+    },
+    {
+      "kind": "week",
+      "used_percent": 5,
+      "state": "fresh",
+      "forecast": {
+        "low_percent": 10,
+        "high_percent": 20
+      }
+    },
+    {
+      "kind": "week",
+      "used_percent": 99,
+      "state": "fresh",
+      "forecast": null
+    },
+    {
+      "kind": "week",
+      "used_percent": 98,
+      "state": "fresh",
+      "forecast": null
+    },
+    {
+      "kind": "week",
+      "used_percent": 98,
+      "state": "silent",
+      "forecast": null
+    }
+  ]
+}

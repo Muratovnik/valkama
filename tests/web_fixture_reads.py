@@ -54,10 +54,10 @@ def plain_reads(http: Callable[[str], dict], reference: str, goal: str) -> dict[
         "analytics-timeline": usage("timeline", scope="item", id=reference, width="1000"),
         "analytics-waits": usage("waits", by="work"),
         "cancel-preview": http(f"/api/planning/work-item/cancel-preview?{urlencode({'id': goal})}"),
-        "execution-history": http(f"/api/execution/history?{urlencode({'work_item': reference})}"),
         "modules": http("/api/modules"),
         "platform-context": http("/api/platform/context?scope_kind=global"),
         "prices": _prices(http),
         "quota-account-names": http("/api/quota/account-names"),
+        "quota-collecting": http("/api/quota/collecting"),
         "quota-settings": http("/api/quota/settings"),
     }

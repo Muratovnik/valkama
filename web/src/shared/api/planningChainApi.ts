@@ -47,6 +47,18 @@ const title = () => boundedText(TITLE, 200)
 /** A day alone, `2030-03-04`. */
 export const DAY = /^\d{4}-\d{2}-\d{2}$/u
 
+/** Where an item stands: its state, or null and what it derives for an accepted open container. */
+const standing = {
+  state: strictObject({
+    key: boundedText(STATE_KEY, 32),
+    name: title(),
+    category: enumField(STATE_CATEGORIES),
+    is_terminal: z.boolean(),
+  }).nullable(),
+  open: z.boolean(),
+  container_state: enumField(CONTAINER_STATES).nullable(),
+}
+
 const rootSchema = strictObject({
   work_item_id: boundedText(UUID, 36),
   reference: reference(),
@@ -58,6 +70,16 @@ const rootSchema = strictObject({
    * always members of its chain, so equal totals mean both scopes answer the same work.
    */
   totals: strictObject({ chain: count(), tree: count() }),
+  /** The goal and stages the root stands under, the goal first. */
+  above: z.array(
+    strictObject({
+      work_item_id: boundedText(UUID, 36),
+      reference: reference(),
+      title: title(),
+      kind: enumField(WORK_ITEM_KINDS),
+      ...standing,
+    }),
+  ),
 })
 
 const originSchema = strictObject({
@@ -109,15 +131,7 @@ const memberSchema = strictObject({
   reference: reference(),
   title: title(),
   kind: enumField(WORK_ITEM_KINDS),
-  /** Null for an accepted open goal or stage, which derives `container_state` instead. */
-  state: strictObject({
-    key: boundedText(STATE_KEY, 32),
-    name: title(),
-    category: enumField(STATE_CATEGORIES),
-    is_terminal: z.boolean(),
-  }).nullable(),
-  open: z.boolean(),
-  container_state: enumField(CONTAINER_STATES).nullable(),
+  ...standing,
   claim_ref: blankable(128),
   claim_state: enumField(CLAIM_STATES).nullable(),
   parent_reference: reference().nullable(),

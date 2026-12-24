@@ -250,6 +250,17 @@ const MIRRORS = [
     ],
   },
   {
+    // The icon by the clock is drawn pixel by pixel, with no page behind it.
+    file: 'desktop/quota_icon.js',
+    sites: [
+      {
+        anchor: /const ICON_COLORS = \{([^}]*)\}/,
+        replace: (tokens, source) =>
+          keyedLiterals(bodyOf(source, 'ICON_COLORS'), tokenMap(source, 'ICON_TOKENS'), tokens),
+      },
+    ],
+  },
+  {
     // The page a listener answers when the desktop app took a link loads nothing
     // of the app, so it resolves no custom property either.
     file: 'server/ops/desktop_app.py',

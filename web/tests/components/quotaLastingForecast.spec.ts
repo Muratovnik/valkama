@@ -3,17 +3,18 @@
  * that run out and a week's range do (DESIGN.md, `WindowBar` and the quota's sections): a hatched
  * tail on the detailed bar from the share spent to the share the answer names at the reset, a
  * corridor on the step line to it, and the forecast's line, words with no swatch, that say that
- * share. The figures are `quotaAt`'s: 7e6d5c4b's five hours stand at a fresh 0 % four hours before
- * their reset and last to it with 35 % spent by then.
+ * share. The figures are `quotaAt`'s: 7e6d5c4b's five hours stand at a fresh 7 % four hours before
+ * their reset and last to it with 35 % spent by then. A window too new for a forecast says so and
+ * draws nothing ahead.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { forecastCourses, sectionWindows } from '@/pages/analytics/utils/quotaFigures.ts'
 
 import { serveUsage } from '../fixtures/analytics.ts'
-import { NIGHT_NAME, nightName, quotaAnswer, quotaAt } from '../fixtures/quota.ts'
+import { NIGHT_NAME, nightName, quotaAnswer, quotaAt, share } from '../fixtures/quota.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
-import { accountNamed, plain, showTable, tile } from '../support/quotaPanel.ts'
+import { accountNamed, plain, showTable, tile, windowOf } from '../support/quotaPanel.ts'
 
 /** The moment the page's reads are asked at, and the answer's. */
 const NOW = new Date(2026, 10, 11, 14, 30)
@@ -46,7 +47,7 @@ describe('five hours that last to the reset', () => {
     const [five] = found
     if (!five) throw new Error('its five hours')
     const course = [
-      { at: NOW.getTime(), value: 0 },
+      { at: NOW.getTime(), value: 7 },
       { at: NOW.getTime() + 4 * HOUR, value: 35 },
     ]
     expect(forecastCourses(five, NOW.getTime())).toEqual({ high: course, low: course })
@@ -62,12 +63,12 @@ describe('five hours that last to the reset', () => {
     expect(
       plain(tile(page, 'quota_five_hour').get('.window-track').attributes('aria-label') ?? ''),
     ).toBe(
-      'Five-hour quota: 0% used, steady use since the window started would be at 20% now, up to date. Forecast · By the reset: 35%. Read 3 min ago from the status line',
+      'Five-hour quota: 7% used, steady use since the window started would be at 20% now, up to date. Forecast · By the reset: 35%. Read 3 min ago from the status line',
     )
     const window = accountNamed(page, NIGHT_NAME).get('.quota-window[data-window="five_hour"]')
     const tail = window.findAll('[data-mark="ahead"]')
     expect(tail).toHaveLength(1)
-    expect(tail[0]?.attributes('style')).toContain('inline-size: 35%')
+    expect(tail[0]?.attributes('style')).toMatch(/inset-inline-start: .*7%.*inline-size: .*28%/u)
     // The line is its words alone: no swatch stands before «Forecast».
     expect(window.find('[data-fact="forecast"] [data-mark="hatch"]').exists()).toBe(false)
     expect(plain(window.get('[data-fact="forecast"]').text())).toBe('Forecast · By the reset: 35%')
@@ -87,4 +88,31 @@ describe('five hours that last to the reset', () => {
     )
     expect(plain(said.text())).toBe('Прогноз · К сбросу: 35 %')
   })
+})
+
+it('a week begun half an hour ago says it is too new for a forecast, quieter, and draws no tail', async () => {
+  stubAnalyticsReads(
+    (query) => serveUsage([], query),
+    () => {
+      const quota = quotaAt(NOW)
+      const [work] = quota.accounts
+      if (!work) throw new Error('«Work» first')
+      const begun = share(NOW.getTime(), -NOW.getTimezoneOffset(), {
+        kind: 'week',
+        left: 7 * 24 * HOUR - HOUR / 2,
+        source: 'poll',
+        readings: [[HOUR / 12, 2]],
+        forecast: null,
+      })
+      return quotaAnswer({ ...quota, accounts: [{ ...work, windows: [begun] }] })
+    },
+  )
+  const page = await mountAnalytics({ routeState: { by: 'quota_week' } })
+  const account = accountNamed(page, 'Work')
+  expect(windowOf(account, 'week')).toMatchObject({
+    forecast: 'Too few readings for a forecast',
+    tail: 0,
+  })
+  const line = account.get('.quota-window[data-window="week"] [data-fact="forecast"]')
+  expect(line.classes('quota-window-quiet')).toBe(true)
 })

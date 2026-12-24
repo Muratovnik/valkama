@@ -108,23 +108,24 @@ describe('the description editor', () => {
 })
 
 describe('the outcome editor', () => {
-  it('tells a task chosen in either field when the outcome is saved', async () => {
+  it('tells the tasks chosen in it when the outcome is saved', async () => {
     const item = record('Task', 5)
     const wrapper = mount(InspectorDiscussion, {
       props: { reread, item, writable: true },
       global: global(),
     })
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
-    choose(wrapper, 'What was done', 'MAIN-7')
-    choose(wrapper, 'What comes next', 'MAIN-9')
-    await wrapper.get('textarea[aria-label="What was done"]').setValue('Handed MAIN-7 the parser')
-    await wrapper.get('textarea[aria-label="What comes next"]').setValue('MAIN-9 and MAIN-10')
+    choose(wrapper, 'Task outcome', 'MAIN-7')
+    choose(wrapper, 'Task outcome', 'MAIN-9')
+    await wrapper
+      .get('textarea[aria-label="Task outcome"]')
+      .setValue('Handed MAIN-7 the parser, MAIN-9 and MAIN-10')
     vi.mocked(publishWorkItemReport).mockResolvedValueOnce(item)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(publishWorkItemReport).toHaveBeenCalledExactlyOnceWith({
       id: item.work_item_id,
-      report: { done: 'Handed MAIN-7 the parser', next: 'MAIN-9 and MAIN-10' },
+      report: { done: 'Handed MAIN-7 the parser, MAIN-9 and MAIN-10' },
       make_current: true,
       expected_revision: item.revision,
       mentions: ['MAIN-7', 'MAIN-9'],

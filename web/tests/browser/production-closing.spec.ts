@@ -88,27 +88,29 @@ for (const width of [1680, 390]) {
     await expect(drawer.locator('.refusal')).toHaveCount(0)
     await expect(drawer.getByRole('textbox', { name: 'Comment', exact: true })).toHaveCount(0)
 
-    // Only what the server refuses to close without, ready to be written in.
-    await expect(form.getByRole('textbox')).toHaveCount(2)
-    const done = form.getByRole('textbox', { name: 'What was done', exact: true })
-    const next = form.getByRole('textbox', { name: 'What comes next', exact: true })
+    // One text is all a person is asked for, ready to be written in.
+    await expect(form.getByRole('textbox')).toHaveCount(1)
+    const done = form.getByRole('textbox', { name: 'Task outcome', exact: true })
     await expect(done).toBeFocused()
     const save = form.getByRole('button', { name: 'Save and close', exact: true })
     await expect(save).toBeDisabled()
     await done.fill('Shipped the parser')
-    await expect(save).toBeDisabled()
-    await next.fill('Watch it for a week')
 
     await save.click()
     await expect(form).toHaveCount(0)
-    await expect(drawer.locator('.outcome')).toContainText('Shipped the parser')
+    const outcome = drawer.locator('.outcome')
+    await expect(outcome).toContainText('Shipped the parser')
+    // Read whole, it is that text alone: no field of the agents' report stands empty.
+    await outcome.getByRole('button', { name: 'Task outcome', exact: true }).click()
+    await expect(outcome.locator('.outcome-body')).toHaveText('Shipped the parser')
+    await expect(outcome.getByRole('term')).toHaveCount(0)
     await expectState(drawer, 'Done')
     await expect(drawer.locator('.refusal')).toHaveCount(0)
     const [report, closing] = backend.writes.slice(-2)
     expect(report).toEqual({
       author: 'user',
       id: backend.item.work_item_id,
-      report: { done: 'Shipped the parser', next: 'Watch it for a week' },
+      report: { done: 'Shipped the parser' },
       make_current: true,
       expected_revision: 3,
     })
@@ -123,12 +125,11 @@ test('a refused outcome keeps the form and its text, says why in the foot, and c
   const { backend, drawer } = await refusedClose(page)
   await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
   const form = drawer.getByRole('form', { name: 'Outcome before closing' })
-  await form.getByRole('textbox', { name: 'What was done', exact: true }).fill('Shipped')
-  await form.getByRole('textbox', { name: 'What comes next', exact: true }).fill('Watch')
+  await form.getByRole('textbox', { name: 'Task outcome', exact: true }).fill('Shipped')
   backend.failNextWrite()
   await form.getByRole('button', { name: 'Save and close', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('The task changed.')
-  await expect(form.getByRole('textbox', { name: 'What was done', exact: true })).toHaveValue(
+  await expect(form.getByRole('textbox', { name: 'Task outcome', exact: true })).toHaveValue(
     'Shipped',
   )
   expect(transitions(backend.writes)).toHaveLength(1)
@@ -144,7 +145,7 @@ test('the way out goes back to the comment with its draft, and the item stays wh
   const { backend, drawer } = await refusedClose(page)
   await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
   const form = drawer.getByRole('form', { name: 'Outcome before closing' })
-  await form.getByRole('textbox', { name: 'What was done', exact: true }).fill('Half an outcome')
+  await form.getByRole('textbox', { name: 'Task outcome', exact: true }).fill('Half an outcome')
   await form.getByRole('button', { name: 'Back to comment', exact: true }).click()
   await expect(form).toHaveCount(0)
   await expect(drawer.getByRole('textbox', { name: 'Comment', exact: true })).toBeVisible()
@@ -159,7 +160,7 @@ test('an outcome written and stepped back from is not lost without a question', 
   const { drawer } = await refusedClose(page)
   await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
   const form = drawer.getByRole('form', { name: 'Outcome before closing' })
-  await expect(form.getByRole('textbox', { name: 'What was done', exact: true })).toBeFocused()
+  await expect(form.getByRole('textbox', { name: 'Task outcome', exact: true })).toBeFocused()
   await page.keyboard.type('Half an outcome')
   await form.getByRole('button', { name: 'Back to comment', exact: true }).click()
   await expect(form).toHaveCount(0)
@@ -173,10 +174,10 @@ test('an outcome written and stepped back from is not lost without a question', 
   // Keeping it has to lead somewhere: the comment says it is there and goes back to it.
   await question.getByRole('button', { name: 'Keep editing', exact: true }).click()
   await drawer.getByRole('button', { name: 'Back to the unsent outcome', exact: true }).click()
-  await expect(form.getByRole('textbox', { name: 'What was done', exact: true })).toHaveValue(
+  await expect(form.getByRole('textbox', { name: 'Task outcome', exact: true })).toHaveValue(
     'Half an outcome',
   )
-  await expect(form.getByRole('textbox', { name: 'What was done', exact: true })).toBeFocused()
+  await expect(form.getByRole('textbox', { name: 'Task outcome', exact: true })).toBeFocused()
 
   // And answering the question is what lets it go.
   await form.getByRole('button', { name: 'Back to comment', exact: true }).click()
@@ -202,7 +203,7 @@ test('an outcome being written outlives a report made the outcome, and is still 
   const { backend, drawer } = await refusedClose(page, withAgentReport)
   await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
   const form = drawer.getByRole('form', { name: 'Outcome before closing' })
-  await form.getByRole('textbox', { name: 'What was done', exact: true }).fill('My own words')
+  await form.getByRole('textbox', { name: 'Task outcome', exact: true }).fill('My own words')
   await drawer
     .locator('.thread-entry')
     .filter({ hasText: 'Agent shipped it' })
@@ -219,7 +220,7 @@ const SENDS = {
   'the button': (form: Locator) =>
     form.getByRole('button', { name: 'Save and close', exact: true }).click(),
   'Ctrl+Enter': (form: Locator) =>
-    form.getByRole('textbox', { name: 'What comes next', exact: true }).press('Control+Enter'),
+    form.getByRole('textbox', { name: 'Task outcome', exact: true }).press('Control+Enter'),
 }
 
 test('an outcome held past its move says nothing of the move, and saving it only saves', async ({
@@ -228,8 +229,7 @@ test('an outcome held past its move says nothing of the move, and saving it only
   const { backend, drawer } = await refusedClose(page, withAgentReport)
   await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
   const opened = drawer.getByRole('form', { name: 'Outcome before closing' })
-  await opened.getByRole('textbox', { name: 'What was done', exact: true }).fill('My own words')
-  await opened.getByRole('textbox', { name: 'What comes next', exact: true }).fill('My own next')
+  await opened.getByRole('textbox', { name: 'Task outcome', exact: true }).fill('My own words')
   await drawer
     .locator('.thread-entry')
     .filter({ hasText: 'Agent shipped it' })
@@ -244,7 +244,7 @@ test('an outcome held past its move says nothing of the move, and saving it only
   await save.click()
   await expect(drawer.getByRole('form', { name: 'Task outcome', exact: true })).toHaveCount(0)
   // The person replaces the agent's outcome by that press, and nothing moves.
-  expect(backend.item.summary).toEqual({ done: 'My own words', next: 'My own next' })
+  expect(backend.item.summary).toEqual({ done: 'My own words', next: '' })
   expect(transitions(backend.writes)).toHaveLength(moves)
   await expectState(drawer, 'Done')
 })
@@ -285,9 +285,8 @@ for (const [what, change, state] of [
     const { backend, drawer } = await refusedClose(page)
     await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
     const opened = drawer.getByRole('form', { name: 'Outcome before closing' })
-    const done = opened.getByRole('textbox', { name: 'What was done', exact: true })
+    const done = opened.getByRole('textbox', { name: 'Task outcome', exact: true })
     await done.fill('My own words')
-    await opened.getByRole('textbox', { name: 'What comes next', exact: true }).fill('My own next')
     backend.failNextWrite()
     await opened.getByRole('button', { name: 'Save and close', exact: true }).click()
     await expect(opened.getByRole('alert')).toContainText('The task changed.')
@@ -296,12 +295,12 @@ for (const [what, change, state] of [
     change(backend.item)
     await opened.getByRole('button', { name: 'Refresh task', exact: true }).click()
     const save = await expectOnlySaves(drawer)
-    await expect(drawer.getByRole('textbox', { name: 'What was done', exact: true })).toHaveValue(
+    await expect(drawer.getByRole('textbox', { name: 'Task outcome', exact: true })).toHaveValue(
       'My own words',
     )
     await save.click()
     await expect(drawer.getByRole('form', { name: 'Task outcome', exact: true })).toHaveCount(0)
-    expect(backend.item.summary).toEqual({ done: 'My own words', next: 'My own next' })
+    expect(backend.item.summary).toEqual({ done: 'My own words', next: '' })
     expect(transitions(backend.writes)).toHaveLength(moves)
     await expectState(drawer, state)
   })
@@ -314,8 +313,7 @@ for (const [how, send] of Object.entries(SENDS)) {
     const { drawer } = await refusedClose(page)
     await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
     const form = drawer.getByRole('form', { name: 'Outcome before closing' })
-    await form.getByRole('textbox', { name: 'What was done', exact: true }).fill('Shipped')
-    await form.getByRole('textbox', { name: 'What comes next', exact: true }).fill('Watch')
+    await form.getByRole('textbox', { name: 'Task outcome', exact: true }).fill('Shipped')
     await send(form)
     await expect(form).toHaveCount(0)
     await expectState(drawer, 'Done')
@@ -327,13 +325,12 @@ test('a refused outcome sent with the button keeps focus in its form', async ({ 
   const { backend, drawer } = await refusedClose(page)
   await drawer.getByRole('button', { name: 'Write the outcome', exact: true }).click()
   const form = drawer.getByRole('form', { name: 'Outcome before closing' })
-  await form.getByRole('textbox', { name: 'What was done', exact: true }).fill('Shipped')
-  const next = form.getByRole('textbox', { name: 'What comes next', exact: true })
-  await next.fill('Watch')
+  const text = form.getByRole('textbox', { name: 'Task outcome', exact: true })
+  await text.fill('Shipped')
   backend.failNextWrite()
   await form.getByRole('button', { name: 'Save and close', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('The task changed.')
-  await expect(next).toBeFocused()
+  await expect(text).toBeFocused()
 })
 
 test('an agent’s report still shows, and making it the outcome answers the same question', async ({

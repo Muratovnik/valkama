@@ -69,6 +69,7 @@ function contents(members: ChainMember[] = MEMBERS): WorkItemChain {
       kind: 'goal',
       has_children: members.length > 0,
       totals: { chain: members.length, tree: members.length },
+      above: [],
     },
     scope: 'tree',
     total: members.length,
@@ -151,14 +152,14 @@ describe('a goal’s contents', () => {
     ).toEqual(['alpha Alpha3', 'beta beta1', 'none no project1'])
   })
 
-  it('draws the work as a tree, a stage with open work open and one with none folded', () => {
+  it('draws the work as a tree in the order it goes, a stage with open work open and one with none folded', () => {
     const found = mountContents()
     expect(found.get('table').attributes('role')).toBe('treegrid')
     expect(shownRows(found)).toEqual([
-      '1 MAIN-2 true',
-      '2 MAIN-4',
-      '2 MAIN-3',
       '1 MAIN-5 false',
+      '1 MAIN-2 true',
+      '2 MAIN-3',
+      '2 MAIN-4',
       '1 MAIN-7',
     ])
     // A row says where it stands and, while it is at work, which client is on it.
@@ -190,7 +191,7 @@ describe('a goal’s contents', () => {
     // One Tab stop: the first row.
     expect(
       found.findAll('tbody tr[tabindex="0"]').map((tr) => tr.attributes('data-reference')),
-    ).toEqual(['MAIN-2'])
+    ).toEqual(['MAIN-5'])
     ;(stageRow.element as HTMLElement).focus()
     await stageRow.trigger('keydown', { key: 'ArrowRight' })
     expect(stageRow.attributes('aria-expanded')).toBe('true')
@@ -199,8 +200,49 @@ describe('a goal’s contents', () => {
     await task.trigger('keydown', { key: 'ArrowLeft' })
     expect(document.activeElement).toBe(stageRow.element)
     await stageRow.trigger('keydown', { key: 'Enter' })
-    await row(found, 'MAIN-7').get('.contents-title').trigger('click')
+    await row(found, 'MAIN-7').get('.tree-title').trigger('click')
     expect(found.emitted('open')).toEqual([['MAIN-5'], ['MAIN-7']])
+  })
+
+  it('says the day a finished task closed, and what an open one waits for', () => {
+    const waiting = { from: id(4), to: id(7), kind: 'blocks' as const, reference: 'MAIN-4' }
+    const found = mountContents({ ...contents(), edges: [waiting] as WorkItemChain['edges'] })
+    expect(row(found, 'MAIN-3').get('.tree-closed').text()).toBe('Oct 29')
+    expect(row(found, 'MAIN-4').get('.tree-closed').text()).toBe('')
+    expect(row(found, 'MAIN-7').text()).toContain('Waiting on MAIN-4')
+    expect(row(found, 'MAIN-4').text()).not.toContain('Waiting on')
+  })
+
+  it('folds a long run of finished work before what is left, and opens it for a row it holds', async () => {
+    const past = Array.from({ length: 9 }, (_, at) =>
+      member(20 + at, 1, {
+        state: DONE,
+        open: false,
+        closed_at: `2026-10-0${at + 1}T10:00:00Z`,
+      }),
+    )
+    const found = mountContents(contents([member(7, 1), ...past]))
+    const numbers = () => shownRows(found).map((text) => text.replace('1 MAIN-', ''))
+    // The last three before the open task stay; the six before them wait behind one action.
+    expect(numbers()).toEqual(['26', '27', '28', '7'])
+    const earlier = found.get('.contents-earlier')
+    expect(earlier.text()).toBe('Show finished earlier · 6')
+    expect(earlier.attributes('aria-expanded')).toBe('false')
+    await earlier.trigger('click')
+    expect(numbers()).toEqual(['20', '21', '22', '23', '24', '25', '26', '27', '28', '7'])
+    expect(earlier.attributes('aria-expanded')).toBe('true')
+    await earlier.trigger('click')
+    // Back to a row it holds opens it again.
+    const back = await (
+      found.vm as unknown as { reveal: (to: string) => Promise<HTMLElement> }
+    ).reveal('MAIN-21')
+    expect(back.dataset.reference).toBe('MAIN-21')
+    found.unmount()
+
+    // With nothing left to do the whole run is what the reader came for.
+    const finished = mountContents(contents(past))
+    expect(shownRows(finished)).toHaveLength(9)
+    expect(finished.find('.contents-earlier').exists()).toBe(false)
   })
 
   it('says a goal with nothing inside has no work yet, and draws no tree', () => {

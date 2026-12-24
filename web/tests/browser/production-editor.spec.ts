@@ -358,7 +358,7 @@ test('the mention button writes an @ and opens the list a typed one opens, and a
   })
   const mention = drawer
     .locator('.discussion-form')
-    .getByRole('button', { name: 'Mention a task or a file', exact: true })
+    .getByRole('button', { name: 'Mention a task, a conversation or a file', exact: true })
   const list = page.getByRole('listbox', { name: 'Mentions' })
 
   // After a word, with what is selected left alone.

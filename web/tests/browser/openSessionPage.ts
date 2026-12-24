@@ -5,7 +5,6 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import {
   finishedCard,
   heldCard,
@@ -93,7 +92,6 @@ export async function openCard(
     },
     { always, language: locale },
   )
-  await enableExecutionTab(page)
   await installBackend(page, {
     agents: threeAgents,
     card: closed ? finishedCard : heldCard,

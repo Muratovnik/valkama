@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -335,7 +334,8 @@ class LaunchRootTests(RootsCase):
             (None, None, "unbound"), (found["project_id"], found["root"], found["status"])
         )
         self.assertEqual("unbound", self.capabilities(bare)["repository_status"])
-        # A registry not read is `unavailable`, whether it does not parse or is not there.
+        # A registry not read is `unavailable`, whether it does not parse or is lost while its
+        # inventory stands.
         self.registry.write_bytes(b"{ not json")
         found = item_projects.launch_root(self.conn, str(ghost["work_item_id"]))
         self.assertEqual(("ghost", "unavailable"), (found["project_id"], found["status"]))
@@ -396,17 +396,6 @@ class LaunchRootTests(RootsCase):
                     )
                 ),
             )
-
-    def test_the_interface_takes_every_word_the_launch_root_gives_and_no_other(self) -> None:
-        # The web's strict reader refuses a word it does not list, so the two lists are one.
-        source = (
-            Path(__file__).parents[1] / "web" / "src" / "shared" / "api" / "executionModel.ts"
-        ).read_text(encoding="utf-8")
-        listed = re.search(r"const LAUNCH_ROOT_STATUSES = \[(.*?)\] as const", source, re.S)
-        assert listed is not None
-        self.assertEqual(
-            list(item_projects.LAUNCH_ROOT_STATUSES), re.findall(r"'([a-z_]+)'", listed[1])
-        )
 
     def test_a_launch_records_the_project_of_its_root(self) -> None:
         self.place("item_project")

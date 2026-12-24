@@ -175,7 +175,7 @@ and only fades the end of a strip that scrolls on past it.
   merely fills space: every module once carried a sentence describing what the module is.
 - A permanent explanation is not placed. A paragraph that stands over a section
   saying what it holds or what its search searches is read once and then pushes
-  the content down on every visit; a card's History, Executions and their intro
+  the content down on every visit; a card's History and its intro
   each carried one, and they came back after being taken out once. Where an
   action is not predictable from its control, the control says it in its own
   place: a placeholder in the field, the empty state when there is nothing, or
@@ -1215,7 +1215,10 @@ the selected tab into view, clear of that board. Each close belongs
 to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
-A card keeps its draft across switches and asks before closing with unsaved edits.
+A card keeps its draft across switches and asks before closing with unsaved edits. The question
+offers to keep them in this tab: the description, a comment with the condition it is about, a
+reply, an answer and an outcome with the move it was written for all come back when the card opens
+again, after a reload too, and are gone once sent.
 Escape closes the card when no popup or dialog has taken the key. A conversation
 and its documents keep their paths and session identifiers out of the address and out of the
 window's title, both of which the browser keeps in its history. The step such a tab
@@ -2230,7 +2233,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a few values under a caption, each a row of the control height, and floats over a card or a
   dialog as a choice list does. A stray press reaches neither the trigger nor an entry. A
   menu does things to what it stands beside; picking the value a field holds is
-  `ChoiceSelect`'s.
+  `ChoiceSelect`'s. A menu asked for at a place, by the right button, has no trigger: it
+  opens at the pointer, or under the card the keyboard stands on, holds still what it is
+  about and gives that the focus back. An entry may open a list of actions beside it, and
+  groups are set apart by a rule. A finger held still asks for this menu too, so under one each
+  of its rows is a finger's target tall.
 - **Facet filter:** `FacetFilter` owns a filter's field and its menu, and
   `FacetFilterChips` the values it holds as chips; the Work views and the Analytics bar
   filter through them, each saying what its filter is over: the values no facet holds, the
@@ -2412,7 +2419,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   that knowledge answers for its own: the open space for its items, the card for
   its own space (through its draft guard and Back) and for the commits and
   memory ids it carries as refs, the shell for another known space and for
-  session ids the server knows, which read as their conversation's name, and the documents layer for paths, which the
+  session ids the server knows, which read as their conversation's name, or as the id where
+  the text writes one as code, and the documents layer for paths, which the
   server resolves from the space's root or from the document they stand in.
   Whatever no layer claims — `SHA-256`, a number missing from the space — is the
   text it was. A path that is surely one but opens nothing copies itself instead,
@@ -2462,8 +2470,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   or a block of code wider than that grows by the same on both sides, as far as the page's
   own column, 1296px, and never past the window; a pane or a drawer keeps the text at
   its start. The head names the project and
-  the path, which copies itself, and offers Back to the document before, a refresh, the file
-  in the owner's editor and, outside `/doc`, another window, which closes the document here.
+  the path, which copies itself, and offers Back to the document before, a refresh, a remark
+  on the section in view, the file in the owner's editor and, outside `/doc`, another window, which closes the document here.
   The editor opens at the line a link named while its block is in view, else at the first
   line of the top block in view, and also takes a file too large or not text for the viewer;
   a refused plan copies the path and the shell's notice says why. The actions are one group,
@@ -2473,6 +2481,32 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   at both sides; an anchor the file no longer has is said in the head's status line. A link
   to another Markdown file opens in the same place, and a file read again when the window
   returns keeps the reader's place by the heading above it.
+- **A passage as an address:** a passage selected in a document, a description or a comment
+  has one, written the way a browser writes a link to text: the section or the text it stands
+  in, then `:~:text=`, its words and the few letters before and after them; a long passage by
+  its two ends. It lives in the text that carries the link and nowhere else, so nothing is
+  stored beside it. Followed inside the product, such a link opens the document or the card,
+  brings held-back lines and replies out, scrolls to the passage and marks its words with
+  `--color-find-match`; a mark is never the only word of it, since what is not as it was is
+  said. Words changed between the same neighbours are marked where they stand now and the text
+  says the passage has changed; a passage that is gone leaves the reader at its section, and
+  the text says so. A document's own window opened from outside comes to the section alone,
+  since a browser keeps that part of an address from the page.
+- **Doing something with a passage:** `SelectionActions` owns the one small bar that comes
+  up under a selection once it rests, inside its own pane and in the top layer, so no panel
+  cuts it. Its first action is its host's and its last copies the link. Tab goes from the
+  selected words to the bar, Escape puts the bar away and leaves the words selected and the
+  card open, a scroll takes it away, and by touch its buttons are 44 px. In a card the action
+  quotes the passage with its link into the next comment, or into the reply to the comment it
+  is from, after whatever is written there already. It is sent by the field's own button.
+- **A remark on a document** is a comment on a task, never a change to the file: the head's
+  «Leave a remark» takes the section at the top of the view, and the bar takes the passage.
+  The dialog shows the passage, the remark's field and the task that gets it. A task whose
+  source names the section comes first, the nearest section before the ones round it, one at
+  work before one waiting and a goal last. With several, one is chosen, the others are told of
+  the comment and the dialog names them: a copy in each would split one conversation. With
+  none, the dialog says nobody works on the section and the person chooses any open task; no
+  task is made for it, since a new one has nobody to hear the remark.
 - **A reference's card:** `ReferencePreview` owns the one card per window shown
   for a work item's number in free text. When it shows and goes is the hint manager's (Hints):
   half a second after the pointer rests on it, at once while a hint or a card is up or has just
@@ -2494,7 +2528,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 - **Writing free text:** `MarkdownEditor` owns the field, and draws it as one
   object: a slim toolbar, the text and a foot inside one hairline and one radius,
   told apart by tone; while the text has focus the hairline itself takes the focus
-  colour, with no ring around it. The toolbar mentions a task or a file and marks the text up
+  colour, with no ring around it. The toolbar mentions a task, a conversation or a file and marks the text up
   (bold, italic, code, a link, a list; Ctrl+B and Ctrl+I by the key's place, so a
   Russian layout has them too) and switches between writing and a preview drawn
   by `RichText`, which lies over the text so that switching moves nothing. Its
@@ -2504,13 +2538,16 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   `--size-text-area-max-height`, and then scrolls inside. An `@` that starts a word
   opens the list of what can be mentioned, whether it was typed or written by the
   button; a `#` opens nothing, since at a line's start it is a Markdown heading. The
-  list holds the space's tasks and, once something is typed, the Markdown files of the
+  list holds the space's tasks and, once something is typed, the conversations of this
+  computer, found by a word of their name or folder, and the Markdown files of the
   project the space is bound to, found by the server's document search; each kind is a
   group under its name, tasks first, sharing the list's eight rows evenly, and the keys
   walk the rows straight across the groups. A task is written as its number, with no
   `@`, and a comment sent from the card's comment field tells that task in `mentions`,
   as long as the number still stands in the text: a number typed by hand stays a link
   and tells nobody. A reply, an outcome and a description tell the same way. A
+  conversation's row says its folder, its name and when it began; it is written as its id,
+  which the text shows as the name it has now, so a name changed later is never wrong. A
   file is written as a Markdown link from the project's root named by its file name,
   `[plan.md](docs/plan.md)`, which opens through the same resolver as a link typed by
   hand. What else the list offers is one more source in `mentionSuggest`'s list, with
@@ -3039,9 +3076,17 @@ never in heavier ink, and reads high or urgent after its reference; its glyphs a
 not pressed, since the card is one button. A search result leads with the
 same glyphs, then its state's dot and name and its project; results share
 their columns so every reference and title start at one edge.
-«Связи» names each other item once: the item's related work, then what its chain holds past
-those links, then its evidence. A goal or a stage is read for what it holds, so its contents come
-first. A relation map once stood over the same links, and the chain's groups over both, so one
+«Связи» answers first where the item stands in the plan, «Место в плане»: the goal and stages
+over it, each on a row, and under the last of them the work beside it in the order it goes
+(below), the item's own row marked (`aria-current`). Two neighbours show on each side of it, and
+«Показать все · 14» lists the rest. What was finished before it, and what goes on after it, read
+off that one list. An item under no goal has no such section. The work beside it is the parent's own
+contents, read once Relations is opened; where that read failed, the parents stay and the section
+offers another try.
+After its place «Связи» names each other item once: the item's related work, then what its chain
+holds past those links, then its evidence. A neighbour the item depends on stands in both, since the
+two say different things of it. A goal or a stage is read for what it holds, so its contents come
+before its links. A relation map once stood over the same links, and the chain's groups over both, so one
 finding was read three times on a tab. How it all hangs together is the board's graph to draw:
 «Показать на графе» stands in the heading's row, as text beside the «+» that adds a link, and what
 moves the item under another goal is in the card's «…» with what else changes its place. A group of related work longer than
@@ -3100,32 +3145,33 @@ changes, the most first and «без проекта» last. A task of two projec
 that line adds up to more than the tasks; a project the registry does not name shows its
 id. One project says nothing the card does not, so that line needs two. Under the counts the work is the list's tree of
 rows: the root's stages and tasks at the top, each stage opening down to its tasks, in the
-order the read gives. A row says its reference, its title on one line, its state and the client
-at work on it, as the list's row does; a contents no row of which opens onto others keeps no room
-for the folds. A stage with open work
+order the work goes: what is finished by the day it closed, then review and what is under way,
+then what is ahead in the queue's order, an item always after the open work it waits for. That
+order can be said of every goal, since few of the tasks in one block each other. A row says its
+reference, its title on one line, its state and the client at work on it, as the list's row does,
+and a closed one its day at the row's end; an item that waits says for what in the state's place.
+On a phone the state and the day stand on a line of their own under the title. A contents no row of
+which opens onto others keeps no room for the folds. A stage with open work
 opens and one with none starts folded, as in the list, and a fold the reader chose is kept
-with the list's, so a stage folded in one is folded in the other. One Tab stop, ↑ ↓, → and ←
+with the list's, so a stage folded in one is folded in the other. Where work is left, a run of more
+than eight finished rows at the head shows its last three, and «Показать выполненное раньше · 32»
+over the rows brings back the rest: what is next is what an open goal is opened for. A finished goal
+shows it all. One Tab stop, ↑ ↓, → and ←
 walk the rows as in the list, and Enter or a press opens a row's card. A root with nothing
-under it says «Внутри пока нет задач.» and draws no tree. «Состав» draws no branch map and
-no groups: its rows are the root's own work, and the map's lanes are origins of a chain.
-In «Цепочка» the section leads with a branch map: one lane per origin of work,
-one equal-width segment per member, finished work then current work then what
-is ahead, so a lane's length is its volume. Chain views colour with the
+under it says «Внутри пока нет задач.» and draws no tree.
+«С находками» is the same tree with what was found on the way in it: work the plan has a place for
+stands there, and work filed under none of the chain's goals stands under the item it was found in,
+marked «находка», at any depth. A task folds nothing, so what was found in it always shows. The
+graph calls the same work the same: its band is «Находки» and its dashed line «находка или связь».
+A branch map stood over this list, a lane per parent with a place to fork from. It drew findings,
+which are filed under no parent, as one lane «без родителя» forking off a single task, and lanes ran
+by order of closing while they looked like time, so a reader took the drawing for the order of work
+and it was not. A finding under its source says where it came from without a drawing.
+Chain views colour with the
 board's hues — finished green, in progress blue, review amber, ahead grey,
 blocked red — because a hue means one thing on every surface: Dev is the same
-blue on a column head, in a list row and on a lane. The lane is a 3px status edge; where a
-member is narrower than a few pixels, work under way rides it as a raised
-rounded mark, so it is still seen without spending a surface on it. No lane is
-drawn shorter than 16px: a lane of one or two tasks on a long chain is
-stretched to that, its tasks sharing the length, and a dot closes it, so it
-reads as a lane and still as the shortest; its counts say its volume. A lane's
-label stands beside its own lane — after its end where there is room, else at
-its start — and never a row above it with only a stem to say whose it is. Where
-a lane names some of its work under way and not all, a last label says how
-many it left out. A chain view's legend names only the states its drawing
-holds, on the map as on the graph, so no key — least of all the emphatic
-«Blocked» — stands for nothing; on the map each key has its figure, so it is where
-the section says what stands where and no sentence names the groups again. Chain
+blue on a column head, in a list row and on the graph. A chain view's legend names only the states its drawing
+holds, so no key — least of all the emphatic «Blocked» — stands for nothing. Chain
 views name a single state as the board's
 column does and a group of states by the group's own word, never by a
 workflow key. The graph's key opens from the «i» beside the count in the bar («Обозначения на
@@ -3204,13 +3250,14 @@ otherwise to the filter, unless the operator moved elsewhere during the
 read. The chain chip still widens the current view. A direct link, reload
 or different space has no local return.
 
-The keys to the chain list its
-groups as a lane runs, finished first, while the card's member list runs as work
-is taken, what is under way first. «Show on graph» from a card
-whose map has a branch chosen opens the
-chain framed on that branch — the whole of its work where that reads, else its
-beginning at reading size — with its members edged in the selection accent, a
-chip naming the branch that lets it go, and the branch in the address; focus
+The keys to the chain list its groups finished first, while a task's list of what lies further runs
+as work is taken, what is under way first. «Show on graph» opens the chain on its open part, and
+where everything filed under the root has closed, with the closed work drawn: its open part is then
+only what was found on the way, and the goal stood as one folded frame. An address that names a
+branch of the chain, as links kept from earlier releases do, opens
+framed on that branch — the whole of its work where that reads, else its
+beginning at reading size — with its members edged in the selection accent and a
+chip naming the branch that lets it go. Focus
 goes to the graph, never to the page, and to what was asked for: the branch's first
 card, or the header of the frame folded over it, else the card's own item or the
 header of its frame, not what the camera stood on before it moved there. Focus the
@@ -3232,12 +3279,30 @@ it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
 state's colour with its reference, and the sign of the live work on it, so the whole
 of a long chain reads as an overview. The heading counts the work under the root and the card's
-own line says how much of it is open and can be taken, so no line under the map says either again.
+own line says how much of it is open and can be taken, so no line under it says either again.
 Whether and when the open part closes, from the last seven days, stands after the work itself,
 as a range when those days disagree, and is absent where the pace can say nothing.
 What those days added and closed, and the chart of
 the chain's history stand one action away there, and the action's state comes back with
 the card's other reading on Back. The scope stands under the heading.
+
+A card has a menu on the graph, and so has a goal by its header and, far out, by the ground
+that opens it: the right button opens it at the pointer at any zoom, Shift+F10 and the menu
+key under the card, a finger held still at the finger, and near enough to read a «…» stands
+at the corner of the card a mouse is over or the keyboard stands on, and of a goal's
+header under a mouse. The empty field keeps
+the browser's own menu. It names the item, whose number a far card cuts, then opens it, shows a
+chain it is in — its own, those of the goals and stages over it, and those of the tasks it
+was found in — links it, pins it, folds a goal, and copies its number and link. All of it stands in the
+card too; what does nothing here is left out, and a change of state is among the left out, since
+it can ask for words the card has room for. While it is open the field holds still and the card's
+lines stay lit. A chain chosen there narrows the field, frames what stands beside the card in it
+and gives the card the focus.
+
+A link is made by pointing: the menu says how the task is linked, a bar over the field repeats
+it and asks for the other task, and the next card or goal pressed is that task. What cannot
+be it recedes and says why when pressed; Escape and the bar leave; the other task can be found by
+its title in the card's own window. The link is said where it was made, with Undo beside it.
 
 Over the whole space the graph stands in frames. A goal or a stage is drawn as a
 frame round its work, at any depth, a stage five levels down as a frame inside four, and the
@@ -3297,7 +3362,7 @@ inside it are open at first however much they hold, since a chain folded into he
 shows nothing of what it grew into; the band below folds by the rule below. A member
 whose parent is not of the chain — work found on the way, filed under another goal or
 under none, and a goal found on the way with all it holds — stands in a band of its own
-after the root, «Найдено в цепочке» (`found`), and not under «Без цели», since some of
+after the root, «Находки» (`found`), and not under «Без цели», since some of
 it has a goal; its cards keep the chip that names that goal. The root's header carries the mark its card had,
 «корень», and its accessible name says «корень цепочки». The closed switch counts
 the members it adds, including closed stages with no open work. It excludes the
@@ -3405,7 +3470,7 @@ is wide enough for the longest standing a goal or stage derives, «Ждёт по
 stand whole beside a reference with a five-digit number: a state waiting for its owner is
 read at once, not when a pointer finds its hint. Only the title gives way when the row is short; the counts are
 never cut, and take a row under the name before they would be. Under the row a 3px
-edge draws the same counts as a chain's lane is drawn: finished, review, under way,
+edge draws the same counts in the order work goes: finished, review, under way,
 blocked, then what is ahead (ready, untriaged and deferred work, and a nested goal or
 stage still open, together), each part as long as its
 share, in the board's hues, and a part too short to see still a dot. The progress
@@ -3782,7 +3847,7 @@ Keep «Отпустить» beside the current holder, wrapping it where space r
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
-The tabs keep one order: Overview, Execution where it is on, Memory, Relations, History, then
+The tabs keep one order: Overview, Memory, Relations, History, then
 Analytics and Agents with its count. Usage and agents can be read after the strip is drawn, so the
 two they decide stand last and a late one moves no other.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
@@ -4182,7 +4247,10 @@ task's outcome, its report behind them, then the line of what stands behind its 
 number of changed files the outcome does not name, and the description and the discussions behind
 one press, and answers Accept the result or Return to work…. That the changes are no longer the
 ones the person marked read, or are not all read, stands last, right over the answers: folded in
-the outcome, it was missed by whoever accepted at one press. «Return to work…» opens in place the
+the outcome, it was missed by whoever accepted at one press. On its card what is still open stands
+there too, only while there is any: «Not closed: 2», then each condition not met, ticked by a
+former holder or failed by its check, and each other question without an answer, a line each that
+leads to its place on the card; past five, the rest stand behind «More: 7». «Return to work…» opens in place the
 field «What to fix», with the notes on lines under it, and the press there returns the work. The
 press waits for a word or a note, since a return with neither leaves the agent to guess; the
 server refuses such a return too. Every note shown goes with the return, and each can be taken off
@@ -4190,7 +4258,8 @@ before it. While the field is closed, a line over the answers counts the notes a
 return carries them. While something is written in the field, Accept the result waits and says
 why, so what to fix is neither sent as praise nor lost. Moving the task
 back to open work from the card's state or on the board asks the same «What to fix» in place, and
-the server writes that move as the return: the question is answered with it. A group of findings shows the goal it proposes
+the server writes that move as the return: the question is answered with it. The notes on lines
+stand under that field too and go with the move, whichever of the three ways returns the task. A group of findings shows the goal it proposes
 with its conditions, its findings and why, and a goal its description, conditions and how much
 open work stands under it, both answering Do, Put off… or Don't do…; an accepted goal or stage an
 agent asks to put off answers Don't put off, Another date… or Cancel the goal… beside the approved
@@ -4584,23 +4653,17 @@ for more than a day the same way: its items draw the dashed ring, stand still an
 not call the session ended; it only stops moving its work.
 
 Keep links to
-work, sessions and evidence together. Execution history and native session opening stay
-inside work-item context. Memory is a typed reference there. The card's Execution
-tab is off by default, and a switch in Settings turns it on. Keep execution
-history available on goals and stages without offering a new attempt.
-Keep pasted launch arguments intact and show length errors beside the field.
-Switching between a worktree and WSL keeps both drafts. Only the visible
-destination's argument goes into the attempt. The client picker, the reason
-shown and the Start button use availability for the selected environment.
-For WSL, distinguish the host launcher from a path inside the distribution.
-Keep the submitted launch settings fixed until the request finishes or times out.
-An unanswered stop remains unresolved. Offer a status read before another
-attempt to stop that same execution. Keep the count on Agents local to the
+work, sessions and evidence together. Native session opening stays
+inside work-item context. Memory is a typed reference there. A card starts no
+agent: it prepares the text to hand over and opens the session. Keep the count on Agents local to the
 card. Show the other sessions counted by the whole tree in their own group.
 
-Open a conversation at the newest entries. Keep following the end through
-layout changes until the reader scrolls away. Offer Go to latest even on
-a finished transcript.
+Open a conversation at the newest entries. When it ends with the answer that
+finished a turn and that answer starts above the view, open at the answer's
+first line, and Go to latest leads to its end. A turn still going and an answer
+that fits open at the end. Keep following the end through layout changes until
+the reader scrolls away. Offer Go to latest even on a finished transcript. A
+refresh returns to the place read, the end included.
 
 A conversation's agents stand in a pane beside it, opened by a button of its head that holds
 their number and turns while one of them works. Those at work come first, each with its last

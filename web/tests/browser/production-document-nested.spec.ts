@@ -14,8 +14,8 @@ import { test } from './test.ts'
  * column of labels leaves the frame room for the columns after it.
  */
 
-/** The column a page used to be, which a table or code may take and no more. */
-const OLD_COLUMN = 56 * 16
+/** The column of every page, which a table or code of a document may take and no more. */
+const PAGE_COLUMN = 81 * 16
 
 const edgesOf = (locator: Locator) =>
   locator.evaluate((node) => {
@@ -50,9 +50,9 @@ test.describe('code in a list item', () => {
     await openPage(page, NESTED_PATH)
     await expect(page.locator('.document-text .rich-pre').first()).toBeVisible()
     const { code, words, after, short } = await listEdges(page)
-    // Kept to the text's end it scrolled inside 537 px while a table beside it took 876.
+    // Kept to the text's end it scrolled inside 537 px while a table beside it took the page's column.
     expect(code.right).toBeGreaterThan(words.right + 1)
-    expect(code.right).toBeLessThanOrEqual((width + OLD_COLUMN) / 2 + 1)
+    expect(code.right).toBeLessThanOrEqual((width + PAGE_COLUMN) / 2 + 1)
     expect(Math.abs(code.left - words.left)).toBeLessThanOrEqual(1)
     // The item's words still end where the text does, and a short line keeps the item's width.
     expect(Math.abs(after.right - words.right)).toBeLessThanOrEqual(1)

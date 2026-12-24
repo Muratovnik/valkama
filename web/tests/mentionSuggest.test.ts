@@ -13,15 +13,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { searchSpaceDocuments } from '@/shared/api/documentApi.ts'
 import { activePlanningWorkItems, searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
+import { searchSessions } from '@/shared/api/sessionNamesApi.ts'
 import { fileLink, mentionSuggest, useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
-import { documentLink, documentParts } from '@/shared/lib/textReferences.ts'
+import { documentLink, documentParts, splitIdentifiers } from '@/shared/lib/textReferences.ts'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
+
+import { namedSession } from './support/sessionNames.ts'
 
 vi.mock('@/shared/api/planningSearchApi.ts', () => ({
   activePlanningWorkItems: vi.fn(),
   searchPlanningWorkItems: vi.fn(),
 }))
 vi.mock('@/shared/api/documentApi.ts', () => ({ searchSpaceDocuments: vi.fn() }))
+vi.mock('@/shared/api/sessionNamesApi.ts', () => ({ searchSessions: vi.fn() }))
+// The words and the day are the interface's; here they only mark what passed through them.
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('@/shared/lib/useMoment.ts', () => ({ useMoment: () => (at: string) => `at ${at}` }))
 // A task's state is named by the one function the interface names states with; its own
 // rules are `stateNames.test.ts`'s, so here it only marks what passed through it.
 vi.mock('@/shared/lib/useStateName.ts', () => ({
@@ -52,6 +59,24 @@ describe('mentionSuggest', () => {
     vi.mocked(searchPlanningWorkItems).mockResolvedValue(items(1, 2))
     vi.mocked(activePlanningWorkItems).mockResolvedValue(items(3))
     vi.mocked(searchSpaceDocuments).mockResolvedValue([found('docs/plan.md')])
+    vi.mocked(searchSessions).mockResolvedValue([])
+  })
+
+  it('offers the conversations between the tasks and the files, each written as its id', async () => {
+    const titled = namedSession('019a2b3c-4d5e-4f60-8a7b-0123456789ab', { title: 'Plan the paths' })
+    const bare = namedSession('019a2b3c-4d5e-4f60-8a7b-0123456789ac', { client: 'codex' })
+    vi.mocked(searchSessions).mockResolvedValue([titled, bare])
+    const rows = await mentionSuggest(() => SPACE)('pl', signal)
+    expect(rows.map((row) => row.kind)).toEqual(['task', 'task', 'session', 'session', 'file'])
+    const said = rows.slice(2, 4).map((row) => [row.name, row.title, row.detail, row.reference])
+    expect(said).toEqual([
+      ['orchard', 'Plan the paths', `at ${titled.started_at}`, titled.session_id],
+      ['orchard', 'workItem.facet.client.codex', `at ${bare.started_at}`, bare.session_id],
+    ])
+    expect(splitIdentifiers(titled.session_id)).toMatchObject([
+      { kind: 'session', value: titled.session_id },
+    ])
+    expect(searchSessions).toHaveBeenCalledWith('pl', signal)
   })
 
   it('offers the tasks and then the files of the space, each as its kind', async () => {
@@ -73,6 +98,7 @@ describe('mentionSuggest', () => {
     const rows = await mentionSuggest(() => SPACE)('', signal)
     expect(rows.map((row) => row.reference)).toEqual(['MAIN-3'])
     expect(searchSpaceDocuments).not.toHaveBeenCalled()
+    expect(searchSessions).not.toHaveBeenCalled()
   })
 
   it('leaves out the item being written on', async () => {
@@ -105,6 +131,7 @@ describe('mentionSuggest', () => {
     const rows = await mentionSuggest(() => SPACE)('pl', signal)
     expect(rows.map((row) => row.kind)).toEqual(['task', 'task'])
     vi.mocked(searchPlanningWorkItems).mockRejectedValue(new Error('gone'))
+    vi.mocked(searchSessions).mockRejectedValue(new Error('no answer'))
     await expect(mentionSuggest(() => SPACE)('pl', signal)).rejects.toThrow('gone')
   })
 })

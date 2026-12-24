@@ -1,12 +1,16 @@
 import { watch } from 'vue'
 import type { Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { searchSpaceDocuments } from '@/shared/api/documentApi.ts'
 import type { FoundDocument } from '@/shared/api/documentApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { activePlanningWorkItems, searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
+import { searchSessions } from '@/shared/api/sessionNamesApi.ts'
+import { percentEncoded } from '@/shared/lib/textPlace.ts'
 import { splitIdentifiers } from '@/shared/lib/textReferences.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 import { SUGGEST_LIMIT } from '@/shared/ui/useEditorSuggestions.ts'
@@ -52,6 +56,10 @@ const UNSAFE_IN_ADDRESS = /[\s%()<>]/gu
 /** What would end or mark up a link's text. */
 const MARKUP_IN_LABEL = /[\\[\]*_`]/gu
 
+/** A path as a Markdown link's address takes it. */
+export const fileAddress = (path: string) =>
+  path.replaceAll(UNSAFE_IN_ADDRESS, (character) => percentEncoded(character))
+
 /**
  * A Markdown link to a file of the space's project, named by its file name. Its address
  * is the path from the project's root, which is what a link without a scheme is read
@@ -59,12 +67,7 @@ const MARKUP_IN_LABEL = /[\\[\]*_`]/gu
  */
 export function fileLink(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1).replaceAll(MARKUP_IN_LABEL, String.raw`\$&`)
-  const address = path.replaceAll(UNSAFE_IN_ADDRESS, (character) =>
-    [...new TextEncoder().encode(character)]
-      .map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`)
-      .join(''),
-  )
-  return `[${name}](${address})`
+  return `[${name}](${fileAddress(path)})`
 }
 
 const fileRow = ({ path, text }: FoundDocument): EditorSuggestion => ({
@@ -90,6 +93,34 @@ function projectFiles(space: () => string): MentionSource {
 }
 
 /**
+ * The conversations of this computer, found by the name a person knows them by. One is written
+ * as its id, which the text then shows as that name (`textReferences`), so a name a client
+ * changes later is right here too. Nothing is offered before something is typed.
+ */
+function conversations(): MentionSource {
+  const { t } = useI18n()
+  const moment = useMoment()
+  return async (query, signal) => {
+    if (!query) return []
+    const found = await searchSessions(query, signal)
+    return found.map((session) => {
+      const client =
+        session.client === 'other'
+          ? t('session.plain')
+          : t(`workItem.facet.client.${session.client}`)
+      return {
+        key: `session:${session.session_id}`,
+        kind: 'session' as const,
+        name: session.folder || client,
+        reference: session.session_id,
+        title: session.title ?? client,
+        detail: moment(session.started_at),
+      }
+    })
+  }
+}
+
+/**
  * The rows of every source, in the sources' order, each given an even share of what
  * the list shows; a share one source leaves unused goes to the others.
  */
@@ -111,8 +142,9 @@ function shared(lists: readonly EditorSuggestion[][]): EditorSuggestion[] {
 }
 
 /**
- * What `@` offers in an editor that writes about work: the tasks of one planning space
- * and the files of the project it is bound to, grouped by kind. A source is added to
+ * What `@` offers in an editor that writes about work: the tasks of one planning space,
+ * the conversations of this computer and the files of the project the space is bound to,
+ * grouped by kind. A source is added to
  * the list below, with its kind's name in the editor's words. A source that fails
  * leaves the others' rows; the search fails only when every source did.
  *
@@ -124,6 +156,7 @@ function shared(lists: readonly EditorSuggestion[][]): EditorSuggestion[] {
 export function mentionSuggest(space: () => string, omit: () => string | undefined = () => '') {
   const sources: readonly MentionSource[] = [
     workItems(space, omit, useStateName()),
+    conversations(),
     projectFiles(space),
   ]
   return async (query: string, signal: AbortSignal): Promise<EditorSuggestion[]> => {

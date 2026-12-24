@@ -6,7 +6,6 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { present } from '../support/present.ts'
 import { installBackend } from './backend.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { firstOnShow, openRequests, requestsRow } from './inboxPage.ts'
 import { installInputRequestBackend } from './inputRequestBackend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -25,14 +24,7 @@ test('root keyboard finder opens the exact attached result with partial coverage
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 900 })
-  // On, so what keeps the attempts unread here is the attached store and not the default.
-  await enableExecutionTab(page)
   const backend = await installBackend(page, { includeAttachedDuplicate: true })
-  const executionReads: string[] = []
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/execution/'))
-      executionReads.push(request.url())
-  })
   await page.route('**/api/modules/planning/search?*', async (route) => {
     const query = new URL(route.request().url()).searchParams
     expect(query.get('q')).toBe('MAIN-264')
@@ -93,7 +85,6 @@ test('root keyboard finder opens the exact attached result with partial coverage
   await expect(dialog.getByRole('button', { name: 'Show more matches' })).toBeVisible()
   await expectNoSilentClipping(page, 'Finder at 390px')
   await page.screenshot({ path: testInfo.outputPath('finder-narrow.png') })
-  executionReads.length = 0
   // The first row is already the one Enter opens; no arrow key is needed.
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
@@ -111,7 +102,6 @@ test('root keyboard finder opens the exact attached result with partial coverage
   expect(
     backend.platformReads.findLast((entry) => entry.startsWith('/api/modules/planning/work-item?')),
   ).toContain(`data_scope_id=${attachedDataScopeId}`)
-  expect(executionReads).toEqual([])
 })
 
 test('native skip link focuses content and preserves the canonical route', async ({ page }) => {

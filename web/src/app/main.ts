@@ -14,10 +14,20 @@ import '@fontsource-variable/inter'
 
 import { router } from '@/app/router.ts'
 
+import { limitsPageAddress } from '@/shared/api/limitsPage.ts'
 import { i18n } from '@/shared/i18n/index'
 import { quietFocusAfterPress } from '@/shared/lib/pressFocus.ts'
 import '@/app/styles/index.css'
 
 quietFocusAfterPress()
 document.documentElement.lang = i18n.global.locale.value
-createApp(App).use(createPinia()).use(router).use(i18n).mount('#app')
+
+/** The limits page stands alone, with none of the workspace's shell or its streams around it. */
+async function mountLimits(mini: boolean) {
+  const { default: LimitsView } = await import('@/pages/analytics/LimitsView.vue')
+  createApp(LimitsView, { mini }).use(createPinia()).use(i18n).mount('#app')
+}
+
+const limits = limitsPageAddress(new URL(location.href))
+if (limits) void mountLimits(limits === 'mini')
+else createApp(App).use(createPinia()).use(router).use(i18n).mount('#app')

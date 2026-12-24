@@ -13,6 +13,8 @@ import { quotaAt } from '../fixtures/quota.ts'
 import { serveQuota } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { NOW } from './liveClock.ts'
+import { requireServed } from './servedContracts.ts'
+import { usageServed } from './servedUsage.ts'
 export { at, NOW } from './liveClock.ts'
 
 /** The browser double: the work it holds, which a test may change, and every query it was asked. */
@@ -25,6 +27,7 @@ export interface Double {
 
 /** Answers every usage read from the double's work as it stands when the read is asked. */
 export async function serveLive(page: Page, world: readonly TimedStretch[]): Promise<Double> {
+  requireServed(usageServed('the work given to serveLive()', world))
   const double: Double = { asked: [], world }
   await page.clock.setSystemTime(NOW)
   await installBackend(page)

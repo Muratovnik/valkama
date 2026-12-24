@@ -272,9 +272,11 @@ def _target(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> tuple[
         raise model.PlanningError("pass id, or space with source")
     named = model.text_field(arguments["space"], "space", limit=read_model.SPACE_REFERENCE_LIMIT)
     space = service.get_planning_space(conn, named)
-    return str(space["key"]), model.text_field(
-        arguments["source"], "source", limit=model.MAX_SOURCE
-    )
+    source = arguments["source"]
+    if isinstance(source, str):
+        # A link to a passage carries its words after the anchor, and they are not the source.
+        source = source.partition(":~:")[0]
+    return str(space["key"]), model.text_field(source, "source", limit=model.MAX_SOURCE)
 
 
 def get_plan_section(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:

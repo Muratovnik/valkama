@@ -6,7 +6,6 @@ import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import {
   attachedDataScopeId,
@@ -279,13 +278,6 @@ for (const width of [1440, 390]) {
 test('an attached same-key space stays readable but never reaches primary-only projections or writes', async ({
   page,
 }) => {
-  // On, so what keeps Execution off here is the attached store and not the default.
-  await enableExecutionTab(page)
-  const executionReads: string[] = []
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname
-    if (path.startsWith('/api/execution/')) executionReads.push(path)
-  })
   const { legacyRequests, platformReads } = await installBackend(page, {
     includeAttachedDuplicate: true,
   })
@@ -320,8 +312,6 @@ test('an attached same-key space stays readable but never reaches primary-only p
   // The state is read, not offered as a move, where nothing can be written.
   await expect(page.locator('.drawer .card-state')).toBeVisible()
   await expect(page.locator('.drawer').getByRole('combobox')).toHaveCount(0)
-  await expect(page.locator('.drawer').getByRole('tab', { name: /^Execution$/i })).toHaveCount(0)
-  expect(executionReads).toEqual([])
   await expect(page.locator('.drawer .discussion-form')).toHaveCount(0)
   await expect(
     page.locator('.drawer').getByRole('button', { name: 'Edit description' }),

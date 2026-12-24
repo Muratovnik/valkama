@@ -62,7 +62,8 @@ a Codex input with `agent_id` is a subagent's hook and gets no notice
 (see [when it is told](#when-it-is-told)). That is described in
 [Telling the agent what a person did](#telling-the-agent-what-a-person-did).
 `session-start` with `source` `resume` or `compact` may answer, for both
-clients, with [the resume note](#the-resume-note). `post-tool-use` of both
+clients, with [the resume note](#the-resume-note), and with any `source` with
+[what is overdue](#what-is-overdue). `post-tool-use` of both
 clients and `post-tool-use-failure` first take the [commits](#commits) the
 session's shell made, and answer with where each went. After a shell call that was
 one check, they also keep [its receipt](#check-receipts).
@@ -1240,7 +1241,7 @@ event and closing lines, and the agents' block has what remains. Each block
 keeps its heading and its closing lines, shows at least one event, what woke the
 session if anything did, and counts the ones it left out. A notice with no news from a person is the agents' block alone.
 
-**Folded past three notices.** One recipient hears another session's words on one
+<a id="folded-past-three-notices"></a>**Folded past three notices.** One recipient hears another session's words on one
 item in at most 3 notices an hour. After that, until an hour has passed since the
 first of them, each notice that has news of the item gives it one line instead,
 which names the item, counts the events and says who wrote them, an
@@ -1569,9 +1570,10 @@ condition and project root, what the lease expiry took from it since its last
 call, which items have a request waiting for its session's answer, and a last
 line saying that the note stands for that read.
 
-- **When.** Only when the input's `source` is `resume` or `compact`. `startup`,
+- **When.** When the input's `source` is `resume` or `compact`. `startup`,
   `clear` and `fork` open a session with a new id, which holds nothing, so they
-  print nothing, and so does an input without `source`. Claude Code adds the
+  print only [what is overdue](#what-is-overdue) in the space of the folder they
+  run in, and nothing when nothing is. Claude Code adds the
   note to the context before the first prompt; Codex adds it as developer
   context, and runs its `compact` start only for a root session.
 - **The answer.** One JSON object,
@@ -1659,6 +1661,30 @@ does not repeat the request's text: the list names it, and
 `get_work_item_request` reads it whole. Only the orchestrator gets it: the request asks the session, and a
 subagent's note has no such line. It is left out when nothing waits.
 
+### What is overdue
+
+```text
+Overdue in this space: MAIN-5 «2030-03-04: compare the runs» (due 2030-03-04) and 2 more.
+```
+
+The line names the open step whose day came longest ago and counts the others. It is
+the whole note, after `Valkama now: `, when the session holds, lost and has to answer
+nothing. The space is the one bound to the project whose root holds the input's `cwd`.
+A subagent does not get the line, and a note with no room for it leaves it out.
+
+A step counts when its text names a day that is today or earlier by the machine's
+clock, in one of these forms:
+
+- at the start, before a colon: `2030-03-04: …`, `04.03.2030: …`, `04.03: …`, and
+  `04.03 or later: …`;
+- anywhere after `not before`, `no earlier than`, `no later than`, `не раньше` or
+  `не позже`; after `by` or `due` only as `YYYY-MM-DD`.
+
+`DD.MM` is the first such day on or after the item was created. A day in any other
+place is a mention and is not read. Steps that are done, that somebody holds, or that
+belong to an item somebody holds, a closed one, or one put off itself or under
+something put off are left out.
+
 ### How long it is
 
 The note is at most 600 characters, and that bound holds by construction, not by
@@ -1675,11 +1701,12 @@ it is at most 48.
 
 ### When there is no note
 
-Beside a start with another `source`, there is no note when notices are
-[switched off](#switching-it-off) or the store is protected, when the store is
-missing, at another schema, or cannot be opened to read, and when the recipient
-holds nothing, lost nothing since its last call and, for an orchestrator, has no
-request waiting for its answer. The hook prints nothing then and exits 0.
+There is no note when notices are [switched off](#switching-it-off) or the store is
+protected, when the store is missing, at another schema, or cannot be opened to
+read, and when there is nothing to tell: nothing overdue and, after a resume or a
+compaction, nothing held, nothing lost since the last call and, for an
+orchestrator, no request waiting for its answer. The hook prints nothing then and
+exits 0.
 
 The note is a stage of its own: the lifecycle event of the start is recorded in
 every case, and a note that fails is reported on stderr and costs nothing else.
@@ -1778,7 +1805,13 @@ goes on afterwards, its next end or silence owes a new one.
 `transcripts.sweep(conn)`, run from a long-lived process, makes every owed copy
 whatever its size. A source that no longer exists ends the debt with a
 `transcript_archived` row whose `archive_path` is empty and whose `reason` is
-`source-missing`. If the copy for that end is already in place because the
+`source-missing`. There is one such row per loss: a later end of the same
+transcript adds none while there is still no file, and once the file is there the
+copy is owed again, also for a row written earlier. A Codex rollout that Codex
+compressed to `<name>.zst` is found beside its reported path, and its copy holds
+the decompressed bytes; a damaged one stays owed. A subagent that no event gave a
+type or a `subagent_start` is the client's internal run, which writes no
+transcript: its stop owes a copy only while such a file is there. If the copy for that end is already in place because the
 hook renamed it but could not append the row, and its content matches its name,
 the sweep records that file instead. A source that cannot be read stays owed.
 The start-up of `serve` and the MCP server starts the sweep after the spool
@@ -2027,11 +2060,14 @@ line per item in the order the items were first written:
 - the title on one line, cut to 80 characters with `…`, with its Markdown shown as
   written;
 - a dash and what was done, each thing a phrase that names the act, in this order
-  and joined by commas: `created`; `claimed`; `moved to` the state the item is in
-  now, when one of the calls moved it; `steps changed`, for a new list of steps;
+  and joined by commas: `created`; `split off another item`; `claimed`; `moved to` the state the item is in
+  now, when one of the calls moved it; `turned into another kind`;
+  `steps changed`, for a new list of steps; `steps removed or reworded:`,
   `steps ticked:` and `steps reopened:` with how many; `comment added`;
-  `question put to the owner`; `summary written`, for a
-  summary or a report; `links changed`; `labels changed`. The steps, links and
+  `question put to the owner`; `question answered`; `summary written`, for a
+  summary or a report; `links changed`; `labels changed`. An item with none of these
+  says what usually goes with them: `accepted`, `step claimed`, `hold released`,
+  `commits changed`, `question withdrawn`, `watch set`, `seen in triage`. The steps, links and
   labels an item is created with add nothing to `created`, and the move a claim
   makes by starting an item adds nothing to `claimed`. Only the calls made for
   the item count: a link another item's call ends here adds nothing. An item
@@ -2481,7 +2517,7 @@ repository can turn one off for itself with
 
 `valkama git-hook run <event>` prints nothing and always exits 0: a `post-*`
 event cannot change what Git did, and anything printed would show in every
-commit. Its own Git calls share five seconds. It:
+commit. Its own Git calls share fifteen seconds. It:
 
 1. reads the sessions from the environment: `CLAUDE_CODE_SESSION_ID` for Claude
    Code; `CODEX_SESSION_ID`, or else `CODEX_THREAD_ID`, for Codex, with
@@ -2541,7 +2577,10 @@ A `post-rewrite` record carries `amend` or `rebase` in `rewrite` and its pairs
 in `rewritten`, each `{"from": "<40 hex>", "to": "<40 hex>"}`; for the other
 events they are `null` and empty. `root` is the main checkout and `worktree` the
 work tree committed in; `branch` is `null` on a detached HEAD. A record of an
-earlier release has neither `worktree` nor `branch`. `agent`, absent until then, is
+earlier release has neither `worktree` nor `branch`. A commit made now that holds
+nothing written for it carries `"derived": true`, and any other no such field: a
+merge that changes nothing itself (`git show --remerge-diff`, Git 2.35 or later),
+and a commit of files the repository marks `linguist-generated` alone. `agent`, absent until then, is
 the subagent that left the record to its session's conversation (below).
 
 It is named `<session key>--<nanoseconds>-<16 hex>.json`, the key being the one
@@ -2579,11 +2618,14 @@ takes:
   made a commit when its output names it as `git commit` prints it,
   `[<branch> <hash>]`, or when its command runs `git commit`, `merge`,
   `cherry-pick`, `revert`, `rebase` or `pull` in the record's work tree, read
-  from the input's `cwd` and the command's `cd` and `git -C`.
+  from the input's `cwd` and the command's `cd` and `git -C`, with the variables
+  the command sets. A shell script the command runs (`.sh`, `.bash`, `.ps1`) is
+  read from its file, up to three scripts deep; a here-document is no command
+  unless a shell is fed it.
 - **The session's own conversation**, an input without `agent_id`, on any call of
   either client: the records a subagent left to it, at once, and the records of
   its session that no hook took for eleven minutes, a background command's or
-  those of a script that commits without a word. A Claude Code record written
+  those of a program that commits without a word. A Claude Code record written
   while a shell call of the conversation ran, with nothing that shows who made it,
   is that call's when the session had no subagent at work then, and waits
   otherwise.
@@ -2631,7 +2673,7 @@ live claim or an open step, for the maker alone: a subagent's commit never goes 
 a task its session's conversation or another subagent holds, nor the
 conversation's to a subagent's. When the maker holds
 
-1. one task: the commit goes to it;
+1. one task: the commit goes to it, unless its branch is another holder's (below);
 2. several: it goes to the one the earlier commits of its branch are on, when they
    are all on that one task, and the answer says so. Those are the commits the
    branch's log names as made on it: not the commit it was created at, nor what a
@@ -2650,6 +2692,15 @@ conversation's to a subagent's. When the maker holds
    period does not hide an older one within its own. Entering review ends the
    claim, so a commit made just after it would otherwise find no task. Otherwise
    the commit goes nowhere and stays among the commits on no card.
+
+A branch is another holder's when its earlier commits, read as in 2, are on tasks
+and the maker never took any of them, nor a step of one: a conversation finishes its
+agent's work there. The commit then goes to none of the maker's own tasks, and the
+answer names both sides. A maker that goes on from one task of its own to the next
+on the same branch is asked nothing.
+
+Nobody is asked about a `derived` commit. It goes to the task the rules find, and
+otherwise stays among the commits on no card without a line.
 
 A subagent whose commit would go nowhere because it holds no task is told nothing.
 The record stays, with the agent's id in `agent`, and the next hook of the
@@ -2703,13 +2754,16 @@ five at most and then one that counts the rest:
 | to the task its branch is on | `Valkama attached your commit <repo> <short> "<subject>" to <REF>, as the earlier commits of branch <branch>. If it belongs elsewhere, move it with the commits group of apply_work_item_changes.` |
 | to a task closed lately | `Valkama attached your commit <repo> <short> "<subject>" to <REF>, which you closed <n> min ago. If it belongs elsewhere, move it with the commits group of apply_work_item_changes.` |
 | several tasks fit, or none | `Your commit <repo> <short> "<subject>" fits <REF1> and <REF2>, which you hold. Attach it to the right one: apply_work_item_changes {"id": "<REF>", "commits": [{"repository": "<repo>", "hash": "<short>"}]}.` |
+| the branch is another holder's | `Your commit <repo> <short> "<subject>" is on branch <branch>, whose earlier commits are on <REF1>, while you hold <REF2>. Attach it to the right one: …` |
 | no task | `Your commit <repo> <short> "<subject>" is on no card: you hold no task it fits. Claim the task before the work; to attach this commit, use the commits group of apply_work_item_changes on its card.` |
 | a subagent's, which holds no task | `Commit <repo> <short> "<subject>" by your agent <agent id> is on no card: it holds no task. To attach it, use the commits group of apply_work_item_changes on its card.` |
 | of a maker not known | `Commit <repo> <short> "<subject>" of your session fits <REF1> and <REF2>, which your session holds. Attach it to the right one: …` |
 | rewritten, its attachments moved | `Valkama moved the links of <repo> <old> to the rewritten commit <short>.` |
 | past five | `And <n> more commits: see the cards.` |
 
-`<repo>` is the project id, `<short>` the first nine digits of the hash, `<old>`
+A line names five tasks at most and counts the rest (`<REF1>, … and 7 more`): first
+those the branch's commits are on, then those of the subagents that committed on the
+branch or last in the project. `<repo>` is the project id, `<short>` the first nine digits of the hash, `<old>`
 those of the commit a rewrite replaced, and
 `<subject>` the subject, cut to 72 characters. On `post-tool-use` a notice, when
 there is one, follows the lines in the same `additionalContext`, after an empty

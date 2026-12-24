@@ -18,6 +18,8 @@ import type { BackendOptions } from './backend.ts'
 import { requireBackend } from './browserDoubles.ts'
 import { globalScope, spaceRef, workItem, workItemRef } from './planningFixtures.ts'
 import { NOW, WORLD } from './served/analyticsWorld.ts'
+import { requireServed } from './servedContracts.ts'
+import { usageServed } from './servedUsage.ts'
 export {
   LONG_FIGURES,
   LONG_TAIL,
@@ -61,6 +63,8 @@ const weekBefore = (query: URLSearchParams) => query.get('from')?.includes('T') 
  * second handler on its way up, as a press on a day's coloured stack does on its way to the day.
  * Nothing here needs the moment held: a run takes seconds of a Wednesday afternoon.
  *
+ * Work the page would refuse is refused here, before the page opens (`requireServed`).
+ *
  * `backend` is what the rest of the app's double answers, a task's card among it; the double is
  * returned, so a run can read what the page wrote to it.
  */
@@ -70,6 +74,7 @@ export async function serve(
   failWeekBefore = false,
   { quota = quotaAt(NOW), ...backend }: BackendOptions & { quota?: Quota } = {},
 ) {
+  if (typeof answer !== 'string') requireServed(usageServed('the work given to serve()', answer))
   await page.clock.setSystemTime(NOW)
   // The quota snapshot and the names directory describe one store. An explicit directory
   // can still model a later rename or clear, even when it is empty.
@@ -138,9 +143,18 @@ export async function serveTask(page: Page) {
 /**
  * Answers the quota read with `quota`, or fails it. A later call stands over an earlier one, so a
  * test that served the page can give the quota another answer. Of the windows before each window
- * (`earlier`) it gives those after the period's start the read asks for, as the server does.
+ * (`earlier`) it gives those after the period's start the read asks for, as the server does. A
+ * quota the page would refuse is refused here.
  */
 export async function serveQuota(page: Page, quota: Quota | 'failed') {
+  if (quota !== 'failed')
+    requireServed([
+      {
+        name: 'the quota given to serveQuota()',
+        url: '/api/analytics/quota',
+        body: quotaAnswer(quota),
+      },
+    ])
   await page.route('**/api/analytics/quota?*', async (route) => {
     if (quota === 'failed') {
       await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })

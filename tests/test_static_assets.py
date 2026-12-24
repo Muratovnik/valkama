@@ -306,7 +306,14 @@ class StaticAssetTests(unittest.TestCase):
                             request(f"/modules/{module_id}/{scope}"),
                         )
             # The page of one document: what it names is read and refused by its own route.
-            for path in ("/doc", "/doc?project=demo&path=docs%2Fplan.md", "/doc?path=..%2Fa.md"):
+            # The limits page is one of its own as well.
+            for path in (
+                "/doc",
+                "/doc?project=demo&path=docs%2Fplan.md",
+                "/doc?path=..%2Fa.md",
+                "/limits",
+                "/limits?mini",
+            ):
                 with self.subTest(path=path):
                     self.assertEqual(
                         (200, "text/html; charset=utf-8", b"<html>shell</html>"), request(path)

@@ -32,10 +32,6 @@ export const workItemAgentMessages = {
     agents: {
       tab: 'Agents {count}',
       usageTab: 'Analytics',
-      stopUnknown:
-        'The stop request has no confirmed result. Check the status before trying again.',
-      stopPending: 'The process ended. The attempt record is still being updated.',
-      checkStatus: 'Check status',
       treeSessions: 'Agents on subtasks',
       treeRuns: 'Agents in this work tree',
       type: 'Type: {type}',
@@ -85,10 +81,6 @@ export const workItemAgentMessages = {
     agents: {
       tab: 'Агенты {count}',
       usageTab: 'Аналитика',
-      stopUnknown:
-        'Ответ на запрос остановки не получен. Проверьте статус перед повторной попыткой.',
-      stopPending: 'Процесс завершился. Запись о попытке ещё обновляется.',
-      checkStatus: 'Проверить статус',
       treeSessions: 'Агенты подзадач',
       treeRuns: 'Агенты задачи и подзадач',
       type: 'Тип: {type}',

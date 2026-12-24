@@ -1,6 +1,7 @@
 /* The copy of the Settings page itself; its groups with their own file keep their words there. */
 
 import { accountAliasMessages } from '@/shared/i18n/accountAliasMessages.ts'
+import { backgroundMessages } from '@/shared/i18n/backgroundMessages.ts'
 import { kindColorMessages } from '@/shared/i18n/kindColorMessages.ts'
 import { modelPriceMessages } from '@/shared/i18n/modelPriceMessages.ts'
 import { participationMessages } from '@/shared/i18n/participationMessages.ts'
@@ -26,15 +27,8 @@ export const settingsMessages = {
         client: 'This browser or app',
         installation: 'This Valkama installation',
       },
-      system: 'System',
       languageHint:
         'Changes the interface in this browser or app and the language of future Windows notifications for all Valkama windows.',
-      executionTab: {
-        label: 'Execution tab on a card',
-        hint: 'Start agents from this tab. Hiding it leaves running agents active.',
-        on: 'On',
-        off: 'Off',
-      },
       agentProgress: {
         label: 'Subagent tool activity',
         hint: 'Show recent tool names and descriptions from local journals on a card’s Agents tab and in the list of a conversation’s agents. Descriptions can contain private information.',
@@ -56,12 +50,12 @@ export const settingsMessages = {
         loadFailed: 'Could not read the quota settings.',
         saveFailed: 'Not saved: {reason}',
       },
+      background: backgroundMessages.en,
       kindColors: kindColorMessages.en,
       accountAliases: accountAliasMessages.en,
       prices: modelPriceMessages.en,
       scoped: scopedSettingMessages.en,
       participation: participationMessages.en,
-      searchOptions: 'Search options',
       noOptions: 'No matching options',
       diagnostics: {
         needsAttention: 'Needs attention',
@@ -91,15 +85,8 @@ export const settingsMessages = {
         client: 'Этот браузер или приложение',
         installation: 'Эта установка Valkama',
       },
-      system: 'Система',
       languageHint:
         'Меняет язык интерфейса в этом браузере или приложении. Для новых оповещений Windows язык общий у всех окон Valkama.',
-      executionTab: {
-        label: 'Вкладка «Исполнение» в карточке',
-        hint: 'Позволяет запускать агента из задачи. Если скрыть вкладку, запущенные агенты продолжат работу.',
-        on: 'Включена',
-        off: 'Выключена',
-      },
       agentProgress: {
         label: 'Действия субагентов',
         hint: 'Показывать на вкладке «Агенты» карточки и в списке агентов беседы названия и описания последних вызовов из локальных журналов. Описания могут содержать личные данные.',
@@ -121,12 +108,12 @@ export const settingsMessages = {
         loadFailed: 'Не удалось прочитать настройки квоты.',
         saveFailed: 'Не сохранено: {reason}',
       },
+      background: backgroundMessages.ru,
       kindColors: kindColorMessages.ru,
       accountAliases: accountAliasMessages.ru,
       prices: modelPriceMessages.ru,
       scoped: scopedSettingMessages.ru,
       participation: participationMessages.ru,
-      searchOptions: 'Поиск по вариантам',
       noOptions: 'Подходящих вариантов нет',
       diagnostics: {
         needsAttention: 'Требует внимания',

@@ -57,6 +57,10 @@ holds, such as the second record a client writes of one notice or a notice about
 run's task, changes nothing. A Codex rollout says nothing of background work, so there
 every pause keeps its class.
 
+A turn's end that says itself how long the turn ran, because its records' stamps do not
+(`Step.told`), makes all of that time work: the records inside it are at its start, so what
+of it was a wait cannot be told, and it counts as `estimated`.
+
 Time only moves forward. A record older than the newest one seen moves nothing, and one
 over `LATE_SECONDS` older changes no state either: a resume writes old records again
 under their old time, and every one of those was over a minute behind. Of 270,000
@@ -263,16 +267,16 @@ class Clock:
             self._to(at, self._tools_class(()))
             self.asking = True
 
-    def _to(self, at: float, klass: str) -> None:
+    def _to(self, at: float, klass: str, *, told: bool = False) -> None:
         self.served = None
         start = self.high
         if start is not None and at > start:
-            self._span(start, at, klass)
+            self._span(start, at, klass, told=told)
             self.high = at
         self.ledger.reach(at)
 
-    def _span(self, start: float, end: float, klass: str) -> None:
-        parts, dark = self.coverage.split(start, end)
+    def _span(self, start: float, end: float, klass: str, *, told: bool = False) -> None:
+        parts, dark = self.coverage.split(start, end, told=told)
         if klass == WORK:
             for part_start, part_end, quality in parts:
                 self.ledger.work(part_start, part_end, quality)
@@ -456,6 +460,8 @@ class Clock:
             self._to(step.at, klass)
         elif self.phase == _IDLE or self._came_back(step.at):
             self._input(step, HUMAN)
+        elif step.told:
+            self._to(step.at, WORK, told=True)
         elif step.synthetic:
             self._to(step.at, EXTERNAL)
         elif self.phase == _FINISHING:

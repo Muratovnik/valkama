@@ -21,8 +21,13 @@ export function provideDraftSpace(space: () => string) {
   provide(SPACE, space)
 }
 
-export function useTabDraft(item: () => string, field: 'description' | 'reply' | 'answer') {
-  const scope = inject(SPACE, () => '')
+/** The space the card's drafts are kept under; empty where nothing can be written. */
+export const useDraftSpace = () => inject(SPACE, () => '')
+
+type DraftField = 'answer' | 'comment' | 'description' | 'outcome' | 'reply'
+
+export function useTabDraft(item: () => string, field: DraftField) {
+  const scope = useDraftSpace()
   const key = () =>
     scope() && item() ? `valkama:draft:1:${JSON.stringify([scope(), item(), field])}` : ''
 

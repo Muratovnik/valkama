@@ -19,11 +19,6 @@ vi.mock('@/shared/api/planningChainApi.ts', async () => {
   return noChainModule()
 })
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
@@ -320,8 +315,7 @@ describe('manual inspector transitions', () => {
     await flushPromises()
     await getButton(wrapper, 'Write the outcome').trigger('click')
     await flushPromises()
-    await wrapper.get('textarea[aria-label="What was done"]').setValue('Shipped')
-    await wrapper.get('textarea[aria-label="What comes next"]').setValue('Watch it')
+    await wrapper.get('textarea[aria-label="Task outcome"]').setValue('Shipped')
     await wrapper.get('.closing-form').trigger('submit')
     await flushPromises()
     expect(transitions(writes).map(({ body }) => body)).toEqual([

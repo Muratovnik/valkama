@@ -3,6 +3,7 @@
  * What an item stands in relation to, each other item once: the direct links by relation, then
  * the work further along the chain (the slot, `InspectorChain`), which leaves out what the links
  * already name. A goal or a stage is read for the work inside it, so there the chain comes first.
+ * Over all of it stands the item's place in the plan (the `place` slot, `InspectorPlace`).
  *
  * How the whole of it hangs together is the board's graph to draw, one press away.
  */
@@ -180,6 +181,7 @@ async function remove(link: Link) {
     class="relations"
     data-focus-return-section
   >
+    <slot name="place" />
     <slot v-if="container" />
     <section class="relation-section">
       <SectionHeader

@@ -4,7 +4,7 @@
  * unit fixture's long one filed in it; and `serve`, which answers for them.
  */
 import { expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
@@ -117,17 +117,19 @@ export async function openChainCard(page: Page, view?: 'graph') {
 }
 
 /**
- * Turns a goal's section, from the keys, to the work found from its contents: the branch map.
+ * Turns a goal's section, from the keys, to its work with what was found on the way.
  * The choice is found by its name in either language.
  */
 export async function withDiscoveries(page: Page) {
   const section = page.locator('.drawer section.chain')
-  await section.getByRole('radio', { name: /^(?:With discoveries|С находками)$/u }).press('Space')
-  await expect(section.locator('.branch-map')).toBeVisible()
+  const choice = section.getByRole('radio', { name: /^(?:With discoveries|С находками)$/u })
+  await choice.press('Space')
+  await expect(choice).toBeChecked()
+  await expect(section.getByRole('treegrid')).toBeVisible()
   return section
 }
 
-/** The chain section of a goal's card (`asGoal`) with its discoveries: the branch map leads it. */
+/** The chain section of a goal's card (`asGoal`) with its discoveries. */
 export async function openGoalChain(page: Page) {
   await openChainCard(page)
   return withDiscoveries(page)
@@ -177,17 +179,6 @@ export async function rootFramed(page: Page): Promise<boolean> {
       root.bottom <= field.bottom,
     )
   })
-}
-
-/** Along the map's raised runs until the tip names a task under way. */
-export async function pointAtWorkUnderWay(page: Page, section: Locator, word: Locator) {
-  for (const run of await section.locator('.branch-map-run.raised').all()) {
-    const box = await run.boundingBox()
-    if (!box) continue
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await new Promise((done) => setTimeout(done, 100))
-    if (await word.count()) return
-  }
 }
 
 /** A chain whose every member is under `title`, so whichever the pointer lands on says it. */

@@ -1496,7 +1496,7 @@ _BACK_TO_WORK = frozenset({"triage", "ready", "active"})
 
 def returned_by_move(
     conn: sqlite3.Connection, reference: str, state: str, reason: str, author: str | None
-) -> None:
+) -> str:
     """Answer the item's live question of review as a return, where a person's move is one.
 
     A person returns work by answering the question, or by moving the item back to open
@@ -1505,25 +1505,41 @@ def returned_by_move(
     the note, in the write of the move the caller makes next, and with no reason it is
     refused as the answer is. Any other move, and one of work whose review asks nothing,
     leaves the question to `service.transition_work_item`.
+
+    The reason may carry remarks on lines, as the answer's note does: the note keeps them
+    whole, and what is left is the reason the move records, which this returns. Remarks with
+    no question of review to answer are refused, since nothing else would keep them.
     """
 
     if not calls.by_person():
-        return
+        return reason
     item = read_model.item_row(conn, reference)
     if read_model.state_by_id(conn, str(item["state_id"]))["category"] != "review":
-        return
+        return _without_remarks(reason)
     if states.resolve(conn, str(item["workflow_id"]), state)["category"] not in _BACK_TO_WORK:
-        return
+        return _without_remarks(reason)
     asked = questions.latest_asked(conn, str(item["work_item_id"]), "review")
     at = request_model.now()
     if asked is None or asked["status"] != "pending" or _expired(conn, asked, at):
-        return
+        return _without_remarks(reason)
     note = _note(reason) if reason.strip() else ""
-    if not note:
+    if not any(request_model.split_review_note(note)):
         raise model.PlanningError(f"[purpose] {_WHAT_TO_FIX}: give it as the move's reason")
     answers = {request_model.REVIEW_ANSWER: request_model.REVIEW_RETURN}
     stored = request_model.stored_answers(answers, note)
     _close(conn, asked, "answered", stored, answered_by=model.actor(author), author=author, at=at)
+    return request_model.review_summary(note)
+
+
+def _without_remarks(reason: str) -> str:
+    """The reason of a move that answers no review, refused where it carries remarks on lines."""
+
+    if request_model.split_review_note(reason)[1]:
+        raise model.PlanningError(
+            "[purpose] remarks on lines go only with a return from review, and no question of"
+            " review waits here: write them in a comment"
+        )
+    return reason
 
 
 @dataclass(frozen=True)
@@ -1763,7 +1779,7 @@ def _drop(
     `reason`, or else the note when it fits."""
 
     reference = read_model.reference(conn, item)
-    said = model.summary(item["summary"], required=False)
+    said = model.stored_summary(item["summary"])
     kept = "" if said is None else str(said.get("done") or "").strip()
     summary = {"done": kept or done, "next": then}
     if note:
