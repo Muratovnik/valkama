@@ -26,6 +26,7 @@ import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
+import { limitsMessages } from '@/shared/i18n/limitsMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
@@ -136,6 +137,7 @@ export const ru = {
   doctorView: doctorViewMessages.ru,
   transcript: transcriptMessages.ru,
   open: openMessages.ru.open,
+  limits: limitsMessages.ru,
   time: timeMessages.ru.time,
   tree: treeRowMessages.ru.tree,
   checklistComment: checklistCommentMessages.ru.checklistComment,

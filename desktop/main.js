@@ -10,12 +10,13 @@
 // server is found or started behind it, and the same window then shows
 // Valkama, or the failure and its remedy.
 
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = require('electron')
+const electron = require('electron')
 const { spawn } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { readFileSync, statSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { raiseSign, signPath } = require('./icon_sign')
 const {
   LAUNCHER_COMMAND_NAME,
   LAUNCHER_MANIFEST_NAME,
@@ -34,6 +35,7 @@ const {
   refusesLaunch,
   saysItListens,
 } = require('./open_path')
+const { createLimitsWindows } = require('./limits_windows')
 const { claudeLiveness } = require('./live_sessions')
 const { readListener } = require('./listener_request')
 const { discoverSupportedOpeners } = require('./opener_catalog')
@@ -44,11 +46,20 @@ const {
   verifyStartedOwnership,
   watchEnsure,
 } = require('./server_startup')
-const { readPreferences, rememberPreferences } = require('./preferences')
+const {
+  askedSwitches,
+  iconSwitches,
+  keepPreferences,
+  readPreferences,
+  rememberPreferences,
+} = require('./preferences')
 const { openSessionRequest } = require('./session_opener')
 const { createStartupLog } = require('./startup_log')
 const { resolveLocale, startupAction, startupPageUrl, startupView } = require('./startup_page')
+const { showTrayIcon } = require('./tray_icon')
 const { guardWindow } = require('./window_policy')
+
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = electron
 
 const PORT = configuredPort(process.env)
 const HOST = '127.0.0.1'
@@ -118,6 +129,14 @@ let uiLoadedOnce = false
 let requestedPath = openPathFromArgv(process.argv)
 /** Only this attempt may consume its route or replace the starting page. */
 let activeLoad = null
+/** The word a listener that collects all day starts the app with: its icon and no window. */
+const ICON_ONLY = '--tray'
+/** The app's icon by the clock while it stands (`tray_icon.js`), or null. */
+let trayIcon = null
+/** Brings the window up, or opens it; set once this launch was accepted. */
+let showWindow = null
+/** Whether the app is ending: its windows then close for that alone. */
+let quitting = false
 /** Whether the window holds Valkama rather than the starting page. */
 let showingValkama = false
 /** Whether the page now in the window said it takes routes over the bridge. */
@@ -271,6 +290,129 @@ ipcMain.on('valkama:preferences', (event, reported) => {
   }
 })
 
+/** What the main window and a document's own window have alike. */
+const EVERY_WINDOW = {
+  // The window is the chrome the workspace panel lies on, so this is
+  // `--color-navigation` rather than `--color-canvas`: the frame paints before the shell
+  // does, and the first thing drawn should be the ground it keeps.
+  backgroundColor: '#030405', // --color-navigation
+  autoHideMenuBar: true,
+  // Packaged, `__dirname` is inside app.asar and the repository's
+  // `windows/` is not shipped, so this path named nothing and the window
+  // fell back to the icon electron-builder embeds in Valkama.exe from the
+  // same file (`build.win.icon`). Only a run from source needs it: there
+  // the executable is electron.exe, which carries Electron's own icon.
+  icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'windows', 'valkama.ico'),
+  webPreferences: {
+    contextIsolation: true,
+    nodeIntegration: false,
+    sandbox: true,
+    preload: path.join(__dirname, 'preload.js'),
+  },
+}
+
+/** What the listener says of the quota at a glance, or null when it gives no answer. */
+async function readQuotaGlance() {
+  const offset = -new Date().getTimezoneOffset()
+  const { status, body } = await readListener(
+    { host: HOST, port: PORT, path: `/api/analytics/quota/glance?utc_offset=${offset}` },
+    15000,
+  )
+  if (status !== 200) return null
+  // A small window whose page could not be shown before gets another try now.
+  settleMini()
+  return parseJsonObject(body)?.quota_glance ?? null
+}
+
+const switches = () => iconSwitches(readPreferences(preferencesFile()))
+
+/** The limits' own windows: the panel at the icon, and the small one over the others. */
+const limits = createLimitsWindows({
+  electron,
+  appUrl: URL,
+  windowOptions: EVERY_WINDOW,
+  log,
+  openRoute: (route) => {
+    limits.closePanel()
+    openHere(route)
+  },
+  // The app's window finds or starts the server, and says what is wrong when it cannot.
+  failed: (address) => {
+    if (address === 'limits') showWindow?.()
+  },
+  readPlace: () => readPreferences(preferencesFile()).miniPlace,
+  keepPlace: (miniPlace) => keepPreferences(preferencesFile(), { miniPlace }),
+})
+
+ipcMain.on('valkama:limits-height', (event, height) => {
+  if (isValkamaSender(event)) limits.takeHeight(event.sender, height)
+})
+
+/** The small window stands while its switch is on and the icon, whose menu closes it, is up. */
+function settleMini() {
+  limits.settleMini(Boolean(trayIcon) && switches().mini)
+}
+
+/** Put the icon by the clock up or take it away, as the preference says now. */
+async function settleTrayIcon() {
+  const { tray } = switches()
+  if (tray === Boolean(trayIcon)) {
+    settleMini()
+    return
+  }
+  if (!tray) {
+    const leaving = trayIcon
+    trayIcon = null
+    limits.closeAll()
+    await leaving.takeDown()
+    log('icon-down')
+    return
+  }
+  trayIcon = showTrayIcon({
+    electron,
+    locale: startupLocale,
+    readGlance: readQuotaGlance,
+    sign: raiseSign({ path: signPath(process.env), log }),
+    isMini: () => switches().mini,
+    actions: {
+      toggleLimits: limits.togglePanel,
+      openLimits: limits.openPanel,
+      mini: () => void changeIconSwitches({ mini: !switches().mini }),
+      open: () => showWindow?.(),
+      remove: () => void changeIconSwitches({ tray: false }),
+      quit: () => void quitWithIcon(),
+    },
+  })
+  log('icon-up')
+  settleMini()
+}
+
+async function changeIconSwitches(asked) {
+  keepPreferences(preferencesFile(), asked)
+  await settleTrayIcon()
+  if (!trayIcon && !mainWindow) app.quit()
+}
+
+/** Quit for good: whoever watches the icon is told first, or it would be started again. */
+async function quitWithIcon() {
+  const leaving = trayIcon
+  trayIcon = null
+  limits.closeAll()
+  await leaving?.takeDown()
+  app.quit()
+}
+
+ipcMain.handle('valkama:icon-switches', (event) =>
+  isValkamaSender(event) ? switches() : null,
+)
+
+ipcMain.handle('valkama:change-icon-switches', async (event, asked) => {
+  const change = askedSwitches(asked)
+  if (!isValkamaSender(event) || !change) return null
+  await changeIconSwitches(change)
+  return switches()
+})
+
 /**
  * Offer what a right click can do where it landed, in the language the page speaks.
  *
@@ -404,6 +546,18 @@ function openRequestedPath() {
   }
 }
 
+/** Bring the window up and, when the caller names a route, take it there. */
+function openHere(route) {
+  if (route) requestedPath = route
+  const open = Boolean(mainWindow)
+  showWindow()
+  if (!open) return
+  // A restart from the tray may have repaired an earlier failure. Never
+  // reload a live workspace just because the tray brought it forward.
+  if (offeredActions.length) void startValkama()
+  else if (route) openRequestedPath()
+}
+
 /** Find or start the server, then show Valkama or say why it cannot be shown. */
 function startValkama({ allowRestart = false, expectedOwner = null } = {}) {
   if (starting) return starting
@@ -468,25 +622,11 @@ function raiseWindow() {
   mainWindow.setAlwaysOnTop(false)
 }
 
-/** What the main window and a document's own window have alike. */
-const EVERY_WINDOW = {
-  // The window is the chrome the workspace panel lies on, so this is
-  // `--color-navigation` rather than `--color-canvas`: the frame paints before the shell
-  // does, and the first thing drawn should be the ground it keeps.
-  backgroundColor: '#030405', // --color-navigation
-  autoHideMenuBar: true,
-  // Packaged, `__dirname` is inside app.asar and the repository's
-  // `windows/` is not shipped, so this path named nothing and the window
-  // fell back to the icon electron-builder embeds in Valkama.exe from the
-  // same file (`build.win.icon`). Only a run from source needs it: there
-  // the executable is electron.exe, which carries Electron's own icon.
-  icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'windows', 'valkama.ico'),
-  webPreferences: {
-    contextIsolation: true,
-    nodeIntegration: false,
-    sandbox: true,
-    preload: path.join(__dirname, 'preload.js'),
-  },
+/** Say once that the app is still there, by its icon, after its window closed. */
+function hintAtIcon() {
+  if (readPreferences(preferencesFile()).trayHinted) return
+  keepPreferences(preferencesFile(), { trayHinted: true })
+  trayIcon.hint()
 }
 
 function createWindow() {
@@ -529,6 +669,8 @@ function createWindow() {
     showingValkama = false
     pageListens = false
     mainWindow = null
+    // Not `window-all-closed`: the limits' small window may still stand.
+    if (trayIcon && !quitting) hintAtIcon()
   })
   void startValkama()
 }
@@ -575,6 +717,15 @@ if (refusesLaunch(process.argv)) {
     })
   })
 
+  showWindow = () => {
+    if (mainWindow) {
+      raiseWindow()
+      return
+    }
+    focusWhenCreated = true
+    if (app.isReady()) createWindow()
+  }
+
   app.on('second-instance', (_event, argv, _cwd, additionalData) => {
     // The window exists from app-ready on, so a click during startup lands
     // here and brings the starting window forward instead of being lost.
@@ -589,36 +740,35 @@ if (refusesLaunch(process.argv)) {
       void openOtherPort(port, requested)
       return
     }
+    if (argv.includes(ICON_ONLY)) return // the icon is this instance's own to show
     log('second-instance', { window: Boolean(mainWindow), path: requested })
-    if (requested) requestedPath = requested
-    if (!mainWindow) {
-      focusWhenCreated = true
-      if (app.isReady()) createWindow()
-      return
-    }
-    raiseWindow()
-    // A restart from the tray may have repaired an earlier failure. Never
-    // reload a live workspace just because the tray brought it forward.
-    if (offeredActions.length) void startValkama()
-    else if (requested) openRequestedPath()
+    openHere(requested)
   })
 
   app.whenReady().then(() => {
     log('app-ready', { path: requestedPath })
     Menu.setApplicationMenu(null)
-    if (!mainWindow) createWindow()
+    const iconOnly = process.argv.includes(ICON_ONLY)
+    if (!iconOnly && !mainWindow) createWindow()
+    void settleTrayIcon()
+      .catch((error) => log('icon-failed', { error: error.message }))
+      .then(() => {
+        // Started for an icon that was switched off meanwhile, or could not be shown.
+        if (iconOnly && !trayIcon && !mainWindow) app.quit()
+      })
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (!mainWindow) createWindow()
     })
   })
 
   app.on('window-all-closed', () => {
-    app.quit()
+    if (!trayIcon) app.quit()
   })
 
   // Leave a server that was already running alone: the session hook and the
   // agents share it, and closing the window must not take the server down.
   app.on('before-quit', () => {
+    quitting = true
     for (const child of serverProcesses) {
       if (child.exitCode === null && child.signalCode === null && Number.isInteger(child.pid) && !child.killed) {
         child.kill()

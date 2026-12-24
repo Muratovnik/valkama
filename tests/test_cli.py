@@ -646,7 +646,7 @@ class RoutingTests(CliTestCase):
             self.assertRaises(SystemExit) as stopped,
         ):
             self.invoke("serve", "--on-demand", "--port", "9000", "--development-origin", origin)
-        run.assert_called_once_with(9000, development_origin=origin)
+        run.assert_called_once_with(9000, development_origin=origin, collect=False)
         self.assertEqual(7, stopped.exception.code)
 
     def test_serve_passes_the_port_it_was_given(self) -> None:

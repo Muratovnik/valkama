@@ -280,6 +280,35 @@ class AutostartTests(OnDemandCase):
             self.enable()
         self.assertIsNone(self.run_key.command)
 
+    def test_collecting_stays_through_an_install_and_goes_when_switched_off(self) -> None:
+        installed = self.install()
+        lazy = self.expected_command(installed)
+        self.enable()
+        self.assertFalse(self.status()["collect"])
+
+        self.enable(collect=True)
+        self.assertEqual(lazy.replace("--on-demand", "--on-demand --collect"), self.run_key.command)
+        self.assertEqual(("enabled", True), (self.status()["state"], self.status()["collect"]))
+        self.enable()
+        self.assertTrue(self.status()["collect"], "an enable that says nothing keeps the mode")
+
+        self.spawned.clear()
+        self.install()
+        self.assertEqual(("enabled", True), (self.status()["state"], self.status()["collect"]))
+        self.assertIn("--collect", self.spawned[0], "the listener that replaces it collects too")
+
+        self.enable(collect=False)
+        self.assertEqual(lazy, self.run_key.command, "the entry is what it was before")
+
+    def test_a_listener_for_another_port_does_not_collect(self) -> None:
+        self.install()
+        self.enable(collect=True)
+        self.spawned.clear()
+        launcher.start_on_demand_listener(
+            self.directory, PORT + 1, platform_name="nt", effects=self.effects()
+        )
+        self.assertNotIn("--collect", self.spawned[0])
+
     def test_a_value_of_this_launcher_that_drifted_reads_as_stale(self) -> None:
         installed = self.install()
         self.enable()
@@ -1094,7 +1123,11 @@ class CommandLineTests(unittest.TestCase):
         )
         self.run_command(
             "enable_autostart", "enable", "--directory", "d", "--port", "8673", "--force"
-        ).assert_called_once_with("d", port=8673, force=True)
+        ).assert_called_once_with("d", port=8673, force=True, collect=None)
+        for word, collect in (("--collect", True), ("--no-collect", False)):
+            self.run_command("enable_autostart", "enable", word).assert_called_once_with(
+                None, port=None, force=False, collect=collect
+            )
         self.run_command("disable_autostart", "disable").assert_called_once_with(None, force=False)
 
     def test_serve_on_demand_runs_the_holder_and_not_the_server(self) -> None:
@@ -1104,7 +1137,7 @@ class CommandLineTests(unittest.TestCase):
             self.assertRaises(SystemExit),
         ):
             cli.main(["serve", "--on-demand", "--port", "8673"])
-        run.assert_called_once_with(8673, development_origin=None)
+        run.assert_called_once_with(8673, development_origin=None, collect=False)
         serve.assert_not_called()
 
 
