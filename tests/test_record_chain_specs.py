@@ -109,6 +109,36 @@ class SpecTests(SuiteCase):
         self.assertIn(f"{TWO}, which reaches web/tests/browser/frames.ts", said)
         self.assertEqual(run_record.PASSED, self.judged(self.targeted("frames", [TWO]), full)[0])
 
+    def test_what_the_harness_page_loads_needs_again_the_specs_that_open_it(self) -> None:
+        # The configuration waits for the page's address, one spec opens it and a helper does it
+        # for another.
+        page = "/tests/browser/harness.html"
+        self.write("web/tests/browser/harness.html", '<script src="./harness.ts"></script>\n')
+        self.write("web/tests/browser/harness.ts", "import './surface.ts'\n")
+        self.write("web/tests/browser/surface.ts", "export const surface = 1\n")
+        self.write(
+            f"web/tests/browser/{ONE}",
+            f"import {{ test }} from './test.ts'\ngoto('{page}?surface=menu')\n",
+        )
+        self.write(
+            "web/tests/browser/cardPage.ts",
+            f"import {{ test }} from './test'\nexport const at = `{page}?lang=${{lang}}`\n",
+        )
+        config = (self.repo / "web/playwright.config.ts").read_text(encoding="utf-8")
+        self.write("web/playwright.config.ts", f"{config}const url = `${{harness}}{page}`\n")
+        self.write(f"web/tests/browser/{TWO}", "import { at } from './cardPage.ts'\n")
+        self.commit("test(web): open a harness page")
+        full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
+        self.change("web/tests/browser/surface.ts")
+
+        code, said = self.judged(self.targeted("one", [ONE]), full)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(f"{TWO}, which reaches web/tests/browser/surface.ts", said)
+        self.assertNotIn(THREE, said, "the third spec opens no harness page")
+        code, said = self.judged(self.targeted("both", [ONE, TWO]), full, required=["typos"])
+        self.assertEqual(run_record.PASSED, code, said)
+
     def test_an_edit_of_one_spec_needs_again_that_spec_alone(self) -> None:
         full = self.record("full", [TYPOS, SUBJECTS, WHOLE])
         made_at = self.change(f"web/tests/browser/{THREE}")

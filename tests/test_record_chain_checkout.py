@@ -147,11 +147,9 @@ class ThisCheckoutTests(unittest.TestCase):
                     self.assertIn(source, reach.namers(target))
         self.assertGreater(edges, 1000, "the suite's sources import one another by relative paths")
 
-    def test_what_the_configuration_the_runner_and_the_harness_load_reaches_every_spec(
-        self,
-    ) -> None:
+    def test_what_the_configuration_and_the_runner_load_reaches_every_spec(self) -> None:
         reach = record_chain.SpecReach(str(ROOT))
-        # What `web/playwright.config.ts`, `allowedRun.ts` and `harness.html` import or name.
+        # What `web/playwright.config.ts` and `allowedRun.ts` import or name.
         loaded = [
             "browserRun.ts",
             "clipboardSpecs.ts",
@@ -163,8 +161,6 @@ class ThisCheckoutTests(unittest.TestCase):
             "vite.config.ts",
             "runSummary.ts",
             "allowedRun.ts",
-            "harness.ts",
-            "harness.css",
             "../heavyLock.ts",
         ]
         for name in loaded:
@@ -180,6 +176,32 @@ class ThisCheckoutTests(unittest.TestCase):
             self.fail(f"cardNotesPage.ts reaches every spec through {helper}")
         self.assertIn(spec, helper)
         self.assertLess(len(helper), 10)
+
+    def test_what_the_harness_page_loads_reaches_the_specs_that_open_it(self) -> None:
+        reach = record_chain.SpecReach(str(ROOT))
+        tracked = record_chain._git(str(ROOT), "ls-files", "-z", "--", record_chain.SUITE)
+        specs = {path for path in tracked if record_chain.is_spec(path)}
+        opened = reach.reach(record_chain.SUITE + "harness.ts")
+        if not isinstance(opened, dict):
+            self.fail(f"harness.ts reaches every spec through {opened}")
+        # A spec that names the page in what it runs opens it, whatever project runs it.
+        named = {
+            path
+            for path in specs
+            if "/harness.html"
+            in web_mentions.readable(path, (ROOT / path).read_text(encoding="utf-8"))
+        }
+        self.assertGreater(len(named), 20)
+        reached = {record_chain.SUITE + name for name in opened}
+        self.assertLessEqual(named, reached)
+        self.assertLess(len(reached), len(specs) / 4)
+        # A served board's answers are read by the page and by the board's specs, and by no other.
+        board = reach.reach(record_chain.SUITE + "boardBackend.ts")
+        if not isinstance(board, dict):
+            self.fail(f"boardBackend.ts reaches every spec through {board}")
+        self.assertLess(set(opened), set(board))
+        self.assertIn("production-board-cells.spec.ts", board)
+        self.assertNotIn("production-alerts.spec.ts", board)
 
     def test_every_tracked_path_is_placed_or_listed_as_an_input_of_every_step(self) -> None:
         def declared(path: str) -> bool:
