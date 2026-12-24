@@ -27,6 +27,7 @@ import { present } from '../support/present.ts'
 vi.mock('@/shared/api/planningApi.ts', () => ({ createWorkItem: vi.fn() }))
 vi.mock('@/shared/api/planningSearchApi.ts', () => ({ searchPlanningWorkItems: vi.fn() }))
 vi.mock('@/shared/api/documentApi.ts', () => ({ searchSpaceDocuments: vi.fn() }))
+vi.mock('@/shared/api/sessionNamesApi.ts', () => ({ searchSessions: () => Promise.resolve([]) }))
 
 const SPACE = '7a1c2f3e-4b5d-4e6f-8a9b-0c1d2e3f4a5b'
 

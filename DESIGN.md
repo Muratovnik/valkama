@@ -2408,7 +2408,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   that knowledge answers for its own: the open space for its items, the card for
   its own space (through its draft guard and Back) and for the commits and
   memory ids it carries as refs, the shell for another known space and for
-  session ids the server knows, which read as their conversation's name, and the documents layer for paths, which the
+  session ids the server knows, which read as their conversation's name, or as the id where
+  the text writes one as code, and the documents layer for paths, which the
   server resolves from the space's root or from the document they stand in.
   Whatever no layer claims — `SHA-256`, a number missing from the space — is the
   text it was. A path that is surely one but opens nothing copies itself instead,
@@ -2458,8 +2459,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   or a block of code wider than that grows by the same on both sides, as far as the page's
   own column, 1296px, and never past the window; a pane or a drawer keeps the text at
   its start. The head names the project and
-  the path, which copies itself, and offers Back to the document before, a refresh, the file
-  in the owner's editor and, outside `/doc`, another window, which closes the document here.
+  the path, which copies itself, and offers Back to the document before, a refresh, a remark
+  on the section in view, the file in the owner's editor and, outside `/doc`, another window, which closes the document here.
   The editor opens at the line a link named while its block is in view, else at the first
   line of the top block in view, and also takes a file too large or not text for the viewer;
   a refused plan copies the path and the shell's notice says why. The actions are one group,
@@ -2516,7 +2517,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 - **Writing free text:** `MarkdownEditor` owns the field, and draws it as one
   object: a slim toolbar, the text and a foot inside one hairline and one radius,
   told apart by tone; while the text has focus the hairline itself takes the focus
-  colour, with no ring around it. The toolbar mentions a task or a file and marks the text up
+  colour, with no ring around it. The toolbar mentions a task, a conversation or a file and marks the text up
   (bold, italic, code, a link, a list; Ctrl+B and Ctrl+I by the key's place, so a
   Russian layout has them too) and switches between writing and a preview drawn
   by `RichText`, which lies over the text so that switching moves nothing. Its
@@ -2526,13 +2527,16 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   `--size-text-area-max-height`, and then scrolls inside. An `@` that starts a word
   opens the list of what can be mentioned, whether it was typed or written by the
   button; a `#` opens nothing, since at a line's start it is a Markdown heading. The
-  list holds the space's tasks and, once something is typed, the Markdown files of the
+  list holds the space's tasks and, once something is typed, the conversations of this
+  computer, found by a word of their name or folder, and the Markdown files of the
   project the space is bound to, found by the server's document search; each kind is a
   group under its name, tasks first, sharing the list's eight rows evenly, and the keys
   walk the rows straight across the groups. A task is written as its number, with no
   `@`, and a comment sent from the card's comment field tells that task in `mentions`,
   as long as the number still stands in the text: a number typed by hand stays a link
   and tells nobody. A reply, an outcome and a description tell the same way. A
+  conversation's row says its folder, its name and when it began; it is written as its id,
+  which the text shows as the name it has now, so a name changed later is never wrong. A
   file is written as a Markdown link from the project's root named by its file name,
   `[plan.md](docs/plan.md)`, which opens through the same resolver as a link typed by
   hand. What else the list offers is one more source in `mentionSuggest`'s list, with

@@ -196,6 +196,8 @@ test('the keyboard walks the head and the links, then returns to the same link a
   await page.keyboard.press('Tab')
   await expect(viewer.getByRole('button', { name: 'Refresh' })).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(viewer.getByRole('button', { name: 'Leave a remark' })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(viewer.getByRole('button', { name: 'Open in VS Code', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(viewer.getByRole('button', { name: 'Open in a new window' })).toBeFocused()

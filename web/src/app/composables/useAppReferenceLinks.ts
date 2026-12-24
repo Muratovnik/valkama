@@ -13,7 +13,7 @@ import { workItemLinkAddress } from '@/shared/api/platformRoute.ts'
 import type { SayNotice } from '@/shared/lib/notice.ts'
 import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
 import type { ReferencePreview } from '@/shared/lib/referenceLinks.ts'
-import { knownSession } from '@/shared/lib/sessionNames.ts'
+import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
 
 /** Every space this workstation lists, by its key, where a press looks first leading. */
 function spacesByKey(spaces: readonly ShellSpace[], primary: string | undefined) {
@@ -58,6 +58,7 @@ export function useAppReferenceLinks(options: {
   spaces: () => readonly ShellSpace[]
 }) {
   const { t } = useI18n()
+  const { nameOf } = useSessionNames()
   const previewRead = useReadWorkItemPreview(
     (space) => options.spaces().find((item) => sameSpace(item, space))?.name ?? null,
     options.primaryScope,
@@ -129,6 +130,7 @@ export function useAppReferenceLinks(options: {
       return knownSession(value)
         ? {
             title: t('textLinks.openSession'),
+            name: nameOf(value) || undefined,
             open: () => {
               cancelOpening()
               options.openSession(value)

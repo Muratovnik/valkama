@@ -1,6 +1,10 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
+
+import { namedSession } from '../support/sessionNames.ts'
+import { shot } from './boardPage.ts'
 import { installDocuments } from './documentBackend.ts'
 import { openCard } from './editorPage.ts'
 import { wholeText, wholeTextOnTop } from './hintFramesPage.ts'
@@ -10,7 +14,7 @@ import { test } from './test.ts'
 
 /**
  * `@` in a comment, as a person meets it in the built app: one list of the space's
- * tasks and the project's files, grouped by kind. A chosen task is written as its
+ * tasks, the conversations and the project's files, grouped by kind. A chosen task is written as its
  * number with no `@`, and the comment sent tells it in `mentions`, which is what the
  * server records (connection contract, "Mentions"); a chosen file is written as a
  * Markdown link from the project's root, and the link the comment then shows opens
@@ -31,7 +35,7 @@ type Found = { line: number; path: string; text: string }
 type Asked = { kind: string; query: string | null; space: string | null }
 
 /** A card with the space's search and the project's files answering, and what each was asked. */
-async function openWithSources(page: Page, documents: Found[]) {
+async function openWithSources(page: Page, documents: Found[], sessions: NamedSession[] = []) {
   const searched: Asked[] = []
   const asked = (kind: string, url: string) => {
     const query = new URL(url).searchParams
@@ -49,8 +53,52 @@ async function openWithSources(page: Page, documents: Found[]) {
       asked('file', route.request().url())
       return route.fulfill({ json: { documents } })
     })
+    await page.route('**/api/planning/sessions?*', (route) => {
+      const query = new URL(route.request().url()).searchParams
+      const ids = query.getAll('session_id')
+      return route.fulfill({
+        json: {
+          interface_version: 'valkama-planning-api',
+          sessions: sessions.filter((one) => query.has('q') || ids.includes(one.session_id)),
+        },
+      })
+    })
   })
   return { ...opened, searched, list: page.getByRole('listbox', { name: 'Mentions' }) }
+}
+
+for (const width of [1440, 390]) {
+  test(`at ${width}px a conversation is found by its name, written as its id and read as its name`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 })
+    const id = '019a2b3c-4d5e-4f60-8a7b-0123456789ab'
+    const { backend, comment, drawer, list } = await openWithSources(
+      page,
+      [{ path: 'docs/plan.md', line: 0, text: '' }],
+      [
+        namedSession(id, { title: 'Plan the orchard paths' }),
+        namedSession('019a2b3c-4d5e-4f60-8a7b-0123456789ac', { client: 'codex' }),
+      ],
+    )
+    await comment.click()
+    await page.keyboard.type('Ask @pl')
+    await expect(list.getByRole('group')).toHaveCount(3)
+    const rows = list.getByRole('group', { name: 'Conversations' }).getByRole('option')
+    await expect(rows).toHaveText([/orchard.*Plan the orchard paths/u, /orchard.*Codex/u])
+    await page.screenshot(shot(info, `conversations-${width}.png`))
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(comment).toHaveValue(`Ask ${id} `)
+    await expect(comment).toBeFocused()
+    await drawer.locator('.discussion-form').getByRole('button', { name: 'Add note' }).click()
+    await expect(comment).toHaveValue('')
+    // A conversation is named, not told: nobody hears of the comment by it.
+    expect(backend.writes.at(-1)?.mentions).toBeUndefined()
+    await expect(
+      drawer.locator('.thread-text').getByRole('button', { name: 'Plan the orchard paths' }),
+    ).toBeVisible()
+  })
 }
 
 test('@ offers tasks and files; a task is told, a file is a link that opens, and # opens nothing', async ({
@@ -104,7 +152,7 @@ test('@ offers tasks and files; a task is told, a file is a link that opens, and
   // The toolbar's mention button writes an `@` and opens the same list.
   await drawer
     .locator('.discussion-form')
-    .getByRole('button', { name: 'Mention a task or a file', exact: true })
+    .getByRole('button', { name: 'Mention a task, a conversation or a file', exact: true })
     .click()
   await expect(comment).toHaveValue('See MAIN-3 and [plan.md](docs/plan.md) @')
   await expect(list).toBeVisible()
