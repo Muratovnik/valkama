@@ -42,7 +42,7 @@ test('equal endings and literal abbreviations cannot alias another conversation'
   const ids = [
     'prefix-one-same-end1',
     'prefix-two-same-end1',
-    'a-session-that-ends-otherwise',
+    'a-session-that-ends-standing',
     'prefix…end1',
     'ordinary',
   ]
@@ -50,5 +50,5 @@ test('equal endings and literal abbreviations cannot alias another conversation'
   const labels = ids.map((id) => label(id))
   expect(new Set(labels).size).toBe(ids.length)
   // The tail tells ids apart; where tails repeat and so does the head, the whole id stands.
-  expect(labels).toEqual([ids[0], ids[1], 'therwise', 'fix…end1', 'ordinary'])
+  expect(labels).toEqual([ids[0], ids[1], 'standing', 'fix…end1', 'ordinary'])
 })

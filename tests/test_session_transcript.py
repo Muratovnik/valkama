@@ -547,9 +547,10 @@ class TranscriptTests(unittest.TestCase):
         ]
         rows = []
         for name, arguments, _ in about:
-            row = message("", role="assistant") | {"cwd": folder}
-            row["message"]["content"] = [{"type": "tool_use", "name": name, "input": arguments}]
-            rows.append(row)
+            call = {"type": "tool_use", "name": name, "input": arguments}
+            row = message("", role="assistant")
+            row["message"]["content"] = [call]
+            rows.append(row | {"cwd": folder})
         self.path.write_bytes(encoded(*rows))
         page = self.read()
         self.assertEqual([words for _, _, words in about], [e.get("text") for e in page["entries"]])
@@ -1330,7 +1331,8 @@ class TranscriptTests(unittest.TestCase):
         said = ["Before", "First picture", "Second picture", "After"]
         rows = [message(said[0]), seen(said[1]), seen(said[2]), message(said[3])]
         self.path.write_bytes(encoded(*rows))
-        back, page = [], self.read()
+        back: list[dict] = []
+        page = self.read()
         while True:
             self.assertEqual(0, page["skipped"])
             back = [*page["entries"], *back]

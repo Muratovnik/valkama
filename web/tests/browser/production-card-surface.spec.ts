@@ -400,7 +400,9 @@ for (const slow of [false, true]) {
   })
 }
 
-test('a slow read shows the linked card’s number over the outline of the rest', async ({ page }) => {
+test('a slow read shows the linked card’s number over the outline of the rest', async ({
+  page,
+}) => {
   const frames = await framesOfLink(page, true)
   const waiting = frames.filter((frame) => frame.waiting)
   expect(waiting.length).toBeGreaterThan(5)

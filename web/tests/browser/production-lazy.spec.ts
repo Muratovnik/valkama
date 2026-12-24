@@ -263,7 +263,9 @@ async function watchDrawerOutlines(page: Page) {
   })
   return () =>
     page.evaluate(() =>
-      structuredClone((window as unknown as { drawerOutlines?: OutlinePlace[] }).drawerOutlines ?? []),
+      structuredClone(
+        (window as unknown as { drawerOutlines?: OutlinePlace[] }).drawerOutlines ?? [],
+      ),
     )
 }
 

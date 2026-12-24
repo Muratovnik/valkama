@@ -24,12 +24,7 @@ import {
 } from './inboxPage.ts'
 import { heldSessions, IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
 import { openedLinks, restOn } from './openSessionPage.ts'
-import {
-  globalScope,
-  planningReadyFor,
-  shellSpaceFor,
-  spaceRef,
-} from './planningFixtures.ts'
+import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { asked, installQuestions, routeField, send } from './questionBackend.ts'
 import { test } from './test.ts'
 

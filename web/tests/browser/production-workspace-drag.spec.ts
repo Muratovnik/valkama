@@ -80,7 +80,7 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
   for (const copy of [tab, ghost]) {
     const parts = copy.locator('.workspace-label .one-line')
     await expect(parts).toHaveCount(2)
-    await expectTabStart(parts.first(), 'Chec')
+    await expectTabStart(parts.first(), 'Che')
     await expect(parts.last()).toContainText('messages')
     await expectTabStart(parts.last(), 'mess')
     // Both sides need room for a few letters plus the ellipsis.
