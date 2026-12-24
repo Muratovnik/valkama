@@ -1514,7 +1514,9 @@ class OverHttpTests(unittest.TestCase):
                 self.assertIn(name, answer["error"]["message"])
 
     def test_a_store_that_cannot_open_gets_the_stable_envelope(self) -> None:
-        with mock.patch.object(http_surface, "connect", side_effect=ValueError("store is too new")):
+        with mock.patch.object(
+            http_surface, "connect_for_read", side_effect=ValueError("store is too new")
+        ):
             status, answer, _ = self.get(
                 headers=self.SAME_ORIGIN, target="session", session=UID, surface="browser"
             )

@@ -637,7 +637,7 @@ def reduce_tracks[Part](
     """What `reduce` makes of the runs, piece by piece in their order.
 
     `pool` is the path of the store `conn` reads, given where its processes would read the
-    same rows (`store_path`); many rows are then read over them (`workers`), and `reduce` is
+    same rows (`workers.store_path`); many rows are then read over them (`workers`), and `reduce` is
     pickled to them.
     """
 
@@ -670,19 +670,6 @@ def reduce_tracks[Part](
         if parts is not None:
             return parts
     return (reduce(conn, piece(group)) for group in _cut(current, weights, most))
-
-
-def store_path(conn: sqlite3.Connection) -> str | None:
-    """The file another process reads the same store from, or None where there is none.
-
-    A transaction open already may hold writes that only this connection sees.
-    """
-
-    if conn.in_transaction:
-        return None
-    # A connection that writes also lists its temporary database, which no read here uses.
-    names = {str(name): str(path) for _, name, path in conn.execute("PRAGMA database_list")}
-    return names["main"] or None
 
 
 def saved_tracks(conn: sqlite3.Connection, piece: Piece) -> Iterator[SavedTrack]:
@@ -819,7 +806,7 @@ def _ledger_work(
 def read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
     """The timeline and its exact clock totals, with display detail bounded by the width."""
 
-    pool = store_path(conn)
+    pool = workers.store_path(conn)
     with read_snapshot(conn):
         return _read(conn, request, pool)
 

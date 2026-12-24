@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import http.client
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -219,6 +221,31 @@ class WorkItemLinkTests(LinkedStoreCase):
         self.assertEqual(200, landed.status)
         self.assertIn(b'<div id="app"', landed.read())
 
+    def test_a_page_opens_while_another_process_holds_the_store_s_write_lock(self) -> None:
+        # Opened as a writer, each of these waited out the lock and was then refused.
+        same_origin = (("Sec-Fetch-Site", "same-origin"),)
+        session = "11111111-2222-4333-8444-555555555555"
+        with contextlib.closing(sqlite3.connect(self.primary)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            for path, status in (
+                ("/open/MAIN-1?in=browser", 302),
+                ("/api/scopes", 200),
+                ("/api/search?scope=all&q=item", 200),
+                (f"/api/ref?kind=session&value={session}", 200),
+                (f"/api/session?id={session}", 200),
+                ("/api/open-plan?surface=browser&target=session&session=" + session, 200),
+                ("/api/events?view=planning&space=MAIN", 200),
+            ):
+                with self.subTest(path=path):
+                    asked = time.monotonic()
+                    response = self.get(path, headers=same_origin)
+                    if path.startswith("/api/events"):
+                        self.assertTrue(response.readline())
+                    else:
+                        response.read()
+                    self.assertEqual(status, response.status)
+                    self.assertLess(time.monotonic() - asked, 3, "it waited for the writer")
+
     def test_an_address_may_also_ask_for_the_card_s_waiting_question(self) -> None:
         plain = self.get("/open/MAIN-1")
         plain.read()
@@ -415,7 +442,9 @@ class WorkItemLinkTests(LinkedStoreCase):
                 self.assertIsNone(response.getheader("Location"))
 
     def test_a_store_that_cannot_open_is_explained_by_the_app_not_by_json(self) -> None:
-        with mock.patch.object(http_surface, "connect", side_effect=ValueError("store is too new")):
+        with mock.patch.object(
+            http_surface, "connect_for_read", side_effect=ValueError("store is too new")
+        ):
             self.assert_shell_says_why("/open/MAIN-1", 503)
 
     def test_an_unreadable_project_registry_is_explained_by_the_app_too(self) -> None:
@@ -610,7 +639,7 @@ class WorkItemLinkInAppTests(LinkedStoreCase):
         self.assertEqual([], self.started)
 
     def test_a_store_that_cannot_open_starts_nothing(self) -> None:
-        with mock.patch.object(http_surface, "connect", side_effect=ValueError("too new")):
+        with mock.patch.object(http_surface, "connect_for_read", side_effect=ValueError("too new")):
             self.assert_shell_says_why("/open/MAIN-1", 503, headers=PERSON)
         self.assertEqual([], self.started)
 

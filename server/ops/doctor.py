@@ -31,7 +31,7 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib import error
 
@@ -39,6 +39,7 @@ from .. import (
     launcher,
     runner,
     sessions,
+    snapshot_readings,
     static_assets,
     store,
     store_backups,
@@ -174,8 +175,13 @@ LEVELS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 )
 
 
-def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
-    """Run every check and summarise. Nothing here writes anything."""
+def diagnose(*, port: int = 8642, probe: bool = True, wait: bool = True) -> dict:
+    """Run every check and summarise.
+
+    Nothing here writes anything but one derived note of the listener's: without `wait` a
+    thread reads the recovery point whole and keeps when it did (`snapshot_readings`), and
+    the report says what the latest reading found.
+    """
 
     # Each group is guarded, because a diagnostic that dies on the problem it
     # exists to name is worse than no diagnostic: a malformed configuration
@@ -183,7 +189,7 @@ def diagnose(*, port: int = 8642, probe: bool = True) -> dict:
     # it — leaving a traceback where a sentence and a fix belonged.
     groups = {
         "configuration": _guarded("configuration", "Configuration file", _configuration_checks),
-        "store": _guarded("store", "Store", _store_checks),
+        "store": _guarded("store", "Store", lambda: _store_checks(wait=wait)),
         "runtime": _guarded("runtime", "Runtime", lambda: _runtime_checks(port, probe=probe)),
         "skills": _guarded("skills", "Valkama skill", _skill_checks),
         "commits": _guarded("commits", "Git commit hook", _commit_checks),
@@ -340,7 +346,7 @@ def _configuration_checks() -> list[dict]:
     ]
 
 
-def _store_checks() -> list[dict]:
+def _store_checks(*, wait: bool = True) -> list[dict]:
     path = store.db_path()
     if not os.path.exists(path):
         return [
@@ -410,7 +416,7 @@ def _store_checks() -> list[dict]:
                 presentation_code="store-schema-migration",
                 parameters={"stored": stored, "command": command},
             ),
-            _backup_check(path),
+            _backup_check(path, wait=wait),
         ]
     checks = []
     if stored > store.STORE_SCHEMA_VERSION:
@@ -437,7 +443,7 @@ def _store_checks() -> list[dict]:
                 parameters={"stored": stored},
             )
         )
-    checks.append(_backup_check(path))
+    checks.append(_backup_check(path, wait=wait))
     checks.append(_open_execution_check())
     checks.extend(_spool_checks(path))
     checks.extend(_execution_event_checks(path))
@@ -1215,37 +1221,31 @@ def _migration_label(conn: sqlite3.Connection) -> str | None:
     return None
 
 
-#: The snapshots this process read whole and found sound: size, time of change and when it
-#: read them. Nothing writes to a finished snapshot, and reading one takes seconds for each
-#: gigabyte, so the listener reads an unchanged file once a day and not for every report.
-_sound_snapshots: dict[str, tuple[int, int, float]] = {}
-_SOUND_SECONDS = 24 * 60 * 60
+def _verify_migration_copy(
+    path: str, label: str, owner: tuple[str, str], *, wait: bool
+) -> snapshot_readings.Reading | None:
+    """Raise when the snapshot is not this store's or is damaged; when it was last read whole.
 
+    Without `wait` it is never read whole here: a reading that is due goes to a thread, and
+    None says that this snapshot has not been read yet.
+    """
 
-def _read_snapshot_whole(path: str, conn: sqlite3.Connection) -> None:
-    """Raise when a page or a row of the snapshot is damaged; a refusal is never remembered."""
-
-    found = os.stat(path)
-    size, changed, read_at = _sound_snapshots.get(path, (-1, -1, 0.0))
-    now = time.monotonic()
-    if (size, changed) == (found.st_size, found.st_mtime_ns) and now - read_at < _SOUND_SECONDS:
-        return
-    store_backups.integrity_check(conn, source="snapshot")
-    if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
-        raise RuntimeError("snapshot has invalid foreign keys")
-    _sound_snapshots[path] = (found.st_size, found.st_mtime_ns, now)
-
-
-def _verify_migration_copy(path: str, label: str, owner: tuple[str, str]) -> None:
     with store.read_only(path, immutable=True) as conn:
         if store_backups.owner_identity(conn) != owner or _migration_label(conn) != label:
             raise RuntimeError("snapshot does not match the store or migration")
-        _read_snapshot_whole(path, conn)
         conn.execute("SELECT work_item_id, title FROM work_items LIMIT 0")
     store_backups.verify_pictures(path)
+    last = snapshot_readings.last(path)
+    if last is None or last.due():
+        if wait:
+            return snapshot_readings.read(path)
+        snapshot_readings.read_in_background(path)
+        if snapshot_readings.refused(path):
+            raise RuntimeError("the snapshot is damaged")
+    return last
 
 
-def _backup_check(path: str) -> dict:
+def _backup_check(path: str, *, wait: bool = True) -> dict:
     location = store.backup_location(path)
     prefix = f"{location.prefix}-"
     try:
@@ -1259,7 +1259,7 @@ def _backup_check(path: str) -> dict:
             entries = os.scandir(location.directory)
         except FileNotFoundError:
             entries = None
-        copies = 0
+        readings: list[snapshot_readings.Reading | None] = []
         refused = False
         if entries is not None:
             with entries:
@@ -1276,11 +1276,9 @@ def _backup_check(path: str) -> dict:
                         refused = True
                         continue
                     try:
-                        _verify_migration_copy(entry.path, label, owner)
+                        readings.append(_verify_migration_copy(entry.path, label, owner, wait=wait))
                     except OSError, RuntimeError, ValueError, sqlite3.Error:
                         refused = True
-                    else:
-                        copies += 1
     except OSError as failure:
         return _check(
             "store-backups",
@@ -1290,14 +1288,26 @@ def _backup_check(path: str) -> dict:
             "Check that the backups directory is accessible.",
             presentation_code="backups-unreadable",
         )
-    if copies:
+    whole = [reading.read_at for reading in readings if reading is not None]
+    if whole:
+        read_at = utc.auto(datetime.fromtimestamp(min(whole), UTC).replace(microsecond=0))
         return _check(
             "store-backups",
             "Recovery point",
             "ok",
-            f"{copies} snapshot(s) in {location.directory}",
+            f"{len(whole)} snapshot(s) in {location.directory}, read whole at {read_at}",
             presentation_code="backups-available",
-            parameters={"count": copies, "path": location.directory},
+            parameters={"count": len(whole), "path": location.directory, "read_at": read_at},
+        )
+    if readings:
+        return _check(
+            "store-backups",
+            "Recovery point",
+            "ok",
+            f"{len(readings)} snapshot(s) in {location.directory} belong to this store; they are"
+            " being read whole now, and the next report says whether they are sound",
+            presentation_code="backups-reading",
+            parameters={"count": len(readings), "path": location.directory},
         )
     if refused:
         return _check(

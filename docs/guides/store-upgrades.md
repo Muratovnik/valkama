@@ -332,7 +332,9 @@ the last migration, and the last day's newest snapshot under each label, since
 one upgrade can take several. A copy under a name of your own is never deleted.
 The doctor checks migration snapshots against the store
 identity and source schema, runs SQLite integrity and foreign key checks and
-verifies their images. Other copies, such as daily backups, are tracked
+verifies their images. The running server does not make a report wait for the
+SQLite checks: it reads a snapshot in full in the background once a day, notes the time
+in `backups/read-whole.json`, and the report shows it. Other copies, such as daily backups, are tracked
 separately. These checks cannot confirm which items you expected to find.
 
 A snapshot that a retry would reuse but that cannot be read --

@@ -1,10 +1,14 @@
-"""One answer for every open stream that asks the store the same question.
+"""One answer for everybody who asks the store the same question at the same time.
 
 A read that watches the whole store costs the same for each page that asks it, and the
 streams wake together, on the same commit. `SharedReads` gives the streams that follow
 one key one connection and the last answer read on it. SQLite counts `data_version` per
 connection, so an answer can be tied to a state of the store only by the connection it
 was read on.
+
+Requests share an answer the same way, but only one whose reading began after they asked:
+it holds whatever had been committed by then, their own writes among it, so a request that
+shares gets nothing older than the read it would have made itself.
 """
 
 from __future__ import annotations
@@ -35,7 +39,9 @@ class SharedRead[T]:
         self._conn: sqlite3.Connection | None = None
         self._answer = seed
         self._read_at: tuple[int, object] | None = None
-        #: How many streams follow it, kept by `SharedReads` under its own lock.
+        #: When that look at the store began, on the monotonic clock.
+        self._began = float("-inf")
+        #: How many callers follow it, kept by `SharedReads` under its own lock.
         self.followers = 0
 
     def read(
@@ -49,11 +55,17 @@ class SharedRead[T]:
 
         `compute` gets the last answer and returns that same object when it still holds;
         it gets None once the last one was built `max_age` seconds ago, since time alone
-        can change what a read says. `beside` is what the answer depends on outside the
-        store. Streams that ask while one computes wait for it and take its answer.
+        can change what a read says; at 0 every look computes anew. `beside` is what the
+        answer depends on outside the store. Callers that ask while one computes wait for
+        it, and one of them looks again for all that asked before it began.
         """
 
+        asked = time.monotonic()
         with self._lock:
+            if self._answer is not None and self._read_at is not None:
+                if self._began > asked and self._read_at[1] == beside:
+                    return self._answer
+            began = time.monotonic()
             if self._conn is None:
                 self._conn = self._connect()
             # Taken before the read: a commit that lands between the two makes the next
@@ -63,11 +75,12 @@ class SharedRead[T]:
             if last is not None and time.monotonic() - last.built >= max_age:
                 last = None
             if last is not None and self._read_at == (version, beside):
+                self._began = began
                 return last
             value = compute(self._conn, None if last is None else last.value)
             if last is None or value is not last.value:
                 last = Answer(value, time.monotonic())
-            self._answer, self._read_at = last, (version, beside)
+            self._answer, self._read_at, self._began = last, (version, beside), began
             return last
 
     def close(self) -> None:
