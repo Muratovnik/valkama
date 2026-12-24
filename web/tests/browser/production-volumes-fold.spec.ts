@@ -104,9 +104,12 @@ for (const locale of ['ru-RU', 'en-US'])
       page,
     }, info) => {
       const frame = await open(page, 320)
-      const sort = frame.locator('thead th').nth(3)
-      await sort.getByRole('button').press('Enter')
-      await expect(sort).toHaveAttribute('aria-sort', /ascending|descending/u)
+      const spent = locale === 'ru-RU' ? 'Потрачено' : 'Spent'
+      await frame.locator('thead').getByRole('combobox').press('Enter')
+      await page.getByRole('option', { name: spent, exact: true }).click()
+      await expect(
+        frame.locator('thead [data-numeric="true"]', { hasText: spent }),
+      ).toHaveAttribute('aria-sort', 'descending')
       await expect(frame.locator('[data-figure="spent"]').first()).toBeVisible()
       const first = frame.locator('tbody tr').first()
       await first.press('ArrowLeft')
