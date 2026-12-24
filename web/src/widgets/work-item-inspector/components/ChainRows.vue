@@ -312,6 +312,14 @@ defineExpose({ reveal })
   font: var(--font-detail);
 }
 
+/* The run of marks asks for its whole width: a mark that may end in «…» asked the table for less,
+   and the number a row waits for was cut beside an empty stretch of the title's column. */
+@container chain-tree (width >= 480px) {
+  .tree-state :deep(.facet-marks) {
+    inline-size: max-content;
+  }
+}
+
 /* A phone's row has no room for the state and the day beside a title: they left it two or three
    letters. They stand on a line under it, where its reference starts, and the row is a finger's
    target. */
