@@ -21,7 +21,7 @@ const { t } = useI18n()
 <template>
   <button
     v-tooltip.detail="t('workItem.head.copyReferenceHint')"
-    class="head-reference"
+    class="head-reference reach reach-box"
     type="button"
     :aria-label="t('workItem.head.copyReference', { reference })"
     @click="copyReference"
@@ -32,7 +32,7 @@ const { t } = useI18n()
   </button>
   <button
     v-tooltip.name="t('workItem.head.copyLink', { reference })"
-    class="identity-link"
+    class="identity-link reach reach-box"
     type="button"
     :aria-label="t('workItem.head.copyLink', { reference })"
     @click="copyLink"
@@ -80,3 +80,5 @@ const { t } = useI18n()
   margin-inline-start: var(--space-1);
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

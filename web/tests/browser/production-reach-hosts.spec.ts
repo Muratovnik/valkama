@@ -64,6 +64,14 @@ const short = (found: Awaited<ReturnType<typeof everyPress>>) =>
     controls.filter(({ tap }) => !tap).map((control) => ({ what, ...control })),
   )
 
+/** What a card draws small beside its words, and the way to each. */
+const SIGNS = [
+  ['the reference, which copies itself', '.head-reference'],
+  ['the link', '.identity-link'],
+  ['the «+» of the labels', '.item-labels-add button'],
+  ['a step’s discussion', '.step-discuss'],
+] as const
+
 test.describe('under a finger', () => {
   test.use({ hasTouch: true })
 
@@ -73,6 +81,21 @@ test.describe('under a finger', () => {
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
       expect(short(found)).toEqual([])
     })
+
+  test('at 390 each sign a card draws beside its words answers a tap across 44px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
+    const { drawer } = await openList(page, [listEntry()])
+    await settle(page, drawer)
+    for (const [what, selector] of SIGNS) {
+      const signs = await measured(drawer, selector)
+      expect(
+        signs.filter(({ tap }) => !tap),
+        what,
+      ).toEqual([])
+    }
+  })
 })
 
 test('under a mouse on a window a phone’s width each answers a tap across 44px', async ({

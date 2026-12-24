@@ -161,6 +161,42 @@ const measure = (page: Page) =>
     }
   }, CHAIN)
 
+test.describe('under a finger', () => {
+  test.use({ hasTouch: true })
+
+  // Past the arrow stands the row's reference, a press of its own, and over the first row the
+  // table's head: the target ends at each.
+  test('at 390 the arrow that folds a branch answers a tap up to its row’s number', async ({
+    page,
+  }) => {
+    await openDeep(page, 'en', 390)
+    const arrows = page.locator('.work-item-list tr.list-row:not(.list-row-held) .tree-toggle')
+    await expect(arrows).toHaveCount(CHAIN.length - 1)
+    const answered = await arrows.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        node.scrollIntoView({ block: 'center' })
+        const box = node.getBoundingClientRect()
+        const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+        const row = node.closest('tr')?.getBoundingClientRect() ?? new DOMRect()
+        const number =
+          node.closest('td')?.querySelector('button[data-reference]')?.getBoundingClientRect() ??
+          new DOMRect()
+        const above = row.top - middle.y + 1
+        const taps = [
+          [-21, 0],
+          [0, Math.max(-21, above)],
+          [0, 21],
+          [number.left - middle.x - 1, 0],
+        ]
+        return taps.map(([x = 0, y = 0]) =>
+          node.contains(document.elementFromPoint(middle.x + x, middle.y + y)),
+        )
+      }),
+    )
+    for (const taps of answered) expect(taps).toEqual([true, true, true, true])
+  })
+})
+
 const updated = { en: /^Updated · .+\d+:\d{2}/u, ru: /^Обновлено · .+\d+:\d{2}/u }
 for (const locale of ['en', 'ru'] as const) {
   test(`a tree five levels deep fits its frame at 1280px in ${locale}`, async ({ page }, info) => {

@@ -272,8 +272,7 @@
 .label-disclosure::after {
   content: '';
   position: absolute;
-  inset-block: min(0px, calc((100% - var(--size-control-inline)) / 2));
-  inset-inline: 0;
+  inset: min(0px, calc((100% - var(--size-control-inline)) / 2));
 }
 
 .label-disclosure {
