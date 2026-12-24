@@ -8,7 +8,7 @@ import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { namedSession } from '../support/sessionNames.ts'
 import { serveTask } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
-import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
+import { installLiveStreams, rowName, sessionRow } from './liveWorkPage.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -48,13 +48,12 @@ async function start(page: Page) {
   await streams.live(
     liveFrame([liveSpace(spaceRef.space_key, [], { sessions: [liveSession(session, { title })] })]),
   )
-  await unfoldConversations(page, spaceRef.space_key)
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
   return {
     decision,
     report: tabs.getByRole('tab', { name: /decisions/iu }),
     reader: tabs.getByRole('tab', { name: title }),
-    live: page.locator(`[data-nav-session="${session}"]`),
+    live: rowName(sessionRow(page, session), title),
   }
 }
 

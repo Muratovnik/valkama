@@ -46,7 +46,7 @@ async function openDirectory(page: Page) {
     directory.spaces = spaces.map(({ space_key, name }) => {
       const [row] = planningReadyFor({ ...spaceRef, space_key }).spaces
       if (!row) throw new Error('Missing space')
-      return { ...row, title: name, numbers: { ...row.numbers, waiting_owner: 1 } }
+      return { ...row, title: name }
     })
     return route.fulfill({
       json: {

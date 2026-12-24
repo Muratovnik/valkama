@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { contextAnswer, noContext } from '../fixtures/contextSection.ts'
+import { asksContext, contextAnswer, noContext } from '../fixtures/contextSection.ts'
 import { openPanel, pageScroll, record, serve } from './analyticsPage.ts'
 import { ADDRESS, LOCALES, panelOf, serveContext, speak, words } from './contextPanel.ts'
 import { test } from './test.ts'
@@ -206,7 +206,7 @@ for (const locale of LOCALES) {
   }
 }
 
-test('refresh and period transitions keep pins available without carrying metrics to the next view', async ({
+test('a refresh keeps the figures in place, and another period waits without carrying metrics to the next view', async ({
   page,
 }) => {
   await speak(page, 'en')
@@ -215,8 +215,9 @@ test('refresh and period transitions keep pins available without carrying metric
   await openPanel(page, ADDRESS)
   const said = words('en').watch
   const panel = panelOf(page)
+  const outline = panel.locator('[data-part="wait-mark"]')
   await panel.getByRole('button', { name: said.title }).click()
-  await expect(panel.getByText(said.loading)).toBeVisible()
+  await expect(outline).toBeVisible()
   const refresh = page.locator('.analytics-refresh')
   answer(contextAnswer())
   await refresh.click()
@@ -231,8 +232,9 @@ test('refresh and period transitions keep pins available without carrying metric
   await expect(metricValue(pinnedWindow)).toHaveText('3')
 
   answer('hold')
+  const reread = page.waitForRequest((request) => asksContext(new URL(request.url()).searchParams))
   await refresh.click()
-  await expect(panel.getByText(said.refreshing)).toBeVisible()
+  await reread
   await expect(metricValue(pinnedWindow)).toHaveText('3')
   answer('failed')
   await refresh.click()
@@ -241,8 +243,7 @@ test('refresh and period transitions keep pins available without carrying metric
 
   answer('hold')
   await page.getByRole('radio', { name: 'Today', exact: true }).click()
-  await expect(panel.getByText(said.loading)).toBeVisible()
-  await expect(unpin).toBeVisible()
+  await expect(outline).toBeVisible()
   await expect(pinnedWindow).toHaveCount(0)
   const filter = panel.getByRole('button', { name: said.onlyUnloaded })
   await filter.click()

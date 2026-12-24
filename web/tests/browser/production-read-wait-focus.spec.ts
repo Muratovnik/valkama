@@ -52,8 +52,8 @@ const PRESSES = {
 }
 type Press = keyof typeof PRESSES
 
-/** The rail's entry on show, which the focus of a control the connection took away goes to. */
-const entryOnShow = (page: Page) => page.locator('.app-nav .nav-item.module-planning')
+/** The rail's entry on show, the space whose board it is, which the focus of a control the connection took away goes to. */
+const entryOnShow = (page: Page) => page.locator('[data-nav-space="MAIN"]').getByRole('link')
 
 /** The board with its stream delivered and then dropped: the rail says the connection is lost. */
 async function lostConnection(page: Page) {

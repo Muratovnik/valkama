@@ -227,7 +227,7 @@ test('a colour chosen in Settings is everywhere at once and survives a reload wi
   // The other surfaces, reached through the rail: the same document, never reloaded.
   await page.evaluate(() => ((window as unknown as { sameDocument: boolean }).sameDocument = true))
   await page
-    .getByRole('button', { name: 'Spaces', exact: true })
+    .getByRole('button', { name: 'Home', exact: true })
     .and(page.locator('.module-planning'))
     .click()
   await page
@@ -245,7 +245,7 @@ test('a colour chosen in Settings is everywhere at once and survives a reload wi
   await expect(glyphIn(row(page, 'bug'))).toHaveCSS('color', CHOSEN)
   await expect(glyphIn(row(page, 'goal'))).toHaveCSS('color', DEFAULTS.goal)
   const drawer = await openCard(page, 'bug')
-  await expect(wordIn(drawer.locator('.identity-kind'))).toHaveCSS('color', CHOSEN)
+  await expect(glyphIn(drawer.locator('.identity-kind'))).toHaveCSS('color', CHOSEN)
   await openGraph(page)
   await expect(glyphIn(node(page, 'bug'))).toHaveCSS('color', CHOSEN)
 

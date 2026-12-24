@@ -82,18 +82,22 @@ test('Russian Settings names the task type colours and each colour field by its 
   await expect(reset).toHaveCount(0)
 })
 
-test('Russian «All spaces» names an empty space with no projects in Russian', async ({ page }) => {
-  await installBackend(page, { includeEmptySpace: true })
+test('the Russian home page names its blocks and says each absence in Russian', async ({
+  page,
+}) => {
+  await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-
-  const space = page.locator('.portfolio-space').filter({ hasText: 'New space' })
-  const own = space.getByText('Своих карточек: 0', { exact: true })
-  await expect(own).toBeHidden()
-  await space.getByRole('button', { name: 'Состав пространства' }).click()
-  await expect(own).toBeVisible()
-  await expect(space.locator('.projects-names')).toHaveText('Проектов нет')
-  await expect(space.getByRole('button', { name: 'Открыть пространство' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Пространства', selected: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Главная', selected: true })).toBeVisible()
+  const home = page.getByRole('main', { name: 'Главная' })
+  for (const [block, words] of [
+    ['Ждут вас', 'Ничего не ждёт вашего ответа'],
+    ['Недавно открытые', 'Здесь будут задачи и беседы, которые вы откроете'],
+    ['Последние события', 'Законченных задач пока нет'],
+  ])
+    await expect(home.getByRole('region', { name: block, exact: true })).toContainText(words)
+  await expect(
+    home.getByRole('region', { name: 'Пространства', exact: true }).getByRole('article'),
+  ).toHaveCount(1)
 })
 
 /** The vertical extent of each control in the bar's first row that is drawn. */
@@ -257,7 +261,7 @@ test('the context bar names each module and adds no introductory copy', async ({
   await installBackend(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [module, name, scope] of [
-    ['planning', 'Пространства', globalScope],
+    ['planning', 'Главная', globalScope],
     ['settings', 'Настройки', spaceScope],
   ] as const) {
     await page.goto(serializePlatformRoute({ module_id: module, scope }))

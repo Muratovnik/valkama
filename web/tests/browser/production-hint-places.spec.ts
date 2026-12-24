@@ -193,12 +193,10 @@ for (const width of [1440, 1024]) {
       await openBoard(page)
       await streams.live(busyFrame())
       await expect.poll(() => streams.open()).toHaveLength(1)
-      const fold = page.locator('.nav-fold-toggle').first()
-      await fold.click()
-      await expect(fold).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.locator('[data-nav-conversation]').first()).toBeVisible()
 
       const rail = await sweep(page, page.locator('.app-nav-shell'), RAIL)
-      // The rail's names, folds, rows and pins: each one's hint stands past the rail.
+      // The panel's names, states, numbers and buttons: each one's hint stands past the rail.
       expect(rail.placed.length).toBeGreaterThan(4)
       expect(rail.covered).toEqual([])
       const board = await sweep(page, page.locator('main'))

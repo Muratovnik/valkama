@@ -31,7 +31,7 @@ async function board(page: Page, width: number) {
     })
   })
   await page.goto(work)
-  const start = page.locator('.portfolio-space [data-part="open-space"]')
+  const start = page.locator('[data-part="open-space"]')
   await expect(start).toHaveCount(1)
   const before = page.url()
   await start.click()
@@ -53,7 +53,7 @@ async function backToPortfolio(page: Page, path: Visit, dialog: Locator) {
   await expect(path.tiles).toBeHidden()
   await expect(dialog).toBeHidden()
   await expect(page.locator('.overlay-host:visible')).toHaveCount(0)
-  await expect(page.locator('.portfolio-space [data-part="open-space"]')).toBeVisible()
+  await expect(page.locator('[data-part="open-space"]')).toBeVisible()
   expect(path.writes).toEqual([])
 }
 

@@ -168,7 +168,7 @@ test.describe('in Russian', () => {
     await page.getByRole('option', { name: 'Как в процессе', exact: true }).click()
     await expect(naming).toHaveText(/Как в процессе/u)
     await areas
-      .getByRole('button', { name: 'Пространства', exact: true })
+      .getByRole('button', { name: 'Главная', exact: true })
       .and(page.locator('.module-planning'))
       .click()
     await page

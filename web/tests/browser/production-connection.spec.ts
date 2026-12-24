@@ -162,7 +162,7 @@ test('on a wide rail a press on a lost connection refreshes and opens nothing', 
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-/** The connection coming back takes the control away, and focus on it goes to the rail. */
+/** The connection coming back takes the control away, and focus on it goes to the space on show. */
 test('a connection regained under focus hands focus to the entry on show', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
@@ -177,7 +177,7 @@ test('a connection regained under focus hands focus to the entry on show', async
   await rail.focus()
   await stream.deliver(model)
   await expect(rail).toHaveCount(0)
-  await expect(page.locator('.app-nav .nav-item.module-planning')).toBeFocused()
+  await expect(page.locator('[data-nav-space="MAIN"]').getByRole('link')).toBeFocused()
 })
 
 for (const { width, locale, done, failed } of [

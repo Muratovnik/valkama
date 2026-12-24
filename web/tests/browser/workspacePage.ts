@@ -56,14 +56,14 @@ export async function expectBoardOf(page: Page, spaceKey: string) {
   await expect(viewButton(page)).toBeVisible()
 }
 
-/** The page of spaces, by the rail; a phone keeps the rail's entries behind one button. */
+/** The home page, by the left panel; a phone keeps the panel's entries behind one button. */
 export async function openSpaces(page: Page) {
   const narrow = page.getByRole('button', { name: 'Sections', exact: true })
   if (await narrow.isVisible()) await narrow.click()
   await page.locator('.nav-item.module-planning:visible').click()
 }
 
-/** Go to a space's board from the page of spaces, the way a person leaves one board for another. */
+/** Go to a space's board from its card on the home page, one of the ways between two boards. */
 export async function openSpaceBoard(page: Page, name: string) {
   await openSpaces(page)
   await visibleWorkspace(page)

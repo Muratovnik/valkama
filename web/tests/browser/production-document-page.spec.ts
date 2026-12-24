@@ -169,9 +169,9 @@ test.describe('the page at its address', () => {
     await expect(page.locator('.document-page')).toHaveCount(0)
     await page
       .locator('#main-content')
-      .getByRole('button', { name: 'Go to Spaces', exact: true })
+      .getByRole('button', { name: 'Go to the home page', exact: true })
       .click()
-    await expect(page.locator('.portfolio-space').first()).toBeVisible()
+    await expect(page.locator('[data-part="open-space"]').first()).toBeVisible()
   })
 
   test('it is no place for the app to hand a card to, and no place to come back to', async ({

@@ -18,7 +18,7 @@ test('creating in the background leaves the portfolio and its focus alone at 390
     route.fulfill({ json: workItem }),
   )
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-  const start = page.locator('.portfolio-space [data-part="open-space"]')
+  const start = page.locator('[data-part="open-space"]')
   await expect(start).toBeVisible()
   const portfolio = page.url()
   await start.click()

@@ -46,7 +46,7 @@ async function prepare(page: Page, locale: Locale, width: number) {
   await page.clock.install()
 }
 
-/** The board, with the navigation's live work and its quiet work unfolded where it stands. */
+/** The board, with conversations at work in the navigation. */
 async function board(page: Page, locale: Locale, width = 1280) {
   await prepare(page, locale, width)
   await installBackend(page)
@@ -57,11 +57,6 @@ async function board(page: Page, locale: Locale, width = 1280) {
   // shell started with closes then.
   await streams.live(busyFrame())
   await expect.poll(() => streams.open()).toHaveLength(1)
-  const fold = page.locator('.nav-fold-toggle').first()
-  if (width > 390) {
-    await fold.click()
-    await expect(fold).toHaveAttribute('aria-expanded', 'true')
-  }
 }
 
 async function card(page: Page, locale: Locale, width = 1280, before?: () => Promise<unknown>) {
