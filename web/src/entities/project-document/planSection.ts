@@ -1,5 +1,5 @@
 import { DocumentRefusal, readDocument, resolveDocuments } from '@/shared/api/documentApi.ts'
-import { parseRichDocument } from '@/shared/lib/richText.ts'
+import { inlineWords, parseRichDocument } from '@/shared/lib/richText.ts'
 import type { RichDocument } from '@/shared/lib/richText.ts'
 import { documentParts, sourceDocument, suffixTarget } from '@/shared/lib/textReferences.ts'
 
@@ -60,4 +60,37 @@ export function matchAnchor({ blocks }: RichDocument, id: string) {
     }
   }
   return { status: first === -1 ? 'missing' : 'found', first } as const
+}
+
+/** The section a block of a document stands in: what names it, and the plan anchors over it. */
+export interface DocumentSection {
+  /** The nearest anchor over the block, a `kb:` one before a heading's own; empty for none. */
+  anchor: string
+  heading: string
+  /** The `kb:` anchors of the sections round the block, the nearest first. */
+  plan: string[]
+}
+
+/**
+ * A heading's section runs to the next heading as high as it or higher, so going back from the
+ * block only a heading higher than the last one taken is a section round it. An anchor that
+ * stands on other text covers what follows it up to the next heading.
+ */
+export function sectionAt({ blocks }: RichDocument, index: number): DocumentSection {
+  const plan: string[] = []
+  let anchor = ''
+  let heading = ''
+  let inside = Number.POSITIVE_INFINITY
+  for (let at = Math.min(index, blocks.length - 1); at >= 0; at--) {
+    const { anchors, block } = blocks[at]
+    const level = block.kind === 'heading' ? block.level : null
+    if (level === null ? inside !== Number.POSITIVE_INFINITY : level >= inside) continue
+    const marks = anchors.filter((name) => name.startsWith('kb:'))
+    plan.push(...marks)
+    anchor ||= marks.at(0) ?? anchors.at(0) ?? ''
+    if (block.kind !== 'heading') continue
+    heading ||= inlineWords(block.children).trim()
+    inside = block.level
+  }
+  return { anchor: plan.at(0) ?? anchor, heading, plan }
 }

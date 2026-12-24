@@ -24,8 +24,11 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { moveFocus, walkFocus } from '@/shared/lib/moveFocus.ts'
 import { plainText } from '@/shared/lib/richText.ts'
+import { itemPlaceLink } from '@/shared/lib/sentPlace.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
+import SelectionActions from '@/shared/ui/SelectionActions.vue'
+import type { SelectedText } from '@/shared/ui/SelectionActions.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { provideEditorImages } from '@/shared/ui/useEditorImages.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -102,6 +105,15 @@ function answered(entry: InputRequestEntry) {
   void props.reread()
 }
 const discussion = ref<InstanceType<typeof InspectorDiscussion> | null>(null)
+const overview = ref<HTMLElement | null>(null)
+/** What is done with a passage selected in the description or a comment (`SelectionActions`). */
+const quoteAction = computed(() =>
+  props.writable
+    ? (key: string) => t(`textPlace.${key.endsWith('#description') ? 'comment' : 'reply'}`)
+    : undefined,
+)
+const quote = (selected: SelectedText) => void discussion.value?.quote(selected)
+const quoteLink = ({ key, place, text }: SelectedText) => itemPlaceLink(key, place, text, t)
 const checklistSection = ref<HTMLElement | null>(null)
 const checklistHead = ref<InstanceType<typeof SectionHeader> | null>(null)
 function discussStep(stepId: string) {
@@ -187,7 +199,10 @@ defineExpose({
 </script>
 
 <template>
-  <div class="overview">
+  <div
+    ref="overview"
+    class="overview"
+  >
     <div
       v-if="review"
       ref="reviewPlace"
@@ -368,6 +383,12 @@ defineExpose({
     >
       <template #executor><slot name="executor" /></template>
     </InspectorDiscussion>
+    <SelectionActions
+      :action="quoteAction"
+      :link="quoteLink"
+      :within="overview"
+      @act="quote"
+    />
   </div>
 </template>
 

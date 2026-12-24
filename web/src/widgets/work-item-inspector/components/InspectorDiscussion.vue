@@ -50,12 +50,15 @@ import {
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { itemPlaceLink } from '@/shared/lib/sentPlace.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
+import { quoted as quotedText } from '@/shared/lib/textPlace.ts'
 import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
+import type { SelectedText } from '@/shared/ui/SelectionActions.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -88,6 +91,7 @@ const note = ref('')
 const previewing = ref(false)
 const anchor = ref<{ id: string; text: string } | null>(null)
 const composer = ref<HTMLFormElement | null>(null)
+const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 /** The move waiting on an outcome, while the outcome form stands in the composer's place. */
 const closing = ref<StateMove | null>(null)
 /** The move an unsent outcome was written for, once the form has made way for the comment. */
@@ -285,10 +289,29 @@ function select(commentId: number) {
     ({ revision }) => reportSelected(move && { ...move, expected_revision: revision }),
   )
 }
+/**
+ * A passage selected in the card, quoted with the link to it: one of a comment into the reply to
+ * that comment, one of the description into the next comment.
+ */
+async function quote({ key, place, text }: SelectedText) {
+  const words = quotedText(text, itemPlaceLink(key, place, '', t))
+  const comment = /#comment-(\d+)$/u.exec(key)
+  if (comment) {
+    thread.value?.quoteReply(Number(comment[1]), words)
+    return
+  }
+  if (!props.writable || pending.value || recovering.value) return
+  stepAside()
+  previewing.value = false
+  const written = note.value.trimEnd()
+  note.value = written ? `${written}\n\n${words}` : words
+  await nextTick()
+  editor.value?.takeFocus()
+}
 function revealQuestion(id?: string) {
   thread.value?.revealQuestion(id)
 }
-defineExpose({ askOutcome, discussStep, revealQuestion })
+defineExpose({ askOutcome, discussStep, quote, revealQuestion })
 </script>
 
 <template>
@@ -364,6 +387,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
         </p>
       </div>
       <MarkdownEditor
+        ref="editor"
         v-model="note"
         v-model:preview="previewing"
         :label="t('workItem.comment')"

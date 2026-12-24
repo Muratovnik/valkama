@@ -29,6 +29,7 @@ import { opensInPlace } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { inlineWords } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
+import { sendToPlace } from '@/shared/lib/sentPlace.ts'
 import type { TextReference } from '@/shared/lib/textReferences.ts'
 import { vReferencePreview } from '@/shared/ui/referencePreviewAnchors.ts'
 import RichImage from '@/shared/ui/RichImage.vue'
@@ -132,12 +133,19 @@ const faceOf = (node: ReferenceNode, opens = false) => {
 /** Absent rather than false: a control that is not waiting makes no claim about it. */
 const busyOf = (reference: TextReference) => resolve(reference)?.busy || undefined
 
+/** Opens it, leaving for the card the passage of its text the address names. */
+function openLink(reference: TextReference) {
+  if (reference.kind === 'work-item' && reference.written)
+    sendToPlace(reference.value, reference.written)
+  resolve(reference)?.open()
+}
+
 /** A link opens in place on a plain press and leaves the rest to the browser (`linkPress`). */
 function press(event: MouseEvent, reference: TextReference) {
   const link = resolve(reference)
   if (!link || (link.href ? !opensInPlace(event) : event.button !== 0)) return
   event.preventDefault()
-  link.open()
+  openLink(reference)
 }
 /** A button acts on Enter as it goes down and on Space as it comes up; a link has its own Enter. */
 function pressKey(event: KeyboardEvent, reference: TextReference) {
@@ -145,12 +153,12 @@ function pressKey(event: KeyboardEvent, reference: TextReference) {
   if (event.key === ' ') event.preventDefault()
   if (event.key !== 'Enter') return
   event.preventDefault()
-  if (!event.repeat) resolve(reference)?.open()
+  if (!event.repeat) openLink(reference)
 }
 function releaseKey(event: KeyboardEvent, reference: TextReference) {
   if (hrefOf(reference) || event.key !== ' ') return
   event.preventDefault()
-  resolve(reference)?.open()
+  openLink(reference)
 }
 const documentTarget = (ref: TextReference) => (ref.kind === 'document' ? ref.value : undefined)
 const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.value : undefined)
