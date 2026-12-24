@@ -4456,11 +4456,7 @@ def _unheld_at_work(current: sqlite3.Row, claim_ref: str, checklist: object) -> 
     A done step is nobody's hold, though a store an earlier build wrote may keep its holder.
     """
 
-    return (
-        current["category"] == "active"
-        and not claim_ref
-        and not _open_step_holders(checklist)
-    )
+    return current["category"] == "active" and not claim_ref and not _open_step_holders(checklist)
 
 
 def _open_step_holders(checklist: object) -> set[str]:
