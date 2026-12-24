@@ -9,15 +9,20 @@ what the event table must hold, and look at the row after the next open.
 from __future__ import annotations
 
 import contextlib
+import io
+import json
 import os
+import re
 import sqlite3
+import sys
 import tempfile
 import unittest
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from unittest import mock
 
-from server import store
-from server.planning import calls, decisions, model, service
+from server import store, store_lock, store_steps
+from server.planning import calls, decisions, model, service, words
 from server.planning import store as planning_store
 
 AGENT = calls.Identity(calls.CONFIRMED, calls.CLAUDE_PAIR, session_id="session-a")
@@ -177,6 +182,59 @@ class ProcedureTests(Harness):
             checked = [sql for sql in statements if "foreign_key_check" in sql.lower()]
             self.assertEqual(checks, len(checked), checked)
 
+    def leave_a_mark(self, title: str) -> None:
+        """Change an item as a hook does: its search row is marked and not read again."""
+
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute("UPDATE work_items SET title = ?", (title,))
+            conn.commit()
+
+    def found(self, conn: sqlite3.Connection, word: str) -> int:
+        return conn.execute(
+            f"SELECT COUNT(*) FROM {words.INDEX} WHERE {words.INDEX} MATCH ?", (word,)
+        ).fetchone()[0]
+
+    def test_an_open_reads_the_marks_left_for_its_search_without_checking_the_store(self) -> None:
+        self.leave_a_mark("Renamed")
+        with traced() as statements:
+            conn = store.connect()
+        self.addCleanup(conn.close)
+        self.assertEqual([], [sql for sql in statements if "foreign_key_check" in sql.lower()])
+        self.assertEqual((1, 0), (self.found(conn, "renamed"), self.found(conn, "table")))
+
+    def test_the_marks_are_read_once_the_migration_lock_is_free(self) -> None:
+        self.leave_a_mark("Renamed")
+        free: list[bool] = []
+        real = words.refresh
+
+        def refresh(conn: sqlite3.Connection) -> None:
+            with store_lock.migration_lock(self.path, timeout=0):
+                free.append(True)
+            real(conn)
+
+        with mock.patch.object(words, "refresh", refresh):
+            store.connect().close()
+        self.assertEqual([True], free)
+
+    def test_a_writer_at_work_leaves_the_marks_waiting_and_the_store_opens(self) -> None:
+        self.leave_a_mark("Renamed")
+        writer = sqlite3.connect(self.path, isolation_level=None)
+        self.addCleanup(writer.close)
+        real = words.refresh
+
+        def refresh(conn: sqlite3.Connection) -> None:
+            conn.execute("PRAGMA busy_timeout = 0")
+            writer.execute("BEGIN IMMEDIATE")
+            try:
+                real(conn)
+            finally:
+                writer.execute("ROLLBACK")
+
+        with mock.patch.object(words, "refresh", refresh):
+            store.connect().close()
+        with contextlib.closing(store.connect()) as conn:
+            self.assertEqual(1, self.found(conn, "renamed"))
+
     def test_a_failed_schema_change_rolls_back_and_turns_foreign_keys_on(self) -> None:
         conn = sqlite3.connect(":memory:", isolation_level=None)
         self.addCleanup(conn.close)
@@ -198,6 +256,95 @@ class ProcedureTests(Harness):
         conn.rollback()
         self.assertEqual([self.mark], self.marks(conn))
         self.assertNotIn(f"'{WIDENED}'", self.events_definition(conn))
+
+
+class HolderTests(unittest.TestCase):
+    """What a process that gave up on the migration lock says of the one that held it."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = os.path.join(directory.name, "valkama.sqlite3")
+        self.record = Path(self.path + ".migration.holder")
+
+    def refusal(self) -> str:
+        with (
+            self.assertRaises(store_lock.LockTimeoutError) as refused,
+            store_lock.migration_lock(self.path, timeout=0),
+        ):
+            self.fail("the lock is held")
+        message = str(refused.exception)
+        self.assertTrue(message.startswith("timed out waiting for the store migration lock; "))
+        return message.partition("; ")[2]
+
+    def test_the_holder_is_named_with_the_time_and_its_record_goes_with_the_lock(self) -> None:
+        with store_lock.migration_lock(self.path):
+            self.assertRegex(
+                self.refusal(),
+                rf"^process {os.getpid()} of release \S.* has held it since"
+                r" \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \(\d+ s\)$",
+            )
+        self.assertFalse(self.record.exists())
+
+    def test_a_damaged_or_abandoned_record_keeps_nobody_out(self) -> None:
+        abandoned = {"pid": 1, "release": "former", "since": "2026-01-01T00:00:00Z"}
+        for case, left in (
+            ("damaged", b"0{not a record"),
+            ("empty", b""),
+            ("abandoned", b"0" + json.dumps(abandoned).encode() + b" " * 400),
+        ):
+            with self.subTest(case):
+                self.record.write_bytes(left)
+                with store_lock.migration_lock(self.path):
+                    self.assertIn(f"process {os.getpid()} ", self.refusal())
+
+    def test_an_abandoned_record_is_not_taken_for_the_process_holding_the_lock(self) -> None:
+        # A release without the record holds the lock; a killed process left its own.
+        abandoned = {"pid": 1, "release": "former", "since": "2026-01-01T00:00:00Z"}
+        self.record.write_bytes(b"0" + json.dumps(abandoned).encode())
+        with open(self.path + ".migration.lock", "a+b") as handle:
+            self.assertTrue(store_lock.try_lock(handle))
+            try:
+                self.assertEqual("which process holds it is not known", self.refusal())
+            finally:
+                store_lock.unlock(handle)
+
+    def test_a_record_that_cannot_be_written_keeps_nobody_out(self) -> None:
+        self.record.mkdir()
+        with store_lock.migration_lock(self.path):
+            self.assertEqual("which process holds it is not known", self.refusal())
+
+
+class SlowOpenTests(Harness):
+    def said(self) -> str:
+        with mock.patch.object(sys, "stderr", io.StringIO()) as stderr:
+            store.connect().close()
+        return stderr.getvalue()
+
+    def test_a_step_of_an_open_that_takes_long_is_named_with_its_process(self) -> None:
+        self.assertEqual("", self.said())
+        with mock.patch.object(store_steps, "SLOW_SECONDS", 0.0), widened():
+            said = self.said().splitlines()
+        steps = [
+            match[1]
+            for line in said
+            if (
+                match := re.fullmatch(
+                    r"valkama: opening the store: (.+) took [\d.]+ s \(process \d+\)", line
+                )
+            )
+        ]
+        self.assertEqual(len(said), len(steps), said)
+        self.assertEqual(
+            [
+                "waiting for the migration lock",
+                "reading what it needs and its recovery point",
+                "the check of its references",
+                "its schema steps",
+                "reading changed items into its search",
+            ],
+            steps,
+        )
 
 
 #: A parent whose CHECK the rebuild widens, and a child that cascades from it.

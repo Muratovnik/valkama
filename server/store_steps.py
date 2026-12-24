@@ -20,11 +20,52 @@ nothing about any table; the steps do.
 from __future__ import annotations
 
 import contextlib
+import os
 import sqlite3
+import sys
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
+
+#: How long a step of an open runs before it is worth a line: every open of a current
+#: store together takes a fraction of a second.
+SLOW_SECONDS = 5.0
+
+
+class SlowSteps:
+    """The steps of one open, one after another, each long one leaving a line on stderr.
+
+    An open that takes long holds up every other process of the store, and nobody
+    watches it: the line is what says afterwards which process it was and at what. The
+    context's end, by an error too, ends the last step.
+    """
+
+    def __init__(self, first: str) -> None:
+        self._name = first
+        self._start = time.monotonic()
+
+    def begin(self, name: str) -> None:
+        """End the step at work and start the one called `name`."""
+
+        self._end()
+        self._name = name
+        self._start = time.monotonic()
+
+    def _end(self) -> None:
+        seconds = time.monotonic() - self._start
+        if seconds >= SLOW_SECONDS:
+            print(  # noqa: T201
+                f"valkama: opening the store: {self._name} took {seconds:.1f} s"
+                f" (process {os.getpid()})",
+                file=sys.stderr,
+            )
+
+    def __enter__(self) -> SlowSteps:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._end()
 
 
 class UnmetError(RuntimeError):
