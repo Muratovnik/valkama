@@ -73,6 +73,32 @@ for (const [width, filled] of [
     for (const part of [paragraph, table, code]) expect(part).toBeCloseTo(column, 0)
   })
 
+const NINE = Array.from({ length: 9 }, (_, at) => at + 1)
+const WIDE_TABLE = [
+  WORDS,
+  '',
+  NINE.map((at) => `| Столбец номер ${at} `).join(''),
+  NINE.map(() => '| --- ').join(''),
+  NINE.map((at) => `| значение ${at} `).join(''),
+].join('\n')
+
+for (const [width, past] of [
+  [1600, true],
+  [390, false],
+] as const)
+  test(`a table wider than the text runs on into the card's empty margin only where there is one, at ${width}px`, async ({
+    page,
+  }) => {
+    const drawer = await openCard(page, 'ru', width, { description: WIDE_TABLE })
+    const copy = await box(drawer.locator('.description-copy'))
+    const frame = await box(drawer.locator('.description-copy .rich-table-frame'))
+    const card = await box(drawer)
+    expect(frame.x).toBeCloseTo(copy.x, 0)
+    expect(frame.width > copy.width + 40).toBe(past)
+    // The room it takes is the margin's: it ends clear of the card's edge, which nothing pushes.
+    expect(frame.x + frame.width).toBeLessThanOrEqual(card.x + card.width - 12)
+  })
+
 /** Where a fact's name, the section's words and the card's own edges stand. */
 async function places(drawer: Locator) {
   const name = (fact: string) => box(drawer.locator(`[data-fact="${fact}"] .card-row-label`))

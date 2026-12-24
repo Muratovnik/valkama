@@ -329,6 +329,8 @@ const draftTitle = computed(() =>
 }
 
 .description-copy {
+  --rich-table-reach: var(--drawer-table-reach, 0px);
+
   margin: 0;
   font: var(--font-reading);
   overflow-wrap: anywhere;

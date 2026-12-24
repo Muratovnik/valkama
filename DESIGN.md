@@ -942,10 +942,10 @@ and only fades the end of a strip that scrolls on past it.
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
   board, the list and the graph take the whole panel. The width that counts is the panel's, so two
   cards side by side are laid out as one is. A table is scanned across rather than read along,
-  so in a conversation one wider than the text starts where the text does and runs on into the
-  empty margin past its end; it scrolls in its frame once that room is spent. The room beside the
-  column is padding (`--space-page-start` and its kin), so a page still scrolls at the panel's
-  edge. Six files each had a limit of their own at the left edge, and a wide window left
+  so in a conversation and in a card's description one wider than the text starts where the text
+  does and runs on into the empty margin past its end; it scrolls in its frame once that room is
+  spent. The room beside the column is padding (`--space-page-start` and its kin), so a page still
+  scrolls at the panel's edge. Six files each had a limit of their own at the left edge, and a wide window left
   everything beside it empty.
   `check:ui-system` refuses a width of a page spelled in a file.
 - Vertical rhythm inside a component is one `gap` declared by the container,
