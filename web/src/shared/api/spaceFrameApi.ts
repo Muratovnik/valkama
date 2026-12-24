@@ -34,14 +34,14 @@ export async function fetchSpaceFrame({ data_scope_id, space_key }: PlanningSpac
 
 const openContainersSchema = strictObject({
   interface_version: z.literal(PLANNING_READ_MODEL),
-  containers: z.array(openContainerSchema),
+  parents: z.array(openContainerSchema),
 })
 
 export const validateOpenContainers = (value: unknown) =>
-  parseContract(openContainersSchema, value, 'containers', invalid).containers
+  parseContract(openContainersSchema, value, 'parents', invalid).parents
 
 /** The open goals and stages of a space, under one of which an item may be put. */
 export async function fetchOpenContainers({ data_scope_id, space_key }: PlanningSpaceRef) {
-  const path = `/api/planning/space/containers${query({ data_scope_id, space_key })}`
+  const path = `/api/planning/space/parents${query({ data_scope_id, space_key })}`
   return validateOpenContainers(await request(path))
 }

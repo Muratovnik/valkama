@@ -62,7 +62,7 @@ export function spaceReadOf<Space extends Parameters<typeof spaceFrameOf>[0]>(
 ) {
   const { pathname } = new URL(url)
   if (pathname === '/api/planning/space') return spaceFrameOf(whole)
-  return pathname === '/api/planning/space/containers' ? openContainersOf(whole) : whole
+  return pathname === '/api/planning/space/parents' ? openContainersOf(whole) : whole
 }
 
 /** The scope a request names in its query, as the server reads it. */

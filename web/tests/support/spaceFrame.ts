@@ -40,8 +40,8 @@ export function spaceFrameOf<Model extends Space>(model: Model) {
 /** The open goals and stages of the space a read model holds, as their own read names them. */
 export function openContainersOf<Model extends Space>(model: Model) {
   const interface_version: Model['interface_version'] = model.interface_version
-  const containers = model.work_items
+  const parents = model.work_items
     .filter((item) => item.open === true && !item.other_space && HOLDS_WORK.has(item.kind))
     .map((item) => containerOf(item))
-  return { interface_version, containers }
+  return { interface_version, parents }
 }

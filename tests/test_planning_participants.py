@@ -398,6 +398,9 @@ class BoardCostTests(Harness):
         # A board with an unheld open item pays once for what such items read in one
         # statement (`read_model.lapsed_claims`), so the base pays it already.
         self.item("Unheld")
+        # Nor does a board with a goal pay for each what it reads of the work under them all
+        # (`timing.put`).
+        self.item("Standing goal", "goal")
         base = self.statements()
         goals = [self.item(f"Goal {number}", "goal") for number in range(4)]
         for goal in goals:

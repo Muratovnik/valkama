@@ -253,7 +253,7 @@ def _q(build: Callable[[Surfaces], dict[str, str]]) -> Callable[[Surfaces], dict
 HTTP_READS: dict[str, list[Args]] = {
     "/api/planning": [_none, _q(lambda _case: {"space": KEY})],
     "/api/planning/space": [_q(lambda _case: {"space": KEY})],
-    "/api/planning/space/containers": [_q(lambda _case: {"space": KEY})],
+    "/api/planning/space/parents": [_q(lambda _case: {"space": KEY})],
     "/api/planning/spaces": [_none],
     "/api/planning/graph": [_q(lambda _case: {"space": KEY})],
     "/api/planning/activity": [_none],

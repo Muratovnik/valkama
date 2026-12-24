@@ -192,9 +192,9 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 self.assertEqual({"ui": 2, source: 1}, body.pop("labels"))
                 self.assertEqual({key: whole[key] for key in body}, body)
                 self.assertEqual({"interface_version", "planning_space", "workflow"}, set(body))
-                status, body = self.request("/api/planning/space/containers?" + query)
+                status, body = self.request("/api/planning/space/parents?" + query)
                 self.assertEqual(200, status, body)
-                goal, stage = body["containers"]
+                goal, stage = body["parents"]
                 self.assertEqual(["Goal", "Stage"], [goal["title"], stage["title"]])
                 self.assertEqual(goal["work_item_id"], stage["parent_id"])
                 rows = {row["reference"]: row for row in whole["work_items"]}
@@ -203,7 +203,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
                     self.assertEqual({key: row[key] for key in offered}, offered)
         for wrong in ("", "?space_key=SAME", f"?{query}&project=example-project"):
             with self.subTest(wrong=wrong):
-                for path in ("/api/planning/space", "/api/planning/space/containers"):
+                for path in ("/api/planning/space", "/api/planning/space/parents"):
                     self.assertEqual(400, self.request(path + wrong)[0])
 
     def test_a_card_reads_the_times_its_row_on_the_board_says(self) -> None:

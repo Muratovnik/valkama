@@ -134,7 +134,7 @@ def open_containers_payload(conn: sqlite3.Connection, *, space: str) -> dict:
     space_id = str(service.get_planning_space(conn, space)["planning_space_id"])
     return {
         "interface_version": READ_MODEL_INTERFACE,
-        "containers": service.open_containers(conn, space_id),
+        "parents": service.open_containers(conn, space_id),
     }
 
 
