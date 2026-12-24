@@ -47,7 +47,7 @@ const namingAnswer = searchSchema.extend({ work_items: z.array(namingSchema).max
 export type NamingWorkItem = z.infer<typeof namingSchema>
 
 async function openItems(asked: Record<string, string>, signal: AbortSignal) {
-  const parameters = new URLSearchParams({ ...asked, open: '1' })
+  const parameters = new URLSearchParams({ ...asked, open: 'true' })
   const { response, payload } = await readJsonResponse(`/api/planning/search?${parameters}`, {
     signal,
   })
@@ -57,7 +57,7 @@ async function openItems(asked: Record<string, string>, signal: AbortSignal) {
 
 /** The open items of every space that name `text` as written, such as a document's path. */
 export const openPlanningWorkItemsNaming = (text: string, signal: AbortSignal) =>
-  openItems({ q: text, exact: '1', limit: '50' }, signal)
+  openItems({ q: text, exact: 'true', limit: '50' }, signal)
 
 /** The open items of every space that hold every word typed, or carry the number typed. */
 export const searchOpenPlanningWorkItems = (query: string, signal: AbortSignal) =>

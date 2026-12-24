@@ -39,7 +39,11 @@ async function open(page: Page, width: number, { found = [], leading = [] }: Ser
   const opened = await openCard(page, async () => {
     await installDocuments(page)
     await page.route('**/api/planning/search?*', (route) => {
-      const exact = new URL(route.request().url()).searchParams.has('exact')
+      const asked = new URL(route.request().url()).searchParams
+      const exact = asked.get('exact') === 'true'
+      // The server takes a switch as `true` or `false` and refuses any other word for one.
+      if (asked.get('open') !== 'true' || (asked.has('exact') && !exact))
+        return route.fulfill({ status: 400, json: { error: { code: 'invalid_request' } } })
       return route.fulfill({
         json: {
           interface_version: 'valkama-planning-api',
