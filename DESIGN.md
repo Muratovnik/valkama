@@ -443,7 +443,9 @@ and only fades the end of a strip that scrolls on past it.
   go on a hit area rather than on the drawing: under a finger or on a phone-wide
   screen an icon button or a toggle shown as its glyph alone (`VButton`, `ToggleChip`)
   answers a press across the target around what it draws, and its row keeps its height;
-  a line of inline icons too close together to reach grows each icon's box instead.
+  a line of inline icons too close together to reach grows each icon's box instead, and a
+  segment that shows a sign alone widens its box to the target, so a chart's views do not
+  share a strip.
   Neighbours need room for both targets. Use `reach-compact-row` to space
   compact icons. Two 36px icons 4px apart otherwise
   share a 4px strip where a tap intended for History opens Edit. For icons

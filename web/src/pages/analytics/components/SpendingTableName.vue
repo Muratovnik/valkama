@@ -158,6 +158,12 @@ function inspect() {
 .table-name {
   display: block;
 
+  /* Cut sideways only: the press inside answers past its words, over and under them, and a line
+     cut on every side left a finger the 16px of its letters. */
+  &.one-line {
+    overflow: clip visible;
+  }
+
   /* A button is laid out as one box, whatever its display says, so the line's ellipsis does not
      reach the words inside it: a long name in it was cut at the button's edge with none. The
      words keep the line's rule inside the press, and the press keeps its box, its ring and the

@@ -251,7 +251,7 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
         v-tooltip.name="option.label"
         v-bind="segmentAttrs(option, index)"
         type="button"
-        class="segmented-icon"
+        class="segmented-icon reach-box reach reach-room"
       >
         <VIcon
           aria-hidden="true"
@@ -288,6 +288,8 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
     </template>
   </div>
 </template>
+
+<style scoped src="./reach.css"></style>
 
 <style scoped>
 /* The track is a recessed ground and nothing more: its tone against the
@@ -380,10 +382,13 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
   }
 }
 
+/* A sign alone has no words to widen its press, so where a finger presses it is as wide as the
+   target, its neighbour standing too close to reach over, and reaches past the track's height,
+   which the row keeps (`reach.css`). */
 .segmented .segmented-option.segmented-icon {
   display: grid;
   place-items: center;
-  min-inline-size: var(--size-control-height);
+  min-inline-size: max(var(--size-control-height), var(--reach-target));
   padding: 0;
 }
 
