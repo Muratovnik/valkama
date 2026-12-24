@@ -70,7 +70,7 @@ export const STATE_CATEGORIES = [
   'cancelled',
 ] as const
 /** A task kind, or a container: a goal, or a stage when it stands under a parent. */
-export const WORK_ITEM_KINDS = ['bug', 'goal', 'improvement', 'stage', 'task'] as const
+export const WORK_ITEM_KINDS = ['goal', 'stage', 'task', 'bug', 'improvement'] as const
 /**
  * What an accepted open goal or stage derives from the work under it, in the order the
  * work goes through them. It stands in no state a reader sees: its `state` is null.
