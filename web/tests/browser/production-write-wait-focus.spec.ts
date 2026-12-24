@@ -27,7 +27,7 @@ import {
   onThePage,
   onwardFrom,
   pressHeld,
-  REASON,
+  refusalSaid,
   refuse,
   tabGoesOn,
 } from './heldWrite.ts'
@@ -109,7 +109,7 @@ for (const width of [390, 320] as const)
     const { box, drawer, release, sent } = await tickHeld(page, false)
 
     release()
-    await expect(drawer.getByText(REASON)).toBeVisible()
+    await expect(refusalSaid(drawer)).toBeVisible()
     await frames(drawer)
     await focusedByKey(box)
     await expect.poll(() => inSight(box)).toBe(true)
@@ -140,7 +140,7 @@ for (const width of [1440, 1024] as const)
       }) => {
         const { box, drawer, release, sent } = await tickHeld(page, false)
         release()
-        await expect(drawer.getByText(REASON)).toBeVisible()
+        await expect(refusalSaid(drawer)).toBeVisible()
         await expect(box).toHaveAttribute('aria-checked', 'false')
         await boxAgain(page, box, drawer)
         expect(sent).toHaveLength(1)
@@ -166,7 +166,7 @@ for (const width of [1440, 1024] as const)
         const onward = await pressHeld(page, remove, 'Enter', sent)
 
         release()
-        await expect(drawer.getByText(REASON)).toBeVisible()
+        await expect(refusalSaid(drawer)).toBeVisible()
         await frames(drawer)
         await focusedByKey(remove)
         await tabGoesOn(page, onward)
@@ -182,7 +182,7 @@ for (const width of [1440, 1024] as const)
         const onward = await pressHeld(page, make, 'Enter', sent)
 
         release()
-        await expect(drawer.getByText(REASON)).toBeVisible()
+        await expect(refusalSaid(drawer)).toBeVisible()
         await frames(drawer)
         await focusedByKey(make)
         await tabGoesOn(page, onward)
@@ -201,7 +201,7 @@ for (const width of [1440, 1024] as const)
         const onward = await pressHeld(page, field, 'Control+Enter', sent)
 
         release()
-        await expect(thread.getByText(REASON)).toBeVisible()
+        await expect(refusalSaid(thread)).toBeVisible()
         await frames(drawer)
         await focusedByKey(field)
         await expect(thread.getByRole('textbox', { name: words.replyField })).toHaveValue(
@@ -262,7 +262,7 @@ for (const width of [1440, 1024] as const)
         expect(sent).toHaveLength(1)
 
         release()
-        await expect(row.getByText(REASON)).toBeVisible()
+        await expect(refusalSaid(row)).toBeVisible()
         await frames(row)
         await focusedByKey(attach)
         await tabGoesOn(page, onward)

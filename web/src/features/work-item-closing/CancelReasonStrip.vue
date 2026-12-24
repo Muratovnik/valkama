@@ -20,6 +20,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 import { CancelListError, planningRefusal } from '@/shared/api/planningApi.ts'
 import { cancelWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
@@ -50,7 +51,7 @@ const summary = useCancelSummary(
 )
 const stateName = useStateName()
 const busy = ref(false)
-const failure = ref('')
+const failure = ref<FailureWords>('')
 // The card shown when the reason was asked, even if a live update replaces the props.
 const expectedRevision = props.item.revision
 

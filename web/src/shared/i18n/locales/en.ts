@@ -703,7 +703,7 @@ export const en = {
       labels: 'The labels were not changed',
       generic: 'The service refused this action',
       conflict: 'The work changed while it was open. It has been reloaded; try again.',
-      reason: 'The service said: {reason}',
+      answer: 'The service’s answer',
       dismiss: 'Dismiss',
       guard: refusalGuardMessages.en,
       action: {

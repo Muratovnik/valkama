@@ -20,9 +20,12 @@ import { computed, ref } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 
 import { caretLine } from '@/shared/lib/caretLine.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import DialogWriteNotice from '@/shared/ui/DialogWriteNotice.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
 import type { OverlayPaneNames, OverlayPlacement, PaneFit } from '@/shared/ui/overlayPanes.ts'
@@ -39,7 +42,7 @@ const props = withDefaults(
     /** Which record this dialog is about: a card number and its title, as `OverlayHeader` takes it. */
     context?: string | readonly TextRun[]
     /** Why the last submit did not go through. */
-    error?: string
+    error?: FailureWords
     /**
      * What the form says over the foot while it stands, such as what a change will mean when it
      * is saved; `noteId` is its id, for the field it describes.
@@ -297,8 +300,12 @@ function keepClear() {
             class="dialog-frame-error"
             role="alert"
           >
-            {{ error }}
+            {{ failureSentence(error) }}
           </p>
+          <FailureAnswer
+            v-if="error"
+            :failure="error"
+          />
         </div>
       </div>
       <footer

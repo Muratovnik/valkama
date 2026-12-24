@@ -36,6 +36,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
 import { focusOnNothing, grantFocus } from '@/shared/lib/focusRight.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
@@ -84,7 +85,7 @@ const lines = computed(() =>
         since: day(new Date(hold.since)).replaceAll(' ', NBSP),
       }),
       over: hold.waits_on ? t('requests.hub.start.over', { reference: hold.waits_on }) : '',
-      why: row.error === undefined ? '' : writeFailure(row.error, t),
+      why: row.error === undefined ? '' : failureSentence(writeFailure(row.error, t)),
       name: t('requests.hub.start.startOf', { reference }),
       busy: row.busy || undefined,
     }

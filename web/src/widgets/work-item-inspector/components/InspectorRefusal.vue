@@ -4,24 +4,19 @@
  *
  * Each guard the server names gets a line in the reader's language and, where the
  * inspector can do the next thing itself, the button that does it. The server's own
- * sentence, which is English, follows only where a reason has no words here. Carrying the move through anyway is offered only when
- * the server accepts an override, and only after a second, explicit answer.
- *
- * The server's sentence is held to three lines. It names every refused guard at
- * once, so it grows with each of them, and the band it stands in is pinned:
- * every line it took came out of the body on a phone. Three keep a usual reason
- * whole on a desktop width, where a two-line hold added a toggle row instead of
- * saving one. The hints and actions above it say the same in the reader's
- * language and stay whole.
+ * sentence, which is English, follows only where a reason has no words here, closed
+ * (`FailureAnswer`): the band stands pinned, and every line it takes comes out of the body
+ * on a phone. Carrying the move through anyway is offered only when the server accepts an
+ * override, and only after a second, explicit answer.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { RefusalNotice } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
-import { refusalWords } from '@/shared/lib/refusalWords.ts'
-import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import { refusalSaid, refusalWords } from '@/shared/lib/refusalWords.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -85,12 +80,7 @@ function force() {
         >
       </li>
     </ul>
-    <CollapsibleText
-      v-if="!said.complete"
-      class="refusal-reason"
-      :text="t('workItem.refusal.reason', { reason: notice.reason })"
-      :lines="3"
-    />
+    <FailureAnswer :failure="refusalSaid(notice.reason, t)" />
     <template v-if="notice.force">
       <!-- Hidden rather than removed while asked, so the answer can hand focus
            back to it. -->
@@ -153,11 +143,6 @@ function force() {
   gap: var(--space-1) var(--space-2);
   align-items: center;
   color: var(--color-text);
-  font: var(--font-detail);
-}
-
-.refusal-reason {
-  color: var(--color-text-muted);
   font: var(--font-detail);
 }
 

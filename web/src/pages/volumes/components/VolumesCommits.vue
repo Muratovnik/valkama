@@ -35,9 +35,11 @@ import type { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCo
 
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 
+import { failureSentence } from '@/shared/lib/failureWords.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
@@ -78,8 +80,7 @@ const rows = computed(() =>
       commit,
       key,
       open,
-      failure: open ? failure(commit, true) : '',
-      closedFailure: open ? '' : failure(commit, false),
+      failure: failure(commit, open),
       repository: commit.display_name ?? commit.repository ?? t('volumes.commits.noRepository'),
       hash: commit.hash.slice(0, SHORT),
       time: commit.committed_at ? moment(commit.committed_at) : '',
@@ -202,11 +203,15 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
                 </VButton>
               </span>
               <span
-                v-if="row.closedFailure"
+                v-if="row.failure && !row.open"
                 class="volumes-commit-failure"
               >
-                {{ row.closedFailure }}
+                {{ failureSentence(row.failure) }}
               </span>
+              <FailureAnswer
+                v-if="!row.open"
+                :failure="row.failure"
+              />
             </td>
             <td class="chart-cell volumes-commit-words volumes-commit-repository">
               {{ row.repository }}
@@ -242,7 +247,7 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
                   :waiting="cards.waiting.value"
                   :placeholder="t('volumes.commits.cardHint')"
                   :disabled="sending"
-                  :error="row.failure"
+                  :error="failureSentence(row.failure)"
                   @search="cards.search"
                   @update:model-value="chooseCard(row.key, $event)"
                 />
@@ -262,6 +267,10 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
                     {{ t('volumes.commits.cancel') }}
                   </VButton>
                 </div>
+                <FailureAnswer
+                  class="volumes-attach-answer"
+                  :failure="row.failure"
+                />
               </form>
             </td>
           </tr>
@@ -352,6 +361,10 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
   gap: var(--space-2) var(--space-3);
   align-items: end;
   max-inline-size: calc(100cqi - 2 * var(--space-3));
+}
+
+.volumes-attach-answer {
+  flex: 1 0 100%;
 }
 
 .volumes-attach-card {

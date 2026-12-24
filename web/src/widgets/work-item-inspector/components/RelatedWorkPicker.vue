@@ -8,12 +8,15 @@ import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuar
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { createWorkItem, linkWorkItems } from '@/shared/api/planningApi.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
 import type { PlanningSearchResult } from '@/shared/api/planningSearchApi.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
@@ -23,6 +26,7 @@ import { useStateName } from '@/shared/lib/useStateName.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -48,8 +52,8 @@ const selectedId = ref('')
 const results = ref<PlanningSearchResult[]>([])
 const searching = ref(false)
 const busy = ref(false)
-const error = ref('')
-const searchError = ref('')
+const error = ref<FailureWords>('')
+const searchError = ref<FailureWords>('')
 const created = ref<WorkItem | null>(null)
 const found = ref(false)
 const linkUnknown = ref(false)
@@ -168,7 +172,7 @@ watch(
           if (current) results.value = items
         })
         .catch((error_: unknown) => {
-          if (current) searchError.value = error_ instanceof Error ? error_.message : String(error_)
+          if (current) searchError.value = writeFailure(error_, t)
         })
         .finally(() => {
           if (current) searching.value = false
@@ -198,7 +202,7 @@ async function createForLink(here: number) {
 
 function explainFailure(reason: unknown) {
   linkUnknown.value = Boolean(created.value) && !explicitlyRefused(reason)
-  if (!linkUnknown.value) error.value = reason instanceof Error ? reason.message : String(reason)
+  if (!linkUnknown.value) error.value = writeFailure(reason, t)
 }
 
 async function submit() {
@@ -317,8 +321,12 @@ function close() {
         class="picker-error"
         role="alert"
       >
-        {{ searchError }}
+        {{ failureSentence(searchError) }}
       </p>
+      <FailureAnswer
+        v-if="searchError"
+        :failure="searchError"
+      />
       <DataEmptyState
         v-else-if="hasQuery && !eligible.length"
         :title="t('workItem.related.noResults')"

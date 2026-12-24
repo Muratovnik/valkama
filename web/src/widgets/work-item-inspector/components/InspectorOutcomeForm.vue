@@ -15,6 +15,7 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
@@ -26,7 +27,7 @@ const props = defineProps<{
   /** The state a refused move is still waiting to go to, as a reader knows it. */
   closing: string | null
   /** Why the last save did not go through; empty when it did. */
-  error: string
+  error: FailureWords
   pending: boolean
   suggest: (query: string, signal: AbortSignal) => Promise<readonly EditorSuggestion[]>
 }>()

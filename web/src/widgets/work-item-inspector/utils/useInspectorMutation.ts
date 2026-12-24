@@ -1,8 +1,12 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
+
 import { planningRefusal } from '@/shared/api/planningApi.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 
 /**
  * A write of a card's section, and why the last one did not go through.
@@ -17,14 +21,17 @@ export function useInspectorMutation(identity: () => string, reread: () => Promi
   const pending = ref(false)
   const errorKey = ref('')
   /**
-   * The server's own reason when it refused the write for something other than
-   * a newer revision — a length limit, a closed item — which the generic "could
-   * not be saved" sentence used to stand in for.
+   * Why the server refused the write, for something other than a newer revision — a length
+   * limit, a closed item — which the generic "could not be saved" sentence used to stand in for.
    */
-  const errorReason = ref('')
+  const errorReason = ref<FailureWords>('')
   /** Why the last write did not go through, as one sentence; empty when it did. */
   const error = computed(() =>
-    errorKey.value ? [t(errorKey.value), errorReason.value].filter(Boolean).join(' ') : '',
+    errorKey.value
+      ? saidWithin(errorReason.value, (reason) =>
+          [t(errorKey.value), reason].filter(Boolean).join(' '),
+        )
+      : '',
   )
   function clearError() {
     errorKey.value = ''
@@ -67,7 +74,7 @@ export function useInspectorMutation(identity: () => string, reread: () => Promi
       const conflict = failure.status === 409 && refusal?.code !== 'workflow_guard'
       errorKey.value = conflict ? 'workItem.editConflict' : 'workItem.editFailed'
       errorReason.value =
-        refusal && !conflict && refusal.code !== 'unavailable' ? refusal.message : ''
+        refusal && !conflict && refusal.code !== 'unavailable' ? writeFailure(error, t) : ''
       return false
     } finally {
       pending.value = false

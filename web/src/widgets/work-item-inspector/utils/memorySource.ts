@@ -81,15 +81,10 @@ export function useMemorySource(projectId: () => string) {
 const GAP_CODES = new Set(['knowledge_root_absent', 'project_unmapped', 'project_unregistered'])
 
 /**
- * Why a project's documents cannot be searched, in the reader's language. The server's code
- * decides; its sentence is English and stands only for a code this view does not know.
+ * Why a project's documents cannot be searched, in the reader's language, by the server's code.
+ * Its sentence is English: for a code this view does not know, the view says only that the
+ * provider does not answer, beside its link to Diagnostics, which explains it.
  */
-export function memorySourceGap(
-  t: (key: string) => string,
-  code: string | undefined,
-  reason: { message: string } | null | undefined,
-) {
-  return code && GAP_CODES.has(code)
-    ? t(`memory.gap.${code}`)
-    : reason?.message || t('memory.unavailable')
+export function memorySourceGap(t: (key: string) => string, code: string | undefined) {
+  return t(code && GAP_CODES.has(code) ? `memory.gap.${code}` : 'memory.unavailable')
 }

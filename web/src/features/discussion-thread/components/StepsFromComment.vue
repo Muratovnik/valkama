@@ -20,12 +20,15 @@ import { standings } from '@/features/discussion-thread/utils/stepPoints.ts'
 import type { ListPoint, PointStanding } from '@/features/discussion-thread/utils/stepPoints.ts'
 
 import { MAX_STEP_TEXT, MAX_STEPS } from '@/shared/api/planningRecordRules.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
-  error: string
+  error: FailureWords
   pending: boolean
   points: readonly ListPoint[]
   /** The item's steps as last read. */
@@ -166,7 +169,7 @@ useFocusThroughWait(
       class="steps-error"
       role="alert"
     >
-      {{ error }}
+      {{ failureSentence(error) }}
       <VButton
         variant="ghost"
         size="inline"
@@ -175,6 +178,10 @@ useFocusThroughWait(
         >{{ t('workItem.refreshDraft') }}</VButton
       >
     </p>
+    <FailureAnswer
+      v-if="error"
+      :failure="error"
+    />
   </form>
 </template>
 

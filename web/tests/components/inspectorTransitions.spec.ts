@@ -128,7 +128,7 @@ describe('manual inspector transitions', () => {
     wrapper.unmount()
   })
 
-  it('keeps the server’s sentence, held to three lines, where a guard has no words', async () => {
+  it('says a refusal generally, with the server’s sentence closed under it, where a guard has no words', async () => {
     const message = '[new_guard] QA-320 waits for something this build does not know'
     serveWrites({
       '/api/planning/work-item/transition': () =>
@@ -139,11 +139,11 @@ describe('manual inspector transitions', () => {
     await choose(wrapper, 'done')
     await wrapper.get('.state-move-prompt .confirm-go').trigger('click')
     await flushPromises()
-    // The whole of it stays in the document behind the toggle.
-    const reason = wrapper.get('.refusal .refusal-reason')
-    expect(reason.get('.collapsible-text').classes()).toContain('clamped')
-    expect(reason.attributes('style')).toContain('--collapsible-lines: 3')
-    expect(reason.text()).toContain('does not know')
+    const answer = wrapper.get('.refusal [data-part="failure-answer"]')
+    expect(answer.get('button').attributes('aria-expanded')).toBe('false')
+    expect(answer.get('[lang="en"]').text()).toBe(message)
+    await answer.get('button').trigger('click')
+    expect(answer.get('button').attributes('aria-expanded')).toBe('true')
     wrapper.unmount()
   })
 

@@ -234,7 +234,7 @@ export async function switchPeriod(page: Page, period: 'custom' | 'week', clearS
 
 export function expectRetry(page: Page) {
   const form = page.get('[data-commit="abcdef0123"] form')
-  expect(form.text()).toContain('Not attached: Busy')
+  expect(form.text()).toContain('Not attached: The service refused this action')
   expect(form.get('[data-chosen-words]').text()).toBe('MAIN-41 Card MAIN-41')
   expect(page.getComponent(SearchCombobox).props()).toMatchObject({ modelValue: 'MAIN-41' })
   expect(form.get('button[type="submit"]').attributes('disabled')).toBeUndefined()

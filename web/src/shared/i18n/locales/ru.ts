@@ -705,7 +705,7 @@ export const ru = {
       labels: 'Метки не изменены',
       generic: 'Сервис отклонил действие',
       conflict: 'Работу изменили, пока карточка была открыта. Карточка обновлена — повторите.',
-      reason: 'Ответ сервиса: {reason}',
+      answer: 'Ответ сервиса',
       dismiss: 'Скрыть',
       guard: refusalGuardMessages.ru,
       action: {

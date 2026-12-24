@@ -11,9 +11,12 @@
  */
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = withDefaults(
@@ -27,7 +30,7 @@ const props = withDefaults(
     missing: string
     busy?: boolean
     /** Why the host's write did not go through; empty while nothing failed. */
-    failure?: string
+    failure?: FailureWords
     /** The slot holds a reason of its own, so the field may stay empty. */
     said?: boolean
     tone?: 'danger' | 'primary'
@@ -85,8 +88,12 @@ defineExpose({ takeFocus })
       class="reason-strip-error"
       role="alert"
     >
-      {{ error }}
+      {{ failureSentence(error) }}
     </p>
+    <FailureAnswer
+      v-if="error"
+      :failure="error"
+    />
   </div>
 </template>
 

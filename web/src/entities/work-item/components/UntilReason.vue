@@ -19,6 +19,10 @@ import { useI18n } from 'vue-i18n'
 
 import { UNTIL_PROBLEMS } from '@/entities/work-item/components/UntilChoice.vue'
 
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
+
 const props = withDefaults(
   defineProps<{
     /** The id of the reason shown, for the press it keeps unavailable to name. */
@@ -28,7 +32,7 @@ const props = withDefaults(
     /** The reasons of the place's own it can come to say, besides the choice's. */
     also?: readonly string[]
     /** Why the last write was refused; empty while none was. */
-    refusal?: string
+    refusal?: FailureWords
   }>(),
   { also: () => [], refusal: '' },
 )
@@ -53,8 +57,12 @@ const room = computed(() => [
         class="until-refusal"
         role="alert"
       >
-        {{ refusal }}
+        {{ failureSentence(refusal) }}
       </p>
+      <FailureAnswer
+        v-if="refusal"
+        :failure="refusal"
+      />
     </div>
     <p
       v-for="word in room"

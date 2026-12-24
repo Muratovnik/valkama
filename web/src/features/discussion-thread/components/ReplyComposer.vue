@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useAskedCancel } from '@/features/discussion-thread/composables/useAskedCancel.ts'
 
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
@@ -26,7 +27,7 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    error: string
+    error: FailureWords
     pending: boolean
     changed?: boolean
     recovery?: string

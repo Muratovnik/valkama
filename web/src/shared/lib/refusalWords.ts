@@ -1,4 +1,5 @@
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 
 type Translate = (key: string) => string
 
@@ -27,11 +28,21 @@ export const SHARED_GUARDS: Readonly<Record<string, readonly (readonly [string, 
   ],
 }
 
+/** The phrases of refusals no guard names, or a guard named alike for many reasons, with their keys. */
+export const REFUSED_PHRASES: readonly (readonly [string, string])[] = [
+  ['would close a cycle', 'cycle'],
+  ['reopen it first', 'closed_first'],
+  ['is in review', 'in_review'],
+  ['item(s) under it, and a task holds none', 'holds_work'],
+]
+
+const keyed = (phrases: readonly (readonly [string, string])[], detail: string) =>
+  phrases.find(([phrase]) => detail.includes(phrase))?.[1] ?? ''
+
 /** The key a reason is worded under, or an empty one where only the server can say it. */
 function wordKey(guard: string, detail: string) {
-  return Object.hasOwn(SHARED_GUARDS, guard)
-    ? (SHARED_GUARDS[guard].find(([phrase]) => detail.includes(phrase))?.[1] ?? '')
-    : guard
+  if (Object.hasOwn(SHARED_GUARDS, guard)) return keyed(SHARED_GUARDS[guard], detail)
+  return Object.hasOwn(refusalGuardMessages.en, guard) ? guard : keyed(REFUSED_PHRASES, detail)
 }
 
 /**
@@ -39,22 +50,26 @@ function wordKey(guard: string, detail: string) {
  * it. The server's sentence is English: it is shown only where a reason has no words here.
  */
 export function refusalWords(message: string, t: Translate) {
-  const reasons = [...message.matchAll(REASON)].map(([, guard, detail]) => ({
-    guard,
-    key: wordKey(guard, detail),
-  }))
+  const named = [...message.matchAll(REASON)].map(([, guard, detail]) => ({ guard, detail }))
+  const reasons = (named.length ? named : [{ guard: '', detail: message }]).map(
+    ({ guard, detail }) => ({ guard, key: wordKey(guard, detail) }),
+  )
   const worded = reasons.filter(({ key }) => Object.hasOwn(refusalGuardMessages.en, key))
   const words = new Map(
     worded.map(({ guard, key }) => [key, { guard, text: t(`workItem.refusal.guard.${key}`) }]),
   )
   return {
-    complete: reasons.length > 0 && worded.length === reasons.length,
+    complete: worded.length === reasons.length,
     words: [...words.values()],
   }
 }
 
-/** A refusal as one text: its reasons worded, or the server's sentence where one has no words. */
-export function refusalText(message: string, t: Translate): string {
+/**
+ * A refusal in the reader's language: its reasons worded, or a general sentence where none has
+ * words, with the server's own beside it unless the words say all of it.
+ */
+export function refusalSaid(message: string, t: Translate): FailureWords {
   const { complete, words } = refusalWords(message, t)
-  return complete ? words.map(({ text }) => text).join(' ') : message
+  const text = words.map((word) => word.text).join(' ')
+  return complete ? text : { answer: message, text: text || t('workItem.refusal.generic') }
 }

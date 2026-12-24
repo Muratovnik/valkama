@@ -39,6 +39,8 @@ import {
   spaceWindowRefusal,
 } from '@/shared/api/spaceWindowApi.ts'
 import type { RegisteredProject, SpaceSaved } from '@/shared/api/spaceWindowApi.ts'
+import { saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 
 /** What a save did, for the shell to follow: the space it made, renamed the key of or removed. */
@@ -71,17 +73,17 @@ export function useSpaceWindowForm(
   /** A stale draft or an uncertain result needs a fresh read before another save. */
   const needsReview = ref(false)
   /** Why the last save went nowhere, in the reader's words. */
-  const error = ref('')
+  const error = ref<FailureWords>('')
   /** What the last save did not do although the space stands: its registry part was refused. */
-  const notice = ref('')
+  const notice = ref<FailureWords>('')
   let reading = 0
 
-  /** A refusal's reason in the reader's language, or the server's own words for one unforeseen. */
-  function reasonOf(failure: unknown): string {
-    const refusal = spaceWindowRefusal(failure)
-    const code = refusal?.reason ?? refusal?.code ?? 'request_failed'
-    const key = `spaceWindow.reasons.${code}`
-    return te(key) ? t(key) : (refusal?.message ?? t('spaceWindow.reasons.request_failed'))
+  /** A refusal's reason in the reader's language, a general one beside the server's answer if unforeseen. */
+  function reasonFor(code: string | null | undefined, answer: string | null | undefined) {
+    const key = `spaceWindow.reasons.${code ?? 'request_failed'}`
+    if (te(key)) return t(key)
+    const text = t('spaceWindow.reasons.unforeseen')
+    return answer ? { answer, text } : text
   }
 
   async function read(next: SpaceWindowTarget) {
@@ -215,13 +217,10 @@ export function useSpaceWindowForm(
           notice.value = ''
           error.value = t('spaceWindow.savedCheckBindings', { key: saved.space_ref.space_key })
         } else {
-          notice.value = t(
-            before === null ? 'spaceWindow.bindRefused' : 'spaceWindow.editBindRefused',
-            {
-              key: saved.space_ref.space_key,
-              reason: registryReason(saved),
-            },
-          )
+          const { message, reason: code } = saved.registry
+          const { space_key: key } = saved.space_ref
+          const said = before === null ? 'spaceWindow.bindRefused' : 'spaceWindow.editBindRefused'
+          notice.value = saidWithin(reasonFor(code, message), (reason) => t(said, { key, reason }))
         }
         origin.value = {
           ref: saved.space_ref,
@@ -266,15 +265,12 @@ export function useSpaceWindowForm(
         refusal.reason === 'registry_incomplete' ||
         refusal.code === 'space_changed' ||
         refusal.code === 'space_missing'
-      error.value = t('spaceWindow.refused', { reason: reasonOf(error_) })
+      error.value = saidWithin(
+        reasonFor(refusal.reason ?? refusal.code, refusal.message),
+        (reason) => t('spaceWindow.refused', { reason }),
+      )
     }
     if (needsReview.value) notice.value = ''
-  }
-
-  /** The registry's reason for a refused part, in the reader's words where they have it. */
-  function registryReason(saved: SpaceSaved): string {
-    const key = `spaceWindow.reasons.${saved.registry.reason ?? 'request_failed'}`
-    return te(key) ? t(key) : (saved.registry.message ?? t('spaceWindow.reasons.request_failed'))
   }
 
   function save() {

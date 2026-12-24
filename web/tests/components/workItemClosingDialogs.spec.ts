@@ -45,7 +45,7 @@ const dialogStub = {
   props: ['closeLabel', 'error', 'note', 'open', 'title', 'writing'],
   emits: ['submit', 'close'],
   template:
-    '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><slot/><p role="alert">{{ error }}</p><slot name="footer"/></form>',
+    '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><slot/><p role="alert">{{ error?.text ?? error }}</p><small data-part="failure-answer">{{ error?.answer }}</small><slot name="footer"/></form>',
 }
 const i18n = (locale = 'en') =>
   createI18n({ legacy: false, locale, messages, pluralRules, missingWarn: false })
@@ -161,7 +161,8 @@ describe('putting work off', () => {
     expect(wrapper.emitted('done')).toBeUndefined()
     // The refusal stands in the reason's room, right under why it waits.
     expect(wrapper.get('.until-refusal').attributes('role')).toBe('alert')
-    expect(wrapper.get('.until-refusal').text()).toBe('QA-7 is closed')
+    expect(wrapper.get('.until-refusal').text()).toBe('The service refused this action')
+    expect(wrapper.get('[data-part="failure-answer"]').text()).toContain('QA-7 is closed')
   })
 
   it('puts it off until new comments, or a day or new comments, whichever comes first', async () => {
@@ -428,7 +429,8 @@ describe("confirming a goal's close", () => {
     await press(wrapper)
     await flushPromises()
     expect(wrapper.emitted('done')).toBeUndefined()
-    expect(wrapper.get('[role="alert"]').text()).toBe('QA-8 is open under it')
+    expect(wrapper.get('[role="alert"]').text()).toBe('The service refused this action')
+    expect(wrapper.get('[data-part="failure-answer"]').text()).toContain('QA-8 is open under it')
     expect(wrapper.get('[role="checkbox"]').attributes('aria-checked')).toBe('true')
   })
 })

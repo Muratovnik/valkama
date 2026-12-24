@@ -6,18 +6,23 @@
  * create one. The window needs the whole item, which the graph does not hold, so it is read first.
  */
 import { shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { LinkAsk } from '@/widgets/work-item-graph/composables/useGraphLinkPick.ts'
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
 
 import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
+
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
 
 const props = defineProps<{ ask: LinkAsk; space: PlanningSpaceRef; writable: boolean }>()
 const emit = defineEmits<{ close: []; open: [reference: string] }>()
+const { t } = useI18n()
 const say = useOpenNotice()
 
 const item = shallowRef<WorkItem | null>(null)
@@ -32,7 +37,7 @@ watch(
       if (current) item.value = read
     } catch (error) {
       if (!current) return
-      say(error instanceof Error ? error.message : String(error), 'refused')
+      say(failureSentence(writeFailure(error, t)), 'refused')
       emit('close')
     }
   },

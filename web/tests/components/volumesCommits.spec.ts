@@ -4,8 +4,8 @@
  * and session); a card found by its words, closed or of another space at the top, takes the
  * commit through the person's attach, which sends the card, the repository and the hash and
  * nothing else; the commit then leaves the list and the page reads its numbers again. An attach
- * the server refuses keeps the row and says the server's reason; a list that cannot be read says
- * so, and its number says «—». The oracle is DESIGN.md («Volumes»).
+ * the server refuses keeps the row, with the server's words closed under it; a list that cannot be
+ * read says so, and its number says «—». The oracle is DESIGN.md («Volumes»).
  */
 import { reactive } from 'vue'
 
@@ -29,10 +29,10 @@ import {
 } from './volumesCommitsHost.ts'
 import { GLOBAL, PROJECT, SPACE } from './volumesPageHost.ts'
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.useRealTimers()
-})
+const REFUSED = 'The service refused this action'
+
+afterEach(() => vi.unstubAllGlobals())
+afterEach(() => vi.useRealTimers())
 
 describe('commits on no card on the Volumes page', () => {
   it('shows their list in a dialog, a row for each commit', async () => {
@@ -136,8 +136,8 @@ describe('commits on no card on the Volumes page', () => {
         expect(attachStatus(page).text()).toBe('abcdef01 attached to MAIN-41')
         expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
       } else {
-        expect(first.text()).toContain(`abcdef01 not attached to MAIN-41: ${reason}`)
-        expect(attachStatus(page).text()).toContain(reason)
+        expect(first.text()).toContain(`abcdef01 not attached to MAIN-41: ${REFUSED}`)
+        expect(attachStatus(page).text()).toContain(REFUSED)
         expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
         expect(first.find('form').exists()).toBe(false)
         await first.get('button[aria-expanded]').trigger('click')
@@ -182,7 +182,7 @@ describe('commits on no card on the Volumes page', () => {
     await flushPromises()
     const notice = page.get('.volumes-attach-result[role="status"]')
     expect(notice.isVisible()).toBe(true)
-    expect(notice.text()).toContain('abcdef01 not attached to MAIN-41: Busy')
+    expect(notice.text()).toContain(`abcdef01 not attached to MAIN-41: ${REFUSED}`)
     await openList(page)
     const form = expectRetry(page)
     expect(server.lists).toHaveLength(1)
@@ -191,7 +191,7 @@ describe('commits on no card on the Volumes page', () => {
     await flushPromises()
     expect(server.attaches).toHaveLength(2)
     expect(server.attaches[1]).toEqual(server.attaches[0])
-    expect(page.text()).not.toContain('Not attached: Busy')
+    expect(page.text()).not.toContain('Not attached:')
     expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('1')
   })
 
@@ -405,7 +405,7 @@ describe('commits on no card on the Volumes page', () => {
     expect(server.attaches).toHaveLength(0)
   })
 
-  it('keeps the row and says the server’s reason when an attach is refused', async () => {
+  it('keeps the row, says why and keeps the server’s words beside it when an attach is refused', async () => {
     const server = commitsServer({ refuse: 'The commit is not in the repository.' })
     const { page } = pageOf(server)
     await openList(page)
@@ -414,8 +414,9 @@ describe('commits on no card on the Volumes page', () => {
     await flushPromises()
 
     expect(page.find('[data-commit="abcdef0123"] form').exists()).toBe(true)
-    expect(page.get('[data-commit="abcdef0123"]').text()).toContain(
-      'Not attached: The commit is not in the repository.',
+    expect(page.get('[data-commit="abcdef0123"]').text()).toContain(`Not attached: ${REFUSED}`)
+    expect(page.get('[data-part="failure-answer"] [lang="en"]').text()).toBe(
+      'The commit is not in the repository.',
     )
     expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('2')
   })

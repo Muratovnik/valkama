@@ -31,12 +31,15 @@ import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { CancelListError } from '@/shared/api/planningApi.ts'
 import { cancelWorkItem, fetchCancelPreview } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -67,8 +70,8 @@ const {
   unconfirmed,
 } = useDialogWrite(() => props.open && props.item.work_item_id)
 const busy = computed(() => reading.value || submitting.value)
-const readFailed = ref('')
-const failure = ref('')
+const readFailed = ref<FailureWords>('')
+const failure = ref<FailureWords>('')
 const reason = ref('')
 const summary = useCancelSummary(
   () => props.item,
@@ -264,8 +267,9 @@ function submit() {
         class="cancel-failed"
       >
         <p class="cancel-note">
-          {{ t('workItem.closeActions.cancelGoal.readFailed') }} {{ readFailed }}
+          {{ t('workItem.closeActions.cancelGoal.readFailed') }} {{ failureSentence(readFailed) }}
         </p>
+        <FailureAnswer :failure="readFailed" />
         <VButton @click="readList">{{ t('workItem.closeActions.cancelGoal.retry') }}</VButton>
       </div>
       <template v-if="list">

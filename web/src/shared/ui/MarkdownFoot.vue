@@ -8,11 +8,14 @@
  */
 import { useI18n } from 'vue-i18n'
 
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import FieldError from '@/shared/ui/FieldError.vue'
 
 defineProps<{
   /** Why the text was refused; the hint stands in its place while there is none. */
-  error: string
+  error: FailureWords
   errorId: string
   errorRole?: 'alert'
   progress?: string
@@ -27,7 +30,7 @@ const { t } = useI18n()
       :id="errorId"
       class="markdown-error"
       :role="errorRole"
-      >{{ error }}</FieldError
+      >{{ failureSentence(error) }}</FieldError
     >
     <small
       v-else
@@ -40,6 +43,11 @@ const { t } = useI18n()
     >
       <slot name="actions" />
     </div>
+    <FailureAnswer
+      v-if="error"
+      class="markdown-answer"
+      :failure="error"
+    />
   </div>
 </template>
 
@@ -65,6 +73,11 @@ const { t } = useI18n()
 
 .markdown-error {
   flex: 1 1 8rem;
+}
+
+/* A line of its own under the words and the actions, so that opening it moves neither. */
+.markdown-answer {
+  flex: 1 0 100%;
 }
 
 .markdown-actions {

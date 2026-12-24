@@ -28,15 +28,20 @@ import {
   useMemorySource,
 } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
+
 import { searchMemory } from '@/shared/api/memoryApi.ts'
 import type { MemoryResult, MemorySearch } from '@/shared/api/memoryApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -69,7 +74,7 @@ useFocusThroughWait(
   () => form.value,
   () => busy.value,
 )
-const failure = ref('')
+const failure = ref<FailureWords>('')
 const answer = shallowRef<MemorySearch | null>(null)
 const sourceEmpty = computed(
   () =>
@@ -94,13 +99,11 @@ const sourceGap = computed(() => {
   if (sourceLoading.value || !props.projectId) return ''
   if (answer.value) {
     const { health, reason } = answer.value
-    return health === 'ready' ? '' : memorySourceGap(t, reason?.code, reason)
+    return health === 'ready' ? '' : memorySourceGap(t, reason?.code)
   }
   if (sourceFailed.value) return ''
-  if (!located.value) return memorySourceGap(t, 'project_unregistered', null)
-  return located.value.health === 'ready'
-    ? ''
-    : memorySourceGap(t, located.value.reason?.code, located.value.reason)
+  if (!located.value) return memorySourceGap(t, 'project_unregistered')
+  return located.value.health === 'ready' ? '' : memorySourceGap(t, located.value.reason?.code)
 })
 /** Diagnostics checks every project's knowledge folder and says how to repair it. */
 const diagnostics = computed(() =>
@@ -166,7 +169,7 @@ async function search() {
     if (current === generation) answer.value = response
   } catch (error) {
     if (current !== generation) return
-    failure.value = error instanceof Error ? error.message : String(error)
+    failure.value = writeFailure(error, t)
   } finally {
     if (current === generation) busy.value = false
   }
@@ -295,8 +298,12 @@ const when = useMoment()
           class="memory-error"
           role="alert"
         >
-          {{ failure }}
+          {{ failureSentence(failure) }}
         </p>
+        <FailureAnswer
+          v-if="failure"
+          :failure="failure"
+        />
 
         <SectionHeader
           v-if="results.length"

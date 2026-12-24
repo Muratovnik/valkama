@@ -32,10 +32,12 @@ import SpaceProjects from '@/features/space-window/SpaceProjects.vue'
 import { useSpaceWindowState } from '@/features/space-window/spaceWindowHost.ts'
 import { useSpaceWindowForm } from '@/features/space-window/useSpaceWindowForm.ts'
 
+import { failureSentence } from '@/shared/lib/failureWords.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
@@ -260,8 +262,12 @@ const submitLabel = computed(() => {
       role="status"
       data-part="notice"
     >
-      {{ notice }}
+      {{ failureSentence(notice) }}
     </p>
+    <FailureAnswer
+      v-if="notice"
+      :failure="notice"
+    />
     <WaitPlace
       form="fields"
       :waiting="reading"
