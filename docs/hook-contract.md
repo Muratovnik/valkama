@@ -1241,7 +1241,7 @@ event and closing lines, and the agents' block has what remains. Each block
 keeps its heading and its closing lines, shows at least one event, what woke the
 session if anything did, and counts the ones it left out. A notice with no news from a person is the agents' block alone.
 
-**Folded past three notices.** One recipient hears another session's words on one
+<a id="folded-past-three-notices"></a>**Folded past three notices.** One recipient hears another session's words on one
 item in at most 3 notices an hour. After that, until an hour has passed since the
 first of them, each notice that has news of the item gives it one line instead,
 which names the item, counts the events and says who wrote them, an

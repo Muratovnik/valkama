@@ -124,7 +124,9 @@ The migration script is needed across past renames because each changed the NSIS
 Before stopping any process or removing any installed copy, `install-desktop.ps1`
 checks all registrations and looks for process conflicts across the copies.
 It stops verified processes in each older installation, runs that copy's
-uninstaller and installs the current app. It only touches copies registered
+uninstaller and installs the current app. A Valkama that runs by the clock with no
+window open is asked to quit and is started there again after the update. If its
+window is open, the script changes nothing and says to close it. It only touches copies registered
 under `HKCU` with
 one of this product's names *and* installed under `%LOCALAPPDATA%\Programs`;
 anything else is reported and left alone.
