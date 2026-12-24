@@ -4,12 +4,14 @@ Asking Git takes seconds, so nothing that answers a person or an agent asks it. 
 listener asks in the background (`unlanded.ahead`), and what it heard is kept in the file
 beside the store that keeps the other facts read from Git (`landed_known`), where every
 process finds it. A commit nobody asked about yet is not here, and a reader says nothing
-of it: not known is never "not merged".
+of it: not known is never "not merged", and never "nothing to merge" either. One that
+cannot be compared now, its repository or its main branch gone from this machine, keeps
+the answer it had, or none.
 
 `known` gives one of three answers of a commit. `missing`: the main branch lacks it, with
-the branches that hold it. `landed`: the main branch has it, and `at`, when that was first
-seen, for one that was missing before. `none`: it cannot be compared, for a repository
-with no main branch, a commit that is gone from this machine or one that changes nothing.
+the branches that hold it. `landed`: the main branch has it, with `at`, when it came there,
+for one that was missing before, and `seen`, when it was first seen there. `no_change`: it
+changes nothing itself, so there is nothing of it to merge.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from ..store_identity import metadata
 
 MISSING = "missing"
 LANDED = "landed"
-NONE = "none"
+NO_CHANGE = "no_change"
 
 #: What the file keeps these answers under in place of a repository's path: they are read
 #: together, by the project and the hash a commit is recorded with.
@@ -61,6 +63,16 @@ def known(conn: sqlite3.Connection) -> Mapping[str, Landing]:
     return held[1]
 
 
+def settled(answer: Landing | None) -> bool:
+    """Whether an answer says all a decision needs: what became of the commit and, for one on
+    the main branch, since when that is known. An earlier build kept `none` for whatever it
+    could not compare, and no `seen`."""
+
+    if answer is None:
+        return False
+    return answer["state"] in (MISSING, NO_CHANGE) or bool(answer.get("seen"))
+
+
 def key(commit: Commit) -> str:
     project, recorded = commit
     return f"{project or ''}:{recorded}"
@@ -80,9 +92,12 @@ def keep(conn: sqlite3.Connection, answers: Iterable[tuple[Commit, Landing]], at
         said = dict(answer)
         if said["state"] == LANDED:
             if old is not None and old["state"] == LANDED:
-                continue
-            # The first time it is seen there, the merge may be a year old.
-            said["at"] = at if old is not None and old["state"] == MISSING else None
+                # One an earlier build kept says only `at`, or nothing.
+                said = {**old, "seen": old.get("seen") or old.get("at") or at}
+            else:
+                # The first time it is seen there, the merge may be a year old.
+                said["at"] = at if old is not None and old["state"] == MISSING else None
+                said["seen"] = at
         if said != old:
             changed.append((_KIND, name, json.dumps(said).encode("utf-8")))
     if changed:

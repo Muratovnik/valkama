@@ -922,10 +922,10 @@ holds: `question` (an open question to the owner), `blocked` (an open blocker), 
 (`commits` of it are off the main branch), `merged` (its code is there and it stands open),
 `not_started`, `idle` (nobody since `last_work_at`).
 
-The last three go back to the queue after a day without a sign of work, released as
-`claim-idle`; you hear of it at your next call, and one claim takes the task back. So close
-what is merged, and where the task waits for something say so: a `blocks` link or a
-question to the owner. A pause needs no write.
+The last three go back to the queue after a day without a sign of work, counted while the
+machine runs, released as `claim-idle`; you hear of it at your next call, and one claim
+takes the task back. So close what is merged, and where the task waits for something say
+so: a `blocks` link or a question to the owner. A pause needs no write.
 
 A subagent stands on one task: the one it last wrote to, else the first its packet, then its
 label, names. One that names none is counted in `unplaced_agents`, and while it runs none of

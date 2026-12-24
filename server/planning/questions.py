@@ -136,6 +136,28 @@ def owner_history(conn: sqlite3.Connection, item_ids: Sequence[str]) -> list[sql
     return _read(conn, query, (json.dumps(item_ids),))
 
 
+def last_ended(conn: sqlite3.Connection, item_ids: Sequence[str], at: str) -> dict[str, str | None]:
+    """When the last question to the owner on each item stopped waiting, by item id, of those
+    that no longer wait at `at`; None where the row of one does not say when.
+
+    One that lapsed ended at its deadline or with its execution, although nothing wrote
+    that down (`lapse`). A question a merge moved is read here on the item it stands on.
+    """
+
+    found: dict[str, str | None] = {}
+    for row in owner_history(conn, item_ids):
+        ended = row["resolved_at"]
+        if row["status"] == "pending":
+            lapsed = lapse(row, at)
+            if lapsed is None:
+                continue
+            ended = row["expires_at"] if lapsed == "deadline" else row["execution_ended_at"]
+        item = str(row["work_item_id"])
+        before = found.get(item, "")
+        found[item] = None if before is None or not ended else max(before, str(ended))
+    return found
+
+
 def kept(conn: sqlite3.Connection) -> bool:
     """Whether the store keeps requests at all: an attached store written before them has no
     table of them, and a read of its questions cannot be answered."""

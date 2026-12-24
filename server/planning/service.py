@@ -4023,7 +4023,9 @@ def claim_work_item(
         taking_over = lease is not None and not holder
         if taking_over and not force:
             raise _already_held(conn, row, held, kept)
-        inherited = _inherited(conn, row, lease if taking_over else None, settings)
+        # Whoever holds it already takes nothing over: the commits are its own.
+        if not holder:
+            inherited = _inherited(conn, row, lease if taking_over else None, settings)
         try:
             _hold(
                 conn,
@@ -5640,8 +5642,9 @@ def claim_checklist_item(
         step["claimed_by"] = label
         action = "checklist_claimed"
     if not release:
-        # A step of a task somebody holds is a part handed out, and takes nothing over.
-        if not row["claim_ref"]:
+        # A step of a task somebody holds is a part handed out, and takes nothing over, and
+        # so does a step its holder claims again.
+        if not row["claim_ref"] and (others or not held):
             inherited = _inherited(conn, row, None, settings)
         for each in steps:
             if each["id"] in inherited.marked:

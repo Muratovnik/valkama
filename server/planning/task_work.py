@@ -27,15 +27,19 @@ Otherwise `waits` says why nobody works on it, the first that holds:
 | `not_started` | its holder, which took it and did nothing on it yet |
 | `idle` | nobody has worked on it since `last_work_at` |
 
-What Git says of the commits is what the listener last heard (`landings`); a commit it has
-not asked about is no reason, and so is one that cannot be compared.
+What Git says of the commits is what the listener last heard (`landings`). A commit it has
+not asked about, or could never compare, is unknown: it is no reason, and with one no task
+is `merged` or goes back. One that changes nothing itself counts for nothing.
 
 A hold no session proved, a person's from the browser and a launch's among them, is not
 judged: nothing would show its work, so its task reads `working`, with no times.
 
 `to_requeue` names what the sweep gives back: a task with one of the last three reasons and
-no work for `REQUEUE_AFTER`. The day runs from the last sign of work, and starts again when
-a wait ends: a question settled, a blocker closed, the commits merged, the task moved.
+no work for `REQUEUE_AFTER` of the time this machine was seen running (`liveness`): a
+computer that was off gave nobody a chance to work, and with no such record nothing goes
+back. The day runs from the last sign of work, and starts again when a wait ends: a question
+settled or lapsed, a blocker closed, the commits first seen merged, the task moved, another
+one merged into it. What is not known to have begun has not run out.
 """
 
 from __future__ import annotations
@@ -48,7 +52,8 @@ from datetime import timedelta
 
 from .. import utc_time
 from ..projects import project_registry
-from ..store_identity.metadata import read_store_metadata
+from ..store_identity.metadata import database_file, read_store_metadata
+from ..telemetry import liveness
 from . import (
     agents,
     calls,
@@ -59,6 +64,8 @@ from . import (
     live_work,
     model,
     participation,
+    questions,
+    request_model,
     standing,
     states,
 )
@@ -67,7 +74,7 @@ from . import (
 #: write nothing for a quarter of an hour (`live_work.TURN_SILENT`).
 RECENT = timedelta(minutes=30)
 #: How long a task that waits for nothing stays held with no work on it. Of 532 recorded
-#: pauses after which work went on, two were longer.
+#: pauses after which work went on, two were longer. Counted in time the machine ran.
 REQUEUE_AFTER = timedelta(hours=24)
 
 QUESTION = "question"
@@ -139,7 +146,9 @@ _NAMEABLE = (
     " LEFT JOIN execution_events c ON c.id = w.claim_call_id AND c.identity_state = ?"
     " WHERE s.category = 'active' OR w.claim_ref != ''"
 )
-#: When the last thing each task waited for ended.
+#: When the last thing each task waited for ended, beside a question (`questions.last_ended`),
+#: and when another item was last merged into it, whose steps came here with their claims and
+#: with no event that says when each was taken.
 _RESUMED = (
     "SELECT t.value, MAX("  # noqa: S608 - constant text
     " COALESCE((SELECT MAX(h.created_at) FROM work_item_events h WHERE h.work_item_id = t.value"
@@ -148,7 +157,9 @@ _RESUMED = (
     f" COALESCE((SELECT MAX({standing.ENTERED_AT}) FROM work_item_links l"
     "  JOIN work_items i ON i.work_item_id = l.from_id"
     "  JOIN workflow_states s ON s.state_id = i.state_id"
-    "  WHERE l.to_id = t.value AND l.kind = 'blocks' AND s.is_terminal = 1), ''))"
+    "  WHERE l.to_id = t.value AND l.kind = 'blocks' AND s.is_terminal = 1), '')) AS resumed,"
+    " COALESCE((SELECT MAX(l.created_at) FROM work_item_links l"
+    "  WHERE l.to_id = t.value AND l.kind = 'duplicates'), '') AS merged"
     " FROM json_each(?) t"
 )
 
@@ -187,8 +198,10 @@ class TaskWork:
     steps: dict[str, leases.Lease] = field(default_factory=dict)
     #: The last moment that starts the day of `REQUEUE_AFTER` the reads above know of.
     since: str = ""
-    #: Whether Git was asked about every commit of it.
+    #: Whether it is known what became of every commit of it (`landings.settled`).
     compared: bool = True
+    #: Whether the history says when each hold of it was taken.
+    begun: bool = True
 
     def record(self) -> dict[str, object]:
         """The `work` field of a task's record."""
@@ -305,7 +318,8 @@ def read(
         )
         task.working = task.working or any(one.live and one.worked_at >= recent for one in signs)
         said = [answers.get(landings.key(commit)) for commit, _at in commits.get(identity, ())]
-        task.compared = None not in said
+        task.compared = all(landings.settled(one) for one in said)
+        task.begun = all(one.taken_at for one in holders.values())
         if not task.working:
             _say_wait(task, identity in asked, bool(waits_for[identity]), said)
     return found
@@ -318,17 +332,18 @@ def _say_wait(
 
     by_state = [None if one is None else one["state"] for one in said]
     missing = by_state.count(landings.MISSING)
+    changing = {state for state in by_state if state != landings.NO_CHANGE}
     if asked:
         task.waits = QUESTION
     elif blocked:
         task.waits = BLOCKED
     elif missing:
         task.waits, task.commits = UNMERGED, missing
-    elif landings.LANDED in by_state and None not in by_state:
+    elif changing == {landings.LANDED}:
         task.waits = MERGED
-        # Merged since it was last looked at: whoever closes it has a day from then.
-        merged = [str(one["at"]) for one in said if one and one.get("at")]
-        task.since = max(task.since, *(at[:_SECOND] for at in merged), "")
+        # Whoever closes it has a day from when it could first be seen merged.
+        seen = [str(one["seen"]) for one in said if one and one.get("seen")]
+        task.since = max(task.since, *(at[:_SECOND] for at in seen), "")
     else:
         task.waits = IDLE if task.last_work_at else NOT_STARTED
 
@@ -530,13 +545,20 @@ def to_requeue(
     holds to release; see the module's rule.
 
     None of a session one of whose subagents works on nothing known: it may be this task.
-    None whose holder is no longer live, whose holds lapse by their own rule, and none with a
-    commit Git was not asked about yet.
+    None whose holder is no longer live, whose holds lapse by their own rule. None where
+    something is not known: what became of a commit, when a hold or a wait began or ended, or
+    that the machine ran for a day at all.
     """
 
+    now = leases.utc_now()
+    day = liveness.observed_since(
+        database_file(conn), now.timestamp(), REQUEUE_AFTER.total_seconds()
+    )
+    if day is None:
+        return {}
+    due = utc_time.prefix(day)
     placement = live_work.placed(conn, records, settings=settings)
     unsure = {session for session, work in placement.sessions.items() if work.unplaced}
-    due = (leases.utc_now() - REQUEUE_AFTER).strftime(utc_time.PREFIX)
     every = read(conn, records, settings=settings, placement=placement, asked=asked)
     found = {
         identity: work
@@ -545,14 +567,23 @@ def to_requeue(
         and work.compared
         and work.since < due
         and (holds := [one for one in (work.claim, *work.steps.values()) if one is not None])
-        and all(one.state == leases.LIVE and one.session_id not in unsure for one in holds)
+        and all(
+            one.state == leases.LIVE
+            and one.session_id not in unsure
+            # Of a session silent for a day `placed` says nothing, not even when its last
+            # turn ended: it may have worked until it was last heard from.
+            and (one.session_id in placement.sessions or str(one.last_seen or "")[:_SECOND] < due)
+            for one in holds
+        )
     }
     if not found:
         return {}
-    resumed = {
-        str(item): str(at)[:_SECOND]
-        for item, at in conn.execute(_RESUMED, (json.dumps(list(found)),))
-    }
+    answered = questions.last_ended(conn, list(found), request_model.stamp(now))
+    for item, resumed, merged in conn.execute(_RESUMED, (json.dumps(list(found)),)).fetchall():
+        ended = answered.get(item, "")
+        latest = max(str(at)[:_SECOND] for at in (resumed, merged, ended or ""))
+        if ended is None or latest >= due or not (found[item].begun or merged):
+            del found[item]
     return {
         identity: replace(
             work,
@@ -562,7 +593,6 @@ def to_requeue(
             },
         )
         for identity, work in found.items()
-        if resumed.get(identity, "") < due
     }
 
 

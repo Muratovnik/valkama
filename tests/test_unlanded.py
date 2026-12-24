@@ -634,8 +634,10 @@ class KeptTests(UnlandedCase):
             {"state": "missing", "main": "main", "branches": ["feat-side"], "branches_total": 1},
             known(side),
         )
-        self.assertEqual({"state": "landed", "at": None}, known(here))
-        self.assertEqual({"state": "none"}, known("a" * 40, "nowhere"))
+        at_once = known(here) or {}
+        self.assertEqual(("landed", None), (at_once["state"], at_once["at"]))
+        self.assertRegex(str(at_once["seen"]), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertIsNone(known("a" * 40, "nowhere"), "no repository says nothing of it")
         # A repository Git cannot read this time says nothing new.
         with mock.patch.object(landed, "compare", side_effect=git_commits.GitReadError("busy")):
             unlanded.ahead(self.conn)
@@ -645,11 +647,45 @@ class KeptTests(UnlandedCase):
         merged = known(side) or {}
         self.assertEqual("landed", merged["state"])
         self.assertRegex(str(merged["at"]), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-        # Without a main branch nothing is compared, and nothing waits for a merge.
-        self.git(self.repo, "switch", "-c", "other")
-        self.git(self.repo, "branch", "-D", "main")
+
+    def test_what_cannot_be_compared_any_more_keeps_the_answer_it_had(self) -> None:
+        here = self.commit(self.repo, "feat: here")
+        [side] = self.branch("feat-side", "feat: on the side")
+        self.git(self.repo, "merge", "--no-ff", "-m", "chore: merge", "feat-side")
+        joined = self.git(self.repo, "rev-parse", "HEAD")
+        self.git(self.repo, "switch", "-c", "feat-late")
+        late = self.commit(self.repo, "feat: late")
+        self.git(self.repo, "merge", "--no-ff", "-m", "chore: join", "-s", "ours", "start")
+        self.git(self.repo, "switch", "main")
+        self.item("Under way", here, side, joined, late)
+
+        def said() -> dict:
+            return dict(landings.known(self.conn))
+
         unlanded.ahead(self.conn)
-        self.assertEqual([{"state": "none"}] * 2, [known(here), known(side)])
+        first = said()
+        self.assertEqual("missing", first[landings.key((PROJECT, late))]["state"])
+        self.assertEqual("landed", first[landings.key((PROJECT, side))]["state"])
+
+        def no_main_branch() -> None:
+            self.git(self.repo, "switch", "-c", "other")
+            self.git(self.repo, "branch", "-D", "main")
+
+        def no_repository() -> None:
+            os.rename(os.path.join(self.repo, ".git"), os.path.join(self.repo, "gone"))
+
+        for lose in (no_main_branch, no_repository):
+            with self.subTest(lose.__name__):
+                lose()
+                self.next_process()
+                unlanded.ahead(self.conn)
+                self.assertEqual(first, said())
+
+    def test_a_commit_of_no_project_is_not_gone_while_a_repository_cannot_be_read(self) -> None:
+        self.closed("Homeless", (None, "a" * 40, "feat: somewhere"))
+        self.assertEqual([{"reason": "gone", "items": 1}], self.listed()["unchecked"])
+        with mock.patch.object(landed, "compare", side_effect=git_commits.GitReadError("busy")):
+            self.assertEqual([{"reason": "unreadable", "items": 1}], self.listed()["unchecked"])
 
     def test_the_listener_reads_ahead_of_the_page(self) -> None:
         self.closed("Side", *self.branch("feat-side", "feat: one"))
