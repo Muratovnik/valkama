@@ -9,8 +9,8 @@ bring-up reads it.
 count: no text, no item, no session and no time finer than the day, which is the
 caller's own, at the offset from UTC it states. The kinds are a closed vocabulary that
 the table holds as well as its writer (`uses`), so no other kind can be written:
-`page_open`, `panel_open` and `mini_open` count an opening of that analytics surface,
-the page, a panel or a miniature, `task_open` a task opened from any of them, and
+`page_open` counts an opening of the page, `panel_open` of a task's side panel on it,
+`mini_open` of a miniature, `task_open` a task's card opened from any of them, and
 `context_open`, since schema 27, an opening of the page's context composition section.
 Schema 30 adds `timeline_open` and `waits_open` for their sections, `timeline_cli`
 and `waits_cli` for successful CLI reads, and `context_cli` and `context_mcp` for

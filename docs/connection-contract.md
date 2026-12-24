@@ -3492,7 +3492,7 @@ anywhere. The kinds are a closed list:
 | Kind | Counts |
 | --- | --- |
 | `page_open` | an opening of the Analytics page |
-| `panel_open` | an opening of an analytics panel |
+| `panel_open` | a task's side panel opened on the page |
 | `mini_open` | an opening of a miniature analytics view |
 | `task_open` | a task opened from any of those |
 | `context_open` | an opening of the page's context composition section |

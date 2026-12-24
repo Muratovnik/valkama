@@ -13,8 +13,8 @@
 import { secureFetch } from '@/shared/api/secureFetch.ts'
 
 /**
- * What was opened: the page, a panel or a miniature, a task from one of them, or the page's
- * section of the context composition.
+ * What was opened: the page, a task's side panel on it, a miniature, a task's card from one of
+ * them, or a section of the page that is counted.
  */
 export type AnalyticsUseKind =
   | 'page_open'
