@@ -481,8 +481,8 @@ the gate there and the command in the copy.
 Targeted runs take no lease — a unittest module, subpackage, `-p` or `-k`,
 Vitest given files or `-t` — nor do the light gate steps, and `npm test` with no
 Python says so and runs without one. What a holder starts runs under its lease:
-`gates` runs `unittest` under one, whose wait opens its log, and Vitest's is
-in `logs/web-test.log`. The gate says on stderr what it admitted:
+`gates` runs `unittest` and the history audit each under one, whose wait opens its
+log, and Vitest's is in `logs/web-test.log`. The gate says on stderr what it admitted:
 
 ```text
 heavy-gate: admitted valkama:browser-suite-workers after 41 s: K=6, profile 11.2 cores 6.7 GB, machine 4 of 32 busy, alone

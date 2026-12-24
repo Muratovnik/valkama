@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import tomllib
 import unittest
 import urllib.parse
 from collections.abc import Sequence
@@ -639,10 +640,11 @@ class GateTests(Workspace):
         self.assertEqual((sys.executable, "-c", "pass"), gates["added"])
         self.assertEqual("added", selected[-1].name)
 
-    def test_the_one_kind_of_run_a_stage_is_held_as_is_the_parallel_runners(self) -> None:
-        # `gates` sizes a held step's lease by the processes `tests/parallel.py` wants.
+    def test_each_kind_of_run_a_stage_is_held_as_is_one_the_rules_file_declares(self) -> None:
+        # The gate refuses a kind it does not know, with exit code 64.
+        rules = tomllib.loads(heavy_gate.RULES.read_text(encoding="utf-8"))["kind"]
         declared = {s.resource for s in isolated.release.STAGES} - {None}
-        self.assertEqual({parallel.KIND}, declared)
+        self.assertLessEqual(declared, {kind["name"] for kind in rules})
         self.assertEqual(parallel.KIND, isolated.release.UNITTEST_PARALLEL)
 
     def test_the_subject_step_is_refused_where_there_is_no_history_and_never_passes(self) -> None:
@@ -997,7 +999,7 @@ class GateTests(Workspace):
 
 
 class HeavyGateTests(Workspace):
-    """The unittest step runs under a lease at the heavy-process gate; no other step takes one.
+    """Each step measured to be heavy runs under a lease at the heavy-process gate, whole.
 
     The gate is `tests/heavy_gate_double.py` and the earlier branches' lock a file here.
     """
@@ -1035,14 +1037,40 @@ class HeavyGateTests(Workspace):
         self.assertIn("desktop-test", repeated)
         self.assertIn("web-test", repeated)
 
-    def test_of_the_whole_list_only_the_unittest_step_takes_a_lease(self) -> None:
+    def test_of_the_whole_list_the_audit_and_the_suite_take_a_lease(self) -> None:
         gated = [run.name for run in self.gate_runs("python", "web", "desktop") if run.resource]
-        self.assertEqual(["unittest"], gated)
+        # Not semgrep: below normal priority it runs out of its time for a rule.
+        self.assertEqual(["relkit", "unittest"], gated)
 
-    def test_a_selection_without_the_unittest_step_takes_none(self) -> None:
+    def test_a_selection_without_them_takes_none(self) -> None:
         self.assertEqual(
             [], [run.name for run in self.gate_runs("coverage", "web") if run.resource]
         )
+
+    @unittest.skipUnless(
+        sys.platform == "win32" and shutil.which("powershell"), "the Store's pwsh is Windows'"
+    )
+    def test_the_audit_leaves_the_store_s_pwsh_whose_children_leave_the_step(self) -> None:
+        script = self.root / "relkit.ps1"
+        script.write_text(
+            'Write-Output "in $($PSVersionTable.PSVersion.Major) $args"\n'
+            "Get-Date | Out-Null\nexit 4\n",
+            encoding="ascii",
+        )
+        audit = isolated.Run("relkit", ["pwsh", "-NoProfile", "-File", str(script), "x"], ROOT)
+        store = r"C:\profile\Microsoft\WindowsApps\pwsh.exe"
+        with mock.patch.object(isolated.shutil, "which", return_value=store):
+            code = self.gates([audit])
+            other = ["pwsh", "-NoProfile", "-File", "other.ps1"]
+            self.assertEqual(other, isolated._started_as(other, {})[0])
+        self.assertEqual(1, code)
+        log = (self.out / isolated.LOGS / "relkit.log").read_text(encoding="utf-8")
+        self.assertEqual("in 5 x", log.strip())
+        # The record keeps the step as the instructions spell it, so a chain knows it again.
+        [step] = json.loads((self.out / "record.json").read_text(encoding="utf-8"))["steps"]
+        self.assertEqual((audit.argv, 4), (step["argv"], step["exit"]))
+        with mock.patch.object(isolated.shutil, "which", return_value=r"C:\pwsh\7\pwsh.exe"):
+            self.assertEqual(audit.argv, isolated._started_as(audit.argv, {})[0])
 
     def gates(self, runs: list[isolated.Run], environment: dict[str, str] | None = None) -> int:
         code, _ = quietly(

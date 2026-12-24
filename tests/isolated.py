@@ -64,8 +64,11 @@ Each rule here is a way a hand-written wrapper went wrong:
   the command ends, or this process. What `heavy-gate quiet` starts ends with it, a
   stand `serve` left running included: it printed an address nothing answered on. There
   the check and its stand are one command.
-- The `unittest` step runs under a lease at the machine's heavy-process gate,
-  through `tests/heavy_gate.py`, for its own duration and no longer, as the kind
+- Each step that `windows/release.py` gives a kind of run (`resource`) runs under a
+  lease at the machine's heavy-process gate, through `tests/heavy_gate.py`, for its own
+  duration and no longer: the suite and the history audit. The audit
+  ran without one, up to 12 cores the gate did not know of, and slowed the runs it had
+  let in. The suite's is the kind
   `tests/parallel.py` takes, wanting the processes it runs by default, so the
   runner inside, which would take that lease itself, finds it held and runs the
   share K the gate gave. The whole suite beside another checkout's heavy runs
@@ -73,8 +76,12 @@ Each rule here is a way a hand-written wrapper went wrong:
   what the gate said opens the step's log. Before the first step, gates
   sets every stage to wait for room unless the caller set HEAVY_GATE_WAIT=0
   for immediate refusal. A busy step then exits 75 and gates returns 1.
-  Only unittest takes a lease here.
-  The Vitest run of `web-test` goes through the gate on its own and says so in its log.
+  The Vitest run of `web-test`, the full ESLint run and the type check go through the
+  gate on their own and say so in their logs. The other steps are light, but for the
+  semgrep scan, which `release.HISTORY_AUDIT` says why it takes none.
+- The Release Kit wrapper runs in Windows PowerShell where `pwsh` is the Store's: what
+  that one starts leaves the step's job, so the audit outlived a stopped gate, and the
+  heavy-process gate measured nothing of it.
 - A run is cited, not retold: reports that retyped results got them wrong, so
   each `gates` run leaves the record `tests/run_record.py` describes and checks.
 - A tree with uncommitted changes, untracked files among them, is refused before
@@ -255,6 +262,8 @@ class Run(NamedTuple):
     #: The kind of run it is held as at the machine's heavy-process gate, if it is held.
     resource: str | None = None
     long: bool = False
+    #: What starts `argv` under that lease: the words before it, none without a lease.
+    lease: tuple[str, ...] = ()
 
 
 def _say(line: str) -> None:
@@ -431,6 +440,29 @@ def _tail(log: Path) -> str:
     return " | ".join(_log_line(line).strip() for line in lines[-3:])
 
 
+def _started_as(
+    argv: Sequence[str], environment: Mapping[str, str]
+) -> tuple[list[str], dict[str, str]]:
+    """The command and the environment that run `argv` with its whole tree in the step's job.
+
+    What the Store's `pwsh` starts is outside every job that holds `pwsh`. Release Kit's
+    wrapper runs in Windows PowerShell too, whose children stay, so there it is started
+    by that one, without the module path of a PowerShell 7 around, whose modules it
+    cannot load. Any other script keeps the `pwsh` it was written for.
+    """
+
+    command, given = list(argv), dict(environment)
+    if sys.platform != "win32" or len(command) < 4 or command[1:3] != ["-NoProfile", "-File"]:
+        return command, given
+    if Path(command[0]).stem.lower() != "pwsh" or Path(command[3]).name != "relkit.ps1":
+        return command, given
+    if "windowsapps" not in (shutil.which(command[0]) or "").lower():
+        return command, given
+    given = {name: value for name, value in given.items() if name.upper() != "PSMODULEPATH"}
+    windows = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+    return [*windows, *command[3:]], given
+
+
 def _run_step(run: Run, log: Path, environment: Mapping[str, str]) -> int:
     """Run one step to its end; what it started and left running ends with it.
 
@@ -439,14 +471,15 @@ def _run_step(run: Run, log: Path, environment: Mapping[str, str]) -> int:
     tree read its leftovers as failures. `processes.contained` says how.
     """
 
+    # A tool from an environment of its own needs that environment's scripts first, as
+    # `release.program_environment` says, and under a lease too.
+    argv, given = _started_as(run.argv, release.program_environment(run.argv, environment))
     with log.open("wb") as output:
         try:
             with processes.contained(
-                run.argv,
+                [*run.lease, *argv],
                 cwd=run.cwd,
-                # A tool from an environment of its own needs that environment's
-                # scripts first, as `release.program_environment` says.
-                env=release.program_environment(run.argv, environment),
+                env=given,
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,
@@ -520,10 +553,10 @@ def run_gates(
     tree of the `record` has changed, none starts at all, `keep_going` or not.
 
     The modules are read again at each step, because another session's `npm ci`
-    may have replaced them while the steps before it ran. A gated step runs under
-    a lease of the kind `tests/parallel.py` takes, wanting the processes it runs by
-    default, so the runner inside takes none of its own and runs the share the gate
-    gave; what the gate said opens its log. `lock` and `gate` stand in for the
+    may have replaced them while the steps before it ran. A step with a `resource`
+    runs under a lease of that kind, and what the gate said opens its log. The suite's
+    wants the processes `tests/parallel.py` runs by default, so that runner takes no
+    lease of its own and runs the share the gate gave. `lock` and `gate` stand in for the
     earlier branches' lock and the installed gate, in a test. Given the start of a
     `record`, it writes the whole record into `out` at the end.
     """
@@ -587,12 +620,11 @@ def run_gates(
                     f"{run.name:<14} runs under the heavy-process gate as"
                     f" {heavy_gate.PROJECT}:{run.resource}; what it says is in {log}"
                 )
-                # The one kind a stage declares is the parallel runner's, which
-                # runs the share of the processes it wants by default.
-                argv = heavy_gate.gated_command(
-                    run.resource, run.argv, want=parallel.default_jobs(), lock=lock, gate=gate
-                )
-                executed = run._replace(argv=argv)
+                # The suite's runner runs the share it is given of the processes it
+                # wants by default; the other kinds have no worker count.
+                want = parallel.default_jobs() if run.resource == parallel.KIND else None
+                lease = heavy_gate.gated_command(run.resource, [], want=want, lock=lock, gate=gate)
+                executed = run._replace(lease=tuple(lease))
             started = run_record.now("microseconds")
             with unit_environment.observe(run.argv, run.cwd, environment) as evidence:
                 run_step = _scan if run.name == "semgrep" else _run_step
