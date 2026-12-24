@@ -157,9 +157,6 @@ test('all spaces request the bounded space directory without full space items', 
             space_ref: spaceRef,
             title: 'Main',
             work_item_count: 1966,
-            numbers: { triage: 40, ready: 12, active: 3, review: 0, blocked: 0, waiting_owner: 2 },
-            numbers_absent: null,
-            changed_at: null,
             default_project: 'sample',
             projects: [{ project_id: 'sample', display_name: 'Sample' }],
           },
@@ -172,7 +169,7 @@ test('all spaces request the bounded space directory without full space items', 
   vi.stubGlobal('fetch', fetch)
   expect(await fetchPlatformPlanning()).toEqual(payload)
   expect(fetch).toHaveBeenCalledWith(
-    '/api/platform/planning?scope_kind=global&directory_only=true',
+    '/api/platform/planning?scope_kind=global&directory_only=true&without_numbers=true',
     { signal: expect.any(AbortSignal) },
   )
 })

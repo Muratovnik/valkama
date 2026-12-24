@@ -429,8 +429,28 @@ class PlanningExactApiTests(unittest.TestCase):
         self.assertIn(self.item_ref, [item["work_item_ref"] for item in items])
         self.assertGreater(value_count(default["state"]["payload"]), 16_384)
 
+    def test_the_directory_without_numbers_counts_no_board(self) -> None:
+        with mock.patch.object(
+            exact_api.volumes, "portfolio_numbers", side_effect=AssertionError("a board counted")
+        ) as counted:
+            directory = exact_api.planning_payload(
+                self.routing(),
+                self.query(scope_kind="global", directory_only="true", without_numbers="true"),
+            )
+        counted.assert_not_called()
+        [space] = directory["state"]["payload"]["spaces"]
+        self.assertEqual("Example Space", space["title"])
+        self.assertEqual(1, space["work_item_count"])
+        self.assertEqual("Example Board", space["projects"][0]["display_name"])
+        whole = next(iter(self.directory().values()))
+        numbers = {"numbers", "numbers_absent", "changed_at"}
+        self.assertEqual(numbers, whole.keys() - space.keys())
+        self.assertEqual(space, {key: whole[key] for key in space})
+
     def test_directory_query_is_exact_and_only_global(self) -> None:
         for parameters in (
+            {"scope_kind": ["global"], "without_numbers": ["false"]},
+            self.exact(without_numbers="true"),
             {"scope_kind": ["global"], "directory_only": ["false"]},
             {"scope_kind": ["global"], "directory_only": ["true", "true"]},
             {"scope_kind": ["global"], "directory_only": []},

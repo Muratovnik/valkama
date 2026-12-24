@@ -1541,9 +1541,9 @@ class _Scenario:
             "request-proposed-goal": self.proposed_goal(),
             # After every item above, so it counts the space as the answers left it.
             **self.volumes(),
-            # The directory «All spaces» reads, with the four numbers of the space's card.
+            # The directory the shell reads before it draws anything.
             "planning-portfolio": self.http(
-                "/api/platform/planning?scope_kind=global&directory_only=true"
+                "/api/platform/planning?scope_kind=global&directory_only=true&without_numbers=true"
             ),
             # After the counts above, which the group's goal and findings would change.
             "request-triage-group": self.triage_group(),

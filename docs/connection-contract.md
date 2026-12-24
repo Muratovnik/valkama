@@ -3226,9 +3226,11 @@ tasks, without the work of its goals and stages, and carries no count at accepta
 
 #### A space's card in the portfolio
 
-The directory of spaces, `GET /api/platform/planning` at global scope, which «All
-spaces» reads with `directory_only=true`, lists each space with `numbers`, those of its
-card, and `changed_at`. The category counts open the corresponding board filters.
+The directory of spaces, `GET /api/platform/planning` at global scope, lists each space
+with `numbers`, those of its card, and `changed_at`. With `directory_only=true` it names no
+work items; with `without_numbers=true` it leaves out `numbers`, `numbers_absent` and
+`changed_at`, which count every space's board, and the interface reads it with both. Either
+option takes `true` alone and asks for global scope, or the read is refused with status 400.
 Like the unfiltered Volumes read, they include cards from other spaces that name a
 project bound to this space. The categories cover only part of the board, so their
 sum can be above or below `work_item_count`. The count of what waits for the owner is of the

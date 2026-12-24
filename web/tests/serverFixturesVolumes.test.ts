@@ -1,6 +1,6 @@
 /**
- * The Volumes answers and the four numbers of a space's card, as the real server gave
- * them (`tests/test_web_contract_fixtures.py` writes the fixtures), read through the
+ * The Volumes answers and the directory of spaces, as the real server gave them
+ * (`tests/test_web_contract_fixtures.py` writes the fixtures), read through the
  * web's strict validators: what each section carries and what a reader may not take.
  */
 
@@ -55,45 +55,16 @@ describe('the server fixtures of volumes', () => {
     expect(() => validateVolumesAnswer(shown)).toThrow()
   })
 
-  it("give a space's card the numbers its Volumes page counts, or say why it has none", () => {
+  it('name every space in the directory, with no count for a store that did not answer', () => {
     const directory = validatePlatformPlanningPayload(read('planning-portfolio.json'))
     if (directory.state.status !== 'ready') throw new Error('the directory read is not ready')
     const [space] = directory.state.payload.spaces
-    const { categories, waiting_owner } = validateVolumesAnswer(read('volumes-space.json')).counts
-    const at = (name: string) => categories.find((row) => row.category === name)
-    const triage = at('triage')
-    expect(space?.numbers).toEqual({
-      triage: (triage?.tasks ?? 0) + (triage?.goals ?? 0) + (triage?.stages ?? 0),
-      ready: at('ready')?.tasks,
-      active: at('active')?.tasks,
-      review: at('review')?.tasks,
-      blocked: at('blocked')?.tasks,
-      waiting_owner: waiting_owner.count,
-    })
-    const withSpace = (changed: Record<string, unknown>) => {
-      const shown = read('planning-portfolio.json') as {
-        state: { payload: { spaces: Record<string, unknown>[] } }
-      }
-      Object.assign(shown.state.payload.spaces[0] ?? {}, changed)
-      return () => validatePlatformPlanningPayload(shown)
+    expect(space?.work_item_count).toBeGreaterThan(0)
+    const shown = read('planning-portfolio.json') as {
+      state: { payload: { spaces: Record<string, unknown>[] } }
     }
-    expect(Date.parse(space?.changed_at ?? '')).not.toBeNaN()
-    const unread = {
-      changed_at: null,
-      numbers: null,
-      numbers_absent: 'unreadable',
-      work_item_count: null,
-    }
-    expect(withSpace(unread)).not.toThrow()
-    expect(
-      withSpace({ changed_at: null, numbers: null, numbers_absent: 'old_store' }),
-    ).not.toThrow()
-    // Numbers or why not, never both and never neither; no count only for a store not read.
-    expect(withSpace({ numbers: null })).toThrow()
-    expect(withSpace({ numbers: null, numbers_absent: 'old_store' })).toThrow()
-    expect(withSpace({ numbers_absent: 'old_store' })).toThrow()
-    expect(withSpace({ ...unread, work_item_count: 3 })).toThrow()
-    expect(withSpace({ work_item_count: null })).toThrow()
+    Object.assign(shown.state.payload.spaces[0] ?? {}, { work_item_count: null })
+    expect(() => validatePlatformPlanningPayload(shown)).not.toThrow()
   })
 
   it('carry the table of estimates and what open work has left', () => {
