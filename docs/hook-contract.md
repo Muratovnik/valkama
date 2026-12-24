@@ -2511,7 +2511,7 @@ repository can turn one off for itself with
 
 `valkama git-hook run <event>` prints nothing and always exits 0: a `post-*`
 event cannot change what Git did, and anything printed would show in every
-commit. Its own Git calls share five seconds. It:
+commit. Its own Git calls share fifteen seconds. It:
 
 1. reads the sessions from the environment: `CLAUDE_CODE_SESSION_ID` for Claude
    Code; `CODEX_SESSION_ID`, or else `CODEX_THREAD_ID`, for Codex, with
