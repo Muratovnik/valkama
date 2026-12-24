@@ -108,10 +108,17 @@ describe('what waits for the owner’s word to start', () => {
   it('has a tab with its number only while there is any, and is in no count of what waits', async () => {
     serve()
     const without = await open()
-    expect(tabs(without)).toEqual(['Answer 1', 'Accept 0', 'Triage 0', 'New 0'])
+    expect(tabs(without)).toEqual(['Answer 1', 'Accept 0', 'Triage 0', 'New 0', 'Decided'])
     serve(GOAL, STAGE)
     const wrapper = await open()
-    expect(tabs(wrapper)).toEqual(['Answer 1', 'Accept 0', 'Start 2', 'Triage 0', 'New 0'])
+    expect(tabs(wrapper)).toEqual([
+      'Answer 1',
+      'Accept 0',
+      'Start 2',
+      'Triage 0',
+      'New 0',
+      'Decided',
+    ])
     expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 1, incomplete: false }])
   })
 
