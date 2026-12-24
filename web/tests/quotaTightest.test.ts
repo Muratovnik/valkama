@@ -118,8 +118,10 @@ describe('the window a quota tile names', () => {
   })
 
   it('is the more spent of two with no forecast, after any with one', () => {
-    const more = account('More', [week(40, 3 * DAY, null)])
-    const less = account('Less', [week(20, 3 * DAY, null)])
+    // A week that began half an hour ago is too new for one.
+    const begun = 7 * DAY - HOUR / 2
+    const more = account('More', [week(40, begun, null)])
+    const less = account('Less', [week(20, begun, null)])
     expect(weekTile(less, more)).toBe('More')
     expect(weekTile(more, less)).toBe('More')
     // A window with a forecast outranks both, though it has spent less than either.

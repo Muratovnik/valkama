@@ -15,7 +15,7 @@ import { fetchQuota, fetchQuotaWindow, validateQuotaAnswer } from '@/shared/api/
 import type { Quota } from '@/shared/api/analyticsApi.ts'
 import { uiDegraded } from '@/shared/api/platformUiState.ts'
 
-import { quotaAnswer, quotaAt } from './fixtures/quota.ts'
+import { nightAtZero, quotaAnswer, quotaAt } from './fixtures/quota.ts'
 import { requestUrl, withSecurityBootstrap } from './support/request.ts'
 
 const NOW = new Date(Date.UTC(2026, 10, 11, 11, 30))
@@ -49,6 +49,20 @@ function withWindow(account: number, window: number, change: (value: object) => 
 /** The answer with «Work»'s five hours holding `earlier`, the windows before it over a period. */
 const over = (earlier: unknown) => withWindow(0, 0, (window) => ({ ...window, earlier }))
 
+/** Reads the unnamed account's five hours forecast as `outcome` with the pace `basis` behind it. */
+const behind = (outcome: 'lasts' | 'spent', basis: string | null) => () =>
+  validateQuotaAnswer(
+    withWindow(1, 0, (window) => ({
+      ...window,
+      forecast: {
+        outcome,
+        runs_out_at: null,
+        at_reset_percent: outcome === 'lasts' ? 35 : null,
+        basis,
+      },
+    })),
+  )
+
 describe('the quota read', () => {
   it('asks for every account at the caller’s offset, and nothing else', async () => {
     const fetchMock = answer(quotaAnswer(quotaAt(NOW, 180)))
@@ -60,7 +74,7 @@ describe('the quota read', () => {
   })
 
   it('takes a fresh zero, a silent window, no source and a seat as the values they are', () => {
-    const quota = validateQuotaAnswer(quotaAnswer(quotaAt(NOW, 180)))
+    const quota = validateQuotaAnswer(quotaAnswer(nightAtZero(quotaAt(NOW, 180))))
     const [work, night, unread, seated] = quota.accounts
     expect(night?.windows[0]).toMatchObject({ state: 'fresh', latest: { used_percent: 0 } })
     expect(night?.windows[1]).toMatchObject({ state: 'silent', latest: { used_percent: 88 } })
@@ -133,6 +147,12 @@ describe('the quota read', () => {
     ).toThrow(/windows\[0\]/u)
   })
 
+  it('takes a pace behind every forecast but a spent window’s', () => {
+    expect(behind('spent', null)).not.toThrow()
+    expect(behind('spent', 'recent')).toThrow(/windows\[0\]/u)
+    expect(behind('lasts', null)).toThrow(/windows\[0\]/u)
+  })
+
   it('takes a share at the reset where the five hours last, and nowhere else', () => {
     const lasts = { outcome: 'lasts', runs_out_at: null, at_reset_percent: 35, basis: 'window' }
     // The control: a window that lasts, with the share it spends by the reset.
@@ -142,7 +162,7 @@ describe('the quota read', () => {
     for (const forecast of [
       { ...lasts, at_reset_percent: null },
       { ...lasts, at_reset_percent: 100.5 },
-      { ...lasts, outcome: 'spent' },
+      { ...lasts, outcome: 'spent', basis: null },
     ])
       expect(() =>
         validateQuotaAnswer(withWindow(1, 0, (window) => ({ ...window, forecast }))),

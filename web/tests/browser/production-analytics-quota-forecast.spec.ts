@@ -6,9 +6,8 @@
  * Every window's share spent is solid, a silent one's too, which says in words how old its latest
  * reading is. Its forecast is one hatched tail inside the track, from the share spent: a week's
  * range to its high end, with no gap inside it; five hours that last to the share their
- * answer says they spend by the reset; five hours that run out to the track's end; none for a
- * window too new for a forecast, for one spent or read past 100 %; and from the track's start at
- * 0 %. The
+ * answer says they spend by the reset; five hours that run out to the track's end; and none for a
+ * window spent, read past 100 % or at a fresh 0 %, which is forecast to stay there. The
  * forecast's line, right under the tail, leads with «Forecast ·», the name the step line's legend
  * gives its dashed line, and draws nothing but its words: they start where the reset's do, and
  * nothing of the line stands left of them.
@@ -78,11 +77,11 @@ const FIVE_HOURS: Record<string, Drawn> = {
     ahead: true,
     places: ['now', 'reset'],
   },
-  // A fresh 0 % that lasts to the reset: the tail from the track's start to the 35 % its answer
-  // says it spends by then (DESIGN.md, `WindowBar`).
+  // A fresh 7 % that lasts to the reset: the tail to the 35 % its answer says it spends by then
+  // (DESIGN.md, `WindowBar`).
   [`${NIGHT_NAME} five_hour`]: {
-    fill: null,
-    tail: [[0, 35]],
+    fill: 7,
+    tail: [[7, 35]],
     ahead: true,
     places: ['now', 'reset'],
   },
@@ -108,7 +107,7 @@ const WEEKS: Record<string, Drawn> = {
     ahead: true,
     places: ['now', 'reset'],
   },
-  'Work week_model': { fill: 12.5, tail: [], ahead: false, places: ['now'] },
+  'Work week_model': { fill: 12.5, tail: [[12.5, 22]], ahead: true, places: ['now', 'reset'] },
   // Silent, its share as solid as a fresh one's, and a range that may run out, cut at the end.
   [`${NIGHT_NAME} week`]: {
     fill: 88,
@@ -116,13 +115,18 @@ const WEEKS: Record<string, Drawn> = {
     ahead: true,
     places: ['now', 'reset'],
   },
-  [`${SEATED_NAME} week`]: { fill: 20, tail: [], ahead: false, places: ['now'] },
+  [`${SEATED_NAME} week`]: {
+    fill: 20,
+    tail: [[20, 46.5]],
+    ahead: true,
+    places: ['now', 'reset'],
+  },
   // Read past 100 %: the fill stops at the track's end and nothing is ahead of it, on the line too.
   'Edge week': { fill: 100, tail: [], ahead: false, places: ['now'] },
-  // A fresh 0 %: no fill, the tail from the track's start.
+  // A fresh 0 %: no fill, and with nothing spent, no tail; the line runs on level.
   'Edge week_model': {
     fill: null,
-    tail: [[0, 9]],
+    tail: [],
     ahead: true,
     places: ['now', 'reset'],
   },
