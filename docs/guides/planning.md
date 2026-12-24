@@ -206,7 +206,9 @@ days without an event on the item, the owner's own included. An open question to
 owner on the item stops both counts. Another session needs `force` to take a live claim,
 even when it signs with the same author. So does a subagent, to take the whole task its
 own session holds: a worker that was handed one step claims that step, and the session
-keeps the task. A stale claim is released by whoever meets it next, or by the
+keeps the task. Until it has taken the whole task, the worker adds comments, commits and
+ticks to the card but does not move, close, edit or sum it up. A stale claim is
+released by whoever meets it next, or by the
 [planning sweep](../connection-contract.md#the-planning-sweep) a running server repeats
 every ten minutes, and taking it over needs no `force`; the history shows the expiry as
 a `released` event by `valkama`, and the claimed steps of that session go with it. A

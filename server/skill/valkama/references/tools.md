@@ -807,6 +807,7 @@ match is weak, and an item with no attached commit cannot show.
 | `store_busy` | Other sessions were writing and nothing of the call was written: send the same call again. |
 | A claim held by another | Take other work, or take it over only on an instruction (`force: true`). |
 | A claim held by a holder `of your own session` | You are a subagent and your session holds the task. Handed one step, take it with `claim_work_item_checklist_item`; handed the whole task, send `force: true`. |
+| `held by …, of your own session, and only its holder may …` | You are a subagent, and the card is your session's or another agent's: its state, fields, summary and the wording of its steps are the holder's. Tick your step and report in a comment. Handed the whole task, claim it with `force: true`, then send the write again. |
 | `workflow_guard` with `[executor]` | Claim the item or a step before moving it to an active state. |
 | `workflow_guard` with `[acceptance]` | Send `acceptance: "assignment"` only on the owner's word; otherwise leave the item to the owner to accept. |
 | `workflow_guard` with `[checklist]` or `[summary]` | Tick what was done, move undone work to an item of its own, record the summary, then close. |

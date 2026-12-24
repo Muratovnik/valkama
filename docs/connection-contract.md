@@ -5342,7 +5342,17 @@ Who may release or take over a claim follows the lease:
   your own session: to do one step of it, take that step with
   claim_work_item_checklist_item; pass force only when the whole task was handed to
   you`. The holder may instead release the item first, and the subagent then claims
-  it as anybody would. Its other writes to the item are not refused for this.
+  it as anybody would.
+- The same subagent does not change the card itself: a transition, `defer`, `move_out`,
+  `convert`, `split_from`, a merge, a delete, `update`, `summary`, a `checklist` that
+  takes off or rewords a step, and a `watch` that moves the item to triage are refused
+  with nothing written: `MAIN-12 is held by claude (session …), of your own session, and
+  only its holder may move it to another state: tick your step and report in a comment;
+  when the whole task was handed to you, take it first with claim_work_item and force`.
+  A transition's refusal is the guard `claim`; a cancel of a goal or stage meets it for
+  each held task it would close. Where a write takes `force`, `force` carries it, and
+  `overridden` with `claim` records it. Comments, links, refs, commits, questions, ticks
+  and steps added stay open to it, and a browser write is not judged by this.
 - Any other call needs `force` against a `live` lease, including a call from
   another session that signs with the same `author`, and a call with no
   confirmed session at all.

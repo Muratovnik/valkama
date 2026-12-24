@@ -1286,6 +1286,7 @@ def _summary(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
             _field(payload, "summary"),
             expected_revision=_optional_int(payload, "expected_revision"),
             author=_author(payload),
+            gated=True,
         )
         comment_id = int(answer["summary_comment_id"])
         answer = _with_mentions(conn, answer, str(comment_id), named, payload, key=TOLD)
