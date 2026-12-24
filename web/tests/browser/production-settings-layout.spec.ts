@@ -228,11 +228,14 @@ test('technical terms and values stack, and passed levels share one column at 39
       return { row: row.className, apart: Math.round(Math.abs(second.left - first.left)) }
     }),
   )
-  expect(
-    await page
-      .locator('.health-passed-grid')
-      .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length),
-  ).toBe(1)
+  const columns = () =>
+    page
+      .locator('.health-passed-rows')
+      .first()
+      .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length)
+  expect(await columns()).toBe(1)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(columns).toBe(2)
   expect(rows.length).toBeGreaterThanOrEqual(3)
   expect(rows.filter(({ apart }) => apart > 1)).toEqual([])
 })

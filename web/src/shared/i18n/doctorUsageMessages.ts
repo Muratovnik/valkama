@@ -2,32 +2,29 @@
 export const doctorUsageMessages = {
   en: {
     'record-shape-missing': {
-      title: '{client} transcripts — Data missing',
+      title: 'Valkama cannot read all of the {client} sessions',
       detail:
-        'Records written by {client} {version} lack fields Valkama reads: {names}. Usage from them may be incomplete.',
-      fix: 'Update Valkama. If it is already current, report the field names and the client version.',
+        'Records of {client} {version} lack the fields {names}. Usage in Analytics may be incomplete.',
+      fix: 'Update Valkama. If it is current, send the technical details to the maintainers.',
     },
     'record-shape-new': {
-      title: '{client} transcripts — New format',
-      detail:
-        'Records written by {client} {version} contain something this Valkama does not know: {names}.',
-      fix: 'Check that recent sessions show their usage in Analytics. If they do not, update Valkama.',
+      title: '{client} sessions — New fields',
+      detail: 'Valkama does not read them yet ({version}): {names}',
     },
     'hook-shape-missing': {
-      title: '{client} hooks — Data missing',
+      title: 'Valkama cannot read all of the {client} events',
       detail:
-        'Hook events arrive without fields Valkama reads: {names}. Latest {client} version in its transcripts: {version}.',
-      fix: 'Update Valkama. If it is already current, report the field names and the client version.',
+        'Events of {client} {version} lack the fields {names}. What is known of the sessions may be incomplete.',
+      fix: 'Update Valkama. If it is current, send the technical details to the maintainers.',
     },
     'hook-shape-new': {
-      title: '{client} hooks — New format',
-      detail:
-        'Hook events contain fields this Valkama does not know: {names}. Latest {client} version in its transcripts: {version}.',
-      fix: 'Nothing is lost while sessions and quota appear as usual. If they do not, update Valkama.',
+      title: '{client} events — New fields',
+      detail: 'Valkama does not read them yet ({version}): {names}',
     },
     'client-shapes-unreadable': {
-      title: 'Client formats — Not checked',
-      detail: 'Valkama could not read what it recorded about client formats.',
+      title: 'Client formats were not checked',
+      detail: 'Whether Valkama understands the records of new client versions is unknown.',
+      fix: 'Check again.',
     },
     'usage-prices': {
       title: 'Model prices — Available',
@@ -39,41 +36,42 @@ export const doctorUsageMessages = {
         'These models have no public price: {models}. The cost estimate leaves their work out; the token totals include it.',
     },
     'usage-prices-missing': {
-      title: 'Model prices — Incomplete',
+      title: 'Some models have no price',
       detail:
-        'Cost estimates run low for periods that include work from the {count} models without a price. The token totals still include that work.',
-      fix: 'Update the model prices in Settings. A model the list does not name can be given a price of your own there. Until these models have one, compare usage by the token totals.',
+        'Costs run low: they leave out the work of models without a price ({count}). The token totals include it.',
+      fix: 'Update the model prices or set your own.',
     },
     'usage-prices-unreadable': {
-      title: 'Model prices — Check failed',
-      detail: 'Valkama could not read token usage.',
+      title: 'Model prices were not checked',
+      detail: 'Whether the cost estimate includes all the work is unknown.',
+      fix: 'Check again.',
     },
     'usage-copies-none': {
       title: 'Duplicate requests — None',
       detail: 'No request appears in more than one run.',
     },
     'usage-copies-found': {
-      title: 'Duplicate requests — {requests} found',
-      detail:
-        'Several runs contain the same requests. Each request contributes to the total only once.',
-      fix: 'If the copies are unexpected, check which client writes the same request to several logs.',
+      title: 'Duplicate requests — Counted once',
+      detail: 'Found: {requests}. Other runs hold copies, and each request is in the totals once.',
     },
     'usage-copies-unreadable': {
-      title: 'Duplicate requests — Not checked',
-      detail: 'Valkama could not compare requests across runs.',
+      title: 'Duplicate requests were not checked',
+      detail: 'Whether any request is counted twice is unknown.',
+      fix: 'Check again.',
     },
     'usage-organization': {
       title: 'Organization data — Checked',
       detail: 'An organization is known for {known} of {segments} usage segments.',
     },
     'usage-organization-none': {
-      title: 'Organization data — Missing',
-      detail: 'None of the {segments} usage segments identifies an organization.',
-      fix: 'Check whether recent sessions have been processed. Older transcripts may lack organization data.',
+      title: 'Organization data — None',
+      detail:
+        'None of the {segments} usage segments names an organization, so there is no split by them.',
     },
     'usage-organization-unreadable': {
-      title: 'Organization data — Not checked',
-      detail: 'Valkama could not read the usage segments.',
+      title: 'Organization data was not checked',
+      detail: 'Whether the split of usage by organization is complete is unknown.',
+      fix: 'Check again.',
     },
     'usage-context': {
       title: 'Context breakdown — Totals match',
@@ -81,87 +79,89 @@ export const doctorUsageMessages = {
         'The recorded parts agree with their totals. Segments without a breakdown — {missing}.',
     },
     'usage-context-uneven': {
-      title: 'Context breakdown — Totals differ',
-      detail: 'The token counts or costs of the parts do not add up to the total.',
-      fix: 'Recalculate usage with the command below. Replace ID with the ID of the affected session.',
+      title: 'Context parts do not match the usage',
+      detail: 'In Analytics the parts of the context do not add up to the total tokens or cost.',
+      fix: 'Recalculate the usage with the command below. Replace ID with the session number.',
     },
     'usage-context-unreadable': {
-      title: 'Context breakdown — Not checked',
-      detail: 'Valkama could not read usage for the parts of the context.',
+      title: 'Context composition was not checked',
+      detail: 'Whether it matches the total usage is unknown.',
+      fix: 'Check again.',
     },
     'usage-reading': {
       title: 'Usage recalculation — Checked',
       detail: 'Runs waiting to be read again — {waiting}.',
     },
     'usage-reading-failed': {
-      title: 'Usage recalculation — Errors',
-      detail: 'Some runs still show the previous calculation.',
-      fix: 'Repeat the calculation with the command below to see why it failed. Replace ID with the ID of the affected session.',
+      title: 'Usage of some sessions was not recalculated',
+      detail: 'Analytics shows the earlier calculation for them.',
+      fix: 'Recalculate it with the command below. Replace ID with the session number.',
     },
     'usage-reading-unreadable': {
-      title: 'Usage recalculation — Status unknown',
-      detail: 'Valkama could not read the queue of runs to process again.',
+      title: 'Usage recalculation was not checked',
+      detail: 'Whether every session is counted by the present rules is unknown.',
+      fix: 'Check again.',
     },
   },
   ru: {
     'record-shape-missing': {
-      title: 'Транскрипты {client} — Не хватает данных',
+      title: 'Valkama не всё читает в сессиях {client}',
       detail:
-        'В записях {client} {version} нет полей, которые читает Valkama: {names}. Расход по ним может быть неполным.',
-      fix: 'Обновите Valkama. Если версия последняя, сообщите названия полей и версию клиента.',
+        'В записях {client} {version} нет полей {names}. Расход в «Аналитике» может быть неполным.',
+      fix: 'Обновите Valkama. Если она последней версии, передайте разработчикам технические детали.',
     },
     'record-shape-new': {
-      title: 'Транскрипты {client} — Новый формат',
-      detail: 'В записях {client} {version} есть то, чего эта версия Valkama не знает: {names}.',
-      fix: 'Проверьте, что в «Аналитике» виден расход недавних сессий. Если его нет, обновите Valkama.',
+      title: 'Сессии {client} — Есть новые поля',
+      detail: 'Valkama их пока не читает ({version}): {names}',
     },
     'hook-shape-missing': {
-      title: 'Хуки {client} — Не хватает данных',
+      title: 'Valkama не всё читает в событиях {client}',
       detail:
-        'События хуков приходят без полей, которые читает Valkama: {names}. Последняя версия {client} в его транскриптах: {version}.',
-      fix: 'Обновите Valkama. Если версия последняя, сообщите названия полей и версию клиента.',
+        'В событиях {client} {version} нет полей {names}. Сведения о сессиях могут быть неполными.',
+      fix: 'Обновите Valkama. Если она последней версии, передайте разработчикам технические детали.',
     },
     'hook-shape-new': {
-      title: 'Хуки {client} — Новый формат',
-      detail:
-        'В событиях хуков есть поля, которых эта версия Valkama не знает: {names}. Последняя версия {client} в его транскриптах: {version}.',
-      fix: 'Пока сессии и квота видны как обычно, ничего не потеряно. Если их нет, обновите Valkama.',
+      title: 'События {client} — Есть новые поля',
+      detail: 'Valkama их пока не читает ({version}): {names}',
     },
     'client-shapes-unreadable': {
-      title: 'Форматы клиентов — Не проверены',
-      detail: 'Не удалось прочитать, что Valkama записала о форматах клиентов.',
+      title: 'Форматы клиентов не проверены',
+      detail: 'Неизвестно, понимает ли Valkama записи новых версий клиентов.',
+      fix: 'Повторите проверку.',
     },
     'usage-prices': {
-      title: 'Тарифы моделей — Известны',
+      title: 'Цены моделей — Известны',
       detail: 'Для каждой модели в отчёте найден тариф.',
     },
     'usage-prices-unlisted': {
-      title: 'Тарифы моделей — Все публичные цены известны',
+      title: 'Цены моделей — Все публичные известны',
       detail:
         'У этих моделей нет публичной цены: {models}. В оценку стоимости их работа не входит, в числе токенов она учтена.',
     },
     'usage-prices-missing': {
-      title: 'Тарифы моделей — Не хватает данных',
+      title: 'У части моделей нет цены',
       detail:
-        'Оценка стоимости занижена за периоды, в которых работали модели без цены. Таких моделей: {count}. Их работа учтена в числе токенов.',
-      fix: 'Обновите цены моделей в настройках. Модели, которой нет в списке, можно указать там свою цену. Пока цены нет, сравнивайте расход по числу токенов.',
+        'Стоимость занижена: в неё не входит работа моделей без цены ({count}). В числе токенов она учтена.',
+      fix: 'Обновите цены моделей или задайте свои.',
     },
     'usage-prices-unreadable': {
-      title: 'Тарифы моделей — Проверка не удалась',
-      detail: 'Не удалось прочитать данные о расходе токенов.',
+      title: 'Цены моделей не проверены',
+      detail: 'Неизвестно, вся ли работа вошла в оценку стоимости.',
+      fix: 'Повторите проверку.',
     },
     'usage-copies-none': {
       title: 'Повторные запросы — Нет',
       detail: 'Каждый запрос встречается только в одном запуске.',
     },
     'usage-copies-found': {
-      title: 'Повторные запросы — Найдено {requests}',
-      detail: 'Копии есть в других запусках. В итогах каждый запрос учтён один раз.',
-      fix: 'Если вы не копировали транскрипты, проверьте, какой клиент записывает один запрос в разные журналы.',
+      title: 'Повторные запросы — Учтены один раз',
+      detail:
+        'Найдено: {requests}. Копии есть в других запусках, в итоги каждый запрос вошёл один раз.',
     },
     'usage-copies-unreadable': {
-      title: 'Повторные запросы — Не проверены',
-      detail: 'Не удалось сопоставить запросы из разных запусков.',
+      title: 'Повторные запросы не проверены',
+      detail: 'Неизвестно, не учтён ли какой-то запрос дважды.',
+      fix: 'Повторите проверку.',
     },
     'usage-organization': {
       title: 'Учёт по организациям — Проверен',
@@ -169,38 +169,41 @@ export const doctorUsageMessages = {
     },
     'usage-organization-none': {
       title: 'Учёт по организациям — Нет данных',
-      detail: 'Ни в одном из {segments} отрезков работы не указана организация.',
-      fix: 'Проверьте, обработаны ли новые сессии. В старых транскриптах этих данных может не быть.',
+      detail:
+        'Ни в одном из {segments} отрезков работы не указана организация, поэтому разбивки по ним нет.',
     },
     'usage-organization-unreadable': {
-      title: 'Учёт по организациям — Не проверен',
-      detail: 'Не удалось прочитать данные о работе сессий.',
+      title: 'Учёт по организациям не проверен',
+      detail: 'Неизвестно, полна ли разбивка расхода по организациям.',
+      fix: 'Повторите проверку.',
     },
     'usage-context': {
       title: 'Состав контекста — Суммы совпадают',
       detail: 'В записях с разбивкой суммы совпадают. Отрезков без разбивки — {missing}.',
     },
     'usage-context-uneven': {
-      title: 'Состав контекста — Суммы расходятся',
-      detail: 'Сумма по частям контекста отличается от общего числа токенов или стоимости.',
-      fix: 'Пересчитайте расход командой ниже. Вместо ID укажите номер нужной сессии.',
+      title: 'Состав контекста не сходится с расходом',
+      detail: 'В «Аналитике» части контекста не складываются в общее число токенов или стоимость.',
+      fix: 'Пересчитайте расход командой ниже. Вместо ID укажите номер сессии.',
     },
     'usage-context-unreadable': {
-      title: 'Состав контекста — Не проверен',
-      detail: 'Не удалось прочитать расход по частям контекста.',
+      title: 'Состав контекста не проверен',
+      detail: 'Неизвестно, сходится ли он с общим расходом.',
+      fix: 'Повторите проверку.',
     },
     'usage-reading': {
       title: 'Пересчёт расхода — Проверен',
       detail: 'Ждут повторной обработки — {waiting}.',
     },
     'usage-reading-failed': {
-      title: 'Пересчёт расхода — Есть ошибки',
-      detail: 'Для части запусков остались данные предыдущего расчёта.',
-      fix: 'Повторите пересчёт командой ниже, в ответе будет причина ошибки. Вместо ID укажите номер нужной сессии.',
+      title: 'Расход части сессий не пересчитан',
+      detail: '«Аналитика» показывает для них прежний расчёт.',
+      fix: 'Повторите пересчёт командой ниже. Вместо ID укажите номер сессии.',
     },
     'usage-reading-unreadable': {
-      title: 'Пересчёт расхода — Состояние неизвестно',
-      detail: 'Не удалось прочитать очередь повторной обработки.',
+      title: 'Пересчёт расхода не проверен',
+      detail: 'Неизвестно, все ли сессии посчитаны по нынешним правилам.',
+      fix: 'Повторите проверку.',
     },
   },
 }

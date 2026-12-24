@@ -38,9 +38,16 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
-  defineProps<{ heading?: 'h3' | 'h4'; subgrid?: boolean; trailing?: boolean }>(),
+  defineProps<{
+    heading?: 'h3' | 'h4'
+    /** The toggle answers a finger across the full target, where its host leaves room round it. */
+    reach?: boolean
+    subgrid?: boolean
+    trailing?: boolean
+  }>(),
   {
     heading: undefined,
+    reach: false,
     subgrid: false,
     trailing: false,
   },
@@ -78,6 +85,7 @@ const chevron = computed(() => {
               class="disclosure-toggle"
               variant="text"
               size="inline"
+              :reach="reach"
               :class="{ 'disclosure-trailing': trailing }"
               :aria-controls="bodyId"
             >

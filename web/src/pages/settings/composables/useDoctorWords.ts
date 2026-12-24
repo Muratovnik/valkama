@@ -1,0 +1,41 @@
+import { useI18n } from 'vue-i18n'
+
+import { findingParameters } from '@/pages/settings/utils/doctorParameters.ts'
+
+import type { DoctorCheck, DoctorFact } from '@/shared/api/doctorApi.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
+
+type Part = 'title' | 'detail' | 'fix'
+
+/**
+ * What a line of the installation report says in the reader's language: `title` what it found,
+ * `detail` what follows from it, `fix` the one thing to do, empty where there is nothing to do.
+ */
+export function useDoctorWords() {
+  const { t, te } = useI18n()
+  const moment = useMoment()
+
+  return function words(check: DoctorCheck | DoctorFact, part: Part): string {
+    const { code, parameters } = check.presentation
+    const own = `health.finding.${code}`
+    if (code === 'planning-write-identity' && part === 'detail') {
+      const { writes, days } = parameters
+      if (Array.isArray(writes) && writes.length === 0) return t('doctorView.noWrites', { days })
+    }
+    if (code === 'transcript-archive-attention' && part === 'fix') {
+      // The server groups three independent conditions under one warning.
+      return ['lost', 'orphans', 'pending']
+        .filter((name) => {
+          const count = parameters[name]
+          return typeof count === 'number' && count > 0
+        })
+        .map((name) => t(`${own}.advice.${name}`))
+        .join(' ')
+    }
+    if (te(`${own}.${part}`))
+      return t(`${own}.${part}`, findingParameters(check, { moment, t, te }))
+    // A code this build has words for and no advice asks for nothing.
+    if (part === 'fix' && (te(`${own}.title`) || !('fix' in check) || !check.fix)) return ''
+    return t(`health.findingFallback.${part}`)
+  }
+}

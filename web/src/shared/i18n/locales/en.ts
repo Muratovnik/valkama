@@ -307,8 +307,8 @@ export const en = {
     finding: {
       'check-failed': {
         title: '{group} — Check did not run',
-        detail: 'The diagnostic check ended with an error.',
-        fix: 'The cause is in the technical details. Address it or report the result to the maintainers.',
+        detail: 'Whether this part is in order is unknown. The other checks are not affected.',
+        fix: 'Check again. If the error stays, send the technical details to the maintainers.',
         // The server names the group by its id; these are its words.
         values: {
           group: {
@@ -326,36 +326,37 @@ export const en = {
         },
       },
       'configuration-invalid': {
-        title: 'Configuration file — Unreadable',
-        detail: 'Valkama cannot apply the local configuration.',
-        fix: 'Fix or remove the configuration file. Safe defaults are used when it is absent.',
+        title: 'The configuration file cannot be read',
+        detail: 'Valkama does not apply the settings in it and may fail to start.',
+        fix: 'Correct the error in the file. The technical details say where it is.',
       },
       'configuration-defaults': {
         title: 'Configuration — Defaults',
         detail: 'Built-in values and environment variables are in use.',
       },
       'configuration-unresolved': {
-        title: 'Configuration references — Unresolved',
-        detail: 'Values are missing for: {names}.',
-        fix: 'Set the required variables or give the references default values.',
+        title: 'The configuration lacks values',
+        detail: 'Not set: {names}. The settings that refer to them have no effect.',
+        fix: 'Set these environment variables and restart Valkama.',
       },
       'configuration-file': {
         title: 'Configuration — Loaded',
         detail: 'Local settings are applied for: {names}.',
       },
       'store-missing': {
-        title: 'Store — Not created yet',
-        detail: 'The local Valkama database was not found.',
-        fix: 'Start Valkama. The store is created the first time it opens.',
+        title: 'The Valkama database does not exist yet',
+        detail: 'There is nowhere to keep tasks and conversations yet.',
+        fix: 'Start Valkama: the database is created the first time it opens.',
       },
       'store-unreadable': {
-        title: 'Store — Cannot be opened',
-        detail: 'Valkama cannot safely read the local database.',
-        fix: 'Close processes holding the file and check the disk. Backups are available in the Valkama data folder.',
+        title: 'The Valkama database cannot be opened',
+        detail: 'Tasks, conversations and analytics are unavailable until the file can be read.',
+        fix: 'Close the programs that hold the database file, then check again.',
       },
       'store-schema-newer': {
-        title: 'Store schema — Newer than this build',
-        detail: 'The store uses schema {stored}; this build understands up to {supported}.',
+        title: 'The database is newer than this build of Valkama',
+        detail:
+          'The database has schema {stored} and the build understands up to {supported}, so its tasks are unavailable.',
         fix: 'Restart the client so it starts the server from the current build.',
       },
       'store-schema-supported': {
@@ -363,9 +364,10 @@ export const en = {
         detail: 'Schema {stored} is supported by this build.',
       },
       'backups-missing': {
-        title: 'Backups — Snapshots missing',
-        detail: 'No snapshot exists beside the store.',
-        fix: 'Create a snapshot before the next schema change.',
+        title: 'The database has no backup',
+        detail:
+          'It was upgraded, and no snapshot from before the upgrade is left beside it, so there is nothing to go back to.',
+        fix: 'Find the earlier snapshot or restore it from a backup of your own.',
       },
       'backups-available': {
         title: 'Backups — Available',
@@ -377,18 +379,20 @@ export const en = {
           'Snapshots of this store: {count}. Valkama is reading them in full in the background. The next check shows the result.',
       },
       'hook-spool-pending': {
-        title: 'Hook spool — Events waiting',
-        detail: '{count} hook event files wait in the spool; the oldest is from {oldest}.',
-        fix: 'Start any agent session or the local server once with the current build: it delivers the spool. Files that stay were written for another store schema; reinstall the launcher.',
+        title: 'Agent events are waiting to be delivered',
+        detail:
+          'Files in the queue: {count}, the oldest from {oldest}. Until they arrive, what is known of the sessions is incomplete.',
+        fix: 'Open any agent session: it delivers the queue.',
       },
       'hook-spool-empty': {
-        title: 'Hook spool — Empty',
-        detail: 'No hook event is waiting.',
+        title: 'Event queue — Empty',
+        detail: 'Every agent event has been delivered.',
       },
       'hook-spool-rejected': {
-        title: 'Rejected hook events — Set aside',
-        detail: '{count} spool files could not be read and were set aside.',
-        fix: 'Read the .rejected files in the spool folder; they are never retried. Delete each one once it is understood.',
+        title: 'Some agent events could not be read',
+        detail:
+          'Files set aside: {count}. The session history lacks these events, and they are not retried.',
+        fix: 'Look through the .rejected files in the queue folder and delete them once the cause is clear.',
       },
       'hook-delivery': {
         title: 'Spool delivery\u{A0}—\u{A0}{count}',
@@ -399,72 +403,76 @@ export const en = {
         detail: 'Planning writes in the last {days} days by identity and source: {writes}',
       },
       'hook-input-unsupported': {
-        title: '{client} hooks — Unsupported event',
-        detail: '{client} sent an unsupported {event} event at {at}.',
-        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+        title: 'Valkama refused an event from {client}',
+        detail:
+          'It does not know the event {event}, so the session history lacks it. Received {at}.',
+        fix: 'Compare the hook set up in the client with docs/hook-contract.md.',
       },
       'hook-input-invalid-json': {
-        title: '{client} hooks — Invalid JSON',
-        detail: 'The {event} input from {client} at {at} could not be read as a JSON object.',
-        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+        title: 'Valkama refused an event from {client}',
+        detail:
+          'The data of the event {event} cannot be read, so the session history lacks it. Received {at}.',
+        fix: 'Compare the hook set up in the client with docs/hook-contract.md.',
       },
       'hook-input-event-mismatch': {
-        title: '{client} hooks — Event mismatch',
-        detail: 'The {event} input from {client} at {at} named a different hook.',
-        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+        title: 'Valkama refused an event from {client}',
+        detail:
+          'The hook {event} sent an event with another name, so the session history lacks it. Received {at}.',
+        fix: 'Compare the hook set up in the client with docs/hook-contract.md.',
       },
       'hook-input-session-id': {
-        title: '{client} hooks — Missing session ID',
-        detail: 'The {event} input from {client} at {at} had no usable session ID.',
-        fix: 'Check the handler and input shape against docs/hook-contract.md.',
+        title: 'Valkama refused an event from {client}',
+        detail: 'The event {event} has no session ID, so it belongs to no session. Received {at}.',
+        fix: 'Compare the hook set up in the client with docs/hook-contract.md.',
       },
       'hook-input-unobserved': {
-        title: '{client} hooks — No events',
-        detail:
-          'This store has received no lifecycle event from {client}. Session activity from this source is unknown.',
-        fix: 'Check the hook registration and permissions in the client.',
+        title: '{client} sends no events',
+        detail: 'Valkama cannot see what its sessions do: whether they run or wait for an answer.',
+        fix: 'Check that the Valkama hooks are switched on in {client}.',
       },
       'hook-last-event': {
-        title: 'Hook events — Arriving',
-        detail: 'Latest hook event per client: {clients}.',
+        title: 'Agent events — Arriving',
+        detail: 'latest: {clients}',
       },
       'hook-last-event-none': {
-        title: 'Hook events — None',
-        detail: 'No client hook has written an event into this store.',
-        fix: 'Register the client hooks that run valkama hook. Until then sessions are seen only through tool calls and launches.',
+        title: 'Agents send no events',
+        detail:
+          'Valkama sees sessions only through tool calls and launches, not whether they run or wait for an answer.',
+        fix: 'Register the client hooks that run valkama hook.',
       },
       'execution-events-unreadable': {
-        title: 'Execution events — Unreadable',
-        detail: 'The execution tree could not be read.',
-        fix: 'Open the store once with the current build; it adds the table.',
+        title: 'Agent events cannot be read',
+        detail: 'Whether they reach Valkama is unknown, and the session history may be incomplete.',
+        fix: 'Open the database with the current build of Valkama, then check again.',
       },
       'attempts-store-unavailable': {
-        title: 'Unfinished runs — Not checked',
-        detail: 'The store is unavailable, so the state of runs is unknown.',
-        fix: 'Resolve the store problem above first.',
+        title: 'Agent runs were not checked',
+        detail: 'The database is unavailable, so whether any runs are left unfinished is unknown.',
+        fix: 'Put the finding about the database right first.',
       },
       'attempts-unreadable': {
-        title: 'Unfinished runs — Unreadable',
-        detail: 'Data about unfinished runs is unavailable.',
-        fix: 'Open the technical details and resolve the read error.',
+        title: 'Agent runs were not checked',
+        detail: 'Whether any runs are left unfinished is unknown.',
+        fix: 'Check again. If the finding stays, the technical details give the cause.',
       },
       'attempts-clear': {
         title: 'Unfinished runs — None',
         detail: 'No stale runs are open.',
       },
       'attempts-open': {
-        title: 'Runs without a runner\u{A0}—\u{A0}{count}',
-        detail: '{count} runs have no recorded end.',
-        fix: 'Start the server once. It closes runs whose processes can no longer be polled.',
+        title: 'Runs are left without a process',
+        detail:
+          'There are {count}: their cards show them as running, though their processes are gone.',
+        fix: 'Restart the Valkama server: it closes these runs.',
       },
       'web-build-available': {
         title: 'Interface build — Found',
         detail: 'A built interface is available.',
       },
       'web-build-missing': {
-        title: 'Interface build — Missing',
-        detail: 'The built web interface is missing.',
-        fix: 'Build the interface: run the command below in the web directory.',
+        title: 'The interface is not built',
+        detail: 'Valkama cannot be opened in a browser or the app.',
+        fix: 'Run the command below in the web directory.',
       },
       ...doctorSkillMessages.en,
       ...doctorArchiveMessages.en,
@@ -475,18 +483,19 @@ export const en = {
       ...doctorUsageMessages.en,
       ...doctorProjectMessages.en,
       'listener-offline': {
-        title: 'Local server — Not running',
-        detail: 'Nothing is answering on port {port}.',
-        fix: 'Start the local Valkama server.',
+        title: 'The Valkama server is not running',
+        detail: 'Nothing answers on port {port}, so links to tasks do not open.',
+        fix: 'Start the Valkama server.',
       },
       'listener-current': {
         title: 'Local server — Current build',
         detail: 'Port {port} is serving the current build.',
       },
       'listener-stale': {
-        title: 'Local server — Stale build',
-        detail: 'Port {port} is serving a different Valkama build.',
-        fix: 'Install the build you want: run the command below in its directory. A server started on demand restarts by itself.',
+        title: 'The server runs another build',
+        detail:
+          'Port {port} serves another build of Valkama, so the interface lacks the changes of this one.',
+        fix: 'Install this build: run the command below in its directory.',
       },
       'driver-available': {
         title: '{title} — Found',
@@ -508,14 +517,13 @@ export const en = {
       },
       'adapter-unavailable': {
         title: '{adapter} — Not answering',
-        detail: 'The capability it provides is temporarily not answering.',
-        fix: 'Check the source itself. The rest of Valkama remains available.',
+        detail: 'No new data comes from this source; everything else works.',
+        fix: 'Check that the source is available, then check again.',
       },
       'adapter-record-refused': {
-        title: 'Adapter record {adapter} — Not usable',
-        detail:
-          'The installed declaration does not match the adapter contract, so the adapter is not connected.',
-        fix: 'Check the adapter again and reinstall it, or delete the record if it is no longer used. The rest of Valkama remains available.',
+        title: 'The adapter {adapter} is not connected',
+        detail: 'Its declaration does not match the adapter contract, so no data comes from it.',
+        fix: 'Correct the declaration and reinstall the adapter.',
       },
     },
   },

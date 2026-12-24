@@ -258,7 +258,7 @@ class WhereTheOwnerSeesItTests(unittest.TestCase):
         self.machine.app.unlink()
         check = self.line()
         self.assertEqual(
-            ("ok", "desktop-app-absent"), (check["status"], check["presentation"]["code"])
+            ("off", "desktop-app-absent"), (check["status"], check["presentation"]["code"])
         )
         with mock.patch.object(desktop_app.sys, "platform", "linux"):
             self.assertEqual([], doctor._desktop_app_check())

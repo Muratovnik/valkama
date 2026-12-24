@@ -76,8 +76,9 @@ ignored: an event that names no session is not evidence of one.
 ### Checking a client after an update
 
 Run `valkama doctor --no-probe` to read the accepted hook timestamps and input
-diagnostics without starting Claude or Codex. A client with no accepted event
-has unknown activity. A missing journal root is reported separately in Connections.
+diagnostics without starting Claude or Codex. A client this user has (its
+configuration directory is there) and that sent no accepted event has unknown
+activity; where no client sent one, a single line says so. A missing journal root is reported separately in Connections.
 A disabled registration and a quiet client cannot be distinguished from absence
 of events alone. Check the effective hook registration in the client.
 
@@ -105,8 +106,9 @@ knows:
 
 - **a field Valkama reads is missing**, a warning: what it held is not recorded or
   counted;
-- **a field or a kind of record is new**, with the status `unknown`: it may mean
-  nothing, and the build cannot tell.
+- **a field or a kind of record is new**, listed among what passed: it is named and asks
+  for nothing. Clients add names with most updates, and a renamed field is missing as well,
+  which is the warning above.
 
 A journal finding names the client version its records carry. A hook input names no
 version, so its finding gives the newest version in that client's journals. Only
@@ -2440,8 +2442,8 @@ Under Installation → Store:
 - **Planning writes of other clients** names every other client that wrote in the last
   day, such as a script, with its count. It is no warning: such a client has no session
   to confirm.
-- **Last hook event** gives each client's latest accepted event. A client with no
-  accepted signal has unknown activity. A recorded input rejection names its cause.
+- **Last hook event** gives each client's latest accepted event. A client this user has
+  with no accepted signal has unknown activity. A recorded input rejection names its cause.
 - **Hook input** and **journal format** of a client: fields that went missing or
   appeared since this build was made, with the client version. Shown only when there
   are any; see [Checking a client after an update](#checking-a-client-after-an-update).
@@ -2461,9 +2463,9 @@ Under Capabilities → Quota sources:
   run `valkama statusline`; `silent` when it does but no status line reading
   reached the store in three days, with the reminder that only a terminal
   session runs a status line, not the VS Code extension; `working` otherwise.
-  The first two are warnings only while no other source has a reading of the
-  last three days: while the mod or the quota poll feeds the quota, a status
-  line that is not set up is listed as off, and a silent one is no finding.
+  Reading the quota is optional, so `off` is never a warning. A silent status line
+  is one only while no other source has a reading of the last three days: while
+  the mod or the quota poll feeds the quota, it is no finding.
   The doctor reads `settings.json` in Claude Code's
   configuration directory (`CLAUDE_CONFIG_DIR`, or `~/.claude`) and changes
   nothing. Sessions under WSL, or under another `CLAUDE_CONFIG_DIR`, are not
@@ -2471,11 +2473,10 @@ Under Capabilities → Quota sources:
 - **Mod quota source**: `off` when Claude Code does not load the mod for the
   user: it is not installed, or installed and not enabled; `silent` when it
   does but no `mod` reading reached the store in three days, with the reminder
-  that the mod needs the managed launcher; `working` otherwise. The first two
-  are warnings, but for a mod that is not loaded while the status line or the
-  quota poll feeds the quota: it is listed as off. A silent mod is a warning
-  either way, since it reads in every session. A settings file or plugin record
-  that is not JSON leaves the source `unknown`. The mod counts as loaded when `settings.json`
+  that the mod needs the managed launcher; `working` otherwise. `off` is never
+  a warning. A silent mod always is one, since it reads in every session. A
+  settings file or plugin record that is not JSON leaves the source `unknown`,
+  said once where neither source can be read. The mod counts as loaded when `settings.json`
   enables `valkama-quota@<marketplace>` under `enabledPlugins` and
   `plugins/installed_plugins.json` records it installed, or when
   `CLAUDE_CODE_PLUGIN_DIRS` in the settings' `env` names a folder holding it.

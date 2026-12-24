@@ -45,7 +45,6 @@ const COMMANDS: Readonly<Record<string, string | ((parameters: Parameters) => st
   'listener-stale': 'python valkama.py launcher install',
   'quota-mod-off': '/plugin install valkama-quota --marketplace Muratovnik/valkama',
   'quota-mod-silent': LAUNCHER,
-  'quota-poll-no-login': '/login',
   'quota-poll-not-running': 'valkama serve',
   'quota-poll-refused': '/login',
   'quota-statusline-off': 'valkama statusline',

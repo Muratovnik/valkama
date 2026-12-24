@@ -7,7 +7,7 @@ export const doctorLoginMessages = {
   en: {
     'alerts-ready': {
       title: 'Windows notifications — Ready',
-      detail: 'The shortcut is there and the helper can be built. Listener at login: {autostart}.',
+      detail: 'The shortcut is there and the helper can be built. Start at login: {autostart}.',
       values: {
         autostart: {
           enabled: 'on',
@@ -24,13 +24,13 @@ export const doctorLoginMessages = {
       detail: 'They need the desktop app, which is not installed.',
     },
     'alerts-no-shortcut': {
-      title: 'Windows notifications — Dropped',
-      detail: 'The Start menu has no Valkama shortcut.',
+      title: 'Windows notifications do not arrive',
+      detail: 'The Start menu has no Valkama shortcut, so Windows drops them.',
       fix: 'Reinstall the desktop app.',
     },
     'alerts-no-helper': {
-      title: 'Windows notifications — Cannot be shown',
-      detail: 'This Windows lacks the .NET Framework 4 compiler or the WinRT metadata.',
+      title: 'Windows notifications cannot be shown',
+      detail: 'This Windows lacks the components Valkama shows them with.',
       fix: 'Turn on .NET Framework 4 in Windows features.',
     },
     'alerts-switched-off': {
@@ -38,28 +38,28 @@ export const doctorLoginMessages = {
       detail: '{switch} is set.',
     },
     'autostart-off': {
-      title: 'Listener at login — Off',
+      title: 'Start at login — Off',
       detail: 'A work item link opens only while a server is running.',
     },
     'autostart-on': {
-      title: 'Listener at login — On',
+      title: 'Start at login — On',
       detail: 'Login holds port {port} until a link is followed.',
     },
     'autostart-stale': {
-      title: 'Listener at login — Out of date',
-      detail: 'The autostart value runs another command than this launcher would write.',
-      fix: 'Turn autostart on again with the command below.',
+      title: 'Start at login runs an outdated command',
+      detail: 'The server may not start after you sign in, and links to tasks would not open.',
+      fix: 'Turn start at login on again with the command below.',
     },
     'autostart-foreign': {
-      title: 'Listener at login — Held by another program',
-      detail: 'The Valkama autostart value runs a command this launcher did not write.',
-      fix: 'Check what that command starts. The command below replaces it.',
+      title: 'Start at login runs a command from elsewhere',
+      detail: 'Valkama did not write it, and the server may not start after you sign in.',
+      fix: 'If you did not set it, replace it with the command below.',
     },
   },
   ru: {
     'alerts-ready': {
       title: 'Оповещения Windows — Готовы',
-      detail: 'Ярлык на месте, помощник можно собрать. Слушатель при входе: {autostart}.',
+      detail: 'Ярлык на месте, помощник можно собрать. Запуск при входе: {autostart}.',
       values: {
         autostart: {
           enabled: 'включён',
@@ -76,13 +76,13 @@ export const doctorLoginMessages = {
       detail: 'Им нужно приложение Valkama, а оно не установлено.',
     },
     'alerts-no-shortcut': {
-      title: 'Оповещения Windows — Отбрасываются',
-      detail: 'В меню «Пуск» нет ярлыка Valkama.',
+      title: 'Оповещения Windows не приходят',
+      detail: 'В меню «Пуск» нет ярлыка Valkama, поэтому Windows их отбрасывает.',
       fix: 'Переустановите приложение.',
     },
     'alerts-no-helper': {
-      title: 'Оповещения Windows — Не показываются',
-      detail: 'В этой Windows нет компилятора .NET Framework 4 или метаданных WinRT.',
+      title: 'Оповещения Windows не показываются',
+      detail: 'В этой Windows нет компонентов, которые нужны Valkama для показа.',
       fix: 'Включите .NET Framework 4 в компонентах Windows.',
     },
     'alerts-switched-off': {
@@ -90,22 +90,22 @@ export const doctorLoginMessages = {
       detail: 'Задана переменная {switch}.',
     },
     'autostart-off': {
-      title: 'Слушатель при входе — Выключен',
+      title: 'Запуск при входе — Выключен',
       detail: 'Ссылка на задачу открывается, только пока запущен сервер.',
     },
     'autostart-on': {
-      title: 'Слушатель при входе — Включён',
+      title: 'Запуск при входе — Включён',
       detail: 'При входе порт {port} занимается и ждёт первого перехода по ссылке.',
     },
     'autostart-stale': {
-      title: 'Слушатель при входе — Устарел',
-      detail: 'Значение автозагрузки запускает не ту команду, которую записал бы лаунчер.',
-      fix: 'Включите автозагрузку заново командой ниже.',
+      title: 'Запуск при входе настроен на старую команду',
+      detail: 'После входа в Windows сервер может не запуститься, и ссылки на задачи не откроются.',
+      fix: 'Включите запуск при входе заново командой ниже.',
     },
     'autostart-foreign': {
-      title: 'Слушатель при входе — Занят другой программой',
-      detail: 'Значение автозагрузки Valkama запускает команду, которую этот лаунчер не писал.',
-      fix: 'Проверьте, что она запускает. Команда ниже заменит её.',
+      title: 'Запуск при входе выполняет чужую команду',
+      detail: 'Её записала не Valkama: после входа в Windows сервер может не запуститься.',
+      fix: 'Если вы её не задавали, замените её командой ниже.',
     },
   },
 }

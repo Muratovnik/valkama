@@ -12,6 +12,7 @@ const opened = ref(false)
   <VDisclosure
     v-model:open="opened"
     class="health-technical"
+    reach
   >
     <template #summary>{{ t('health.technical') }}</template>
     <dl
@@ -44,7 +45,7 @@ const opened = ref(false)
 
 .health-technical-list {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-3);
   margin: 0;
   background: var(--color-surface-recess);
@@ -52,9 +53,7 @@ const opened = ref(false)
 }
 
 .health-technical-row {
-  display: grid;
-  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
-  gap: var(--space-2);
+  min-width: 0;
 }
 
 .health-technical-term {
@@ -65,11 +64,5 @@ const opened = ref(false)
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-@container workspace (width <= 696px) {
-  .health-technical-row {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

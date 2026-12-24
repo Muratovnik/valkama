@@ -1216,11 +1216,11 @@ class DoctorTests(_Profile):
         self.status(poll.RATE_LIMITED, 429)
         found = self.check()
         self.assertEqual(
-            ("warn", "quota-poll-rate-limited"), (found["status"], found["presentation"]["code"])
+            ("ok", "quota-poll-rate-limited"), (found["status"], found["presentation"]["code"])
         )
         self.assertIn("429", found["detail"])
         self.assertIn("2030-03-05T12:10:00.000Z", found["detail"], "says when it asks again")
-        self.assertTrue(found["fix"])
+        self.assertEqual("", found["fix"], "it goes on by itself")
 
     def test_sign_in_refused_after_401_and_after_expiry(self) -> None:
         self.switch_on()

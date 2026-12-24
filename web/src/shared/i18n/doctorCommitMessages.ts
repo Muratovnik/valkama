@@ -7,94 +7,99 @@
 export const doctorCommitMessages = {
   en: {
     'commit-hook-installed': {
-      title: 'Git commit hook',
+      title: 'Commit hook — Installed',
       detail: 'Git runs {names} for commits.',
     },
     'commit-hook-missing': {
-      title: 'Git commit hook is missing',
-      detail: 'Git has no hook named {names} for this account.',
-      fix: 'Install the hook with the command below. Then Valkama attaches each commit an agent session makes to the task the session holds.',
+      title: 'Agent commits do not reach their tasks',
+      detail:
+        'Git has no hook named {names}, so Valkama does not learn of the commits sessions make.',
+      fix: 'Install the hook with the command below.',
     },
     'commit-hook-stale': {
-      title: 'Git commit hook runs another launcher',
-      detail: 'The command or event for {names} differs from the installed launcher settings.',
-      fix: 'Update the hooks with the command below. Installing the launcher does the same for every hook that is there.',
+      title: 'The commit hook is out of date',
+      detail:
+        'The settings of {names} are from another installation of Valkama, so commits may not reach their tasks.',
+      fix: 'Update the hook with the command below.',
     },
     'commit-hook-disabled': {
-      title: 'Git commit hook is switched off',
-      detail: 'Git skips {names} because the hook is disabled.',
-      fix: 'Git runs the hook again once the setting that switches it off is removed: the command below does that.',
+      title: 'The commit hook is switched off',
+      detail: 'Git skips {names}, so Valkama does not learn of the commits sessions make.',
+      fix: 'Switch the hook on with the command below.',
     },
     'commit-hook-unsupported': {
-      title: 'Git runs no commit hooks from its configuration',
-      detail: 'Git does not list {names} among its hooks.',
-      fix: 'Install a Git that runs hooks from its configuration. Until then the closing check still names the commits no hook reported.',
+      title: 'Git does not run the commit hook',
+      detail:
+        'This version of Git does not see {names}, so Valkama does not learn of the commits sessions make.',
+      fix: 'Update Git to a version that runs hooks from its configuration.',
     },
     'commit-records-current': {
-      title: 'Commit records',
+      title: 'Commit records — Processed',
       detail: '{waiting} commit records are waiting; none has waited for over an hour.',
     },
     'commit-records-waiting': {
-      title: 'Commit records wait for over an hour',
-      detail: '{count} commit records have waited for over an hour; the oldest is from {oldest}.',
-      fix: 'Start any MCP session or serve: its sweep takes the records older than an hour every ten minutes.',
+      title: 'Some commits have not reached their tasks yet',
+      detail: 'Records waiting for over an hour: {count}, the oldest from {oldest}.',
+      fix: 'Start any agent session: it takes the records within ten minutes.',
     },
     'commit-records-rejected': {
-      title: 'Commit records set aside',
-      detail: '{rejected} unreadable commit records were set aside in {paths}.',
-      fix: 'Read the files in commits/rejected/; they are never retried. Delete each one once it is understood.',
+      title: 'Some commit records could not be read',
+      detail:
+        'Records set aside: {rejected}, in {paths}. Their commits may be missing from the tasks.',
+      fix: 'Look through the files in commits/rejected/ and delete them once the cause is clear.',
     },
     'commit-records-waiting-rejected': {
-      title: 'Commit records wait and were set aside',
+      title: 'Some commits did not reach their tasks',
       detail:
-        '{count} commit records have waited for over an hour; the oldest is from {oldest}. {rejected} unreadable commit records were set aside in {paths}.',
-      fix: 'Start any MCP session or serve: its sweep takes the records older than an hour every ten minutes. Read the files in commits/rejected/; they are never retried. Delete each one once it is understood.',
+        'Records waiting for over an hour: {count}, the oldest from {oldest}. Unreadable and set aside: {rejected}, in {paths}.',
+      fix: 'Start any agent session, then look through the files in commits/rejected/.',
     },
   },
   ru: {
     'commit-hook-installed': {
-      title: 'Git-хук коммитов',
+      title: 'Хук коммитов — Установлен',
       detail: 'При записи коммита Git запускает {names}.',
     },
     'commit-hook-missing': {
-      title: 'Git-хук коммитов не установлен',
-      detail: 'В настройках Git отсутствует хук {names}.',
-      fix: 'Установите хук командой ниже. После этого Valkama прикрепляет каждый коммит, сделанный в сессии агента, к задаче, которую держит сессия.',
+      title: 'Коммиты агентов не попадают в задачи',
+      detail: 'В Git нет хука {names}, поэтому Valkama не узнаёт о коммитах из сессий.',
+      fix: 'Установите хук командой ниже.',
     },
     'commit-hook-stale': {
-      title: 'Хук коммитов — Настройки устарели',
-      detail: 'Команда или событие хука {names} отличается от настроек программы запуска.',
-      fix: 'Обновите хуки командой ниже. Установка лаунчера делает то же для каждого стоящего хука.',
+      title: 'Хук коммитов устарел',
+      detail:
+        'Настройки {names} остались от другой установки Valkama: коммиты могут не попасть в задачи.',
+      fix: 'Обновите хук командой ниже.',
     },
     'commit-hook-disabled': {
-      title: 'Git-хук коммитов выключен',
-      detail: 'Хук {names} отключён в настройках Git.',
-      fix: 'Хук снова будет запускаться, если убрать настройку, которая его выключает. Это делает команда ниже.',
+      title: 'Хук коммитов выключен',
+      detail: 'Git пропускает {names}, поэтому Valkama не узнаёт о коммитах из сессий.',
+      fix: 'Включите хук командой ниже.',
     },
     'commit-hook-unsupported': {
-      title: 'Git не запускает хуки коммитов из своей конфигурации',
-      detail: 'Git не показывает {names} среди своих хуков.',
-      fix: 'Установите Git, который запускает хуки из конфигурации. До этого проверка при закрытии задачи всё равно называет коммиты, о которых хук не сообщил.',
+      title: 'Git не запускает хук коммитов',
+      detail: 'Эта версия Git не видит {names}, поэтому Valkama не узнаёт о коммитах из сессий.',
+      fix: 'Обновите Git до версии, которая запускает хуки из своей конфигурации.',
     },
     'commit-records-current': {
-      title: 'Записи коммитов',
+      title: 'Записи о коммитах — Обработаны',
       detail: 'Записей о коммитах ждут: {waiting}; ни одна не ждёт дольше часа.',
     },
     'commit-records-waiting': {
-      title: 'Записи коммитов ждут больше часа',
-      detail: 'Записей о коммитах ждут больше часа: {count}; самая ранняя от {oldest}.',
-      fix: 'Запустите любую сессию MCP или serve: её очистка забирает записи старше часа каждые десять минут.',
+      title: 'Часть коммитов ещё не попала в задачи',
+      detail: 'Записей ждут больше часа: {count}, самая ранняя от {oldest}.',
+      fix: 'Запустите любую сессию агента: она заберёт записи в течение десяти минут.',
     },
     'commit-records-rejected': {
-      title: 'Записи коммитов отложены',
-      detail: 'Нечитаемых записей о коммитах отложено: {rejected}, в {paths}.',
-      fix: 'Прочитайте файлы в commits/rejected/: повторно они не обрабатываются. Удаляйте каждый, когда причина понятна.',
+      title: 'Часть записей о коммитах не прочитана',
+      detail: 'Отложено записей: {rejected}, в {paths}. Этих коммитов может не быть в задачах.',
+      fix: 'Просмотрите файлы в commits/rejected/ и удалите их, когда причина понятна.',
     },
     'commit-records-waiting-rejected': {
-      title: 'Записи коммитов ждут и отложены',
+      title: 'Часть коммитов не попала в задачи',
       detail:
-        'Записей о коммитах ждут больше часа: {count}; самая ранняя от {oldest}. Нечитаемых записей о коммитах отложено: {rejected}, в {paths}.',
-      fix: 'Запустите любую сессию MCP или serve: её очистка забирает записи старше часа каждые десять минут. Прочитайте файлы в commits/rejected/: повторно они не обрабатываются. Удаляйте каждый, когда причина понятна.',
+        'Записей ждут больше часа: {count}, самая ранняя от {oldest}. Не прочитано и отложено: {rejected}, в {paths}.',
+      fix: 'Запустите любую сессию агента, затем просмотрите файлы в commits/rejected/.',
     },
   },
 }

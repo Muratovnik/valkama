@@ -27,9 +27,16 @@ class ClientSignalsTests(unittest.TestCase):
         self.database = str(self.folder / "fiction.sqlite3")
         with closing(store.connect(self.database)):
             pass
-        self.enterContext(
-            mock.patch.dict(os.environ, {"VALKAMA_DB": self.database, "VALKAMA_NOTIFY": "off"})
-        )
+        homes = {client: self.folder / client for client in ("claude", "codex")}
+        for home in homes.values():
+            home.mkdir()
+        environment = {
+            "VALKAMA_DB": self.database,
+            "VALKAMA_NOTIFY": "off",
+            "CLAUDE_CONFIG_DIR": str(homes["claude"]),
+            "CODEX_HOME": str(homes["codex"]),
+        }
+        self.enterContext(mock.patch.dict(os.environ, environment))
 
     def hook(self, client: str, event: str, body: bytes) -> None:
         output = io.BytesIO()
@@ -44,7 +51,9 @@ class ClientSignalsTests(unittest.TestCase):
         # Running the doctor or replaying a synthetic hook never needs to start a client.
         with mock.patch("subprocess.Popen", side_effect=AssertionError("client or shell launched")):
             before = self.checks()
-            self.assertEqual("unknown", before["hook-unobserved-claude"]["status"])
+            # One line for one cause: no client has sent an event.
+            self.assertEqual({"hook-last-event"}, set(before))
+            self.assertEqual("unknown", before["hook-last-event"]["status"])
             self.hook(
                 "codex",
                 "notification",
@@ -62,7 +71,7 @@ class ClientSignalsTests(unittest.TestCase):
             self.assertEqual(
                 "hook-input-event-mismatch", checks["hook-input-claude"]["presentation"]["code"]
             )
-            self.assertEqual("unknown", checks["hook-unobserved-codex"]["status"])
+            self.assertNotIn("hook-unobserved-codex", checks)
             self.assertNotIn("private-input", json.dumps(checks))
             self.assertNotIn("ChangedSecret", json.dumps(checks))
             for client in ("claude", "codex"):
@@ -80,6 +89,21 @@ class ClientSignalsTests(unittest.TestCase):
             self.assertEqual(
                 [("claude", "compact"), ("codex", "compact")], [tuple(row) for row in rows]
             )
+
+    def test_a_silent_client_is_named_only_where_this_user_has_it(self) -> None:
+        self.hook(
+            "claude", "pre-compact", b'{"hook_event_name":"PreCompact","session_id":"fiction"}'
+        )
+        silent = self.checks()["hook-unobserved-codex"]
+        self.assertEqual("unknown", silent["status"])
+        self.assertEqual({"client": "Codex"}, silent["presentation"]["parameters"])
+        (self.folder / "codex").rmdir()
+        self.assertNotIn("hook-unobserved-codex", self.checks())
+
+    def test_without_any_client_no_event_is_no_finding(self) -> None:
+        for client in ("claude", "codex"):
+            (self.folder / client).rmdir()
+        self.assertEqual({}, self.checks())
 
     def test_truncation_and_missing_identity_are_separate_and_other_stores_see_neither(
         self,
@@ -166,7 +190,7 @@ class ClientSignalsTests(unittest.TestCase):
         found = self.shapes()
         self.assertEqual({"hook-shape-claude-missing", "hook-shape-claude-new"}, set(found))
         lost, added = found["hook-shape-claude-missing"], found["hook-shape-claude-new"]
-        self.assertEqual(("warn", "unknown"), (lost["status"], added["status"]))
+        self.assertEqual(("warn", "ok"), (lost["status"], added["status"]))
         self.assertEqual(
             {"client": "Claude Code", "version": "—", "names": "session-end: transcript_path"},
             lost["presentation"]["parameters"],
@@ -260,7 +284,7 @@ class JournalShapeTests(Case):
         found = self.shapes()
         self.assertEqual({"record-shape-claude-missing", "record-shape-claude-new"}, set(found))
         lost, added = found["record-shape-claude-missing"], found["record-shape-claude-new"]
-        self.assertEqual(("warn", "unknown"), (lost["status"], added["status"]))
+        self.assertEqual(("warn", "ok"), (lost["status"], added["status"]))
         self.assertEqual(
             {
                 "client": "Claude Code",

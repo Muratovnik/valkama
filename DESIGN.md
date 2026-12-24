@@ -5856,14 +5856,19 @@ Valkama installation, each on a tab of its own, so none is two screens down. An 
 when General held them opens the tab they moved to.
 The build defines the available modules. Each group reads label left and control right where there is room. Interface versions
 stay in the API. Installation health puts failed, warning and unknown checks under
-Needs attention. A disabled feature such as quota polling belongs under Not enabled. A command that
-fixes a finding stands on a line of its own under the words, with one button that copies it;
-the words never hold a command of their own.
+Needs attention, and only what has something to do: what mends itself, or a client's new
+record field, stands among the passed checks with its detail. A disabled feature such as quota
+polling belongs under Not enabled. A finding reads across: its title says what is wrong in the
+reader's words, the line under it what that costs, and beside them stands the one thing to do;
+where there is no room the thing to do comes under them. That is a press to a setting or a
+command, never both. A command stands on a line of its own under the words, with one button that
+copies it; the words never hold a command of their own. A passed check is its subject and its
+answer in one line, each level's in two columns where there is room.
 A setting that mends a finding is one press away under those words: it opens the setting's tab
 with the focus on its control, and a press there leads back and checks again once what was
 changed has held.
 Reference facts and technical details open on request. The model price warning sends the
-reader to update the prices, and to token totals until its models have one.
+reader to update the prices, and says the token totals hold the work a price is missing for.
 
 Opening sessions and files shows the opening rule before the fallback for each client
 family. The last-client rule tries the recorded client and uses the fallback when the
