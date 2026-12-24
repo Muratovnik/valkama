@@ -20,6 +20,7 @@ from . import (
     event_detail,
     item_projects,
     item_tree,
+    label_hints,
     leases,
     live_work,
     model,
@@ -28,6 +29,7 @@ from . import (
     service,
     standing,
     states,
+    timing,
 )
 
 READ_MODEL_INTERFACE = f"{model.PLANNING_INTERFACE}-read-model"
@@ -68,7 +70,7 @@ def planning_payload(
     # Each row names its parent by reference, one statement for them all: another
     # space's card stands under a parent this read does not hold.
     parents = read_model.parent_references(conn, (item["parent_id"] for item in items))
-    timings = standing.work_times(conn, [item["work_item_id"] for item in items if item["open"]])
+    timing.put(conn, items)
     blocked = {
         item["work_item_id"]: item["state"]["key"]
         for item in items
@@ -76,13 +78,6 @@ def planning_payload(
     }
     reasons = standing.blocked_reasons(conn, blocked) if blocked else {}
     for item in items:
-        if item["open"]:
-            entered, activity = timings[item["work_item_id"]]
-            # An accepted open container derives its standing from its children.
-            item["timing"] = {
-                "state_since": entered if item["state"] else None,
-                "last_activity_at": activity,
-            }
         if item["work_item_id"] in reasons:
             item["blocked_reason"] = reasons[item["work_item_id"]]
         item["parent"] = parents.get(str(item["parent_id"])) if item["parent_id"] else None
@@ -106,6 +101,26 @@ def planning_payload(
         # Which items an agent is at work on now: by `live_work`'s rule, and
         # only for the items that have some.
         "live_work": live_work.live_work(conn, items, settings=settings),
+    }
+
+
+def space_payload(conn: sqlite3.Connection, *, space: str) -> dict:
+    """A space without its work: what a card is drawn with, a new task is filed by and the
+    space's settings start from, none of which needs the thousands of items beside it.
+
+    `labels` are those its own items carry, each with how many carry it.
+    """
+
+    shown = service.get_planning_space(conn, space)
+    space_id = str(shown["planning_space_id"])
+    workflow = shown.pop("workflow")
+    data_scope_id = str(read_store_metadata(conn)["data_scope_id"])
+    (shown,) = item_projects.with_projects([shown], project_registry.read_registry(), data_scope_id)
+    return {
+        "interface_version": READ_MODEL_INTERFACE,
+        "planning_space": shown,
+        "workflow": workflow,
+        "labels": label_hints.in_use(conn).get(space_id, {}),
     }
 
 

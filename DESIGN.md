@@ -1450,11 +1450,13 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   something nobody pressed and the keys that scroll work at once. That Tab goes on to
   the first control that can be pressed, on a card the first of the arrows to its neighbours,
   Back, «…» and Close its bar holds. A card an
-  address opens does not wait for its space: it reads its own record beside the
-  space's read, and what it takes from the space — the states it may move to,
-  its parent's kind — comes in later into places already held for it, the
-  state as its menu. The parent stands at once under the reference the record itself names,
-  with the plain sign of a parent until the space says its kind. A task's card opened from
+  address opens does not wait for its space: its record names its parent with its kind and says
+  its times, and the states it may move to and the labels it is offered come from a read of the
+  space without its items, into places already held for them, the state as its menu. Where the
+  page holds the card's board, the card takes them from it once the board has read the space.
+  Read whole for the card alone, a space of thousands of tasks gave it its next state and the
+  labels seconds late. A number of the card's own space is a link before the space is
+  known, and its preview says when there is no such task. A task's card opened from
   any module opens in this inspector over that module, not by moving to the board:
   the module keeps its address and its view, and closing the card leaves them as
   they were. A task pressed in Analytics once opened its card on the Work board, so

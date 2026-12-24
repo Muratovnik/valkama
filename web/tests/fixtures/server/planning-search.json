@@ -14,7 +14,7 @@
         "writable": true
       },
       "item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000046",
+        "work_item_id": "00000000-0000-4000-8000-000000000044",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-9",
         "title": "Tree goal",
@@ -42,7 +42,7 @@
         "writable": true
       },
       "item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000041",
+        "work_item_id": "00000000-0000-4000-8000-000000000039",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-10",
         "title": "Tree stage",
@@ -70,7 +70,7 @@
         "writable": true
       },
       "item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000039",
+        "work_item_id": "00000000-0000-4000-8000-000000000046",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-11",
         "title": "Tree nested stage",
@@ -98,15 +98,15 @@
         "writable": true
       },
       "item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000038",
+        "work_item_id": "00000000-0000-4000-8000-000000000045",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-12",
         "title": "Tree work in the nested stage",
         "kind": "task",
         "priority": "medium",
         "state": {
-          "name": "Ready",
-          "category": "ready",
+          "name": "Blocked",
+          "category": "blocked",
           "is_terminal": false
         },
         "open": true,
@@ -130,7 +130,7 @@
         "writable": true
       },
       "item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000040",
+        "work_item_id": "00000000-0000-4000-8000-000000000038",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-13",
         "title": "Tree work under the stage",
@@ -162,7 +162,7 @@
         "writable": true
       },
       "item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000045",
+        "work_item_id": "00000000-0000-4000-8000-000000000043",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-14",
         "title": "Tree work finished under the goal",

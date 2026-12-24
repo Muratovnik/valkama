@@ -129,8 +129,13 @@
           "family": "",
           "state": "none"
         },
+        "timing": {
+          "state_since": null,
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
         "participants": [],
-        "parent": null
+        "parent": null,
+        "parent_kind": null
       }
     }
   }

@@ -62,6 +62,7 @@ class PlanningApiTests(unittest.TestCase):
                 "/api/planning/search",
                 "/api/planning/session/usage",
                 "/api/planning/sessions",
+                "/api/planning/space",
                 "/api/planning/space-changes",
                 "/api/planning/space/form",
                 "/api/planning/space/key",

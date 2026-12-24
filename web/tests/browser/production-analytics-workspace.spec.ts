@@ -98,7 +98,7 @@ test('custom dates at 390px leave the report reachable by keyboard', async ({ pa
   await expect(controls).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(periodList(page)).toHaveText(/9–11\sнояб\./u)
-  await choosePeriodListed(page, 'Изменить дни…')
+  await choosePeriodListed(page, 'Изменить дни')
   await expect(dates.first()).toHaveValue('2026-11-09')
   await expect(dates.last()).toHaveValue('2026-11-11')
 })

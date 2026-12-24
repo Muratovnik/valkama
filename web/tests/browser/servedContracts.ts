@@ -66,6 +66,7 @@ import {
   settingsSchema as quotaSettingsSchema,
 } from '@/shared/api/quotaApi.ts'
 import { validateSessionNames } from '@/shared/api/sessionNamesApi.ts'
+import { validateSpaceFrame } from '@/shared/api/spaceFrameApi.ts'
 
 /** One answer as a spec serves it: the route it answers and the body it sends. */
 export interface Served {
@@ -104,6 +105,7 @@ const ITEM_WRITES = [
 
 const GET: Record<string, Check> = {
   '/api/planning': (body) => validateReadModel(body),
+  '/api/planning/space': (body) => validateSpaceFrame(body),
   '/api/planning/search': parsed(planningSearchSchema, 'planning.search'),
   '/api/planning/work-items': parsed(planningSearchSchema, 'planning.search'),
   '/api/planning/work-item/chain': (body) => validateWorkItemChain(body),

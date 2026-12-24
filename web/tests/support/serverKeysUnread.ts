@@ -264,7 +264,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   'volumesApi.ts': {
     goalRowShape: ['*'],
     projectGroupSchema: ['*'],
-    scopeSchema: ['*'],
   },
   'watchModel.ts': {
     watchSchema: ['ended_at', 'note', 'outcome', 'outcome_message'],

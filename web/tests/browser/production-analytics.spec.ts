@@ -330,7 +330,7 @@ for (const width of [1440, 390])
 test('a custom period shows its two date fields whole at 390px', async ({ page }, info) => {
   await serve(page)
   await openReport(page, 390, pageAt({ period: 'custom', from: '2026-11-02', to: '2026-11-11' }))
-  await choosePeriodListed(page, 'Change the days…')
+  await choosePeriodListed(page, 'Change the days')
   await expect(dayFields(page)).toHaveCount(2)
   await expect(dayFields(page).first()).toHaveValue('2026-11-02')
   const measured = {

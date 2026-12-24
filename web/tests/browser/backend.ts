@@ -22,6 +22,7 @@ import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
 import { outcomesAnswer } from '../support/outcomes.ts'
 import type { OutcomeRow } from '../support/outcomes.ts'
+import { spaceFrameOf } from '../support/spaceFrame.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
 import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
 import type { BackendFixture } from './browserDoubles.ts'
@@ -192,6 +193,16 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
             fixture.boardItems?.(),
           )
           return fulfill(options.space?.(response.body) ?? response.body, response.status)
+        },
+        // The space without its items: a card beside no board, a new task, the settings.
+        '/api/planning/space': () => {
+          const { body, status } = planningReadFor(
+            url.searchParams,
+            options.includeAttachedDuplicate,
+          )
+          return 'work_items' in body
+            ? fulfill(spaceFrameOf({ ...body, ...options.space?.(body) }))
+            : fulfill(body, status)
         },
         // Every card asks for its chain; these items head none.
         '/api/planning/work-item/chain': () =>

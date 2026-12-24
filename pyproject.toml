@@ -340,6 +340,7 @@ source_modules = [
   "server.planning.questions",
   "server.planning.read_model",
   "server.planning.standing",
+  "server.planning.timing",
   "server.planning.transitions",
   "server.planning.triage",
   "server.planning.watches",

@@ -71,7 +71,7 @@ describe('Ctrl+F on the list', () => {
   })
 
   it.each([
-    ['an outcome left in it', 'Has an outcome', { left_with_summary: true }],
+    ['an outcome left in it', 'Has an outcome', { left_with_summary: true as const }],
     ['its block, without markup', 'the export key', { blocked_reason: 'For the `export` key' }],
   ])('finds what a row prints of %s', async (_, text, more) => {
     const wrapper = await list('en', [...items, boardItem(5, 'todo', more)])

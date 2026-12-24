@@ -159,7 +159,7 @@ const workItemBriefShape = {
   revision: positiveInt(true),
   created_at: boundedText(ISO, 96),
   updated_at: boundedText(ISO, 96),
-  /** Recorded work in the space's view. Derived container states have no entry of their own. */
+  /** In a space's rows and on the card. Derived container states have no entry of their own. */
   timing: strictObject({
     state_since: boundedText(ISO, 96).nullable(),
     last_activity_at: boundedText(ISO, 96),
@@ -393,6 +393,7 @@ const verificationSchema = strictObject({
 const workItemShape = {
   ...workItemBriefShape,
   parent: parentField(),
+  parent_kind: enumField(WORK_ITEM_KINDS).nullable().optional(),
   agents: z.array(workItemAgentSchema).optional(),
   claim: claimSchema.nullable(),
   /** Who `last_claim_ref` names and what opening them would reach: only the card reads it. */
@@ -447,7 +448,7 @@ const movedItemSchema = recordObject({
   brought_back: z.array(boundedText(WORK_ITEM_REFERENCE, 20)).optional(),
 })
 
-const workflowSchema = strictObject({
+export const workflowSchema = strictObject({
   workflow_id: boundedText(UUID, 36),
   name: boundedText(TITLE, 200),
   initial_state_id: boundedText(UUID, 36),

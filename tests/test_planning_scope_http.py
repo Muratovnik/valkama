@@ -140,7 +140,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
             return next(row["value"] for row in body["values"] if row["key"] == "finding")
 
         def place(source: str) -> str:
-            status, body = self.request("/api/planning?" + urlencode(self.refs[source]))
+            status, body = self.request("/api/planning/space?" + urlencode(self.refs[source]))
             self.assertEqual(200, status, body)
             return body["planning_space"]["launch_place"]
 
@@ -165,6 +165,38 @@ class PlanningScopeHttpTests(unittest.TestCase):
         )
         self.assertEqual(200, status, body)
         self.assertEqual(("agent", "item_project"), (value("primary"), place("primary")))
+
+    def test_a_space_reads_without_its_items_as_its_whole_read_names_it(self) -> None:
+        for source, path in (("primary", self.primary), ("attached", self.attached)):
+            with (
+                mock.patch.dict(os.environ, {"VALKAMA_DB": str(path)}),
+                contextlib.closing(store.connect()) as conn,
+            ):
+                for labels in (["ui"], ["ui", source]):
+                    service.create_work_item(conn, space="SAME", title="Labelled", labels=labels)
+                conn.commit()
+            query = urlencode(self.refs[source])
+            with self.subTest(source=source):
+                status, whole = self.request("/api/planning?" + query)
+                self.assertEqual(200, status, whole)
+                status, body = self.request("/api/planning/space?" + query)
+                self.assertEqual(200, status, body)
+                self.assertEqual({"ui": 2, source: 1}, body.pop("labels"))
+                self.assertEqual({key: whole[key] for key in body}, body)
+                self.assertEqual({"interface_version", "planning_space", "workflow"}, set(body))
+        for wrong in ("", "?space_key=SAME", f"?{query}&project=example-project"):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(400, self.request("/api/planning/space" + wrong)[0])
+
+    def test_a_card_reads_the_times_its_row_on_the_board_says(self) -> None:
+        ref = self.refs["primary"]
+        query = {"scope_kind": "space", **ref, "reference": "SAME-1"}
+        status, answer = self.request("/api/modules/planning/work-item?" + urlencode(query))
+        self.assertEqual(200, status, answer)
+        card = answer["state"]["payload"]["work_item"]
+        [row] = self.request("/api/planning?" + urlencode(ref))[1]["work_items"]
+        self.assertEqual({"state_since", "last_activity_at"}, set(card["timing"]))
+        self.assertEqual(row["timing"], card["timing"])
 
     def test_a_refusal_can_quote_a_json_escape_without_dropping_the_answer(self) -> None:
         repeated = {"project_id": "\ud800", "default": True}

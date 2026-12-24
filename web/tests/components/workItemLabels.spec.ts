@@ -35,10 +35,9 @@ const fieldStub = {
 
 /**
  * One label per item: `web` is on three, `phase-1` on two, `platform` and `docs` on one each,
- * which the space offers as `byUse` orders them.
+ * so the space offers them in this order.
  */
-const SPACE = ['web', 'web', 'web', 'platform', 'phase-1', 'phase-1', 'docs']
-const spaceItems = () => SPACE.map((label) => ({ labels: [label] }))
+const SPACE = ['web', 'phase-1', 'docs', 'platform']
 
 /** The labels under a page that knows the space's, which it offers the most used first. */
 function labels(attached: string[]) {
@@ -47,7 +46,7 @@ function labels(attached: string[]) {
   const render = () => h(WorkItemLabels, { labels: attached, writable: true, onLabels: record })
   const host = {
     setup() {
-      provideSpaceLabels(spaceItems)
+      provideSpaceLabels(SPACE)
       return render
     },
   }

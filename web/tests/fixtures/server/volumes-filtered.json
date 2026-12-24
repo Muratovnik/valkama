@@ -65,7 +65,7 @@
           "goals": null,
           "stages": null,
           "oldest": {
-            "work_item_id": "00000000-0000-4000-8000-000000000040",
+            "work_item_id": "00000000-0000-4000-8000-000000000038",
             "reference": "MAIN-13",
             "since": "2026-01-02T03:04:05Z"
           },
@@ -131,7 +131,7 @@
     },
     "goals": [
       {
-        "work_item_id": "00000000-0000-4000-8000-000000000046",
+        "work_item_id": "00000000-0000-4000-8000-000000000044",
         "reference": "MAIN-9",
         "title": "Tree goal",
         "kind": "goal",
@@ -213,7 +213,7 @@
         },
         "children": [
           {
-            "work_item_id": "00000000-0000-4000-8000-000000000041",
+            "work_item_id": "00000000-0000-4000-8000-000000000039",
             "reference": "MAIN-10",
             "title": "Tree stage",
             "kind": "stage",

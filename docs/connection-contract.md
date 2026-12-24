@@ -4097,6 +4097,18 @@ take the browser's credential, as the quota settings do.
 `valkama doctor` reports a model that spent tokens and has no price, in the table or in that
 file, under `usage-prices`.
 
+### A space without its items
+
+`GET /api/planning/space` takes `data_scope_id` and `space_key`, of the main store or an
+attached one, and answers what a card, a new task and the space's settings need of a
+space, without the items beside them: `planning_space` and `workflow` as the whole read
+below gives them, and `labels`, each label the space's own items carry with how many carry
+it. Any other parameter is refused with 400.
+
+What a card shows of its own item it reads from the item: the full form of the card's read
+through the exact space scope carries `timing`, as the item's row in the whole read does, and
+`parent_kind` beside `parent`, the kind of the item over it or `null` for a root.
+
 ### The space's stream
 
 `GET /api/planning` answers a space's whole read model, and

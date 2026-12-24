@@ -1453,6 +1453,15 @@ def card_step(step: Mapping[str, object]) -> dict:
     }
 
 
+def kind_of(conn: sqlite3.Connection, work_item_id: object) -> str | None:
+    """The kind a reader sees of an item, by its id; None for no item, as over a root."""
+
+    row = conn.execute(
+        "SELECT kind, parent_id FROM work_items WHERE work_item_id = ?", (work_item_id,)
+    ).fetchone()
+    return None if row is None else model.outward_kind(row["kind"], row["parent_id"])
+
+
 def parent_reference(conn: sqlite3.Connection, parent_id: object) -> str | None:
     """The reference of the item over this one, read from its own space; None for a root.
 

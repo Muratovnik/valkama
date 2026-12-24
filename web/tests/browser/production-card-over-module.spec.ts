@@ -20,6 +20,7 @@ import type { BackendOptions } from './backend.ts'
 import { CARD_CHUNK } from './cardCode.ts'
 import { firstOnShow, requestsSection } from './inboxPage.ts'
 import { globalScope, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { SPACE_READS } from './planningReadFixture.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
 import { cardTabClose, windowNaming } from './workspacePage.ts'
@@ -124,9 +125,9 @@ async function words(element: Locator) {
   return text?.trim() ?? ''
 }
 
-/** Every read of the space fails, as a server that cannot read it answers; the card's own read stands. */
+/** Every read of the space, whole or without its items, fails, as a server that cannot read it answers; the card's own read stands. */
 async function failSpaceRead(page: Page) {
-  await page.route('**/api/planning?*', (route) =>
+  await page.route(SPACE_READS, (route) =>
     route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
   )
 }

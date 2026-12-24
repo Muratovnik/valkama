@@ -125,6 +125,8 @@ function requestMove(move: { reference: string; state: string }) {
 }
 
 const dirty = computed(() => inspector.value?.dirty ?? false)
+/** The card's own record, once read: a host that holds no space knows the item by it alone. */
+const shownItem = computed(() => inspector.value?.item ?? null)
 function takeMove() {
   if (props.move) props.move.taken()
   else transitionRequest.value = null
@@ -132,7 +134,7 @@ function takeMove() {
 const pendingMove = computed(() =>
   transitionRequest.value ? { ...transitionRequest.value, taken: takeMove } : undefined,
 )
-defineExpose({ close, openFrom, dirty, requestMove, pendingMove })
+defineExpose({ close, openFrom, dirty, requestMove, pendingMove, shownItem })
 </script>
 
 <template>

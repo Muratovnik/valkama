@@ -243,6 +243,10 @@ def _read_model(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
     return views.planning_payload(conn, space=space, project=project)
 
 
+def _space_alone(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    return views.space_payload(conn, space=_required(parameters, "space"))
+
+
 def _graph(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     space, project = _chosen_space(parameters)
     return views.graph_payload(conn, space=space, project=project)
@@ -792,6 +796,9 @@ TURN_RESULTS = "/api/planning/turn-results"
 _OWNER_READS = frozenset({TURN_RESULTS, "/api/planning/space-changes"})
 SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
 
+#: A space without its items, which names one space of any store as the read model does.
+SPACE = "/api/planning/space"
+
 #: The item's usage read, the one read that takes a reader of the quota.
 _ITEM_USAGE = "/api/planning/work-item/usage"
 #: The session's usage read, which with the item's takes a reader of the context.
@@ -799,6 +806,7 @@ _SESSION_USAGE = "/api/planning/session/usage"
 
 _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]] = {
     "/api/planning": _read_model,
+    SPACE: _space_alone,
     "/api/planning/spaces": _spaces,
     "/api/planning/graph": _graph,
     "/api/planning/activity": _activity,
