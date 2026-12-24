@@ -15,55 +15,102 @@ checkouts are therefore distinguishable even at the same version.
 
 ### Highlights
 
-- Start with spaces awaiting an answer, resume an open board with its filter,
-  or open agent results directly from the overview.
-- Choose a subagent in a conversation and return to the same reading position.
-  The Agents tab previews recent tool names and descriptions by default. To hide
-  private descriptions, turn off **Settings → General → Subagent tool activity**.
-- Keep a board beside its card, arrange workspace tabs and panes, and return to
-  the same draft and reading position. The navigation rail can fold to icons.
-- Review the destination and effects of a write before sending it. An interrupted
-  task or comment submission can be checked before retrying; a related task's
-  creation and link have separate recovery actions.
+- Valkama opens on a home page with what waits for you, what you opened last, every
+  space and the latest outcomes. **Needs my answer** holds questions, results to
+  accept, goals to start and a search over your earlier decisions.
+- Keep boards, tasks, conversations and files in tabs, side by side or one above
+  another, and return to the same draft and reading position.
+- Read a conversation with the agent's steps folded and its subagents beside it. The
+  Agents tab previews subagents' recent tool names and descriptions by default. To
+  hide private descriptions, turn off **Settings → General → Subagent tool activity**.
+- Leave a remark on a passage of a plan, a description or a comment, and return work
+  with notes on the lines of its changes.
+- See on a card where the task stands in the plan and in what order its work went, and
+  act on tasks and goals from the graph itself.
+- Set your own model prices, read the quota of Codex accounts, and turn on a Windows
+  icon by the clock that shows the quota window closest to its limit.
+- When a new task or a comment gets no reply from the server, check whether it was
+  saved before sending it again.
 
 ### Breaking Changes
 
+- **store:** This release opens only a store at schema 35.
+  [Migrate it](docs/guides/store-upgrades.md#migrating-a-31-store) from the new
+  release's checkout. On Windows, `python valkama.py migrate 3.2 --stop-servers` stops
+  Valkama's own servers and leaves agent clients open. Elsewhere, stop the listener and
+  every agent client, wait three minutes and run it without the option. To go back,
+  restore the verified `pre3.2` snapshot and pin the previous build.
 - **planning:** Discussion threads no longer have a Resolved status. Earlier
   decisions and withdrawals remain in card history. Remove `unresolved` and
   `resolutions` from client calls and stop reading the status and its counts.
-  See the [API changes](docs/connection-contract.md#threads).
-- **store:** Stop all sessions and [migrate to schema 35](docs/guides/store-upgrades.md).
-  For a store at schema 34, run `valkama migrate 3.2`. To go back, restore
-  the verified snapshot and pin the previous build.
+  See the [API changes](docs/connection-contract.md#threads)
+  ([9145306](https://github.com/Muratovnik/valkama/commit/9145306ec1e7cf8fe1f843f4ba74d68ca90cd1ba)).
+- **execution:** A card no longer has the Execution tab and its launch form. To start an
+  agent from Valkama, call `POST /api/execution/launch` as
+  [the launch guide](docs/guides/launching-agents.md) describes
+  ([fd4090b](https://github.com/Muratovnik/valkama/commit/fd4090ba601d27809cab8d3e07f6ab27d3f91b0f)).
+- **execution:** `POST /api/execution/stop` requires the attempt's `execution_id`
+  beside `work_item`
+  ([7274633](https://github.com/Muratovnik/valkama/commit/727463386629527f97e7da5d7e7336c74cac1850)).
+  `GET /api/execution/usage` is removed. Read an item's usage from
+  `GET /api/planning/work-item/usage`
+  ([8f14a00](https://github.com/Muratovnik/valkama/commit/8f14a008d451f8161f0b2fbcf5b844c0a9533c5b)).
+- **questions:** The view of one question at a time is removed. The list now stands
+  beside the open question, with steps to the previous and the next one
+  ([707cfac](https://github.com/Muratovnik/valkama/commit/707cfacf7edc21a596d3929508e856aa7bb45f0c)).
 
 ### Features
 
-- **planning:** an agent reads the plan section an item's `source` names in one
-  call with `get_plan_section`, which only reads. A long section stops before a
-  subsection and names the anchor to read next; `outline: true` lists the anchors.
+- **sessions:** see what a session is doing now, such as reading a file or running a command, and open its conversation or a subagent's from the card ([d271583](https://github.com/Muratovnik/valkama/commit/d271583a6e3dcced9a9b1a660cd5dd54ae8421be), [078fde9](https://github.com/Muratovnik/valkama/commit/078fde9a83db4932770762bc389501ab4ddf6909))
+- **sessions:** open a file or a commit named in a conversation in a tab of its own, and return to the same place in the text ([eac0153](https://github.com/Muratovnik/valkama/commit/eac01539e527c23b0f3d7ec10b7eb585c443a566), [915a27b](https://github.com/Muratovnik/valkama/commit/915a27b75ee193e3374851dd71fbf9a922eb077c))
+- **memory:** read an attached memory record or lesson without leaving the task ([adadcd8](https://github.com/Muratovnik/valkama/commit/adadcd80620e4c57a942d7de47c9b463a412da05))
+- **volumes:** list the closed tasks whose code is not on the main branch, with the commits it lacks and the branches that hold them ([e58de8f](https://github.com/Muratovnik/valkama/commit/e58de8f1adc75548e94fa5a7ccece7f7b1b25e5c), [4ba81cd](https://github.com/Muratovnik/valkama/commit/4ba81cd6e2105dfdb2caaf921baee49d4c639250), [464b122](https://github.com/Muratovnik/valkama/commit/464b1223d4e5f4066135116168ab41955728db77))
+- **analytics:** see which skills Claude Code and Codex have on for a project, and which setting decides it, in **Context composition → Project skill profile** ([2134923](https://github.com/Muratovnik/valkama/commit/2134923100c2747c0bc84c0912a5d1dd9ee328f9))
+- **analytics:** tell Claude Code from Codex in usage split by environment ([2a603d9](https://github.com/Muratovnik/valkama/commit/2a603d9fe99ee6abbd24680b74882d537f7cd8fc), [2fb3d3c](https://github.com/Muratovnik/valkama/commit/2fb3d3c10b16701d7958bd3ced7884edd9dfe780))
+- **planning:** let an agent read the plan section an item's `source` names with `get_plan_section`. A long section stops before a subsection and names the anchor to read next, and `outline: true` lists the anchors ([6d28120](https://github.com/Muratovnik/valkama/commit/6d28120fe84468ccc287b584186fb6a031bfaeae))
+- **planning:** tell an agent when a label it puts is new to the space or spelled like one the space has ([c8e3df3](https://github.com/Muratovnik/valkama/commit/c8e3df3681bdb61edb2db0aa87f85a6a38e0fe3e))
+- **hooks:** start the note an agent reads after a resume with the tasks whose questions wait or were just answered, then those left untouched longest ([b0b98d0](https://github.com/Muratovnik/valkama/commit/b0b98d005e702c8506a9f4c0d54d5bc9623aee75))
 
 ### Bug Fixes
 
-- **planning:** preserve the store when opening a card in another space, keep
-  foreign states reachable and distinguish board tiles, excluded containers,
-  filter matches and whole-goal progress.
-- **questions:** show the actual scope of Questions, Findings and Results,
-  preserve answers while changing views, and list selected effects before a
-  group confirmation.
-- **editing:** keep text, selection and image order while uploads finish; hold
-  submission until all relevant uploads finish and retain partial failures,
-  including when changing forms or another field temporarily locks writes.
-- **execution:** require the confirmed driver policy before launch, keep
-  history on goals and stages, and check an uncertain stop before repeating it.
-- **reports:** refuse attached-store analytics without substituting a main-store
-  namesake, keep nested labels in Volumes and pause hidden analytics polling.
-- **spaces:** retain edits after a competing save takes the chosen space key.
-  Refuse an old window's edit or deletion after the space was renamed or replaced.
+- **transcripts:** keep a deleted transcript out of the archive for good, and replace a subagent's archived copy when its transcript has grown since ([3766d01](https://github.com/Muratovnik/valkama/commit/3766d01f93c5db87294a8c478ce8a0f7650dc4c8), [6f8cd19](https://github.com/Muratovnik/valkama/commit/6f8cd1940e2a2f9a69c0cc6f85331040305911b1))
+- **sessions:** keep a session's folder and transcript its own when its subagents start and stop, and open the conversation of an agent that a subagent started ([4996bc0](https://github.com/Muratovnik/valkama/commit/4996bc043173bd2fdb7b08d76be24b8e627ac3ca), [33a0151](https://github.com/Muratovnik/valkama/commit/33a01516792ceb8fcc48d81b63a7109c2433ff93), [c478fa6](https://github.com/Muratovnik/valkama/commit/c478fa66362f649e0db8ebf6d1d6e21c727b92e7), [d4b55bd](https://github.com/Muratovnik/valkama/commit/d4b55bd88bb66a57034ec16422331387542b16a6), [bf963f9](https://github.com/Muratovnik/valkama/commit/bf963f9f452193426e20609968aaa3473d54861f))
+- **sessions:** show a session at work before its transcript has the new prompt, and count as skipped only records that may hold a message ([5aeaa93](https://github.com/Muratovnik/valkama/commit/5aeaa93f924107a023ed36ea1bd95bad4e1988bb), [2ee2e1a](https://github.com/Muratovnik/valkama/commit/2ee2e1af679c42cc4e478a2742bf0579a5b2bd7c))
+- **planning:** let a write through while another session writes back to back. A call that still gets no turn is refused with `store_busy` and can be sent again ([b24e744](https://github.com/Muratovnik/valkama/commit/b24e744ac69782ab9c63a70fdee1a210a05b6443))
+- **planning:** let the step of a stopped subagent be taken without `force`, and keep a subagent given one step from taking the whole task ([7a83e29](https://github.com/Muratovnik/valkama/commit/7a83e29153b68670509fa03320b4dac7cc1903cd), [f73ff4f](https://github.com/Muratovnik/valkama/commit/f73ff4ff126e5b4b5f318650eedd8d3b5361bd6e))
+- **planning:** keep what you did on a task as news for the agent that takes it next, even after another agent edits its labels or links ([5995160](https://github.com/Muratovnik/valkama/commit/599516033d268ae15c2b5ff66f163c407c9b9dab), [5659180](https://github.com/Muratovnik/valkama/commit/5659180baa99bb2e5b86ea08f4533d8608d65822))
+- **planning:** ask for what Review or Blocked needs when you move a task there, on its card or by dropping it on the column ([d73f091](https://github.com/Muratovnik/valkama/commit/d73f09117e8ee1bb95b370e4347352e1f83366c7), [8df11c1](https://github.com/Muratovnik/valkama/commit/8df11c1b310bdab32f3d3723e61bcb28e4732725))
+- **planning:** open a task of another space in its own store and space, and show it above the board when its state has no column there ([e534a15](https://github.com/Muratovnik/valkama/commit/e534a154bab78c5a804641ab87238bb89a269047), [d17086e](https://github.com/Muratovnik/valkama/commit/d17086eff0ac9960e1f3241795d73a0bf4e4c5fe))
+- **planning:** sort by priority in the direction the control names, restore every filter of a saved view, and open the filtered board from a label on a card over a report ([dd93f36](https://github.com/Muratovnik/valkama/commit/dd93f368c663ba4d7e46135062f964c50f42df36), [92635a0](https://github.com/Muratovnik/valkama/commit/92635a0fd52f77b8ebed3fef9f32a407590283d3), [44ad05c](https://github.com/Muratovnik/valkama/commit/44ad05c590a1bb1a5df982cd394902eff783e51b))
+- **planning:** name the project a new task will be filed in, and set the projects of other spaces apart where you choose a project ([a0e8501](https://github.com/Muratovnik/valkama/commit/a0e8501f08d3b7c9af90e1eddaf807272f9dae14), [ee89eb4](https://github.com/Muratovnik/valkama/commit/ee89eb4d75ddd200b397f17e5c388cdc88f3d008))
+- **planning:** keep the indent of a text's first line, so that a text opening with code still shows as code ([0e0bfa3](https://github.com/Muratovnik/valkama/commit/0e0bfa383c76997c4c88d354b95d0380d027792b), [f5e5432](https://github.com/Muratovnik/valkama/commit/f5e5432850edb2a4576c86122c9705129379edf8))
+- **planning:** report open lists under comments to agents as `lists_open`, apart from the questions that wait for you ([656bf78](https://github.com/Muratovnik/valkama/commit/656bf78fc7e8c4bafc3b3f38c2c421d5e6068bfe))
+- **search:** load further matches in the task finder, and say when some projects could not be searched ([29f5469](https://github.com/Muratovnik/valkama/commit/29f546964433da97f0a5ac4096fae676e28375cb), [bf6a817](https://github.com/Muratovnik/valkama/commit/bf6a81786b038f9fc1daa8106e9ed8877cc54f06))
+- **search:** skip links that lead out of the project's folder when searching its documents ([4d9c731](https://github.com/Muratovnik/valkama/commit/4d9c731b173e707114016b73ebd325f362b0312c))
+- **commits:** show a commit again after `git reset` returns to it, and name the nested repository that holds a commit the project's own repository lacks ([77d1267](https://github.com/Muratovnik/valkama/commit/77d12675101981df42ff8e4bc6d5797fff14fc16), [4ab0291](https://github.com/Muratovnik/valkama/commit/4ab0291c10b7f59f7cfbe9bbe1e7542bf9ce2aa9))
+- **editing:** keep text, selection and image order while images upload, and hold the submission until every upload has finished ([e534a15](https://github.com/Muratovnik/valkama/commit/e534a154bab78c5a804641ab87238bb89a269047), [d17086e](https://github.com/Muratovnik/valkama/commit/d17086eff0ac9960e1f3241795d73a0bf4e4c5fe))
+- **text:** keep the spacing of commands in tables, and never break a command's flag across lines ([1b0c540](https://github.com/Muratovnik/valkama/commit/1b0c540128debeb61f134107c7d5e84ba421ac8f), [6a97d2d](https://github.com/Muratovnik/valkama/commit/6a97d2d15304f4ac2c9efaa58c2e6ff92685503d))
+- **spaces:** keep your edits when another window takes the chosen key first, and refuse an edit or deletion from a window opened before the space was renamed or replaced ([e534a15](https://github.com/Muratovnik/valkama/commit/e534a154bab78c5a804641ab87238bb89a269047), [d17086e](https://github.com/Muratovnik/valkama/commit/d17086eff0ac9960e1f3241795d73a0bf4e4c5fe))
+- **spaces:** refuse as `busy` a change of a space's key or projects while another window or a `valkama projects` command is making one ([ee519fb](https://github.com/Muratovnik/valkama/commit/ee519fb89e664abfe05d2681218642bb557c160b))
+- **settings:** save a change to the space and store it was made for, keep a refused name or label on its row to retry, and stay on the same tab when you switch spaces ([88e4cb2](https://github.com/Muratovnik/valkama/commit/88e4cb20303cd4e42be578f6fb1f73e1f16c5a3b), [e44f572](https://github.com/Muratovnik/valkama/commit/e44f5720967cbac06fc0116bb4b3069790254f06), [a38a1ac](https://github.com/Muratovnik/valkama/commit/a38a1ac48638b871ee327e578f21ca707b010c34))
+- **analytics:** keep the timeline and waits to the chosen project and tasks, and say when some of the work has no measurements to compare ([b8c63f6](https://github.com/Muratovnik/valkama/commit/b8c63f6e1333a0e2d986602d596c447f9d232d17))
+- **analytics:** give a context source the same total at every chart step, and read all parts of a report at one moment ([6dd5e8c](https://github.com/Muratovnik/valkama/commit/6dd5e8c5d22915aa5fd2d6570d780610f924327b), [7bb0495](https://github.com/Muratovnik/valkama/commit/7bb0495377932bef51bb4a7fe4074aa940765ea0), [d4cd3da](https://github.com/Muratovnik/valkama/commit/d4cd3dabf939a5c0391203dcb89f33f4f2ab14cd), [2729dd4](https://github.com/Muratovnik/valkama/commit/2729dd4586c0553ee72e5c275c6e5eff9d0d08ef), [62ec030](https://github.com/Muratovnik/valkama/commit/62ec030c7453794aabda74d09bc198c6a78f4abb))
+- **analytics:** reach small chart segments with the pointer, name the first and last period under each small chart, and keep a point's hint while a live report refreshes ([6e8a37b](https://github.com/Muratovnik/valkama/commit/6e8a37b86bef3acabffef903aecfe46eac0fae33), [73732c0](https://github.com/Muratovnik/valkama/commit/73732c0d103a5e39480f8d30cbfd8fa2badb862c), [0c7ddd2](https://github.com/Muratovnik/valkama/commit/0c7ddd246da05b7f4349ef73eacd5df0c300980a))
+- **reports:** say that a report covers only the main store when an attached space is chosen, start a custom period from the dates on screen, and list each decision once when new ones arrive meanwhile ([3c00d19](https://github.com/Muratovnik/valkama/commit/3c00d197bb288487ecf3eef3b81ddfd319af0075), [e258dab](https://github.com/Muratovnik/valkama/commit/e258dab18893972b85242e8b282efd61d0ce8cc2), [235b4f9](https://github.com/Muratovnik/valkama/commit/235b4f9715c16ce653881ac2e2c36f31c8cbe181))
+- **reports:** keep column headings in view as the page scrolls ([0ac6556](https://github.com/Muratovnik/valkama/commit/0ac6556e62250002053a21de8e5913787460d479))
+- **volumes:** offer in the filter the labels of tasks that stand under goals, and show on a commit's own row whether it was attached ([e534a15](https://github.com/Muratovnik/valkama/commit/e534a154bab78c5a804641ab87238bb89a269047), [bb2518d](https://github.com/Muratovnik/valkama/commit/bb2518d57b2e09adbdf2bef3108387382acdd861))
+- **desktop:** open Valkama after **Restart the server** in the tray only once the new server answers, keep the requested task through **Retry**, and follow the app's language in the tray menu ([d6a258f](https://github.com/Muratovnik/valkama/commit/d6a258fdb1d50307bdb942785ae72dd897666739), [1b5a7a5](https://github.com/Muratovnik/valkama/commit/1b5a7a5f6dc54ac3c31e16560d63540394f2d2ca), [6f7f71e](https://github.com/Muratovnik/valkama/commit/6f7f71e0a63f94f4cd6738180507a93e92d13d87))
+- **launcher:** bring the listener back after an install when Windows is still releasing its port ([3e9ae53](https://github.com/Muratovnik/valkama/commit/3e9ae5345386a7a2794a759f6669dcf1f99e7ece))
+- **doctor:** name the clients that wrote without a session, and warn only about those expected to have one ([43d05cc](https://github.com/Muratovnik/valkama/commit/43d05ccc7f52c1d44f7b9067f4601aa5cfe5e84d))
+- **mcp:** go on after a malformed message instead of ending the session, and write nothing for a call that carries no id ([16a7222](https://github.com/Muratovnik/valkama/commit/16a7222b2b47529a74e8d2c920dafef5889e637a))
+- **mcp:** name a list's limit and the shape of a summary in the tool's own text, for clients that hide field descriptions ([638481f](https://github.com/Muratovnik/valkama/commit/638481ffddb229d22341b1dce84f98657fd5bbcc), [4b63acc](https://github.com/Muratovnik/valkama/commit/4b63acc9618c1c5a600d4f90e9c0af4f96eaa246))
+- **execution:** refuse a launch whose client is missing, or whose arguments are too long, before the task is claimed ([97b7d8c](https://github.com/Muratovnik/valkama/commit/97b7d8c61f8e7afbcdbf75d879d2cc6d12f75e08), [e534a15](https://github.com/Muratovnik/valkama/commit/e534a154bab78c5a804641ab87238bb89a269047))
+- **accessibility:** announce a finished board move to a screen reader, show exact activity dates by touch and keyboard, and keep neighbouring touch targets apart ([5d23481](https://github.com/Muratovnik/valkama/commit/5d2348163435f84c1fe16d4372bb17ae136803ff), [eefee52](https://github.com/Muratovnik/valkama/commit/eefee525ccdf4bcb9dd9bd4ae68d48ba0baa968f), [17014e2](https://github.com/Muratovnik/valkama/commit/17014e2b4ad966d8da6dc3de18f9debdcce47fe3))
+- **interface:** reach section tabs that do not fit, say when a list's options are still being read, and keep the keyboard's place as lists and menus open and close ([2ee552d](https://github.com/Muratovnik/valkama/commit/2ee552d6ea62f8e533ae50e1842301cf12d808b3), [45e2413](https://github.com/Muratovnik/valkama/commit/45e24139c096e1bdea081cedfdabbb46ac8ae7ef), [af8576a](https://github.com/Muratovnik/valkama/commit/af8576a8a182777f837d1beb60d8e7f0df948045), [3fec63c](https://github.com/Muratovnik/valkama/commit/3fec63ce31488e41fedb9b4238c4cb734a918a31))
 
-### Performance
+### Performance Improvements
 
-- Draw the first screen of long question queues and lists before the remaining
-  rows, while preserving full counts, drafts and keyboard navigation.
+- **analytics:** show a card's usage without waiting for the reports of an open Analytics page, and load the report on screen before the tiles ([b70f6b8](https://github.com/Muratovnik/valkama/commit/b70f6b805ac1f2513c56cf9ee94f7682fd4d379d), [8408744](https://github.com/Muratovnik/valkama/commit/84087444266f209edceca2c7ec8171a7032ded96))
 
 ## [3.2.0](https://github.com/Muratovnik/valkama/compare/v3.1.0...v3.2.0) (2026-12-11)
 
