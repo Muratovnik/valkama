@@ -33,9 +33,10 @@ const titled = (length: number, number: number) =>
 /** The lengths of the first titles: the longest, the 90th percentile, then the median's. */
 const LENGTHS = [200, 143, 81, 81, 81, 81, 81, 81, 81, 81, 81, 81]
 
-/** Sessions titled as people title them, 67 characters each, the longest measured. */
+/** Sessions of a known client titled as people title them, 67 characters each, the longest measured. */
 const session = (index: number) => ({
   ...value(`session-${String(index)}`),
+  family: 'claude' as const,
   title: `Valkama: проектирование системы агентов и её окружения, часть ${String(index)}`.slice(
     0,
     67,

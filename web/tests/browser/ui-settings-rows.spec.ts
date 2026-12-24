@@ -48,10 +48,14 @@ test('a choice is as wide as its segments, not as the column', async ({ page }) 
   for (const name of ['scope-space', 'shared']) {
     const row = page.locator(`[data-row="${name}"]`)
     const column = await row.locator('.settings-row-control').boundingBox()
-    const choice = await row.getByRole('radiogroup').boundingBox()
+    const group = row.getByRole('radiogroup')
+    const choice = await group.boundingBox()
+    const last = await group.getByRole('radio').last().boundingBox()
     expect(choice?.x).toBe(column?.x)
     // Stretched, its track ran to the column's far edge with the segments at its start.
-    expect(choice?.width ?? Number.POSITIVE_INFINITY).toBeLessThan((column?.width ?? 0) - 40)
+    const past = (choice?.x ?? 0) + (choice?.width ?? 0) - (last?.x ?? 0) - (last?.width ?? 0)
+    expect(past, 'the track past its last segment').toBeLessThan(8)
+    expect(choice?.width ?? Number.POSITIVE_INFINITY).toBeLessThan((column?.width ?? 0) - 20)
   }
 })
 

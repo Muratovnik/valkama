@@ -91,9 +91,9 @@ watch(place, (shown) => {
   --document-inset: max(var(--space-6), calc((100% - var(--document-measure)) / 2));
   --document-refusal-width: var(--document-measure);
 
-  /* The column a table or a block of code may widen into, both ways from the text: the
-     one the whole page used to be, and never wider than the window. */
-  --document-column-inset: max(var(--space-6), calc((100% - 56rem) / 2));
+  /* The column a table or a block of code may widen into, both ways from the text: a page's
+     own, and never wider than the window. */
+  --document-column-inset: max(var(--space-6), calc((100% - var(--size-page-column)) / 2));
   --document-scrollbar-gutter: stable both-edges;
 
   display: flex;

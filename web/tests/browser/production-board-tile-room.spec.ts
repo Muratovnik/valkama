@@ -131,9 +131,7 @@ test('a line with no room for all of it cuts the time first, whole in its hint a
   await tile.evaluate((node) => {
     node.style.inlineSize = '180px'
   })
-  await expect
-    .poll(() => time.evaluate((node) => node.scrollHeight > node.clientHeight + 2))
-    .toBe(true)
+  await expect.poll(() => time.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
   const tight = await marks.boundingBox()
   expect(tight?.width).toBeCloseTo(roomy?.width ?? 0, 0)
   await expect(tile.locator('.tile-timing').getByRole('button')).toHaveAccessibleName(/назад/u)

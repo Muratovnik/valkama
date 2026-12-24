@@ -21,7 +21,6 @@ import {
 import { spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
-import { currentWorkspaceTab } from './workspacePage.ts'
 
 const questionsPanel = (page: Page) =>
   requestsSection(page).getByRole('tabpanel', { name: /^Answer/u })
@@ -90,6 +89,9 @@ async function openReader(page: Page, width: number, prepare?: () => Promise<unk
   return workspaceConversation(page, 'Conversation')
 }
 
+/** What the conversation is read in: it takes focus, so that the keys that scroll move it. */
+const conversation = (page: Page) => page.locator('[data-conversation-feed]:visible')
+
 for (const width of [390, 1280]) {
   test(`reading the conversation that asked preserves the answer and returns focus at ${width}px`, async ({
     page,
@@ -97,12 +99,12 @@ for (const width of [390, 1280]) {
     const workspace = await openReader(page, width)
     const questions = questionsPanel(page)
     await expect(questions).toBeHidden()
-    await expect(currentWorkspaceTab(page)).toBeFocused()
+    await expect(conversation(page)).toBeFocused()
     await workspace.getByRole('button', { name: 'Back to questions' }).click()
     await expect(questions.getByRole('radio', { name: 'No', exact: true })).toBeChecked()
     const author = authorOf(questions)
     await author.click()
-    await expect(currentWorkspaceTab(page)).toBeFocused()
+    await expect(conversation(page)).toBeFocused()
     await expect(questions).toBeHidden()
     await page.keyboard.press('Escape')
     await expect(author).toBeFocused()

@@ -2455,8 +2455,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   document is the whole window with nothing of the shell: the address follows the reader, a
   work item's number is text, and there is nothing to close. There the head and the text stand
   in the reading column, 688px, in the middle of the window, and a table
-  or a block of code wider than that grows by the same on both sides, as far as the 56rem
-  column the page used to be and never past the window; a pane or a drawer keeps the text at
+  or a block of code wider than that grows by the same on both sides, as far as the page's
+  own column, 1296px, and never past the window; a pane or a drawer keeps the text at
   its start. The head names the project and
   the path, which copies itself, and offers Back to the document before, a refresh, the file
   in the owner's editor and, outside `/doc`, another window, which closes the document here.

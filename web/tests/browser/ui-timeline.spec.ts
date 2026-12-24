@@ -377,7 +377,7 @@ test.describe('states', () => {
     await expect(tracks).toHaveAttribute('data-state', 'loading')
     await expect(page.locator('tbody tr[data-id]')).toHaveCount(0)
     await expect(page.locator('.timeline-placeholder-lane')).toHaveCount(3)
-    await expect(tracks.locator('[aria-busy="true"]')).toBeVisible()
+    await expect(page.locator('.timeline-placeholder-lane').first()).toBeVisible()
     await requestedShot(page, 'loading-1280-ru')
   })
 

@@ -36,30 +36,23 @@ test.beforeEach(async ({ page }) => {
   )
 })
 
-test('grouped navigation keeps the same destinations and icon sizes when folded', async ({
-  page,
-}) => {
+test('navigation keeps the same destinations and icon sizes when folded', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tests/browser/harness.html?lang=ru')
   const rail = page.getByRole('navigation', { name: 'Разделы продукта', exact: true })
   const entry = (name: string) => rail.getByRole('button', { name, exact: true })
-  const spaces = entry('Пространства 2')
+  const home = entry('Главная 2')
   const uncounted = ['Аналитика', 'Решения агентов', 'Объёмы', 'Настройки'].map((name) =>
     entry(name),
   )
-  const badge = spaces.locator('.count-badge')
-  const label = spaces.locator('.nav-item-label')
+  const badge = home.locator('.count-badge')
+  const label = home.locator('.nav-item-label')
   const checkDestinations = async () => {
-    await expect(spaces).toHaveAttribute('aria-current', 'page')
+    await expect(home).toHaveAttribute('aria-current', 'page')
     await expect(badge).toHaveText('2')
     for (const button of uncounted) await expect(button.locator('.count-badge')).toHaveCount(0)
-    // The side rail keeps headings for readers without taking a line from the list.
-    for (const name of ['Работа', 'Анализ']) {
-      const heading = rail.getByRole('heading', { name, exact: true })
-      await expect(heading).toHaveCSS('width', '1px')
-    }
     let bottom = 0
-    for (const button of [spaces, ...uncounted]) {
+    for (const button of [home, ...uncounted]) {
       await expect(button).toHaveCount(1)
       const icon = button.locator('.nav-item-icon')
       await expect(icon).toHaveCSS('width', '20px')
@@ -73,7 +66,7 @@ test('grouped navigation keeps the same destinations and icon sizes when folded'
       await button.press('Enter')
       await expect(button).toHaveAttribute('aria-current', 'page')
     }
-    await expect(spaces).not.toHaveAttribute('aria-current', 'page')
+    await expect(home).not.toHaveAttribute('aria-current', 'page')
   }
 
   await checkDestinations()
@@ -88,7 +81,7 @@ test('grouped navigation keeps the same destinations and icon sizes when folded'
   await expect(entry('Развернуть панель')).toHaveAttribute('aria-expanded', 'false')
   await checkDestinations()
   await expect(label).toHaveCSS('width', '1px')
-  const icon = await spaces.locator('.nav-item-icon').boundingBox()
+  const icon = await home.locator('.nav-item-icon').boundingBox()
   const corner = await badge.boundingBox()
   expect(icon && corner && corner.x > icon.x && corner.y < icon.y).toBeTruthy()
 })

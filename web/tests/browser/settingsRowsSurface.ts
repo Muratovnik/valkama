@@ -32,10 +32,10 @@ const DECIDERS = [
   { value: 'human' as const, label: 'Человек' },
 ]
 const PRESETS = [
-  { value: 'minimal' as const, label: 'Минимальное' },
+  { value: 'minimal' as const, label: 'Минимум' },
   { value: 'default' as const, label: 'По умолчанию' },
-  { value: 'maximal' as const, label: 'Максимальное' },
-  { value: 'manual' as const, label: 'Ручная работа' },
+  { value: 'maximal' as const, label: 'Максимум' },
+  { value: 'manual' as const, label: 'Вручную' },
 ]
 const deciderWords = (value: Decider) =>
   DECIDERS.find((decider) => decider.value === value)?.label ?? value

@@ -258,8 +258,8 @@ for (const setup of conversations.flatMap((labels) =>
     const reader = tabs.getByRole('tab', { name: /Review notes/u })
     await expect(reader).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('dialog', { name: setup.panel })).toHaveCount(0)
-    // Beside the card focus stays on the name pressed; over it, it goes to the reader's tab.
-    await expect(reader.or(entry).and(page.locator(':focus'))).toHaveCount(1)
+    // The conversation takes focus, so that the keys that scroll read it at once.
+    await expect(panel.locator('[data-conversation-feed]')).toBeFocused()
     const area = await settledBox(page.locator('[data-workspace-panes]'))
     const reading = await settledBox(panel)
     expect(reading.width).toBeGreaterThanOrEqual(Math.min(area.width * 0.9, 360))
