@@ -21,6 +21,7 @@ import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { fetchWaits, WAIT_GROUPS } from '@/shared/api/analyticsWaitsApi.ts'
 import type { WaitExample, WaitGroup, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -40,6 +41,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
 const { d, n, t } = useI18n()
+const moment = useMoment()
 const words = useSpendingWords()
 reportAnalyticsUse('waits_open')
 const columns = ['name', 'held', 'background', 'ran', 'count', 'median', 'p90', 'longest'] as const
@@ -156,7 +158,7 @@ const measuredCount = (group: WaitReport['groups'][number]) =>
     ? n(group.count)
     : t('analytics.waits.measured', { measured: n(group.holding_measured), total: n(group.count) })
 const exampleLabel = (example: WaitExample) =>
-  `${elapsedWords(example.held)} · ${d(new Date(example.at), 'activity')}`
+  `${elapsedWords(example.held)} · ${moment(example.at)}`
 const about = computed(() => [t('analytics.waits.about.ended'), t('analytics.waits.about.person')])
 
 /** Give the exact instant a short interval on either side, with a day as a clock-change fallback. */

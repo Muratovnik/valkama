@@ -50,6 +50,7 @@ import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -75,7 +76,8 @@ const props = withDefaults(
   }>(),
   { warned: false, warningId: undefined },
 )
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const wordsOf = useAnswerWords()
 const words = computed(() => wordsOf(props.request))
 /** The question with the service's own field and option words in the reader's language. */
@@ -102,7 +104,7 @@ const groupTitle = computed(() => {
 const answered = computed(() => props.request.status === 'answered')
 const when = computed(() => {
   const at = props.request.resolved_at
-  return at ? unbroken(d(new Date(at), 'activity')) : ''
+  return at ? unbroken(moment(at)) : ''
 })
 /** The time of the answer in force, which says it replaced another once there is one. */
 const answerTime = computed(() =>

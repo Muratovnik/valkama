@@ -25,6 +25,7 @@ import { isLiveAttempt } from '@/shared/api/executionModel.ts'
 import type { Execution } from '@/shared/api/executionModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
@@ -57,6 +58,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, d } = useI18n()
+
 /**
  * The first read of the attempts, shown as every wait is (`loadingPresence`): nothing for a
  * read that answers quickly, and once shown, long enough to be read, with what it read held
@@ -129,11 +131,7 @@ const canLaunch = computed(
     live.value === undefined,
 )
 
-function when(value: string | null): string {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 
 /** The one line that says which client ran this and how it was asked to. */
 function shape(attempt: Execution): string {

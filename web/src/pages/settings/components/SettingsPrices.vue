@@ -19,6 +19,7 @@ import { uiError, uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import type { ModelPrice } from '@/shared/api/pricesApi.ts'
 import type { FailureMessage } from '@/shared/api/typedFailure.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useModelPricesStore } from '@/shared/stores/modelPricesStore.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -35,6 +36,8 @@ const GROUPS = ['missing', 'litellm', 'release'] as const
 const FIGURES = ['input', 'cachedRead', 'output'] as const
 
 const { t, d, n } = useI18n()
+
+const moment = useMoment()
 const sheet = useTemplateRef<InstanceType<typeof SettingsGroup>>('sheet')
 const store = useModelPricesStore()
 const { shown, loadFailed, refreshing, changes, switchFailure, refreshFailure } = storeToRefs(store)
@@ -56,7 +59,7 @@ const updateFailure = computed(() => {
   const failure = shown.value?.failure
   return failure
     ? t('settings.prices.update.failed', {
-        moment: d(failure.at, 'moment'),
+        moment: moment(failure.at),
         reason: failure.reason,
       })
     : ''
@@ -67,7 +70,7 @@ const pressLabel = computed(() =>
   t(refreshing.value ? 'settings.prices.update.running' : 'settings.prices.update.press'),
 )
 const lastUpdate = computed(() =>
-  shown.value?.checked_at ? d(shown.value.checked_at, 'moment') : t('settings.prices.update.never'),
+  shown.value?.checked_at ? moment(shown.value.checked_at) : t('settings.prices.update.never'),
 )
 const outcome = computed(() => {
   if (!changes.value) return ''

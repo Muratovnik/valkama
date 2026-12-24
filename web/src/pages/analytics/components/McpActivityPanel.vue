@@ -14,6 +14,7 @@ import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { fetchMcpActivity, unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import type { McpActivity } from '@/shared/api/analyticsMcpApi.ts'
 import { uiDegraded, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -29,7 +30,7 @@ const props = defineProps<{
   space?: string | null
 }>()
 const emit = defineEmits<{ 'clear-unsupported': [] }>()
-const { t, n, d } = useI18n()
+const { t, n } = useI18n()
 const words = useSpendingWords()
 const filters = computed(() => ({
   ...props.view.filters,
@@ -116,7 +117,7 @@ const measures = [
   ['partial_sessions', 'partialCount'],
 ] as const
 const isNumeric = (column: string) => column === 'writes' || column === 'tunnel'
-const stamp = (at: string) => d(new Date(at), 'activity')
+const stamp = useMoment()
 type ActivityRow = McpActivity['rows'][number]
 const keyOf = (row: ActivityRow) => JSON.stringify([row.session_id, row.work_item_id])
 const missingTask = (row: ActivityRow) =>

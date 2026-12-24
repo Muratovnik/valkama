@@ -12,6 +12,7 @@ import { actorName } from '@/shared/lib/actor.ts'
 import { safeHref } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
@@ -24,7 +25,7 @@ import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ item: WorkItem; space?: string; suspended?: boolean }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 const commits = computed(() => props.item.commits ?? [])
 const count = computed(() => props.item.refs.length + commits.value.length)
@@ -95,10 +96,7 @@ async function checkSource() {
   }
 }
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 const checking = computed(() => result.value === 'checking')
 const sectionStatus = computed(() =>
   result.value ? t(`documentLinks.sectionCheck.${result.value}`) : '',

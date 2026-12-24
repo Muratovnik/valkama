@@ -56,6 +56,7 @@ import type { Pauses, PauseWait } from '@/shared/api/analyticsPausesApi.ts'
 import { uiDegraded, uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { sentences } from '@/shared/lib/sentences.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -71,7 +72,9 @@ const props = defineProps<{
   view: AnalyticsView
 }>()
 
-const { t, d, n } = useI18n()
+const { t, n } = useI18n()
+
+const moment = useMoment()
 const words = useSpendingWords()
 const usageWords = useUsageWords()
 
@@ -125,7 +128,7 @@ const about = computed(() => {
   const hints = CAVEATS.map((caveat) => t(`analytics.pauses.about.${caveat}`))
   const read = pausesRead.value
   if (read.status === 'ready') {
-    const at = d(new Date(read.readAt), 'moment')
+    const at = moment(read.readAt)
     const source = t('analytics.pauses.reportSource', {
       at,
       read: count(read.pauses.runs.read),

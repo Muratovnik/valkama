@@ -28,6 +28,7 @@ import type { FacetId } from '@/entities/work-item/utils/facets.ts'
 import { goalPath } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import type { WidthColumn } from '@/shared/ui/widestRows.ts'
 
 interface RowWords {
@@ -50,7 +51,6 @@ export function useListWords(
 ) {
   const i18n = useI18n()
   const { say } = useMarkWords()
-  const thisYear = new Date().getFullYear()
 
   /** The first word a row's facet prints. */
   function facetWord(item: WorkItemBrief, facet: FacetId): string {
@@ -63,12 +63,7 @@ export function useListWords(
     return head.kind === 'no-project' ? '' : laneTitle(head, i18n.t)
   }
 
-  /** When, to the minute; the year only when it is not this one, so nothing is left out. */
-  function when(value: string): string {
-    const date = new Date(value)
-    if (Number.isNaN(date.valueOf())) return value
-    return i18n.d(date, date.getFullYear() === thisYear ? 'day' : 'activity')
-  }
+  const when = useMoment()
 
   const words = computed(() => {
     const byId = new Map(space().map((item) => [item.work_item_id, item]))

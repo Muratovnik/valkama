@@ -12,10 +12,11 @@ import { useI18n } from 'vue-i18n'
 import type { NoticeRecipient } from '@/entities/work-item/utils/noticeRecipients.ts'
 
 import type { NoticeReceipt } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ receipts?: NoticeReceipt[]; unconfirmed?: NoticeRecipient[] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 /** What to do about a state that stands outside the fold. */
 const ACTIONS: Partial<Record<NoticeReceipt['state'], string>> = {
   queue_failed: 'share',
@@ -47,7 +48,7 @@ function recipient({ client, session, agent, reference }: NoticeReceipt) {
     .filter(Boolean)
     .join(' · ')
 }
-const receivedAt = (at: string) => d(new Date(at), 'activity')
+const receivedAt = useMoment()
 </script>
 
 <template>

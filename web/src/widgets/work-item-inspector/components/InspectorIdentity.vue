@@ -41,6 +41,7 @@ import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCop
 import type { WorkItem, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -55,7 +56,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ 'extra-date': [text: string] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 
 const documents = useDocumentLinks(() => ({ space: props.resourceRef.resource_id }))
 /** What the anchor does; none where `source` holds no path, which Relations shows as text. */
@@ -112,14 +114,7 @@ const kindShown = computed(() => yielded.value < 2)
 const anchorShown = computed(() => yielded.value < 3)
 const noteWords = computed(() => yielded.value < 4)
 
-/** This year's dates without the year, as the board's own dates read. */
-const updated = computed(() => {
-  const value = props.item?.updated_at
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return value
-  return d(date, date.getFullYear() === new Date().getFullYear() ? 'day' : 'activity')
-})
+const updated = computed(() => moment(props.item?.updated_at))
 
 // Anything that can arrive after the line was fitted: a note, the anchor once its path
 // is read, the date and the kind once the item is.

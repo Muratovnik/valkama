@@ -17,6 +17,7 @@ import type { QuestionRecord } from '@/features/input-requests/utils/questionRec
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import EntryHead from '@/shared/ui/EntryHead.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
@@ -43,13 +44,14 @@ const emit = defineEmits<{
   'note': []
   'select': [target: PlanningTarget]
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const header = ref<InstanceType<typeof RequestHeader> | null>(null)
 /** How much of the panel's top the head that sticks covers; none where no head sticks. */
 const height = computed(() => header.value?.height ?? 0)
 const request = computed(() => props.entry.request)
 const saved = computed(() => request.value.status === 'answered' && !props.changing)
-const asked = computed(() => d(new Date(request.value.created_at), 'activity'))
+const asked = computed(() => moment(request.value.created_at))
 /** An agent asks, whatever name it signs with: this interface asks nothing. */
 const authorName = computed(() => actorName(request.value.author))
 const authorSession = computed(() => actorSession(request.value.author))

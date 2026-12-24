@@ -17,17 +17,14 @@ import { useCommitPeek } from '@/widgets/work-item-inspector/utils/commitPeek.ts
 import { commitName } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 import type { AttachedCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 defineProps<{ commits: readonly AttachedCommit[] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 const peek = useCommitPeek()
 
-function when(value: string | null): string {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 </script>
 
 <template>

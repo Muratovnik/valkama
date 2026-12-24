@@ -31,6 +31,7 @@ import { grantFocus } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { agoWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { isStrayPress } from '@/shared/ui/strayPress.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -49,7 +50,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; finished: [outcome: Outcome] }>()
 
-const { d, t } = useI18n()
+const { t } = useI18n()
+
+const moment = useMoment()
 
 const actions = shallowRef<readonly OpenAction[]>([...props.actions])
 /** The one action that can be taken now; those before it can be taken again. */
@@ -88,7 +91,7 @@ const silence = computed(() => {
   const since = new Date(props.notice?.silent_since ?? '')
   if (Number.isNaN(since.valueOf())) return ''
   return t('open.panel.silent', {
-    when: d(since, 'activity'),
+    when: moment(since),
     ago: agoWords(since.valueOf(), Date.now(), spanWordsOf(t)),
   })
 })

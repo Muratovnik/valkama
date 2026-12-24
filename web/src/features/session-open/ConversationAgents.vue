@@ -13,6 +13,7 @@ import type { TranscriptBranch } from '@/features/session-open/transcriptBranche
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { agoWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -21,7 +22,8 @@ const props = defineProps<{
   branches: ReadonlyMap<string, TranscriptBranch>
 }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const now = useMinuteClock()
 const DEEPEST = 3
 interface Line {
@@ -61,7 +63,7 @@ const shelves = computed(() => {
         key: `${row.target.session_id}/${row.target.agent_id}`,
         name: row.label || t('transcript.subagent'),
         age: at ? agoWords(at, now.value, spanWordsOf(t)) : '',
-        when: at ? d(at, 'activity') : t('transcript.unknown'),
+        when: at ? moment(at) : t('transcript.unknown'),
       }
     })
     return lines.length

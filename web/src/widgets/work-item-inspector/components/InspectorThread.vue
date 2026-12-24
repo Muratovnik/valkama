@@ -61,6 +61,7 @@ import { isCommentList, requestIdentity } from '@/features/input-requests/utils/
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
 
@@ -82,7 +83,8 @@ const emit = defineEmits<{
   select: [commentId: number]
 }>()
 type QuestionRow = Extract<ThreadRow, { kind: 'question' }>
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 
 const thread = ref<HTMLElement | null>(null)
 watch(thread, stopStrayPresses, { flush: 'post' })
@@ -148,9 +150,7 @@ function revealQuestion(id?: string) {
   if (first) cards[first.key]?.reveal?.()
 }
 function when(value: string | null) {
-  if (value === null) return t('workItem.unknownTime')
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
+  return value === null ? t('workItem.unknownTime') : moment(value)
 }
 function fresh(row: ThreadRow) {
   return hasNewReply(row, places.value.get(row.key))

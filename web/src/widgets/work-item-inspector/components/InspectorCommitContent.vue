@@ -8,6 +8,7 @@ import type { AttachedCommit } from '@/widgets/work-item-inspector/utils/commitW
 
 import { fetchCommit } from '@/shared/api/api.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -19,7 +20,8 @@ const props = defineProps<{
   space?: string
   subjectInHead?: boolean
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const browsable = computed(() => hasCommitFiles(props.commit, props.item))
 const resolved = ref<ResolvedRef | null>(null)
 const failed = ref(false)
@@ -61,12 +63,11 @@ const { shown: waitShown, held: waitHeld } = useLoadingPresence(() => loading.va
 /** The project, when it was committed, and who attached it where a person did. */
 const meta = computed(() => {
   const { attached_by, committed_at, display_name } = props.commit
-  const date = committed_at ? new Date(committed_at) : null
   return [
     props.subjectInHead || display_name?.toLowerCase() === props.commit.repository?.toLowerCase()
       ? null
       : display_name,
-    date && !Number.isNaN(date.valueOf()) ? d(date, 'activity') : committed_at,
+    moment(committed_at),
     attached_by === 'manual' ? t('commits.manual') : null,
   ]
     .filter(Boolean)

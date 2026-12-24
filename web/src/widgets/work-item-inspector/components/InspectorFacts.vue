@@ -57,6 +57,7 @@ import type { FacetId } from '@/entities/work-item/utils/facets.ts'
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import RichText from '@/shared/ui/RichText.vue'
 
@@ -119,7 +120,7 @@ const rows = computed(() =>
     : ROWS,
 )
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 /** The holder's rows, which hold the action's place the bar takes over once it scrolls away. */
 const holderRows = ref<InstanceType<typeof InspectorHolderRows> | null>(null)
 const keepHolderRows = (rows: unknown) => {
@@ -175,10 +176,7 @@ provideFactLinks(
   (reference) => emit('open', reference),
 )
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 
 const filterLabel = (label: string) => emit('filter', { facet: 'labels', value: label })
 

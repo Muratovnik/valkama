@@ -9,13 +9,14 @@ import { fetchDescriptionVersions } from '@/shared/api/descriptionVersions.ts'
 import type { DescriptionHistory } from '@/shared/api/descriptionVersions.ts'
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{ item: WorkItem; reread: () => Promise<unknown> }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 const open = defineModel<boolean>('open', { required: true })
 const loading = ref(false)
 const failed = ref(false)
@@ -70,7 +71,7 @@ const expanded = (revision: number) => selected.value === revision
 function toggleRevision(revision: number) {
   selected.value = expanded(revision) ? undefined : revision
 }
-const changedAt = (at: string) => d(new Date(at), 'activity')
+const changedAt = useMoment()
 const cannotRestore = (description: string) =>
   pending.value || props.item.description === description
 </script>

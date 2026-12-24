@@ -30,6 +30,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -46,7 +47,7 @@ const emit = defineEmits<{
   release: []
 }>()
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 /** The action's place on the card, which the bar takes over from once it has scrolled away. */
 const actionCell = ref<HTMLElement | null>(null)
@@ -120,10 +121,7 @@ function afterName(index: number, names: readonly unknown[], holds: readonly str
   return index < names.length - 1 ? `${held},` : held
 }
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 
 defineExpose({ actionCell })
 </script>

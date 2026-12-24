@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 import { fetchSessionNames, NAMED_AT_ONCE } from '@/shared/api/sessionNamesApi.ts'
 import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
 import { splitActor } from '@/shared/lib/actor.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 
 /** How long an answer stands before a new drawing of its name asks again. */
 const FRESH_MS = 60_000
@@ -77,7 +78,8 @@ export function holderTitle(raw: string): string {
 
 /** The words a conversation and a holder go by. */
 export function useSessionNames() {
-  const { t, d } = useI18n()
+  const { t } = useI18n()
+  const moment = useMoment()
   const local = inject(SESSION_SCOPE, () => true)
 
   /** The conversation's name; empty while nothing is known of it, and for another store's. */
@@ -87,7 +89,7 @@ export function useSessionNames() {
     if (session.title) return session.title
     const client =
       session.client === 'other' ? t('session.plain') : t(`workItem.facet.client.${session.client}`)
-    return `${session.folder || client} · ${d(new Date(session.started_at), 'activity')}`
+    return `${session.folder || client} · ${moment(session.started_at)}`
   }
 
   /** A subagent nobody named, by the conversation it works for. */

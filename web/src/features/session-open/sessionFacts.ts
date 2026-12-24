@@ -4,9 +4,11 @@ import { useI18n } from 'vue-i18n'
 import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 
 export function useSessionFacts() {
-  const { t, d } = useI18n()
+  const { t } = useI18n()
+  const moment = useMoment()
   const { nameOf, subagentOf } = useSessionNames()
   return ({ agent_id, client = '', sessionTitle, session_id }: TranscriptSelection) => {
     const session = knownSession(session_id)
@@ -19,7 +21,7 @@ export function useSessionFacts() {
       title.includes(conversation) ? '' : conversation,
       family === 'other' ? '' : t(`workItem.facet.client.${family}`),
       session?.folder,
-      session ? t('session.since', { date: d(new Date(session.started_at), 'activity') }) : '',
+      session ? t('session.since', { date: moment(session.started_at) }) : '',
     ]
     /** Whether the title is the conversation's own, and not the plain word for one. */
     const known = Boolean(conversation || (agent_id && sessionTitle))

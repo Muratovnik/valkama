@@ -36,6 +36,7 @@ import type { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCo
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
@@ -46,7 +47,9 @@ const props = defineProps<{
   commits: ReturnType<typeof useVolumesCommits>
 }>()
 
-const { d, n, t } = useI18n()
+const { n, t } = useI18n()
+
+const moment = useMoment()
 
 const {
   state,
@@ -81,7 +84,7 @@ const rows = computed(() =>
       hash: commit.hash.slice(0, SHORT),
       session: commit.session?.slice(0, SHORT) ?? '',
       sessionWhole: commit.session ?? '',
-      time: commit.committed_at ? d(new Date(commit.committed_at), 'moment') : '',
+      time: commit.committed_at ? moment(commit.committed_at) : '',
       subject: commit.subject || t('volumes.commits.noSubject'),
     }
   }),

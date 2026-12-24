@@ -15,6 +15,7 @@ import { failureMessageKey, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import ResultNotice from '@/shared/ui/ResultNotice.vue'
@@ -29,7 +30,8 @@ const emit = defineEmits<{
   /** How many there are; a null value could not be read, and null is still being read. */
   count: [value: { incomplete: boolean; value: number | null } | null]
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const items = ref<TurnResult[]>([])
 const more = ref(false)
 const paging = ref(false)
@@ -56,7 +58,7 @@ const rows = computed(() =>
   items.value.map((row) => ({
     row,
     said: row.message && plainText(row.message),
-    date: d(new Date(row.at), 'activity'),
+    date: moment(row.at),
     key: turnKey(row),
     task: row.reference ? (row.task ?? '') : t('requests.hub.sessionOnly'),
     pending: saving.value.has(turnKey(row)),

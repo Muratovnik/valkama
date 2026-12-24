@@ -15,6 +15,7 @@ import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
 
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -24,6 +25,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{ row: ConversationRow; target: TranscriptTarget }>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement]; inspect: [] }>()
 const { t, d } = useI18n()
+const moment = useMoment()
 const entry = computed(() => props.row.entry)
 const userMessage = computed(() => entry.value.kind === 'user')
 const expanded = ref(false)
@@ -86,7 +88,7 @@ const time = computed(() => {
   const at = new Date(entry.value.at ?? '')
   if (Number.isNaN(at.valueOf())) return ''
   const today = at.toDateString() === new Date().toDateString()
-  return d(at, today || props.row.sameDay ? 'clock' : 'activity')
+  return today || props.row.sameDay ? d(at, 'clock') : moment(at)
 })
 const timeStands = computed(() => userMessage.value || Boolean(entry.value.final))
 const childLabel = computed(() => `${t('transcript.child')} · ${speaker.value}`)

@@ -15,6 +15,7 @@ import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import type { StripRow, TimelineTrack } from '@/shared/ui/timelineGeometry.ts'
 import TimelineTracks from '@/shared/ui/TimelineTracks.vue'
@@ -28,7 +29,8 @@ const props = defineProps<{
   stateBytes?: number
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
-const { d, locale, n, t, te } = useI18n()
+const { locale, n, t, te } = useI18n()
+const moment = useMoment()
 reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
 const { nameOf } = useSessionNames()
@@ -320,7 +322,7 @@ const open = (reference: string) =>
         class="timeline-coverage"
         data-part="timeline-moment"
       >
-        {{ t('analytics.waits.moment', { time: d(chosenMoment, 'activity') }) }}
+        {{ t('analytics.waits.moment', { time: moment(chosenMoment) }) }}
         <span v-if="selectedCall">
           · {{ t('analytics.timeline.selectedCall', { tool: selectedCall.tool }) }}</span
         >

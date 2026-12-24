@@ -26,6 +26,7 @@ import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
@@ -37,17 +38,14 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{ item: WorkItem; writable: boolean }>()
 const emit = defineEmits<{ cancel: [watchId: string] }>()
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 const composed = useComposedText()
 const { nameOf } = useSessionNames()
 
 /** The watch whose cancel is being asked; one at a time. */
 const asking = ref('')
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 
 const rows = computed(() =>
   (props.item.watches ?? [])

@@ -35,6 +35,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
@@ -55,7 +56,7 @@ const emit = defineEmits<{
   attach: [value: { label: string; value: string }]
 }>()
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 /** The longest search, in code points. */
 const LONGEST_QUERY = 120
@@ -171,10 +172,7 @@ async function search() {
   }
 }
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 </script>
 
 <template>

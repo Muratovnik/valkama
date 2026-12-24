@@ -15,6 +15,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { fetchSpaceChanges, historyEventRoute } from '@/shared/api/turnResultApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
@@ -30,7 +31,8 @@ const emit = defineEmits<{
   count: [value: { incomplete: boolean; value: number | null } | null]
   open: [route: PlatformRoute]
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 useResultFocus((panel) => panel.querySelector<HTMLElement>('button') ?? panel)
 const page = ref<Awaited<ReturnType<typeof fetchSpaceChanges>>>()
 const failed = ref(false)
@@ -123,7 +125,7 @@ const links = computed(() =>
       ...entry,
       route,
       href: serializePlatformRoute(route),
-      date: d(new Date(entry.at), 'activity'),
+      date: moment(entry.at),
     }
   }),
 )
