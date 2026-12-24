@@ -82,6 +82,12 @@ defineProps<{ part: WaitPartSpec }>()
   &[data-look='grid'] {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--wait-size)), 1fr));
   }
+
+  /* As the home page lays the cards of its spaces. */
+  &[data-look='cards'] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-5);
+  }
 }
 
 /* A narrow screen keeps what a row says and drops what stands beside it, as the lists do. */

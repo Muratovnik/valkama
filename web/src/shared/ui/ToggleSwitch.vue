@@ -81,6 +81,8 @@ function toggle(current: boolean) {
 
 .toggle-track {
   position: relative;
+  display: grid;
+  align-items: center;
   width: 38px;
   height: 22px;
   background: var(--color-surface-active);
@@ -90,6 +92,13 @@ function toggle(current: boolean) {
      is not. */
   border-radius: 999px;
   transition: background var(--duration-quick) var(--ease-out);
+
+  /* The switch stands on the line of its words. An empty track gave its lower edge as the
+     baseline, and a name beside the switch, set on that, sank 6px under the words. */
+  &::before {
+    content: '\200b';
+    font: var(--font-name);
+  }
 }
 
 .toggle-knob {

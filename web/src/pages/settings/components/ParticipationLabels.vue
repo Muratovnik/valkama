@@ -7,8 +7,8 @@
  * have one. A new rule is found among the labels the space's work carries, or typed whole. A
  * rule has two fields — whether its findings are ready at once, and what the label means —
  * and a scope keeps each one or takes it from above on its own, so a change of one field
- * leaves the other as the scope's record has it. In a space a label inherits the shared rule
- * until «Own value» is switched on, as every scoped row does, and switching it off gives the
+ * leaves the other as the scope's record has it. In a space a label inherits the shared rule until
+ * one of its fields is changed there, as every scoped row does, and the row's way back gives the
  * whole rule back. In the shared scope «Remove rule» takes a rule away; its row leaves with
  * the server's answer, and a refusal keeps it with the reason under it. A row that leaves
  * while the focus is in it hands the focus to the field that adds a rule.
@@ -144,7 +144,7 @@ function writeReady(rule: ParticipationLabel, ready: boolean) {
   write(rule.label, ready, rule.own.description ? rule.description : null)
 }
 
-/** «Own value» on makes the shared answer the space's own; off lets the whole rule inherit. */
+/** A changed answer becomes the scope's own; null lets the whole rule inherit. */
 function setOwn(rule: ParticipationLabel, ready: boolean | null) {
   if (ready === null) write(rule.label, null, null)
   else writeReady(rule, ready)
@@ -214,6 +214,7 @@ function retryAdd(edit: LabelEdit) {
       :inherited="inheritedOf(rule)"
       :failure="failureOf(rule.label)"
       :words-of="readyWords"
+      wide
       @focusin="focusedIn = rule.label"
       @update:own="(ready) => setOwn(rule, ready)"
     >

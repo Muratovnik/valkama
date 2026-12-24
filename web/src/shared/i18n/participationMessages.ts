@@ -9,13 +9,12 @@ export const participationMessages = {
     set: {
       label: 'Set',
       hint: 'Current values match “{name}”.',
-      same: 'All decisions and switches already match.',
       pin: 'All decisions and switches will have their own values. Rows that will stop following shared values, including matches: {count}.',
       unchanged: 'Numbers and labels will stay the same.',
       apply: 'Apply to shared values',
       applySpace: 'Apply to space {space}',
-      closest: 'Closest set: {name}',
-      expected: 'In the closest set: {value}',
+      differs: 'Differs from “{name}” in {count} row. | Differs from “{name}” in {count} rows.',
+      expected: 'In “{name}”: {value}',
       names: {
         minimal: 'Minimal',
         default: 'Default',
@@ -26,8 +25,7 @@ export const participationMessages = {
     deciders: { agent: 'Agent', human: 'Person' },
     decides: {
       title: 'Who decides',
-      agent: 'The agent decides; the decision goes to Agent decisions.',
-      human: 'The agent asks the owner and waits for the answer.',
+      note: 'Agent: decides alone, and the decision goes to Agent decisions. Person: the agent asks and waits for the answer.',
     },
     points: {
       finding: 'A finding outside the goal: do it or not',
@@ -51,29 +49,30 @@ export const participationMessages = {
       },
       triage_reminder: {
         label: 'Remind about triage',
-        on: 'A reminder appears in Findings when either threshold below is passed.',
+        on: 'A reminder appears in Findings when either of these is reached.',
         off: 'No line reminds about triage.',
       },
     },
     numbers: {
       triage_age_days: {
-        label: 'Remind about triage: the oldest card waits',
-        hint: 'The reminder comes once the oldest card has waited for triage {count} day. | The reminder comes once the oldest card has waited for triage {count} days.',
+        label: 'The oldest card waits for triage',
+        unit: 'day | days',
         words: '{count} day | {count} days',
       },
       triage_count: {
-        label: 'Remind about triage: cards waiting',
-        hint: 'The reminder comes once {count} card waits for triage. | The reminder comes once {count} cards wait for triage.',
+        label: 'Cards wait for triage',
+        unit: 'card | cards',
         words: '{count}',
       },
       lease_quiet_days: {
-        label: 'Release a claim after silence',
-        hint: 'A claim is released once its session has been silent {count} day. | A claim is released once its session has been silent {count} days.',
+        label: 'Release a claim once its session is silent',
+        unit: 'day | days',
         words: '{count} day | {count} days',
       },
       recent_close_minutes: {
-        label: 'Recently closed: a commit with no task is attached to it within',
-        hint: 'A commit with no task goes to the task its session closed up to {count} minute before. | A commit with no task goes to the task its session closed up to {count} minutes before.',
+        label: 'Attach a commit to a recently closed task',
+        hint: 'A commit with no task goes to the one its session closed no earlier than this.',
+        unit: 'minute | minutes',
         words: '{count} min',
       },
     },
@@ -115,13 +114,13 @@ export const participationMessages = {
     set: {
       label: 'Набор',
       hint: 'Текущие значения совпадают с набором «{name}».',
-      same: 'Все решения и переключатели уже совпадают.',
       pin: 'У всех решений и переключателей будут свои значения, даже если они совпадают с общими. Строк, которые перестанут наследовать общие значения: {count}.',
       unchanged: 'Числа и метки останутся прежними.',
       apply: 'Применить к общим значениям',
       applySpace: 'Применить к пространству {space}',
-      closest: 'Ближайший набор: {name}',
-      expected: 'В ближайшем наборе: {value}',
+      differs:
+        'Отличается от набора «{name}» в {count} строке. | Отличается от набора «{name}» в {count} строках. | Отличается от набора «{name}» в {count} строках.',
+      expected: 'В наборе «{name}»: {value}',
       names: {
         minimal: 'Минимум',
         default: 'По умолчанию',
@@ -132,8 +131,7 @@ export const participationMessages = {
     deciders: { agent: 'Агент', human: 'Человек' },
     decides: {
       title: 'Кто решает',
-      agent: 'Решает агент; решение попадёт в «Решения агентов».',
-      human: 'Агент спросит владельца и подождёт ответа.',
+      note: 'Агент: решает сам, и решение попадает в «Решения агентов». Человек: агент спрашивает и ждёт ответа.',
     },
     points: {
       finding: 'Находка вне цели: делать или нет',
@@ -157,29 +155,30 @@ export const participationMessages = {
       },
       triage_reminder: {
         label: 'Напоминать о разборе',
-        on: 'Напоминание появится в «Находках», когда пройден один из порогов ниже.',
+        on: 'Напоминание появится в «Находках», когда выполнится одно из условий ниже.',
         off: 'Строки о разборе нет.',
       },
     },
     numbers: {
       triage_age_days: {
-        label: 'Напоминать о разборе: самая старая карточка ждёт',
-        hint: 'Напоминание придёт, когда самая старая карточка ждёт разбора {count} день. | Напоминание придёт, когда самая старая карточка ждёт разбора {count} дня. | Напоминание придёт, когда самая старая карточка ждёт разбора {count} дней.',
+        label: 'Самая старая карточка ждёт разбора',
+        unit: 'день | дня | дней',
         words: '{count} дн.',
       },
       triage_count: {
-        label: 'Напоминать о разборе: карточек ждёт',
-        hint: 'Напоминание придёт, когда разбора ждёт {count} карточка. | Напоминание придёт, когда разбора ждут {count} карточки. | Напоминание придёт, когда разбора ждут {count} карточек.',
+        label: 'Всего ждёт разбора',
+        unit: 'карточка | карточки | карточек',
         words: '{count}',
       },
       lease_quiet_days: {
-        label: 'Снимать захват после тишины',
-        hint: 'Захват снимается, если сессия молчит {count} день. | Захват снимается, если сессия молчит {count} дня. | Захват снимается, если сессия молчит {count} дней.',
+        label: 'Снимать захват, если сессия молчит',
+        unit: 'день | дня | дней',
         words: '{count} дн.',
       },
       recent_close_minutes: {
-        label: 'Недавно закрыта: коммит без задачи прикрепляется к ней в течение',
-        hint: 'Коммит без задачи прикрепится к задаче, которую его сессия закрыла не раньше чем {count} минуту назад. | Коммит без задачи прикрепится к задаче, которую его сессия закрыла не раньше чем {count} минуты назад. | Коммит без задачи прикрепится к задаче, которую его сессия закрыла не раньше чем {count} минут назад.',
+        label: 'Прикреплять коммит к недавно закрытой задаче',
+        hint: 'Коммит без задачи достаётся той, которую его сессия закрыла не раньше этого срока.',
+        unit: 'минута | минуты | минут',
         words: '{count} мин',
       },
     },

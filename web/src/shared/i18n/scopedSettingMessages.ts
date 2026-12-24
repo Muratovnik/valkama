@@ -2,33 +2,26 @@
 
 export const scopedSettingMessages = {
   en: {
-    own: 'Own value',
-    ownName: 'Own value: {label}',
     ownMark: 'own',
-    shared: 'Shared: {value}',
+    giveBack: 'Use shared: {value}',
+    giveBackName: 'Use shared: {value} — {label}',
     scope: {
-      label: 'Scope',
-      global: 'Shared values',
-      space: 'Space {space}',
       readOnly: 'This space’s store is read-only. You can view its settings here.',
-      pickSpace: 'To set a space’s values, choose it at the top.',
+      inSpace:
+        'These are the values of space {space}. A row not marked “own” follows the shared value.',
+      pickSpace: 'These values are shared by all spaces. To set one space’s, choose it at the top.',
     },
-    customSet: 'Custom set: differs in {count} row | Custom set: differs in {count} rows',
   },
   ru: {
-    own: 'Своё значение',
-    ownName: 'Своё значение: {label}',
     ownMark: 'своё',
-    shared: 'Общее: {value}',
+    giveBack: 'Вернуть общее: {value}',
+    giveBackName: 'Вернуть общее: {value} — {label}',
     scope: {
-      label: 'Область',
-      global: 'Общие значения',
-      space: 'Пространство {space}',
       readOnly:
         'Хранилище этого пространства доступно только для чтения. Здесь можно посмотреть его настройки.',
-      pickSpace: 'Чтобы задать значения пространства, выберите его вверху.',
+      inSpace: 'Это значения пространства {space}. Строка без пометки «своё» берёт общее значение.',
+      pickSpace:
+        'Это общие значения всех пространств. Чтобы задать значения одного, выберите его вверху.',
     },
-    customSet:
-      'Свой набор: отличается в {count} строке | Свой набор: отличается в {count} строках | Свой набор: отличается в {count} строках',
   },
 }

@@ -3,13 +3,14 @@
  * One value of the participation setting as a scoped row: a point drawn as «Agent | Human»,
  * a switch as a switch, a number as a field saved when it is left or Enter is pressed.
  *
- * Its hint says what happens at the value shown now, so it changes with the value. The row
+ * A switch's hint says what happens at the value shown now, so it changes with the value; what the
+ * two deciders mean is said once, over the points. A number has its unit beside it. The row
  * keeps nothing of the value but what is being typed into a number: the value is the host's,
  * and a change goes back to it, null to inherit again.
  *
  * Each row carries `data-participation-row` with its key, the hook a check selects a row by.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
@@ -37,13 +38,16 @@ const props = defineProps<{
   failure: string
   row: ParticipationValue
   scope: 'global' | 'space'
-  expected?: string
+  /** What the nearest set, by its name, gives a row that differs from it. */
+  expected?: { set: string; value: string }
+  /** The row refines the one before it (`SettingsRow`). */
+  setIn?: boolean
 }>()
 
 /** A new value of the scope's own, or null to inherit again. */
 const emit = defineEmits<{ edit: [value: Value | null] }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const point = computed(() =>
   (PARTICIPATION_POINTS as readonly string[]).includes(props.row.key)
@@ -65,11 +69,10 @@ const label = computed(() => {
   return t(`settings.participation.numbers.${number.value}.label`)
 })
 const hint = computed(() => {
-  const value = props.row.value
-  if (point.value !== null) return t(`settings.participation.decides.${value}`)
-  if (toggle.value !== null) return t(`settings.participation.switches.${toggle.value}.${value}`)
-  const count = Number(value)
-  return t(`settings.participation.numbers.${number.value}.hint`, { count }, count)
+  if (toggle.value !== null)
+    return t(`settings.participation.switches.${toggle.value}.${props.row.value}`)
+  const key = `settings.participation.numbers.${number.value}.hint`
+  return te(key) ? t(key) : ''
 })
 
 const deciders = computed(() =>
@@ -89,7 +92,10 @@ function wordsOf(value: Value): string {
 const differs = computed(() =>
   props.expected === undefined
     ? ''
-    : t('settings.participation.set.expected', { value: wordsOf(props.expected) }),
+    : t('settings.participation.set.expected', {
+        name: props.expected.set,
+        value: wordsOf(props.expected.value),
+      }),
 )
 
 /** In the shared scope the value is always its own; in a space only while it is owned. */
@@ -115,6 +121,15 @@ function switchValue(on: boolean): Value {
 
 /** What is typed into a number until it is left; null shows the value. */
 const draft = ref<string | null>(null)
+const unitId = useId()
+/** The unit goes with the number in the field, typed or saved. */
+const unit = computed(() => {
+  if (number.value === null) return ''
+  const typed = Number(draft.value ?? props.row.value)
+  const count = Number.isInteger(typed) ? typed : 0
+  return t(`settings.participation.numbers.${number.value}.unit`, count)
+})
+const described = (hint: string | undefined) => (hint ? `${unitId} ${hint}` : unitId)
 const invalidNumber = ref(false)
 const numberFailure = computed(() => {
   if (!invalidNumber.value || bounds.value === null) return props.failure
@@ -151,6 +166,7 @@ function press(event: KeyboardEvent, value: Value | null, update: (value: Value)
     :own="own"
     :inherited="inherited"
     :failure="numberFailure"
+    :set-in="setIn"
     :words-of="wordsOf"
     :comparison="differs"
     @update:own="(value) => emit('edit', value)"
@@ -176,28 +192,50 @@ function press(event: KeyboardEvent, value: Value | null, update: (value: Value)
         :off-label="t('settings.participation.off')"
         @update:model-value="(on) => update(switchValue(on))"
       />
-      <VTextInput
+      <div
         v-else
         class="participation-number"
-        type="number"
-        inputmode="numeric"
-        :label="label"
-        :describedby="names['aria-describedby']"
-        :invalid="invalidNumber"
-        :min="String(bounds?.least)"
-        :max="String(bounds?.most)"
-        :model-value="draft ?? String(value)"
-        hide-label
-        @update:model-value="(typed) => (draft = typed)"
-        @focusout="commit(value, update)"
-        @keydown="press($event, value, update)"
-      />
+      >
+        <VTextInput
+          class="participation-number-field"
+          type="number"
+          inputmode="numeric"
+          :label="label"
+          :describedby="described(names['aria-describedby'])"
+          :invalid="invalidNumber"
+          :min="String(bounds?.least)"
+          :max="String(bounds?.most)"
+          :model-value="draft ?? String(value)"
+          hide-label
+          @update:model-value="(typed) => (draft = typed)"
+          @focusout="commit(value, update)"
+          @keydown="press($event, value, update)"
+        />
+        <span
+          :id="unitId"
+          class="participation-unit"
+          data-part="unit"
+          >{{ unit }}</span
+        >
+      </div>
     </template>
   </SettingsScopedRow>
 </template>
 
 <style scoped>
 .participation-number {
-  max-width: 8rem;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.participation-number-field {
+  width: 6rem;
+}
+
+.participation-unit {
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 </style>

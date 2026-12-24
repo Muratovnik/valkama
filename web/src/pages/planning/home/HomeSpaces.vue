@@ -153,7 +153,7 @@ function press(event: MouseEvent, space: PlanningSpaceRef) {
 .space-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 .space-card {
@@ -161,7 +161,7 @@ function press(event: MouseEvent, space: PlanningSpaceRef) {
   display: flex;
   gap: var(--space-2);
   justify-content: space-between;
-  align-items: start;
+  align-items: center;
   padding: var(--space-4);
   background: var(--color-surface);
   border-radius: var(--radius-card);
@@ -196,11 +196,12 @@ function press(event: MouseEvent, space: PlanningSpaceRef) {
   position: relative;
 }
 
-/* The name and its key are one line while both fit; a long name keeps the key at its end. */
+/* The name is all a card says, so it is the largest thing on it. The name and its key are one
+   line while both fit; a long name keeps the key at its end. */
 .card-name {
   min-width: 0;
   margin: 0;
-  font: var(--font-name);
+  font: var(--font-title);
   overflow-wrap: anywhere;
 }
 
