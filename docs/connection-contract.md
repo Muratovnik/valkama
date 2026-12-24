@@ -3581,8 +3581,8 @@ A sample is one reading of one window of one account. It holds:
 | Field | What it holds |
 | --- | --- |
 | `at` | when the source read it, UTC to the millisecond: `2030-03-04T09:00:00.000Z` |
-| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file, the limits Codex writes into its rollouts among it |
-| `organization` | the organization's id, for `poll` and `import` |
+| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file; `rollout`, the limits Codex writes into its rollouts, which builds before schema 36 kept as `import` |
+| `organization` | the organization's id, for `poll`, `import` and `rollout` |
 | `session_id` | the session the reading came through, for `statusline` and `mod`. Its organization is not written: it is read when the sample is read, from the session's usage rows at `at` |
 | `account_uuid` | the account's UUID, where the source gave it: the poll, imported history that carries it, and a rollout, whose account is its own organization. `null` otherwise, and always for `statusline` and `mod`, whose readings name no account; such a sample's account is read from its seat |
 | `seat` | `week:` and the week's reset to the nearest ten minutes, `week:2030-03-08T09:00Z`; `null` when the reading showed no week, or imported history named none. It tells the seats of one organization apart within one week. A sample without a seat belongs to no seat's series, and a forecast does not read it |

@@ -47,6 +47,8 @@ checkouts are therefore distinguishable even at the same version.
   time work took, for a task and for a scope. A setting, off by default, refuses an
   agent's claim that names none. See
   [Estimates agents name](docs/connection-contract.md#estimates-agents-name).
+- **quota:** a limit read from a Codex rollout names `rollout` as its source, no
+  longer `import`.
 
 ### Bug Fixes
 
