@@ -2352,8 +2352,8 @@ answers with `interface_version` and `chain`:
 | `by_container_state` | the accepted open goals and stages among the members, per `container_state` |
 | `by_project` | the member tasks per project they change, one row per project: `project_id`, `display_name` as an item's `projects` name it (see [The projects an item changes](#the-projects-an-item-changes)), and `count`. A task that names several projects counts in the row of each, so the rows can add up to more than the tasks; a task that names none counts in one row whose `project_id` and `display_name` are `null`. The goals and stages among the members are not counted. The most tasks first, then by `project_id`, and the row of no project last |
 | `origins` | members grouped by their parent: `parent_reference` and `parent_title` (`null` for members without a parent), `count` and `open`. The root's own children come first, then the larger groups |
-| `series` | one entry per UTC day on which a member was created or closed, oldest first: `day` (`YYYY-MM-DD`), `created`, `closed`, and the running totals `total` and `closed_total` |
-| `recent` | the last 7 UTC days, today included: `days` (7), `created`, `closed`, and `trend`, which is `growing` when more were created than closed, `converging` when fewer, and `steady` otherwise |
+| `series` | one entry per UTC day on which a member task was created or closed, oldest first, the goals and stages among the members not counted: `day` (`YYYY-MM-DD`), `created`, `closed`, and the running totals `total` and `closed_total` |
+| `recent` | the last 7 UTC days, today included, of the same tasks: `days` (7), `created`, `closed`, and `trend`, which is `growing` when more were created than closed, `converging` when fewer, and `steady` otherwise |
 | `members` | every member, in the order of work: `work_item_id`, `reference`, `title`, `kind`, `state` (`key`, `name`, `category`, `is_terminal`, or `null`), `open`, `container_state`, `claim_ref`, `claim_state`, `parent_reference`, `created_at`, `closed_at`, `workable` and `queue_order`. With `member_reasons=true`, an open member held back by the queue also has its item record’s `withheld` codes |
 | `edges` | the `discovered-from` links whose two ends are the root or members, and every `blocks` link into the root or a member, wherever its source lives: `from`, `to` (work item ids), `kind`, and the source's `reference`, `state_name`, `state_category`, `is_terminal`, `state_unavailable` and `container_state` |
 
@@ -6564,7 +6564,9 @@ link finds the link there already or an unlink gone already. The rest are made o
 by one, each under its item's ordinary refusals; one refused is undone whole and the
 others still run. Each records an `option_action` event on the item asked about,
 `<outcome>: <text>`, with `: <why>` behind one not made, which the asking agent hears
-as the owner's act. The question keeps the results by field in `option_results`,
+as the owner's act. Read on the item, the event carries `option`, what a person reads it
+from: the action's `line`, its `outcome` and `why`; an event whose question is gone has
+none. The question keeps the results by field in `option_results`,
 present once an answer carried out some:
 
 ```json

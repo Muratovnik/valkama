@@ -92,11 +92,8 @@ const cases = moduleRegistrations().flatMap(({ manifest: { module_id } }) =>
   })),
 )
 
-/**
- * The sections with no Retry in them: General reads nothing of its own, and the questions say a
- * read failed beside the Refresh they always have.
- */
-const NO_RETRY = new Set(['settings general', 'requests'])
+/** The section with no Retry in it: General reads nothing of its own. */
+const NO_RETRY = new Set(['settings general'])
 
 /** The view with nothing in it still waited for, and its Retries. */
 async function answered(page: Page) {

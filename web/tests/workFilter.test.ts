@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { fc, test } from '@fast-check/vitest'
 import { describe } from 'vitest'
 
+import { holderKey } from '@/entities/work-item/utils/facetExecutor.ts'
 import {
   addToken,
   filterTokens,
@@ -123,6 +124,25 @@ describe('which items pass', () => {
   test('a holder is the client’s name, whichever session of it holds the item', () => {
     assert.deepEqual(passing(items, { text: '', holder: ['claude'] }), [3])
     assert.deepEqual(passing(items, { text: '', holder: ['claude', 'codex'] }), [3, 4])
+  })
+
+  test('an agent that signed with an id of its own counts under its client', () => {
+    const held = [
+      boardItem(5, 'dev', { claim_ref: 'claude (session 0a1b2c3d)' }),
+      boardItem(6, 'dev', { claim_ref: 'claude agent a1b2c3 (session 0a1b2c3d)' }),
+      boardItem(7, 'dev', { claim_ref: 'codex agent d4e5f6 (session 1b2c3d4e)' }),
+      boardItem(8, 'dev', { claim_ref: 'robot (session 2c3d4e5f)' }),
+      boardItem(9, 'todo'),
+    ]
+    assert.deepEqual(
+      held.slice(0, 4).map((item) => holderKey(item.claim_ref)),
+      ['claude', 'claude', 'codex', 'robot'],
+    )
+    assert.deepEqual(passing(held, { text: '', holder: ['claude'] }), [5, 6])
+    // An address kept from before names one agent, and reads as its client.
+    assert.deepEqual(passing(held, { text: '', holder: ['claude agent a1b2c3'] }), [5, 6])
+    assert.deepEqual(passing(held, { text: '', holder: ['robot'] }), [8])
+    assert.deepEqual(passing(held, { text: '', not: { holder: ['claude'] } }), [7, 8, 9])
   })
 })
 

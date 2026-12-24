@@ -26,7 +26,8 @@ them out, so the owner's answer is the last step and no agent has to come back f
   the others still run. The answer stands either way.
 - **What is left.** Every action records a line on the item asked about, `option_action`,
   `<outcome>: <line>`, and `: <why>` behind one not carried out, which the agent that
-  asked hears with the answer, as it hears what a person did there. The request keeps
+  asked hears with the answer, as it hears what a person did there
+  (`option_history`). The request keeps
   each field's results (`option_results`), which the interface shows under the option.
 
 The module sits beside `requests`, which calls it, and below no surface.
@@ -39,17 +40,22 @@ import sqlite3
 from collections.abc import Callable, Mapping
 
 from ..sqlite_snapshot import savepoint
-from . import calls, composed, model, read_model, request_model, service, states
+from . import (
+    calls,
+    composed,
+    model,
+    option_history,
+    read_model,
+    request_model,
+    service,
+    states,
+)
 
 #: The writes an option may carry.
 KINDS = ("transition", "close", "tick", "defer", "link", "unlink")
 #: How one action of a chosen option ended: made, not made because its item went another
 #: way since it was asked (`inapplicable`), or not made because its write was refused.
 CARRIED_OUT, INAPPLICABLE, REFUSED = OUTCOMES = ("carried_out", "inapplicable", "refused")
-#: The event every action of a chosen option records on the item asked about.
-EVENT = "option_action"
-#: The longest detail of an event.
-DETAIL_LIMIT = 512
 #: The writes that move an item: one option moves one item once.
 _MOVES = frozenset({"transition", "close", "defer"})
 #: What each kind takes besides `do` and `item`, required and optional.
@@ -319,7 +325,7 @@ def carry_out(
     asker = _asker(conn, row)
     results: dict[str, list[dict]] = {}
     for field in json.loads(row["fields_json"]):
-        option = _chosen(field, answers)
+        option = option_history.chosen(field, answers)
         if option is None:
             continue
         results[field["id"]] = [
@@ -333,18 +339,6 @@ def carry_out(
         (model.dumps(results), row["request_id"]),
     )
     return results
-
-
-def _chosen(field: dict, answers: dict) -> dict | None:
-    """The option of a choice field the answer chose, when it carries actions."""
-
-    given = answers.get(field["id"])
-    if field.get("type") != "choice" or not isinstance(given, str):
-        return None
-    for option in field.get("options") or []:
-        if option.get("id") == given and option.get(request_model.ACTIONS):
-            return dict(option)
-    return None
 
 
 def _carry(
@@ -364,15 +358,12 @@ def _carry(
             result = {"outcome": CARRIED_OUT, "why": None}
     else:
         result = {"outcome": INAPPLICABLE, "why": why}
-    detail = f"{result['outcome']}: {action['text']}"
-    if result["why"]:
-        detail += f": {result['why']}"
     conn.execute(
         "INSERT INTO work_item_events(work_item_id,action,detail,author,call_id) VALUES(?,?,?,?,?)",
         (
             asked,
-            model.event_action(EVENT),
-            detail[:DETAIL_LIMIT],
+            model.event_action(option_history.EVENT),
+            option_history.detail(action, result),
             model.actor(author),
             calls.call_id(conn, asked),
         ),

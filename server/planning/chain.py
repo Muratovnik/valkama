@@ -31,7 +31,8 @@ not give it. The members come in the total order of every read of many items
 (`queue.list_key`), not by number. A member's state is what `states.public_state` shows, and an accepted open
 container's what it derives, from the same `item_tree` read of the space: its
 `state` is null, and the counts put it in `by_container_state`, never in a
-category of its own.
+category of its own. The days, `series` and `recent`, count the tasks alone, as Volumes counts
+a goal's.
 """
 
 from __future__ import annotations
@@ -189,6 +190,12 @@ def chain(
             }
         )
     ends = members | {root_id}
+    # The days count tasks alone, as Volumes counts a goal's: a stage closed with its work is none.
+    tasks = [
+        member
+        for member in found
+        if rows[str(member["work_item_id"])]["kind"] != model.CONTAINER_KIND
+    ]
     return {
         "root": {
             "work_item_id": root_id,
@@ -203,8 +210,8 @@ def chain(
         **_counts(found),
         "by_project": _by_project(conn, [rows[m["work_item_id"]] for m in found]),
         "origins": _origins(found, root_id, rows, key),
-        "series": series(found, utc_offset=0),
-        "recent": recent(found, utc_now().date(), utc_offset=0),
+        "series": series(tasks, utc_offset=0),
+        "recent": recent(tasks, utc_now().date(), utc_offset=0),
         "members": [
             {name: value for name, value in member.items() if name != "_parent_id"}
             for member in found

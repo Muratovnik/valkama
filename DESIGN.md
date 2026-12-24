@@ -942,10 +942,10 @@ and only fades the end of a strip that scrolls on past it.
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
   board, the list and the graph take the whole panel. The width that counts is the panel's, so two
   cards side by side are laid out as one is. A table is scanned across rather than read along,
-  so in a conversation one wider than the text starts where the text does and runs on into the
-  empty margin past its end; it scrolls in its frame once that room is spent. The room beside the
-  column is padding (`--space-page-start` and its kin), so a page still scrolls at the panel's
-  edge. Six files each had a limit of their own at the left edge, and a wide window left
+  so in a conversation and in a card's description one wider than the text starts where the text
+  does and runs on into the empty margin past its end; it scrolls in its frame once that room is
+  spent. The room beside the column is padding (`--space-page-start` and its kin), so a page still
+  scrolls at the panel's edge. Six files each had a limit of their own at the left edge, and a wide window left
   everything beside it empty.
   `check:ui-system` refuses a width of a page spelled in a file.
 - Vertical rhythm inside a component is one `gap` declared by the container,
@@ -2033,7 +2033,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   bottom and its names at its start, each a sticky cell of the frame. A shorter table stands at
   its own height. Held at the edges of the panel's scroll instead, moved there by a
   scroll-driven animation, the heading row lagged a frame behind the rows and shook as the page
-  scrolled. Each heading sorts by its column, and a line over the table says how many rows it
+  scrolled. A table of records whose first rows are few and which always stands in its frame's
+  width, as the waits by work, has no frame to scroll: the page scrolls its rows, and the browser
+  keeps its heading row, or the order's choice over its blocks, at the top of the page's scroll. Each heading sorts by its column, and a line over the table says how many rows it
   shows of how many, how they are sorted, and downloads what it shows in that order.
   A row of such a table is one line: its figures take what they need and its name the rest,
   cut with an ellipsis and whole in its hint. The side panel's table of every value leaves its
@@ -2237,8 +2239,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   the pointer anywhere on the row, with the keyboard anywhere in it, while a popup it
   opened is open and while a press on it is carried out, and Tab reaches it from either
   side. A press with the pointer does not leave it up. Where nothing can hover it stands.
-  It serves a checklist step's discussion, a rail row's actions and a lane heading's card and
-  chain. A rail row's group is `reveal-over` as well: it lies over the end of the line under the
+  It serves a checklist step's discussion, a link's remove, a rail row's actions and a lane
+  heading's card and chain. A rail row's group is `reveal-over` as well: it lies over the end of the line under the
   title instead of keeping a place beside it, so the row's words have the whole width. `check:ui-system` refuses a
   copy of the rule elsewhere.
 - **Segmented choice:** `SegmentedControl` owns "pick one of a few visible
@@ -2835,7 +2837,10 @@ goal or stage, and label
 under the conditions. «Project» offers the projects the work names, by name, and «No
 project»; «Goal or stage» offers each container as «MAIN-12 · title» with its path of
 references after it, «MAIN-1 › MAIN-12», and keeps the container's whole subtree, the
-container included. Every value of every facet at once was a list a real space's labels made
+container included. «Holder» offers each client once, whichever of its agents signed the claim:
+an agent signs with an id of its own, which a reader has nowhere to learn and no reason to pick by.
+In the panel the period is named as the facets under it are, so «All time» stands under a word that
+says what it is. Every value of every facet at once was a list a real space's labels made
 thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
 value left that row is all the menu holds, one row tall, and Escape takes it away.
@@ -3196,7 +3201,9 @@ puts it, so on Dvorak the key in QWERTY's F place is Ctrl+U and stays the
 browser's; only where that key types no Latin letter, as «а» on a Russian layout,
 is it read by its place. The bar floats over the list's top end corner under the
 sticky head and clear of the scroll bar, so the sorts stay in reach and opening
-it moves nothing; it is a named search landmark,
+it moves nothing; where the row it found lies there, it steps 8px under that row,
+whose state and date it would cover, and no scroll clears the first rows of a list.
+It is a named search landmark,
 and its count, «3 of 12» or «No matches», is a polite status that describes the
 field and is as wide as its widest form, so a step moves no button. The find
 reads the words each row prints, at the list's width and in its language, and
@@ -3267,6 +3274,7 @@ The evidence is grouped by kind, each named once over its rows: the plan anchor,
 attached it and when. The memory records attached to the item stand in Memory alone, read the
 same way: named by their labels, with the id in the window the name opens. Listed in both tabs,
 with a line for the kind, the name, the id and the author each, two records were read as four.
+Agents attach it all, so an item with nothing attached has no such section.
 The evidence ends with the item's commits, «Коммиты», newest first: each reads by its subject,
 which opens it, and under it stand its repository and the start of its hash, «valkama · a3cc0de4»,
 the pair that finds it, when it was committed and, for a commit attached by hand,
@@ -3321,7 +3329,9 @@ order can be said of every goal, since few of the tasks in one block each other.
 reference, its title on one line, its state and the client at work on it, as the list's row does,
 and a closed one its day at the row's end; an item that waits says for what in the state's place.
 On a phone the state and the day stand on a line of their own under the title. A contents no row of
-which opens onto others keeps no room for the folds. A stage with open work
+which opens onto others keeps no room for the folds, a finding under its task included, and where
+rows open, a row's arrow stands under the first letter of its parent's reference. The pace, the
+forecast and the chart under the rows count the tasks too, as Volumes counts them. A stage with open work
 opens and one with none starts folded, as in the list, and a fold the reader chose is kept
 with the list's, so a stage folded in one is folded in the other. Where work is left, a run of more
 than eight finished rows at the head shows its last three, and «Показать выполненное раньше · 32»
@@ -3929,7 +3939,7 @@ hover card, and what it did is said at the end of that line. The scroller holds 
 tabs, the content. On a goal or a stage one line stands between the title and the facts and
 answers how much is left and what is in the way: «Открыто 8 из 19 · начать можно 7 · ждёт
 MAIN-12 · мешает MAIN-9: держит 1 задачу». Its figures are the contents' own in «Связи», off the
-same read, and what waits is what «Первый шаг с препятствием» there is read from. An item that only waits
+same read, and what waits is what «Первая задача с препятствием» there is read from. An item that only waits
 is never called an obstacle: that word goes to an open item others are blocked by, with how
 many it holds. One item that waits is named and several are a number; of several
 obstacles the one that holds the most is named and the rest are «ещё 2 препятствия». Work put off,
@@ -4123,6 +4133,13 @@ refuse that write: the window then says «Цель снова в работе, �
 Подтверждать нечего.», naming what the refusal names, with «Закрыть» alone, and closing it any way
 reads the card again. No press says «Вернуть в работу»: the state is what the work under it
 derives, and no write answers to such a press.
+**A card that is writing.** What a card offers stands while the card writes: the pencil by the
+description, «Ответить» under a comment, the comment field and «Добавить условие» keep their places
+and stay pressable. Taken away until the write came back, a tick lifted all of them off the card and
+set them back a moment later. A write a section is asked for meanwhile goes after the one under way,
+on the revision that one leaves, so neither is refused over the other, and the press that asked for
+it shows it is under way. A change that leaves the description's text as it was, a tick or a state,
+asks no one writing in it to compare versions.
 **Dividing work from its card.** «…» offers a task outside review «Отделить часть» while a
 condition is still open and «Превратить в этап» under a goal or a stage or «Превратить в цель» at
 the top level, the word its place gives; a goal or a stage «Вернуть в задачу» once the card's read
@@ -5866,8 +5883,10 @@ The shell draws that choice in the bar's first place, so it is one choice on eve
 
 Its own filters are the period, the group of decisions and their kind. The bar is the period strip
 Analytics stands on: today, this week, the past four weeks or days of the reader's own, chosen in
-the bar with the same fields and the same refusal of a last day before the first. Under it stand
-the groups, each with how many decisions it holds in the scope and the period, whatever is chosen:
+the bar with the same fields and the same refusal of a last day before the first. Beside it stand
+the groups, each with how many decisions it holds in the scope and the period, whatever is chosen.
+A bar under 67rem has no room for the three and says them as one list, so the groups never take a
+row of their own over the table:
 
 - «To check», which the page opens on: every decision an agent made itself, such as a goal
   closed, other work cancelled, a condition changed or a goal put off;
@@ -5876,8 +5895,8 @@ the groups, each with how many decisions it holds in the scope and the period, w
 - «All».
 
 The numbers are the server's and add up. Their room is kept before they arrive, so no group moves.
-Beside the period «Kind of decision» narrows the table to one participation point of the group,
-«All kinds of decision» until one is chosen or another group is, and the refresh reads the view
+At the bar's end «Kind of decision» narrows the table to one participation point of the group,
+«All kinds» until one is chosen or another group is, and the refresh reads the view
 again as of now. The period, the group, the kind and the days are the page's address, so a reload or
 a link reads the same view. A link that names a kind and no group reads that kind's decisions. A
 choice rewrites the address in place, so Back leaves
@@ -5896,8 +5915,9 @@ record the row says «No reason was recorded», as a condition removed or rewrit
 and never repeats the card's number in its place. A cancel that carries out the owner's answer says
 so under its reason. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
-the rest arrive only the progress count changes, so the columns keep their
-width. The table then shows all the fetched rows together. For more than 5000
+the rest arrive the refresh turns and the columns keep their
+width. The table then shows all the fetched rows together. The group counts the view, so the table
+says no count of its own while it holds all of it. For more than 5000
 decisions it shows the newest 5000 and reports the total.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when,
 the card, the decision with its reason, then the session. The order's choice over the blocks has a

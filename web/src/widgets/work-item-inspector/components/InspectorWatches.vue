@@ -21,6 +21,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
+
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { agentIdStart } from '@/shared/lib/agentName.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
@@ -38,6 +40,7 @@ const props = defineProps<{ item: WorkItem; writable: boolean }>()
 const emit = defineEmits<{ cancel: [watchId: string] }>()
 
 const { t } = useI18n()
+const saving = useCardWrite()
 const composed = useComposedText()
 const { nameOf } = useSessionNames()
 
@@ -108,6 +111,7 @@ function confirm(watchId: string) {
           class="watch-cancel"
           variant="ghost"
           size="inline"
+          :disabled="saving"
           :aria-label="t('workItem.watches.cancelOne', { condition: row.condition })"
           :aria-expanded="isAsking(row.id)"
           icon

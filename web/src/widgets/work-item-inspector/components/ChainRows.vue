@@ -75,11 +75,11 @@ const tree = useFoldedTree<RowItem>({
   space: () => props.space,
 })
 const rows = computed(() => tree.rows.value)
-/** Whether any row stands under another or folds: a flat list keeps no room for the indent. */
-const nested = computed(() => rows.value.some((row) => row.expanded !== null || row.depth > 0))
-/** How deep a row's words are indented, or null for none: only a row that can fold keeps room for its arrow. */
+/** Whether any row folds: without one, no row keeps room for an arrow, and the first level no indent. */
+const arrows = computed(() => rows.value.some((row) => row.expanded !== null))
+/** How deep a row's words are indented, or null for none. */
 function indent(depth: number): number | null {
-  if (props.folds) return nested.value ? depth : null
+  if (arrows.value) return depth
   return depth > 0 ? depth - 1 : null
 }
 /** Where the work stands and the client at work on it, as a row of the list says both. */
@@ -173,6 +173,7 @@ defineExpose({ reveal })
             <span class="tree-work-line">
               <TreeRowLead
                 v-if="indent(row.depth) !== null"
+                class="tree-arrow"
                 :depth="indent(row.depth) ?? 0"
                 :expanded="row.expanded"
                 :name="row.item.reference"
@@ -297,6 +298,12 @@ defineExpose({ reveal })
   min-width: 0;
 }
 
+/* The line's gap parts the arrow from the words, so a step of the indent sets a row's arrow
+   under its parent's words. */
+.tree-arrow {
+  margin-inline-end: 0;
+}
+
 .tree-reference {
   flex: none;
   color: var(--color-text-muted);
@@ -311,6 +318,11 @@ defineExpose({ reveal })
   flex: none;
   color: var(--color-text-muted);
   font: var(--font-detail);
+}
+
+/* As tall as a state, whatever stands in its place, so every row is of one height. */
+.tree-marks {
+  min-block-size: var(--space-6);
 }
 
 /* The run of marks asks for its whole width: a mark that may end in «…» asked the table for less,
@@ -348,11 +360,8 @@ defineExpose({ reveal })
   }
 
   .tree-state {
-    /* Where the reference over it starts: past the indent and the gap after it. */
-    --tree-row-start: calc(
-      var(--tree-row-indent) * var(--space-tree-step) + min(var(--tree-row-indent), 1) *
-        var(--space-2)
-    );
+    /* Where the reference over it starts. */
+    --tree-row-start: calc(var(--tree-row-indent) * var(--space-tree-step));
 
     padding-inline-start: calc(var(--space-fill-inset) + var(--tree-row-start));
   }

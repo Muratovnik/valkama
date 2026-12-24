@@ -138,7 +138,7 @@ const WITHOUT_ROOM = '.analytics-bar-fresh::before { padding-inline-start: 0 !im
 /**
  * The bar's form: what it shows a reader, which the room must not change, then the freshness's
  * width and the field's, to the hundredth of a pixel, and whether the freshness stands on a row
- * under the field's, as on two rows wider than a phone.
+ * apart from the field's, as on two rows wider than a phone.
  */
 const form = (page: Page) =>
   page.evaluate(() => {
@@ -171,7 +171,7 @@ const form = (page: Page) =>
       },
       fresh: round(freshBox.width),
       field: round(field.width),
-      under: freshBox.top >= field.bottom - 0.5,
+      apart: freshBox.top >= field.bottom - 0.5 || freshBox.bottom <= field.top + 0.5,
     }
   })
 
@@ -205,7 +205,7 @@ function difference(standing: Form, without: Form) {
   const reference = JSON.stringify(without.shown)
   if (shown !== reference) return `the bar ${reference} became ${shown}`
   if (near(standing.fresh, without.fresh) && near(standing.field, without.field)) return 'none'
-  const taken = without.under ? 0 : ROOM
+  const taken = without.apart ? 0 : ROOM
   return near(standing.fresh - without.fresh, ROOM) && near(without.field - standing.field, taken)
     ? 'room'
     : `the freshness ${without.fresh} became ${standing.fresh}, the field ${without.field} became ${standing.field}`

@@ -9,6 +9,10 @@ import { scrollBox } from '@/shared/lib/scrollBox.ts'
  * Sticky cells follow the frame's own scroll. Only the panel around it changes where its visible
  * edge is. Move the cells' inset there, leaving the last row and any total clear as the section
  * goes out of view. Keep the same room for a row the keyboard brings into the frame.
+ *
+ * A frame that scrolls nothing at all (`flow` of the table) leaves them to the panel, where a
+ * sticky cell stands under the panel's own padding: the inset takes that back, or the rows would
+ * pass in sight over the headings.
  */
 export function useVisibleHead(
   head: Readonly<Ref<HTMLTableSectionElement | null>>,
@@ -19,16 +23,21 @@ export function useVisibleHead(
   )
   const panel = shallowRef<HTMLElement | null>(null)
   let flowing = false
+  let open = false
 
   function place() {
     const row = head.value
     const box = frame.value
     const table = row?.closest('table')
     if (!row || !box || !table) return
-    const height = flowing ? 0 : row.getBoundingClientRect().height
+    const tall = row.getBoundingClientRect().height
+    const height = flowing ? 0 : tall
     let inset = 0
     const outer = panel.value
-    if (outer && !stacked()) {
+    if (open) {
+      inset = outer ? -Number.parseFloat(getComputedStyle(outer).paddingBlockStart) : 0
+      box.style.setProperty('--section-table-head-room', `${tall}px`)
+    } else if (outer && !stacked()) {
       const covered =
         outer.getBoundingClientRect().top +
         outer.clientTop -
@@ -57,8 +66,10 @@ export function useVisibleHead(
       // A pane can switch its scroll owner without remounting this table.
       // An unbounded frame only scrolls sideways. The heading travels with the rows.
       const box = frame.value
-      flowing = box !== null && getComputedStyle(box).maxBlockSize === 'none'
-      panel.value = flowing ? null : scrollBox(box)
+      const style = box && getComputedStyle(box)
+      flowing = style?.maxBlockSize === 'none'
+      open = flowing && style?.overflowY === 'visible'
+      panel.value = flowing && !open ? null : scrollBox(box)
       place()
     },
   )

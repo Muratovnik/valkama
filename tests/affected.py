@@ -209,8 +209,8 @@ PARALLEL = ROOT / "tests" / "parallel.py"
 DECLARATION = "READS_DIRECTORIES"
 #: The name of its declaration of the paths its text names and it never reads here.
 UNREAD_DECLARATION = "NAMES_ONLY"
-#: Of the packages of the repository only the web's is read here.
-NAMES_ONLY = ("desktop/package.json",)
+#: Of the packages of the repository only the web's is read here, and its committed build is left out by name.
+NAMES_ONLY = ("desktop/package.json", "web/dist")
 
 WEB = "web/"
 WEB_BUILD = "web/dist/"

@@ -27,7 +27,11 @@ import ChainBlockers from '@/widgets/work-item-inspector/components/ChainBlocker
 import ChainContents from '@/widgets/work-item-inspector/components/ChainContents.vue'
 import ChainDetails from '@/widgets/work-item-inspector/components/ChainDetails.vue'
 import ChainMembers from '@/widgets/work-item-inspector/components/ChainMembers.vue'
-import { groupLabels, groupMembers } from '@/widgets/work-item-inspector/utils/chainSummary.ts'
+import {
+  chainCounts,
+  groupLabels,
+  groupMembers,
+} from '@/widgets/work-item-inspector/utils/chainSummary.ts'
 import type { ChainView } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 import { useChainForecast } from '@/widgets/work-item-inspector/utils/useChainForecast.ts'
 import { useChainWait } from '@/widgets/work-item-inspector/utils/useChainWait.ts'
@@ -155,7 +159,11 @@ async function reveal(reference: string) {
   return (await (contentsRows.value ?? members.value)?.reveal(reference)) ?? null
 }
 
-const { pace, verdict } = useChainForecast(() => props.chain)
+/** The days count tasks alone, so what is left to close is the tasks' too. */
+const paced = computed(
+  () => props.chain && { ...props.chain, open: chainCounts(props.chain.members).open },
+)
+const { pace, verdict } = useChainForecast(() => paced.value)
 const moving = computed(
   () =>
     !props.linked &&
@@ -252,7 +260,6 @@ defineExpose({ restore, reveal, view })
       <ChainBlockers
         v-if="showBlockers"
         :chain="chain"
-        @open="(reference) => emit('open', reference)"
       />
 
       <ChainContents

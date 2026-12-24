@@ -240,7 +240,11 @@ test('a short panel exposes both ends of a sortable report', async ({ page }) =>
   const active = rows.last().getByRole('link', { name: /^Open the decision event for MAIN-/u })
   await active.hover()
   await page.mouse.wheel(0, -20_000)
-  await expect(page.locator('.decisions-bar').getByRole('combobox')).toBeInViewport({ ratio: 1 })
+  // The bar is short here, so its groups are a list beside the kind of decision.
+  const choices = page.locator('.decisions-bar').getByRole('combobox')
+  await expect(choices).toHaveCount(2)
+  await expect(choices.first()).toBeInViewport({ ratio: 1 })
+  await expect(choices.last()).toBeInViewport({ ratio: 1 })
   await rows
     .first()
     .getByRole('link', { name: /^Open the decision event for MAIN-/u })

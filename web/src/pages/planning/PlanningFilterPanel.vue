@@ -6,7 +6,7 @@
  * by the chips themselves: a list of the chosen over them said it twice, and pushed every chip
  * down as the first one was pressed.
  */
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
@@ -30,6 +30,7 @@ const props = defineProps<{
 const emit = defineEmits<{ apply: []; cancel: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
+const periodId = useId()
 const draft = defineModel<WorkFilter>('filter', { required: true })
 const work = useWorkFilter({
   filter: draft,
@@ -88,7 +89,16 @@ const groups = computed(() => [
     @cancel="emit('cancel')"
     @reset="draft = withoutTokens(draft)"
   >
-    <div class="filter-line">
+    <div
+      class="filter-period"
+      role="group"
+      :aria-labelledby="periodId"
+    >
+      <span
+        :id="periodId"
+        class="filter-period-name"
+        >{{ t('workItem.filter.period') }}</span
+      >
       <PlanningPeriod v-model:filter="draft" />
       <PlanningClosedDays v-model:filter="draft" />
     </div>
@@ -105,10 +115,17 @@ const groups = computed(() => [
   </FilterDrawer>
 </template>
 <style scoped>
-.filter-line {
+/* Named as the facets under it are, and its choice as far from the name as their chips. */
+.filter-period {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+}
+
+.filter-period-name {
+  flex: 0 0 100%;
+  color: var(--color-text-muted);
+  font: var(--font-disclosure);
 }
 </style>

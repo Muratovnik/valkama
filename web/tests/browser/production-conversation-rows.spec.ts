@@ -81,8 +81,8 @@ async function open(page: Page, width: number, rail = 260) {
 const rowBoxes = (page: Page) =>
   page.locator(ROWS).evaluateAll((rows) =>
     rows.map((row) => {
-      const title = row.querySelector<HTMLElement>('.row-title')
-      const line = row.querySelector<HTMLElement>('.row-line')
+      const title = row.querySelector<HTMLElement>('[data-part="title"]')
+      const line = row.querySelector<HTMLElement>('[data-part="line"]')
       const sign = row.querySelector<SVGElement>('.session-sign')
       if (!title || !line) throw new Error('a row without a name or a line')
       for (const animation of sign?.getAnimations() ?? []) {
@@ -152,7 +152,7 @@ for (const { width, rail } of [
       expect(Math.abs(middle - signed[0].middle), `${key}: the column`).toBeLessThanOrEqual(0.5)
     }
     expectOnTheMiddle(
-      await signOffsets(page.locator(ROWS), [['.session-sign', '.row-title']]),
+      await signOffsets(page.locator(ROWS), [['.session-sign', '[data-part="title"]']]),
       signed.length,
     )
   })
@@ -262,7 +262,7 @@ for (const forcedColors of ['none', 'active'] as const)
 const wordBoxes = (page: Page) =>
   page.locator(ROWS).evaluateAll((rows) =>
     rows.map((row) =>
-      ['.row-title', '.row-line'].map((part) => {
+      ['[data-part="title"]', '[data-part="line"]'].map((part) => {
         const { bottom, left, right, top } =
           row.querySelector(part)?.getBoundingClientRect() ?? new DOMRect()
         return [left, top, right, bottom].map((side) => Math.round(side * 10) / 10).join(' ')
@@ -276,7 +276,7 @@ const wordBoxes = (page: Page) =>
  */
 const overTheLetters = (row: Locator) =>
   row.evaluate((node) => {
-    const name = node.querySelector('.row-title')
+    const name = node.querySelector('[data-part="title"]')
     const action = node.querySelector('[aria-haspopup="menu"]')?.getBoundingClientRect()
     const canvas = document.createElement('canvas').getContext('2d')
     if (!name || !action || !canvas) return Number.NaN
@@ -317,7 +317,7 @@ test('the menu comes up over the end of the second line, off the name, and moves
   expect(Object.keys(over)).toHaveLength(ROW_COUNT)
   // The names are cut here, so what is asked of them was asked of cut ones, each in an ellipsis.
   const cut = await page
-    .locator('.row-title')
+    .locator('[data-part="title"]')
     .evaluateAll((names) =>
       names
         .filter((name) => name.scrollWidth > name.clientWidth)
@@ -338,9 +338,11 @@ test.describe('where a finger presses', () => {
     const measured = await page.locator(ROWS).evaluateAll((rows) =>
       rows.map((row) => {
         const menu = row.querySelector('[aria-haspopup="menu"]')
-        const [box, words, action] = [row, row.querySelector('.row-title') ?? row, menu ?? row].map(
-          (node) => node.getBoundingClientRect(),
-        )
+        const [box, words, action] = [
+          row,
+          row.querySelector('[data-part="title"]') ?? row,
+          menu ?? row,
+        ].map((node) => node.getBoundingClientRect())
         row.scrollIntoView({ block: 'center' })
         const at = (menu ?? row).getBoundingClientRect()
         const [x, y] = [at.left + at.width / 2, at.top + at.height / 2]
@@ -404,7 +406,7 @@ test('a forced palette draws the signs in its text and the row on show in its ow
     return {
       pair,
       ground: getComputedStyle(row).backgroundColor,
-      inks: ['.row-title', '.row-line', '.session-sign'].map((part) => {
+      inks: ['[data-part="title"]', '[data-part="line"]', '.session-sign'].map((part) => {
         const node = row.querySelector(part)
         return [part, node && getComputedStyle(node).color]
       }),
@@ -412,8 +414,8 @@ test('a forced palette draws the signs in its text and the row on show in its ow
   })
   expect(seen.ground).toBe(seen.pair.ground)
   expect(seen.inks).toEqual([
-    ['.row-title', seen.pair.ink],
-    ['.row-line', seen.pair.ink],
+    ['[data-part="title"]', seen.pair.ink],
+    ['[data-part="line"]', seen.pair.ink],
     ['.session-sign', seen.pair.ink],
   ])
 })

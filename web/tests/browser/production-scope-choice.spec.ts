@@ -32,7 +32,7 @@ import {
   workItem,
   workItemRef,
 } from './planningFixtures.ts'
-import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
+import { emptyBoardFor, planningReadFor, spaceReadOf } from './planningReadFixture.ts'
 import { listed } from './savedViewsPage.ts'
 import { test } from './test.ts'
 import { openScope, scopeButton, visibleWorkspace } from './workspacePage.ts'
@@ -113,6 +113,10 @@ async function serveScopes(page: Page, lang = 'ru') {
       stale_claims: [],
     })
   })
+  // New work for the side space reads its states and projects without its items.
+  await page.route(/\/api\/planning\/space\?.*space_key=SIDE/u, (route) =>
+    route.fulfill({ json: spaceReadOf(route.request().url(), emptySide()) }),
+  )
   return { ...served, reads }
 }
 

@@ -156,7 +156,7 @@ test('English and Russian catalogs translate checklist actors, activity, source 
     'mcpActivity.usage',
     'mcpActivity.noUsage',
     'activity.claimed',
-    'activity.checklistClaimed',
+    'activity.checklist_claimed',
     'workItem.noClaim',
     'workItem.claim',
     'refresh.title',
@@ -271,7 +271,6 @@ test('a point of acceptance is a condition in both languages, never a step of a 
     // Reproduction instructions, report follow-up and blocked tasks describe work, not acceptance.
     'compose.bugExample',
     'workBrief.next',
-    'workItem.chain.blockers.first',
     'open.refused.invalid-step',
     'health.finding.desktop-app-differs.title',
   ])

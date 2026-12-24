@@ -65,11 +65,7 @@ for (const [width, rows] of [
     ).toEqual([])
     // The whole change keeps its sign and its figure on one line, beside its heading or under it.
     const whole = panel.locator('.overview-changes [data-part="whole"]')
-    const lines = await whole.evaluate(
-      (node) =>
-        node.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(node).lineHeight),
-    )
-    expect(lines).toBeCloseTo(1, 1)
+    expect(await whole.evaluate((node) => node.getClientRects().length)).toBe(1)
   })
 
 /** How far the panel scrolls, how far its content reaches past its visible edge, the field. */

@@ -177,8 +177,12 @@ export const inSightClear = (control: Locator, whole: boolean | 'ring' = true) =
     return (
       (!all || within) &&
       points.every(([x = 0, y = 0]) => {
-        const hit = document.elementFromPoint(x, y)
-        return hit !== null && node.contains(hit)
+        // A neighbour's touch target may reach past its box to here and paints nothing on the way.
+        const hit = document.elementsFromPoint(x, y).find((element) => {
+          const { bottom, left, right, top } = element.getBoundingClientRect()
+          return x >= left && x < right && y >= top && y < bottom
+        })
+        return hit !== undefined && node.contains(hit)
       })
     )
   }, whole)

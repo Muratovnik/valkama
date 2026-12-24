@@ -336,6 +336,13 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   initial-value: 1;
 }
 
+/* A length, so its `cqi` is counted from the drawer and not from a box inside a section. */
+@property --drawer-table-reach {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
 /* The drawer is resizable and its width is the workspace's, not the
    viewport's, so what it holds lays itself out against the drawer. */
 .drawer-frame {
@@ -582,6 +589,14 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 }
 
 .drawer-frame-content {
+  /* How far a table wider than the text runs on into the margin past its end, clear of the
+     drawer's edge and no further than the column a page of figures takes. */
+  --drawer-table-reach: clamp(
+    0px,
+    var(--space-drawer-end) - var(--space-12),
+    (var(--size-page-column) - var(--size-reading-column)) / 2
+  );
+
   padding-block: var(--space-6);
 }
 

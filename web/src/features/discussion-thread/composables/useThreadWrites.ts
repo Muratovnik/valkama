@@ -43,21 +43,20 @@ export function useThreadWrites(identity: () => string, submit: Submit) {
     })
   }
 
-  /** The item's steps as read, then the points; the revision read refuses a list changed since. */
+  /** The item's steps as they stand, then the points; its revision refuses a list changed since. */
   const addSteps = (
-    card: Pick<WorkItem, 'checklist' | 'revision'>,
+    card: () => Pick<WorkItem, 'checklist' | 'revision'>,
     points: string[],
     accepted: () => void,
   ) =>
-    submit(
-      () =>
-        setWorkItemChecklist({
-          id: identity(),
-          items: checklistWith(card.checklist, points),
-          expected_revision: card.revision,
-        }),
-      accepted,
-    )
+    submit(() => {
+      const { checklist, revision } = card()
+      return setWorkItemChecklist({
+        id: identity(),
+        items: checklistWith(checklist, points),
+        expected_revision: revision,
+      })
+    }, accepted)
 
   return { addSteps, reply, replyIntent }
 }

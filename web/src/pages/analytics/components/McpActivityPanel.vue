@@ -422,7 +422,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
 }
 
 /* The same table reads in two columns per pair when the full columns would separate its links. */
-@container (width < 44rem) {
+@container (width < 43rem) {
   .mcp-pairs-head {
     position: absolute;
     inline-size: 1px;

@@ -21,8 +21,9 @@
  * whole line and none of them moves. Where nothing can hover the group stands in the flow, in
  * room of its own, since it would cover the words for good.
  *
- * Its hosts: a checklist step's discussion (`InspectorOverview`), a conversation's menu in the
- * panel (`NavConversationRow`), and a lane heading's card and chain (`WorkItemLaneHead`).
+ * Its hosts: a checklist step's discussion (`InspectorOverview`), a link's remove
+ * (`InspectorRelations`), a conversation's menu in the panel (`NavConversationRow`), and a lane
+ * heading's card and chain (`WorkItemLaneHead`).
  */
 @media (hover: hover) {
   .reveal {

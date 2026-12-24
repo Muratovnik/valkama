@@ -2,7 +2,8 @@
  * History names each thread and its decision, a link reads from this
  * task's side, a question's id stays in the record without standing in the row, a
  * transition names its state as every other place does, through the card's workflow, and a
- * watch's event says the watch its line names in the reader's words.
+ * watch's event says the watch its line names in the reader's words, as an action of a chosen
+ * option says the write it made or did not make.
  */
 import { createI18n } from 'vue-i18n'
 
@@ -18,6 +19,7 @@ import type { StateNaming } from '@/shared/lib/stateNames.ts'
 
 import converted from '../fixtures/server/card-converted.json'
 import deferred from '../fixtures/server/card-deferred.json'
+import optionActions from '../fixtures/server/card-option-actions.json'
 import returned from '../fixtures/server/card-returned.json'
 import watched from '../fixtures/server/card-watched.json'
 import { requestEntry } from '../support/inputRequests.ts'
@@ -34,6 +36,15 @@ const asked = requestEntry()
 const questions = [
   { ...asked, request: { ...asked.request, request_id: '66666666-6666-4666-8666-666666666662' } },
 ]
+
+const cancelledOnly = (key: string) => (key === 'cancelled' ? 'Отменено' : null)
+
+/** The history of a card the server answered with. */
+function eventsOf(answer: unknown) {
+  const card = validatePlanningWorkItemPayload(answer)
+  if (card.state.status !== 'ready') throw new Error('the card read is not ready')
+  return card.state.payload.work_item.events
+}
 
 function say(locale: 'en' | 'ru', action: string, detail: string) {
   const { t } = createI18n({ legacy: false, locale, messages, pluralRules }).global
@@ -277,12 +288,12 @@ describe('a work event in the history', () => {
     expect(said('en', 'returned', 'comments many')).toBe('comments many')
   })
 
-  it('has a title for every event the service records', () => {
-    const words = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
-    for (const locale of ['en', 'ru'] as const)
-      for (const action of EVENT_ACTIONS)
-        expect(words.te(`activity.${action}`, locale), `${locale} activity.${action}`).toBe(true)
-  })
+  it.each(['en', 'ru'] as const)(
+    'has a title for every event the service records, and for nothing else: %s',
+    (locale) => {
+      expect(Object.keys(messages[locale].activity).sort()).toEqual([...EVENT_ACTIONS].sort())
+    },
+  )
 
   it('says each service line of the server’s own answers in the reader’s words', () => {
     const { t } = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
@@ -308,11 +319,26 @@ describe('a work event in the history', () => {
     for (const line of lines) expect(line).not.toMatch(/until |returned, | steps\b|claimed|->/u)
   })
 
+  it('says each action of a chosen option by the write it was, and why one was not made', () => {
+    const { t } = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
+    const shown = eventsOf(optionActions).filter((event) => event.action === 'option_action')
+    expect(
+      shown.map((event) => eventWords(event, { comments: [], t, nameState: cancelledOnly })),
+    ).toEqual([
+      'Закрыть MAIN-42 «Docs of the old route» в состоянии «Отменено» с итогом: The route is gone.',
+      'Отметить «The route answers 410» в MAIN-41 «Export of the old route» · Не сделано: уже неприменимо — the step of MAIN-41 was ticked since',
+      'Связать MAIN-41 «Export of the old route»: связано с MAIN-42',
+    ])
+    // With its question gone the event carries no words of its own, and stays as recorded.
+    const { detail } = shown[0] ?? { detail: '' }
+    expect(eventWords({ action: 'option_action', detail }, { comments: [], t })).toMatch(
+      /^carried_out: Close MAIN-42/u,
+    )
+  })
+
   it('says each watch event of the server’s own answer by the watch its line names', () => {
     const { t } = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
-    const card = validatePlanningWorkItemPayload(watched)
-    if (card.state.status !== 'ready') throw new Error('the card read is not ready')
-    const { events } = card.state.payload.work_item
+    const events = eventsOf(watched)
     const shown = events.filter((event) => event.action.startsWith('watch_'))
     expect(shown).toHaveLength(5)
     expect(shown.map((event) => eventWords(event, { comments: [], t, day }))).toEqual([

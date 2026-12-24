@@ -47,7 +47,9 @@
  * of its own taking it, and over them, held at the frame's top, one compact choice of the order
  * stands in the headings' place (`SortChoice`): their sort buttons took two lines of a phone.
  * Stacked only on a phone, its frame showed «What was decided» past its edge at 1024
- * and 760.
+ * and 760. Such a table may leave its rows to the scroll of the page around it (`flow`), as the
+ * waits of Analytics do, whose first rows are few: its headings, or the order's choice over the
+ * blocks, then stay at the top of that scroll instead of a frame's.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -81,6 +83,11 @@ const props = withDefaults(
     label: string
     /** The sorted column's mark, by its key. */
     marks: Partial<Record<string, SortMark>>
+    /**
+     * The page around it scrolls its rows, never a frame of its own, with its headings at the top
+     * of that scroll. Only for a table that stands in its frame's width at every step (`stack`).
+     */
+    flow?: boolean
     /** The page has nothing to table yet: its `held` slot stands in the frame's place. */
     held?: boolean
     /** What changes what the table holds, which its headings' lines are measured again for. */
@@ -108,6 +115,7 @@ const props = withDefaults(
     sortWords: (column: string) => string
   }>(),
   {
+    flow: false,
     held: false,
     holds: () => [],
     least: true,
@@ -191,6 +199,7 @@ defineExpose({ reveal })
     :data-rest="rest"
     :data-tree="tree"
     :data-stack="stack"
+    :data-flow="flow"
     :aria-label="label"
   >
     <slot name="head" />
@@ -306,6 +315,23 @@ defineExpose({ reveal })
 
   &.section-table-with-foot {
     scroll-padding-block-end: var(--size-section-table-foot, 3rem);
+  }
+}
+
+/* Its rows in the scroll of the page around it: a frame that scrolled nothing still held the
+   headings, which left the window with the first rows. A link the keyboard brings into view stands
+   clear of them. */
+.section-table[data-flow='true'] {
+  & .section-table-frame {
+    --section-table-head-room: 4rem;
+
+    min-inline-size: 0;
+    max-block-size: none;
+    overflow: visible;
+  }
+
+  & :slotted(:any-link) {
+    scroll-margin-block-start: var(--section-table-head-room);
   }
 }
 
@@ -427,7 +453,7 @@ defineExpose({ reveal })
 
 .section-table[data-fit='stack'] .section-table-head {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--section-table-inset, 0);
   z-index: 3;
   display: flex;
   gap: var(--space-2);

@@ -236,9 +236,10 @@ const toggleLabel = computed(() =>
   min-width: 0;
   overflow-wrap: anywhere;
 
+  /* Cut at its foot alone: a table may run on past the text's end (`--rich-table-reach`). */
   &.clamped {
     max-height: var(--collapsible-cut);
-    overflow: hidden;
+    overflow: visible clip;
   }
 }
 

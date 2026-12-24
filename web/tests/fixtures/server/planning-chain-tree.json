@@ -61,15 +61,15 @@
     "series": [
       {
         "day": "2026-01-02",
-        "created": 5,
+        "created": 3,
         "closed": 1,
-        "total": 5,
+        "total": 3,
         "closed_total": 1
       }
     ],
     "recent": {
       "days": 7,
-      "created": 5,
+      "created": 3,
       "closed": 1,
       "trend": "growing"
     },

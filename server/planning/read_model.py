@@ -37,6 +37,7 @@ from . import (
     leases,
     mentions,
     model,
+    option_history,
     participation,
     questions,
     queue,
@@ -1868,8 +1869,9 @@ def _events(
 ) -> list[dict]:
     """An item's history, oldest first: every event, or only the newest `limit`.
 
-    An event an agent's own decision marked carries the mark's `point`, and a watch's
-    event the words a person reads it in (`watches.history`); any other has neither key.
+    An event an agent's own decision marked carries the mark's `point`, a watch's event
+    the words a person reads it in (`watches.history`), and one of a chosen option's action
+    what that action did (`option_history.history`); any other has none of these keys.
     """
 
     exact = "" if event_id is None else " AND e.id = ?"
@@ -1907,6 +1909,7 @@ def _events(
             shown["event_id"] = event_id
         found.append(shown)
     watches.history(conn, found)
+    option_history.history(conn, identity, found)
     return found
 
 

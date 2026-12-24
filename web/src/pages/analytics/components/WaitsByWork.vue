@@ -146,6 +146,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
       :label="label"
       :marks="marks"
       :sort-words="sortWords"
+      flow
       stack
       @sort="sortBy"
     >
@@ -235,11 +236,6 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
   display: grid;
   gap: var(--space-1);
   min-inline-size: 0;
-}
-
-/* Its rows are few until the rest are asked for: the page scrolls them, not a frame of their own. */
-.waits-table {
-  --size-section-table-limit: none;
 }
 
 /* A task's title is a sentence: its column takes what the figures leave and no less than this. */
