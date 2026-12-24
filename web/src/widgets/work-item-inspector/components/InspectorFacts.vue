@@ -186,7 +186,7 @@ defineExpose({ actionCell, requestMove })
 </script>
 
 <template>
-  <div class="card-facts-block">
+  <div class="card-facts-block reach-room">
     <template
       v-for="facet in rows"
       :key="facet"
@@ -313,3 +313,5 @@ defineExpose({ actionCell, requestMove })
 <style scoped src="./InspectorFactRows.css"></style>
 
 <style scoped src="./InspectorFacts.css"></style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

@@ -17,7 +17,11 @@ import { resourceUiState } from '@/shared/api/resourceUiState.ts'
 import type { Observed } from '@/shared/api/resourceUiState.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
+import { createLastReads } from '@/shared/lib/lastReads.ts'
 import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
+
+/** The records read last, so a card opened again or gone on to stands at once. */
+const reads = createLastReads<Observed<WorkItem>>()
 
 /**
  * One inspector record, keyed so refreshes retain only the same work item.
@@ -26,6 +30,10 @@ import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
  * is nothing to retry and nothing to show. That holds for a refresh too — an
  * item deleted while its card is open drops the last answer rather than keeping
  * a card for a record that no longer exists, whose writes would all be refused.
+ *
+ * A record read before is shown at once from that answer and read again under it, and `ahead`
+ * reads one the reader is likely to go on to, so that the next card takes this one's place
+ * without an empty frame between them.
  */
 export function useWorkItemResource(
   reference: () => string,
@@ -34,7 +42,12 @@ export function useWorkItemResource(
   /** What the record waits for before it is shown, so that the two arrive together. */
   alongside?: (record: WorkItem) => Promise<void>,
 ) {
-  const resource = ref(createResource<Observed<WorkItem>>()) as Ref<
+  const keyOf = (current: string) => {
+    const scope = target()
+    return JSON.stringify([scope.project, scope.resource.resource_id, current])
+  }
+  const opened = keyOf(reference())
+  const resource = ref(createResource(reads.last(opened), opened)) as Ref<
     ResourceState<Observed<WorkItem>>
   >
   const state = computed(() => resourceUiState(resource.value, { failureReason }))
@@ -46,33 +59,47 @@ export function useWorkItemResource(
   /** Nothing has answered yet: the first read, or a retry after a failed one. */
   const pending = computed(() => state.value.status === 'loading')
 
+  async function read(current: string): Promise<WorkItem> {
+    const space = planningSpaceRef(target().resource)
+    if (space === undefined) throw new Error('Exact Planning space is required')
+    return await fetchWorkItem(current, space)
+  }
+  const observed = (record: WorkItem): Observed<WorkItem> => ({
+    at: new Date().toISOString(),
+    state: uiReady(record),
+  })
+
+  /** Reads a card before it is asked for; one already held, or not read, waits for its turn. */
+  async function ahead(next: string) {
+    const key = keyOf(next)
+    if (reads.last(key)) return
+    try {
+      reads.keep(key, observed(await read(next)))
+    } catch {
+      // The card itself says why when it is opened.
+    }
+  }
+
   async function load() {
     const current = reference()
-    const scope = target()
-    const key = JSON.stringify([scope.project, scope.resource.resource_id, current])
+    const key = keyOf(current)
     resource.value = beginResource(resource.value, key)
     const generation = resource.value.generation
     try {
-      const space = planningSpaceRef(scope.resource)
-      if (space === undefined) throw new Error('Exact Planning space is required')
-      const record = await fetchWorkItem(current, space)
+      const record = await read(current)
       await alongside?.(record)
-      resource.value = resolveResource(resource.value, generation, key, {
-        at: new Date().toISOString(),
-        state: uiReady(record),
-      })
+      const answer = observed(record)
+      reads.keep(key, answer)
+      resource.value = resolveResource(resource.value, generation, key, answer)
     } catch (error) {
-      resource.value = rejectResource(
-        resource.value,
-        generation,
-        key,
-        typedFailure(error, 'work_item_request_failed'),
-      )
+      const failure = typedFailure(error, 'work_item_request_failed')
+      if (failure.code === 'not_found') reads.forget(key)
+      resource.value = rejectResource(resource.value, generation, key, failure)
     }
   }
 
   onBeforeUnmount(() => {
     resource.value = cancelResource(resource.value)
   })
-  return { item, load, missing, pending, retryable, state }
+  return { ahead, item, load, missing, pending, retryable, state }
 }

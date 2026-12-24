@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import InspectorDescription from '@/widgets/work-item-inspector/components/InspectorDescription.vue'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 import InspectorWatches from '@/widgets/work-item-inspector/components/InspectorWatches.vue'
+import StepSaid from '@/widgets/work-item-inspector/components/StepSaid.vue'
 import { provideCardSteps } from '@/widgets/work-item-inspector/utils/entrySteps.ts'
 import { checklistProgress } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
@@ -15,18 +16,16 @@ import { useItemQuestions } from '@/features/input-requests/composables/useItemQ
 import StepMark from '@/entities/work-item/components/StepMark.vue'
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 import WorkItemOutcome from '@/entities/work-item/components/WorkItemOutcome.vue'
-import { evidenceOf } from '@/entities/work-item/utils/conditionEvidence.ts'
+import { checkedByRun } from '@/entities/work-item/utils/conditionEvidence.ts'
 
 import { uploadImage } from '@/shared/api/imageApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
-import { actorName } from '@/shared/lib/actor.ts'
 import { moveFocus, walkFocus } from '@/shared/lib/moveFocus.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
-import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { provideEditorImages } from '@/shared/ui/useEditorImages.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -93,23 +92,6 @@ const reviewPlace = ref<HTMLElement | null>(null)
 const lead = computed(() =>
   review.value && reviewPlace.value ? { id: review.value, place: reviewPlace.value } : null,
 )
-/** While it waits, the outcome and the evidence stand in it, and once is enough for a card. */
-const inReview = computed(() =>
-  questions.entries.value.some(
-    ({ request }) => request.request_id === review.value && request.status === 'pending',
-  ),
-)
-/** The conditions' evidence once there is any: work not begun has nothing to vouch for. */
-const vouched = computed(
-  () =>
-    !inReview.value &&
-    (props.item.verification !== undefined || props.item.checklist.some((step) => step.done)),
-)
-/** The mark of a done step; who ticked it, and that a tick waits for another, are said beside it. */
-function stepEvidence(step: WorkItem['checklist'][number]) {
-  const evidence = evidenceOf(props.item, step)
-  return ['confirm', 'open', 'person'].includes(evidence) ? '' : evidence
-}
 /** The Refresh pressed goes with the failure it answers. */
 function readQuestions() {
   emit('hold-focus')
@@ -165,6 +147,11 @@ const steps = computed(() => checklistProgress(props.item))
 const stepCount = computed(() =>
   steps.value.total ? t('workItem.checklistProgress', steps.value) : '',
 )
+/** How many of the ticks a recorded run stands behind, said once for the list. */
+const checked = computed(() => {
+  const { n, total } = checkedByRun(props.item)
+  return total ? t('workItem.evidence.checked', { n, total }) : ''
+})
 /** Where the next step stands in the list; the only step stands nowhere in particular. */
 const nextStepPlace = computed(() => {
   const { checklist } = props.item
@@ -177,11 +164,6 @@ const nextStepPlace = computed(() => {
 /** The step's box, which its text labels; one card is open at a time, its ids its own. */
 const checklistId = useId()
 const stepBox = (stepId: string) => `${checklistId}-${stepId}`
-/** Who a step names: its holder while it is open, whoever did it once it is done. */
-const stepHolder = (step: WorkItem['checklist'][number]) =>
-  step.done ? step.done_by : step.claimed_by
-const stepHolderKey = (step: WorkItem['checklist'][number]) =>
-  step.done ? 'workItem.stepDoneBy' : 'workItem.stepHeldBy'
 /** After the flush: pressed from another section, Overview has not been shown yet. */
 async function revealQuestion(id?: string) {
   await nextTick()
@@ -232,6 +214,14 @@ defineExpose({
       </p>
     </div>
 
+    <!-- What the work came to stands over what it was asked to be: a finished task is opened for
+         it, and so is one whose review waits right above. -->
+    <WorkItemOutcome
+      class="overview-outcome"
+      :item="item"
+      linked
+    />
+
     <InspectorDescription
       :item="item"
       :reread="reread"
@@ -252,7 +242,18 @@ defineExpose({
         tabindex="-1"
         :title="t('workItem.checklist')"
         :count="stepCount"
-      />
+      >
+        <template
+          v-if="checked"
+          #actions
+        >
+          <span
+            class="checklist-checked"
+            data-evidence-line
+            >{{ checked }}</span
+          >
+        </template>
+      </SectionHeader>
       <!-- A list of wide rows: a step's hint stands beside its control inside the step's own
            row, rather than under its control and over the step after it, or past the
            checklist's edge, far from it. -->
@@ -313,30 +314,11 @@ defineExpose({
               :size="16"
             />
           </VButton>
-          <div
-            v-if="stepHolder(step) || stepEvidence(step)"
-            class="step-said"
-          >
-            <span
-              v-if="stepHolder(step)"
-              class="step-holder"
-              >{{ t(stepHolderKey(step))
-              }}<span
-                class="step-holder-dot"
-                aria-hidden="true"
-                >·</span
-              ><SessionLink
-                :session="step.executor?.session"
-                :agent="step.executor?.agent"
-                :client="step.executor?.family"
-                :fallback="actorName(stepHolder(step))"
-            /></span>
-            <span
-              v-if="stepEvidence(step)"
-              :data-evidence="stepEvidence(step)"
-              >{{ t(`workItem.evidence.mark.${stepEvidence(step)}`) }}</span
-            >
-          </div>
+          <StepSaid
+            class="step-below"
+            :item="item"
+            :step="step"
+          />
           <!-- The mark and its confirmation each on a line of their own under the holder: in the
                holder's line, which never wraps, they pushed its name to a letter a line on a
                phone. -->
@@ -361,7 +343,6 @@ defineExpose({
     </section>
 
     <WorkItemChecks
-      v-if="vouched"
       class="overview-evidence"
       :item="item"
     />
@@ -369,12 +350,6 @@ defineExpose({
       :item="item"
       :writable="writable"
       @cancel="(watchId) => emit('cancel-watch', watchId)"
-    />
-    <WorkItemOutcome
-      v-if="!inReview"
-      class="overview-outcome"
-      :item="item"
-      linked
     />
     <InspectorDiscussion
       ref="discussion"

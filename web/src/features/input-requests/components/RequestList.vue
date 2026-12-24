@@ -689,6 +689,11 @@ defineExpose({
   padding: var(--space-1);
   background: var(--color-surface-sheet);
   border-radius: var(--radius-card);
+
+  /* A first read that failed leaves nothing to lay on it. */
+  &:not(:has(> *)) {
+    display: none;
+  }
 }
 
 /* So does what sticks at the top of the question. */

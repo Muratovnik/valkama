@@ -8,7 +8,10 @@
 
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-2) var(--space-4);
+
+  /* The rows stand close, as one group: a chip is drawn shorter than its row, which is air
+     enough. A finger's target is taller than the row, and there they stand apart by the rest. */
+  gap: max(0px, var(--reach-target) - var(--size-control-height)) var(--space-4);
   align-items: baseline;
   min-width: 0;
 }

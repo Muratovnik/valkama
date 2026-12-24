@@ -122,7 +122,6 @@ export const LINE_BUDGET = new Map([
   ['widgets/work-item-inspector/components/InspectorMentionLine.vue', 1], // The quote of another item's words.
   ['widgets/work-item-inspector/components/InspectorThreadReplies.vue', 1], // What ties replies to their root.
   // Graph strokes connecting a branch to its items, the vertical spine and the horizontal joins.
-  ['widgets/work-item-inspector/components/RelationBranch.vue', 2],
   ['widgets/work-item-inspector/components/InspectorOverview.css', 1], // The frame of the outcome.
   ['widgets/work-item-inspector/components/InspectorExecution.vue', 1],
   ['widgets/work-item-inspector/components/InspectorAgents.vue', 1], // Separate agents in one session.

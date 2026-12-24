@@ -244,7 +244,7 @@ export const ru = {
       quiet: 'молчит больше суток',
     },
     ...graphZoomMessages.ru,
-    options: 'Параметры и легенда графа',
+    key: 'Обозначения на графе',
     chainChip: '{scope} · {reference} · {count}',
     returnView: 'Вернуться · {view}',
     returnFilter: 'Вернуть отбор · {view}',

@@ -12,11 +12,11 @@ export type ClosingAction = 'cancel' | 'confirm' | 'defer'
 /** The window one of them opens; a task's cancel asks in place instead. */
 type ClosingWindow = 'cancel-goal' | 'confirm' | 'defer'
 /**
- * What a card's «…» menu starts that changes what the item is part of: splitting a part off,
- * which opens its window, and converting, converting back to a task and moving out of the goal,
+ * What a card's «…» menu starts that changes what the item is part of: splitting a part off
+ * and moving it into a goal or a stage, which open their windows, and converting, converting back to a task and moving out of the goal,
  * each asked in place.
  */
-export type DividingAction = 'convert' | 'move-out' | 'split' | 'to-task'
+export type DividingAction = 'convert' | 'move-in' | 'move-out' | 'split' | 'to-task'
 type StateCategory = PlanningWorkflow['states'][number]['category']
 /** A state a closing write moves to: its key, and what `useStateName` names it by. */
 type ClosingState = NamedState & { key: string }
@@ -51,6 +51,9 @@ export interface InspectorClosing {
   list: (reason: string) => void
   start: (action: ClosingAction, state?: string) => void
 }
+
+/** The dividing actions with a window of their own; the rest ask in the band under the bar. */
+const WINDOWED: ReadonlySet<DividingAction> = new Set(['move-in', 'split'])
 
 const CLOSING: InjectionKey<InspectorClosing> = Symbol('inspector-closing')
 
@@ -119,7 +122,7 @@ export function provideInspectorClosing(host: ClosingHost): InspectorClosing {
     asking,
     dividing,
     inPlace: computed(
-      () => Boolean(asking.value) || (dividing.value !== null && dividing.value !== 'split'),
+      () => Boolean(asking.value) || (dividing.value !== null && !WINDOWED.has(dividing.value)),
     ),
     goal,
     host,

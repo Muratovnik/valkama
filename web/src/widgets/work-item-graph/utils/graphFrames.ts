@@ -98,11 +98,6 @@ type ProjectedEdge = Omit<RoutedEdge, 'points'>
 export interface FrameProjection {
   /** Every card drawn, in reading order. */
   cards: WorkItemBrief[]
-  /**
-   * What the field would draw were every frame open, its cards and its frames: what a fold
-   * can hide, whose place the key keeps.
-   */
-  drawable: { cards: string[]; frames: string[] }
   edges: ProjectedEdge[]
   /** The drawn frames, each after the frame it stands in, in reading order. */
   frames: ProjectedFrame[]
@@ -418,18 +413,10 @@ export function frameProjection(input: FrameProjectionInput): FrameProjection {
   const edges = drawnLines(input.links, endOf)
   // A chain's items are the chain alone: a link to work outside it is left out, not unread.
   const unread = chain ? [] : unreadSpaces(input.links, byId)
-  const unfolded = [...candidates.values()].filter((frame) =>
-    tree.lineage(frame.id).every((at) => candidates.has(at)),
-  )
-  const couldDraw = {
-    cards: unfolded.flatMap((frame) => frame.cards.map((item) => item.work_item_id)),
-    frames: unfolded.map((frame) => frame.id),
-  }
   const key = structureKey(input.showDone, frames, edges)
   return {
     frames,
     cards,
-    drawable: couldDraw,
     edges,
     key,
     unread,

@@ -7,9 +7,9 @@
  * last, so a frame of the stream that changes only those redraws the words and
  * leaves the places where they were.
  *
- * The canvas holds three rows: the key's strip, the flow, the controls' strip. The chrome
+ * The canvas holds two rows: the flow and the controls' strip. The chrome
  * is beside the flow rather than on it, so no node is ever drawn under it, however the
- * camera stands. The field is as tall as the middle row, and the row grows to the field's
+ * camera stands. The field is as tall as its row, and the row grows to the field's
  * floor (`GraphField`): with no floor a window about 360px tall left the field nothing and
  * cut the camera's strip, and a floor the row did not hold once ran the field over that
  * strip. The canvas grows round the row, and a window too short for it — a phone held on
@@ -27,7 +27,6 @@ import GraphEdge from '@/widgets/work-item-graph/components/GraphEdge.vue'
 import GraphEdgeLabels from '@/widgets/work-item-graph/components/GraphEdgeLabels.vue'
 import GraphEmptyState from '@/widgets/work-item-graph/components/GraphEmptyState.vue'
 import GraphField from '@/widgets/work-item-graph/components/GraphField.vue'
-import GraphFieldCorner from '@/widgets/work-item-graph/components/GraphFieldCorner.vue'
 import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
 import GraphFrameHeads from '@/widgets/work-item-graph/components/GraphFrameHeads.vue'
 import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutStatus.vue'
@@ -50,7 +49,6 @@ import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGra
 import { useGraphPanFocus } from '@/widgets/work-item-graph/composables/useGraphPanFocus.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
-import { useHeldHeight } from '@/widgets/work-item-graph/composables/useHeldHeight.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { FOUND_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type {
@@ -206,7 +204,6 @@ const isFramed = (node: PlacedNode) => frameById.value.has(node.frameId)
 const { inChain, isChainRoot, isRecessed, legend, nodeChainGroup, parentReference, referenceById } =
   useGraphNodeMarks({
     scopeRootId: () => props.scopeRootId,
-    drawable: () => projected.value?.drawable.cards ?? null,
     focusSet,
     items: () => props.items,
     members: () => props.chain?.members,
@@ -266,27 +263,23 @@ provideGraphLiveScale(flowId)
 provideGraphCameraRest(flowId)
 provideGraphLineCrowd(() => drawnField.value?.edges, inHand)
 
-/** The chain has closed members, so the key keeps the place «Done» comes and goes from. */
-const keepDone = computed(() => inChain.value && hiddenDone.value > 0)
-const { anyMoving, hasEdges, holds, keepEdges, keptHolds, keptSigns, moving, signs, workingIn } =
-  useGraphKey({
-    drawn: drawnField,
-    edges: () => props.edges,
-    farReachable: () => workFillsAt(minZoom.value),
-    inChain: () => inChain.value,
-    item: (id) => briefById.value.get(id),
-    live,
-    projected,
-    ready: () => readyIdSet.value,
-  })
-/** Whether the field has a key to draw: the bar offers it on a narrow workspace. */
+const { anyMoving, hasEdges, holds, moving, signs, workingIn } = useGraphKey({
+  drawn: drawnField,
+  farReachable: () => workFillsAt(minZoom.value),
+  inChain: () => inChain.value,
+  item: (id) => briefById.value.get(id),
+  live,
+  ready: () => readyIdSet.value,
+})
+/** Whether the field draws a mark to explain, or counts what the reader would not expect. */
 const keyed = computed(
   () =>
     legend.value.groups.length > 0 ||
     hasEdges.value ||
     anyMoving.value ||
     signs.value.length > 0 ||
-    keptHolds.value,
+    holds.value ||
+    includesOtherSpaces.value,
 )
 
 const chainChip = computed(() => props.chain ?? null)
@@ -308,8 +301,6 @@ useGraphPanFocus(canvas, flowId)
 useGraphLineJump({ field: canvas, flowId, placed, reveal })
 useGraphGroundTap(canvas)
 useGraphPanCapture(canvas)
-const strip = useTemplateRef<HTMLElement>('strip')
-const stripHold = useHeldHeight(strip, pending)
 
 const {
   focusNode,
@@ -420,27 +411,21 @@ function toggleFrame(frameId: string) {
       :branch="branchChip"
       :open-total="openTotal"
       :hidden-done="hiddenDone"
-      :includes-other-spaces="includesOtherSpaces"
       :ready-count="ready.length"
       :keyed="keyed"
       @update:show-done="changeShownWork"
       @exit-chain="emit('exit-chain')"
       @exit-branch="emit('exit-branch')"
     >
-      <template #legend>
+      <template #key>
         <GraphLegend
           :groups="legend.groups"
-          :kept="legend.kept"
           :names="legend.names"
           :has-edges="hasEdges"
-          :keep-done="keepDone"
-          :keep-edges="keepEdges"
           :holds="holds"
-          :kept-holds="keptHolds"
-          :kept-signs="keptSigns"
           :moving="anyMoving"
+          :shared="includesOtherSpaces"
           :signs="signs"
-          :unread="unread"
         />
       </template>
     </GraphBar>
@@ -464,33 +449,6 @@ function toggleFrame(frameId: string) {
       @pointerover="rememberGraphTarget"
       @focusin="rememberGraphTarget"
     >
-      <div
-        ref="strip"
-        class="graph-legend-place"
-        :style="stripHold"
-      >
-        <GraphLayoutStatus
-          :drawn="drawn"
-          :failed="failed"
-          :pending="pending"
-          @retry="retry"
-        />
-        <GraphFieldCorner
-          :groups="legend.groups"
-          :kept="legend.kept"
-          :names="legend.names"
-          :has-edges="hasEdges"
-          :keep-done="keepDone"
-          :keep-edges="keepEdges"
-          :holds="holds"
-          :kept-holds="keptHolds"
-          :kept-signs="keptSigns"
-          :ready-count="ready.length"
-          :moving="anyMoving"
-          :signs="signs"
-          :unread="unread"
-        />
-      </div>
       <GraphField
         :flow-id="flowId"
         :nodes="flowNodes"
@@ -566,7 +524,15 @@ function toggleFrame(frameId: string) {
         :overview="fitted && fitSmallText"
         @fit="fitWhole"
         @read-node="goToReadableNode"
-      />
+      >
+        <GraphLayoutStatus
+          :drawn="drawn"
+          :failed="failed"
+          :pending="pending"
+          :unread="unread"
+          @retry="retry"
+        />
+      </GraphControls>
       <GraphFrameHeads
         v-if="projected"
         :projection="projected"
@@ -594,35 +560,11 @@ function toggleFrame(frameId: string) {
 .graph-canvas {
   display: grid;
   flex: 1 1 auto;
-  grid-template-rows: auto minmax(min-content, 1fr) auto; /* As tall as the field's floor. */
+  grid-template-rows: minmax(min-content, 1fr) auto; /* As tall as the field's floor. */
   min-height: min-content;
   border: 1px solid var(--color-rule);
   background: var(--color-surface-recess);
   overflow: hidden;
   border-radius: var(--radius-card);
-}
-
-.graph-legend-place {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-
-  /* The key's row is one line tall whether or not it draws anything yet, so a
-     switch that brings the first link or state into it moves no node — and
-     neither does the layout's own status, which stands at its start. It stays as
-     tall as a pointer target, the height it had while it held a button, so the
-     field under it keeps the place and the size it had. */
-  min-height: var(--size-control-target);
-  padding: var(--space-2) var(--space-3);
-}
-
-/* The key moves into Graph options here. Leave the counter one line and
-   room for the inline Retry button, so the camera stays below the field
-   without scrolling away in a phone-wide workspace. */
-@container workspace (width <= 586px) {
-  .graph-legend-place {
-    min-height: var(--size-control-inline);
-    padding-block: 0;
-  }
 }
 </style>

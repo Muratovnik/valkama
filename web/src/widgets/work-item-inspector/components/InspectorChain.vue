@@ -10,9 +10,13 @@
  * of an item with children says where its chain can be read instead of leaving
  * the reader to wonder why there is none.
  *
+ * A task is read for its links, which stand over this section, so of its chain only the work
+ * further along is listed (`linked`), under a heading of its own and with nothing to count,
+ * draw or forecast; until there is some, the section is not there.
+ *
  * Contents is the work under the root, in a tree with counts by state (`ChainContents`).
  * With discoveries adds the work that grew from it, in the branch map and member groups.
- * A goal or stage opens on Contents and a task on With discoveries. The switch is offered
+ * A goal or stage opens on Contents. The switch is offered
  * where the two scopes contain different work.
  */
 import { computed, nextTick, ref } from 'vue'
@@ -35,12 +39,15 @@ import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
+import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   chain: WorkItemChain | null
   failed: boolean
+  /** The items a task's own links name, left out of its list; null for a goal or a stage. */
+  linked: ReadonlySet<string> | null
   loading: boolean
   /** The chain read reaches this item: it is in the primary store, not an attached one. */
   readable: boolean
@@ -68,7 +75,14 @@ const { held: firstHeld, word: firstWord } = useChainWait(props, area)
 /** The answer on screen is the root's contents, which stand even where nothing is inside. */
 const contents = computed(() => props.chain?.scope === 'tree')
 
+/** A task's chain past its own links. */
+const further = computed(() => {
+  const { chain, linked } = props
+  return chain && linked ? chain.members.filter((member) => !linked.has(member.work_item_id)) : []
+})
+
 const visible = computed(() => {
+  if (props.linked) return further.value.length > 0 || (props.failed && !firstHeld.value)
   if (!props.readable || firstHeld.value) return true
   return props.chain ? props.chain.total > 0 || contents.value : props.loading || props.failed
 })
@@ -95,7 +109,7 @@ const scopes = computed(() => [
  */
 const twoScopes = computed(() => {
   const root = props.chain?.root ?? props.lastRoot
-  if (!root) return false
+  if (!root || props.linked) return false
   const { chain, tree } = root.totals
   return tree !== chain && (tree > 0 || WORK_ITEM_TREE.isContainer(root))
 })
@@ -131,6 +145,7 @@ const lane = computed(() => {
 })
 const listed = computed(() => {
   const chain = props.chain
+  if (props.linked) return groupMembers(further.value)
   return !chain || lane.value === null
     ? groups.value
     : groupMembers(chain.members.filter((member) => laneOf(member) === lane.value))
@@ -157,49 +172,6 @@ async function chooseLane(key: string) {
   await nextTick()
   laneFilter.value?.scrollIntoView({ block: 'nearest' })
 }
-
-/**
- * The chain's main figures, each with its word: how much grew from this item, how
- * much of it is open, and how much of that the space would let someone take now.
- * How much is finished and where the open work stands, group by group, are the
- * map's key above it, so no group is named twice on one screen.
- *
- * The workable figure is the read model's rule — unheld, unblocked, in any state
- * work can start from, untriaged work included — so it may exceed the ready group, and
- * its note says why rather than reading as one more category.
- *
- * The total is said as what it is — the work under the root, the root itself
- * not counted — because the board's chain chip counts the root too and reads
- * one more for the same chain; an unlabelled 306 beside a 307 read as a fault.
- * It is the section's only count, so it is never one of two numbers for "the chain".
- */
-const stats = computed<{ key: string; label: string; value: number | null; note?: string }[]>(
-  () => {
-    const chain = props.chain
-    if (!chain) return []
-    const total = {
-      key: 'total',
-      label: t(contents.value ? 'workItem.chain.contents.total' : 'workItem.chain.stat.total'),
-      value: chain.total,
-    }
-    if (chain.open === 0)
-      return [total, { key: 'none', label: t('workItem.chain.stat.noneOpen'), value: null }]
-    const open = { key: 'open', label: t('workItem.chain.stat.open'), value: chain.open }
-    if (!chain.workable) return [total, open]
-    // With all the work in one state there is no other group for the figure to exceed.
-    const several = Object.values(groups.value ?? {}).filter((group) => group.length > 0).length > 1
-    return [
-      total,
-      open,
-      {
-        key: 'workable',
-        label: t('workItem.chain.stat.workable'),
-        value: chain.workable,
-        ...(several ? { note: t('workItem.chain.stat.workableNote') } : {}),
-      },
-    ]
-  },
-)
 
 const members = ref<InstanceType<typeof ChainMembers> | null>(null)
 const contentsRows = ref<InstanceType<typeof ChainContents> | null>(null)
@@ -230,6 +202,25 @@ async function reveal(reference: string) {
 }
 
 const { pace, verdict } = useChainForecast(() => props.chain)
+const moving = computed(
+  () =>
+    !props.linked &&
+    props.chain &&
+    props.chain.total > 0 &&
+    (verdict.value !== '' || props.chain.series.length > 1),
+)
+
+/** What the section lists, and how much of it: the work under the root, the root not counted. */
+const heading = computed(() => {
+  if (props.linked) return t('workItem.chain.further')
+  // The switch under it names the two scopes, so over them the heading names what they are of.
+  if (twoScopes.value) return t('workItem.chain.title')
+  return t(contents.value ? 'workItem.chain.scopeTree' : 'workItem.chain.scopeChain')
+})
+const counted = computed(() => {
+  if (firstHeld.value) return ''
+  return props.linked ? further.value.length || '' : (props.chain?.total ?? '')
+})
 
 const showBlockers = computed(
   () => lane.value === null && props.chain && WORK_ITEM_TREE.isContainer(props.chain.root),
@@ -247,33 +238,32 @@ defineExpose({ restore, reveal, view })
     :aria-busy="busy"
     :aria-label="t('workItem.chain.title')"
   >
-    <!-- No count here: the line under the map is the card's one number for the
-         chain and says what it counts, the work under the root. A bare 306 stood
-         beside the board's «Chain MAIN-1 · 307», which counts the root as well,
-         and in Contents scope it named a third population. -->
-    <div
-      v-if="twoScopes || (chain && !firstHeld)"
-      class="chain-actions"
+    <SectionHeader
+      :title="heading"
+      :count="counted"
     >
-      <SegmentedControl
-        v-if="twoScopes"
-        class="chain-scope"
-        size="compact"
-        :label="t('workItem.chain.scopeLabel')"
-        :model-value="scope"
-        :options="scopes"
-        @update:model-value="(next) => emit('scope', next)"
-      />
-      <VButton
-        v-if="chain && !firstHeld"
-        variant="ghost"
-        size="compact"
-        class="chain-graph"
-        @click="emit('graph', chain, lane)"
+      <template
+        v-if="chain && !firstHeld && !linked"
+        #actions="{ size }"
       >
-        {{ t('workItem.chain.showOnGraph') }}
-      </VButton>
-    </div>
+        <VButton
+          variant="text"
+          :size="size"
+          @click="emit('graph', chain, lane)"
+        >
+          {{ t('workItem.chain.showOnGraph') }}
+        </VButton>
+      </template>
+    </SectionHeader>
+    <SegmentedControl
+      v-if="twoScopes"
+      class="chain-scope"
+      size="compact"
+      :label="t('workItem.chain.scopeLabel')"
+      :model-value="scope"
+      :options="scopes"
+      @update:model-value="(next) => emit('scope', next)"
+    />
 
     <DataEmptyState
       v-if="!readable"
@@ -309,7 +299,7 @@ defineExpose({ restore, reveal, view })
       class="chain-body"
     >
       <ChainBranchMap
-        v-if="!contents"
+        v-if="!contents && !linked"
         :chain="chain"
         :filter="lane"
         :labels="labels"
@@ -317,46 +307,11 @@ defineExpose({ restore, reveal, view })
         @open="(reference) => emit('open', reference)"
       />
 
-      <div
-        v-if="chain.total > 0"
-        class="chain-summary"
-      >
-        <p class="chain-summary-line">
-          <span
-            v-for="stat in stats"
-            :key="stat.key"
-            class="chain-stat"
-            >{{ stat.label }}
-            <span
-              v-if="stat.value !== null"
-              class="chain-stat-value"
-              >{{ stat.value }}</span
-            >
-            <span
-              v-if="stat.note"
-              class="chain-stat-note"
-              >{{ stat.note }}</span
-            ></span
-          >
-        </p>
-        <ChainBlockers
-          v-if="showBlockers"
-          :chain="chain"
-          @open="(reference) => emit('open', reference)"
-        />
-        <p
-          v-if="verdict"
-          class="chain-forecast"
-        >
-          {{ verdict }}
-        </p>
-        <ChainDetails
-          v-if="lane === null"
-          v-model:open="detailsOpen"
-          :pace="pace"
-          :series="chain.series"
-        />
-      </div>
+      <ChainBlockers
+        v-if="showBlockers"
+        :chain="chain"
+        @open="(reference) => emit('open', reference)"
+      />
 
       <ChainContents
         v-if="contents"
@@ -395,13 +350,25 @@ defineExpose({ restore, reveal, view })
         @open="(reference) => emit('open', reference)"
       />
 
-      <!-- The history is the whole chain's; under a narrowed list it follows the list. -->
-      <ChainDetails
-        v-if="lane !== null"
-        v-model:open="detailsOpen"
-        :pace="pace"
-        :series="chain.series"
-      />
+      <!-- Where it is heading and how it got here, the whole chain's: after the work itself,
+           which is what the section is opened for. -->
+      <div
+        v-if="moving"
+        class="chain-history"
+      >
+        <p
+          v-if="verdict"
+          class="chain-forecast"
+        >
+          {{ verdict }}
+        </p>
+        <ChainDetails
+          v-if="chain.series.length > 1"
+          v-model:open="detailsOpen"
+          :pace="pace"
+          :series="chain.series"
+        />
+      </div>
     </div>
   </section>
 </template>
@@ -413,23 +380,8 @@ defineExpose({ restore, reveal, view })
   min-width: 0;
 }
 
-/* The section's actions, the size a section heading gives its own, on the line a heading
-   would take. */
-.chain-graph {
-  margin-inline-start: auto;
-}
-
-.chain-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-}
-
-@container drawer (width < 520px) {
-  .chain-graph {
-    --space-compact-button-inset: var(--space-2);
-  }
+.chain-scope {
+  justify-self: start;
 }
 
 /* Three parts, the map, its figures and the list, stand further apart than the rows inside
@@ -440,36 +392,9 @@ defineExpose({ restore, reveal, view })
   min-width: 0;
 }
 
-.chain-summary {
+.chain-history {
   display: grid;
   gap: var(--space-1);
-}
-
-/* Figures with their words, a row that wraps between them and never inside one.
-   The figure is what the row is read for, so it takes the ink and the word does not. */
-.chain-summary-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  font-variant-numeric: tabular-nums;
-}
-
-.chain-stat {
-  display: inline-flex;
-  gap: var(--space-1);
-  white-space: nowrap;
-}
-
-.chain-stat-value {
-  color: var(--color-text);
-  font-weight: 500;
-}
-
-.chain-stat-note {
-  color: var(--color-text-tertiary);
 }
 
 /* Whether and when the open part closes is what the line above it is read

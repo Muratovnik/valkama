@@ -148,20 +148,24 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
         paired
       />
     </p>
+  </div>
+  <p
+    v-if="timeline || visibleSession?.mcp?.writes"
+    class="session-links"
+  >
     <ScreenLink
       v-if="timeline"
-      class="session-timeline"
       :href="timeline"
       >{{ t('workItem.usage.sessionTimeline') }}</ScreenLink
     >
-  </div>
-  <McpUsageNote
-    v-if="visibleSession?.mcp?.writes"
-    scope="session"
-    :counts="visibleSession.mcp"
-    :measured="saysAnything({ ...visibleSession, seconds: visibleSession.agent_seconds })"
-    :value="visibleSession.session_id"
-  />
+    <McpUsageNote
+      v-if="visibleSession?.mcp?.writes"
+      scope="session"
+      :counts="visibleSession.mcp"
+      :measured="saysAnything({ ...visibleSession, seconds: visibleSession.agent_seconds })"
+      :value="visibleSession.session_id"
+    />
+  </p>
 </template>
 
 <style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
@@ -203,9 +207,14 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
   color: var(--color-text-tertiary);
 }
 
-.session-timeline {
+.session-links {
+  display: flex;
+  flex-wrap: wrap;
   grid-column: 1 / -1;
-  justify-self: start;
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  margin: 0;
+  font: var(--font-detail);
 }
 
 @container drawer (width < 560px) {

@@ -44,7 +44,7 @@ export function useGoalSpendWords() {
   const { n, t } = useI18n()
 
   const compact = (value: number) => n(value, 'compact')
-  const { span, preciseSpan, needsPrecision } = useUsageSpan()
+  const { span, preciseSpan } = useUsageSpan()
 
   /** A quantity beside a duration needs its own unit, even below a shared heading. */
   function tokenAmount(anew: number, exact = false): string {
@@ -54,30 +54,20 @@ export function useGoalSpendWords() {
   }
 
   /** Time and tokens of a spend, joined; empty where nothing was counted. */
-  function amount(
-    seconds: number,
-    tokens: UsageTokens,
-    exactTokens: boolean,
-    exactTime: boolean,
-  ): string {
+  function amount({ agent_seconds: seconds, tokens }: GoalSpent, exact = false): string {
     const anew = tokensAnew(tokens) ?? 0
-    const formatTime = exactTime ? preciseSpan : span
+    const formatTime = exact ? preciseSpan : span
     const time = seconds > 0 ? formatTime(seconds) : ''
-    return anew ? [time, tokenAmount(anew, exactTokens)].filter(Boolean).join(PARTS) : time
+    return anew ? [time, tokenAmount(anew, exact)].filter(Boolean).join(PARTS) : time
   }
 
   /**
    * What a goal spent. `measured` is false where no usage was ever counted to a card, which the
    * Volumes read says; a read that does not say it counts on the goal's own `partly_measured`.
    */
-  function spent(
-    line: GoalSpent,
-    measured: boolean,
-    exactTokens: boolean,
-    exactTime: boolean,
-  ): Figure {
+  function spent(line: GoalSpent, measured: boolean): Figure {
     if (!measured) return { text: UNKNOWN, hint: t('volumes.goals.neverMeasured') }
-    const said = amount(line.agent_seconds, line.tokens, exactTokens, exactTime)
+    const said = amount(line)
     const partly = line.partly_measured
     if (!said && partly > 0) return { text: UNKNOWN, hint: t('volumes.goals.spentUnknown') }
     if (!said) return { text: t('volumes.goals.noSpend'), hint: '' }
@@ -86,34 +76,36 @@ export function useGoalSpendWords() {
     return { text: said, hint: '' }
   }
 
-  /** Fixed columns and collapsible summaries compare the same unrounded measures. */
+  /**
+   * The two spends side by side, each in the one form every amount has. Where they read the same
+   * and are not, the difference is too small for that form, and the second says itself exactly in
+   * its hint instead of both changing how they are written.
+   */
   function comparison(
     { spent: base, spent_with_cancelled: all }: GoalTotals,
     measured = true,
-    elapsed = 0,
-  ) {
-    const baseTokens = tokensAnew(base.tokens)
-    const allTokens = tokensAnew(all.tokens)
-    const exactTokens =
-      baseTokens !== null &&
-      allTokens !== null &&
-      baseTokens !== allTokens &&
-      compact(baseTokens) === compact(allTokens)
-    const timeChanged = base.agent_seconds !== all.agent_seconds
-    const exactTime =
-      needsPrecision(base.agent_seconds, all.agent_seconds) ||
-      needsPrecision(elapsed, all.agent_seconds)
+  ): { all: Figure; base: Figure; changed: boolean } {
+    const own = spent(base, measured)
+    const whole = spent(all, measured)
+    const changed = own.text !== whole.text
+    const hidden = !changed && measured && amount(base, true) !== amount(all, true)
     return {
-      base: spent(base, measured, exactTokens, exactTime),
-      all: spent(all, measured, exactTokens, exactTime),
-      changed:
-        timeChanged || base.partly_measured !== all.partly_measured || baseTokens !== allTokens,
+      base: own,
+      all: hidden
+        ? {
+            text: whole.text,
+            hint: [whole.hint, t('volumes.goals.exactly', { amount: amount(all, true) })]
+              .filter(Boolean)
+              .join(' '),
+          }
+        : whole,
+      changed,
     }
   }
 
-  /** A second figure adds information only if cancelled work changed a measure or its coverage. */
-  function summary(goal: GoalTotals, elapsed = 0) {
-    const { base, all, changed } = comparison(goal, true, elapsed)
+  /** A second figure adds information only if cancelled work changed what the first one says. */
+  function summary(goal: GoalTotals) {
+    const { base, all, changed } = comparison(goal)
     const figures = [{ key: 'spent', label: t('volumes.goals.spent'), figure: base }]
     if (changed) {
       figures.push({

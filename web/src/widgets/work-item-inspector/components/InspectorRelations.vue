@@ -1,21 +1,26 @@
 <script setup lang="ts">
+/**
+ * What an item stands in relation to, each other item once: the direct links by relation, then
+ * the work further along the chain (the slot, `InspectorChain`), which leaves out what the links
+ * already name. A goal or a stage is read for the work inside it, so there the chain comes first.
+ *
+ * How the whole of it hangs together is the board's graph to draw, one press away.
+ */
 import { computed, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorEvidence from '@/widgets/work-item-inspector/components/InspectorEvidence.vue'
 import InspectorMovedConditions from '@/widgets/work-item-inspector/components/InspectorMovedConditions.vue'
-import InspectorParentDialog from '@/widgets/work-item-inspector/components/InspectorParentDialog.vue'
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
-import RelationMap from '@/widgets/work-item-inspector/components/RelationMap.vue'
 import RelationTarget from '@/widgets/work-item-inspector/components/RelationTarget.vue'
 
 import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
+import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import { linkWorkItems, planningRefusal } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -30,13 +35,13 @@ const props = defineProps<{
   item: WorkItem
   writable: boolean
   chain?: WorkItemChain | null
-  parentSpace?: PlanningSpaceRef
   space?: string
   suspended?: boolean
   /** Reads the card again after a change, done once what it shows is the change. */
   reread: () => Promise<unknown>
 }>()
 const emit = defineEmits<{
+  graph: [chain: WorkItemChain]
   open: [reference: string]
 }>()
 /** The groups the reader opened or folded, by key; a group not named keeps its first state. */
@@ -51,11 +56,14 @@ function linkState(link: Link): string {
   return stateName({ name: link.state_name ?? '', category: link.state_category ?? undefined })
 }
 
-const moving = ref(false)
+const container = computed(() => WORK_ITEM_TREE.isContainer(props.item))
+/** The chain a task's graph is opened on; a goal's own section offers it over its contents. */
+const graphed = computed(() =>
+  !container.value && props.chain && props.chain.total > 0 ? props.chain : null,
+)
 const pickerOpen = ref(false)
-// Keep the submission with this card, but never leave its dialog or search open over another tab.
+// Never leave the search open over another tab.
 function hideDialogs() {
-  moving.value = false
   pickerOpen.value = false
 }
 onDeactivated(hideDialogs)
@@ -172,23 +180,25 @@ async function remove(link: Link) {
     class="relations"
     data-focus-return-section
   >
-    <RelationMap
-      v-model:opened="opened"
-      :item="item"
-      :chain="chain"
-      @open="emit('open', $event)"
-    />
-    <slot />
+    <slot v-if="container" />
     <section class="relation-section">
       <SectionHeader
         :title="t('workItem.links')"
         :count="linkCount || ''"
       >
         <template
-          v-if="writable"
+          v-if="writable || graphed"
           #actions="{ size }"
         >
           <VButton
+            v-if="graphed"
+            variant="text"
+            :size="size"
+            @click="emit('graph', graphed)"
+            >{{ t('workItem.chain.showOnGraph') }}</VButton
+          >
+          <VButton
+            v-if="writable"
             v-tooltip.name="t('workItem.related.add')"
             variant="ghost"
             :size="size"
@@ -201,24 +211,6 @@ async function remove(link: Link) {
           </VButton>
         </template>
       </SectionHeader>
-      <div v-if="writable && parentSpace">
-        <VButton
-          variant="ghost"
-          size="inline"
-          :disabled="busy"
-          @click="moving = true"
-        >
-          {{ t('workItem.parentEdit.action') }}
-        </VButton>
-        <InspectorParentDialog
-          v-if="moving"
-          :key="item.reference"
-          :item="item"
-          :space="parentSpace"
-          :reread="reread"
-          @close="moving = false"
-        />
-      </div>
       <p
         v-if="error"
         class="relation-error"
@@ -310,6 +302,8 @@ async function remove(link: Link) {
         @open="emit('open', $event)"
       />
     </section>
+
+    <slot v-if="!container" />
 
     <InspectorMovedConditions
       :item="item"

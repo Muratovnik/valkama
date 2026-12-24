@@ -182,14 +182,14 @@ const {
   },
 )
 
+const ownDays = () => filter.value.closed?.period === 'custom'
 /** A value of the search's menu. Days of the reader's own are set in the panel, which opens. */
 async function pick(...args: Parameters<typeof work.pick>) {
-  const custom = () => filter.value.closed?.period === 'custom'
-  const was = custom()
+  const was = ownDays()
   work.pick(...args)
   // The host keeps the filter in the address, and hands it back a turn later.
   await nextTick()
-  if (!was && custom()) panelOpen.value = true
+  if (!was && ownDays()) panelOpen.value = true
 }
 defineExpose({ focusField, panelOpen })
 </script>
@@ -314,8 +314,8 @@ defineExpose({ focusField, panelOpen })
         size="compact"
         variant="ghost"
         class="workspace-reveal"
-        reach
         :aria-description="t('workItem.revealFirst')"
+        reach
         data-hint-jump
         @click="emit('reveal')"
       >

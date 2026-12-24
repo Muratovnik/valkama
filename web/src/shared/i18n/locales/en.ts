@@ -244,7 +244,7 @@ export const en = {
       quiet: 'silent for over a day',
     },
     ...graphZoomMessages.en,
-    options: 'Graph options and key',
+    key: 'Marks on the graph',
     chainChip: '{scope} · {reference} · {count}',
     returnView: 'Back to {view}',
     returnFilter: 'Restore filter · {view}',

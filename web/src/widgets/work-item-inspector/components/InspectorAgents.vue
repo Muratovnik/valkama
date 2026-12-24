@@ -338,7 +338,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 .agents {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3) var(--size-column-gutter);
+  gap: var(--space-section-part) var(--size-column-gutter);
   min-width: 0;
 
   > * {
@@ -347,13 +347,9 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   }
 }
 
-/* Separate sessions without interrupting the rows of agents within one session. */
-.agent-group + .agent-group {
-  margin-block-start: var(--space-3);
-
-  &:has(.session-summary) {
-    margin-block-start: var(--space-9);
-  }
+/* A session with its figures is a section of the tab, a section's room from what stands over it. */
+.agent-group:has(.session-summary) {
+  margin-block-start: calc(var(--space-section) - var(--space-section-part));
 }
 
 /* Use one set of column widths through the session, run and totals rows. */
@@ -393,7 +389,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 }
 
 .agent-share {
-  margin: 0;
+  margin: var(--space-3) 0 0;
   color: var(--color-text-muted);
   font: var(--font-name);
 }

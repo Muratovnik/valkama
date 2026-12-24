@@ -20,6 +20,11 @@
   gap: var(--space-heading-content);
 }
 
+.checklist-checked {
+  color: var(--color-text-tertiary);
+  font: var(--font-detail);
+}
+
 .next-step {
   display: grid;
   gap: var(--space-1);
@@ -109,45 +114,19 @@
     cursor: pointer;
   }
 
+  /* The mark says it is done; the words stay to be read, without a line through them. */
   &.done {
     color: var(--color-text-muted);
-    text-decoration: line-through;
   }
 }
 
-/* The holder sits under the step's own text, so a name never competes with the
-   step it belongs to. */
-
-/* Who did it and what stands behind it, on one line where the row holds both; on a phone the
-   evidence goes to the next. */
-.step-said {
-  display: flex;
-  flex-wrap: wrap;
+/* Who did it and what stands behind it, under the step's own text, so a name never competes
+   with the step it belongs to. */
+.step-below {
   grid-column: 2;
-  gap: 0 var(--space-3);
-  align-items: center;
-  min-width: 0;
   min-height: var(--size-control-inline);
   padding-bottom: var(--space-1);
-  margin-top: calc(-1 * var(--space-2));
-  color: var(--color-text-tertiary);
-  font: var(--font-detail);
 }
-
-/* A line of one height whether the holder can be pressed or not, so a list of steps keeps
-   its rhythm; what it says beside the holder is never cut, and the holder gives way. */
-.step-holder {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  font: var(--font-detail);
-  white-space: nowrap;
-}
-
-/* The dot stands as far from the words before it as the holder's words stand after it,
-   which is the inset of the holder's own control: the dot was a character of the phrase,
-   a word's space from «завершил» and twelve pixels from the name, the flex gap and that
-   inset added together. As in the identity line, it is room on both sides of a dot. */
 
 /* A step its former holder marked: the holder's lease lapsed, so the mark waits for a fresh
    one before review or a close. It reads under the holder's line, in the hue of a decision
@@ -158,11 +137,6 @@
   color: var(--color-warning);
   font: var(--font-detail);
   font-weight: 500;
-}
-
-.step-holder-dot {
-  flex: none;
-  margin-inline-start: var(--space-2);
 }
 
 /* Confirming the mark ticks the step again as the reader's own, under the mark it answers. */

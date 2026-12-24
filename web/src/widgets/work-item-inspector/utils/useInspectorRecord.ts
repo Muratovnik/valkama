@@ -1,4 +1,4 @@
-import { computed, inject, provide, ref, watch } from 'vue'
+import { computed, inject, onScopeDispose, provide, ref, watch } from 'vue'
 import type { ComputedRef, InjectionKey } from 'vue'
 
 import { saysAnything } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
@@ -31,6 +31,9 @@ export interface InspectorUsage {
   reference: () => string
 }
 
+/** How long a card is read before the one after it is read ahead: past a reader leafing on. */
+const AHEAD_AFTER_MS = 300
+
 const USAGE: InjectionKey<InspectorUsage> = Symbol('inspector-usage')
 
 /**
@@ -49,6 +52,9 @@ const USAGE: InjectionKey<InspectorUsage> = Symbol('inspector-usage')
  * What the numbers go to reads them from here, so each stands in the section it belongs to and
  * the card passes none of them through.
  *
+ * A card opened from a list reads the next of that list ahead once it stands, so going on to it
+ * puts the new card where this one was.
+ *
  * News of an agent reads the record again, and nothing else: it is no reason to take a refused
  * write's reason away, which the card's own load does.
  */
@@ -61,6 +67,7 @@ export function useInspectorRecord(
     readonly writable: boolean
     readonly agentsToken?: number
     readonly kind?: string
+    readonly neighbours?: { readonly next: string | null } | null
   },
   failureReason: (failure: TypedFailure) => string,
 ) {
@@ -104,7 +111,19 @@ export function useInspectorRecord(
       await Promise.all([read.settled(), runs.settled()])
     },
   )
+  recordKind.value = resource.item.value?.kind ?? null
   watch(agentsToken, () => void resource.load())
+  let ahead: ReturnType<typeof setTimeout> | undefined
+  const stop = () => clearTimeout(ahead)
+  watch(
+    () => (resource.item.value ? props.neighbours?.next : null),
+    (next) => {
+      stop()
+      if (next) ahead = setTimeout(() => void resource.ahead(next), AHEAD_AFTER_MS)
+    },
+    { immediate: true },
+  )
+  onScopeDispose(stop)
   // A goal has a timeline even before its first measured run.
   const hasUsage = computed(() => {
     const data = read.usage.value

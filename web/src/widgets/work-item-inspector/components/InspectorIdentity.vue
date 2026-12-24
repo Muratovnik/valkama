@@ -152,23 +152,6 @@ useResizeObserver(line, () => void fit())
         :copy-reference="copyReference"
       />
     </span>
-    <span
-      v-if="timing && dateShown"
-      ref="dateLabel"
-      class="identity-fact identity-timing"
-    >
-      <WorkItemTiming
-        :timing="timing"
-        :updated-at="item?.updated_at"
-        standalone
-      />
-    </span>
-    <span
-      v-else-if="updated && dateShown"
-      ref="dateLabel"
-      class="identity-fact identity-updated trimmed-word"
-      >{{ t('workItem.head.updated', { date: updated }) }}</span
-    >
     <button
       v-if="sourceLink && anchorShown"
       v-tooltip.name="sourceLink.title"
@@ -188,6 +171,23 @@ useResizeObserver(line, () => void fit())
       :failed="copyFailed"
       :words="noteWords"
     />
+    <span
+      v-if="timing && dateShown"
+      ref="dateLabel"
+      class="identity-date"
+    >
+      <WorkItemTiming
+        :timing="timing"
+        :updated-at="item?.updated_at"
+        standalone
+      />
+    </span>
+    <span
+      v-else-if="updated && dateShown"
+      ref="dateLabel"
+      class="identity-date identity-updated trimmed-word"
+      >{{ t('workItem.head.updated', { date: updated }) }}</span
+    >
   </div>
 </template>
 
@@ -212,8 +212,10 @@ useResizeObserver(line, () => void fit())
   align-items: center;
 }
 
-.identity-updated {
-  display: block;
+/* When something last happened is read apart from what the item is: quiet, at the line's end. */
+.identity-date {
+  flex: none;
+  margin-inline-start: auto;
 }
 
 .identity-fact + .identity-fact::before {

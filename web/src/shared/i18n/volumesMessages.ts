@@ -47,9 +47,8 @@ export const volumesMessages = {
     },
     numbers: {
       previous: 'Previous snapshot',
-      current: 'Current snapshot',
-      timeInState: 'Longest time in current state',
-      questionAge: 'Oldest unanswered question',
+      current: 'Now',
+      upTo: 'up to {age}',
       period: 'Closed · {range}',
       waiting: 'Waiting for me',
       waitingSessions: 'sessions waiting in their client: {n}',
@@ -57,8 +56,8 @@ export const volumesMessages = {
       newMeans:
         'New ones have not been reviewed in triage yet. The rest were reviewed and left, or wait for an answer to a question or about their goal',
       commits: 'Commits on no card',
-      oldestCard: 'oldest {age}',
-      oldestQuestion: 'oldest {age}',
+      oldestCard: 'longest in this state {age}',
+      oldestQuestion: 'oldest question {age}',
       parts: '{tasks} tasks, {goals} goals, {stages} stages',
       openBoard: 'Open on the board',
       openList: 'Open in the list',
@@ -78,6 +77,7 @@ export const volumesMessages = {
       baseline: 'At acceptance',
       spent: 'Spent',
       spentAll: 'Including cancelled',
+      exactly: 'Exactly: {amount}.',
       measures:
         'Spend covers agent time, new tokens and their estimated API cost over the goal’s lifetime. “Spent” leaves out cancelled tasks; “Including cancelled” is the total the goal’s card and Analytics show. “Left” uses historical completed tasks.',
       tokensUnit: '{value} token | {value} tokens',
@@ -234,9 +234,8 @@ export const volumesMessages = {
     },
     numbers: {
       previous: 'Предыдущий срез',
-      current: 'Срез на сейчас',
-      timeInState: 'Дольше всего в текущем статусе',
-      questionAge: 'Самый давний вопрос без ответа',
+      current: 'Сейчас',
+      upTo: 'до {age}',
       period: 'Закрыто · {range}',
       waiting: 'Ждут меня',
       waitingSessions: 'сессий ждёт в своём клиенте: {n}',
@@ -244,8 +243,8 @@ export const volumesMessages = {
       newMeans:
         'Новые ещё не смотрели при разборе. Остальные просмотрены и оставлены либо ждут ответа на вопрос или решения о своей цели',
       commits: 'Коммиты без карточки',
-      oldestCard: 'старшей {age}',
-      oldestQuestion: 'старшему {age}',
+      oldestCard: 'дольше всех в этом состоянии {age}',
+      oldestQuestion: 'самому давнему вопросу {age}',
       parts: 'задач {tasks}, целей {goals}, этапов {stages}',
       openBoard: 'Открыть на доске',
       openList: 'Открыть в списке',
@@ -266,6 +265,7 @@ export const volumesMessages = {
       baseline: 'При принятии',
       spent: 'Потрачено',
       spentAll: 'С отменёнными',
+      exactly: 'Точно: {amount}.',
       measures:
         'Расход за весь срок цели — время агентов, новые токены и оценка их цены по API. «Потрачено» не считает отменённые задачи, «С отменёнными» — итог, как в карточке цели и в «Аналитике». Оценка остатка опирается на ранее выполненные задачи.',
       tokensUnit: '{value} токен | {value} токена | {value} токенов',

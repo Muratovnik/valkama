@@ -8,8 +8,8 @@ import FilterGroup from '@/shared/ui/FilterGroup.vue'
 
 defineProps<{
   name: string
-  search: string | undefined
   pressHint: ((row: WorkFilterRow) => string | undefined) | undefined
+  search: string | undefined
   values: () => { rows: readonly WorkFilterRow[]; choices?: readonly FacetChoice[] }
 }>()
 const emit = defineEmits<{ choose: [key: string]; pick: [key: string] }>()

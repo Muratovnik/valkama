@@ -281,7 +281,12 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
           >
             <slot name="title">{{ title }}</slot>
           </h2>
-          <slot name="title-actions" />
+          <div
+            v-if="$slots['title-actions']"
+            class="drawer-frame-title-actions"
+          >
+            <slot name="title-actions" />
+          </div>
         </div>
         <div
           v-if="$slots.facts"
@@ -542,6 +547,15 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   font: var(--font-title);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+
+/* A button here stands over the ones of the sections under it and under the bar's, so it is as
+   wide as they are; the title's first line keeps its place, whatever the button's height. */
+.drawer-frame-title-actions {
+  display: flex;
+  flex: none;
+  margin-block: calc(0.5lh - var(--size-control-height) / 2);
+  font: var(--font-title);
 }
 
 .drawer-frame-facts {

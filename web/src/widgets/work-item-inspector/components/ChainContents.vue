@@ -6,13 +6,13 @@
  * The counts are the chain read's own, in scope `tree`: work in a state by its category, and
  * the goals and stages under it that derive a state of their own by what they derive, on a
  * line of their own, since «In progress» is said by both and one line would say it twice.
- * Then its tasks by project, a task of several projects in each, so that line adds up to no
- * total. Nothing is counted here.
+ * Then its tasks by project where there are several, a task of several projects in each, so that
+ * line adds up to no total. Nothing is counted here.
  *
  * The rows are the tree of rows' (`treeRows`, `TreeRowLead`, `useListKeys`), the list's own
  * parts: one Tab stop, ↑ ↓ through the rows, → opens a folded row, ← folds an open one or goes
  * to its parent, and Enter or a press anywhere on a row opens its card. A row says its
- * reference and title, where it stands, and who holds it while it is open.
+ * reference and title, where it stands, and which client is at work on it, as the list's rows do.
  *
  * Each row carries `data-id` and `data-reference`, and each count `data-count`: the state it
  * counts, or the project, `none` for no project.
@@ -22,14 +22,12 @@ import { useI18n } from 'vue-i18n'
 
 import { useContentsTree } from '@/widgets/work-item-inspector/utils/useContentsTree.ts'
 
+import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
-import type { ChainMember, WorkItemChain } from '@/shared/api/planningChainApi.ts'
+import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { CONTAINER_STATES, STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
-import { useSessionNames } from '@/shared/lib/sessionNames.ts'
-import { standingOf } from '@/shared/lib/standing.ts'
 import { treeGridAttrs, treeRowAttrs } from '@/shared/lib/treeRows.ts'
-import { useStandingName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -44,14 +42,16 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [reference: string] }>()
 
 const { t } = useI18n()
-const { holderName } = useSessionNames()
-const standingName = useStandingName()
 
 const tree = useContentsTree(
   () => props.chain.members,
   () => props.space,
 )
 const rows = computed(() => tree.rows.value)
+/** Whether any row opens onto others: a flat list keeps no room for the folds. */
+const nested = computed(() => rows.value.some((row) => row.expanded !== null))
+/** Where the work stands and the client at work on it, as a row of the list says both. */
+const STANDING = ['state', 'holder'] as const
 
 /** The categories the work stands in, in the model's order, each with how much stands there. */
 const byCategory = computed(() =>
@@ -104,9 +104,6 @@ const keys = useListKeys(
 const tabStop = (id: string) => keys.tabStop(id)
 const toggle = (id: string) => keys.toggle(id)
 
-/** Who holds an open member; finished work names nobody, as the chain's list does. */
-const holder = (member: ChainMember) =>
-  member.open && member.claim_ref ? holderName(member.claim_ref) : ''
 const nameOf = (id: string, part: string) => `contents-${id}-${part}`
 
 /** The row of a member, where it is shown, focused by Back; null where a fold hides it. */
@@ -145,7 +142,7 @@ defineExpose({ reveal })
       </span>
     </p>
     <p
-      v-if="byProject.length > 0"
+      v-if="byProject.length > 1"
       class="contents-counts"
       data-counts="project"
     >
@@ -181,13 +178,11 @@ defineExpose({ reveal })
         <colgroup>
           <col class="contents-col-work" />
           <col class="contents-col-state" />
-          <col class="contents-col-holder" />
         </colgroup>
         <thead class="visually-hidden">
           <tr>
             <th scope="col">{{ t('workItem.chain.contents.work') }}</th>
             <th scope="col">{{ t('workItem.chain.contents.state') }}</th>
-            <th scope="col">{{ t('workItem.chain.contents.holder') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -207,6 +202,7 @@ defineExpose({ reveal })
             >
               <span class="contents-work-line">
                 <TreeRowLead
+                  v-if="nested"
                   :depth="row.depth"
                   :expanded="row.expanded"
                   :name="row.item.reference"
@@ -229,22 +225,12 @@ defineExpose({ reveal })
               class="contents-cell contents-state"
               tabindex="-1"
             >
-              <SemanticState
-                dimension="work-item-state"
-                :state="standingOf(row.item)"
-                :label="standingName(row.item)"
+              <FacetMarks
+                surface="list"
+                :item="row.item"
+                :facets="STANDING"
+                :tabbable="false"
               />
-            </td>
-            <td
-              class="contents-cell contents-holder"
-              tabindex="-1"
-            >
-              <span
-                v-if="holder(row.item)"
-                v-tooltip.clipped="holder(row.item)"
-                class="contents-holder-name one-line"
-                >{{ holder(row.item) }}</span
-              >
             </td>
           </tr>
         </tbody>
@@ -293,8 +279,10 @@ defineExpose({ reveal })
   font-weight: 500;
 }
 
+/* A row's words stand on the section's edges and its fill's inset outside them. */
 .contents-table {
-  width: 100%;
+  width: calc(100% + 2 * var(--space-fill-inset));
+  margin-inline: calc(-1 * var(--space-fill-inset));
   table-layout: fixed;
   border-collapse: collapse;
 }
@@ -317,7 +305,7 @@ defineExpose({ reveal })
 .contents-cell {
   vertical-align: middle;
   min-height: var(--size-control-inline);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-fill-inset);
 
   &:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
@@ -326,7 +314,7 @@ defineExpose({ reveal })
 }
 
 .contents-col-work {
-  width: 54%;
+  width: 74%;
 }
 
 .contents-work-line {
@@ -350,37 +338,13 @@ defineExpose({ reveal })
   width: 26%;
 }
 
-.contents-col-holder {
-  width: 20%;
-}
-
-/* The holder's name is cut at its column's edge, whole in its hint. */
-.contents-holder-name {
-  display: block;
-}
-
-.contents-holder {
-  color: var(--color-text-tertiary);
-  font: var(--font-detail);
-}
-
-/* At a phone's width the holder gives way, as the chain's list lets it go, and the card
-   names it. */
 @container chain-contents (width < 480px) {
   .contents-col-work {
-    width: 64%;
+    width: 62%;
   }
 
   .contents-col-state {
-    width: 36%;
-  }
-
-  .contents-col-holder {
-    width: 0;
-  }
-
-  .contents-holder {
-    display: none;
+    width: 38%;
   }
 }
 </style>

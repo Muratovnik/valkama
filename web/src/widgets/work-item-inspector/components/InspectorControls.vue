@@ -16,6 +16,8 @@ defineProps<{
   menu: boolean
   reference: string
   takeover: MenuEntry | null
+  /** The item is being read: «…» keeps its place, with nothing to choose yet. */
+  waiting: boolean
   brief?: boolean
 }>()
 const emit = defineEmits<{ back: []; brief: [] }>()
@@ -27,8 +29,9 @@ const emit = defineEmits<{ back: []; brief: [] }>()
     @back="emit('back')"
   />
   <InspectorMenu
-    v-if="menu || brief"
+    v-if="menu || brief || waiting"
     :brief="brief"
+    :waiting="waiting"
     :read-only="!menu"
     :reference="reference"
     :takeover="takeover"

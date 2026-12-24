@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The current inventory and the work closed in the selected period have separate headings.
- * The snapshot heading explains the short ages present below it, once for each kind of wait.
+ * An age under a number is how long its oldest card or question has waited, and its hint says so.
  *
  * «Не разобрано» says under its figure how many of its cards are new, those no triage review has
  * marked, and its hint what the word means, in the words of the Work bar (`useWorkBarLine`).
@@ -99,7 +99,7 @@ const counted = computed<VolumesNumber[]>(() => {
       key: row.category,
       label: t(`workItem.category.${row.category}`),
       figure: n(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
-      under: [fresh, age].filter(Boolean).join(' · '),
+      under: [fresh, age && t('volumes.numbers.upTo', { age })].filter(Boolean).join(' · '),
       hint: [
         parts,
         fresh && t('volumes.numbers.newMeans'),
@@ -121,7 +121,7 @@ const counted = computed<VolumesNumber[]>(() => {
       key: 'waiting',
       label: t('volumes.numbers.waiting'),
       figure: n(waiting.count),
-      under: waitingAge,
+      under: waitingAge && t('volumes.numbers.upTo', { age: waitingAge }),
       hint: [
         waiting.sessions > 0 && t('volumes.numbers.waitingSessions', { n: n(waiting.sessions) }),
         waitingAge && t('volumes.numbers.oldestQuestion', { age: waitingAge }),
@@ -163,35 +163,18 @@ const numbers = computed(() =>
     expanded: number.target.kind === 'commits' ? props.commitsOpen : undefined,
   })),
 )
-const snapshotLabel = computed(() =>
-  t(props.previous ? 'volumes.numbers.previous' : 'volumes.numbers.current'),
-)
-const snapshotHeading = computed(() =>
-  [
-    snapshotLabel.value,
-    props.counts.categories.some((row) => row.oldest) && t('volumes.numbers.timeInState'),
-    props.counts.waiting_owner.oldest && t('volumes.numbers.questionAge'),
-  ]
-    .filter(Boolean)
-    .join(' · '),
-)
-const groups = computed(() => {
-  const period = t('volumes.numbers.period', { range: words.dateRange(props.period) })
-  return [
-    {
-      key: 'current',
-      label: snapshotLabel.value,
-      heading: snapshotHeading.value,
-      numbers: numbers.value.filter((number) => !number.inPeriod),
-    },
-    {
-      key: 'period',
-      label: period,
-      heading: period,
-      numbers: numbers.value.filter((number) => number.inPeriod),
-    },
-  ]
-})
+const groups = computed(() => [
+  {
+    key: 'current',
+    label: t(props.previous ? 'volumes.numbers.previous' : 'volumes.numbers.current'),
+    numbers: numbers.value.filter((number) => !number.inPeriod),
+  },
+  {
+    key: 'period',
+    label: t('volumes.numbers.period', { range: words.dateRange(props.period) }),
+    numbers: numbers.value.filter((number) => number.inPeriod),
+  },
+])
 
 function press(number: VolumesNumber) {
   if (number.target.kind !== 'none') emit('open', number.target)
@@ -210,7 +193,7 @@ function press(number: VolumesNumber) {
       :data-count-window="group.key"
       :aria-label="group.label"
     >
-      <h2 class="volumes-number-group-title">{{ group.heading }}</h2>
+      <h2 class="volumes-number-group-title">{{ group.label }}</h2>
       <ul class="volumes-number-list">
         <li
           v-for="number in group.numbers"

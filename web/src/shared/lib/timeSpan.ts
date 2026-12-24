@@ -1,5 +1,5 @@
 /**
- * How long something took or how long ago it was, in the one way the app says it: the
+ * How long something took, in the one way the app says it: the
  * two largest units, each counted whole — `2 d 23 h`, `1 h 5 min`, `29 min`. A unit is
  * never rounded up, so a span never reads longer than it was, and the second unit keeps
  * what the first leaves out to under one of its own: 2.97 days is `2 d 23 h`, not
@@ -62,12 +62,13 @@ export function spanWords(milliseconds: number, words: SpanWords, unitCount: 1 |
 }
 
 /**
- * How long ago a moment was, from `now`; under a minute is «just now», or its whole seconds where
+ * How long ago a moment was, from `now`, in its largest unit alone: an age is read at a glance,
+ * and the moment itself is a hint away. A duration keeps both units. Under a minute is «just now», or its whole seconds where
  * the words count them, and under a second is «just now» either way.
  */
 export function agoWords(at: number, now: number, words: SpanWords): string {
   const span = now - at
-  if (span >= MINUTE) return words.ago(spanWords(span, words))
+  if (span >= MINUTE) return words.ago(spanWords(span, words, 1))
   const seconds = Math.floor(span / SECOND)
   return words.seconds && seconds > 0 ? words.ago(words.seconds(seconds)) : words.justNow
 }

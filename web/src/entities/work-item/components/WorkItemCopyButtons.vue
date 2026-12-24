@@ -69,7 +69,6 @@ const { t } = useI18n()
 }
 
 .head-reference {
-  font-family: var(--font-family-mono);
   font-variant-numeric: tabular-nums;
 }
 

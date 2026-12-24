@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * The writes an item or a session made over MCP: the way to their journal with how many there
+ * are, in the row of the usage's other links, and in words only what the measuring missed. The
+ * work of a tree has no journal of its own, so its count is said without a way to open it.
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -16,9 +21,9 @@ const props = defineProps<{
 }>()
 const { t, n } = useI18n()
 const { nameOf } = useSessionNames()
-const summary = computed(() => {
-  const { writes, without_usage, partial_sessions } = props.counts
-  const sentences = [t('mcpActivity.note', { count: n(writes) })]
+const missed = computed(() => {
+  const { without_usage, partial_sessions } = props.counts
+  const sentences: string[] = []
   if (!props.measured) sentences.push(t('mcpActivity.noMeter'))
   else if (without_usage) sentences.push(t('mcpActivity.partial', { count: n(without_usage) }))
   if (partial_sessions) {
@@ -44,44 +49,27 @@ const linkName = computed(() =>
 )
 </script>
 <template>
-  <div class="mcp-usage-note">
-    <span>
-      <span class="mcp-scope">{{ t(`mcpActivity.scope.${scope}`) }}</span>
-      {{ summary }}
-    </span>
+  <span class="mcp-usage">
     <ScreenLink
       v-if="href"
       :href="href"
       :aria-label="linkName"
-      >{{ t('mcpActivity.open') }}</ScreenLink
+      >{{ t('mcpActivity.open') }} {{ n(counts.writes) }}</ScreenLink
     >
-  </div>
+    <template v-else>{{ t('mcpActivity.note', { count: n(counts.writes) }) }}</template>
+    <span v-if="missed">{{ missed }}</span>
+  </span>
 </template>
+
 <style scoped>
-.mcp-usage-note {
-  display: grid;
-  grid-column: 1 / -1;
-  gap: var(--space-2) var(--space-3);
-  place-items: baseline start;
+.mcp-usage {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
   min-width: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
-}
-
-.mcp-scope {
-  color: var(--color-text);
-  font-weight: 600;
-
-  &::after {
-    content: ' ·' / '';
-  }
-}
-
-@container drawer (width >= 560px) {
-  .mcp-usage-note {
-    grid-template-columns: minmax(0, auto) max-content;
-    justify-content: start;
-  }
 }
 </style>

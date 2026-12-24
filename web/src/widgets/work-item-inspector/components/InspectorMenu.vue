@@ -20,6 +20,9 @@
  * there is no menu. Pinned, the entry carries a check, and choosing it takes the pin off. A
  * pin writes nothing to the item's history, and what came of it is said in the shell's
  * corner, as the rail's pin says it.
+ *
+ * While the item is read (`waiting`) the button stands where it will be, disabled, so what is
+ * beside it does not move when the item arrives.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,6 +34,8 @@ import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
@@ -38,6 +43,7 @@ const props = defineProps<{
   brief?: boolean
   readOnly?: boolean
   takeover?: MenuEntry | null
+  waiting?: boolean
 }>()
 const emit = defineEmits<{ brief: [] }>()
 
@@ -107,8 +113,17 @@ const entries = computed<MenuEntry[]>(() => {
 </script>
 
 <template>
+  <VButton
+    v-if="waiting"
+    variant="ghost"
+    :aria-label="t('workItem.head.more')"
+    disabled
+    icon
+  >
+    <VIcon name="more" />
+  </VButton>
   <VMenu
-    v-if="entries.length"
+    v-else-if="entries.length"
     :label="t('workItem.head.more')"
     :entries="entries"
   />

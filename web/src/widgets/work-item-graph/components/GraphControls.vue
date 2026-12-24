@@ -13,12 +13,14 @@
  * On a phone-wide field that view goes no further out than the cards read: where that
  * floor is the limit (`partial`), the fit shows the drawing's beginning, so the control is
  * named for it, «Go to graph start», and takes the camera back there after a pan; «Zoom out»
- * turns off there as at any limit. The nearby message explains what the fit can show
- * and describes the control. A readable destination is available here and in the overview.
+ * turns off there as at any limit. A readable destination is available here and in the overview.
+ *
+ * What the field has to say of itself, that it is being laid out or what it could not read,
+ * stands at the strip's end (the slot), so nothing said there moves the field.
  *
  * The zoom glyphs carry accessible names; camera destinations have visible labels.
  */
-import { computed, useId } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { ControlButton } from '@vue-flow/controls'
@@ -38,12 +40,6 @@ const { maxZoom, minZoom, viewport, zoomIn, zoomOut } = useVueFlow({
 })
 const atMax = computed(() => viewport.value.zoom >= maxZoom.value)
 const atMin = computed(() => viewport.value.zoom <= minZoom.value)
-const descriptionId = useId()
-const fitDescription = computed(() => {
-  if (partial) return t('graph.zoomFloor')
-  return overview && !atMax.value ? t('graph.zoomOverview') : ''
-})
-const fitDescriptionId = computed(() => (fitDescription.value ? descriptionId : undefined))
 /** Where the framing control takes the camera: the whole drawing, or its beginning at the floor. */
 const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset'))
 </script>
@@ -82,27 +78,20 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
         </ControlButton>
         <ControlButton
           class="control-button control-action"
-          :aria-describedby="fitDescriptionId"
           @click="emit('fit')"
         >
           {{ fitLabel }}
         </ControlButton>
       </div>
       <VButton
-        v-if="fitDescription"
+        v-if="partial || overview"
         size="compact"
         variant="ghost"
         @click="emit('read-node')"
         >{{ t('graph.readNode') }}</VButton
       >
     </div>
-    <span
-      v-if="fitDescription"
-      :id="descriptionId"
-      class="graph-fit-feedback"
-      role="status"
-      >{{ fitDescription }}</span
-    >
+    <slot />
   </div>
 </template>
 
@@ -122,12 +111,10 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
   border-radius: var(--radius-status);
 }
 
-/* When the explanation wraps onto its own row, keep the actions below it so
-   they are still in reach at the end of a short scrollport. */
 .graph-camera-strip {
   display: flex;
-  flex-wrap: wrap-reverse;
-  column-gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   align-items: center;
   padding: var(--space-2) var(--space-3) var(--space-3);
 }
@@ -138,14 +125,6 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
   column-gap: var(--space-2);
   align-items: center;
   max-width: 100%;
-}
-
-.graph-fit-feedback {
-  flex: 1 1 16rem;
-  color: var(--color-text-muted);
-
-  /* Two lines of it stay under the buttons' height, so the field keeps its own. */
-  font: var(--font-line);
 }
 
 .control-button {

@@ -343,7 +343,7 @@ and only fades the end of a strip that scrolls on past it.
 - Color is never the only state signal. Every status has a stable text label
   and uses the shared semantic-state component.
 - A kind's colour names the kind and never argues with a state. It draws the kind's
-  glyph and word and nothing else: a card, a column, a frame and the zoomed-out
+  glyph and nothing else, its word staying in the ink of its line: a card, a column, a frame and the zoomed-out
   graph node stay the state's to speak on. Its hues keep out of the state's way: a
   goal and a stage share one colour, as they share one sign, an epic loot's purple lifted
   until it reads (`#a335ee` stands at 1.93:1 on the hover card), a bug is rose because the coral beside it is blocked, an improvement
@@ -3029,11 +3029,11 @@ first column is as wide as the deepest reference needs after its indent, so
 neither a fold nor a scroll moves a column.
 A goal's or a stage's row says under its title what it spent, in the time and tokens its row on
 the Volumes page says; the cost stands there and on the card. «Spent» excludes cancelled work.
-«Including cancelled» appears only if time, token count
-or measurement coverage changes. Each shows agent time and the
-tokens processed anew, «—» with its hint where usage was not counted, never 0. The list,
-card and Volumes table compare the full amounts before rounding. If compact numbers hide
-a difference, show exact token counts or the missing time units for that pair.
+«Including cancelled» appears only if the time, the token count
+or the measurement's coverage reads differently. Each shows agent time and the
+tokens processed anew, «—» with its hint where usage was not counted, never 0. In the Volumes
+table, whose columns stand whatever they hold, a difference the short form hides is said in the
+hint of the second figure.
 On the card, show each total once. Keep elapsed time and cost for the whole tree
 together. If cancellation changes the totals or their coverage, group the two amounts
 under «Agent time and tokens», explicitly excluding and including cancelled work.
@@ -3096,7 +3096,12 @@ never in heavier ink, and reads high or urgent after its reference; its glyphs a
 not pressed, since the card is one button. A search result leads with the
 same glyphs, then its state's dot and name and its project; results share
 their columns so every reference and title start at one edge.
-«Связи» holds the item's related work, then its evidence. A group of related work longer than
+«Связи» names each other item once: the item's related work, then what its chain holds past
+those links, then its evidence. A goal or a stage is read for what it holds, so its contents come
+first. A relation map once stood over the same links, and the chain's groups over both, so one
+finding was read three times on a tab. How it all hangs together is the board's graph to draw:
+«Показать на графе» stands in the heading's row, as text beside the «+» that adds a link, and what
+moves the item under another goal is in the card's «…» with what else changes its place. A group of related work longer than
 five rows opens folded to its heading, which counts its rows by state — «Привело к 14 ·
 11 выполнено · 2 не разобрано · 1 отменено» — and a shorter group opens; what the reader opened
 or folded holds while the card is open and comes back with it by Back. A goal's fourteen
@@ -3106,11 +3111,11 @@ of the list shares, on the title's first line with every dot on one edge, and un
 title, at its edge, where the list is a phone's. The state followed its title in a row that
 wrapped, so down a list it jumped between the end of a short title's line and a line of its
 own under a long one, and groups that sized their own columns put it at another edge in each.
-The evidence ends with the item's commits, «Коммиты», newest first: each named by its
-repository and the start of its hash, «valkama · a3cc0de4», the pair that finds it, with its
-subject, then its project's name, when it was committed and, for a commit attached by hand,
+The evidence ends with the item's commits, «Коммиты», newest first: each reads by its subject,
+which opens it, and under it stand its repository and the start of its hash, «valkama · a3cc0de4»,
+the pair that finds it, when it was committed and, for a commit attached by hand,
 «прикреплён вручную». The server attaches a commit itself when a session makes it, which is
-the norm and says nothing. Its name opens what git says of it in a dialog, asked by that
+the norm and says nothing. The subject opens what git says of it in a dialog, asked by that
 repository and hash (`GET /api/commit`) in the repository's registered root alone; a
 commit of no known repository says git has nowhere to be asked. A hash written in the
 card's text opens the same dialog where it names one commit the card carries, and is text
@@ -3127,17 +3132,11 @@ An executor question names its recipient before sending. If the executor changes
 draft and let the reader choose the new recipient explicitly. Show the pending question,
 answer or reason it ended under the same item. An accepted write alone confirms receipt by
 Valkama. Only a reply counts as an answer.
-A card's chain is a tab of its own, «Цепочка», in the order Обзор · Агенты · Цепочка ·
-Исполнение · Память · Связи · Системные события, of which a card shows those it offers.
-The card offers it only where there is a chain — an item with children, or one work was
-discovered from. A failed read also offers the tab with a local retry.
-A card on the tab whose next read successfully finds no chain steps back to «Обзор». The chain stood in
-«Связи» before, after the links and references, as a relation of the item, which put it
-under every link of a goal; the map and its hundreds of rows had held Overview's first
-screen between the next step and the description before that. The tab names it, so it has
-no heading of its own: it opens on its «Состав | С находками» switch and «На графе», and Back from
-the graph opens the card on this tab. A goal or a stage opens on «Состав», what it holds,
-and a task on «С находками», what grew from it. The contents of a goal or a stage are read with the
+A card's chain is a section of «Связи», under a heading with its count. On a task it is «Дальше по
+цепочке»: the work its links led to in turn, those links left out, by where it stands, with no map,
+count or forecast of its own, and with nothing past the links it is not there. On a goal or a stage
+it is «Состав», what it holds, and where the work found from it differs the heading is «Цепочка»
+over a «Состав | С находками» switch. Back from the graph opens the card on this tab. The contents of a goal or a stage are read with the
 card whichever scope is shown, since the line under its title speaks of them. The switch stands only
 where the two answer differently, by the counts the chain read gives for both scopes: where
 the work grew nothing past the root's children the two are one list, and a task with no
@@ -3155,10 +3154,11 @@ category, then, on a line of their own, the goals and stages under it by the sta
 derive, since «В работе» is said by both; then «По проектам», its tasks by the project each
 changes, the most first and «без проекта» last. A task of two projects counts in both, so
 that line adds up to more than the tasks; a project the registry does not name shows its
-id. Under the counts the work is the list's tree of
+id. One project says nothing the card does not, so that line needs two. Under the counts the work is the list's tree of
 rows: the root's stages and tasks at the top, each stage opening down to its tasks, in the
-order the read gives. A row says its reference, its title on one line, its state and who
-holds it while it is open; at a phone's width the holder gives way. A stage with open work
+order the read gives. A row says its reference, its title on one line, its state and the client
+at work on it, as the list's row does; a contents no row of which opens onto others keeps no room
+for the folds. A stage with open work
 opens and one with none starts folded, as in the list, and a fold the reader chose is kept
 with the list's, so a stage folded in one is folded in the other. One Tab stop, ↑ ↓, → and ←
 walk the rows as in the list, and Enter or a press opens a row's card. A root with nothing
@@ -3184,15 +3184,15 @@ holds, on the map as on the graph, so no key — least of all the emphatic
 the section says what stands where and no sentence names the groups again. Chain
 views name a single state as the board's
 column does and a group of states by the group's own word, never by a
-workflow key. The graph's key stands in the field's own strip above the flow,
-not in the bar, and keeps the place of a state a switch can add, and unseen the place
-of what a fold hides — the groups, the sessions' signs and the lines the field would
-draw were every frame open — and of the signs the cards stop drawing zoomed out past
-reading, so no switch, no fold and no zoom moves the bar or the field. The
+workflow key. The graph's key opens from the «i» beside the count in the bar («Обозначения на
+графе»): a reader who knows the marks sees the field alone, and one who does not gets each mark drawn as the
+field draws it beside its word. Two rows of it over the field had stood there for good. It names
+only what the field draws now, and says last when the counts take in items of other spaces. The
 strip below groups «Zoom in», «Zoom out» and «Fit whole graph» on one line
-at the same height. Both strips sit outside the flow, so no framing and no pan
-puts a node under either, and the field is as
-tall as the room the two strips leave it. It keeps a floor — one row of cards at the size
+at the same height, and at its end says that the graph is being laid out, that it could not be,
+or which links were not read, so nothing said there moves the field. The strip sits outside the flow, so no framing and no pan
+puts a node under it, and the field is as
+tall as the room the strip leaves it. It keeps a floor — one row of cards at the size
 the field opens to be read, with the air a framing keeps round it — and its row grows to
 that floor, so the floor never runs the field over the strip below. A window too short for
 that — a phone held on its side — scrolls the graph's view instead, so the strip below is
@@ -3201,9 +3201,8 @@ the field stays a finger's target shorter than the view, so wherever the view is
 the bar and the strips beside the field show that target between them, the larger at
 least half of it. A finger on the field moves the camera, not the view; on the bar or a
 strip it scrolls the view. A view under one target tall leaves the field no floor. In a
-phone-wide workspace the bar is one row — the filter or the chip and a «Graph
-options» button that opens the switch and the key under it — the frontier count
-takes the key's place in the upper strip, and the camera controls
+phone-wide workspace the count and its «i» take a line of their own under the filter or the chip,
+and the camera controls
 keep one row, so the field keeps most of the screen and no camera control falls
 outside it. The field opens with its drawing in view: whole where it reads at
 reading size, else from its first node at the top-left at reading size; a chain
@@ -3236,18 +3235,15 @@ The floor is not the 13px reading floor, the card's own size: a card and the air
 keeps clear round it would then be wider than a 390px window's field, and every step into the
 field would move the camera the operator had placed. Where fitting the whole graph
 would require going below the reading limit, show its beginning at that limit.
-Name the partial view visibly and in the accessible description. The rest is a pan
+The rest is a pan
 away. Zoom out, the wheel and pinch stop at the limit. The framing action stays
 available and is named for where it goes: «Go to graph start» («К началу графа»), which
 brings the camera back to that beginning, at that zoom, after any pan. Where the drawing
 fits, it stays «Fit whole graph» («Весь граф»): on a phone that name promised a whole graph
-the press never showed, so the press seemed to do nothing. The status beside it, shown only
-there, says why the whole graph is not on screen, «The whole graph is too large to show with
-readable cards» («Целиком граф не помещается на экране при читаемых карточках»), then that
-dragging shows the rest; it names no fitting, an action the control there does not offer. A drawing that fits at that zoom is fitted whole, as anywhere, and a
+the press never showed, so the press seemed to do nothing. No sentence beside it
+explains the zoom: the action's name says where it goes. A drawing that fits at that zoom is fitted whole, as anywhere, and a
 wider workspace offers the whole graph whenever it fits at 0.01 or above.
-If even that scale would cut off part of the drawing, offer the start at 0.75
-and name the partial view there too. The
+If even that scale would cut off part of the drawing, offer the start at 0.75. The
 2.1.0 rule that framed the field afresh on every new queue or search was
 withdrawn by the owner after use: each narrowing cost the operator their place
 and their zoom.
@@ -3285,14 +3281,13 @@ dims nothing — the node takes its hover ground and every other node and line s
 it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
 state's colour with its reference, and the sign of the live work on it, so the whole
-of a long chain reads as an overview. Under the map, one line gives the figures the key
-does not — the work under the
-root, how much is open, how much can be taken — and a second answers whether and
-when the open part closes, from the last seven days, and says so as a range when
-those days disagree. Where the pace can say nothing that second line is not there.
-What those days added and closed, why there is no verdict yet, and the chart of
-the chain's history stand one action away, and the action's state comes back with
-the card's other reading on Back. The scope rides the heading's row.
+of a long chain reads as an overview. The heading counts the work under the root and the card's
+own line says how much of it is open and can be taken, so no line under the map says either again.
+Whether and when the open part closes, from the last seven days, stands after the work itself,
+as a range when those days disagree, and is absent where the pace can say nothing.
+What those days added and closed, and the chart of
+the chain's history stand one action away there, and the action's state comes back with
+the card's other reading on Back. The scope stands under the heading.
 
 Over the whole space the graph stands in frames. A goal or a stage is drawn as a
 frame round its work, at any depth, a stage five levels down as a frame inside four, and the
@@ -3482,10 +3477,10 @@ frame and into the card it ends on. A link between an item and a frame it stands
 is not drawn, since the frame already says it, nor one whose end is hidden finished
 work. A link with another space is drawn as any other, to the card in that space's frame or
 to the frame folded round it. A link whose far end the read holds neither as a card nor as
-an end lies in a space the read could not read: it is not drawn, and the key says so first,
+an end lies in a space the read could not read: it is not drawn, and the strip under the field says so,
 «Связи с GAMMA не прочитаны» by the key the link names its source with, or «Связи с другим
-пространством не прочитаны» where nothing names it. That line is a fact about the field, so
-a screen reader hears it, while the rest of the key stays a picture's key it does not read. A line runs the way the work went, and the layout
+пространством не прочитаны» where nothing names it: a fact about the field, which no one would look
+for behind its key. A line runs the way the work went, and the layout
 ranks its start before its arrow, over the whole space as in a chain: a block from the
 blocker to the work it holds, and a discovery from the work it was found in to the work
 that grew out of it, so a chain's root stands before what was discovered from it and the
@@ -3623,9 +3618,7 @@ strength over the card's ground, its reference in the text's light ink, as the d
 would not read on it. Nearer in the state's colour stands, so a held block's reference
 keeps its contrast where it is still read. A chain's colours are places in the chain, not
 holds, and stay. The key names the muted fill, «взята, работа не идёт», while a block on
-the field draws it, and keeps that word's place unseen nearer in while one would, so
-crossing the eighth moves no word of the key; where the camera cannot go out past an eighth,
-as on a phone, it keeps no place. A forced palette clears every block to its ground, so
+the field draws it. A forced palette clears every block to its ground, so
 there a block with work going on is filled in the colour it keeps for what is picked out,
 as a live line is drawn, and the key names no muted fill. Only a card with live work on it follows the zoom's
 scale for its marks, and of the rest only a held block, and the key, read the one zoom
@@ -3714,12 +3707,15 @@ beside its own. The rest of the chain it lights keeps to both rules, since a lin
 nearly the whole field and fill every bundle with chevrons again. The key names
 both marks, each with a sample. The dots identify a link to an active item.
 The chevron gives the direction of the relationship and follows the
-lines while lines are drawn. Out past the eighth both keep their place unseen, as the muted
-fill's word does nearer in, so crossing it moves no word of the key.
+lines while lines are drawn. Out past the eighth the field draws neither, and the key names neither.
 
 A card is a bar that never moves and one scroller under it, and no layout in it
 depends on where that scroller stands. Its head waits for the record: going from a
-card to a card, what is shown until the read answers is Back, Close and the waiting
+card to a card, one read before or read ahead stands at once from that answer while it is read
+again (`lastReads.ts`), and the card after this one in the list it was opened from is read ahead
+once this one stands; so the next card takes this one's place in one frame and nothing beside it
+moves. For any other card, what is shown until the read answers is Back, «…» with nothing to
+choose yet, Close and the waiting
 mark, and on Back the scroller stays hidden until the card stands where it was left,
 for about as long as a normal read and no more: a chain that answers later moves the
 card once to its place, unless the reader has moved on. Back returns focus to the
@@ -3727,12 +3723,14 @@ link that opened the card. The same task can appear in the blocking reason and i
 Relations. Remember the area and the occurrence within it before a draft warning
 takes focus. The bar has one height: on
 its left the item
-in one tertiary line — the kind (glyph and word, in its own colour), the reference (it copies itself),
-when it last changed and, where the item has one, its plan anchor as an icon, whose
+in one tertiary line — the kind (its glyph in its own colour and its word), the reference (it copies itself),
+where the item has one, its plan anchor as an icon, whose
 whole path stands in Relations with the item's other references, both opening the
-document at the anchor — and on its right
+document at the anchor, and at the line's end how long ago it last changed, the moment itself in
+its hint — and on its right
 the arrows to its neighbours in the board or the list it was opened from, with its place between
-them, Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
+them, what changed in that list meanwhile said before them, so an arrow stays under the pointer,
+Back, «…» and Close. «…» holds what a person does with the item that is no fact of it: first
 what changes what the item is part of, only where its place allows it (see «Dividing work from
 its card»), then the pin that keeps it in the side panel's «Работа», a setting checked while it
 is on. The pin
@@ -3937,21 +3935,20 @@ current parent, the item and descendants. It writes the new parent at the
 revision the dialog read. A refusal keeps the chosen destination, and a
 newer revision requires reopening the dialog before a second move.
 
-While a task waits for its review, Overview opens with that question, before the description:
-what to check, the task's outcome, its conditions with what stands behind them, and the answers
-(the review among the kinds of question below). The outcome and the evidence stand there alone
-until it is answered, and the question then folds where it stands; the next opening of the card
-finds it in the discussion. The answers are not pinned to the window's edge: a press always in
+While a task waits for its review, Overview opens with that question. The task's outcome stands
+next on any card that has one, over the description: a finished task is opened for it, and a review
+is answered by it. The answers are not pinned to the window's edge: a press always in
 reach invites accepting without reading.
-Under the conditions one line says what stands behind them: «Условий 3: проверено запуском 0, со
-слов агента 3» («Conditions 3: checked by a run 0, on the agent's word 3»). Checked by a run is a
-recorded check that passed on the work as it is now. On the agent's word is a condition the agent
-ticked with no check, or skipped with a reason. Both are said even at none, since «3/3 done» over
-no check at all read as proof; a check that failed, went out of date or ended unknown, a tick the
-person made, one waiting for a second tick and a condition not done are counted only where there
-are any. The line opens the list of the conditions, each with its own mark and the check or the
-reason behind it. In the card's own list each done condition carries the same words after who did
-it. The changed files the outcome does not name are a number under the conditions, their list
+A condition is its mark and its words, and under them one quiet line: who holds it or did it, and
+the check behind it where one is recorded. A done condition is in the muted ink with no line
+through it: it is still read, by whoever answers a review most of all. A recorded check is a word,
+«Проверено запуском» («Checked by a run»), «Проверка не прошла», «Проверка устарела» or «Итог
+проверки неизвестен», and the word opens its command, when it ran, on which revision and how it
+ended; a condition with a reason instead of a check says «без проверки» and the reason. A tick
+with no check says nothing of it, since that is the ordinary one. How many of the ticks a run checked
+is said once, in the heading's row, «Проверено запуском 0 из 3», at none too: «3/3 done» over
+no check at all read as proof. The conditions were listed once more under themselves to say it.
+Under them stand the recent runs, where there are any, and the changed files the outcome does not name, a number, their list
 behind it, and only once an outcome is written: before that there is nothing to miss them from,
 and two hundred paths pushed the conditions out of sight. The description is held to
 twelve lines, over conditions as well.
@@ -3976,9 +3973,11 @@ Say that the unpriced count includes cache reads,
 which the new token count excludes. Offer a retry on a failed read and mark
 any figures still shown as previous readings. Time spent
 counts overlapping intervals once. Show Agent time separately when parallel
-work makes the sum differ. Compare the measured durations first. Where two
-different values would have the same short label, show the smaller units for
-both. Otherwise keep omitted seconds and minutes in the calculation details.
+work makes the sum read differently. A duration has one form wherever it stands, its two largest
+units, and so has a count of tokens: a difference too small for that form is in the hint, not in
+seconds and digits beside a neighbour that has none. A column whose heading names a unit does not
+repeat it in its rows. How long ago something was is its largest unit alone, «13 дн. назад», with
+the moment in its hint.
 A goal or stage covers its tree. Its card
 adds a line under it with the same distinct figures and token units as the list. The card
 reads its row alone from the Volumes page data, so a
@@ -4619,10 +4618,7 @@ for more than a day the same way: its items draw the dashed ring, stand still an
 «молчит с <date>», the day of its last sign of life, and no frame counts them as worked on. The graph does
 not call the session ended; it only stops moving its work.
 
-Start the relationship map at the current item. Group adjacent items
-by relationship, label the branches and show the reference and title
-at each node. A repeated node can link back without extending a cycle.
-A long branch reveals its remaining neighbors on request. Keep links to
+Keep links to
 work, sessions and evidence together. Execution history and native session opening stay
 inside work-item context. Memory is a typed reference there. The card's Execution
 tab is off by default, and a switch in Settings turns it on. Keep execution
@@ -5678,10 +5674,10 @@ margin: both counts stand beside the word, and the flow's forecast turns at the 
 nothing open the line says nothing of a debt. It counts the main store, and says «Main store
 only.» while an attached store holds work the numbers count.
 
-At the top, the current snapshot groups open categories, «Waiting for me» and «Commits on no
+At the top, «Сейчас» («Now») groups open categories, «Waiting for me» and «Commits on no
 card». The second group names its date range and shows Done and Cancelled. The figures align
-at the top of each row. An age appears in short form below the category or question count, with
-its meaning in the hint. The figures wrap with their group on a narrow screen. A category's
+at the top of each row. An age below a category or question count is how long its oldest
+card or question has stood, «до 27 дн.» («up to 27 d»), as the hint says in full. The figures wrap with their group on a narrow screen. A category's
 number counts tasks, goals and stages and the hint gives the breakdown. Triage says beside its age
 how many of its cards are new, and its hint what «new» means and why
 the rest are not. A task filter counts the matching tasks alone.

@@ -247,6 +247,13 @@ const chain = useWorkItemChain(item, props)
 const hasChain = computed(
   () => item.value && (WORK_ITEM_TREE.isContainer(item.value) || chain.grown.value),
 )
+/** The other ends of a task's own links, which its chain does not list again. */
+const linked = computed(() => {
+  const read = item.value
+  return !read || WORK_ITEM_TREE.isContainer(read)
+    ? null
+    : new Set(read.links.map((link) => link.work_item_id))
+})
 const activityQuery = ref('')
 const activityFilters = ref<Record<string, string>>({})
 const executionQuery = ref('')
@@ -511,16 +518,13 @@ defineExpose({ close, openFrom, dirty })
       <VButton
         v-tooltip.name="t('workItem.rename.action')"
         variant="ghost"
-        size="inline"
+        size="compact"
         :aria-label="t('workItem.rename.action')"
         :disabled="busy"
         icon
         @click="renaming = true"
       >
-        <VIcon
-          name="edit"
-          :size="16"
-        />
+        <VIcon name="edit" />
       </VButton>
       <InspectorRenameDialog
         v-if="renaming"
@@ -543,6 +547,7 @@ defineExpose({ close, openFrom, dirty })
         :brief="Boolean(item) && !missing && !pending"
         :takeover="takeover.entry.value"
         :reference="reference"
+        :waiting="pending"
         @brief="showBrief = true"
         @back="void leave(() => emit('back'))"
       />
@@ -768,11 +773,11 @@ defineExpose({ close, openFrom, dirty })
                 v-model:opened="relationsOpened"
                 :suspended="suspended"
                 :chain="chain.chain.value"
-                :parent-space="target?.space_ref"
                 :space="resourceRef.resource_id"
                 :item="payload"
                 :reread="reloaded"
                 :writable="writable && !busy"
+                @graph="(shown) => emit('chain', shown, null)"
                 @open="openFrom"
               >
                 <InspectorChain
@@ -781,6 +786,7 @@ defineExpose({ close, openFrom, dirty })
                   :chain="chain.chain.value"
                   :failed="chain.failed.value"
                   :last-root="chain.lastRoot.value"
+                  :linked="linked"
                   :loading="chain.loading.value"
                   :readable="writable"
                   :scope="chain.scope.value"
