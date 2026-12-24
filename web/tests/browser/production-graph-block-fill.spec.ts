@@ -4,8 +4,8 @@
  * draws it (`GraphNodeBlock`): a block worked on is filled in the hue of work under way
  * whatever its state, and a held one with no work going on goes muted, between that hue and
  * the card's ground, its reference in the text's light ink. Nearer in, the fill says nothing
- * and the state's colour stands. The key names the muted fill while a block draws it, and
- * keeps its place nearer in, so crossing the eighth moves no word of the key. A forced palette
+ * and the state's colour stands. The key, opened from the bar, names the muted fill
+ * only while a block draws it. A forced palette
  * fills a block worked on in the colour it keeps for what is picked out.
  *
  * Served the broad synthetic space with two cards worked on, one of them held by nobody, and
@@ -15,6 +15,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { fitWhole, openBroadField, settledZoom, zoomOutUnder } from './graphFieldCamera.ts'
+import { closeKey, openKey } from './graphKey.ts'
 import { blockLiveSpace } from './served/graphs.ts'
 import { test } from './test.ts'
 
@@ -22,6 +23,8 @@ const space = blockLiveSpace()
 const WORKED = [space.linked.work_item_id, space.unlinked.work_item_id]
 /** Out past this zoom a block's fill tells work going on from a hold. */
 const FILL_ZOOM = 0.125
+/** What the key says of the muted fill. */
+const HELD_FILL = 'held, no work going on'
 
 /**
  * The space with one of the two worked on held by nobody, so its state's colour is not the hue
@@ -112,39 +115,6 @@ const mutedBetween = ({
       channel <= Math.max(ground[index] ?? 0, hue[index] ?? 0) + 1,
   ) && paint.some((channel, index) => Math.abs(channel - (hue[index] ?? 0)) > 8)
 
-/**
- * The key on the field's strip: where each of its words stands, where the key ends, the
- * strip's height, and the muted fill's word, if the key keeps its place: whether it is seen,
- * and how wide.
- */
-const keyOf = (page: Page) =>
-  page.locator('.graph-legend-place').evaluate((strip) => {
-    const words = [
-      ...strip.querySelectorAll<HTMLElement>(
-        '.graph-legend-on-field :is(.graph-legend-item, .graph-legend-state):not(.graph-legend-hold)',
-      ),
-    ].map((word) => {
-      const box = word.getBoundingClientRect()
-      return { word: word.textContent.trim(), x: box.x, y: box.y, width: box.width }
-    })
-    const key = strip.querySelector('.graph-legend-on-field')
-    const hold = strip.querySelector<HTMLElement>('.graph-legend-on-field .graph-legend-hold')
-    return {
-      words,
-      end: key?.getBoundingClientRect().right ?? 0,
-      height: strip.getBoundingClientRect().height,
-      hold: hold && {
-        seen: getComputedStyle(hold).visibility === 'visible',
-        text: hold.textContent,
-        width: hold.getBoundingClientRect().width,
-      },
-    }
-  })
-
-/** Where the last of the key's seen words ends. */
-const lastWordEnd = (words: readonly { width: number; x: number }[]) =>
-  Math.max(...words.map(({ x, width }) => x + width))
-
 test('out past an eighth a block worked on is filled in the hue of work under way, and a held one muted', async ({
   page,
 }) => {
@@ -156,14 +126,12 @@ test('out past an eighth a block worked on is filled in the hue of work under wa
   // Nearer in the fill says nothing: the state's colour stands, and the reference reads on it.
   const near = await fillsOf(page)
   expect(near.fills).toEqual([])
-  // The key is on the strip, its muted fill's word kept unseen, and the unseen place pulls no
-  // word back from the key's end.
-  const nearKey = await keyOf(page)
-  expect(nearKey.words.length).toBeGreaterThan(0)
-  for (const { word, width } of nearKey.words) expect(width, word).toBeGreaterThan(0)
-  expect(nearKey.hold?.seen).toBe(false)
-  expect(nearKey.hold?.width).toBeGreaterThan(0)
-  expect(Math.abs(lastWordEnd(nearKey.words) - nearKey.end)).toBeLessThan(1)
+  // The key names the states the field draws, and no muted fill: no block draws one yet.
+  const nearKey = await openKey(page)
+  const states = await nearKey.locator('.graph-legend-state').allTextContents()
+  expect(states.length).toBeGreaterThan(0)
+  await expect(nearKey.getByText(HELD_FILL, { exact: true })).toHaveCount(0)
+  await closeKey(page)
 
   await fitWhole(page)
   expect(await settledZoom(page)).toBeLessThan(FILL_ZOOM)
@@ -190,29 +158,22 @@ test('out past an eighth a block worked on is filled in the hue of work under wa
     expect(each.ink, each.id).toBe(text)
   }
 
-  // The key names the muted fill now a block draws it, and no other word of it moved.
-  const farKey = await keyOf(page)
-  expect(farKey.hold).toEqual({
-    seen: true,
-    text: 'held, no work going on',
-    width: nearKey.hold?.width,
-  })
-  expect(farKey.words).toEqual(nearKey.words)
-  expect(farKey.height).toBe(nearKey.height)
-  // The key a narrow workspace opens from the bar holds the same word, out of sight here.
-  await expect(page.locator('.graph-bar .graph-legend-hold')).toHaveCount(1)
+  // The key names the muted fill now a block draws it, after the same states.
+  const farKey = await openKey(page)
+  await expect(farKey.getByText(HELD_FILL, { exact: true })).toBeVisible()
+  await expect(farKey.locator('.graph-legend-state')).toHaveText(states)
 })
 
-test('where the camera cannot go out past an eighth, the key keeps no place for the muted fill', async ({
+test('where the camera cannot go out past an eighth, the key names no muted fill', async ({
   page,
 }) => {
   // A phone's field goes no further out than its cards read, far nearer in than an eighth.
   await openBroadField(page, 390, 844, UNHELD)
-  await page.locator('.graph-options-toggle').click()
-  const key = page.locator('.graph-bar .graph-legend')
-  await expect(key).toBeVisible()
-  await expect(key.locator('.graph-legend-item, .graph-legend-state').first()).toBeVisible()
-  await expect(key.locator('.graph-legend-hold')).toHaveCount(0)
+  const farthest = await zoomOutUnder(page, 1)
+  expect(farthest).toBeGreaterThanOrEqual(FILL_ZOOM)
+  const key = await openKey(page)
+  await expect(key.locator('.graph-legend-state').first()).toBeVisible()
+  await expect(key.getByText(HELD_FILL, { exact: true })).toHaveCount(0)
 })
 
 test('in a forced palette a block worked on far out is filled in the colour kept for what is picked out', async ({
@@ -243,7 +204,7 @@ test('in a forced palette a block worked on far out is filled in the colour kept
   expect(painted.blocks).toHaveLength(WORKED.length)
   for (const block of painted.blocks) expect(block).toEqual(painted.kept)
   // The palette clears a held block as it clears any other: the key names no muted fill.
-  const hold = page.locator('.graph-legend-on-field .graph-legend-hold')
-  await expect(hold).toHaveCount(1)
-  await expect(hold).toBeHidden()
+  const key = await openKey(page)
+  await expect(key.locator('.graph-legend-state').first()).toBeVisible()
+  await expect(key.getByText(HELD_FILL, { exact: true })).toBeHidden()
 })

@@ -21,7 +21,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { liveFrame, liveRow, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, openBoard, serve } from './boardPage.ts'
-import { graphRoute, serve as serveChain, smallChain } from './chainFixtures.ts'
+import { graphRoute, serve as serveChain, smallChain, smallGoalChain } from './chainFixtures.ts'
 import { settled } from './documentBeside.ts'
 import { motionsEnded } from './frames.ts'
 import { serveWide } from './laneWideFixture.ts'
@@ -382,12 +382,7 @@ async function readSurface(page: Page, surface: Surface, naming: Naming, locale:
     return { found: [...facts.found, ...links.found], printed: facts.printed + links.printed }
   }
   if (surface === 'chain') {
-    await installBackend(page)
-    const { chain, edges, items } = smallChain()
-    await serveChain(page, chain, items, edges)
-    await page.goto(cardRoute())
-    await showTab(page, locale, 'chain')
-    return check(page.locator('.drawer section.chain'), naming, locale, where)
+    return check(await smallGoalChain(page), naming, locale, where)
   }
   if (surface === 'graph') {
     await installBackend(page)

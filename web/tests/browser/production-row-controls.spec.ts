@@ -96,16 +96,12 @@ for (const width of [1280, 390])
       const drawer = page.locator('.drawer')
       // The chain stands in Relations.
       await drawer.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
-      await expect(drawer.locator('section.chain .chain-actions')).toBeVisible()
+      const links = drawer.locator('.relations .section-header-actions').first()
+      await expect(links).toBeVisible()
       await expect(drawer).toHaveCSS('transform', 'none')
 
-      // The chain's actions: the scope switch and «На графе»,
-      // one compact height, the height a heading gives its actions.
-      expectOneRow(
-        await edges(drawer.locator('section.chain .chain-actions > *')),
-        HEADER_ACTION,
-        'chain actions',
-      )
+      // The links' actions, «Show on graph» and «+», at the height a heading gives its actions.
+      expectOneRow(await edges(links.locator(':scope > *')), HEADER_ACTION, "the links' actions")
       // Every other heading of the card with an action gives it the same height.
       for (const tab of await drawer.locator('.inspector-tabs').getByRole('tab').all()) {
         await tab.click()

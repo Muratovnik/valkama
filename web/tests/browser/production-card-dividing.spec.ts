@@ -108,6 +108,7 @@ for (const width of [1280, 390]) {
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Split off a part',
       'Turn into a stage',
+      'Move to goal or stage',
       'Move out of the goal',
       'Prepare handoff text',
     ])

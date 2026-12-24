@@ -32,7 +32,6 @@ const WORDS = {
     empty: 'No work matches these filters',
     refreshing: 'Refreshing…',
     previous: 'Previous snapshot',
-    current: 'Current snapshot',
     retained: 'Showing previously loaded data',
     refreshFailed: 'Could not refresh.',
     closed: '3 of 6',
@@ -51,7 +50,6 @@ const WORDS = {
     empty: 'По этим условиям задач нет',
     refreshing: 'Обновление…',
     previous: 'Предыдущий срез',
-    current: 'Срез на сейчас',
     retained: 'Показаны ранее полученные данные',
     refreshFailed: 'Не удалось обновить.',
     closed: '3 из 6',
@@ -408,7 +406,6 @@ for (const size of SIZES) {
       await expect(page.getByText(words.refreshFailed)).toBeVisible()
       await expect(page.getByText(words.retained)).toBeVisible()
       await expect(page.getByRole('heading', { name: words.previous })).toBeVisible()
-      await expect(page.getByText(words.current)).toHaveCount(0)
       await expect(refresh).toBeEnabled()
       expect(requests).toBe(1)
       await expect(page.locator('[data-number]')).toHaveCount(10)
@@ -417,7 +414,9 @@ for (const size of SIZES) {
       await expect(page.getByText(words.retained)).toBeInViewport()
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await refresh.click()
-      await expect(page.getByRole('heading', { name: words.current })).toBeVisible()
+      // Only figures left behind are named: the current ones stand without a heading.
+      await expect(page.getByRole('heading', { name: words.previous })).toHaveCount(0)
+      await expect(page.locator('[data-number]')).toHaveCount(10)
       await expect(page.getByText(words.retained)).toHaveCount(0)
     })
 

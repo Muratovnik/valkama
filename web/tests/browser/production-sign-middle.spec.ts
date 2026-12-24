@@ -165,7 +165,7 @@ for (const locale of ['ru', 'en'] as const) {
       })
       await page.goto(CARD)
       const activity = page.getByRole('button', {
-        name: locale === 'ru' ? /^Последнее событие/u : /^Last activity/u,
+        name: locale === 'ru' ? / · Последнее событие/u : / · Last activity/u,
       })
       await expect(activity).toBeVisible()
       await activity.hover()

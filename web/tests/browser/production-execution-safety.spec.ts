@@ -62,7 +62,8 @@ for (const kind of ['goal', 'stage'] as const) {
       await child.focus()
       await page.screenshot(shot(info, `${kind}-tree-agents-${String(enabled)}.png`))
       await child.press('Enter')
-      await expect(workspaceConversation(page, 'Conversation')).toBeVisible()
+      const reader = workspaceConversation(page, 'Conversation')
+      await expect(reader).toBeVisible()
       await expect
         .poll(() =>
           calls.some(
@@ -73,7 +74,8 @@ for (const kind of ['goal', 'stage'] as const) {
           ),
         )
         .toBe(true)
-      await page.keyboard.press('Escape')
+      // Beside its card the conversation is closed from inside: the card keeps the focus.
+      await reader.getByRole('region', { name: 'Conversation', exact: true }).press('Escape')
       await expect(child).toBeFocused()
       expect(launches.sent).toEqual([])
       launches.release()

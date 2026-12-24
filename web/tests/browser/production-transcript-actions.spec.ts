@@ -55,7 +55,7 @@ async function serve(page: Page, width: number, history = messages) {
   const details: string[] = []
   await page.route('**/api/session-transcript?*', async (route) => {
     const query = new URL(route.request().url()).searchParams
-    if (query.has('progress')) return route.fallback()
+    if (query.has('progress') || query.has('replies')) return route.fallback()
     const token = query.get('detail')
     if (token) {
       details.push(token)
@@ -141,10 +141,13 @@ for (const width of [390, 1646]) {
     await jump.click()
     await expect(jump).toHaveCount(0)
     expect(details).toEqual([])
+    // Two commands made together stand behind one line.
+    await panel.getByRole('button', { name: '2 commands' }).click()
     await panel.getByRole('button', { name: /Inspect labels/u }).click()
     const input = panel.getByRole('region', { name: 'Tool input', exact: true })
     const output = panel.getByRole('region', { name: 'Tool output', exact: true })
-    await expect(input).toHaveText(inputs.shell)
+    // The prompt stands before a shell's command and is not copied with it.
+    await expect(input).toHaveText(`$ ${inputs.shell}`)
     await expect(output).toHaveText(inputs.output)
     expect(await input.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
       1,
@@ -171,7 +174,7 @@ for (const width of [390, 1646]) {
     await panel.getByRole('button', { name: 'Copy tool output' }).click()
     await panel.getByRole('button', { name: /Inspect labels/u }).click()
     await panel.getByRole('button', { name: /Review the folder/u }).click()
-    await expect(input).toHaveText(inputs.windows)
+    await expect(input).toHaveText(`$ ${inputs.windows}`)
     await panel.getByRole('button', { name: 'Copy tool input' }).click()
     expect(await copiedTexts(page)).toEqual([inputs.shell, inputs.output, inputs.windows])
     expect(details.toSorted()).toEqual(['output', 'shell', 'windows'])
@@ -185,7 +188,7 @@ for (const width of [390, 1646]) {
   })
 }
 
-test('two sibling branches and an unnamed nested task keep their exact ancestry and return focus', async ({
+test('two agents and an unnamed one below them keep their exact ancestry and return focus', async ({
   page,
 }, info) => {
   await openCard(page, { locale: 'en', width: 1646 })
@@ -194,6 +197,7 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
   const reads: URLSearchParams[] = []
   await page.route('**/api/session-transcript?*', async (route) => {
     const params = new URL(route.request().url()).searchParams
+    if (params.has('replies')) return route.fallback()
     reads.push(params)
     const root = params.get('session_id')
     const agent = params.get('agent_id')
@@ -217,28 +221,27 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
       last_activity_at: null,
       ended_at: null,
     })
-    const branches = agent
-      ? [branch('nested', '')]
-      : [branch('one', 'Review labels'), branch('two', 'Review colours')]
+    const branches = {
+      '': [branch('one', 'Review labels'), branch('two', 'Review colours')],
+      'one': [branch('nested', '')],
+    }[agent ?? '']
     return route.fulfill({
       json: {
         state: 'ready',
         entries: [
           ...messages,
-          ...(agent
-            ? []
-            : branches.map(({ target }) => ({
-                kind: 'subagent',
-                id: target.agent_id,
-                child: target,
-              }))),
+          ...(branches ?? []).map(({ target }) => ({
+            kind: 'subagent',
+            id: target.agent_id,
+            child: target,
+          })),
           {
             id: 'answer',
             kind: 'assistant',
             text: agent === 'nested' ? 'Nested review complete.' : 'Nothing has changed.',
           },
         ],
-        children: agent === 'nested' ? [] : branches,
+        children: branches ?? [],
         before: null,
         after: 'last',
         live: !agent,
@@ -249,26 +252,24 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
   const panel = await openFirstConversation(page)
   await expect(panel.locator('[data-transcript-entry="one"]')).toContainText('Review labels')
   await expect(panel.locator('[data-transcript-entry="two"]')).toContainText('Review colours')
-  await panel.getByRole('button', { name: 'Agents (2)' }).click()
-  const siblings = panel.getByRole('navigation', { name: 'Agents (2)', exact: true })
-  const first = siblings.getByRole('button', { name: /Review labels/u })
+  const agents = panel.getByRole('button', { name: 'Agents: 2, running: 2' })
+  await agents.click()
+  const pane = panel.getByRole('region', { name: 'Agents', exact: true })
+  const running = pane.getByRole('region', { name: 'Running · 2' })
+  const first = running.getByRole('button', { name: /Review labels/u })
   await expect(first).toContainText('Check labels')
-  await expect(siblings.getByRole('button', { name: /Review colours/u })).toContainText(
+  await expect(running.getByRole('button', { name: /Review colours/u })).toContainText(
     'Check colours',
   )
   const root = reads.find((query) => !query.has('progress'))?.get('session_id')
   await first.press('Enter')
-  await panel.getByRole('button', { name: 'Agents (1)' }).click()
-  const nested = panel
-    .getByRole('navigation', { name: 'Agents (1)', exact: true })
-    .getByRole('button', { name: /nested/u })
-  await expect(nested).toContainText('No activity recorded')
+  const title = pane.getByRole('heading')
+  await expect(title).toHaveText('Review labels')
+  const nested = pane.getByRole('button', { name: /^Open the agent’s conversation/u })
   await nested.press('Enter')
-  await expect(panel.getByText('Nested review complete.')).toBeInViewport()
-  const path = panel.getByRole('navigation', { name: 'Conversation path' })
-  await expect(path).toContainText('Review labels')
+  await expect(pane.getByText('Nested review complete.')).toBeInViewport()
   // Nobody named it, and its id is no name.
-  await expect(path.locator('[aria-current="page"]')).toHaveText('Subagent')
+  await expect(title).toHaveText('Subagent')
   const requests = reads.filter((query) => query.get('agent_id') === 'nested')
   expect(requests).toHaveLength(1)
   expect(requests[0]?.get('via')).toBe(root)
@@ -276,8 +277,11 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
   expect(requests[0]?.has('progress')).toBe(false)
   expect(reads.some((query) => query.has('detail'))).toBe(false)
   await page.screenshot(shot(info, 'nested-chat.png'))
-  await path.getByRole('button', { name: 'Review labels' }).click()
+  await pane.getByRole('button', { name: 'Back to the agent that launched it' }).click()
+  await expect(title).toHaveText('Review labels')
   await expect(nested).toBeFocused()
-  await panel.getByRole('button', { name: 'Back to parent conversation' }).click()
+  await pane.getByRole('button', { name: 'All agents' }).click()
   await expect(first).toBeFocused()
+  await pane.getByRole('button', { name: 'Close agents' }).click()
+  await expect(agents).toBeFocused()
 })

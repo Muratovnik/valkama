@@ -43,7 +43,9 @@ afterEach(() => {
 async function reader(pages = PAGES) {
   serveTranscript(async (url) => {
     const params = new URL(url, 'http://localhost').searchParams
-    return params.has('progress') ? Response.json({ state: 'ready', tools: [] }) : Response.json(pages[params.get('agent_id') ?? 'main']);
+    return params.has('progress')
+      ? Response.json({ state: 'ready', tools: [] })
+      : Response.json(pages[params.get('agent_id') ?? 'main'])
   })
   const wrapper = mount(TranscriptPanel, {
     props: { target: main },

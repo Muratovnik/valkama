@@ -17,7 +17,14 @@ import { branchedChain } from '../fixtures/chainMap.ts'
 import { broadSpace } from '../fixtures/graphSpaces.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, openList } from './boardPage.ts'
-import { graphRoute, retitledChain, serve as serveChain, showChain } from './chainFixtures.ts'
+import {
+  asGoal,
+  graphRoute,
+  retitledChain,
+  serve as serveChain,
+  showChain,
+  withDiscoveries,
+} from './chainFixtures.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { held, openReported, reference, rest, SPACE } from './previewPage.ts'
@@ -240,16 +247,15 @@ export const TITLE_SURFACES: Record<string, (page: Page, title: string) => Promi
     return page.locator('.reference-preview .preview-title')
   },
   "the branch map's tip": async (page, title) => {
-    await installBackend(page)
+    await installBackend(page, { card: asGoal })
     const chain = branchedChain(
       { id: workItem.work_item_id, reference: workItemRef.reference, title },
       'MAIN',
     )
     await serveChain(page, retitledChain(chain, title))
     await page.goto(CARD)
-    // The chain has the card's Chain tab.
     await showChain(page)
-    const section = page.locator('.drawer section.chain')
+    const section = await withDiscoveries(page)
     const lane = section.getByRole('slider').first()
     await expect(lane).toBeVisible()
     const box = (await lane.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }

@@ -76,11 +76,15 @@ test('the defaults are on the tile, the list, the card and the graph, and paint 
 
   for (const kind of KINDS) {
     const drawer = await openCard(page, kind)
-    const word = wordIn(drawer.locator('.identity-kind'))
-    await expect(word).toHaveCSS('color', DEFAULTS[kind])
+    // The colour is the glyph's alone: the word stays in the ink of its line.
+    const mark = drawer.locator('.identity-kind')
+    await expect(wordIn(mark)).toBeVisible()
+    await expect(wordIn(mark)).not.toHaveCSS('color', DEFAULTS[kind])
   }
-  const goalCard = await openCard(page, 'goal')
-  await expect(glyphIn(goalCard.locator('.identity-kind'))).toHaveCSS('color', DEFAULTS.goal)
+  for (const kind of ['goal', 'bug', 'improvement'] as const) {
+    const drawer = await openCard(page, kind)
+    await expect(glyphIn(drawer.locator('.identity-kind'))).toHaveCSS('color', DEFAULTS[kind])
+  }
 
   await openGraph(page)
   await expect(glyphIn(node(page, 'bug'))).toHaveCSS('color', DEFAULTS.bug)
@@ -144,7 +148,7 @@ test('every default reads at 4.5:1 as a word and 3:1 as a glyph, at rest and poi
   await reads(frameGlyph, GLYPH, 'the goal on its pointed-at frame')
 })
 
-test('a reference in a question shows the kind at 4.5:1 on the hover card, the lightest ground', async ({
+test('a reference in a question shows the kind by its glyph, its word at 4.5:1 on the hover card, the lightest ground', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -152,7 +156,7 @@ test('a reference in a question shows the kind at 4.5:1 on the hover card, the l
   await rest(page, reference(section, 'MAIN-12'))
   const mark = card(page).locator('[data-facet="kind"]')
   await expect(mark.locator('.facet-glyph')).toHaveCSS('color', DEFAULTS.goal)
-  await expect(mark.locator('.facet-word')).toHaveCSS('color', DEFAULTS.goal)
+  await expect(mark.locator('.facet-word')).not.toHaveCSS('color', DEFAULTS.goal)
   await reads(mark.locator('.facet-word'), WORD, 'the goal on the hover card')
 })
 

@@ -74,6 +74,12 @@ const STEP_HOLDERS = [
 /** And the parents of `threeAgents`. */
 const PARENTS = [longTitle.title ?? '', 'First draft', 'Lost work']
 
+/**
+ * The journal of a conversation. Beside the card it was opened from, the card keeps the focus and
+ * Escape with it, so the conversation is closed from inside.
+ */
+const feedOf = (reader: Locator, name: string) => reader.getByRole('region', { name, exact: true })
+
 async function wholeRing(drawer: Locator, target: Locator) {
   await expect(target).toBeFocused()
   await expect(target).toHaveCSS('outline-style', 'solid')
@@ -142,13 +148,13 @@ for (const words of languages) {
       const caption = currentWorkspaceTab(page)
       for (const [i, id] of [IN_VSCODE, IN_DESKTOP].entries()) {
         const child = agents[i]
-        for (const [link, agent, title, path, message] of [
+        for (const [link, agent, title, owner, message] of [
           [nameIn(heads.nth(i)), null, PARENTS[i], [], 'Fictional message 12'],
           [
             nameIn(rows.nth(i)),
             child.agent_id,
             child.label,
-            [child.label],
+            [PARENTS[i]],
             'Fictional child response',
           ],
         ] as const) {
@@ -158,16 +164,15 @@ for (const words of languages) {
           await page.mouse.move(0, 0)
           await expect(reader).toContainText(message)
           await expect(caption).toContainText(title)
-          await expect(reader.locator('.transcript-path [aria-current="page"]')).toHaveText([
-            ...path,
-          ])
+          // An agent opened by itself stands under the name of the conversation it belongs to.
+          await expect.soft(reader.locator('.transcript-owner')).toHaveText([...owner])
           await expect(reader.locator('.session-copy')).toHaveAttribute('aria-description', id)
           const read = calls.slice(before).find((query) => !query.has('progress'))
           expect(read?.get('session_id')).toBe(id)
           expect(read?.get('agent_id')).toBe(agent)
           expect(read?.has('sessionLabel')).toBe(false)
           await expect(page.locator('.reference-preview')).toHaveCount(0)
-          await page.keyboard.press('Escape')
+          await feedOf(reader, words.panel).press('Escape')
           await expect(link).toBeFocused()
         }
       }
@@ -301,7 +306,7 @@ for (const words of languages)
       await expect(status).toHaveText(words.waiting)
       await expect.poll(() => motion(status)).toBe(0)
       await expect(page.locator('.reference-preview')).toHaveCount(0)
-      await page.keyboard.press('Escape')
+      await feedOf(reader, words.panel).press('Escape')
       await expect(name).toBeFocused()
       await expect(activity).toHaveAccessibleName(words.waiting)
       await expect(blocker).toContainText(reason)

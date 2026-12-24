@@ -13,7 +13,7 @@
  * finger dragged on the field moves the camera and not the section; dragged on the bar, it
  * scrolls the section. The
  * section scrolls up and down only, and its scrollport keeps a ring's room past its drawn
- * edges: flush with them, the «Graph options» button's reach scrolled it 2px sideways and
+ * edges: flush with them, a button's reach at the bar's end scrolled it 2px sideways and
  * its ring was cut, where both had stood whole over the workspace's gutter.
  *
  * Served the broad synthetic space.
@@ -22,7 +22,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { frames } from './frames.ts'
-import { camera, openBroadField, settledCamera } from './graphFieldCamera.ts'
+import { camera, groundFrom, openBroadField, settledCamera } from './graphFieldCamera.ts'
 import { test } from './test.ts'
 
 /** The field, its neighbours and the camera's buttons as they stand now. */
@@ -32,7 +32,7 @@ const measure = (page: Page) =>
       (document.querySelector(selector) as Element).getBoundingClientRect()
     const section = document.querySelector('.graph') as Element
     const canvas = box('.graph-canvas')
-    const key = box('.graph-legend-place')
+    const canvasLine = (document.querySelector('.graph-canvas') as Element).clientTop
     const field = box('.graph-flow')
     const strip = box('.graph-camera-strip')
     const view = section.getBoundingClientRect()
@@ -71,8 +71,9 @@ const measure = (page: Page) =>
       },
       // Where the bar's words and controls start and end, against the stage they stood on.
       edges: { left: bar.left - stage.left, right: bar.right - stage.right },
-      canvas: { top: canvas.top, bottom: canvas.bottom },
-      key: { bottom: key.bottom },
+      // The canvas draws a line round the field; the field starts inside it.
+      canvas: { top: canvas.top, bottom: canvas.bottom, line: canvasLine },
+      bar: { bottom: bar.bottom },
       field: { top: field.top, bottom: field.bottom, height: field.height },
       strip: { top: strip.top, bottom: strip.bottom },
       buttons,
@@ -138,7 +139,10 @@ function expectButtonsTaken(drawn: Drawn) {
 }
 
 function expectFieldBetweenStrips(drawn: Drawn) {
-  expect(drawn.field.top, 'the field starts under the key').toBeCloseTo(drawn.key.bottom, 0)
+  expect(drawn.field.top, 'the field starts under the bar').toBeCloseTo(
+    drawn.bar.bottom + drawn.canvas.line,
+    0,
+  )
   expect(drawn.field.bottom, "the field stops at the strip's row").toBeCloseTo(drawn.strip.top, 0)
   expect(drawn.strip.bottom, 'the strip inside the canvas').toBeLessThanOrEqual(
     drawn.canvas.bottom + 0.5,
@@ -156,7 +160,6 @@ function expectStripReached(drawn: Drawn) {
 
 for (const [width, height] of [
   [1280, 600],
-  // Wide and short: the field stands just above its floor, under a key of two rows.
   [1600, 580],
   [1600, 520],
   [390, 660],
@@ -177,7 +180,7 @@ for (const [width, height] of [
     await settledCamera(page)
     const drawn = await measure(page)
     expectButtonsTaken(drawn)
-    // The field runs from the key's row to the strip, no further: the row is its size.
+    // The field runs from the bar to the strip, no further: the row is its size.
     expectFieldBetweenStrips(drawn)
     expect(drawn.field.height, 'the field keeps room to draw').toBeGreaterThan(drawn.floor)
     // A window with the room scrolls nothing: the canvas ends where the section does.
@@ -203,9 +206,9 @@ async function showGraphSection(page: Page) {
 
 for (const [width, height] of [
   // The space stands on its tab, not on the toolbar, so only a window this short reaches the floor.
-  [1600, 432],
-  [390, 520],
-  [1024, 420],
+  [1600, 372],
+  [390, 480],
+  [1024, 400],
   [844, 340],
   [844, 300],
   [667, 300],
@@ -363,16 +366,9 @@ test.describe('under a finger', () => {
     const section = await drawnBox(page, '.graph')
     const field = await drawnBox(page, '.graph-flow')
     const before = await settledCamera(page)
-    const x = field.x + field.width / 2
     const y = Math.max(field.y, section.y) + 16
-    expect(
-      await page.evaluate(
-        ([px, py]) => Boolean(document.elementFromPoint(px, py)?.closest('.graph-flow')),
-        [x, y],
-      ),
-      'the drag starts on the field',
-    ).toBe(true)
-    await drag(page, x, y, 50)
+    const ground = await groundFrom(page, { x: field.x + 40, y }, { x: 4, y: 0 }, 20)
+    await drag(page, ground.x, ground.y, 50)
     await expect
       .poll(async () => {
         const { y: now } = await camera(page)

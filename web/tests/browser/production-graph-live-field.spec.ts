@@ -16,6 +16,7 @@ import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import { broadSpace, liveWorkFor } from '../fixtures/graphSpaces.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
+import { keyedLines } from './graphKey.ts'
 import { broadRead, twoItems } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { installManualRefresh } from './streamDouble.ts'
@@ -80,12 +81,12 @@ test('work moving where the filter leaves it out offers no key to its line', asy
   await expect(page.locator('.graph-flow .graph-live')).toHaveCount(0)
   // A frame's count of its moving work, shown present in production-graph-frame-working.spec.ts.
   await expect(page.locator('.graph-frame-working')).toHaveCount(0)
-  await expect(page.locator('.graph-legend-on-field')).not.toContainText('work going on')
+  expect(await keyedLines(page)).not.toContain('live')
 })
 
 test('the same work moving on the field brings the key to its line', async ({ page }) => {
   const { lone } = twoItems()
   await searchWith(page, lone.work_item_id, lone.reference)
   await expect(page.locator('.graph-flow .graph-live[data-live="working"]')).toHaveCount(1)
-  await expect(page.locator('.graph-legend-on-field')).toContainText('work going on')
+  expect(await keyedLines(page)).toContain('live')
 })
