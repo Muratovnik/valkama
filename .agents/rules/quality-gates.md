@@ -288,6 +288,9 @@ passed. `--keep-going` runs the long steps all the same; it is worth its time wh
 you expect a second, unrelated failure in the suite. `--only quick` is the quick
 steps alone, for a merged head before the web bundle is prepared.
 Do not start the browser suite on a head whose gates failed.
+Run the whole list in a worktree nobody else writes in, not in a checkout whose
+branch another session may move. `gates` compares the tree after each step and stops
+the run when it changed, by a merge or by an edit.
 Its steps and the stages of `windows/release.py check` are one list, `STAGES` in
 `windows/release.py`, each stage marked with the runners that run it: change a
 gate there, and the `AGENTS.md` list with it, never in one runner alone.

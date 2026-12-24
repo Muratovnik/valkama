@@ -829,27 +829,30 @@ class GateTests(Workspace):
         self.assertTrue(self.home.exists())
 
     def gates_on_tree(
-        self, tree: dict[str, object], *flags: str, defects: Sequence[str] = ()
+        self,
+        tree: dict[str, object],
+        *flags: str,
+        defects: Sequence[str] = (),
+        later: dict[str, object] | None = None,
+        names: Sequence[str] = ("mark",),
     ) -> tuple[int, str, mock.MagicMock, Path]:
-        """The command run on a tree in the state `tree` stands for, with one step that leaves a mark.
+        """The command run on a tree in the state `tree` stands for, with steps that leave a mark.
 
-        `run_record.tree_state` gives `tree` first and another state after it, so a
-        record that says `tree` holds the state that was judged and not a later read.
+        `run_record.tree_state` gives `tree` first and `later`, by default the same, after
+        it, so a record that says `tree` then holds the state judged and not a later read.
         `tests/worktree.py` finds `defects` in this checkout, and none by default.
         """
 
         started = self.root / "started"
-        step = isolated.Step(
-            "mark", "python", f"python -c \"open('{started.as_posix()}', 'w').close()\""
-        )
-        later = {**tree, "head": "9" * 40}
+        mark = f"python -c \"open('{started.as_posix()}', 'a').write('ran ')\""
+        steps = tuple(isolated.Step(name, "python", mark) for name in names)
         with (
-            mock.patch.object(isolated.release, "STAGES", (step,)),
+            mock.patch.object(isolated.release, "STAGES", steps),
             mock.patch.object(isolated.release, "require_toolchain", return_value={}) as toolchain,
             mock.patch.object(
                 run_record,
                 "tree_state",
-                side_effect=itertools.chain([tree], itertools.repeat(later)),
+                side_effect=itertools.chain([tree], itertools.repeat(later or tree)),
             ),
             mock.patch.object(worktree, "defects", return_value=list(defects)) as judged,
         ):
@@ -952,6 +955,33 @@ class GateTests(Workspace):
         self.assertTrue(started.exists())
         self.assertTrue((self.out / run_record.NAME).is_file())
         self.assertEqual(before, [path.read_bytes() for path in paths])
+
+    def test_a_merge_into_the_checkout_ends_the_run_that_reads_it(self) -> None:
+        """A branch moved on, or a file edited, during the first of two steps, which passes:
+        the second never reads the new tree, and the record keeps the one that was judged."""
+
+        clean = self.tree()
+        for name, later in (
+            ("merged", {**clean, "head": "9" * 40}),
+            ("edited", self.tree("server/app.py")),
+        ):
+            with self.subTest(name):
+                self.out = self.root / name
+                code, said, _, started = self.gates_on_tree(
+                    clean, "--keep-going", later=later, names=("first", "second")
+                )
+
+                self.assertEqual(1, code, said)
+                self.assertEqual("ran ", started.read_text(encoding="utf-8"))
+                started.unlink()
+                self.assertRegex(said, r"(?m)^first +exit=0")
+                self.assertRegex(said, r"(?m)^the tree changed while the gates ran, .* first: ")
+                self.assertRegex(said, r"(?m)^second +refused  the tree changed")
+                self.assertNotIn("steps passed", said)
+                record = json.loads((self.out / run_record.NAME).read_text(encoding="utf-8"))
+                self.assertEqual(clean, record["tree"])
+                self.assertEqual([0, None], [step["exit"] for step in record["steps"]])
+                self.assertEqual(1, record["result"])
 
     def test_gates_run_on_a_clean_tree_with_no_flag(self) -> None:
         clean = self.tree()

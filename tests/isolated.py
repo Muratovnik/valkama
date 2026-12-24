@@ -81,6 +81,9 @@ Each rule here is a way a hand-written wrapper went wrong:
   the first step, naming the files: its record holds only while those same
   changes stand, and a run of many minutes ended in a record the committed tree
   refused. `--allow-dirty` runs there all the same.
+- The tree is compared with that first reading after each step, and a changed one ends
+  the run: another session merged into the checkout twice while its gates ran, and
+  the steps left read, for up to an hour, a tree the record does not name.
 
 A served store copy holds whatever the live store holds, so it lives inside the
 throwaway profile, together with any backup a migration writes beside it, and
@@ -481,6 +484,22 @@ def _refusal(run: Run) -> tuple[str, str] | None:
     return None
 
 
+#: Why no step starts after the tree changed under the run, with how it changed.
+TREE_CHANGED = "the tree changed while the gates ran"
+
+
+def _tree_change(record: Mapping[str, object] | None) -> str | None:
+    """How the checkout differs from the one `record` was begun on, or None where it does not."""
+
+    from tests import run_record
+
+    tree = record.get("tree") if record is not None else None
+    if not isinstance(tree, Mapping) or not tree.get("head"):
+        return None
+    found = run_record.differences(tree, run_record.tree_state(Path(str(tree["worktree"]))))
+    return "; ".join(found) or None
+
+
 #: Why a long step does not start after a failed quick one, as `_refusal` says a cause.
 QUICK_FAILED = ("a quick step failed", "a quick step failed; --keep-going runs it all the same")
 
@@ -497,7 +516,8 @@ def run_gates(
 ) -> int:
     """Run every step; the result is 0 only when at least one ran and none failed or was refused.
 
-    Once a quick step has failed, no `long` one starts, unless `keep_going`.
+    Once a quick step has failed, no `long` one starts, unless `keep_going`. Once the
+    tree of the `record` has changed, none starts at all, `keep_going` or not.
 
     The modules are read again at each step, because another session's `npm ci`
     may have replaced them while the steps before it ran. A gated step runs under
@@ -531,6 +551,7 @@ def run_gates(
     unstarted: list[str] = []
     refused: dict[str, list[str]] = {}
     stopped = False
+    changed: str | None = None
     steps: list[dict[str, object]] = []
     with (out / SUMMARY).open("w", encoding="utf-8", newline="\n") as summary:
 
@@ -543,7 +564,10 @@ def run_gates(
         report(decision)
         for run in runs:
             log = logs / f"{run.name}.log"
-            refusal = QUICK_FAILED if run.long and stopped else _refusal(run)
+            if changed is not None:
+                refusal: tuple[str, str] | None = (TREE_CHANGED, f"{TREE_CHANGED}: {changed}")
+            else:
+                refusal = QUICK_FAILED if run.long and stopped else _refusal(run)
             if refusal is not None:
                 cause, detail = refusal
                 refused.setdefault(cause, []).append(run.name)
@@ -589,6 +613,13 @@ def run_gates(
             step = run_record.step(run.name, run.argv, run.cwd, log, code)
             step.update(evidence, started=started, finished=finished)
             steps.append(step)
+            changed = _tree_change(record)
+            if changed is not None:
+                report(
+                    f"{TREE_CHANGED}, by the end of {run.name}: {changed}. Its result may"
+                    " belong to either tree. Run the gates in a worktree nobody else"
+                    " writes in (python tests/worktree.py add)."
+                )
         if not runs:
             report("no gate step ran")
         if failed:
@@ -600,7 +631,7 @@ def run_gates(
             )
         for cause, names in refused.items():
             report(f"not run, because {cause}: {', '.join(names)}")
-        result = 1 if failed or unstarted or refused or not runs else 0
+        result = 1 if failed or unstarted or refused or changed or not runs else 0
         if result == 0:
             report(f"all {len(runs)} steps passed")
         if record is not None:
