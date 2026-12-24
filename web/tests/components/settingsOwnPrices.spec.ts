@@ -189,6 +189,9 @@ describe('the owner’s own prices in Settings', () => {
     expect(field('Чтение кэша', 'prices').value).toBe('0,1')
     expect(field('Выход', 'long').value).toBe('15')
     expect(field('Запрос длинный, если токенов больше').value).toBe('200000')
+    // A phone's keyboard of digits alone has no comma to type a price with.
+    expect(field('Чтение кэша', 'prices').getAttribute('inputmode')).toBe('decimal')
+    expect(field('Запрос длинный, если токенов больше').getAttribute('inputmode')).toBe('numeric')
     await press('Убрать цену')
     expect(changes).toEqual([])
     await press('Убрать')
