@@ -4112,6 +4112,18 @@ Refresh and changes announced by another window check them again. While the chec
 is pending or has failed, the last confirmed answer stays visible and cannot be
 changed. Refresh retries a failed check.
 
+**Decided.** The last tab, without a number since nothing waits there, holds what the owner has
+answered at any time, the newest answer first, and a search over it: by words of the question,
+the answer, its comments or the task, in any order, each by its first letters. A decision is read
+as an answered question is, under the space, the number and the title of its task, which is its
+scope and the way to it. The answer in force stands in full, with who gave it and when. Those it
+replaced stand behind «Previous answers», each with the moment another took its place, and
+open while there are words, since an old answer may be what was found. A question the owner
+answered and an agent changed since stays, and names the agent; one only an agent answered is
+read in Agent decisions. Narrowing the section narrows the search. A decision is read here and
+never applied to another question. What was found stays while the next words are searched, and
+«Show more» brings twenty more with focus on the first of them.
+
 In ordinary choice forms selecting an option
 changes the draft. Send submits it. Accepting a recommendation is an explicit
 choice in one review block or across outstanding choice blocks. It fills

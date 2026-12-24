@@ -2110,6 +2110,14 @@ keeps the questions whose answer in force was given after it, whenever they were
 the MCP tool's parameter of that name reads the same. With any other `status`, or as
 anything but such a time, it is refused with `invalid_request` (400).
 
+`decided=true`, with `status=answered` alone, keeps the questions the owner answered, now or
+before a change, the newest answer first, a [list on a comment](#a-list-on-a-comment) the owner
+ticked among them. `decision` beside it, up to 160 characters, keeps those that hold every one
+of its words in one answer of the owner's with its question, its task's title or number: in the
+answer in force or in one it replaced, which stands in the request's `history`. A word matches by
+its first five letters, as `search_work_items` matches them. `decision` without `decided`, or
+`decided` with another value or `status`, is refused with `invalid_request` (400).
+
 The MCP tool `list_work_item_requests` takes none of the four parameters that read a
 space's board or filter by task: its `space` reads the space's own cards.
 
@@ -6553,7 +6561,7 @@ An agent reads a question three ways:
   `addressed_open`, the open ones. The full record of the HTTP read has no such
   key; an HTTP read that names the part does.
 - `list_work_item_requests` takes `space`, `id` (one item), `status`,
-  `answered_after`, `limit`, `offset` and `addressed`, and answers in the compact
+  `answered_after`, `decision`, `limit`, `offset` and `addressed`, and answers in the compact
   form below, or whole with `full: true`. It leaves out every request asked of an
   agent session, unless `addressed: true`: then it lists only the open requests
   asked of the session of the call, and refuses a call that proved none. Its page
@@ -6562,7 +6570,9 @@ An agent reads a question three ways:
   so a reader takes what came since by passing the last `answered_at` it read and
   asking again while `truncated` is true. A page never ends between two answers of
   one time: it runs past `limit` by the tie, because the next page starts after that
-  time. Without `answered_after` the newest question comes first.
+  time. Without `answered_after` the newest question comes first. `decision`, within `space`
+  or `id`, finds the owner's earlier decisions by their words, as the read above does, the
+  newest answer first; a request found by a replaced answer shows the one in force.
 - `get_work_item_request` answers with one question whole.
 
 The compact form carries no options and no descriptions:

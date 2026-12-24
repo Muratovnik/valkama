@@ -75,6 +75,7 @@ export const inputRequestMessages = {
       discardChange: 'Discard change',
       changedAt: 'changed · {time}',
       previous: 'Previous answers ({count})',
+      replacedAt: 'replaced {time}',
       reopenToChange: 'Reopen the task to change this answer.',
       versionLimit:
         'This answer cannot be changed again: it has been changed as often as it can be.',
@@ -207,6 +208,7 @@ export const inputRequestMessages = {
       discardChange: 'Отменить изменение',
       changedAt: 'изменено · {time}',
       previous: 'Прежние ответы ({count})',
+      replacedAt: 'заменён {time}',
       reopenToChange: 'Верните задачу в работу, чтобы изменить ответ.',
       versionLimit: 'Этот ответ больше нельзя изменить: он менялся столько раз, сколько возможно.',
       answerDraft: 'ответ на вопрос',

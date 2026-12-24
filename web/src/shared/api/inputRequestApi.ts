@@ -92,6 +92,19 @@ const PAGE = 200
 const entryIdentity = (entry: InputRequestEntry) =>
   `${entry.target.space_ref.data_scope_id}/${entry.request.request_id}`
 
+/** The read's narrowing to a scope of the section, as the query's own words. */
+function scopeQuery(scope: QuestionScope | null | undefined): string[][] {
+  const space = scope?.space ? validatePlanningSpaceRef(scope.space) : undefined
+  return [
+    ...Object.entries({
+      ...(space ? { ...space, ...(scope?.ownQuestionsOnly ? {} : { other_spaces: 'true' }) } : {}),
+      ...(space && scope?.project ? { project_id: scope.project } : {}),
+    }),
+    ...(scope?.kinds ?? []).map((kind) => ['task_kind', kind]),
+    ...(scope?.labels ?? []).map((label) => ['task_label', label]),
+  ]
+}
+
 /**
  * Every question the read names, page after page while the server says more follow.
  *
@@ -115,20 +128,16 @@ export async function fetchInputRequests(
 ): Promise<InputRequestList> {
   const { target, signal } = options
   const scope = target ? undefined : options.scope
-  const space = scope?.space ? validatePlanningSpaceRef(scope.space) : undefined
   const status = options.status ?? 'pending'
   const query = [
     ...Object.entries({
-      scope_kind: target || space ? 'space' : 'global',
+      scope_kind: target || scope?.space ? 'space' : 'global',
       ...(status === 'all' ? {} : { status }),
       ...(options.answeredAfter ? { answered_after: options.answeredAfter } : {}),
       limit: String(PAGE),
       ...(target ? { ...serializePlanningTarget(target), reference: target.reference } : {}),
-      ...(space ? { ...space, ...(scope?.ownQuestionsOnly ? {} : { other_spaces: 'true' }) } : {}),
-      ...(space && scope?.project ? { project_id: scope.project } : {}),
     }),
-    ...(scope?.kinds ?? []).map((kind) => ['task_kind', kind]),
-    ...(scope?.labels ?? []).map((label) => ['task_label', label]),
+    ...scopeQuery(scope),
   ]
   const read = async (offset: number) => {
     signal?.throwIfAborted()
@@ -142,6 +151,34 @@ export async function fetchInputRequests(
   }
   const result = await readPages(read)
   return result.has_more ? readPages(read) : result
+}
+
+/** How many of the owner's answers one press brings. */
+const DECIDED_PAGE = 20
+
+/**
+ * One page of what the owner answered in a scope, the newest answer first: every answer, or
+ * those that hold all the words, in the answer in force or in one it replaced.
+ */
+export async function fetchDecidedRequests(options: {
+  offset: number
+  scope: QuestionScope | null
+  signal: AbortSignal
+  words: string
+}): Promise<InputRequestList> {
+  const { offset, scope, signal, words } = options
+  const parameters = new URLSearchParams([
+    ['scope_kind', scope?.space ? 'space' : 'global'],
+    ['status', 'answered'],
+    ['decided', 'true'],
+    ['limit', String(DECIDED_PAGE)],
+    ...(words ? [['decision', words]] : []),
+    ...(offset ? [['offset', String(offset)]] : []),
+    ...scopeQuery(scope),
+  ])
+  return validateInputRequestList(
+    await request(`/api/modules/planning/requests?${parameters}`, { signal }),
+  )
 }
 
 type Source = InputRequestList['coverage'][number]

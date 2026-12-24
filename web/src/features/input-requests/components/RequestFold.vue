@@ -66,6 +66,8 @@ const props = withDefaults(
     unsent: string
     /** What was chosen and not sent when it closed, a line per field. */
     unsentChosen: readonly string[]
+    /** The replaced answers stand open, for a reader who may be looking for one of them. */
+    historyOpen?: boolean
     standalone?: boolean
     target?: PlanningTarget
     /** The answer given here was recorded and carried nothing out. */
@@ -250,6 +252,7 @@ const closing = computed(() => {
       <RequestHistory
         v-if="request.history.length"
         :request="spoken"
+        :opened="historyOpen"
       />
     </div>
     <p

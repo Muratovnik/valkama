@@ -24,6 +24,8 @@ export const TEXT_LIMITS = {
   reason: 400,
   /** `service.MAX_QUERY`. */
   query: 200,
+  /** The words the owner's answers are searched by (`requests.list_page`). */
+  decision: 160,
 } as const
 
 export const codePoints = (text: string) => Array.from(text).length

@@ -52,9 +52,9 @@ A pause by another holder is no evidence that it lost the task.
 ## Finding a prior decision
 
 Before asking the owner again, try `list_work_item_requests` with an exact
-`space` or item `id` and `decision` set to part of the question or answer.
-It matches text without regard to case, including older answers from the
-interface. The result shows the **current** answer, even if an agent changed
+`space` or item `id` and `decision` set to words of the question, the answer or
+the task. It finds the requests one of whose answers from the interface, older
+ones included, holds every word, in any order and by its first five letters. The result shows the **current** answer, even if an agent changed
 it. Check the item, author, `by_person`, time and version. Read the request
 with `get_work_item_request` for the full history. A match identifies a
 precedent. Only the owner can extend a decision to a new action or scope.

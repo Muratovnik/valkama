@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from server.planning import model, requests, service
+import os
+
+from server.planning import api, interactions, model, requests, service
+from server.planning.routing import PlanningRouting
 from tests.test_planning_question_answers import AnswerCase
 
 
@@ -68,3 +71,56 @@ class DecisionLookupTests(AnswerCase):
             requests.list_page(self.conn, decision="repeats")
         with self.assertRaises(model.PlanningError):
             requests.list_page(self.conn, decision="repeats", space="QST", addressed=True)
+
+    def read(self, *refused: str, space: str | None = None, **named: str) -> list[str]:
+        """The questions the interface's read of the owner's answers lists, in its order."""
+
+        self.conn.commit()
+        routing = PlanningRouting(self.conn, os.environ["VALKAMA_DB"])
+        parameters = {"scope_kind": "global", "status": "answered", "decided": "true", **named}
+        if space is not None:
+            scope = {"data_scope_id": routing.metadata["data_scope_id"], "space_key": space}
+            parameters |= {"scope_kind": "space", "other_spaces": "true", **scope}
+        for name in refused:
+            del parameters[name]
+        answer = interactions.request_list(
+            routing, {key: [value] for key, value in parameters.items()}
+        )
+        return [entry["request"]["request_id"] for entry in answer["items"]]
+
+    def test_the_owners_answers_of_every_space_come_newest_first_without_an_agents_own(
+        self,
+    ) -> None:
+        service.create_planning_space(self.conn, name="Other", key="ELSE")
+        other = service.create_work_item(self.conn, space="ELSE", title="Another card")
+        asked_first, asked_last = self.ask(), self.ask()
+        self.answer(self.ask(), {"path": "keep"}, note="An agent's own answer")
+        elsewhere = self.ask(reference=other["reference"])
+        newest = [
+            self.as_person("answer", request, answers={"path": "keep"}, note=note)["request_id"]
+            for request, note in (
+                (asked_last, "Labels in two languages"),
+                (elsewhere, "One language"),
+                (asked_first, "Paper"),
+            )
+        ][::-1]
+        self.change(requests.get(self.conn, asked_first["request_id"]), {"path": "drop"})
+
+        self.assertEqual(newest, self.read())
+        self.assertEqual([newest[1]], self.read(space="ELSE"))
+        # Any order and any form of the words, all of them in one answer.
+        self.assertEqual(newest[1:], self.read(decision="languages"))
+        self.assertEqual([newest[2]], self.read(decision="language labels"))
+        self.assertEqual([], self.read(decision="labels paper"))
+        self.assertEqual([newest[1]], self.read(decision=other["reference"]))
+        self.assertEqual([], self.read(space="ELSE", decision="paper"))
+
+    def test_a_read_of_answers_refuses_words_with_nothing_to_search(self) -> None:
+        for refused, named in (
+            (("decided",), {"decision": "paper"}),
+            ((), {"decided": "no"}),
+            ((), {"status": "pending"}),
+            ((), {"decision": "p" * 161}),
+        ):
+            with self.subTest(named=named), self.assertRaises(api.PlanningHttpError):
+                self.read(*refused, **named)

@@ -417,7 +417,10 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
     still come, and the numbers are then of the questions alone.
 
     `answered_after` with `status=answered` keeps the answers in force given after that
-    moment, whichever day their question was asked.
+    moment, whichever day their question was asked. `decided=true` with it keeps those
+    the owner answered, a list ticked under a comment among them, the newest answer first,
+    and `decision` beside it those that hold its words, in the answer in force or in one it
+    replaced (`requests.list_page`).
     """
 
     limit = _limit(parameters, 100, requests.PAGE)
@@ -428,10 +431,11 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
             status, frozenset({"pending", "answered", "declined", "expired"}), "status"
         )
     answered_after = _answered_after(parameters, status)
+    decided, decision = _decided(parameters, status)
     scoped = {
         key: value
         for key, value in parameters.items()
-        if key not in {"limit", "offset", "status", "answered_after"}
+        if key not in {"limit", "offset", "status", "answered_after", "decided", "decision"}
     }
     scope_kind = _one(scoped, "scope_kind")
     reference = None
@@ -477,7 +481,9 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
                     found = inbox.by_space[key]
                 else:
                     own, within = _narrowed(conn, key, held, tasks, routing)
-                    found = _every_request(conn, own, status, reference, within, answered_after)
+                    found = _every_request(
+                        conn, own, status, reference, within, answered_after, decided, decision
+                    )
                 for record in found:
                     identity = (space_ref["data_scope_id"], record["request_id"])
                     if identity not in seen:
@@ -511,8 +517,9 @@ def request_list(routing: PlanningRouting, parameters: Mapping[str, list[str]]) 
             if scope_kind != "global":
                 raise
         coverage.append(entry)
+    order = "resolved_at" if decided else "created_at"
     items.sort(
-        key=lambda entry: (entry["request"]["created_at"], entry["request"]["request_id"]),
+        key=lambda entry: (entry["request"][order], entry["request"]["request_id"]),
         reverse=True,
     )
     starts.sort(key=lambda hold: hold["since"])
@@ -589,6 +596,25 @@ def _answered_after(parameters: Mapping[str, list[str]], status: str | None) -> 
         raise api.PlanningHttpError(400, "invalid_request", "answered_after needs status=answered")
     try:
         return request_model.timestamp(_one(parameters, "answered_after"), "answered_after")
+    except model.PlanningError as error:
+        raise api.PlanningHttpError(400, "invalid_request", str(error)) from error
+
+
+def _decided(parameters: Mapping[str, list[str]], status: str | None) -> tuple[bool, str | None]:
+    """Whether a read keeps the owner's own answers, and the words they are to hold."""
+
+    if "decided" not in parameters:
+        if "decision" in parameters:
+            raise api.PlanningHttpError(400, "invalid_request", "decision needs decided=true")
+        return False, None
+    if status != "answered" or _one(parameters, "decided") != "true":
+        raise api.PlanningHttpError(
+            400, "invalid_request", "decided takes only true, with status=answered"
+        )
+    if "decision" not in parameters:
+        return True, None
+    try:
+        return True, model.text_field(_one(parameters, "decision"), "decision", limit=160)
     except model.PlanningError as error:
         raise api.PlanningHttpError(400, "invalid_request", str(error)) from error
 
@@ -699,11 +725,14 @@ def _every_request(
     reference: str | None,
     within: tuple[Sequence[str], Sequence[object]] | None = None,
     answered_after: str | None = None,
+    decided: bool = False,
+    decision: str | None = None,
 ) -> list[dict]:
     """Every request of one space the filters keep, read in a single pass.
 
     Without an item this is what waits for the person, and a list on a comment
-    waits for nobody: it is read with its item, under its comment. `space` is the space
+    waits for nobody: it is read with its item, under its comment, and among what the
+    owner answered (`decided`), where its ticks are an answer like any other. `space` is the space
     whose own cards are read, None for those `within` holds alone, and `within` the
     conditions on the cards kept.
     """
@@ -716,7 +745,9 @@ def _every_request(
             status=status,
             reference=reference,
             answered_after=answered_after,
-            lists=reference is not None,
+            decided=decided,
+            decision=decision,
+            lists=decided or reference is not None,
             limit=None,
         )["requests"]
 

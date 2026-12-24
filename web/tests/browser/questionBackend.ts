@@ -156,11 +156,13 @@ export async function installQuestions(page: Page, entries: InputRequestEntry[])
       if (url.pathname.endsWith('/requests')) {
         const status = url.searchParams.get('status')
         const reference = url.searchParams.get('reference')
+        const decision = url.searchParams.get('decision')
         // A read of everything waiting leaves out every list under a comment, as the server's does.
         const items = entries
           .filter(
             (entry) =>
               (!status || entry.request.status === status) &&
+              (!decision || JSON.stringify(entry.request).includes(decision)) &&
               (reference
                 ? entry.request.reference === reference
                 : (entry.request.comment_id ?? null) === null),

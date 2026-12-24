@@ -3,8 +3,8 @@
  * What waits for the owner, under one row of tabs: what to answer, the questions and the
  * sessions stopped in their client; what to accept, the results in review; what to start, the
  * goals that wait for the owner's word, a tab only while there are any; what to sort out, the
- * findings due for triage; and what is new, for which nobody waits. Each tab says how many it
- * holds, with a plus where a source or a page was not read, and a question mark where nothing was.
+ * findings due for triage; what is new, for which nobody waits; and what the owner has decided,
+ * to be found again (`RequestDecided`). Each tab of what waits or is new says how many it holds, with a plus where a source or a page was not read, and a question mark where nothing was.
  *
  * It draws what `useInbox` holds and knows nothing of the frame around it. The questions stand as
  * a list and the one on show beside it (`RequestList`); where the section is too narrow for both,
@@ -26,6 +26,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useElementSize } from '@vueuse/core'
 
+import RequestDecided from '@/features/input-requests/components/RequestDecided.vue'
 import RequestLostDrafts from '@/features/input-requests/components/RequestLostDrafts.vue'
 import RequestNavigator from '@/features/input-requests/components/RequestNavigator.vue'
 import RequestStartHolds from '@/features/input-requests/components/RequestStartHolds.vue'
@@ -144,6 +145,7 @@ const sections = computed(() => {
       : []),
     choice('findings', of(findings, partial)),
     choice('news', props.news),
+    choice('decided', null),
   ]
 })
 
@@ -176,9 +178,11 @@ function everyKind() {
 }
 
 const refreshButton = ref<InstanceType<typeof VButton> | null>(null)
-const refreshHint = computed(() =>
-  t(inbox.tab === 'news' ? 'requests.hub.refreshNews' : 'requests.hub.refreshLists'),
-)
+const REFRESHES: Partial<Record<InboxTab, string>> = {
+  decided: 'requests.hub.decided.refresh',
+  news: 'requests.hub.refreshNews',
+}
+const refreshHint = computed(() => t(REFRESHES[inbox.tab] ?? 'requests.hub.refreshLists'))
 const refreshable = computed(() => inbox.tab !== 'news' || !props.newsOutside)
 function focusRefresh() {
   moveFocus(refreshButton.value?.$el as HTMLElement | undefined)
@@ -187,6 +191,10 @@ function focusRefresh() {
 function refresh() {
   if (inbox.tab === 'news') {
     emit('refresh-news')
+    return
+  }
+  if (inbox.tab === 'decided') {
+    inbox.decided.refresh()
     return
   }
   if (inbox.inList) inbox.list?.expectRefresh?.()
@@ -417,6 +425,18 @@ const noFindings = computed(() =>
       :tabs="tabs"
     >
       <slot name="news" />
+    </TabPanel>
+    <TabPanel
+      v-if="tab === 'decided'"
+      class="inbox-panel"
+      value="decided"
+      :tabs="tabs"
+    >
+      <RequestDecided
+        v-model:words="inbox.decided.words"
+        :answers="inbox.decided"
+        @select="emit('select', $event)"
+      />
     </TabPanel>
   </div>
 </template>
