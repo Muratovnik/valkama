@@ -2541,7 +2541,10 @@ A `post-rewrite` record carries `amend` or `rebase` in `rewrite` and its pairs
 in `rewritten`, each `{"from": "<40 hex>", "to": "<40 hex>"}`; for the other
 events they are `null` and empty. `root` is the main checkout and `worktree` the
 work tree committed in; `branch` is `null` on a detached HEAD. A record of an
-earlier release has neither `worktree` nor `branch`. `agent`, absent until then, is
+earlier release has neither `worktree` nor `branch`. A commit made now that holds
+nothing written for it carries `"derived": true`, and any other no such field: a
+merge that changes nothing itself (`git show --remerge-diff`, Git 2.35 or later),
+and a commit of files the repository marks `linguist-generated` alone. `agent`, absent until then, is
 the subagent that left the record to its session's conversation (below).
 
 It is named `<session key>--<nanoseconds>-<16 hex>.json`, the key being the one
@@ -2579,11 +2582,14 @@ takes:
   made a commit when its output names it as `git commit` prints it,
   `[<branch> <hash>]`, or when its command runs `git commit`, `merge`,
   `cherry-pick`, `revert`, `rebase` or `pull` in the record's work tree, read
-  from the input's `cwd` and the command's `cd` and `git -C`.
+  from the input's `cwd` and the command's `cd` and `git -C`, with the variables
+  the command sets. A shell script the command runs (`.sh`, `.bash`, `.ps1`) is
+  read from its file, up to three scripts deep; a here-document is no command
+  unless a shell is fed it.
 - **The session's own conversation**, an input without `agent_id`, on any call of
   either client: the records a subagent left to it, at once, and the records of
   its session that no hook took for eleven minutes, a background command's or
-  those of a script that commits without a word. A Claude Code record written
+  those of a program that commits without a word. A Claude Code record written
   while a shell call of the conversation ran, with nothing that shows who made it,
   is that call's when the session had no subagent at work then, and waits
   otherwise.
@@ -2631,7 +2637,7 @@ live claim or an open step, for the maker alone: a subagent's commit never goes 
 a task its session's conversation or another subagent holds, nor the
 conversation's to a subagent's. When the maker holds
 
-1. one task: the commit goes to it;
+1. one task: the commit goes to it, unless its branch is another holder's (below);
 2. several: it goes to the one the earlier commits of its branch are on, when they
    are all on that one task, and the answer says so. Those are the commits the
    branch's log names as made on it: not the commit it was created at, nor what a
@@ -2650,6 +2656,15 @@ conversation's to a subagent's. When the maker holds
    period does not hide an older one within its own. Entering review ends the
    claim, so a commit made just after it would otherwise find no task. Otherwise
    the commit goes nowhere and stays among the commits on no card.
+
+A branch is another holder's when its earlier commits, read as in 2, are on tasks
+and the maker never took any of them, nor a step of one: a conversation finishes its
+agent's work there. The commit then goes to none of the maker's own tasks, and the
+answer names both sides. A maker that goes on from one task of its own to the next
+on the same branch is asked nothing.
+
+Nobody is asked about a `derived` commit. It goes to the task the rules find, and
+otherwise stays among the commits on no card without a line.
 
 A subagent whose commit would go nowhere because it holds no task is told nothing.
 The record stays, with the agent's id in `agent`, and the next hook of the
@@ -2703,13 +2718,16 @@ five at most and then one that counts the rest:
 | to the task its branch is on | `Valkama attached your commit <repo> <short> "<subject>" to <REF>, as the earlier commits of branch <branch>. If it belongs elsewhere, move it with the commits group of apply_work_item_changes.` |
 | to a task closed lately | `Valkama attached your commit <repo> <short> "<subject>" to <REF>, which you closed <n> min ago. If it belongs elsewhere, move it with the commits group of apply_work_item_changes.` |
 | several tasks fit, or none | `Your commit <repo> <short> "<subject>" fits <REF1> and <REF2>, which you hold. Attach it to the right one: apply_work_item_changes {"id": "<REF>", "commits": [{"repository": "<repo>", "hash": "<short>"}]}.` |
+| the branch is another holder's | `Your commit <repo> <short> "<subject>" is on branch <branch>, whose earlier commits are on <REF1>, while you hold <REF2>. Attach it to the right one: …` |
 | no task | `Your commit <repo> <short> "<subject>" is on no card: you hold no task it fits. Claim the task before the work; to attach this commit, use the commits group of apply_work_item_changes on its card.` |
 | a subagent's, which holds no task | `Commit <repo> <short> "<subject>" by your agent <agent id> is on no card: it holds no task. To attach it, use the commits group of apply_work_item_changes on its card.` |
 | of a maker not known | `Commit <repo> <short> "<subject>" of your session fits <REF1> and <REF2>, which your session holds. Attach it to the right one: …` |
 | rewritten, its attachments moved | `Valkama moved the links of <repo> <old> to the rewritten commit <short>.` |
 | past five | `And <n> more commits: see the cards.` |
 
-`<repo>` is the project id, `<short>` the first nine digits of the hash, `<old>`
+A line names five tasks at most and counts the rest (`<REF1>, … and 7 more`): first
+those the branch's commits are on, then those of the subagents that committed on the
+branch or last in the project. `<repo>` is the project id, `<short>` the first nine digits of the hash, `<old>`
 those of the commit a rewrite replaced, and
 `<subject>` the subject, cut to 72 characters. On `post-tool-use` a notice, when
 there is one, follows the lines in the same `additionalContext`, after an empty

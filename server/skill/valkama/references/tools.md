@@ -491,7 +491,8 @@ writes nothing and answers with the step:
 
 Valkama attaches each commit you make to the task you hold, and its
 hook answer says where it went; `commits` is for the rest. When the answer names
-several tasks, attach the commit to the right one with the call the answer gives:
+several tasks, or says that the branch's commits are on a task you never took, attach
+the commit to the right one with the call the answer gives:
 the next commits of that branch then follow it, except on a branch many tasks
 share, such as `main`.
 Send `remove: true` on the item that has a commit by mistake, then attach it
