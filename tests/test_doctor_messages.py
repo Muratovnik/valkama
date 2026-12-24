@@ -19,25 +19,20 @@ import unittest
 from dataclasses import dataclass, field
 from typing import ClassVar
 
+from tests.message_catalog import Reader, UnresolvedError, dictionary
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DOCTOR = ROOT / "server" / "ops" / "doctor.py"
 LAUNCHER = ROOT / "server" / "launcher.py"
 READINESS = ROOT / "server" / "alerts" / "readiness.py"
 #: The calls that put a presentation code into the report: a check, and a fact.
 EMITTERS = {"_check", "_fact"}
-I18N = ROOT / "web" / "src" / "shared" / "i18n"
 LOCALES = ("en", "ru")
 #: The statuses the page puts under what needs attention.
 FINDINGS = ("fail", "warn", "unknown")
 #: The one finding whose advice is put together from its parts, by what the report found.
 ADVISED_IN_PARTS = "transcript-archive-attention"
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
-CHARACTER_ESCAPE = re.compile(r"u\{[0-9a-f]+\}|u[0-9a-f]{4}|x[0-9a-f]{2}", re.IGNORECASE)
-SPREADS = "..."
-
-
-class UnresolvedError(ValueError):
-    """An expression this reader does not know how to turn into codes or keys."""
 
 
 @dataclass
@@ -241,148 +236,34 @@ def autostart_states() -> set[str]:
     return states
 
 
-class _Reader:
-    """The object-literal subset the message catalogs are written in.
-
-    Quoted or bare keys, string values, nested objects and `...name.path`
-    spreads. Anything else inside the finding catalog is refused, because a
-    reader that skipped it would be the fallback this test exists to replace.
-    """
-
-    def __init__(self, text: str, position: int) -> None:
-        self.text = text
-        self.at = position
-
-    def _skip(self) -> None:
-        while self.at < len(self.text):
-            if self.text[self.at].isspace():
-                self.at += 1
-            elif self.text.startswith("//", self.at):
-                self.at = self.text.index("\n", self.at)
-            elif self.text.startswith("/*", self.at):
-                self.at = self.text.index("*/", self.at) + 2
-            else:
-                return
-
-    def _expect(self, token: str) -> None:
-        self._skip()
-        if not self.text.startswith(token, self.at):
-            raise UnresolvedError(f"expected {token!r} at {self.text[self.at : self.at + 40]!r}")
-        self.at += len(token)
-
-    def _string(self) -> str:
-        quote = self.text[self.at]
-        self.at += 1
-        out = []
-        while self.text[self.at] != quote:
-            if self.text[self.at] == "\\":
-                self.at += 1
-                # The braces in a Unicode escape enclose a code point. A real
-                # placeholder may itself have been written with escaped braces.
-                if self.text[self.at] in "ux":
-                    match = CHARACTER_ESCAPE.match(self.text, self.at)
-                    if not match:
-                        raise UnresolvedError(f"invalid character escape at {self.at}")
-                    value = int(match[0][1:].strip("{}"), 16)
-                    if value > 0x10FFFF:
-                        raise UnresolvedError(f"invalid code point at {self.at}")
-                    out.append(chr(value))
-                    self.at = match.end()
-                    continue
-            out.append(self.text[self.at])
-            self.at += 1
-        self.at += 1
-        return "".join(out)
-
-    def _name(self) -> str:
-        start = self.at
-        while self.at < len(self.text) and (
-            self.text[self.at].isalnum() or self.text[self.at] in "_$."
-        ):
-            self.at += 1
-        if start == self.at:
-            raise UnresolvedError(f"expected a name at {self.text[self.at : self.at + 40]!r}")
-        return self.text[start : self.at]
-
-    def object(self) -> dict:
-        self._expect("{")
-        entries: dict = {SPREADS: []}
-        while True:
-            self._skip()
-            if self.text.startswith("}", self.at):
-                self.at += 1
-                return entries
-            if self.text.startswith("...", self.at):
-                self.at += 3
-                entries[SPREADS].append(self._name())
-            else:
-                key = self._string() if self.text[self.at] in "'\"" else self._name()
-                self._expect(":")
-                self._skip()
-                if self.text[self.at] in "'\"":
-                    entries[key] = self._string()
-                elif self.text[self.at] == "{":
-                    entries[key] = self.object()
-                else:
-                    raise UnresolvedError(f"{key}: {self.text[self.at : self.at + 40]!r}")
-            self._skip()
-            if self.text.startswith(",", self.at):
-                self.at += 1
-
-
-def _imports(source: str) -> dict[str, pathlib.Path]:
-    return {
-        name: I18N / f"{module}.ts"
-        for name, module in re.findall(r"import \{ (\w+) \} from '@/shared/i18n/(\w+)\.ts'", source)
-    }
-
-
-def _module_object(path: pathlib.Path, name: str) -> dict:
-    source = path.read_text(encoding="utf-8")
-    found = re.search(rf"export const {name} = ", source)
-    assert found is not None, f"{path.name} exports {name}"
-    return _Reader(source, found.end()).object()
-
-
-def _flatten(entries: dict, imports: dict[str, pathlib.Path]) -> dict[str, dict]:
-    """The catalog's entries, with every spread replaced by what it spreads."""
-
-    flat: dict[str, dict] = {}
-    for spread in entries[SPREADS]:
-        name, *path = spread.split(".")
-        target = _module_object(imports[name], name)
-        for part in path:
-            target = target[part]
-        flat.update(_flatten(target, imports))
-    flat.update({key: value for key, value in entries.items() if key != SPREADS})
-    return flat
-
-
 def catalog(locale: str) -> dict[str, dict]:
-    """`health.finding` of one locale, as the browser assembles it."""
+    """`health.finding` of one locale."""
 
-    source = (I18N / "locales" / f"{locale}.ts").read_text(encoding="utf-8")
-    health = re.search(r"\n  health: \{", source)
-    assert health is not None, f"{locale}.ts has a health block"
-    finding = re.compile(r"\n    finding: ").search(source, health.end())
-    assert finding is not None, f"{locale}.ts has health.finding"
-    return _flatten(_Reader(source, finding.end()).object(), _imports(source))
+    return dictionary(locale)["health"]["finding"]
 
 
 class CatalogReaderTests(unittest.TestCase):
     def test_placeholders_are_in_the_displayed_string(self) -> None:
         source = r"{title: 'Runs\u{A0}—\u00a0\x7bcount\u007d {A0}'}"
-        title = _Reader(source, 0).object()["title"]
+        title = Reader(source, 0).object()["title"]
         self.assertEqual("Runs\u00a0—\u00a0{count} {A0}", title)
         self.assertEqual(["count", "A0"], PLACEHOLDER.findall(title))
 
     def test_a_quoted_backslash_does_not_start_a_character_escape(self) -> None:
-        self.assertEqual(r"\u{A0}", _Reader(r"{text: '\\u{A0}'}", 0).object()["text"])
+        self.assertEqual(r"\u{A0}", Reader(r"{text: '\\u{A0}'}", 0).object()["text"])
+
+    def test_a_line_break_is_read_as_the_browser_reads_it(self) -> None:
+        self.assertEqual("one\ntwo", Reader(r"{text: 'one\ntwo'}", 0).object()["text"])
+
+    def test_a_value_that_is_neither_words_nor_a_name_is_refused(self) -> None:
+        for value in ("'one' + 'two'", "words('one')", "`one`"):
+            with self.subTest(value=value), self.assertRaises(UnresolvedError):
+                Reader("{text: " + value + "}", 0).object()
 
     def test_a_malformed_character_escape_is_refused(self) -> None:
         for value in (r"\u{count}", r"\u{110000}", r"\x0"):
             with self.subTest(value=value), self.assertRaises(UnresolvedError):
-                _Reader("{text: '" + value + "'}", 0).object()
+                Reader("{text: '" + value + "'}", 0).object()
 
 
 class DoctorMessageTests(unittest.TestCase):

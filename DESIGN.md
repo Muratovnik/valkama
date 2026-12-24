@@ -1110,7 +1110,7 @@ a search for a registered project and a way to create one from a folder.
 Search the projects the space does not have. Prefer name matches to folder
 matches. Within each set, list unassigned projects first and explain the
 effect of moving one from another space. Wrap long folder paths.
-runs out. Another space's default that space keeps others beside is listed with its reason and
+Another space's default that space keeps others beside is listed with its reason and
 cannot be chosen. «New project from folder…» takes the folder's path, a name and an identifier,
 on a ground of its own so that its own two buttons do not read as the window's foot; the folder
 suggests its own name as the project's, in any script, and that name in an identifier's form,
@@ -1278,9 +1278,8 @@ quiet. A drop in the centre of another group moves the tab there. A
 drop along a strip chooses its position. The left, right, top and bottom
 targets split the destination when there is room. Each group needs 360px
 across before a side split and 240px vertically before stacking, plus the
-12px divider between groups. Moving or closing the last tab leaves an empty
-group with a drop target and a close action. Closing that group gives the
-space back to its neighbour.
+12px divider between groups. Moving or closing the last tab of a group
+gives its space back to its neighbour.
 Apply the move on release. Cancelling a drag, including with Escape, leaves
 keyboard focus on the selected tab even when another tab was dragged. Offer reordering
 and splitting in the selected tab's layout menu. Alt+Shift+Left or Right moves a tab

@@ -5,7 +5,7 @@ when it lies inside a registered project; registering one is described under
 [Project registry](configuration.md#project-registry). This guide says what
 opens and where, then gives the routes the page uses for it.
 
-A work item's Relations section offers **Check plan section** for a Markdown
+On a work item's **Relations** tab, **Check plan section** stands beside a Markdown
 source with a heading fragment or a `#kb:…` anchor. The check reads the current
 file using the same project boundary as the viewer. It reports whether the
 anchor occurs once, is missing or is repeated. A file or project that could
@@ -13,20 +13,20 @@ not be read has its own status. Run the check again after a plan changes.
 
 ## Opening a path from a work item
 
-A path to a project's file or folder in a work item's text, or a Markdown link to
-one, can be pressed. A Markdown file opens in Valkama's document viewer, read-only and
-at the `#kb:…` anchor, heading or `:42` line the path names: beside the card or the
-question that names it where the window has room for both, in a tab of its own where it
-does not. Beside them, F6 moves between the two and the first Escape closes the document.
-A link in it to another Markdown file opens in the same place, and Back returns. The
-viewer's head opens the file in your editor at the line you are reading, and moves the
-document to a window of its own at `/doc?project=<id>&path=<relative>`, a browser tab
-or a second window of the desktop app, where a reload keeps your place. Any other file
-opens in the editor Settings names, at its line, and a folder in that editor, through
-the open plan described below. A path that cannot be opened is copied, and the notice
-says why. A work item's `source`, its plan anchor, opens in
-the viewer at the anchor, from the mark in the card's head and from its row in
-Relations, in a browser and in the desktop app alike.
+A path to a project's file or folder in a work item's text, or a Markdown link to one,
+can be pressed. A Markdown file opens in Valkama's document viewer, read-only and at the
+`#kb:…` anchor, heading or `:42` line the path names: beside the card or the question
+that names it where the window has room for both, in a tab of its own where it does not.
+Beside them, <kbd>F6</kbd> moves between the two and the first <kbd>Escape</kbd> closes
+the document. A link in it to another Markdown file opens in the same place, and Back
+returns. The viewer's head opens the file in your editor at the line you are reading,
+and moves the document to a window of its own at `/doc?project=<id>&path=<relative>`, a
+browser tab or a second window of the desktop app, where a reload keeps your place. Any
+other file opens in the editor chosen under **Settings → General → Editor for files**,
+at its line, and a folder in that editor, through the open plan described below. A path
+that cannot be opened is copied, and the notice says why. A work item's `source`, its
+plan anchor, opens in the viewer at the anchor, from the mark in the card's head and
+from its row on the **Relations** tab, in a browser and in the desktop app alike.
 
 ## Which paths open
 

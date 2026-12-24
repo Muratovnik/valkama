@@ -5,10 +5,11 @@ status: adopted
 # Valkama product model
 
 Valkama is a local, single-user workspace for project work: plan an item, claim
-it, settle blockers, execute it, and record a result for review. The Work
-destination presents Planning through board, list, and graph views of one read
-model. The other destinations are Analytics, Agent decisions, Volumes, and
-Settings. Each work item can include memory references and exact session context.
+it, settle blockers, execute it, and record a result for review. The home page
+shows what waits for the owner, and each space opens as a board, a list or a graph
+of one Planning read model. The other destinations are Needs my answer, Analytics,
+Agent decisions, Volumes, and Settings. Each work item can include memory references
+and exact session context.
 
 ## Vocabulary
 
@@ -67,10 +68,10 @@ exception or a silent absence.
 
 ## Module list
 
-The server declares `planning`, `analytics`, `decisions`, `volumes`, `memory`, and `settings` in its
-code, and that list is the whole answer: no store row records it and nothing
-changes it at runtime. `GET /api/modules` and the MCP tool `list_platform_modules` return
-each module's manifest inside a registration that keeps the wire's `state`,
+The server declares `planning`, `requests`, `analytics`, `decisions`, `volumes`,
+`memory`, and `settings` in its code, and that list is the whole answer: no store row
+records it and nothing changes it at runtime. `GET /api/modules` and the MCP tool
+`list_platform_modules` return each module's manifest inside a registration that keeps the wire's `state`,
 `mutable`, `revision`, and `updated_at` fields; every module is `enabled`, none
 is `mutable`, and `updated_at` is when the list last changed. Memory
 contributes references inside work-item context rather than a standalone
@@ -87,6 +88,10 @@ opening with `POST /api/analytics/uses`. All five are described in
 `connection-contract.md`. Improvements, Skills, and standalone Sessions registrations,
 pages, and APIs are retired, as are the flow-metrics Analytics dashboards and
 exports that an earlier build registered under the same id.
+
+The `requests` route (Needs my answer) is where a person answers what waits for
+them. It reads `planning.requests` through `GET /api/planning/requests`, for every
+space or for one, and its action is `module.requests.answer`.
 
 The `decisions` route (Agent decisions) opens `DecisionsView` with the route
 state, selected space, and project. It reads `planning.decisions` through
@@ -184,12 +189,13 @@ list is `agents` in `GET /api/modules/planning/work-item`; no MCP tool answer ca
 it. Nothing records which item an agent serves, so the link is worked out on each
 read, and the row says which kind it is:
 
-- **Exact** (`link: "exact"`): the agent's own confirmed call wrote to this item or
-  holds one of its steps.
-- **By the coordinator's claim** (`link: "claim"`): the session that started the agent
-  held this item at that moment, by its own confirmed claim. A session holding several
-  items puts the agent on each of them, and `coordinator_items` says how many it held,
-  because nothing shows which of them the agent was started for. An agent that wrote to
+- `link: "exact"`, shown as **wrote to this item**: the agent's own confirmed call
+  wrote to this item or holds one of its steps.
+- `link: "claim"`, shown as **by the coordinator's claim**: the session that started
+  the agent held this item at that moment, by its own confirmed claim. A session holding
+  several items puts the agent on each of them, and `coordinator_items` says how many it
+  held, because nothing shows which of them the agent was started for. The row then
+  calls the link ambiguous. An agent that wrote to
   any item stands only where it wrote, since that does show it.
 
 An agent that wrote nothing, whose parent session held nothing when it started, is on
@@ -212,7 +218,7 @@ The planning event stream sends a short `agents` event when anything is recorded
 an agent, so an open card reads its list again without a frame of the whole space.
 
 The same read gives the claim, each step and each agent an `executor`: `session`, the
-session a click on that holder would open, which for an agent is its parent because a
+session that opens for that holder, which for an agent is its parent because a
 subagent cannot be opened from outside; `agent`; `opened_in` and `opened_host`, where
 that session was last opened, empty when unknown; `family`, whose settings cover it
 (`claude`, `codex` or `other`, empty for `none`); and `state`. The record itself
@@ -305,8 +311,9 @@ one before until it writes to the new one, and a session whose turn has ended pu
 nothing in the map for an item it only wrote to. A store an earlier build wrote, without
 the columns the map is read from, gives an empty map.
 
-**Opening the executor** is the action a holder offers. A press asks the server for a
-plan (`GET /api/open-plan`, described in
+**Opening the executor.** A holder's name opens the conversation in Valkama, and the
+details at the name offer to open the session in its client. That press asks the server
+for a plan (`GET /api/open-plan`, described in
 [What a click opens](connection-contract.md#what-a-click-opens)) and opens the session
 where it was last open: the Claude Code extension in its IDE, Claude Desktop, the Codex
 app or a terminal, then the owner's fallback place and VS Code when that place is

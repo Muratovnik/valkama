@@ -18,8 +18,7 @@ npm run build    # refresh web/dist
 ```
 
 Vue 3 + Vite + TypeScript. `web/dist` is committed on purpose, so a clone serves
-the built UI with no build step — **rebuild and commit it whenever `web/src`
-changes.**
+the built UI with no build step. Rebuild and commit it whenever `web/src` changes.
 
 `npm run build` is not optional and not last. The server serves the snapshot of
 `web/dist` it read at startup, so a browser check against a listener that

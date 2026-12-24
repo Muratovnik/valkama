@@ -12,7 +12,7 @@ export const analyticsWaitsMessages = {
     },
     about: {
       ended:
-        'A wait is in the report once it has ended. What waits for you now stands in the queue on the left.',
+        'A wait is in the report once it has ended. What waits for you now is in Needs my answer.',
       person:
         '“On a question”: the session stood in the middle of its turn on a question, a permission or a notice. “After its turn”: it had finished and waited for your message.',
     },
@@ -60,7 +60,7 @@ export const analyticsWaitsMessages = {
     },
     about: {
       ended:
-        'Ожидание попадает в отчёт, когда закончилось. Что ждёт вас сейчас, видно в очереди слева.',
+        'Ожидание попадает в отчёт, когда закончилось. Что ждёт вас сейчас, видно в разделе «Ждут моего ответа».',
       person:
         '«На вопросе» — сессия стояла посреди хода из-за вопроса, разрешения или уведомления; «После хода» — закончила ход и ждала вашего сообщения.',
     },
