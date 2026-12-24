@@ -34,7 +34,7 @@ const WORDS = {
     previous: 'Previous snapshot',
     retained: 'Showing previously loaded data',
     refreshFailed: 'Could not refresh.',
-    closed: '3 of 6',
+    closed: /^3 of 6\s+5 at acceptance$/u,
     left: '≈\u{A0}5\u{A0}h · 40K',
     basis: 'from 7 done tasks',
     sections: 'Show sections',
@@ -52,7 +52,7 @@ const WORDS = {
     previous: 'Предыдущий срез',
     retained: 'Показаны ранее полученные данные',
     refreshFailed: 'Не удалось обновить.',
-    closed: '3 из 6',
+    closed: /^3 из 6\s+при принятии 5$/u,
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',
     basis: 'по 7 выполненным задачам',
     sections: 'Показать разделы',
@@ -416,7 +416,7 @@ for (const size of SIZES) {
       await refresh.click()
       // Only figures left behind are named: the current ones stand without a heading.
       await expect(page.getByRole('heading', { name: words.previous })).toHaveCount(0)
-      await expect(page.locator('[data-number]')).toHaveCount(10)
+      await expect(page.locator('[data-number]')).toHaveCount(11)
       await expect(page.getByText(words.retained)).toHaveCount(0)
     })
 

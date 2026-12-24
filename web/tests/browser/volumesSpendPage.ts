@@ -31,7 +31,7 @@ export async function expectGoalMeasures(row: Locator, language: 'en' | 'ru') {
     })
   })
   expect.soft(headings, 'missing labels next to the figures').toEqual([])
-  for (const key of ['spent', 'spent-all', 'remaining']) {
+  for (const key of ['spent', 'remaining']) {
     const cell = row.locator(`[data-figure="${key}"]`)
     const parts = cell.locator('.volumes-figure-part')
     // What is left is an estimate of time and tokens; a spend carries its cost as well.
@@ -66,7 +66,7 @@ export async function expectGoalMeasures(row: Locator, language: 'en' | 'ru') {
     expect.soft(exposed, `${key} visible at both ends`).toBe(true)
   }
   await row
-    .locator('[data-figure="spent-all"]')
+    .locator('[data-figure="spent"]')
     .evaluate((cell) => cell.scrollIntoView({ block: 'center', inline: 'end' }))
 }
 

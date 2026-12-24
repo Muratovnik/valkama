@@ -65,7 +65,7 @@ async function positions(frame: Locator) {
   const ends = await row
     .locator('[data-figure]')
     .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().right))
-  expect(ends).toHaveLength(5)
+  expect(ends).toHaveLength(3)
   return ends
 }
 
@@ -104,7 +104,7 @@ for (const locale of ['ru-RU', 'en-US'])
       page,
     }, info) => {
       const frame = await open(page, 320)
-      const sort = frame.locator('thead th').nth(4)
+      const sort = frame.locator('thead th').nth(3)
       await sort.getByRole('button').press('Enter')
       await expect(sort).toHaveAttribute('aria-sort', /ascending|descending/u)
       await expect(frame.locator('[data-figure="spent"]').first()).toBeVisible()

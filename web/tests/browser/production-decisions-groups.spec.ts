@@ -1,6 +1,6 @@
 /**
  * What Agent decisions opens on, in the real app against a double of the server's summary. The
- * oracle is the page's contract in DESIGN.md: the decisions worth checking stand first, each group
+ * oracle is the page's contract in DESIGN.md: the decisions to check stand first, each group
  * says how many it holds, the work the owner gave is one press away, the address keeps the choice
  * through a reload, and a goal closed says why.
  */
@@ -14,8 +14,8 @@ import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { all: 'All', assigned: 'Assigned', close: 'Goal closed', review: 'Worth checking' },
-  ru: { all: 'Все', assigned: 'Поручено', close: 'Закрытие цели', review: 'Стоит проверить' },
+  en: { all: 'All', assigned: 'Assigned', close: 'Goal closed', review: 'To check' },
+  ru: { all: 'Все', assigned: 'Поручено', close: 'Закрытие цели', review: 'К проверке' },
 } as const
 
 const pageAt = (state: Record<string, string>) =>
@@ -29,7 +29,7 @@ for (const [lang, width] of [
   test.describe(`Agent decisions' groups, ${lang} at ${width}px`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('opens on what is worth checking and keeps the choice in the address', async ({
+    test('opens on what is to be checked and keeps the choice in the address', async ({
       page,
     }, info) => {
       const words = WORDS[lang]
@@ -45,8 +45,12 @@ for (const [lang, width] of [
       await expect(rows).toHaveCount(24)
       await expect(group(words.review, 24)).toBeChecked()
       await expect(group(words.all, 30)).toBeInViewport({ ratio: 1 })
-      const closed = rows.filter({ hasText: words.close }).first()
-      await expect(closed.locator('.decisions-what')).toHaveText(/^Reason \d+$/u)
+      // Its kind stands over the reason, as a line of its own.
+      const kind = page.locator('[data-part="point"]')
+      const closed = rows.filter({ has: kind.getByText(words.close) }).first()
+      await expect(closed.getByRole('cell').filter({ has: kind })).toHaveText(
+        new RegExp(`^${words.close}\\s+Reason \\d+$`, 'u'),
+      )
       await page.screenshot({ path: info.outputPath(`groups-${lang}-${width}.png`) })
 
       await group(words.assigned, 6).click()
