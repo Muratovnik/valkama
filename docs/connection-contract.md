@@ -6460,7 +6460,9 @@ link finds the link there already or an unlink gone already. The rest are made o
 by one, each under its item's ordinary refusals; one refused is undone whole and the
 others still run. Each records an `option_action` event on the item asked about,
 `<outcome>: <text>`, with `: <why>` behind one not made, which the asking agent hears
-as the owner's act. The question keeps the results by field in `option_results`,
+as the owner's act. Read on the item, the event carries `option`, what a person reads it
+from: the action's `line`, its `outcome` and `why`; an event whose question is gone has
+none. The question keeps the results by field in `option_results`,
 present once an answer carried out some:
 
 ```json

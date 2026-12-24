@@ -38,9 +38,11 @@ import {
 import type { CountedTranslate } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import type { OptionActionEvent } from '@/shared/api/optionActionModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WatchEvent } from '@/shared/api/watchModel.ts'
+import { actionLine, endedWords } from '@/shared/lib/optionActionText.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import { standardState } from '@/shared/lib/stateNames.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
@@ -55,6 +57,8 @@ interface RecordedEvent {
   session?: string
   /** On a watch's event, the words of the watch its line names. */
   watch?: WatchEvent
+  /** On an action of a chosen option, what it was and how it ended. */
+  option?: OptionActionEvent
 }
 
 /** As much of a thread's first words as a line of history holds. */
@@ -287,6 +291,13 @@ export function eventWords(event: RecordedEvent, context: EventContext) {
     case 'watch_expired':
     case 'watch_cancelled': {
       return watchEventWords(event, t, (key) => nameState(key) ?? key, day)
+    }
+    // How it ended and the action in English: the words its question says them in.
+    case 'option_action': {
+      const { option } = event
+      if (!option) return event.detail
+      const line = actionLine(option.line, t, (key) => nameState(key) ?? key, day)
+      return option.why === null ? line : `${line} · ${endedWords(option, t)}`
     }
     default: {
       return event.detail

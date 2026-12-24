@@ -222,6 +222,55 @@ class LineTests(Harness):
             requests.get(self.conn, question["request_id"])["option_results"],
         )
 
+    def test_the_history_gives_each_event_the_action_it_records(self) -> None:
+        """The event's line is cut at its limit; what a person reads it from is whole."""
+
+        two, three = self.filed("Two"), self.filed("Three")
+        summary = {"done": "Not needed. " * 60, "next": "Nothing."}
+        question = self.ask(
+            [
+                {
+                    "id": "drop",
+                    "label": "Drop them",
+                    "actions": [
+                        {"do": "close", "item": two, "state": "cancelled", "summary": summary},
+                        {"do": "close", "item": three, "state": "cancelled", "summary": SUMMARY},
+                    ],
+                },
+                {"id": "keep", "label": "Keep them"},
+            ]
+        )
+        self.move(three, "blocked", "waits for the vendor")
+        self.answer(question, "drop")
+
+        def told() -> list[dict]:
+            events = self.item(self.asked)["events"]
+            return [event for event in events if event["action"] == "option_action"]
+
+        made, left = told()
+        self.assertEqual(512, len(made["detail"]))
+        self.assertEqual(("carried_out", None), (made["option"]["outcome"], made["option"]["why"]))
+        self.assertEqual(
+            {
+                "key": "close",
+                "values": {
+                    "reference": two,
+                    "title": "Two",
+                    "state": "cancelled",
+                    "summary": {"done": summary["done"].strip(), "next": "Nothing."},
+                },
+            },
+            made["option"]["line"],
+        )
+        self.assertEqual("inapplicable", left["option"]["outcome"])
+        self.assertTrue(left["detail"].endswith(f": {left['option']['why']}"))
+        # The question gone, its events stay as recorded, with nothing to read them from.
+        self.conn.execute(
+            "UPDATE work_item_requests SET option_results = NULL WHERE request_id = ?",
+            (question["request_id"],),
+        )
+        self.assertEqual([False, False], ["option" in event for event in told()])
+
     def test_an_option_without_actions_carries_nothing_out(self) -> None:
         two = self.filed("Two")
         question = self.ask(

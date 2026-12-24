@@ -32,6 +32,7 @@ import {
 import { eventSchema } from '@/shared/api/planningEventActions.ts'
 import {
   lapsedClaimField,
+  LINK_KINDS,
   recordObject,
   stepText,
   waitingShape,
@@ -48,6 +49,7 @@ import { actor, callField, holderField, serverText, workLabel } from '@/shared/a
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { verificationSchema } from '@/shared/api/workItemVerification.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
+export { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 export {
   deliverySchema,
   type NoticeReceipt,
@@ -78,7 +80,6 @@ export const CONTAINER_STATES = ['not_started', 'in_progress', 'awaiting_confirm
 const BASES = ['owner', 'assignment', 'inherited', 'label_rule', 'agent', 'migrated'] as const
 export const MAX_LABELS = 32
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
-export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
 const REF_KINDS = ['memory', 'session', 'url'] as const
 
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,31}$/u
