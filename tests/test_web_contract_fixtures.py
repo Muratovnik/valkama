@@ -1227,6 +1227,13 @@ class _Scenario:
                 'UPDATE work_items SET labels = \'["ui", "nested"]\' WHERE work_item_id = ?',
                 (under_stage,),
             )
+            # The last to move under the goal and under its stage, whichever second the writes fell on.
+            later = datetime.now(UTC) + timedelta(minutes=1)
+            conn.execute(
+                "INSERT INTO work_item_comments(work_item_id, author, body, created_at)"
+                " VALUES (?, 'claude', 'The last to move.', ?)",
+                (under_stage, later.strftime("%Y-%m-%dT%H:%M:%SZ")),
+            )
             run = conn.execute(
                 "INSERT INTO usage_runs(session_id, agent_id, client, path, first_at, last_at,"
                 " read_at) VALUES ('sess-goal', '', 'claude', 'goal.jsonl', ?, ?, ?)",
