@@ -210,6 +210,36 @@ for (const locale of ['en', 'ru'] as const) {
   }
 }
 
+for (const width of [1440, 390] as const) {
+  test(`at ${width}px the page scrolls the waits' rows under their headings, clear of a link the keyboard reaches`, async ({
+    page,
+  }, info) => {
+    await serve(page, [...WORLD])
+    await serveWaits(page)
+    await page.setViewportSize({ width, height: 640 })
+    await openPanel(page, pageAt({ by: 'waits', period: 'today', open: 'section' }))
+    const table = page.getByRole('table', {
+      name: 'Which sessions waited longest for your answer',
+    })
+    const works = table.locator('[data-part="work-wait"]')
+    await expect(works).toHaveCount(WORK_WAITS.length)
+    await works.last().evaluate((row) => row.scrollIntoView({ block: 'start' }))
+    // The rows have left the window, and what orders them has not.
+    await expect(works.first()).not.toBeInViewport()
+    const order = table.locator('thead')
+    await expect(order).toBeInViewport({ ratio: 0.99 })
+    await page.screenshot({ path: info.outputPath(`waits-head-${width}.png`) })
+    const link = works.nth(1).getByRole('link').first()
+    await link.focus()
+    await expect
+      .poll(async () => {
+        const [head, reached] = [await order.boundingBox(), await link.boundingBox()]
+        return Math.round((reached?.y ?? 0) - ((head?.y ?? 0) + (head?.height ?? 0)))
+      })
+      .toBeGreaterThanOrEqual(0)
+  })
+}
+
 for (const [width, choosePeriod] of [
   [1280, pressPeriod],
   [390, choosePeriodListed],

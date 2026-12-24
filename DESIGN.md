@@ -2033,7 +2033,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   bottom and its names at its start, each a sticky cell of the frame. A shorter table stands at
   its own height. Held at the edges of the panel's scroll instead, moved there by a
   scroll-driven animation, the heading row lagged a frame behind the rows and shook as the page
-  scrolled. Each heading sorts by its column, and a line over the table says how many rows it
+  scrolled. A table of records whose first rows are few and which always stands in its frame's
+  width, as the waits by work, has no frame to scroll: the page scrolls its rows, and the browser
+  keeps its heading row, or the order's choice over its blocks, at the top of the page's scroll. Each heading sorts by its column, and a line over the table says how many rows it
   shows of how many, how they are sorted, and downloads what it shows in that order.
   A row of such a table is one line: its figures take what they need and its name the rest,
   cut with an ellipsis and whole in its hint. The side panel's table of every value leaves its
