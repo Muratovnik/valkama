@@ -1,8 +1,8 @@
 /**
  * The waits by task and session. The oracle is what a person asks of the section, which task
  * waited for me: a row names its task and its session, says apart how long it stood until an
- * answer, until a message, the two together and on anything else, and says what its longest wait
- * for a person was. The rows stand by the time they waited for a person in all, and by any other
+ * answer, until a message, the two together and on anything else, and says how long its longest
+ * wait for a person was, what it was for and when it stood. The rows stand by the time they waited for a person in all, and by any other
  * column when its heading is pressed; a long list opens on the first twenty of that order.
  */
 import { flushPromises, mount } from '@vue/test-utils'
@@ -55,18 +55,18 @@ const mountWaits = (groups: Group[]) =>
   mount(WaitsByWork, {
     props: {
       emptyWords: { empty: 'nothing' },
-      example: (one) => ({ href: `/at/${one.session_id}`, label: `${one.held} s` }),
+      example: (one) => ({ href: `/at/${one.session_id}`, stood: ['10:00–10:10'] }),
       groups,
       label: 'Waits',
       span: (seconds: number) => `${seconds} s`,
-      stateName: (state: string) => `was ${state}`,
     },
     global: { plugins: [analyticsI18n()] },
   })
 const rows = (page: ReturnType<typeof mountWaits>) => page.findAll('[data-part="work-wait"]')
+/** The times of a row, then its longest wait for a person: how long, what for and when. */
 const said = (row: ReturnType<typeof rows>[number]) => [
   ...row.findAll('td:not(:last-child)').map((cell) => cell.text()),
-  ...row.findAll('td:last-child > *').map((part) => part.text()),
+  ...row.findAll('td:last-child :is(a, .chart-detail)').map((part) => part.text()),
 ]
 
 afterEach(() => {
@@ -90,9 +90,18 @@ describe('the waits by task and session', () => {
     // Two sessions of no record whose ids start alike go by the end that tells them apart.
     expect(one.get('th .chart-detail').text()).toBe('00000001')
     // Forty of the seven hundred seconds waited for nobody.
-    expect(said(one)).toEqual(['660 s', '600 s', '60 s', '40 s', '600 s', 'was human.question'])
+    expect(said(one)).toEqual([
+      '660 s',
+      '600 s',
+      '60 s',
+      '40 s',
+      '600 s',
+      'Question',
+      '10:00–10:10',
+    ])
     // A row that waited for no person says so by dashes, its longest wait for one among them.
-    expect(said(none)).toEqual(['—', '—', '—', '90 s', '—'])
+    expect(said(none)).toEqual(['—', '—', '—', '90 s'])
+    expect(none.get('td:last-child').text()).toBe('—')
   })
 
   // Three waits taken from their sum leave a residue of a fraction, not a wait.
@@ -109,8 +118,8 @@ describe('the waits by task and session', () => {
   it('stand by the whole wait for a person, and by the column whose heading is pressed', async () => {
     const page = mountWaits([
       waits(task(1, 'Asked'), [600, 0, 600], 'human.question'),
-      waits(task(2, 'Left overnight'), [0, 9000, 9000], 'human.message'),
-      waits(task(3, 'Both'), [300, 600, 4000], 'human.message'),
+      waits(task(2, 'Left overnight'), [0, 9000, 9000], 'human.prompt'),
+      waits(task(3, 'Both'), [300, 600, 4000], 'human.prompt'),
     ])
     const order = () => rows(page).map((row) => /MAIN-(\d)/.exec(row.text())?.[1])
     const heading = (words: string) =>

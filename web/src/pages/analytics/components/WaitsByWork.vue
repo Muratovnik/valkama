@@ -2,13 +2,16 @@
 /**
  * The waits by the task they stood in and the session that waited: how long the agent stood until
  * a person answered it, until a person wrote after its turn, the two together, and on anything
- * else, with a link to the longest wait for a person on the Timeline that says what it was for. A
- * row that waited for no person has no such wait: the other groupings name the longest of the
- * rest.
+ * else, with a link to the longest wait for a person on the Timeline, which says how long it was
+ * and, under it, what it was for and from when to when it stood. A row that waited for no person
+ * has no such wait: the other groupings name the longest of the rest.
  *
  * The rows stand by how long the work waited for a person in all, as the heading over them says,
  * and any column's heading sorts by it (`SectionTable`). In the server's order, waits on a
  * question before any other, two of the longest waits stood behind the fold.
+ *
+ * Where the columns do not fit, as on a phone, each row stands as a block (`stack`): its name, the
+ * times it has with their column's words before each, and the longest on a line of its own.
  *
  * A row is named by its task, a link to the task's card, and under it the session. A week of work
  * holds hundreds of rows, most of which waited for no person, so the table opens on the first
@@ -33,12 +36,10 @@ const props = defineProps<{
   emptyWords: { empty: string }
   groups: WaitReport['groups']
   label: string
-  /** An example's words, its time and its moment, and where it opens on the Timeline. */
-  example: (one: WaitExample) => { href: string; label: string }
+  /** From when to when an example stood, a line each, and where it opens on the Timeline. */
+  example: (one: WaitExample) => { href: string; stood: readonly string[] }
   /** A span of time in the format the section is read in. */
   span: (seconds: number) => string
-  /** What a state of the timeline is called. */
-  stateName: (state: string) => string
 }>()
 
 const { locale, n, t } = useI18n()
@@ -53,10 +54,11 @@ const whole = ref(false)
 
 const COLUMNS = ['work', 'you', 'answer', 'message', 'other', 'longest'] as const
 type Column = (typeof COLUMNS)[number]
+const headingOf = (key: Column) => t(`analytics.waits.byWork.${key}`)
 const columns = computed(() =>
   COLUMNS.map((key) => ({
     key,
-    text: t(`analytics.waits.byWork.${key}`),
+    text: headingOf(key),
     numeric: key !== 'work',
   })),
 )
@@ -67,6 +69,15 @@ const sortWords = (column: string) => t('analytics.panel.table.sortBy', { column
  * leave of a third by subtraction read «0,000000000000057 s» and set its column's width.
  */
 const spanOf = (seconds: number) => (seconds >= 1 ? props.span(seconds) : '—')
+const figureOf = (key: Column, seconds: number) => ({
+  key,
+  label: headingOf(key),
+  none: seconds < 1,
+  text: spanOf(seconds),
+})
+
+/** What a wait was for, by the columns' words. */
+const kindOf = (state: string | null) => (state ? [t(`analytics.waits.byWork.kinds.${state}`)] : [])
 
 type Group = WaitReport['groups'][number]
 
@@ -80,6 +91,7 @@ function rowOf(group: Group) {
   const other = (group.held ?? 0) - answer - message
   const longest = answer || message ? group.longest[0] : undefined
   const link = actions.taskLink('work_item', task)
+  const { href = '', stood = [] } = longest ? props.example(longest) : {}
   return {
     key: group.group,
     name: task ? words.valueLabel('work_item', task) : group.group,
@@ -89,13 +101,13 @@ function rowOf(group: Group) {
     session: session ? words.valueLabel('executor', session) : '',
     seconds: { you: answer + message, answer, message, other, longest: longest?.held ?? null },
     figures: [
-      { key: 'you', text: spanOf(answer + message) },
-      { key: 'answer', text: spanOf(answer) },
-      { key: 'message', text: spanOf(message) },
-      { key: 'other', text: spanOf(other) },
+      figureOf('you', answer + message),
+      figureOf('answer', answer),
+      figureOf('message', message),
+      figureOf('other', other),
     ],
     longest: longest
-      ? { ...props.example(longest), state: longest.state ? props.stateName(longest.state) : '' }
+      ? { href, span: spanOf(longest.held), reason: [...kindOf(longest.state), ...stood] }
       : null,
   }
 }
@@ -134,6 +146,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
       :label="label"
       :marks="marks"
       :sort-words="sortWords"
+      stack
       @sort="sortBy"
     >
       <template #rows>
@@ -180,16 +193,27 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
             class="chart-cell"
             data-numeric="true"
             :data-column="figure.key"
+            :data-label="figure.label"
+            :data-none="figure.none"
           >
             {{ figure.text }}
           </td>
           <td
             class="chart-cell waits-longest"
             data-numeric="true"
+            :data-label="headingOf('longest')"
+            :data-none="!row.longest"
           >
             <template v-if="row.longest">
-              <ScreenLink :href="row.longest.href">{{ row.longest.label }}</ScreenLink>
-              <span class="chart-detail">{{ row.longest.state }}</span>
+              <ScreenLink :href="row.longest.href">{{ row.longest.span }}</ScreenLink>
+              <span class="waits-reason">
+                <span
+                  v-for="line in row.longest.reason"
+                  :key="line"
+                  class="chart-detail"
+                  >{{ line }}</span
+                >
+              </span>
             </template>
             <span v-else>—</span>
           </td>
@@ -225,8 +249,43 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
   max-inline-size: 0;
 }
 
-/* The link keeps its line, and what the wait was wraps under it. */
-.waits-longest .chart-detail {
-  white-space: normal;
+/* A row as a block: the name over the times, each behind its column's words, and none that says
+   there was no such wait. */
+.waits-table[data-fit='stack'] {
+  & .waits-work {
+    flex-basis: 100%;
+    max-inline-size: none;
+  }
+
+  & [data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
+    align-items: baseline;
+
+    &::before {
+      content: attr(data-label) / '';
+      color: var(--color-text-muted);
+      font: var(--font-detail);
+    }
+  }
+
+  & [data-none='true'] {
+    display: none;
+  }
+
+  & [data-part='work-wait'] {
+    column-gap: var(--space-4);
+  }
+
+  & :is(.waits-longest, .waits-reason) {
+    flex-basis: 100%;
+  }
+
+  & .waits-reason {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
+  }
 }
 </style>

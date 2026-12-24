@@ -4875,13 +4875,17 @@ names its task, a link to its card, over its session, and says apart how long th
 until a person answered it, until a person wrote after its turn, and on anything else. The order
 is by whole minutes of the first, then by the second, then by all of it, and the heading over the
 rows names it: «Which sessions waited longest for your answer». «Longest wait for you» is the longest
-of a row's two waits for a person: it says what it was, a question, a permission or a message, and
-opens its exact moment on the Timeline within the current Analytics view. A row that waited for no
-person has a dash there. It once put any answer before every message, and a row that waited 14 min
+of a row's two waits for a person: how long it was, a link to its exact moment on the Timeline
+within the current Analytics view, and under it, each on its line, what it was for, a question, a
+permission or the end of a turn, and from when to when it stood, «12 Nov, 14:05–14:28». Beside the
+span its beginning alone read as the moment of the answer. A row that waited for no person has a dash there.
+On a phone each row stands as a block, the task and its session over the times it has, each behind
+its column's words, and the longest wait on a line of its own: scrolled sideways, that column was
+the last to be reached. It once put any answer before every message, and a row that waited 14 min
 for a message said its longest wait was 1 min. A span under a minute has two figures, «1.3 s»: a
 choice between that and whole seconds stood in the head and changed no answer. A wait already on
-when the period began says «began before the period» in the place of its moment, which was the period's own
-edge and read as one. Under a second is no wait and reads as a dash. Beside the report's rail on a
+when the period began says «began before the period» and when it ended in the place of its moments, the first
+of which was the period's own edge and read as one. Under a second is no wait and reads as a dash. Beside the report's rail on a
 laptop the headings of two words take two lines and the count of waits gives its column up, which
 the other groupings say. The states are named by nouns, «A question
 to a person», since the report holds only waits that ended. The table opens on twenty rows and «Show all N» opens the rest. A

@@ -234,7 +234,7 @@ for (const [width, choosePeriod] of [
     )
     await expect(page.getByRole('heading', { name: 'Waits', exact: true })).toBeVisible()
     await expect(page.locator('[data-part="waits-coverage"]')).toHaveText(
-      'Measured runs in scope: 1 of 2, before filtering time and calls.',
+      'Not every run is measured: 1 of 2.',
     )
     const chart = page.getByRole('figure', { name: 'Time by state' })
     await expect(chart.locator('.ranked-value')).toHaveText(['2 min', '1 min'])
@@ -268,7 +268,17 @@ for (const [width, choosePeriod] of [
     ])
     await expect(works.first().getByRole('cell').first()).toHaveText('7 h 12 min')
     await expect(works.nth(1).getByRole('cell').first()).toHaveText('23 min')
-    await expect(works.nth(1)).toContainText('Question to a person')
+    // The longest wait says how long it was, and under it what for and from when to when.
+    await expect(works.first().getByRole('cell').last()).toHaveText(
+      /^7 h 12 min\s*After its turn\s*Nov 11, 12:30\s–\s7:42 PM$/u,
+    )
+    await expect(works.nth(1).getByRole('cell').last()).toHaveText(
+      /^23 min\s*Question\s*Nov 11, 12:30\s–\s12:53 PM$/u,
+    )
+    // Every column is in sight without scrolling sideways, on a phone as blocks.
+    const frame = byWork.locator('..')
+    expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThan(2)
+    await expect(works.first().getByRole('link').last()).toBeInViewport({ ratio: 1 })
     // The last waited for no person, so it has no longest wait for one.
     await expect(works.last().getByRole('cell').last()).toHaveText('—')
     const table = page.getByRole('table', { name: 'Ranked waits' })
@@ -299,7 +309,7 @@ for (const [width, choosePeriod] of [
       '0 s · Nov 11, 12:30 PM',
     ])
     await expect(page.locator('[data-part="waits-coverage"]')).toHaveText(
-      'Measured runs in scope: 1 of 2, before filtering time and calls.',
+      'Not every run is measured: 1 of 2.',
     )
     await expect(shell.getByRole('cell')).toHaveText([
       '10 s',
