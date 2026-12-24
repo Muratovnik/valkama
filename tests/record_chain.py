@@ -260,6 +260,9 @@ WEB_TESTS = "web/tests/"
 #: The browser suite: the files of this directory with the ending below.
 SUITE = "web/tests/browser/"
 SPEC = ".spec.ts"
+#: Where the specs that write the system clipboard are listed, one a line of the list.
+CLIPBOARD_SPECS = SUITE + "clipboardSpecs.ts"
+_CLIPBOARD_SPEC = re.compile(r"^  '([\w.-]+\.spec\.ts)',$", re.MULTILINE)
 #: The specs of the `server` project, by Playwright's `testMatch` for it, and the line the
 #: line reporter writes for each of its tests, which only a run of that project has.
 _SERVER_SPEC = re.compile(r"server-[a-z0-9-]+\.spec\.ts")
@@ -1615,6 +1618,15 @@ def _handoff_paths(top: str, commit: str, current: Mapping[str, object]) -> list
         raise ReachRefusedError(f"cannot read handoff range: {error}") from error
 
 
+#: What shapes every page: its frame, the shared styles and the shell's sizes. A worker's own
+#: pick of specs for such a change left three red files out of 167 chosen, and 37 failures out of
+#: another, so the hand-off needs the suite.
+_EVERY_SPEC = re.compile(
+    r"web/index\.html|web/src/app/styles/.+|web/src/shared/lib/shellLayout\.ts"
+    r"|desktop/startup_page\.js"
+)
+
+
 class _Handoff:
     """Worker obligations from the cumulative diff. Credit only steps the chain counts."""
 
@@ -1624,6 +1636,8 @@ class _Handoff:
         self.scripts: set[str] = set()
         self.related: set[str] = set()
         self.web_test = False
+        #: The changed paths that reach nearly every spec, which no list picked by hand covers.
+        self.everywhere = [path for path in paths if _EVERY_SPEC.fullmatch(path)]
         #: Passed test runs whose interpreter the record does not know, so they count for nothing.
         self.uncounted: list[str] = []
         if reach is not None:
@@ -2057,6 +2071,13 @@ def _judge(
             if entry["exit"] == 0 or id(entry) in repaired or id(entry) in inherited:
                 expected.credit(owner, entry, by_entry.get(id(entry)))
         missing = expected.missing(top)
+        if expected.everywhere and (unseen := _not_browsed(top, browsed)):
+            rerun = BrowserRerun(specs=frozenset(unseen))
+            missing.append(
+                f"the whole browser suite, which {expected.everywhere[0]} reaches: no record"
+                f" passed {len(unseen)} of its specs, which --specs-out FILE lists for"
+                " npm run test:browser:allowed -- --specs=FILE"
+            )
         if missing:
             why = f"refused: incomplete handoff {handoff}..HEAD, missing " + ", ".join(missing)
             if expected.uncounted:
@@ -2365,18 +2386,62 @@ def _browsed(
     return run
 
 
-def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
-    """Carry a stale suite only by newer, successful selections with no test filter."""
+def _unfiltered(run: _Browsed) -> bool:
+    """Whether a run's words, but for its list, are the browser runner's own with no filter."""
 
-    if _npm_script(run.entry) != "test:browser:allowed":
-        return False
     words = run.key[1]
     if not isinstance(words, tuple) or words[:2] != ("run", "test:browser:allowed"):
         return False
-    if words[2:] and (
-        words[2:3] != ("--",)
-        or any(not re.fullmatch(r"--workers=[1-9]\d*", flag) for flag in words[3:])
-    ):
+    return not words[2:] or (
+        words[2:3] == ("--",)
+        and all(re.fullmatch(r"--workers=[1-9]\d*", flag) for flag in words[3:])
+    )
+
+
+def _suite_specs(top: str, runs: Sequence[_Browsed], *, served: bool) -> set[str]:
+    """The specs of the tree's suite, of the server project or of the rest, but those every one
+    of `runs` says its runner left out. Without that line a run vouches for no exclusion."""
+
+    paths = _git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", SUITE)
+    excluded = frozenset.intersection(*(run.left_out for run in runs)) if runs else frozenset()
+    names = {
+        name.removeprefix(SUITE) for name in paths if is_spec(name) and (Path(top) / name).is_file()
+    }
+    return {name for name in names - excluded if is_server_spec(name) == served}
+
+
+def _not_browsed(top: str, runs: Sequence[_Browsed]) -> set[str]:
+    """The specs of the suite that no run of the chain passed as they are now, under the runner's
+    own words. Aside from them stand the server project's and those that write the system
+    clipboard, which run only when asked for."""
+
+    counted = [
+        run
+        for run in runs
+        if _npm_script(run.entry) == "test:browser:allowed"
+        and _unfiltered(run)
+        and not run.served
+        and (run.entry.get("exit") == 0 or run.failed)
+    ]
+
+    register = Path(top) / CLIPBOARD_SPECS
+    text = register.read_text(encoding="utf-8") if register.is_file() else ""
+    clipboard = set(_CLIPBOARD_SPEC.findall(text))
+
+    def passed(run: _Browsed, spec: str) -> bool:
+        return run.speaks_for(spec) and spec not in (run.failed or ())
+
+    return {
+        spec
+        for spec in _suite_specs(top, (), served=False)
+        if spec not in clipboard and not any(passed(run, spec) for run in counted)
+    }
+
+
+def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
+    """Carry a stale suite only by newer, successful selections with no test filter."""
+
+    if _npm_script(run.entry) != "test:browser:allowed" or not _unfiltered(run):
         return False
     batches = [
         other
@@ -2390,18 +2455,8 @@ def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
     ]
     if not batches:
         return False
-    paths = _git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", SUITE)
-    # The old run's exclusions can have changed. Only omit files that every current
-    # batch reports as excluded. Without a header the batch vouches for no exclusions.
-    excluded = frozenset.intersection(*(batch.left_out for batch in batches))
-    needed = {
-        name.removeprefix(SUITE)
-        for name in paths
-        if is_spec(name)
-        and (Path(top) / name).is_file()
-        and name.removeprefix(SUITE) not in excluded
-        and is_server_spec(name.removeprefix(SUITE)) == run.served
-    }
+    # The old run's exclusions can have changed, so only the current batches' own count.
+    needed = _suite_specs(top, batches, served=run.served)
     return bool(needed) and all(any(batch.speaks_for(spec) for batch in batches) for spec in needed)
 
 

@@ -349,8 +349,11 @@ explicitly authorizes that hook mutation and its rollback:
   records as a chain, the newest made at the tree as it is now, and names each
   step of an earlier one a change since touched, with the path; that step goes
   into the new record. The worker does not run the whole browser suite or the
-  history audit. The targeted tests, `python tests/affected.py BASE..HEAD`,
-  leave the test modules that take over a minute, which `SLOW` in that script
+  history audit, with one exception: a change of `web/index.html`,
+  `web/src/app/styles/`, `web/src/shared/lib/shellLayout.ts` or
+  `desktop/startup_page.js` reaches nearly every spec, so `check --handoff`
+  asks for all of them, run from the list `--specs-out` writes. The targeted
+  tests, `python tests/affected.py BASE..HEAD`, leave the test modules that take over a minute, which `SLOW` in that script
   declares with the reason for each, to `integration` unless the range edits
   one; the run names each it left out, and `--with-slow` runs them too. A
   record without them stands for none of them, so at `integration` the chain
