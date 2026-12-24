@@ -196,7 +196,7 @@ class PlanningToolCallTests(unittest.TestCase):
         self.assertEqual(
             ["memory", "session", "url"], schema["items"]["properties"]["kind"]["enum"]
         )
-        self.assertTrue(schema["description"].startswith("Structured pointers to attach: an"))
+        self.assertTrue(schema["description"].startswith("Pointers to attach: an"))
 
     def test_claim_ready_answers_with_nothing_when_nothing_is_ready(self) -> None:
         self.call("claim_work_item", id="QA-1", author="one")
