@@ -58,7 +58,7 @@
    inside it, so a word short of room ends in an ellipsis. */
 .facet-mark.facet-marks {
   flex-wrap: nowrap;
-  color: var(--color-text-muted);
+  color: var(--color-facet-word, var(--color-text-muted));
   font: var(--font-detail);
 }
 

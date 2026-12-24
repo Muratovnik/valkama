@@ -21,7 +21,7 @@ import type { OptionGroup, OptionRow } from '@/shared/ui/choiceControls.ts'
 export type FacetChoice = NonNullable<OptionGroup<OptionRow>['choices']>[number]
 
 /** One facet's values as they stand now. */
-interface FacetValues<Row extends OptionRow> {
+export interface FacetValues<Row extends OptionRow> {
   /** Each value a press puts in the filter, or takes out if it was in. */
   rows: readonly Row[]
   /** Offered ahead of the values, and walked ahead of them; left out while text narrows them. */

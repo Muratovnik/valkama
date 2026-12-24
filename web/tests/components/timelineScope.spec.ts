@@ -1,10 +1,11 @@
+import { defineComponent, ref } from 'vue'
+
 /**
  * Whose time the timeline and the waits read, chosen by name. The oracle is the reader's: what is
  * on show before a choice, what the field offers and in what order, what a choice asks for once
  * the address has carried it, and what is said where nothing can be shown.
  */
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, ref } from 'vue'
 import { expect, it } from 'vitest'
 
 import { useTimelineScope } from '@/pages/analytics/composables/useTimelineScope.ts'

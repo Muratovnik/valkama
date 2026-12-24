@@ -367,7 +367,6 @@ describe('task description and discussion', () => {
     expect(toggle.text()).toBe('Task outcome')
     expect(details.get('.report').text()).toContain(report.next)
     expect(details.get('.report').text()).toContain(report.why)
-    expect(wrapper.get('.outcome-preview-label').text()).toBe('Abbreviated preview')
     expect(wrapper.get('.outcome-preview-text').text()).toBe(report.done.trim())
     const link = wrapper.get('.outcome-link')
     expect(link.element.tagName).toBe('BUTTON')

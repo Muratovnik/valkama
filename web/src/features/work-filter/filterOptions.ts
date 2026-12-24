@@ -24,7 +24,7 @@ import type {
 } from '@/entities/work-item/utils/workFilter.ts'
 import { ancestorsOf, WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
-import { PRIORITIES, WORK_ITEM_KINDS } from '@/shared/api/planningModel.ts'
+import { PRIORITIES, STATE_CATEGORIES, WORK_ITEM_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { byUse } from '@/shared/lib/byUse.ts'
@@ -68,6 +68,9 @@ const GROUP_ORDER: readonly ValueFacet[] = [
   'goal',
   'labels',
 ]
+
+/** The facets whose values are known before any work is read. */
+const VOCABULARIES: ReadonlySet<ValueFacet> = new Set(['category', 'kind', 'priority'])
 
 /** The word for a token's value, in the reader's language. */
 function tokenValue(token: WorkFilterToken, t: Translate, words?: FilterWords): string {
@@ -297,7 +300,8 @@ function valueRow(
 /**
  * What the Work filter is over (`FacetSource`): the conditions first, with «Closed in a period»
  * among them stepping into its periods, then the facets that have a value to offer, each read
- * only when the menu shows it. A project is offered by its name and a goal or a stage by its
+ * only when the menu shows it. While the work is read every facet has its place, so a panel
+ * opened meanwhile gains no group above the one a reader is about to press. A project is offered by its name and a goal or a stage by its
  * reference and title, with its ancestors where it stands under another. A value
  * already in the filter stays offered, so picking it again is how it comes out, and so does one
  * the work no longer carries. A space's labels made the menu a list of some two thousand nodes
@@ -313,11 +317,19 @@ export function workFilterSource(input: {
   locale: () => string
   /** The day days of the reader's own first stand at, the week up to it; today by default. */
   now?: () => Date
+  /** The work is still being read: a facet with no value yet may have one in a moment. */
+  reading?: () => boolean
 }): FacetSource<WorkFilterRow> {
   const { t } = input
   const now = () => input.now?.() ?? new Date()
+  const reading = () => input.reading?.() ?? false
+  // Until the workflow is read, the states every space starts with stand for its own.
+  const categories = () => {
+    const known = input.categories()
+    return known.length || !reading() ? known : STATE_CATEGORIES
+  }
   const valuesOf = (facet: ValueFacet) => {
-    const values = facetValues(facet, input.items(), input.categories(), input.locale())
+    const values = facetValues(facet, input.items(), categories(), input.locale())
     for (const token of filterTokens(input.filter()))
       if ('value' in token && token.facet === facet && !values.includes(token.value))
         values.push(token.value)
@@ -330,7 +342,7 @@ export function workFilterSource(input: {
       facets: [{ id: CLOSED, name: t('workItem.filter.closedIn.name') }],
     }),
     facets: () =>
-      GROUP_ORDER.filter((facet) => valuesOf(facet).length).map((facet) => ({
+      GROUP_ORDER.filter((facet) => reading() || valuesOf(facet).length).map((facet) => ({
         id: facet,
         name: t(`workItem.filter.facet.${facet}`),
       })),
@@ -351,6 +363,7 @@ export function workFilterSource(input: {
             detail: path?.(value),
           }),
         ),
+        ...(reading() && !VOCABULARIES.has(facet as ValueFacet) ? { waits: true } : {}),
         ...(facet === 'labels' && (filter.labels?.length ?? 0) > 1
           ? { choices: labelsChoices(t, filter.labelsMatch ?? 'all') }
           : {}),

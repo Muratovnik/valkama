@@ -64,7 +64,7 @@ export async function openCard(
 
 export async function toRelations(drawer: Locator, name = 'Relations') {
   await drawer.getByRole('tab', { name, exact: true }).click()
-  return drawer.locator('.ref-row').first()
+  return drawer.locator('.plan-source')
 }
 
 /** The viewer stands at the anchor's block, which holds focus and is on screen. */

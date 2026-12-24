@@ -48,6 +48,8 @@ const emit = defineEmits<{ toggle: [] }>()
 <style scoped>
 /* A compact control, the height of the segmented control beside it. */
 .toggle-chip {
+  --color-chip-word: var(--color-text-muted);
+
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
@@ -56,7 +58,7 @@ const emit = defineEmits<{ toggle: [] }>()
   min-height: var(--size-control-height);
   padding: 0 var(--space-3);
   border: 0;
-  color: var(--color-text-muted);
+  color: var(--color-chip-word);
   font: var(--font-name);
   white-space: nowrap;
   background: var(--color-control-surface);
@@ -72,7 +74,7 @@ const emit = defineEmits<{ toggle: [] }>()
 
   &:hover,
   &[aria-pressed='true'] {
-    color: var(--color-text);
+    --color-chip-word: var(--color-text);
   }
 
   &[aria-pressed='true'] {

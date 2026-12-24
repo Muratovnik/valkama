@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * What the task came to: two lines of what was done, and the whole report behind the heading. On
+ * What the task came to: the first words of what was done, and the whole report behind the heading. On
  * the card it stands in, and over the answers of its review, wherever that is read.
  *
  * `linked` offers the way to the same report in the card's discussion, where one is beside it.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import WorkReport from '@/entities/work-item/components/WorkReport.vue'
@@ -27,6 +27,8 @@ const props = withDefaults(
   { heading: 'h3' },
 )
 const { t } = useI18n()
+/** The first paragraph of what was done: run into the next one, a finished sentence ended in dots. */
+const opening = computed(() => props.item.summary?.done.trim().split(/\n\s*\n/u)[0] ?? '')
 /** Open, the report stands in full and its preview gives way to it. */
 const opened = ref(false)
 
@@ -58,13 +60,12 @@ function viewReport() {
       v-show="!opened"
       class="outcome-preview"
     >
-      <span class="outcome-preview-label">{{ t('workItem.outcomePreview') }}</span>
       <p
-        v-tooltip.clipped="plainText(item.summary.done)"
+        v-tooltip.clipped="plainText(opening)"
         class="outcome-preview-text"
       >
         <RichText
-          :source="item.summary.done"
+          :source="opening"
           inline
         />
       </p>
@@ -72,7 +73,9 @@ function viewReport() {
     <VButton
       v-if="linked && item.summary_comment_id !== null"
       class="outcome-link"
-      variant="ghost"
+      size="compact"
+      variant="text"
+      flush
       @click="viewReport"
       >{{ t('workItem.viewReport') }}</VButton
     >
@@ -94,16 +97,6 @@ function viewReport() {
 .outcome-details {
   --font-disclosure: var(--font-heading);
   --space-disclosure-gap: var(--space-heading-content);
-}
-
-.outcome-preview {
-  display: grid;
-  gap: var(--space-label-value);
-}
-
-.outcome-preview-label {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 
 /* Two lines of what was done, then an ellipsis; pointed at while cut, its whole words are laid

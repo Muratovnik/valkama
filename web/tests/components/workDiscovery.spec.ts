@@ -6,12 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 
-import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorMemory.vue'
 import WorkItemList from '@/widgets/work-item-views/components/WorkItemList.vue'
 
 import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
-import { fetchMemoryProviders, searchMemory } from '@/shared/api/memoryApi.ts'
 import { createWorkItem } from '@/shared/api/planningApi.ts'
 import { validateReadModel, validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import { i18n as appI18n, messages } from '@/shared/i18n/index.ts'
@@ -19,10 +17,6 @@ import { i18n as appI18n, messages } from '@/shared/i18n/index.ts'
 import { planningReadModel, workItem } from '../browser/planningFixtures.ts'
 import { keptOrder } from '../support/listOrder.ts'
 
-vi.mock('@/shared/api/memoryApi.ts', () => ({
-  fetchMemoryProviders: vi.fn(),
-  searchMemory: vi.fn(),
-}))
 vi.mock('@/shared/api/planningApi.ts', () => ({ createWorkItem: vi.fn() }))
 const i18n = (locale = 'en') =>
   createI18n({
@@ -170,62 +164,6 @@ describe('work discovery', () => {
   })
 })
 describe('supporting copy', () => {
-  it('keeps memory diagnostics available in a closed disclosure and attaches results', async () => {
-    vi.mocked(fetchMemoryProviders).mockResolvedValue({
-      interface_version: 'valkama-memory-api',
-      providers: [
-        {
-          project_id: 'example-project',
-          title: 'Example project',
-          provider_id: 'markdown-knowledge',
-          capabilities: ['memory.search', 'memory.open'],
-          root: '/project/docs',
-          health: 'ready',
-          reason: null,
-        },
-      ],
-    })
-    vi.mocked(searchMemory).mockResolvedValue({
-      interface_version: 'valkama-memory-api',
-      project_id: 'example-project',
-      provider_id: 'technical-provider',
-      capabilities: ['memory.search', 'memory.open'],
-      root: '/project/docs',
-      health: 'ready',
-      reason: null,
-      truncated: false,
-      results: [
-        {
-          external_id: 'note-1',
-          label: 'Release decision',
-          snippet: 'Reviewed plan',
-          connection_id: 'docs',
-          metadata: {},
-          observed_at: '',
-          resource_type: 'document',
-        },
-      ],
-    })
-    const wrapper = mount(InspectorMemory, {
-      props: {
-        item: validateWorkItemRecord(workItem),
-        projectId: 'example-project',
-        writable: true,
-      },
-      global: { plugins: [i18n()] },
-    })
-    await wrapper.get('input').setValue('release')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.get('.disclosure').text()).toContain('Searches /project/docs')
-    const details = wrapper.get('.disclosure')
-    expect(details.get('button').attributes('aria-expanded')).toBe('false')
-    expect(details.get('button').text()).toBe('Technical details')
-    expect(details.text()).toContain('technical-provider')
-    expect(details.text()).toContain('memory.open')
-    await wrapper.get('.memory-result button').trigger('click')
-    expect(wrapper.emitted('attach')).toEqual([[{ value: 'note-1', label: 'Release decision' }]])
-  })
   it.each([
     ['en', 'New task'],
     ['ru', 'Новая задача'],

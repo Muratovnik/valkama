@@ -49,6 +49,29 @@ it('opens a long facet on request, with a search that says what it looks for', a
   wrapper.unmount()
 })
 
+it('waits folded while its values are read, and stays folded once a few have come', async () => {
+  const reading = mount(PlanningFilterGroup, {
+    props: {
+      name: 'Label',
+      search: 'Name of the label',
+      pressHint: () => undefined,
+      values: () => ({ rows: [], waits: true }),
+    },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+  })
+  const head = reading.get('button[aria-expanded]')
+  expect(head.attributes('aria-expanded')).toBe('false')
+  await head.trigger('click')
+  // Opened meanwhile, it says nothing of finding none.
+  expect(reading.text()).not.toContain(messages.en.workItem.filter.noMatches)
+  await head.trigger('click')
+  await reading.setProps({ values: () => ({ rows: [row('a', 'ux')] }) })
+  expect(head.attributes('aria-expanded')).toBe('false')
+  await head.trigger('click')
+  expect(chips(reading).map((chip) => chip.text())).toEqual(['ux'])
+  reading.unmount()
+})
+
 it('says beside the name of a closed facet how many of its values are chosen', async () => {
   const wrapper = group([
     { ...row('a', 'Red'), selected: true },

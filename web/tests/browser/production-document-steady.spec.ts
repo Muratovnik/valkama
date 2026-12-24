@@ -1,10 +1,10 @@
 import { expect } from '@playwright/test'
 import type { Page, Request } from '@playwright/test'
 
-import { motionsEnded } from './frames.ts'
 import { aCardAsking, LINK, linkIn } from './documentBackend.ts'
 import { openTheQuestion } from './documentBeside.ts'
 import { paneOf } from './documentFocusMoves.ts'
+import { motionsEnded } from './frames.ts'
 import { test } from './test.ts'
 
 /**

@@ -11,6 +11,8 @@
  * label, a reference — is said as recorded.
  */
 
+import { askedApart } from '@/widgets/work-item-inspector/utils/recordedWords.ts'
+
 /** `t` with the count a plural form is chosen by. */
 export type CountedTranslate = (
   key: string,
@@ -25,12 +27,18 @@ const CAME = new Set(['completed', 'cancelled', 'deleted'])
 /** The note of a move back to triage a watch's firing made, naming the watch by its id. */
 const WATCH_FIRED = /^a watch fired: [0-9a-f-]{36}$/u
 
-/** `basis` or `basis: label`, as an acceptance writes it. */
+/** Words with who asked for the move after them, where a note named one. */
+function withAsker(said: string, asker: string, t: CountedTranslate) {
+  return [said, asker && t('history.event.askedBy', { who: asker })].filter(Boolean).join(' · ')
+}
+
+/** `basis` or `basis: label`, as an acceptance writes it, and `as asked by` whoever asked. */
 export function acceptedWords(detail: string, t: CountedTranslate) {
-  const [, basis = '', label] = /^([a-z_]+)(?:: ([\s\S]+))?$/u.exec(detail) ?? []
+  const { note, asker } = askedApart(detail)
+  const [, basis = '', label] = /^([a-z_]+)(?:: ([\s\S]+))?$/u.exec(note) ?? []
   if (!BASES.has(basis)) return detail
   const word = t(`workItem.facts.basis.${basis}`)
-  return label ? t('history.event.byLabel', { basis: word, label }) : word
+  return withAsker(label ? t('history.event.byLabel', { basis: word, label }) : word, asker, t)
 }
 
 /** What put-off work waits for: a moment, a count of new comments or both, or a card alone. */
@@ -89,10 +97,17 @@ export function untilWords(
 /**
  * A note the service writes for a move or an opening it makes itself: a claim, a failed launch,
  * an acceptance with the goal above, a merge into a survivor, a change of kind, a move out of a
- * goal and a move back to triage a watch made. Null for a note of another shape, which is a
- * writer's own.
+ * goal and a move back to triage a watch made, and who asked for it. Null for a note of another
+ * shape, which is a writer's own.
  */
 export function serviceNoteWords(note: string, t: CountedTranslate): string | null {
+  const { note: rest, asker } = askedApart(note)
+  if (!asker) return moveWords(note, t)
+  const said = rest ? moveWords(rest, t) : ''
+  return said === null ? null : withAsker(said, asker, t)
+}
+
+function moveWords(note: string, t: CountedTranslate): string | null {
   if (note === 'claimed') return t('history.event.claimed')
   if (note === 'launch_failed') return t('history.event.launchFailed')
   if (WATCH_FIRED.test(note)) return t('history.event.watchFired')

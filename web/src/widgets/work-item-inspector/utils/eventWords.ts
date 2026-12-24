@@ -14,6 +14,16 @@
  */
 import { mentionHistoryWords } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 import type { MentionRecord } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
+import {
+  checksWords,
+  commitWords,
+  conditionsWords,
+  conditionWords,
+  confirmationWords,
+  releasedWords,
+  summaryWords,
+  takenOverWords,
+} from '@/widgets/work-item-inspector/utils/recordedWords.ts'
 import { watchEventWords } from '@/widgets/work-item-inspector/utils/watchEventWords.ts'
 import {
   acceptedWords,
@@ -40,6 +50,9 @@ type Translate = CountedTranslate
 interface RecordedEvent {
   detail: string
   action?: string
+  author?: string
+  /** The conversation that wrote it. */
+  session?: string
   /** On a watch's event, the words of the watch its line names. */
   watch?: WatchEvent
 }
@@ -167,6 +180,8 @@ export function transitionParts(
 interface EventContext {
   comments: WorkItem['comments']
   t: Translate
+  /** The card's commits, which name the one an event attached. */
+  commits?: WorkItem['commits']
   /** Says a day work is put off until; with none, the day stays as recorded. */
   day?: DaySayer
   /** The records of texts naming this item that the card's read brought. */
@@ -216,6 +231,37 @@ export function eventWords(event: RecordedEvent, context: EventContext) {
     case 'linked':
     case 'unlinked': {
       return linkWords(event.detail, t)
+    }
+    case 'released': {
+      return releasedWords(event.detail, event, t)
+    }
+    case 'taken_over': {
+      return takenOverWords(event.detail, t)
+    }
+    case 'checklist_replaced': {
+      return conditionsWords(event.detail, t)
+    }
+    case 'checklist_claimed':
+    case 'checklist_completed':
+    case 'checklist_released':
+    case 'checklist_removed':
+    case 'checklist_reopened':
+    case 'checklist_taken_over': {
+      return conditionWords(event.detail)
+    }
+    case 'commit_attached':
+    case 'commit_detached':
+    case 'commit_rewritten': {
+      return commitWords(event.detail, context.commits ?? [])
+    }
+    case 'overridden': {
+      return checksWords(event.detail, t)
+    }
+    case 'awaiting_confirmation': {
+      return confirmationWords(event.detail, t)
+    }
+    case 'summarized': {
+      return summaryWords(event.detail, t)
     }
     // A question's id names nothing a reader can find here: its title does, when it is known.
     case 'request_created':

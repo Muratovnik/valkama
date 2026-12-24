@@ -1,44 +1,36 @@
 <script setup lang="ts">
+/**
+ * What is attached to the item as evidence of its work: the plan anchor it was raised from, then
+ * its links, its sessions (`AttachedRefs`) and its commits (`InspectorCommits`), each kind named
+ * once over its rows. The memory records attached to it stand in «Память» alone
+ * (`InspectorMemory`): listed here too, one record was read twice. The heading counts what was
+ * attached, and the plan anchor is not.
+ */
 import { computed, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AttachedRefs from '@/widgets/work-item-inspector/components/AttachedRefs.vue'
 import InspectorCommits from '@/widgets/work-item-inspector/components/InspectorCommits.vue'
-import InspectorMemoryLink from '@/widgets/work-item-inspector/components/InspectorMemoryLink.vue'
 
 import { checkPlanSection, planSection } from '@/entities/project-document/planSection.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { actorName } from '@/shared/lib/actor.ts'
-import { safeHref } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
-import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
-/**
- * What is attached to the item as evidence of its work — sessions, memory records, links —
- * with the plan anchor it was raised from first, each with who attached it and when, then
- * its commits (`InspectorCommits`). The heading counts attachments separately from the plan anchor.
- */
-import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ item: WorkItem; space?: string; suspended?: boolean }>()
 const { t } = useI18n()
 
 const commits = computed(() => props.item.commits ?? [])
-const count = computed(() => props.item.refs.length + commits.value.length)
-const sessionCount = computed(
-  () => props.item.refs.filter((entry) => entry.kind === 'session').length,
-)
-const attached = computed(() => {
-  if (!count.value) return ''
-  const total = t('workItem.attachments', { count: count.value })
-  return sessionCount.value
-    ? t('workItem.withSessions', { total, sessions: sessionCount.value })
-    : total
-})
+const links = computed(() => props.item.refs.filter((entry) => entry.kind === 'url'))
+const sessions = computed(() => props.item.refs.filter((entry) => entry.kind === 'session'))
+const count = computed(() => links.value.length + sessions.value.length + commits.value.length)
+/** None attached is said in words below, not by a nought beside the heading. */
+const total = computed(() => count.value || '')
 const any = computed(() => count.value > 0 || Boolean(props.item.source))
 
 /**
@@ -53,13 +45,6 @@ const sourceNodes = computed<RichInline[]>(() => {
     ? [{ kind: 'reference', code: false, reference }]
     : [{ kind: 'text', text: props.item.source }]
 })
-
-/** A label names what was attached. The saved address determines where it opens. */
-function urlNodes(reference: WorkItem['refs'][number]): RichInline[] {
-  const words: RichInline[] = [{ kind: 'text', text: reference.label || reference.value }]
-  const href = safeHref(reference.value)
-  return href ? [{ kind: 'link', href, children: words }] : words
-}
 
 const section = computed(() => planSection(props.item.source))
 const result = ref<Awaited<ReturnType<typeof checkPlanSection>> | 'checking' | null>(null)
@@ -96,7 +81,6 @@ async function checkSource() {
   }
 }
 
-const when = useMoment()
 const checking = computed(() => result.value === 'checking')
 const sectionStatus = computed(() =>
   result.value ? t(`documentLinks.sectionCheck.${result.value}`) : '',
@@ -107,68 +91,43 @@ const sectionStatus = computed(() =>
   <section class="evidence">
     <SectionHeader
       :title="t('workItem.refs')"
-      :count="attached"
+      :count="total"
     />
-    <ul
-      v-if="item.refs.length || item.source"
-      class="ref-list"
+    <div
+      v-if="item.source"
+      class="plan-source"
     >
-      <li
-        v-if="item.source"
-        class="ref-row"
-      >
-        <div class="source-heading">
-          <span class="ref-kind">{{ t('workItem.source') }}</span>
-          <VButton
-            v-if="section"
-            class="source-check"
-            variant="text"
-            size="inline"
-            :aria-disabled="checking"
-            @click="checkSource"
-            >{{ t('documentLinks.sectionCheck.action') }}</VButton
-          >
-        </div>
-        <span class="ref-value"><RichInlines :nodes="sourceNodes" /></span>
-        <span
+      <div class="source-heading">
+        <h4 class="source-title">{{ t('workItem.source') }}</h4>
+        <VButton
           v-if="section"
-          class="ref-meta"
-          aria-live="polite"
+          class="source-check"
+          variant="text"
+          size="inline"
+          :aria-disabled="checking"
+          @click="checkSource"
+          >{{ t('documentLinks.sectionCheck.action') }}</VButton
         >
-          {{ sectionStatus }}
-        </span>
-      </li>
-      <li
-        v-for="reference in item.refs"
-        :key="`${reference.kind}-${reference.value}-${reference.at}`"
-        class="ref-row"
+      </div>
+      <span class="source-value"><RichInlines :nodes="sourceNodes" /></span>
+      <span
+        v-if="section"
+        class="source-status"
+        aria-live="polite"
       >
-        <span class="ref-kind">{{ t(`reference.${reference.kind}`) }}</span>
-        <SessionLink
-          v-if="reference.kind === 'session'"
-          class="ref-value"
-          :session="reference.value"
-          :fallback="reference.label"
-        />
-        <InspectorMemoryLink
-          v-else-if="reference.kind === 'memory'"
-          :label="reference.label"
-          :value="reference.value"
-          attached
-        />
-        <span
-          v-else
-          class="ref-value"
-          ><RichInlines :nodes="urlNodes(reference)"
-        /></span>
-        <span class="ref-meta">{{
-          t('workItem.refAttached', {
-            author: actorName(reference.author),
-            at: when(reference.at),
-          })
-        }}</span>
-      </li>
-    </ul>
+        {{ sectionStatus }}
+      </span>
+    </div>
+    <AttachedRefs
+      v-if="links.length"
+      :refs="links"
+      :kind="t('workItem.refLinks')"
+    />
+    <AttachedRefs
+      v-if="sessions.length"
+      :refs="sessions"
+      :kind="t('workItem.refSessions')"
+    />
     <InspectorCommits
       v-if="commits.length"
       :commits="commits"
@@ -188,23 +147,10 @@ const sectionStatus = computed(() =>
   gap: var(--space-heading-content);
 }
 
-.ref-list {
-  display: grid;
-  gap: var(--space-3);
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.ref-row {
+.plan-source {
   display: grid;
   gap: var(--space-label-value);
   min-width: 0;
-}
-
-.ref-kind {
-  color: var(--color-text-tertiary);
-  font: var(--font-detail);
 }
 
 .source-heading {
@@ -215,19 +161,25 @@ const sectionStatus = computed(() =>
   align-items: center;
 }
 
-.ref-meta:empty {
-  display: none;
+.source-title {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font: var(--font-detail);
 }
 
-.ref-value {
+.source-value {
   color: var(--color-text);
   font: var(--font-detail);
   overflow-wrap: anywhere;
 }
 
-.ref-meta {
+.source-status {
   color: var(--color-text-tertiary);
   font: var(--font-detail);
   overflow-wrap: anywhere;
+
+  &:empty {
+    display: none;
+  }
 }
 </style>

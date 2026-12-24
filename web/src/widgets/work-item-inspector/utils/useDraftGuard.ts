@@ -22,6 +22,7 @@ import { registerLeaveCheck } from '@/shared/lib/leaveGuard.ts'
 
 const DRAFT_KINDS = [
   'description',
+  'conditions',
   'comment',
   'reply',
   'outcome',

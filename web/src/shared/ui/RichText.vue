@@ -19,14 +19,27 @@
  */
 import { computed } from 'vue'
 
+import { withLead } from '@/shared/lib/richLead.ts'
 import { parseRichInline, parseRichText, plainText } from '@/shared/lib/richText.ts'
 import { vDrawsText } from '@/shared/ui/drawnText.ts'
 import RichBlocks from '@/shared/ui/RichBlocks.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 
-const props = withDefaults(defineProps<{ source: string; inline?: boolean }>(), { inline: false })
+const props = withDefaults(
+  defineProps<{
+    source: string
+    inline?: boolean
+    /** Draws the first sentence of a long message as its heading (`richLead.ts`). */
+    lead?: boolean
+  }>(),
+  { inline: false, lead: false },
+)
 
-const blocks = computed(() => (props.inline ? [] : parseRichText(props.source)))
+const blocks = computed(() => {
+  if (props.inline) return []
+  const parsed = parseRichText(props.source)
+  return props.lead ? withLead(parsed) : parsed
+})
 const nodes = computed(() => (props.inline ? parseRichInline(props.source) : []))
 /** The words this draws, read only when a cut of them asks. */
 const words = () => plainText(props.source)

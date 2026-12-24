@@ -33,7 +33,6 @@ import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
 import type PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 
-import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 import { provideRetainedCard } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import type { InspectorSection } from '@/widgets/work-item-inspector/utils/useInspectorSections.ts'
 
@@ -120,12 +119,10 @@ const bound = computed(() => {
   const listed = props.context?.spaces.find((space) => sameSpace(space, item.space_ref))
   return {
     projectId: own ?? listed?.default_project ?? '',
-    defaultProject: own === undefined,
     item,
   }
 })
 
-provideDefaultProject(() => bound.value?.defaultProject ?? false)
 const open = computed(() => bound.value?.item.reference ?? null)
 const historyEvent = computed(() =>
   open.value ? historyEventId(props.historySelection, open.value) : undefined,

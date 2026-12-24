@@ -205,6 +205,7 @@ function unconfirmedOf(reply: ThreadComment) {
           :text="reply.body"
           :lines="6"
           :place="placeOf(reply)"
+          lead
         />
         <InspectorCommentMove
           v-for="move in reply.moves"

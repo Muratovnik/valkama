@@ -320,6 +320,13 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
   </div>
 </template>
 <style scoped>
+/* A length, so its `cqi` is counted from the panel and not from a box inside a message. */
+@property --transcript-table-reach {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
 .transcript-conversation {
   --space-transcript-inset: max(
     var(--size-page-inset),
@@ -361,6 +368,14 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
 }
 
 .transcript-list {
+  /* A table wider than the text runs on into the margin past its end, clear of the panel's edge,
+     and no further than the column a page of figures takes. */
+  --transcript-table-reach: clamp(
+    0px,
+    var(--space-transcript-inset) - var(--space-12),
+    (var(--size-page-column) - var(--size-reading-column)) / 2
+  );
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);

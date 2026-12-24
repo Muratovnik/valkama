@@ -157,6 +157,38 @@ describe('the menu', () => {
       'Goal or stage',
     ])
   })
+
+  it('gives every facet its place while the work is read, and takes the empty ones after', () => {
+    let reading = true
+    const early = workFilterSource({
+      categories: () => [],
+      filter: () => ({ text: '' }),
+      items: () => [],
+      locale: () => 'en',
+      reading: () => reading,
+      t,
+    })
+    const facets = () => early.facets().map(({ id }) => id)
+    expect(facets()).toEqual([
+      'category',
+      'kind',
+      'priority',
+      'holder',
+      'project',
+      'goal',
+      'labels',
+    ])
+    // The states every workflow starts with are known before one is read; what the work says waits.
+    expect(early.values('category').rows).toHaveLength(8)
+    expect(facets().filter((id) => early.values(id).waits)).toEqual([
+      'holder',
+      'project',
+      'goal',
+      'labels',
+    ])
+    reading = false
+    expect(facets()).toEqual(['kind', 'priority'])
+  })
 })
 
 describe('the address', () => {

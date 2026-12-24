@@ -53,7 +53,7 @@ for (const kind of ['goal', 'stage'] as const) {
       )
       .toBe(true)
     // Beside its card the conversation is closed from inside: the card keeps the focus.
-    await reader.getByRole('region', { name: 'Conversation', exact: true }).press('Escape')
+    await reader.getByRole('region', { name: 'Messages', exact: true }).press('Escape')
     await expect(child).toBeFocused()
   })
 }

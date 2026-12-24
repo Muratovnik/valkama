@@ -64,7 +64,7 @@ const row = (source: string, opener?: Partial<DocumentOpener>) =>
 
 const controls = {
   mark: { draw: mark, selector: 'button.identity-source' },
-  row: { draw: row, selector: '.ref-row .rich-reference' },
+  row: { draw: row, selector: '.plan-source .rich-reference' },
 }
 
 beforeEach(() => {
@@ -162,8 +162,8 @@ describe('a source that holds no path', () => {
     const { wrapper } = row(WORDS)
     await flushPromises()
 
-    expect(wrapper.get('.ref-row .ref-value').text()).toBe(WORDS)
-    expect(wrapper.find('.ref-row .rich-reference').exists()).toBe(false)
+    expect(wrapper.get('.plan-source .source-value').text()).toBe(WORDS)
+    expect(wrapper.find('.plan-source .rich-reference').exists()).toBe(false)
   })
 
   it('leaves no mark and no row for an item with no source', async () => {
@@ -171,6 +171,6 @@ describe('a source that holds no path', () => {
     await flushPromises()
 
     expect(wrapper.find('button.identity-source').exists()).toBe(false)
-    expect(row('').wrapper.find('.ref-row').exists()).toBe(false)
+    expect(row('').wrapper.find('.plan-source').exists()).toBe(false)
   })
 })

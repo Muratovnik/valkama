@@ -118,9 +118,9 @@ for (const width of [1440, 1024, 390]) {
     await expect(chips.first()).toHaveAttribute('aria-label', 'Фильтр: метка platform')
 
     // Updated and the source left the body; the path stands in Relations.
-    const sourceRows = drawer.locator('.drawer-frame-content .ref-row')
+    const sourceRow = drawer.locator('.drawer-frame-content .plan-source')
     await expect(drawer.locator('.drawer-frame-content').getByText('Обновлено')).toHaveCount(0)
-    await expect(sourceRows).toHaveCount(0)
+    await expect(sourceRow).toHaveCount(0)
     await expect(drawer.locator('.identity-source')).toHaveAttribute(
       'aria-label',
       /docs\/plans\/platform\.md#kb:architecture$/u,
@@ -133,7 +133,7 @@ for (const width of [1440, 1024, 390]) {
     await expectNoSilentClipping(page, `card head at ${width}px`)
 
     await drawer.getByRole('tab', { name: 'Связи', exact: true }).click()
-    await expect(sourceRows.first()).toContainText('docs/plans/platform.md#kb:architecture')
+    await expect(sourceRow).toContainText('docs/plans/platform.md#kb:architecture')
   })
 }
 

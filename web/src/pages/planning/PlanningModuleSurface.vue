@@ -65,8 +65,6 @@ import { readingModel } from '@/pages/planning/utils/readingModel.ts'
 import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
 import { WAIT_OF_VIEW } from '@/pages/planning/utils/viewWaits.ts'
 
-import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
-
 import { useComposerWorkflow } from '@/features/work-item-compose/useComposerWorkflow.ts'
 import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
@@ -144,7 +142,6 @@ const {
   scope: () => props.scope,
   context: () => props.context,
 })
-provideDefaultProject(() => projectId.value === undefined)
 
 const view = computed<PlanningViewMode>(() => viewOf(props.route.state))
 const grouping = computed(() => groupingOf(props.route.state))

@@ -15,6 +15,7 @@ import { chainOf, mapMember } from '../fixtures/chainMap.ts'
 import { namedSession } from '../support/sessionNames.ts'
 import { asGoal, serve, showChain, withDiscoveries } from './chainFixtures.ts'
 import { frames } from './frames.ts'
+import { expectIconsOnFirstLine } from './lineEnd.ts'
 import { openMeasuredCard } from './measuredCard.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -226,20 +227,22 @@ for (const width of [1280, 390]) {
     )
     const drawer = page.locator('.drawer')
 
-    // The outcome's name is its toggle; the preview's label starts its column.
+    // The outcome's name is its toggle; its first words start its column.
     const outcome = drawer.locator('.outcome')
-    const [label = Number.NaN] = await wordsLeft(outcome.locator('.outcome-preview-label'))
-    await expectFoldOnEdge(outcome.getByRole('button').first(), label, 'outcome')
-
-    // Memory's technical details under the field's hint, which names the folder searched.
-    await drawer.getByRole('tab', { name: /Memory/u }).click()
-    const form = drawer.locator('.memory-form')
-    await form.getByRole('textbox').fill('store')
-    await form.getByRole('button').click()
-    const technical = drawer.locator('.memory .disclosure-toggle')
-    await expect(technical).toBeVisible()
-    const [source = Number.NaN] = await wordsLeft(drawer.locator('.memory-hint'))
-    await expectFoldOnEdge(technical, source, 'memory')
+    const [label = Number.NaN] = await wordsLeft(outcome.locator('.outcome-preview-text'))
+    const toggle = outcome.locator('.disclosure-toggle')
+    await expectFoldOnEdge(toggle, label, 'outcome')
+    await expectIconsOnFirstLine(toggle, '.disclosure-summary', 'svg', 'outcome')
+    // The words stand in the middle of the fill the press takes, not at the top of it.
+    const [press, words] = await Promise.all(
+      [toggle, toggle.locator('.disclosure-summary')].map((part) =>
+        part.evaluate((node) => {
+          const { top, height } = node.getBoundingClientRect()
+          return top + height / 2
+        }),
+      ),
+    )
+    expect(words).toBeCloseTo(press, 0)
   })
 }
 
@@ -328,24 +331,27 @@ const withSessions = (read: Record<string, unknown>) => ({
 })
 
 for (const width of [1280, 390]) {
-  test(`a session in Relations starts where its label does at ${width}px`, async ({ page }) => {
+  test(`a session in Relations starts where the name of its kind does at ${width}px`, async ({
+    page,
+  }) => {
     await openMeasuredCard(
       page,
       { width, height: 1000 },
       { card: withSessions, sessionNames: [namedSession(KNOWN, { title: 'First draft' })] },
     )
     await page.getByRole('tab', { name: /Relations|Связи/u }).click()
-    const rows = page.locator('.ref-row').filter({ has: page.locator('.session-link') })
+    const rows = page.locator('[data-attached-ref="session"]')
     await expect(rows).toHaveCount(2)
     const pressable = rows.nth(0).locator('.session-link [role="button"]')
     const still = rows.nth(1).locator('.session-link')
     await expect(pressable).toHaveText('First draft')
     await expect(still).toBeVisible()
     await expect(still.getByRole('button')).toHaveCount(0)
-    const [first = Number.NaN, second = Number.NaN] = await wordsLeft(rows.locator('.ref-kind'))
+    const title = page.locator('.evidence').getByRole('heading', { name: /^(Sessions|Сессии)$/u })
+    const [edge = Number.NaN] = await wordsLeft(title)
 
-    expectOneEdge(await wordsLeft(pressable), first)
-    expectOneEdge(await wordsLeft(still), second)
+    expectOneEdge(await wordsLeft(pressable), edge)
+    expectOneEdge(await wordsLeft(still), edge)
   })
 }
 

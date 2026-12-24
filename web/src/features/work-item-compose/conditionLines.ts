@@ -1,5 +1,5 @@
 /**
- * The conditions a new item is given, read from the lines they are typed or pasted in: a line is
+ * The conditions an item is given, read from the lines they are typed or pasted in: a line is
  * a condition, an empty one is none, and a list's mark at its start (`-`, `*`, `+`, `•`, `1.`,
  * with or without a `[ ]`) is how the list was written and no part of what it says.
  */
@@ -18,7 +18,8 @@ export interface ConditionLines {
   issue: ConditionIssue | null
 }
 
-export function conditionLines(text: string): ConditionLines {
+/** `room` is how many conditions the item can still take: all the server holds, for a new one. */
+export function conditionLines(text: string, room = MAX_STEPS): ConditionLines {
   const lines = text
     .split(/\r?\n/u)
     .map((line, index) => ({ line: index + 1, text: line.trim().replace(MARK, '') }))
@@ -29,6 +30,6 @@ export function conditionLines(text: string): ConditionLines {
     const over = codePoints(long.text) - MAX_STEP_TEXT
     return { conditions, issue: { kind: 'long', line: long.line, max: MAX_STEP_TEXT, over } }
   }
-  const over = conditions.length - MAX_STEPS
+  const over = conditions.length - room
   return { conditions, issue: over > 0 ? { kind: 'many', max: MAX_STEPS, over } : null }
 }

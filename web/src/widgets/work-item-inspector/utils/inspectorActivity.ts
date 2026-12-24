@@ -5,15 +5,21 @@ import { groupHistory } from '@/widgets/work-item-inspector/utils/historyRecords
 import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { WatchEvent } from '@/shared/api/watchModel.ts'
+import { actorSession } from '@/shared/lib/actor.ts'
 
 type Ref = WorkItem['refs'][number]
+type Event = WorkItem['events'][number]
 
 export interface ActivityEntry {
+  /** The agent of that conversation; empty for the conversation itself. */
+  agent: string
   at: string
   author: string
   detail: string
   key: string
   kind: 'event' | 'ref'
+  /** The conversation the write was proved to come from, or its author's words name; else empty. */
+  session: string
   /** Message key naming what happened; the entry never spells its own label. */
   titleKey: string
   action?: string
@@ -31,24 +37,33 @@ const REF_TITLE_KEYS: Record<Ref['kind'], string> = {
   url: 'reference.url',
 }
 
-export function buildActivity(item: WorkItem): ActivityEntry[] {
-  const events = item.events.map((event, index): ActivityEntry => ({
-    key: `event-${index}-${event.at}`,
+/** One recorded event as a line of the history. */
+export function eventEntry(event: Event, key: string): ActivityEntry {
+  return {
+    key,
     kind: 'event',
+    agent: event.identity?.agent_id ?? '',
     at: event.at,
     author: event.author,
+    session: event.identity?.session_id ?? actorSession(event.author),
     eventId: event.related?.event_id,
     titleKey: `activity.${event.action}`,
     action: event.action,
     detail: event.detail,
     ...(event.point ? { point: event.point } : {}),
     ...(event.watch ? { watch: event.watch } : {}),
-  }))
+  }
+}
+
+export function buildActivity(item: WorkItem): ActivityEntry[] {
+  const events = item.events.map((event, index) => eventEntry(event, `event-${index}-${event.at}`))
   const refs = item.refs.map((reference, index): ActivityEntry => ({
     key: `ref-${index}-${reference.at}`,
     kind: 'ref',
+    agent: '',
     at: reference.at,
     author: reference.author,
+    session: actorSession(reference.author),
     titleKey: REF_TITLE_KEYS[reference.kind],
     detail: reference.label,
     reference,
@@ -62,30 +77,4 @@ export function checklistProgress(item: WorkItem): { done: number; total: number
     done: item.checklist.filter((step) => step.done).length,
     total: item.checklist.length,
   }
-}
-
-/** Only repeated label changes are minor edits with an explicit audit record. */
-export function labelEditRuns(
-  entries: readonly ActivityEntry[],
-  filtered: boolean,
-): ActivityEntry[][] {
-  const runs: ActivityEntry[][] = []
-  for (const entry of entries) {
-    const run = runs.at(-1)
-    const previous = run?.at(-1)
-    if (
-      run &&
-      !filtered &&
-      entry.action === 'labels_changed' &&
-      !entry.point &&
-      entry.author &&
-      previous?.action === entry.action &&
-      !previous.point &&
-      previous.author === entry.author &&
-      Date.parse(previous.at) - Date.parse(entry.at) <= 10 * 60_000
-    )
-      run.push(entry)
-    else runs.push([entry])
-  }
-  return runs
 }

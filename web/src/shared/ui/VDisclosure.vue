@@ -89,12 +89,14 @@ const chevron = computed(() => {
               :class="{ 'disclosure-trailing': trailing }"
               :aria-controls="bodyId"
             >
-              <VIcon
-                class="disclosure-chevron"
-                :name="chevron"
-                :size="16"
-              />
-              <span class="disclosure-summary"><slot name="summary" /></span>
+              <span class="disclosure-words">
+                <VIcon
+                  class="disclosure-chevron"
+                  :name="chevron"
+                  :size="16"
+                />
+                <span class="disclosure-summary"><slot name="summary" /></span>
+              </span>
             </VButton>
           </slot>
         </CollapsibleTrigger>
@@ -136,17 +138,33 @@ const chevron = computed(() => {
 .disclosure-trailing {
   width: 100%;
 
+  & .disclosure-words {
+    flex: 1;
+  }
+
   & .disclosure-summary {
     flex: 1;
     order: -1;
   }
 }
 
+/* The mark and the words are one box, which the press centres: a line of them stood at the top
+   of the fill drawn round it on hover. */
+.disclosure-words {
+  display: flex;
+  gap: var(--space-1);
+  align-items: baseline;
+  min-width: 0;
+}
+
 /* The mark belongs to the words' first line: centred on a summary of several, it pointed at
-   the middle of a paragraph. Its middle stands on the middle of the line's capitals. */
+   the middle of a paragraph. Its foot stands on the line's baseline, the border box's: a margin
+   under it moves nothing there. It is then let down until its middle, half its 16px over its
+   foot, is the middle of the line's capitals; the margin over it keeps the line's own height. */
 .disclosure-chevron {
-  align-self: baseline;
-  margin-block-end: calc(var(--size-text-middle) - 8px);
+  position: relative;
+  inset-block-start: calc(8px - var(--size-text-middle));
+  margin-block-start: calc(-1 * var(--space-1));
 }
 
 .disclosure-summary {
@@ -154,7 +172,6 @@ const chevron = computed(() => {
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-  align-self: baseline;
   min-width: 0;
   font: var(--font-disclosure);
   text-align: start;

@@ -67,8 +67,6 @@ const cutLabel = computed(() =>
   font: var(--font-name);
 
   &.quiet {
-    --color-state-label: var(--color-text-muted);
-
     font: inherit;
   }
 }
@@ -91,6 +89,10 @@ const cutLabel = computed(() =>
 .state-label {
   min-width: 0;
   color: var(--color-state-label, currentcolor);
+
+  .quiet > & {
+    color: var(--color-state-label, var(--color-text-muted));
+  }
 }
 
 /* The badge variant keeps a ground so a state can sit in a dense column, but

@@ -39,13 +39,15 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
+    /** Whether the first sentence of a long `text` is drawn as its heading. */
+    lead?: boolean
     lines?: number
     /** Which text of a work item it is, for links to a passage of it. */
     place?: string
     resetKey?: string | number
     text?: string
   }>(),
-  { text: '', lines: 8, place: undefined, resetKey: undefined },
+  { text: '', lead: false, lines: 8, place: undefined, resetKey: undefined },
 )
 
 const { t } = useI18n()
@@ -193,7 +195,10 @@ const toggleLabel = computed(() =>
       @focusin="reveal"
     >
       <slot>
-        <RichText :source="props.text" />
+        <RichText
+          :lead="lead"
+          :source="props.text"
+        />
       </slot>
     </div>
     <VButton

@@ -286,7 +286,9 @@ for (const { locale, panel } of conversations)
 
       const drawer = page.locator('.drawer')
       await drawer.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
-      await expect(page.locator('.drawer .ref-value.session-link')).toBeVisible()
+      await expect(
+        page.locator('.drawer [data-attached-ref="session"] .session-link'),
+      ).toBeVisible()
       await expectNoSilentClipping(page, `links at ${width}px in ${locale}`)
       await page.screenshot(shot(info, `links-${locale}-${width}.png`))
     })
