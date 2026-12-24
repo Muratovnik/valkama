@@ -19,11 +19,12 @@ import {
   overrun,
   pressPoint,
   scrolled,
+  SECTIONS,
   still,
   wordsUnderFade,
 } from './cardTabsRow.ts'
 import { serve as serveChain, smallChain } from './chainFixtures.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
+import { threeAgents } from './openSessionFixtures.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { paneCommand } from './workspacePage.ts'
@@ -33,7 +34,7 @@ test('at 390px the row fades at the end that has more sections, and only there',
   page,
 }) => {
   const strip = await openCard(page, 390)
-  expect(await overrun(strip), 'five sections overrun a phone').toBeGreaterThan(0)
+  expect(await overrun(strip), 'six sections overrun a phone').toBeGreaterThan(0)
 
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ start: false, end: true })
 
@@ -55,14 +56,13 @@ test('at 390px the row fades at the end that has more sections, and only there',
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ start: false, end: true })
 })
 
-test('at 390px a card with a chain scrolls its row of five sections to the last, whole', async ({
+test('at 390px a card with a chain scrolls its row of six sections to the last, whole', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await enableExecutionTab(page)
   await page.setViewportSize({ width: 390, height: 700 })
-  await installBackend(page)
+  await installBackend(page, { agents: threeAgents })
   const { chain, items, edges } = smallChain()
   await serveChain(page, chain, items, edges)
   await page.goto(
@@ -74,8 +74,8 @@ test('at 390px a card with a chain scrolls its row of five sections to the last,
   )
   const strip = page.locator('.drawer [data-choice-strip]')
   const tabs = strip.getByRole('tab')
-  await expect(tabs).toHaveText(['Обзор', 'Исполнение', 'Память', 'Связи', 'История'])
-  console.info('row of five at 390', JSON.stringify({ overrun: await overrun(strip) }))
+  await expect(tabs).toHaveText(['Обзор', 'Память', 'Связи', 'История', 'Аналитика', 'Агенты 3'])
+  console.info('row of six at 390', JSON.stringify({ overrun: await overrun(strip) }))
   await strip.evaluate((node) => node.scrollTo({ left: node.scrollWidth }))
   await still(strip)
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ start: true, end: false })
@@ -85,7 +85,7 @@ test('at 390px a card with a chain scrolls its row of five sections to the last,
   expect((last?.x ?? 0) + (last?.width ?? Number.NaN)).toBeLessThanOrEqual(
     (row?.x ?? 0) + (row?.width ?? 0) + 0.5,
   )
-  await expectFadeOnCut(strip, 'at the end of five')
+  await expectFadeOnCut(strip, 'at the end of six')
 })
 
 test('at 1280px in one pane the sections fit and the row draws no mask', async ({ page }) => {
@@ -94,7 +94,7 @@ test('at 1280px in one pane the sections fit and the row draws no mask', async (
   await expectFadeOnCut(strip, 'beside the board')
   await paneCommand(page, 'Показать одну панель')
   await still(strip)
-  expect(await overrun(strip), 'five sections fit a desktop card').toBeLessThanOrEqual(0)
+  expect(await overrun(strip), 'six sections fit a desktop card').toBeLessThanOrEqual(0)
   await expect.poll(() => fadedEnds(strip)).toMatchObject({ mask: 'none' })
 })
 
@@ -208,7 +208,7 @@ async function placeStrip(strip: Locator, position: Position) {
 async function pressEach(page: Page, strip: Locator, touch: boolean) {
   const pressed: string[] = []
   for (const end of positions)
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < SECTIONS; index += 1) {
       const name = await pressAtPosition(page, strip, { end, index, touch })
       if (name) pressed.push(name)
     }
@@ -238,7 +238,7 @@ for (const locale of ['ru', 'en'] as const) {
     page,
   }) => {
     const strip = await openCard(page, 390, locale)
-    await expect(strip.getByRole('tab')).toHaveCount(5)
+    await expect(strip.getByRole('tab')).toHaveCount(SECTIONS)
     await pickEach(strip, (index) => press(page, strip, index))
     await pickJustClear(strip, (index) => press(page, strip, index))
   })
@@ -284,7 +284,7 @@ for (const locale of ['ru', 'en'] as const) {
       }) => {
         const strip = await openCard(page, 390, locale)
         const pressed = await pressEach(page, strip, touch)
-        expect(pressed).toEqual(expect.arrayContaining(['start:0', 'end:4']))
+        expect(pressed).toEqual(expect.arrayContaining(['start:0', `end:${SECTIONS - 1}`]))
         expect(pressed.filter((name) => name.endsWith('under the fade')).length).toBeGreaterThan(1)
       })
     })
@@ -302,7 +302,7 @@ async function eachCut(
   const tabs = strip.getByRole('tab')
   const ran: string[] = []
   for (const end of positions)
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < SECTIONS; index += 1) {
       await choose(tabs.nth(shown(index)))
       await placeStrip(strip, end)
       const under = await wordsUnderFade(strip, tabs.nth(index))

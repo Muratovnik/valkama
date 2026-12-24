@@ -7,7 +7,6 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { workspaceConversation } from './conversationReading.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { inSightClear } from './heldWrite.ts'
 import { firstOnShow, openRequests, requestsSection } from './inboxPage.ts'
 import { installInputRequestBackend } from './inputRequestBackend.ts'
@@ -33,7 +32,6 @@ const authorOf = (questions: Locator) =>
 /** The conversation that asked, opened from the question by its name; `prepare` serves its text. */
 async function openReader(page: Page, width: number, prepare?: () => Promise<unknown>) {
   await page.setViewportSize({ width, height: 840 })
-  await enableExecutionTab(page)
   await installBackend(page, {
     agents: threeAgents,
     card: heldCard,

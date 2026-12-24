@@ -11,11 +11,6 @@ import { chooseScope, getButton, showChain, workItemFixture } from '../fixtures/
 import { json, mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),

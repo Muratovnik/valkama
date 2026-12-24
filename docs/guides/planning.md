@@ -7,8 +7,8 @@ board, a list or a graph over one Planning read model. Planning MCP tools use
 spaces and work items; a Kanban card is one view of a work item.
 
 The exact shapes of every call are in
-[the connection contract](../connection-contract.md). Launching an agent from a
-card is in [Launching agents from a card](launching-agents.md).
+[the connection contract](../connection-contract.md). Starting an agent
+through the local HTTP API is in [Launching agents over HTTP](launching-agents.md).
 
 Open the current view above the work to switch between **Kanban**, **List**
 and **Graph**. Use **Saved views** to save or reopen a view in this space.
@@ -220,8 +220,8 @@ decisions and changes of decision, open History on the card. Agents can read
 reports show in the discussion with “What was done / Why / What comes next”: an
 agent's closing summary is one, and in the card any of them can be selected as
 the task outcome. Closing a task
-that has no outcome asks a person for one: what was done and what comes next. System
-and execution history have filters, date groups and expandable details. Their
+that has no outcome asks a person for one: what was done and what comes next. The task's
+history has filters, date groups and expandable details. Its
 search covers the records loaded for that task.
 
 ## Reading a session

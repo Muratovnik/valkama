@@ -13,6 +13,7 @@ import {
   overrun,
   pressPoint,
   scrolled,
+  SECTIONS,
   still,
   wordsUnderFade,
 } from './cardTabsRow.ts'
@@ -49,6 +50,12 @@ const FADE = 32
 const bounds = (locator: Locator) =>
   locator.evaluate((node) => node.getBoundingClientRect().toJSON() as DOMRect)
 
+/** The room the row takes along its line; how far down it stands is the section's to move. */
+const roomOf = async (strip: Locator) => {
+  const { left, right, height } = await bounds(strip)
+  return { left, right, height }
+}
+
 async function scrollToEnd(
   button: Locator,
   strip: Locator,
@@ -57,7 +64,7 @@ async function scrollToEnd(
 ) {
   await expect(button).toBeInViewport({ ratio: 1 })
   await expect(button).toHaveAttribute('tabindex', '-1')
-  const row = await bounds(strip)
+  const row = await roomOf(strip)
   const control = await bounds(button)
   expect(control.width).toBeGreaterThanOrEqual(24)
   expect(control.height).toBeGreaterThanOrEqual(24)
@@ -74,7 +81,7 @@ async function scrollToEnd(
     await still(strip)
   }
   await expect(button).toHaveCount(0)
-  expect(await bounds(strip), 'the row keeps the same room as its actions come and go').toEqual(row)
+  expect(await roomOf(strip), 'the row keeps the same room as its actions come and go').toEqual(row)
   await expectFadeOnCut(strip, end)
 }
 
@@ -91,7 +98,7 @@ const surfaces = [
         }),
       }),
     }),
-    count: 5,
+    count: SECTIONS,
     overFade: 0,
   },
   { surface: 'queue', open: openQueue, count: 4, wide: 1280, overFade: FADE / 2 },

@@ -30,12 +30,6 @@ export const settingsMessages = {
       system: 'System',
       languageHint:
         'Changes the interface in this browser or app and the language of future Windows notifications for all Valkama windows.',
-      executionTab: {
-        label: 'Execution tab on a card',
-        hint: 'Start agents from this tab. Hiding it leaves running agents active.',
-        on: 'On',
-        off: 'Off',
-      },
       agentProgress: {
         label: 'Subagent tool activity',
         hint: 'Show recent tool names and descriptions from local journals on a card’s Agents tab and in the list of a conversation’s agents. Descriptions can contain private information.',
@@ -96,12 +90,6 @@ export const settingsMessages = {
       system: 'Система',
       languageHint:
         'Меняет язык интерфейса в этом браузере или приложении. Для новых оповещений Windows язык общий у всех окон Valkama.',
-      executionTab: {
-        label: 'Вкладка «Исполнение» в карточке',
-        hint: 'Позволяет запускать агента из задачи. Если скрыть вкладку, запущенные агенты продолжат работу.',
-        on: 'Включена',
-        off: 'Выключена',
-      },
       agentProgress: {
         label: 'Действия субагентов',
         hint: 'Показывать на вкладке «Агенты» карточки и в списке агентов беседы названия и описания последних вызовов из локальных журналов. Описания могут содержать личные данные.',

@@ -1,4 +1,4 @@
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -7,25 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePlanningPortfolio } from '@/pages/planning/composables/usePlanningPortfolio.ts'
 
 import GraphLayoutStatus from '@/widgets/work-item-graph/components/GraphLayoutStatus.vue'
-import { useWorkItemExecutions } from '@/widgets/work-item-inspector/utils/useWorkItemExecutions.ts'
 
-import { fetchExecutionHistory, launchWorkItem } from '@/shared/api/executionApi.ts'
-import { validateHistory } from '@/shared/api/executionModel.ts'
 import { fetchPlatformPlanning } from '@/shared/api/platformPlanningApi.ts'
 import type { PlatformPlanningPayload } from '@/shared/api/platformPlanningTypes.ts'
 import { uiReady } from '@/shared/api/platformUiState.ts'
 import { messages } from '@/shared/i18n/index.ts'
-import type { LaunchPacket } from '@/shared/types/launch.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
-import { executionHistory } from '../browser/executionFixtures.ts'
-
-vi.mock('@/shared/api/executionApi.ts', () => ({
-  fetchExecutionCapabilities: vi.fn(),
-  fetchExecutionHistory: vi.fn(),
-  launchWorkItem: vi.fn(),
-  stopLaunch: vi.fn(),
-}))
 vi.mock('@/shared/api/platformPlanningApi.ts', () => ({ fetchPlatformPlanning: vi.fn() }))
 
 const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
@@ -42,7 +30,6 @@ function deferred<T>() {
 }
 
 const blank = () => h('div')
-const say = (reason: string) => reason
 
 /** Mount a composable inside a component, which its lifecycle hooks need. */
 function host<T>(setup: () => T): T {
@@ -126,82 +113,6 @@ describe('background work leaves what is drawn in place', () => {
     expect(status.get('[role="alert"]').text()).toContain(messages.en.graph.layoutFailed)
     await status.get('button').trigger('click')
     expect(status.emitted('retry')).toHaveLength(1)
-  })
-
-  it('keeps an item’s attempts on screen while they are read again, and after a failed re-read', async () => {
-    const history = validateHistory(executionHistory)
-    const first = deferred<typeof history>()
-    vi.mocked(fetchExecutionHistory).mockReturnValueOnce(first.promise)
-    const token = ref(0)
-    const reads = host(() =>
-      useWorkItemExecutions(
-        () => 'MAIN-12',
-        ref(false),
-        async () => {},
-        () => `item:${token.value}`,
-      ),
-    )
-    // The first read of an item is a load: there is nothing of it to keep.
-    expect(reads.loading.value).toBe(true)
-    first.settle(history)
-    await flushPromises()
-    expect(reads.loading.value).toBe(false)
-    expect(reads.executions.value).toHaveLength(history.executions.length)
-
-    const again = deferred<typeof history>()
-    vi.mocked(fetchExecutionHistory).mockReturnValueOnce(again.promise)
-    token.value += 1
-    await nextTick()
-    expect(reads.loading.value).toBe(false)
-    expect(reads.executions.value).toHaveLength(history.executions.length)
-    again.refuse(new Error('the execution module did not answer'))
-    await flushPromises()
-    expect(reads.executions.value).toHaveLength(history.executions.length)
-    expect(reads.error.value).toBe('')
-    expect(reads.historyStale.value).toBe(true)
-  })
-
-  it('keeps the next launch pending when a previous draft receives a refusal', async () => {
-    const first = deferred<Awaited<ReturnType<typeof launchWorkItem>>>()
-    const second = deferred<Awaited<ReturnType<typeof launchWorkItem>>>()
-    vi.mocked(launchWorkItem).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    const reference = ref('MAIN-12')
-    const busy = ref(false)
-    const launches = host(() =>
-      useWorkItemExecutions(
-        () => reference.value,
-        busy,
-        async () => {},
-        () => '',
-      ),
-    )
-    const packet: LaunchPacket = {
-      client: 'codex',
-      work_item: 'MAIN-12',
-      role: 'executor',
-      environment: 'workdir',
-      repo: 'C:/scratch',
-    }
-
-    await launches.openLaunch()
-    const old = launches.start(packet, say)
-    expect(busy.value).toBe(true)
-    reference.value = 'MAIN-13'
-    await nextTick()
-    await launches.openLaunch()
-    const current = launches.start({ ...packet, work_item: 'MAIN-13' }, say)
-
-    first.settle({ error: 'launch_refused', message: 'First refusal' })
-    await old
-    expect(launchWorkItem).toHaveBeenCalledTimes(2)
-    expect(launches.launchOpen.value).toBe(true)
-    expect(launches.launchError.value).toBe('')
-    expect(busy.value).toBe(true)
-
-    second.settle({ error: 'launch_refused', message: 'Second refusal' })
-    await current
-    expect(launches.launchError.value).toBe('Second refusal')
-    expect(busy.value).toBe(false)
   })
 
   it('keeps the space directory drawn while it is refreshed and says when the refresh failed', async () => {

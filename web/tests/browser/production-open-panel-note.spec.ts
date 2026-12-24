@@ -10,7 +10,6 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
 import {
   heldCard,
@@ -39,7 +38,6 @@ async function firstStepTaken(page: Page, locale: 'en' | 'ru', width: number) {
   await page.setViewportSize({ width, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
-  await enableExecutionTab(page)
   await installBackend(page, {
     agents: threeAgents,
     card: heldCard,

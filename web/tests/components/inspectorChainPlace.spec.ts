@@ -18,11 +18,6 @@ import { documentOrder } from '../support/documentOrder.ts'
 import { json, mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
@@ -124,15 +119,8 @@ describe('a card’s chain', () => {
     const wrapper = mountInspector(ROOT)
     await flushPromises()
     expect(vi.mocked(fetchWorkItem)).toHaveBeenCalled()
-    // Execution is on in this harness; Agents stands only where the item has any.
-    expect(tabNames(wrapper)).toEqual([
-      'Overview',
-      'Execution',
-      'Memory',
-      'Relations',
-      'History',
-      'Analytics',
-    ])
+    // Agents stands only where the item has any.
+    expect(tabNames(wrapper)).toEqual(['Overview', 'Memory', 'Relations', 'History', 'Analytics'])
     expect(wrapper.find('section.chain').exists()).toBe(false)
 
     await showChain(wrapper)

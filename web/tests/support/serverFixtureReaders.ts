@@ -23,7 +23,6 @@ import {
   validateRefusal,
   validateResolved,
 } from '@/shared/api/documentApi.ts'
-import { validateHistory } from '@/shared/api/executionModel.ts'
 import { cancelListSchema, readCancelList } from '@/shared/api/inputRequestAction.ts'
 import {
   validateInputRequestDetail,
@@ -109,7 +108,6 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'documents-resolve-unbound.json': validateResolved,
   'documents-resolve.json': validateResolved,
   'documents-search.json': validateFound,
-  'execution-history.json': validateHistory,
   'goal-volumes.json': validateGoalVolumesAnswer,
   'live-frame.json': validateLiveFrame,
   'modules.json': (value) => validateModulesPayload(value),

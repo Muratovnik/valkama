@@ -14,7 +14,6 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import WorkItemInspector from '@/widgets/work-item-inspector/components/WorkItemInspector.vue'
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 
-import { fetchExecutionHistory } from '@/shared/api/executionApi.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel, PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
@@ -127,9 +126,7 @@ export function mountInspector(
       stubs: {
         ChoiceSelect: choiceStub,
         DrawerFrame: drawerFrameStub,
-        InspectorExecution: true,
         InspectorMemory: true,
-        LaunchDialog: true,
         ResizableInspector: { template: '<div><slot /></div>' },
         VIcon: true,
       },
@@ -148,13 +145,7 @@ export async function choose(wrapper: VueWrapper, stateKey: string) {
 /** Fresh client doubles before each test, and no page or global left after it. */
 export function useInspectorHarness() {
   beforeEach(() => {
-    localStorage.setItem('valkama-settings', JSON.stringify({ executionTab: true }))
     vi.mocked(fetchWorkItem).mockReset()
-    vi.mocked(fetchExecutionHistory).mockReset().mockResolvedValue({
-      interface_version: 'valkama-execution-api',
-      work_item: 'QA-320',
-      executions: [],
-    })
   })
   afterEach(() => {
     vi.unstubAllGlobals()

@@ -5,7 +5,6 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { openMeasuredCard } from './measuredCard.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
@@ -244,7 +243,6 @@ const PINNED_AT_MOST: Readonly<Record<number, number>> = { 1440: 141, 1024: 141,
 
 async function openLongCard(page: Page, width: number, answer?: (page: Page) => Promise<unknown>) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
-  await enableExecutionTab(page)
   await openMeasuredCard(
     page,
     { width, height: 844 },

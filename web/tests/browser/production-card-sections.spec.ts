@@ -4,14 +4,11 @@ import type { Locator, Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { sixtyEvents } from './served/cardParts.ts'
 import { pressWhereItStands } from './stuckPress.ts'
 import { test } from './test.ts'
-
-test.beforeEach(({ page }) => enableExecutionTab(page))
 
 async function topOf(locator: Locator): Promise<number> {
   const box = await locator.boundingBox()
@@ -63,8 +60,8 @@ for (const width of [1440, 390]) {
     const atRest = Math.round(await topOf(tabs))
     const bodyBox = await body.boundingBox()
 
-    await expect(sections).toHaveCount(5)
-    for (const shown of [1, 2, 3, 4]) {
+    await expect(sections).toHaveCount(4)
+    for (const shown of [1, 2, 3]) {
       // Read down Overview with the wheel, past where the sections stick.
       await page.mouse.move(
         (bodyBox?.x ?? 0) + (bodyBox?.width ?? 0) / 2,
@@ -240,8 +237,6 @@ for (const [width, height] of [
       ['ArrowRight', 1],
       ['ArrowRight', 2],
       ['ArrowRight', 3],
-      ['ArrowRight', 4],
-      ['ArrowLeft', 3],
       ['ArrowLeft', 2],
       ['ArrowLeft', 1],
       ['ArrowLeft', 0],
@@ -298,12 +293,12 @@ test('a head taller than half the reading area makes room after a short section'
 }) => {
   // Narrow enough for the properties to stand in the head, which makes it a tall one.
   const { body, sections, tabs, atRest } = await cardReadDown(page, 900, 'over')
-  await pressWhereItStands(page, sections.nth(2))
-  await expect(sections.nth(2)).toBeFocused()
+  await pressWhereItStands(page, sections.nth(1))
+  await expect(sections.nth(1)).toBeFocused()
   expect(await placeOf(body)).toBe(0)
   await page.keyboard.press('ArrowRight')
-  await expect(sections.nth(3)).toBeFocused()
-  await expect(sections.nth(3)).toHaveAttribute('aria-selected', 'true')
+  await expect(sections.nth(2)).toBeFocused()
+  await expect(sections.nth(2)).toHaveAttribute('aria-selected', 'true')
   await expect.poll(() => placeOf(body)).toBeGreaterThan(0)
   expect(Math.round(await topOf(tabs))).toBeLessThan(atRest)
 })
@@ -353,15 +348,15 @@ test('sections below the fold of a short window are still brought into view for 
 })
 
 for (const width of [1440, 390]) {
-  test(`a section stands whole on the frame it is chosen, Execution to Memory at ${width}px`, async ({
+  test(`a section stands whole on the frame it is chosen, Relations to Memory at ${width}px`, async ({
     page,
   }) => {
     const { drawer, sections, tabs } = await cardReadDown(page, width, 700)
-    await pressWhereItStands(page, sections.nth(1))
+    await pressWhereItStands(page, sections.nth(2))
     await expect(drawer.locator('.overview')).toBeHidden()
     const memory = drawer.locator('.memory-hint')
     const frames = await framesOfTabs(tabs, async () => {
-      await pressWhereItStands(page, sections.nth(2))
+      await pressWhereItStands(page, sections.nth(1))
       await expect(memory).toContainText('Sample')
     })
     // The sections may move once, to where Memory leaves them; they stood at 180px for a frame
@@ -374,7 +369,7 @@ for (const width of [1440, 390]) {
 test('the sections are tabs over the panel they show, walked along the row', async ({ page }) => {
   const { drawer, sections } = await cardReadDown(page, 1440, 700)
   const strip = drawer.getByRole('tablist', { name: 'Work item sections' })
-  await expect(strip.getByRole('tab')).toHaveCount(5)
+  await expect(strip.getByRole('tab')).toHaveCount(4)
   const panel = drawer.locator('.inspector-panel')
   const named = async () => {
     const shown = strip.getByRole('tab', { selected: true })

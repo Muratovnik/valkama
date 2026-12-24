@@ -14,7 +14,6 @@ import type { Locator, Page } from '@playwright/test'
 import { chainOf, mapMember } from '../fixtures/chainMap.ts'
 import { namedSession } from '../support/sessionNames.ts'
 import { asGoal, serve, showChain, withDiscoveries } from './chainFixtures.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
 import { openMeasuredCard } from './measuredCard.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
@@ -202,7 +201,6 @@ for (const width of [1280, 390]) {
   test(`a card's disclosures keep their chevrons inside their column at ${width}px`, async ({
     page,
   }) => {
-    await enableExecutionTab(page)
     await openMeasuredCard(
       page,
       { width, height: 1000 },
@@ -216,13 +214,6 @@ for (const width of [1280, 390]) {
     const outcome = drawer.locator('.outcome')
     const [label = Number.NaN] = await wordsLeft(outcome.locator('.outcome-preview-label'))
     await expectFoldOnEdge(outcome.getByRole('button').first(), label, 'outcome')
-
-    // An attempt's details under its facts.
-    await drawer.getByRole('tab', { name: /Execution/u }).click()
-    const attempt = drawer.locator('.attempt').first()
-    const [fact = Number.NaN] = await wordsLeft(attempt.locator('.fact-name').first())
-    const detail = attempt.locator('.attempt-context .disclosure-toggle')
-    await expectFoldOnEdge(detail, fact, 'attempt')
 
     // Memory's technical details under the field's hint, which names the folder searched.
     await drawer.getByRole('tab', { name: /Memory/u }).click()

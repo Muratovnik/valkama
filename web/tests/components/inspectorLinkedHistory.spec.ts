@@ -16,11 +16,6 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   fetchWorkItem: vi.fn(),
 }))
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 function linkedItem() {
   const item = workItemFixture('Linked transition', 1)
   const unproved = { state: 'unconfirmed', source: null, session_id: null, agent_id: null } as const

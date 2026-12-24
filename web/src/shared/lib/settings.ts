@@ -1,17 +1,14 @@
 /**
- * The owner's local preferences: opening sessions and files, whether a card offers
- * its Execution tab, the colours of the work item kinds, whether the standard workflow
- * states read in the interface's language and the views saved in each planning space
- * (`savedViews.ts`). The names a build before this one gave accounts on this device wait here
+ * The owner's local preferences: opening sessions and files, the colours of the work item
+ * kinds, whether the standard workflow states read in the interface's language and the
+ * views saved in each planning space (`savedViews.ts`). The names a build before this one gave accounts on this device wait here
  * until they move to Valkama, once (`accountNamesStore.ts`).
  *
  * A session opens where it was last open; the server decides that. What the owner
  * sets here is only what the rule falls back to, per client family, and an
  * explicit "always open in …" that replaces the rule for a family. A file or a
- * folder opens in one editor. The tab is off until the owner turns it on, which decides
- * only whether a card offers a launch, never whether a launch can run. `mergeSettings` is
- * the one reader of what a build stored, including the shape every build before this one
- * wrote.
+ * folder opens in one editor. `mergeSettings` is the one reader of what a build stored,
+ * including the shape every build before this one wrote.
  */
 
 import { EDITORS } from '@/shared/api/openPlanModel.ts'
@@ -50,7 +47,6 @@ export interface PlatformSettings {
   /** The names of saved views taken out as unread, by place, until that place has named them. */
   droppedViews: DroppedViews
   editor: Editor
-  executionTab: boolean
   /** Only what the owner chose; a kind not here takes the stylesheet's default. */
   kindColors: KindColors
   sessions: Record<SessionFamily, SessionOpening>
@@ -77,7 +73,6 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   accountAliases: {},
   droppedViews: {},
   editor: 'vscode',
-  executionTab: false,
   agentProgress: true,
   kindColors: {},
   sessions: {
@@ -154,12 +149,10 @@ export function mergeSettings(raw: unknown): PlatformSettings {
     else sessions[family] = { ...DEFAULT_OPENING }
   }
   const editor = EDITORS.includes(source.editor as Editor) ? (source.editor as Editor) : 'vscode'
-  // Only what this setting itself stored turns it on, so every older shape reads as off.
   return {
     accountAliases: readAccountAliases(source.accountAliases),
     droppedViews: readDroppedViews(source.droppedViews),
     editor,
-    executionTab: source.executionTab === true,
     agentProgress: source.agentProgress !== false,
     kindColors: readKindColors(source.kindColors),
     sessions,

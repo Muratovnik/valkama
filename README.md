@@ -156,7 +156,6 @@ If the agent can't find the board, run
 | I want to… | Guide |
 | --- | --- |
 | Connect more projects or change where data lives | [Configuration](docs/guides/configuration.md) · [Commands](docs/guides/commands.md) |
-| Start an agent from a card | [Enable the Execution tab](docs/guides/launching-agents.md) |
 | Find tasks, read reports or open project files | [Workspace](docs/guides/workspace.md) · [Project documents](docs/guides/project-documents.md) |
 | Get notified when a task needs attention | [Windows notifications](docs/guides/windows-notifications.md) · [Desktop and tray](docs/guides/desktop-and-tray.md) |
 | Update, roll back or remove Valkama | [Installation](docs/guides/installation.md) · [Service and launcher](SERVICE.md) · [Changelog](CHANGELOG.md) |

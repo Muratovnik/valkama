@@ -6,7 +6,6 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { closingSpace, CONDITIONS, conditionsGoal } from './served/closing.ts'
 import { goalSpace, placedCard } from './served/dividing.ts'
@@ -18,7 +17,7 @@ async function openItem(page: Page, options: BackendOptions = {}) {
   await installBackend(page, options)
   const writes: string[] = []
   await page.route(
-    /\/api\/(?:execution\/launch|planning\/work-items|planning\/work-item\/(?:defer|apply))$/u,
+    /\/api\/(?:planning\/work-items|planning\/work-item\/(?:defer|apply))$/u,
     (route) => {
       if (route.request().method() !== 'POST') return route.fallback()
       writes.push(route.request().url())
@@ -49,33 +48,9 @@ async function leaveAndReturn(page: Page, dialog: Locator) {
   await expect(dialog).toBeVisible()
 }
 
-test('a launch belongs to its card and keeps the instruction across Back and Forward', async ({
+test('a split returns with the same conditions and title, also when its tab is closed', async ({
   page,
 }) => {
-  await enableExecutionTab(page)
-  const { drawer, writes } = await openItem(page)
-  await drawer.getByRole('tab', { name: 'Execution', exact: true }).click()
-  await drawer.getByRole('button', { name: 'Start an attempt', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Start an attempt', exact: true })
-  const task = dialog.getByRole('textbox', { name: 'Task', exact: true })
-  const instruction = '- check the card\n  Keep the input unchanged.'
-  await task.fill(instruction)
-  await leaveAndReturn(page, dialog)
-  await expect(task).toHaveValue(instruction)
-  await expect(task).toBeFocused()
-  // Closing the tab beneath a hidden form brings it back for an explicit choice.
-  await page.goBack()
-  await expect(dialog).toBeHidden()
-  await cardTabClose(page).click()
-  await expect(task).toHaveValue(instruction)
-  await dialog.getByText('Cancel', { exact: true }).click()
-  await expect(dialog).toBeHidden()
-  await cardTabClose(page).click()
-  await expect(cardTabClose(page)).toHaveCount(0)
-  expect(writes).toEqual([])
-})
-
-test('a split returns with the same conditions and title', async ({ page }) => {
   const { drawer, writes } = await openItem(page, { space: goalSpace, card: placedCard })
   await drawer
     .locator('.drawer-frame-bar')
@@ -90,6 +65,11 @@ test('a split returns with the same conditions and title', async ({ page }) => {
   await leaveAndReturn(page, dialog)
   await expect(title).toHaveValue('Alerts survive restarts')
   await expect(step).toBeChecked()
+  // Closing the tab beneath a hidden form brings it back for an explicit choice.
+  await page.goBack()
+  await expect(dialog).toBeHidden()
+  await cardTabClose(page).click()
+  await expect(title).toHaveValue('Alerts survive restarts')
   expect(writes).toEqual([])
 })
 
@@ -113,21 +93,6 @@ test('confirming a goal stays with the goal and keeps the checked condition', as
   await step.click()
   await leaveAndReturn(page, dialog)
   await expect(step).toBeChecked()
-  expect(writes).toEqual([])
-})
-
-test('the client popup does not outlive a hidden launch', async ({ page }) => {
-  await enableExecutionTab(page)
-  const { drawer, writes } = await openItem(page)
-  await drawer.getByRole('tab', { name: 'Execution', exact: true }).click()
-  await drawer.getByRole('button', { name: 'Start an attempt', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Start an attempt', exact: true })
-  await dialog.getByRole('combobox', { name: 'Client', exact: true }).click()
-  await expect(page.getByRole('option', { name: /codex/ })).toBeVisible()
-  await page.goBack()
-  await expect(visibleCard(page)).toBeHidden()
-  await expect(page.getByRole('option', { name: /codex/ })).toBeHidden()
-  await expect(page.locator('.work-item-list .list-open').first()).toBeEnabled()
   expect(writes).toEqual([])
 })
 

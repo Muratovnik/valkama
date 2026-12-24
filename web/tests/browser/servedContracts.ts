@@ -29,11 +29,7 @@ import { parseContract } from '@/shared/api/contract.ts'
 import type { z } from '@/shared/api/contract.ts'
 import { validateDoctorReport } from '@/shared/api/doctorApi.ts'
 import { validateDocument, validateFound, validateResolved } from '@/shared/api/documentApi.ts'
-import {
-  validateAttached,
-  validateCapabilities,
-  validateHistory,
-} from '@/shared/api/executionModel.ts'
+import { validateAttached } from '@/shared/api/executionModel.ts'
 import { keptSchema } from '@/shared/api/imageApi.ts'
 import {
   validateInputRequestDetail,
@@ -126,8 +122,6 @@ const GET: Record<string, Check> = {
   '/api/analytics/quota': (body) => validateQuotaAnswer(body),
   '/api/analytics/timeline': (body) => validateTimelineAnswer(body),
   '/api/analytics/waits': (body) => validateWaitsAnswer(body),
-  '/api/execution/capabilities': (body) => validateCapabilities(body),
-  '/api/execution/history': (body) => validateHistory(body),
   '/api/doctor': (body) => validateDoctorReport(body),
   '/api/open-plan': (body) => validateOpenPlan(body),
   '/api/open-places': (body) => validateOpenPlaces(body),
@@ -201,11 +195,10 @@ export function requireServed(served: readonly Served[]) {
 }
 
 function recordAt(body: unknown, message: string): string {
-  const [, key = '', index = ''] =
-    /\.(work_items|items|members|executions)\[(\d+)\]/u.exec(message) ?? []
+  const [, key = '', index = ''] = /\.(work_items|items|members)\[(\d+)\]/u.exec(message) ?? []
   const list = (body as Record<string, unknown> | null)?.[key]
   const record = Array.isArray(list) ? (list[Number(index)] as Record<string, unknown>) : null
   const item = record?.item as Record<string, unknown> | undefined
-  const label = record?.reference ?? item?.reference ?? record?.work_item_id ?? record?.execution_id
+  const label = record?.reference ?? item?.reference ?? record?.work_item_id
   return typeof label === 'string' ? `(record ${label}) ` : ''
 }

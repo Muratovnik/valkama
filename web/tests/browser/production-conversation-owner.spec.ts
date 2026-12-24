@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { openFirstConversation } from './conversationReading.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { heldCard, heldSessions, openPlanFor, threeAgents } from './openSessionFixtures.ts'
 import { openedLinks } from './openSessionPage.ts'
 import { workItem } from './planningFixtures.ts'
@@ -14,7 +13,6 @@ import { currentWorkspaceTab, viewButton } from './workspacePage.ts'
 
 async function returnToBoard(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 })
-  await enableExecutionTab(page)
   await installBackend(page, {
     agents: threeAgents,
     card: heldCard,

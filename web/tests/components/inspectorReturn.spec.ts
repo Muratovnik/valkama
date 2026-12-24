@@ -16,11 +16,6 @@ import { getButton, showChain, showTab, workItemFixture } from '../fixtures/work
 import { json, mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { requestUrl, withSecurityBootstrap } from '../support/request.ts'
 
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
-
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
@@ -155,24 +150,17 @@ describe('a card reopened by Back', () => {
     expect(toggle(wrapper).attributes('aria-expanded')).toBe('true')
   })
 
-  it('comes back to Execution while the card offers it, and to Overview once it does not', async () => {
+  it('comes back to Overview from a return point of the removed Execution tab', async () => {
     serveChain()
-    const point = {
+    const wrapper = await open({
       chain: null,
       opened: 'MAIN-1',
       reference: ROOT.reference,
       scroll: 0,
       section: 'execution',
-    }
-    const on = await open(point)
-    expect(shown(on)).toBe('Execution')
-    expect(on.find('inspector-execution-stub').exists()).toBe(true)
-    on.unmount()
-
-    localStorage.clear()
-    const off = await open(point)
-    expect(shown(off)).toBe('Overview')
-    expect(off.find('inspector-execution-stub').exists()).toBe(false)
+    })
+    expect(shown(wrapper)).toBe('Overview')
+    expect(wrapper.find('.overview').isVisible()).toBe(true)
   })
 
   it('takes no return point meant for another card', async () => {
